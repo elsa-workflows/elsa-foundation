@@ -162,68 +162,20 @@ public sealed class CompositePermissionCatalog : IPermissionCatalog
     }
 }
 
-/// <summary>
-/// The one permission evaluator. A permission claim grants a request when it matches on both axes of
-/// <see cref="PermissionKey"/>. Resource: equal, or the grant's resource is <c>*</c>, or it ends in <c>/*</c> and the
-/// request names that resource or one beneath it. Verb: equal, or the grant's verb is <c>*</c>, or the grant's verb is
-/// <c>manage</c> and the request's is <c>read</c>; that last clause is the only implication. A bare <c>*</c> grant
-/// satisfies everything, and a claim that does not parse satisfies nothing.
-/// </summary>
+/// <summary>The one permission evaluator: a permission claim satisfies a request that it <see cref="PermissionKey.Grants">grants</see>.</summary>
 public sealed class ClaimsPermissionEvaluator : IPermissionEvaluator
 {
-    private static readonly string Manage = PermissionKey.Normalize("manage");
-    private static readonly string Read = PermissionKey.Normalize("read");
-
     public ValueTask<PermissionEvaluationResult> EvaluateAsync(PermissionEvaluationContext context, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         context.CancellationToken.ThrowIfCancellationRequested();
 
         var succeeds = !string.IsNullOrWhiteSpace(context.Permission) &&
-            PermissionKey.TryParse(PermissionKey.NormalizeRequirement(context.Permission), out var resource, out var verb) &&
-            context.Principal.Claims
-                .Where(x => x.Type == IdentityClaimTypes.Permission)
-                .Any(x => Satisfies(x.Value, resource, verb));
+            PermissionKey.Grants(context.Principal.FindAll(IdentityClaimTypes.Permission).Select(x => x.Value), context.Permission);
 
         return ValueTask.FromResult(succeeds
             ? PermissionEvaluationResult.Success
             : PermissionEvaluationResult.Denied($"Missing permission '{context.Permission}'."));
-    }
-
-    private static bool Satisfies(string? grant, string resource, string verb) =>
-        TryCanonicalize(grant, out var canonical) &&
-        PermissionKey.TryParse(canonical, out var grantedResource, out var grantedVerb) &&
-        ResourceMatches(grantedResource, resource) &&
-        VerbMatches(grantedVerb, verb);
-
-    private static bool ResourceMatches(string granted, string required)
-    {
-        if (granted == PermissionKey.Wildcard || granted == required)
-            return true;
-
-        // A trailing '/*' covers the named resource itself and everything beneath it, at any depth.
-        var subtree = granted.EndsWith($"{PermissionKey.ResourceSeparator}{PermissionKey.Wildcard}", StringComparison.Ordinal);
-        return subtree && (required == granted[..^2] || required.StartsWith(granted[..^1], StringComparison.Ordinal));
-    }
-
-    private static bool VerbMatches(string granted, string required) =>
-        granted == PermissionKey.Wildcard || granted == required || (granted == Manage && required == Read);
-
-    private static bool TryCanonicalize(string? permission, out string canonical)
-    {
-        canonical = string.Empty;
-        if (string.IsNullOrWhiteSpace(permission))
-            return false;
-
-        try
-        {
-            canonical = PermissionKey.Normalize(permission);
-            return true;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
     }
 }
 

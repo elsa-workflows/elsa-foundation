@@ -51,8 +51,8 @@ AddElsaStudio also owns the Studio bearer/permission gate and backend-management
 keys retain their meanings: `Enabled` (false/absent is the anonymous demo posture), `SessionCacheSeconds`
 (default 30; 0 disables caching), and `SessionCacheMaxEntries` (default 1000; non-positive values use the default).
 Enabled Studio policies validate the backend bearer even when the surrounding app has another identity.
-401 means no validated session;403 means a valid session lacks the required permission. Manage satisfies
-existing read policies locally. Permission changes/revocation follow cache expiry; no distributed invalidation
+401 means no validated session;403 means a valid session lacks the required permission. Permissions
+match by the backend's rules, wildcards included, and manage satisfies read. Permission changes/revocation follow cache expiry; no distributed invalidation
 or single-flight guarantee is added. Definitive anonymous sessions have a shorter TTL; transport/HTTP/parse
 failures remain uncached.
 

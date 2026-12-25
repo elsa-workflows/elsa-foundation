@@ -9,13 +9,6 @@ export const hostControlPermissions = {
   moduleManagementManage: "module-management:manage"
 } as const;
 
-// A management-surface read a user may hold the read permission for satisfies it directly; a `manage` holder satisfies
-// the read too (the backend catalog declares manage ⇒ read, and Studio expands it locally in usePermissions terms).
-export const moduleManagementReadKeys = [
-  hostControlPermissions.moduleManagementRead,
-  hostControlPermissions.moduleManagementManage
-] as const;
-
 // True when a failed request was a Studio authorization failure (403): the caller is signed in but lacks the required
 // host-control permission. This is DISTINCT from a 401 (unauthenticated — the http layer refreshes/redirects) and from
 // the bridge's backend-status states (unconfigured/unreachable/unauthorized/degraded, which the bridge reports as data,

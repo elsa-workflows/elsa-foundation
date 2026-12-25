@@ -120,23 +120,23 @@ internal static class StudioExtensionBuilderBridge
 
     public static IEndpointRouteBuilder MapStudioExtensionBuilderBridge(this IEndpointRouteBuilder endpoints)
     {
-        // Host-control permission gating (#249): reads require `extension-builder:read` (manage implies read,
-        // expanded locally in the policy); mutations require `extension-builder:manage`. When Studio auth is disabled
+        // Host-control permission gating (#249): reads require `extension-builder:read` (which manage
+        // implies); mutations require `extension-builder:manage`. When Studio auth is disabled
         // every policy allows anonymously (demo shell). The browser carries no Elsa host management key. The policies
         // travel inline (RequireStudioBridgePermission) because this is mapped from a shell feature, which cannot add
         // named policies to the host's authorization options.
         var group = endpoints.MapGroup(RouteGroup).WithElsaJsonResponseHeaders();
 
         group.MapGet(CapabilitiesRoute, GetCapabilitiesAsync)
-            .RequireStudioBridgePermission(ExtensionBuilderPermissions.ReadKeys);
+            .RequireStudioBridgePermission(ExtensionBuilderPermissions.Read);
 
         foreach (var op in Operations)
         {
             group.MapMethods(op.Route, [op.Method],
                     (HttpContext context, StudioExtensionBuilderRelayClient client) => client.RelayAsync(op, context))
                 .RequireStudioBridgePermission(op.Access == BridgeAccess.Manage
-                    ? ExtensionBuilderPermissions.ManageKeys
-                    : ExtensionBuilderPermissions.ReadKeys);
+                    ? ExtensionBuilderPermissions.Manage
+                    : ExtensionBuilderPermissions.Read);
         }
 
         return endpoints;

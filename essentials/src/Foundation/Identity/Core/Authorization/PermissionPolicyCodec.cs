@@ -78,6 +78,9 @@ public static class PermissionKey
 
     public const char VerbSeparator = ':';
 
+    private const string Manage = "MANAGE";
+    private const string Read = "READ";
+
     public static string Normalize(string permission)
     {
         ArgumentNullException.ThrowIfNull(permission);
@@ -146,6 +149,57 @@ public static class PermissionKey
         resource = candidateResource;
         verb = candidateVerb;
         return true;
+    }
+
+    /// <summary>
+    /// Whether one of <paramref name="grants"/> satisfies <paramref name="required"/>, which must be concrete or the bare
+    /// wildcard. A grant has to match on both axes. Resource: equal, or the grant's resource is <c>*</c>, or it ends in
+    /// <c>/*</c> and the request names that resource or one beneath it. Verb: equal, or the grant's verb is <c>*</c>, or the
+    /// grant's verb is <c>manage</c> and the request's is <c>read</c>; that last clause is the only implication. A bare
+    /// <c>*</c> grant satisfies everything, and a grant that does not parse satisfies nothing.
+    /// </summary>
+    public static bool Grants(IEnumerable<string> grants, string required)
+    {
+        ArgumentNullException.ThrowIfNull(grants);
+
+        return TryParse(NormalizeRequirement(required), out var resource, out var verb) &&
+            grants.Any(grant => Satisfies(grant, resource, verb));
+    }
+
+    private static bool Satisfies(string grant, string resource, string verb) =>
+        TryNormalize(grant, out var canonical) &&
+        TryParse(canonical, out var grantedResource, out var grantedVerb) &&
+        ResourceMatches(grantedResource, resource) &&
+        VerbMatches(grantedVerb, verb);
+
+    private static bool ResourceMatches(string granted, string required)
+    {
+        if (granted == Wildcard || granted == required)
+            return true;
+
+        // A trailing '/*' covers the named resource itself and everything beneath it, at any depth.
+        var subtree = granted.EndsWith($"{ResourceSeparator}{Wildcard}", StringComparison.Ordinal);
+        return subtree && (required == granted[..^2] || required.StartsWith(granted[..^1], StringComparison.Ordinal));
+    }
+
+    private static bool VerbMatches(string granted, string required) =>
+        granted == Wildcard || granted == required || (granted == Manage && required == Read);
+
+    private static bool TryNormalize(string permission, out string canonical)
+    {
+        canonical = string.Empty;
+        if (string.IsNullOrWhiteSpace(permission))
+            return false;
+
+        try
+        {
+            canonical = Normalize(permission);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     private static bool IsToken(string value, bool allowWildcard) =>

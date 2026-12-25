@@ -1012,6 +1012,7 @@ static Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult.De
 static Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult.Success.get -> Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult!
 static Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult.operator !=(Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult? left, Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult? right) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult.operator ==(Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult? left, Elsa.Foundation.Identity.Core.Authorization.PermissionEvaluationResult? right) -> bool
+static Elsa.Foundation.Identity.Core.Authorization.PermissionKey.Grants(System.Collections.Generic.IEnumerable<string!>! grants, string! required) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.PermissionKey.IsConcrete(string! permission) -> bool
 static Elsa.Foundation.Identity.Core.Authorization.PermissionKey.Normalize(string! permission) -> string!
 static Elsa.Foundation.Identity.Core.Authorization.PermissionKey.NormalizeRequirement(string! permission) -> string!

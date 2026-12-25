@@ -1,11 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   defaultStudioHostId,
+  hasEffectivePermission,
   studioBackendCapabilitiesChangedEvent,
   type ElsaStudioModuleApi,
   type StudioSettingDescriptor,
   useAuthSession,
-  usePermissions,
   useStudioUnsavedChanges
 } from "@elsa-workflows/studio-sdk";
 import {
@@ -119,7 +119,6 @@ function retainFeatureCompletion(hostId: FeatureHostId, message: string, visitVe
 export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioModuleApi }) {
   const hostTabsBaseId = useId();
   const session = useAuthSession();
-  const permissions = usePermissions();
   const hosts = useMemo(() => getFeatureHosts(moduleApi), [moduleApi]);
   const [activeHostId, setActiveHostId] = useState<FeatureHostId>(() => {const target=new URLSearchParams(window.location.search).get("target");return target === "studio" || target === "server" ? target : featureCompletion?.hostId ?? defaultStudioHostId;});
   const completionRef = useRef<HTMLDivElement | null>(null);
@@ -211,7 +210,7 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
   const checkedFeatures = draft.filter(feature => checkedFeatureIds.has(feature.id));
   const targetSession = activeHost.session ?? session;
   const readOnly = !activeHost.writable
-    || (targetSession.status === "authenticated" && !(activeHost.session ? (targetSession.permissions.includes("*") || targetSession.permissions.includes("module-management:manage")) : permissions.has("module-management:manage")));
+    || (targetSession.status === "authenticated" && !hasEffectivePermission(targetSession.permissions, "module-management:manage"));
   const editingDisabled = loading || applying || readOnly;
   const currentTargetKey = (id:FeatureHostId) => getFeatureHosts(moduleApi).find(host => host.id === id)?.key;
   const states = Object.values(hostStates);
