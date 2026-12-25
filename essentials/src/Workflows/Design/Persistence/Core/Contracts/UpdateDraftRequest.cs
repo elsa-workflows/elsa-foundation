@@ -22,9 +22,14 @@ namespace Elsa.Workflows.Design.Persistence.Core.Contracts;
 /// layout-record set beside <see cref="State"/>.
 /// </para>
 /// </remarks>
+/// <param name="ExpectedRevision">
+/// The revision of the draft that the caller read. When it is set, a draft that was saved since is left as it is and the
+/// command throws <c>WorkflowDraftChangedException</c>, instead of the last writer winning.
+/// </param>
 public sealed record UpdateDraftRequest(
     string DraftId,
     WorkflowDefinitionState State,
     IReadOnlyCollection<DesignMetadataRecord> Layout,
-    IReadOnlyCollection<ActivityPresentationRecord>? ActivityPresentation = null
+    IReadOnlyCollection<ActivityPresentationRecord>? ActivityPresentation = null,
+    long? ExpectedRevision = null
 );

@@ -133,7 +133,7 @@ slot's publication is left alone when it has failed or its reference is retired:
   publish.
 
 `ActivateAsync` never journals a second active record for an activation it did not mint. The coordinator answers
-`AlreadyActive` without minting anything when the slot already serves the candidate's artifact, which a same-version
+`AlreadyActive` without minting anything when the slot already serves the candidate's version unchanged, which a same-version
 publish that lost a race, or that preflighted before the winner moved the slot, reaches. When the slot names the
 candidate itself (a retry of an interrupted publish) the candidate is marked `Active` as usual. When it names another
 publication, the candidate is recorded `Failed` with `artifact_already_serving` and the result is a success carrying the

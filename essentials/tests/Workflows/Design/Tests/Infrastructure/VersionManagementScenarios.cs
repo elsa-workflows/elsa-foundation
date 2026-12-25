@@ -1,10 +1,10 @@
 using System.Text.Json;
 using Elsa.Persistence.Core.Models;
+using Elsa.Primitives.Exceptions;
 using Elsa.Primitives.Versioning;
 using Elsa.Serialization.Testing;
 using Elsa.Testing;
 using Elsa.Workflows.Design.Api.Endpoints.Versions;
-using Elsa.Workflows.Design.Api.Endpoints.Versions.Restore;
 using Elsa.Workflows.Design.Api.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
@@ -22,12 +22,14 @@ using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
+using DeleteEndpoint = Elsa.Workflows.Design.Api.Endpoints.Versions.Delete.Endpoint;
+using RestoreEndpoint = Elsa.Workflows.Design.Api.Endpoints.Versions.Restore.Endpoint;
 
 namespace Elsa.Workflows.Design.Tests.Infrastructure;
 
 // Shared by the SQLite tests and the native provider tests, which link this file.
 
-/// <summary>Restores and deletes workflow versions through the restore endpoint and the commands, on one provider's database.</summary>
+/// <summary>Restores and deletes workflow versions through the endpoints, on one provider's database.</summary>
 internal sealed class VersionManagementScenarios
 {
     private static readonly WorkflowDefinitionState Old = State("send-mail"), Latest = State("send-letter"), Edited = State("send-fax");
@@ -65,6 +67,12 @@ internal sealed class VersionManagementScenarios
         }
         Assert.Equal(["1.0.0", "2.0.0", "3.0.0", "4.0.0"], await workflow.ListVersionsAsync());
 
+        // A change that someone else saves while the restore runs is not lost either.
+        await workflow.SaveDraftAsync(Latest, 10);
+        await Assert.ThrowsAsync<WorkflowDraftChangedException>(() => workflow.RestoreAsync(old, meanwhile: () => workflow.SaveDraftAsync(Edited, 20)));
+        Assert.Equal("send-fax", await workflow.ReadDraftAsync());
+        Assert.Equal(["1.0.0", "2.0.0", "3.0.0", "4.0.0"], await workflow.ListVersionsAsync());
+
         // A repeated request finds its own result.
         var key = $"restore-{Guid.NewGuid():N}";
         var replaced = await workflow.RestoreAsync(old, replaceDraftChanges: true, key);
@@ -94,7 +102,11 @@ internal sealed class VersionManagementScenarios
         await Assert.ThrowsAsync<WorkflowVersionDeletionUnavailableException>(() => workflow.DeleteAsync(old, guard: null));
         Assert.Equal(["1.0.0", "2.0.0"], await workflow.ListVersionsAsync());
 
-        await workflow.DeleteAsync(old, unused);
+        var key = $"delete-{Guid.NewGuid():N}";
+        await workflow.DeleteAsync(old, unused, key);
+        // A repeated request finds its own result.
+        await workflow.DeleteAsync(old, unused, key);
+        await Assert.ThrowsAsync<EntityNotFoundException>(() => workflow.DeleteAsync(old, unused));
         Assert.Equal(["1.0.0"], asked);
         Assert.Equal(["2.0.0"], await workflow.ListVersionsAsync());
         await using (var context = createContext())
@@ -156,29 +168,30 @@ internal sealed class VersionManagementScenarios
                 new WorkflowDefinitionVersion(_definitionId, "1.0.0") { Id = versionId, State = Old });
     }
 
-    private async Task<WorkflowDefinitionVersionDetailsView> RestoreAsync(string versionId, bool replaceDraftChanges = false, string? operationKey = null)
+    private async Task<WorkflowDefinitionVersionDetailsView> RestoreAsync(string versionId, bool replaceDraftChanges = false, string? operationKey = null, Func<Task>? meanwhile = null)
     {
         await using var context = _createContext();
         var serializer = SerializationServices.PayloadSerializer();
         var writer = new EfDesignAtomicWriter(context, _access);
         var identities = new TestIdentityGenerator();
         var versions = Versions(context);
-        return await new Endpoint(
+        return await new RestoreEndpoint(
             new WorkflowVersionDetailsReader(versions, new EfWorkflowDefinitionVersionLayoutStore(context, _access)),
             versions,
             new EfWorkflowDefinitionDraftStore(context, serializer, _access),
             new EfCloneDraftFromVersionCommand(context, _access, writer, identities, serializer, _locks),
-            UpdateDraft(context),
+            new UpdatesAfter(meanwhile, UpdateDraft(context)),
             new EfPromoteDraftToVersionCommand(context, _access, writer, serializer, identities, versions, _locks),
             new NoCredentialLiterals(),
             [new AllowsEveryone()]).HandleAsync(new(operationKey, versionId, replaceDraftChanges), CancellationToken.None);
     }
 
-    private async Task DeleteAsync(string versionId, IWorkflowVersionDeletionGuard? guard)
+    private async Task DeleteAsync(string versionId, IWorkflowVersionDeletionGuard? guard, string? operationKey = null)
     {
         await using var context = _createContext();
-        await new EfDeleteWorkflowDefinitionVersionCommand(context, _access, new EfDesignAtomicWriter(context, _access), guard)
-            .Execute(new DesignOperationKey($"delete-{Guid.NewGuid():N}"), versionId);
+        await new DeleteEndpoint(Versions(context),
+            new EfDeleteWorkflowDefinitionVersionCommand(context, _access, new EfDesignAtomicWriter(context, _access), guard),
+            [new AllowsEveryone()]).HandleAsync(new(operationKey, versionId), CancellationToken.None);
     }
 
     private async Task SaveDraftAsync(WorkflowDefinitionState state, double x)
@@ -218,6 +231,16 @@ internal sealed class VersionManagementScenarios
         {
             check(version);
             return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Lets something else happen between the check of the draft and its update.</summary>
+    private sealed class UpdatesAfter(Func<Task>? meanwhile, IUpdateDraftCommand inner) : IUpdateDraftCommand
+    {
+        public async Task Execute(DesignOperationKey operationKey, UpdateDraftRequest request, CancellationToken cancellationToken = default)
+        {
+            if (meanwhile is not null) await meanwhile();
+            await inner.Execute(operationKey, request, cancellationToken);
         }
     }
 

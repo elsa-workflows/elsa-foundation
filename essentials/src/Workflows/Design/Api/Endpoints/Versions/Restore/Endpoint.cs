@@ -59,7 +59,7 @@ public sealed class Endpoint(
                 throw new DraftHasChangesException();
             draftId = current.View.Id;
             await updateDraft.Execute(key, new UpdateDraftRequest(draftId, state, old.Layout.Select(record => record.ToRecord()).ToArray(),
-                old.ActivityPresentation.Select(record => record.ToRecord()).ToArray()), cancellationToken);
+                old.ActivityPresentation.Select(record => record.ToRecord()).ToArray(), current.Revision), cancellationToken);
         }
         else
             draftId = await cloneDraft.Execute(key, old.Id, cancellationToken);
@@ -71,10 +71,11 @@ public sealed class Endpoint(
         return await versions.ReadAsync(await promoteDraft.Execute(key, draftId, null, draft.StateHash, cancellationToken), cancellationToken);
     }
 
-    private async Task<(WorkflowDraftView View, string StateHash)?> FindDraftAsync(string definitionId, CancellationToken cancellationToken) =>
+    private async Task<(WorkflowDraftView View, string StateHash, long? Revision)?> FindDraftAsync(string definitionId, CancellationToken cancellationToken) =>
         await draftStore.FindByWorkflowDefinitionIdAsync(definitionId, cancellationToken) is { } draft &&
         await draftStore.FindWithLayoutByIdAsync(draft.Id, cancellationToken) is { } current
-            ? (WorkflowDraftView.From(current.Draft, current.Layout, current.ActivityPresentation), WorkflowDraftStateHash.Compute(current.Draft.StateSource))
+            ? (WorkflowDraftView.From(current.Draft, current.Layout, current.ActivityPresentation), WorkflowDraftStateHash.Compute(current.Draft.StateSource),
+                current.Draft.Source?.Revision)
             : null;
 
     /// <summary>Whether replacing the draft loses nothing. A draft that equals some other version only costs a question.</summary>

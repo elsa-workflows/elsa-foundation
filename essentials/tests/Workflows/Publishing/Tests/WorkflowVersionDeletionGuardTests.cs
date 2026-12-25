@@ -1,3 +1,4 @@
+using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Exceptions;
 using Elsa.Workflows.Design.Persistence.Core.Filters;
@@ -18,6 +19,8 @@ public sealed class WorkflowVersionDeletionGuardTests
     private readonly InMemoryWorkflowExecutableSourceReferenceStore _references = new();
     private readonly InMemoryWorkflowExecutableStore _executables = new();
     private readonly Runs _runs = new();
+    private readonly Definitions _definitions = new();
+    private readonly Reader _reader = new();
 
     [Fact]
     public async Task A_version_is_free_once_another_one_is_published_and_its_runs_are_finished()
@@ -70,14 +73,41 @@ public sealed class WorkflowVersionDeletionGuardTests
         }
         await PublishAsync("orders", "1.0.0", Executable("orders-v1", caller));
         await PublishAsync("invoice", "2.0.0", NewChild);
-        Assert.Contains("Workflow 'Name of orders' still uses version 1.0.0", await RefusalAsync("1.0.0"), StringComparison.Ordinal);
+        Assert.Contains("is started by workflow 'Name of orders'. Publish that workflow again", await RefusalAsync("1.0.0"), StringComparison.Ordinal);
 
         await PublishAsync("orders", "2.0.0", Executable("orders-v2", NewChild));
         // A run of the old caller can still start the old version.
         _runs.Add("orders", new("orders-v1", "orders:1.0.0"));
-        Assert.Contains("'Name of orders'", await RefusalAsync("1.0.0"), StringComparison.Ordinal);
+        Assert.Contains("unfinished runs of workflow 'Name of orders'", await RefusalAsync("1.0.0"), StringComparison.Ordinal);
 
         _runs.Clear();
+        await CheckAsync("1.0.0");
+    }
+
+    [Fact]
+    public async Task A_workflow_the_person_may_not_see_is_not_named()
+    {
+        await PublishAsync("invoice", "1.0.0", Child);
+        await PublishAsync("orders", "1.0.0", Executable("orders-v1", Child));
+        await PublishAsync("invoice", "2.0.0", NewChild);
+        _reader.Denied = "orders";
+
+        var refusal = await RefusalAsync("1.0.0");
+
+        Assert.Contains("is started by another workflow", refusal, StringComparison.Ordinal);
+        Assert.DoesNotContain("orders", refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_unpublished_caller_counts_until_it_is_deleted_permanently()
+    {
+        await PublishAsync("invoice", "1.0.0", Child);
+        await PublishAsync("orders", "1.0.0", Executable("orders-v1", Child));
+        await PublishAsync("invoice", "2.0.0", NewChild);
+        await UnpublishAsync("orders");
+        Assert.Contains("which is unpublished but can still be restored", await RefusalAsync("1.0.0"), StringComparison.Ordinal);
+
+        _definitions.Deleted = "orders";
         await CheckAsync("1.0.0");
     }
 
@@ -97,10 +127,22 @@ public sealed class WorkflowVersionDeletionGuardTests
         Assert.Contains("runs that are not finished", await RefusalAsync("1.0.0"), StringComparison.Ordinal);
     }
 
+    /// <summary>A copy has the same executable, but its versions are not versions of this workflow.</summary>
+    [Fact]
+    public async Task A_published_copy_of_the_workflow_does_not_free_the_version()
+    {
+        await PublishAsync("invoice", "1.0.0", Child);
+        await PublishAsync("orders", "1.0.0", Executable("orders-v1", Child));
+        await PublishAsync("invoice", "2.0.0", NewChild);
+        await PublishAsync("invoice-copy", "1.0.0", Child);
+
+        Assert.Contains("'Name of orders'", await RefusalAsync("1.0.0"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Nothing_is_deleted_when_the_host_cannot_list_unfinished_runs() =>
         await Assert.ThrowsAsync<WorkflowVersionDeletionUnavailableException>(() =>
-            new WorkflowVersionDeletionGuard(_slots, _references, _executables, new Definitions(), TimeProvider.System).EnsureCanDeleteAsync(Version("1.0.0")));
+            new WorkflowVersionDeletionGuard(_slots, _references, _executables, _definitions, [_reader], TimeProvider.System).EnsureCanDeleteAsync(Version("1.0.0")));
 
     private async Task<string> RefusalAsync(string version)
     {
@@ -110,7 +152,7 @@ public sealed class WorkflowVersionDeletionGuardTests
     }
 
     private Task CheckAsync(string version) =>
-        new WorkflowVersionDeletionGuard(_slots, _references, _executables, new Definitions(), TimeProvider.System, _runs).EnsureCanDeleteAsync(Version(version));
+        new WorkflowVersionDeletionGuard(_slots, _references, _executables, _definitions, [_reader], TimeProvider.System, _runs).EnsureCanDeleteAsync(Version(version));
 
     private static WorkflowDefinitionVersion Version(string version) => new("invoice", version) { Id = $"invoice:{version}" };
 
@@ -153,10 +195,20 @@ public sealed class WorkflowVersionDeletionGuardTests
             _runs.Where(entry => entry.DefinitionId == definitionId).Select(entry => entry.Run).ToAsyncEnumerable();
     }
 
+    private sealed class Reader : IWorkflowDefinitionAuthorizer
+    {
+        public string? Denied { get; set; }
+
+        public ValueTask<bool> CanReadAsync(string definitionId, CancellationToken cancellationToken = default) => new(definitionId != Denied);
+        public ValueTask<bool> CanManageAsync(string definitionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
     private sealed class Definitions : IWorkflowDefinitionStore
     {
+        public string? Deleted { get; set; }
+
         public Task<WorkflowDefinition?> FindByIdAsync(string id, CancellationToken cancellationToken = default) =>
-            Task.FromResult<WorkflowDefinition?>(new() { Id = id, Name = $"Name of {id}" });
+            Task.FromResult<WorkflowDefinition?>(id == Deleted ? null : new() { Id = id, Name = $"Name of {id}" });
 
         public Task<WorkflowDefinition> GetAsync(string id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<WorkflowDefinition>> ListAsync(WorkflowDefinitionFilter filter, CancellationToken cancellationToken = default) => throw new NotSupportedException();

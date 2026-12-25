@@ -52,7 +52,7 @@ public sealed class CredentialLiteralEndpointTests
         using var response = await SendAsync(host, "DraftsPromote", State(ActivityVersionId, Bind(CredentialKey, "Secret")));
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Contains("changed after it was read for promotion", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("changed after it was read", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     [Fact]

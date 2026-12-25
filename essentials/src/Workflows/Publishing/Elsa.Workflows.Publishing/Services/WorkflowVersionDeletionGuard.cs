@@ -1,3 +1,4 @@
+using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Exceptions;
@@ -20,6 +21,7 @@ internal sealed class WorkflowVersionDeletionGuard(
     IWorkflowExecutableSourceReferenceReader references,
     IWorkflowExecutableStore executables,
     IWorkflowDefinitionStore definitions,
+    IEnumerable<IWorkflowDefinitionAuthorizer> authorizers,
     TimeProvider timeProvider,
     IUnfinishedWorkflowRunReader? unfinishedRuns = null) : IWorkflowVersionDeletionGuard
 {
@@ -42,21 +44,29 @@ internal sealed class WorkflowVersionDeletionGuard(
                 _ => $"Version {version.Version} has runs that are not finished. Wait until they finish, or cancel them first."
             });
 
-        if (await FindCallerAsync(version.Id, artifacts, cancellationToken) is { } caller)
-            throw new WorkflowVersionInUseException(version.Id,
-                $"Workflow '{caller}' still uses version {version.Version}. Publish '{caller}' again, wait until its older runs finish, and then delete this version.");
+        if (await FindCallerAsync(version, artifacts, cancellationToken) is var (caller, callerUse))
+        {
+            var name = await DescribeAsync(caller, cancellationToken);
+            throw new WorkflowVersionInUseException(version.Id, callerUse switch
+            {
+                Use.Published => $"Version {version.Version} is started by {name}. Publish that workflow again first.",
+                Use.Restorable => $"Version {version.Version} is started by {name}, which is unpublished but can still be restored. Publish that workflow again, or delete it permanently first.",
+                _ => $"Version {version.Version} can still be started by unfinished runs of {name}. Wait until they finish, or cancel them first."
+            });
+        }
     }
 
-    /// <summary>The name of a workflow that is in use and starts one of the version's executables, directly or through other workflows.</summary>
-    private async Task<string?> FindCallerAsync(string versionId, IReadOnlySet<string> artifacts, CancellationToken cancellationToken)
+    /// <summary>A workflow that is in use and starts one of the version's executables, directly or through other workflows.</summary>
+    private async Task<(string DefinitionId, Use Use)?> FindCallerAsync(WorkflowDefinitionVersion version, IReadOnlySet<string> artifacts, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var needed = new Queue<string>();
         foreach (var artifact in artifacts)
         {
-            // A restored version can have the same executable as the old one. Its callers then have a published version to show.
+            // A restored version can have the same executable as the old one. Its callers then have a published version of this
+            // workflow to show. A copy of the workflow shares the executable too, but is another workflow.
             var publications = Published(await references.ListAllByArtifactAsync(artifact, cancellationToken));
-            if (!publications.Any(publication => publication.DefinitionVersionId != versionId && publication.IsLive(now)))
+            if (!publications.Any(publication => publication.DefinitionId == version.DefinitionId && publication.DefinitionVersionId != version.Id && publication.IsLive(now)))
                 needed.Enqueue(artifact);
         }
 
@@ -67,12 +77,23 @@ internal sealed class WorkflowVersionDeletionGuard(
                 if (!seen.Add(caller)) continue;
                 var publications = Published(await references.ListAllByArtifactAsync(caller, cancellationToken));
                 foreach (var definition in publications.GroupBy(publication => publication.DefinitionId, StringComparer.Ordinal))
-                    if (await FindUseAsync([.. definition], run => run.ArtifactId == caller, cancellationToken) is not Use.None)
-                        return (await definitions.FindByIdAsync(definition.Key, cancellationToken))?.Name ?? definition.Key;
+                {
+                    var use = await FindUseAsync([.. definition], run => run.ArtifactId == caller, cancellationToken);
+                    // A workflow that was deleted permanently leaves its slot behind, but nobody can restore its publication.
+                    if (use is Use.Restorable && await definitions.FindByIdAsync(definition.Key, cancellationToken) is null) continue;
+                    if (use is not Use.None) return (definition.Key, use);
+                }
                 needed.Enqueue(caller);
             }
         return null;
     }
+
+    /// <summary>Names the workflow only to someone who may see it.</summary>
+    private async Task<string> DescribeAsync(string definitionId, CancellationToken cancellationToken) =>
+        authorizers.ToArray() is [var authorizer] && await authorizer.CanReadAsync(definitionId, cancellationToken) &&
+        await definitions.FindByIdAsync(definitionId, cancellationToken) is { } definition
+            ? $"workflow '{definition.Name}'"
+            : "another workflow";
 
     /// <summary>What still uses these publications of one workflow.</summary>
     private async Task<Use> FindUseAsync(IReadOnlyCollection<WorkflowExecutableSourceReference> publications,

@@ -372,8 +372,15 @@ public sealed class EfUpdateDraftCommand(WorkflowsDesignDbContext db, IPersisten
         {
             var row = await Scoped(Db.Drafts, x => x.TenantId).SingleOrDefaultAsync(x => x.IdLookupHash == EfDesignSupport.LookupHash(request.DraftId), token) ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinitionDraft), request.DraftId);
             EfDesignSupport.EnsureExactIdentity(request.DraftId, row.Id, "workflow draft update lookup");
-            row.State = request.State;
             var source = row.Source ?? throw new InvalidOperationException("Workflow source storage is unavailable.");
+            if (request.ExpectedRevision is { } expectedRevision)
+            {
+                // The caller can have read the draft through this same context, which then still holds that older read.
+                await Db.Entry(source).ReloadAsync(token);
+                if (source.Revision != expectedRevision)
+                    throw new WorkflowDraftChangedException(row.Id);
+            }
+            row.State = request.State;
             // Preserve the domain command's locked mutation semantics; CAS is enforced by the shared row at commit.
             EfSourceRevisions.StageSave(Db, source, WorkflowSourceRevisions.Scope(row.TenantId), row.WorkflowDefinitionId, row.Id, source.Revision, row.Id, WorkflowSourceRevisions.Profile, stateJson);
             errors = inlineEvents is null ? [] : (await inlineEvents.DeriveValidationErrorsAsync(row, token)).ToArray();

@@ -24,8 +24,9 @@ public sealed class Endpoint(
 
     public override async Task HandleAsync(DeleteVersion request, CancellationToken cancellationToken)
     {
-        var version = await versionStore.GetAsync(request.VersionId, cancellationToken);
-        await WorkflowVersionManagement.RequireAsync(authorizers, version.DefinitionId, cancellationToken);
-        await deleteCommand.Execute(DesignOperationKey.CreateOrGenerate(request.OperationKey), version.Id, cancellationToken);
+        // Without the version, the command still answers a repeated request that already deleted it.
+        if (await versionStore.FindByIdAsync(request.VersionId, cancellationToken) is { } version)
+            await WorkflowVersionManagement.RequireAsync(authorizers, version.DefinitionId, cancellationToken);
+        await deleteCommand.Execute(DesignOperationKey.CreateOrGenerate(request.OperationKey), request.VersionId, cancellationToken);
     }
 }

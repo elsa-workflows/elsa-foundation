@@ -113,7 +113,7 @@ checks only organization metadata.
 `IWorkflowDefinitionAuthorizer` in Workflow Design Core exposes the same current per-definition
 read/manage decisions to other participating modules. Its HTTP implementation checks typed native
 resources and tenant-scoped existence; the definition GET and the version GET honor the selected replacement before
-returning details. See the [owner authorization contract](EXTENSION_POINTS.md#iworkflowdefinitionauthorizer-contract--elsaworkflowsdesigncore).
+returning details, and restoring or deleting a version honors its management decision. See the [owner authorization contract](EXTENSION_POINTS.md#iworkflowdefinitionauthorizer-contract--elsaworkflowsdesigncore).
 See the [visibility contract](EXTENSION_POINTS.md#overridable-contracts).
 
 See [EXTENSION_POINTS.md](EXTENSION_POINTS.md) for persistence ports, structure handlers, and input-option providers. API clients should use the published HTTP contracts rather than implementation services.
