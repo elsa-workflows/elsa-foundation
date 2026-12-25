@@ -65,7 +65,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
                 Assert.Equal(WorkflowExecutionStatus.Completed, native.Workflow.Status);
                 foreach (var run in new[] { native, imported })
                 {
-                    var value = run.Workflow!.RootVariableFrame!.Values["captured"];
+                    var value = run.Variables!["captured"];
                     using var oracle = JsonDocument.Parse(expected);
                     Assert.Equal(oracle.RootElement.ValueKind == JsonValueKind.Null ? ValuePresence.ExplicitNull : ValuePresence.Present, value.Presence);
                     if (value.Presence == ValuePresence.Present) Assert.True(JsonElement.DeepEquals(oracle.RootElement, value.InlineValue!.Value), run.Describe());
@@ -141,7 +141,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
             foreach (var run in new[] { native, imported })
             {
                 Assert.Equal(WorkflowExecutionStatus.Completed, run.Workflow!.Status);
-                Assert.Equal("kept", run.Workflow.RootVariableFrame!.Values["captured"].InlineValue?.GetString());
+                Assert.Equal("kept", run.Variables!["captured"].InlineValue?.GetString());
             }
             Assert.Equal(await Diagnostics(host, native), await Diagnostics(host, imported));
         }
@@ -261,7 +261,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         var replay = await destination.RunAsync(published);
         Assert.Equal(original.Workflow!.Status, replay.Workflow!.Status);
         Assert.Equal(WorkflowExecutionStatus.Completed, replay.Workflow.Status);
-        var left = original.Workflow.RootVariableFrame!.Values["captured"]; var right = replay.Workflow.RootVariableFrame!.Values["captured"];
+        var left = original.Variables!["captured"]; var right = replay.Variables!["captured"];
         Assert.Equal(left.Presence, right.Presence);
         using var expected = JsonDocument.Parse(enabled ? item.On : item.Off!);
         Assert.True(JsonElement.DeepEquals(expected.RootElement, right.InlineValue!.Value), replay.Describe());

@@ -5,8 +5,8 @@ import hashlib
 import importlib.util
 import json
 
-helper_path = Path(__file__).with_name('generate-variable-hash-vectors.py')
-spec = importlib.util.spec_from_file_location('canonical_fixture', helper_path)
+helper_path = Path(__file__).with_name('canonical_json.py')
+spec = importlib.util.spec_from_file_location('canonical_json', helper_path)
 helper = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(helper)
 

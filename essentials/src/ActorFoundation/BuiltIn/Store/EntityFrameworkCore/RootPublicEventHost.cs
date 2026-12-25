@@ -1,4 +1,6 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Kernel.Durable;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
@@ -21,7 +23,9 @@ internal sealed record RootPublicEventHost(string ActorType)
         {
             if (expected is null)
                 throw new StoreFormatException("Set the Event host actor type when installing a new shipped store.");
-            await EventDispatchStatements.For(db).InsertHostAsync(db, expected, token);
+            await using var engine = EngineDialect.For(db).Open(db);
+            engine.Add(new PublicEventHostEntity { Singleton = true, ActorType = expected.ActorType });
+            await engine.SaveChangesAsync(token);
         }
         await ReadAsync(db, token);
     }
@@ -35,8 +39,9 @@ internal sealed record RootPublicEventHost(string ActorType)
 
     internal static async Task<RootPublicEventHost> ReadAsync(KernelDb db, CancellationToken token)
     {
-        var installed = await EventDispatchStatements.For(db).ReadHostAsync(db, token)
-            ?? throw new StoreFormatException("The store has no public Event host authority.");
+        await using var engine = EngineDialect.For(db).Open(db);
+        var installed = await engine.Set<PublicEventHostEntity>().Where(row => row.Singleton).Select(row => new RootPublicEventHost(row.ActorType))
+            .SingleOrDefaultAsync(token) ?? throw new StoreFormatException("The store has no public Event host authority.");
         if (db.PublicEventHost is { } expected && !expected.MatchesEventAuthority(installed))
             throw new StoreFormatException("The public Event host authority differs from the configured actor type.");
         return installed;

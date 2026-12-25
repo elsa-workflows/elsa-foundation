@@ -26,7 +26,7 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
     public bool Owns(UserTaskRecord task) => task.TenantId == persistence.Value &&
         task.ActorRecipient is { } recipient && recipient.ActorId == task.WorkflowExecutionId &&
         recipient.FrameId == task.InvocationId && recipient.FrameId == task.Id &&
-        !string.IsNullOrWhiteSpace(recipient.WaitId) && task.OperationKey == task.Id && task.Recipient is null;
+        !string.IsNullOrWhiteSpace(recipient.WaitId) && task.OperationKey == task.Id;
 
     internal async ValueTask<bool> OpenAsync(Contracts.JobContext context, UserTaskCreation request, CancellationToken token)
     {

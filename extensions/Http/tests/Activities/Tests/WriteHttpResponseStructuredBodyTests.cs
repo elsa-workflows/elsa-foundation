@@ -164,7 +164,7 @@ public sealed class WriteHttpResponseStructuredBodyTests
         var httpContext = new DefaultHttpContext();
         httpContext.Response.Body = new MemoryStream();
 
-        await HttpResponseInstructionDelivery.WriteAsync(httpContext.Response, instruction, "wf-1",
+        await HttpResponseWriter.WriteAsync(httpContext.Response, instruction, "wf-1",
             factory is null ? [] : [factory], CancellationToken.None);
 
         httpContext.Response.Body.Position = 0;

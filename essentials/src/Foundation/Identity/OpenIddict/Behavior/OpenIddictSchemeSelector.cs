@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
+using OpenIddict.Abstractions;
 using OpenIddict.Validation.AspNetCore;
 
 namespace Elsa.Foundation.Identity.OpenIddict;
@@ -11,10 +12,11 @@ namespace Elsa.Foundation.Identity.OpenIddict;
 /// Picks the concrete authentication scheme for a request behind the
 /// <see cref="OpenIddictIdentityDefaults.SelectorScheme"/> policy scheme:
 /// <list type="bullet">
-/// <item><c>Authorization: Bearer</c> with a first-party token (issuer matches
+/// <item>A bearer token (in the <c>Authorization</c> header or, without one, in the <c>access_token</c> query parameter,
+/// the only place where a browser WebSocket can send it) that is first-party (issuer matches
 /// <see cref="OpenIddictIdentityOptions.Issuer"/>, or unparseable) → the OpenIddict validation handler.</item>
-/// <item><c>Authorization: Bearer</c> with a foreign issuer → <see cref="OpenIddictIdentityOptions.ExternalBearerScheme"/>
-/// (the external-OIDC JwtBearer scheme), when that scheme is registered.</item>
+/// <item>A bearer token with a foreign issuer → <see cref="OpenIddictIdentityOptions.ExternalBearerScheme"/>
+/// (the external-OIDC JwtBearer scheme), when that scheme is registered. That scheme reads the header only.</item>
 /// <item>No bearer but the identity cookie present → <see cref="OpenIddictIdentityOptions.InteractiveScheme"/>,
 /// when registered.</item>
 /// <item>Anything else → the OpenIddict validation handler, whose challenge is a clean 401.</item>
@@ -30,10 +32,10 @@ public static class OpenIddictSchemeSelector
     {
         var options = context.RequestServices.GetRequiredService<IOptions<OpenIddictIdentityOptions>>().Value;
 
-        var authorization = context.Request.Headers.Authorization.ToString();
-        if (authorization.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase))
+        // A token beats the cookie wherever it is sent. A SignalR client sends it in the header to negotiate and in the query
+        // to connect, and SignalR refuses the connection when those two requests don't have the same identity (since ASP.NET Core 10.0.16).
+        if (FindBearerToken(context.Request) is { } token)
         {
-            var token = authorization[BearerPrefix.Length..].Trim();
             if (!IsLocallyIssued(token, options.Issuer) && IsRegistered(context, options.ExternalBearerScheme))
                 return options.ExternalBearerScheme;
 
@@ -44,6 +46,16 @@ public static class OpenIddictSchemeSelector
             return options.InteractiveScheme;
 
         return OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
+    }
+
+    private static string? FindBearerToken(HttpRequest request)
+    {
+        var authorization = request.Headers.Authorization.ToString();
+        if (authorization.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase))
+            return authorization[BearerPrefix.Length..].Trim();
+
+        var token = request.Query[OpenIddictConstants.Parameters.AccessToken].ToString();
+        return token.Length > 0 ? token : null;
     }
 
     private static bool IsLocallyIssued(string token, string issuer)

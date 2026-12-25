@@ -34,6 +34,7 @@ A run counts until it completes, faults or is cancelled. A run that waits, for e
 |---|---|
 | Execute API | `409` with `reason: "AlreadyRunning"` and the active run in `activeWorkflowExecutionId` |
 | Request to an HTTP Endpoint | `409` |
+| Timer or Cron | None. That time is skipped, the host logs it, and the schedule goes on |
 
 A refused start leaves no run behind and is not started later. Repeating a start with the `idempotencyKey` of a run that did start answers `Duplicate` with that run, as it does for every workflow.
 
@@ -51,7 +52,7 @@ Publishing fails when the strategy could not hold:
 - The workflow is set to [`Ephemeral`](persistence-modes.md), because other hosts cannot see a run in memory. A workflow that sets no mode runs as `Balanced` when the host's default is `Ephemeral`.
 - The strategy needs a correlation id and the workflow starts from a Timer, a Cron or an HTTP Endpoint, which carry none.
 
-> **Not covered yet:** runs started by a Timer, a Cron, an event, a standalone trigger or **Dispatch Workflow** do not follow the strategy. They always start, and they do not block other starts.
+> **Not covered yet:** runs started by an event, a standalone trigger or **Dispatch Workflow** do not follow the strategy. They always start, and they do not block other starts.
 
 ## Write your own strategy
 
@@ -72,6 +73,8 @@ Register it on every host:
 ```csharp
 services.AddSingleton<IWorkflowActivationStrategy, CustomerStrategy>();
 ```
+
+A host without it does not serve the workflows that use it, and logs which ones. A Timer or Cron that is already set keeps its strategy, whichever host runs it.
 
 Workflows store the alias. Do not rename it while runs are active, or those runs no longer block new ones.
 

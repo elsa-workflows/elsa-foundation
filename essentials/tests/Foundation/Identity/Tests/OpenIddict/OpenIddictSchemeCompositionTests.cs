@@ -173,6 +173,10 @@ public sealed class OpenIddictSchemeCompositionTests : IAsyncDisposable
         var context = CreateContext(provider, authorization: $"Bearer {CreateForeignJwt()}");
 
         Assert.Equal(new OidcAuthenticationOptions().JwtBearerScheme, OpenIddictSchemeSelector.SelectScheme(context));
+
+        // The header wins over a token in the query.
+        context.Request.QueryString = new("?access_token=not-a-jwt");
+        Assert.Equal(new OidcAuthenticationOptions().JwtBearerScheme, OpenIddictSchemeSelector.SelectScheme(context));
     }
 
     [Fact]
@@ -183,8 +187,12 @@ public sealed class OpenIddictSchemeCompositionTests : IAsyncDisposable
         Assert.Equal(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme, OpenIddictSchemeSelector.SelectScheme(context));
     }
 
-    [Fact]
-    public void Selector_Routes_Cookie_Requests_To_The_Interactive_Scheme_When_Registered()
+    // A browser's WebSocket carries the token in the query and the cookie beside it.
+    [Theory]
+    [InlineData("", "Elsa.Identity.Cookie")]
+    [InlineData("?access_token=", "Elsa.Identity.Cookie")]
+    [InlineData("?access_token=not-a-jwt", OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)]
+    public void Selector_Routes_Cookie_Requests_To_The_Interactive_Scheme_Unless_They_Carry_A_Token(string query, string expectedScheme)
     {
         // A container where the identity cookie scheme (ASP.NET Core Identity module name) exists.
         var services = new ServiceCollection();
@@ -196,8 +204,9 @@ public sealed class OpenIddictSchemeCompositionTests : IAsyncDisposable
         using var provider = services.BuildServiceProvider();
 
         var context = CreateContext(provider, cookie: "Elsa.Identity.Cookie=session-value");
+        context.Request.QueryString = new(query);
 
-        Assert.Equal("Elsa.Identity.Cookie", OpenIddictSchemeSelector.SelectScheme(context));
+        Assert.Equal(expectedScheme, OpenIddictSchemeSelector.SelectScheme(context));
     }
 
     [Fact]

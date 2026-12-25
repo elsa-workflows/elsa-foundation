@@ -53,9 +53,9 @@ module's availability reason for the pinned activity version.
 - **Kind:** Fan-in by alias. A workflow names one strategy in `strategyOptions.activationStrategyType`; without one, every start runs.
 - **Signature:** `Alias`, `DisplayName`, `RequiresCorrelationId`, `GetExclusiveKey(context)`.
 - **Built in:** `Singleton`, `CorrelatedSingleton`, `Correlation`.
-- **Depends on it:** `KernelActivationCoordinator` refuses to publish a workflow whose strategy cannot hold (`activation-strategy-unsupported`);
-  a start through the Execute API or an HTTP request gives the key to the engine, which claims it in the transaction that
-  creates the run. The other starts do not use it yet.
+- **Depends on it:** `KernelActivationCoordinator` refuses to publish a workflow whose strategy cannot hold (`activation-strategy-unsupported`)
+  and to serve one whose strategy the host does not have; a start through the Execute API, an HTTP request or a schedule gives
+  the key to the engine, which claims it in the transaction that creates the run. The other starts do not use it yet.
 - **Extend:** `services.AddSingleton<IWorkflowActivationStrategy, MyStrategy>()` on every host. Two strategies under one alias
   fail the start. The [guide](../../../../../website/docs/essentials/activation-strategies.md#write-your-own-strategy) has an example.
 

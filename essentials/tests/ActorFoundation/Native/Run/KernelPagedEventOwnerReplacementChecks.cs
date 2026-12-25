@@ -24,11 +24,15 @@ internal static partial class KernelAuthoredEventChecks
         return 1;
 
         static bool IsAuthoredTicketInsert(DbCommand command) =>
-            command.CommandText.Contains("INSERT INTO \"elsa_engine_message\"", StringComparison.Ordinal) &&
+            Changes(command, "INSERT INTO", "elsa_engine_message") &&
             command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, Kinds.Publish));
 
-        static bool IsDispatchUpdate(DbCommand command) =>
-            command.CommandText.Contains("UPDATE \"elsa_engine_event_dispatch\"", StringComparison.Ordinal);
+        static bool IsDispatchUpdate(DbCommand command) => Changes(command, "UPDATE", "elsa_engine_event_dispatch");
+
+        // Npgsql quotes only the names that need it.
+        static bool Changes(DbCommand command, string verb, string table) =>
+            command.CommandText.Contains($"{verb} {table} ", StringComparison.Ordinal) ||
+            command.CommandText.Contains($"{verb} \"{table}\" ", StringComparison.Ordinal);
     }
 
     private static Task<InterruptedPage> InterruptPagedEventOwnerAsync(string provider, bool inBatch, string path,
@@ -142,7 +146,7 @@ internal static partial class KernelAuthoredEventChecks
 
         public void OnNext(KeyValuePair<string, object?> notice)
         {
-            if (notice.Value is CommandExecutedEventData { Result: 1 } command && _matches(command.Command))
+            if (notice.Value is CommandExecutedEventData command && _matches(command.Command))
                 _page = command.Context?.Database.CurrentTransaction?.TransactionId;
             else if (notice.Value is TransactionEndEventData committed && committed.TransactionId == _page)
             {

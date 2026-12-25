@@ -8,6 +8,7 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Kernel.Foundation.Contracts;
@@ -73,6 +74,7 @@ public sealed class KernelScheduleReconciliationTests
             .AddScoped<IRuntimeKernelScheduleOccurrenceDeliveryStore>(sp => sp.GetRequiredService<RuntimeLedger>())
             .AddScoped<IRuntimeKernelScheduleOccurrenceRetirementStore>(sp => sp.GetRequiredService<RuntimeLedger>())
             .AddScoped<IRuntimeKernelScheduleOccurrenceStore>(sp => sp.GetRequiredService<RuntimeLedger>())
+            .AddSingleton(new WorkflowActivationStrategies([]))
             .AddSingleton<IRuntimePersistenceModeResolver>(new KernelPersistenceModeResolver(PersistenceMode.Balanced))
             .AddSingleton(FixtureActivityRegistry(KernelHostCapabilities.All))
             .AddSingleton<IWorkflowExecutableStore>(material)
@@ -350,6 +352,8 @@ public sealed class KernelScheduleReconciliationTests
             if (occurrence == fixture.Older) fixture.RetryPass.TrySetResult();
             return ValueTask.CompletedTask;
         }
+
+        public ValueTask<bool> SkipAsync(RuntimeKernelScheduleOccurrence occurrence, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public ValueTask<IReadOnlyList<RuntimeKernelScheduleMaterializedOccurrence>> ListMaterializedAsync(TriggerScope scope,
             RuntimeKernelScheduleOccurrenceCursor? after, int limit, CancellationToken cancellationToken = default) => throw new NotSupportedException();

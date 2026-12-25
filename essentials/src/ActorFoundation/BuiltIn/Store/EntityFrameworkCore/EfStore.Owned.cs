@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
+using StoredMessage = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Kernel.EntityFramework;
 
@@ -100,7 +101,7 @@ public sealed partial class EfStore
         {
             var keys = waits.Keys.Select(wait => wait.Key);
             if (publications is { Count: > 0 }) keys = keys.Concat(publications.Select(publication => publication.Event.Key));
-            await RootAdmissionStatements.For(db).LockKeysAsync(db, keys.Distinct(StringComparer.Ordinal).ToArray(), cancellationToken);
+            await EngineDialect.For(db).LockKeysAsync(db, keys.Distinct(StringComparer.Ordinal).ToArray(), cancellationToken);
         }
         IReadOnlyList<SubscriptionRow> newKeeping = keeping.Length == 0 ? [] :
             await RootPublicEventLiveWaits.NewAsync(db, keeping, cancellationToken);
@@ -223,19 +224,22 @@ public sealed partial class EfStore
         if (publications is { Count: > 0 })
         {
             var bridgeTenant = await RootAuthoredStandaloneEvents.ReadTenantAsync(db, cancellationToken);
+            await using var engine = EngineDialect.For(db).Open(db);
+            var tickets = new List<StoredMessage>(publications.Count);
             var authorities = FoundationMetadataLimits.MaxTurnSends;
             long authorityBytes = FoundationMetadataLimits.MessageContentBytes;
             foreach (var publication in publications)
             {
                 var ticket = RootPublicEventTicket.Authored(publication.Event, publication.Ticket, now);
-                var staged = await RootEventStarts.StageMatchesAsync(db, publication.Event.Tenant!, ticket, authorities,
+                var staged = await RootEventStarts.StageMatchesAsync(engine, publication.Event.Tenant!, ticket, authorities,
                     authorityBytes, cancellationToken);
                 authorities -= staged.Count;
                 authorityBytes -= staged.Bytes;
-                await ticket.EnqueueAsync(db, cancellationToken);
-                if (bridgeTenant is not null)
-                    await RootAuthoredStandaloneEvents.CaptureAsync(db, publication.Root, ticket, bridgeTenant, cancellationToken);
+                tickets.Add(ticket.NewMessage());
+                if (publication.Root.Tenant == bridgeTenant) RootAuthoredStandaloneEvents.Capture(engine, publication.Root, ticket);
             }
+            db.InboxWrites.UnionWith(tickets.Select(ticket => ticket.Partition));
+            await MessageWriter.SaveAsync(db, engine, tickets, cancellationToken);
         }
         if (PastCommitStep(sentAt, batch) || abort?.TryCommit(batch.Lease) == false) return new Committed(false, 0, []);      // disposing the transaction rolls it back, or the caller that pinned it does
         if (borrowed is null) await transaction.CommitAsync(cancellationToken);

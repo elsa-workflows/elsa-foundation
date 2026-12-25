@@ -27,8 +27,7 @@ public sealed class StepWorkflowStateInspectionTests
     [Fact]
     public void Accepted_effect_kinds_survive_inspection_projection_without_payload_or_state_access()
     {
-        var state = Activity(new Dictionary<string, string> { [StepWorkflowStateEffects.MetadataKey] = "[\"outputs\",\"correlationId\",\"outputs\",\"unrecognized\"]" });
-        var projection = ActivityExecutionInspectionProjection.FromState(state, "checkpoint", DateTimeOffset.UnixEpoch);
+        var projection = Projection(new Dictionary<string, string> { [StepWorkflowStateEffects.MetadataKey] = "[\"outputs\",\"correlationId\",\"outputs\",\"unrecognized\"]" });
         var detail = ActivityExecutionInspectionView.From(projection, canInspectSensitiveValues: false);
         var summary = ActivityExecutionInspectionSummaryView.From(ActivityExecutionInspectionSummaryProjection.FromProjection(projection));
         Assert.Equal(["outputs", "correlationId"], detail.WorkflowStateEffects);
@@ -44,13 +43,12 @@ public sealed class StepWorkflowStateInspectionTests
             new StepWorkflowStateEffectReceipt("suspend-attempt", DateTimeOffset.UnixEpoch, "Suspension", ["outputs"]),
             new StepWorkflowStateEffectReceipt("resume-attempt", DateTimeOffset.UnixEpoch.AddMinutes(1), "Completion", ["correlationId"])
         };
-        var state = Activity(new Dictionary<string, string>
+        var projection = Projection(new Dictionary<string, string>
         {
             [StepWorkflowStateEffects.MetadataKey] = "[\"outputs\",\"correlationId\"]",
             [StepWorkflowStateEffects.ReceiptsMetadataKey] = JsonSerializer.Serialize(receipts)
         }) with { Status = ActivityExecutionStatus.Faulted };
-        var projection = ActivityExecutionInspectionProjection.FromState(state, "later-fault", DateTimeOffset.UnixEpoch.AddMinutes(2));
-        var detail = ActivityExecutionInspectionView.From(projection, canInspectSensitiveValues: false).WithVariableLifecycle(state, false);
+        var detail = ActivityExecutionInspectionView.From(projection, canInspectSensitiveValues: false);
         var summary = ActivityExecutionInspectionSummaryView.From(ActivityExecutionInspectionSummaryProjection.FromProjection(projection));
         Assert.Equal(2, detail.WorkflowStateEffectReceipts.Count);
         Assert.Equal("Suspension", detail.WorkflowStateEffectReceipts.First().Transition);
@@ -68,12 +66,12 @@ public sealed class StepWorkflowStateInspectionTests
     {
         var data = new Dictionary<string, string>();
         if (metadata is not null) data[StepWorkflowStateEffects.MetadataKey] = metadata;
-        var state = Activity(data) with { Status = ActivityExecutionStatus.Faulted };
-        var projection = ActivityExecutionInspectionProjection.FromState(state, "fault-checkpoint", DateTimeOffset.UnixEpoch);
+        var projection = Projection(data) with { Status = ActivityExecutionStatus.Faulted };
         Assert.Empty(ActivityExecutionInspectionView.From(projection).WorkflowStateEffects);
     }
 
-    private static ActivityExecutionState Activity(IReadOnlyDictionary<string, string> metadata) => new(
-        new ActivityExecution("body", "run", "node", "node", "Test", "1"), ActivityExecutionStatus.Completed, null,
-        DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null, null, null, null, null, [], [], 0, 0, metadata);
+    private static ActivityExecutionInspectionProjection Projection(IReadOnlyDictionary<string, string> metadata) => new(
+        "body", "run", "node", "node", "Test", "1", ActivityExecutionStatus.Completed, null, 0,
+        DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "checkpoint", "checkpoint", DateTimeOffset.UnixEpoch,
+        new(null, null, null, null, null, null, null, null, new Dictionary<string, string>()), [], [], [], [], metadata);
 }

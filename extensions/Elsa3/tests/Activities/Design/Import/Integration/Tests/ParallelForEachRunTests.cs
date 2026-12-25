@@ -21,7 +21,7 @@ public sealed class ParallelForEachRunTests(ITestOutputHelper output)
         output.WriteLine(run.Describe());
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        var seen = run.Workflow!.RootVariableFrame!.Values["seen"].InlineValue?.GetString();
+        var seen = run.Variables!["seen"].InlineValue?.GetString();
         Assert.Equal("0:acme-a;1:acme-b;2:acme-c;", seen);
     }
 }

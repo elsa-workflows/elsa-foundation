@@ -173,11 +173,12 @@ internal static class KernelHttpWaitChecks
             const string order = "registration-race";
             const string operation = "one-held-operation";
             var reference = await StartAsync("native", order);
+            var failing = await StartAsync("native", order);
             var route = $"/native/orders/{order}/cancel";
             var wait = KernelHttpEdge.Wait(serving, KernelHttpEdge.Route(serving, "POST", route)!, new HttpRequest("POST", route, null))!;
             var before = await fixture.EventCount(token);
             race.PauseNextMatch();
-            var first = PublishAsync(5_000);
+            var first = PublishAsync(20_000);
             Task<Contract.ActorRef> later;
             try
             {
@@ -185,6 +186,8 @@ internal static class KernelHttpWaitChecks
                 // that commits the new wait. Other keyed statements run meanwhile on other sessions (the pump's, for
                 // other keys), so the waiting session is known by whom it waits for, not by what it sent.
                 var publication = await race.EnteringMatch.Task.WaitAsync(token);
+                await fixture.Ingress.SendAsync(scope, new Contract.Target.Ref(failing), "fail-meanwhile", ParkProbe.InvalidWait, cancellationToken: token);
+                await AwaitViewAsync(failing, view => view.Park is not null);
                 later = StartAsync("native", order);
                 while (!await race.IsBlockingAsync(publication, token)) await Task.Delay(15, token);
                 Require(!later.IsCompleted, "the new wait cannot commit while a publication owns the key's transaction lock");
@@ -193,6 +196,8 @@ internal static class KernelHttpWaitChecks
             Require(await first is { Channel: "response", Error: null }, "the publication reaches the original committed wait");
             var registeredLater = await later;
             await AwaitViewAsync(reference, view => view.Header.Status == Contract.ActorStatus.Finished);
+            Require((await reads.InboxAsync(scope, failing, cancellationToken: token)).Items.All(item => item.Kind == ParkProbe.InvalidWait),
+                "a wait that was found before its workflow failed does not get the event");
             Require(await PublishAsync(500) is { Error: "repeat" } && await fixture.EventCount(token) == before + 1 &&
                 await StateAsync(registeredLater) == Contract.ActorStatus.Running,
                 "a repeated event is refused at once and does not reach the wait that committed later");
@@ -316,7 +321,8 @@ internal static class KernelHttpWaitChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData data,
             InterceptionResult<DbDataReader> result, CancellationToken token = default)
         {
-            if (command.CommandText.Contains("FOR SHARE OF i, s", StringComparison.Ordinal) && Interlocked.Exchange(ref _pause, 0) == 1)
+            if (command.CommandText.Contains("\"elsa_engine_actor\" WHERE \"Id\" IN", StringComparison.Ordinal) &&
+                command.CommandText.Contains("FOR SHARE", StringComparison.Ordinal) && Interlocked.Exchange(ref _pause, 0) == 1)
             {
                 EnteringMatch.TrySetResult(((Npgsql.NpgsqlConnection)command.Connection!).ProcessID);
                 await ContinueMatch.Task.WaitAsync(token);

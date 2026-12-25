@@ -16,7 +16,8 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// protected input to the variables, inputs and outputs that its value came from, because an author cannot mark a
 /// variable as sensitive. Then forward, into everything that reads a withheld value. Both ways pass through an expression,
 /// a script, and an activity that declares that it echoes the input. They stop at any other activity: it answers for its
-/// own outputs, and is not taken to repeat its protected inputs in them.
+/// own outputs, and is not taken to repeat its protected inputs in them. The run's outputs, correlation id and name are not
+/// its own, so an activity that can set those is treated as a script there.
 /// A value that is kept in memory or by a host's storage driver is withheld too, because a record would copy it to the
 /// database. That rule covers the steps that read or write the value itself. What a step makes of it is recorded.
 /// </remarks>
@@ -24,11 +25,12 @@ internal sealed class RecordableValuePlan
 {
     private const string WholeResult = "";
     private static readonly string NoResult = TypeAliasConvention.CanonicalAlias(typeof(ActivityUnit));
-    private const string WorkflowOutput = "output";
+    // The engine keeps a variable that is itself named "output" under "@output", so these names differ from that one.
+    private const string WorkflowOutput = "@outputs";
     private const string CorrelationId = "@correlation-id";
     private const string InstanceName = "@instance-name";
 
-    // What a script can read and write of the run beside its variables. A script does not say which of them it uses.
+    // What a script, or an activity that declares it, can read and write of the run beside its variables. The plan takes it to use them all.
     private static readonly string[] WorkflowState = [WorkflowOutput, CorrelationId, InstanceName];
 
     private readonly WorkflowExecutable _executable;
@@ -66,6 +68,10 @@ internal sealed class RecordableValuePlan
             .Where(variable => plan.IsVariableWithheld("", variable)).ToHashSet(StringComparer.Ordinal);
         var sensitiveInputs = (executable.InputContract?.Inputs ?? []).Select(input => input.Name)
             .Where(input => plan.IsVariableWithheld("", MemberOf(NativeExecutableMapper.InputVariable, input))).ToHashSet(StringComparer.Ordinal);
+        var sensitiveOutputs = workflow.Nodes.Values
+            .Where(node => executable.NodesById[node.Id].IntrinsicKind == WorkflowIntrinsicKind.SetOutput && plan.BodyOf(node).Length == 0)
+            .Select(TargetOf).Where(plan.IsOutputWithheld).ToHashSet(StringComparer.Ordinal);
+        var everyOutputSensitive = plan.IsVariableWithheld("", WorkflowOutput);
         // Last, because such a value is not a secret: it does not spread along the data flow.
         plan.WithholdKeptElsewhere();
 
@@ -73,7 +79,7 @@ internal sealed class RecordableValuePlan
             workflow.Nodes.Values.ToDictionary(node => node.Id, plan.Step, StringComparer.Ordinal),
             executable.WorkflowVariables.ToDictionary(variable => variableName(variable.Name), variable =>
                 new Native.RecordableValue(variable.VariableKey, variableName(variable.Name), plan.IsVariableWithheld("", variableName(variable.Name))), StringComparer.Ordinal),
-            sensitiveVariables, sensitiveInputs);
+            sensitiveVariables, sensitiveInputs, sensitiveOutputs, everyOutputSensitive);
     }
 
     private void UntilSettled(Action<Native.Node> follow)
@@ -191,12 +197,12 @@ internal sealed class RecordableValuePlan
         var copied = _executable.NodesById[node.Id].IntrinsicKind switch
         {
             WorkflowIntrinsicKind.Set => IsVariableWithheld(body, TargetOf(node)),
-            WorkflowIntrinsicKind.SetOutput => body.Length > 0 ? IsResultWithheld(body, TargetOf(node)) : IsVariableWithheld("", WorkflowOutput),
+            WorkflowIntrinsicKind.SetOutput => body.Length > 0 ? IsResultWithheld(body, TargetOf(node)) : IsOutputWithheld(TargetOf(node)),
             WorkflowIntrinsicKind.SetCorrelationId => IsVariableWithheld("", CorrelationId),
             WorkflowIntrinsicKind.SetInstanceName => IsVariableWithheld("", InstanceName),
             // A loop gives its body the items of one of its inputs.
             null when node.Type == typeof(Native.HostedComposite) => _iterationVariables(node.Id).Any(variable => IsVariableWithheld(body, variable)),
-            null => node.Hosted?.UsesScripts == true && SuppliesWithheld(node, body),
+            null => UsesWithheldState(node) || node.Hosted?.UsesScripts == true && SuppliesWithheld(node, body),
             _ => false
         };
         if (copied)
@@ -204,7 +210,7 @@ internal sealed class RecordableValuePlan
             foreach (var key in InputKeys(node)) WithholdInput(node, key);
             foreach (var read in node.Script?.Variables ?? [])
                 if (read.Variable is { } variable) WithholdVariable(body, variable);
-            if (node.Script?.WorkflowState == true) WithholdWorkflowState();
+            if (AccessesWorkflowState(node)) WithholdWorkflowState();
         }
         else if (IsResultWithheld(node.Id, WholeResult))
             foreach (var key in InputKeys(node).Where(key => IsEchoed(node, key))) WithholdInput(node, key);
@@ -221,7 +227,7 @@ internal sealed class RecordableValuePlan
 
     // Whether a script returned a withheld value, or may have written one.
     private bool SuppliesWithheld(Native.Node node, string body) =>
-        IsResultWithheld(node.Id, WholeResult) || WrittenBy(node.Script).Any(variable => IsVariableWithheld(body, variable)) || UsesWithheldState(node.Script);
+        IsResultWithheld(node.Id, WholeResult) || WrittenBy(node.Script).Any(variable => IsVariableWithheld(body, variable));
 
     private void WithholdInput(Native.Node node, string key)
     {
@@ -288,6 +294,7 @@ internal sealed class RecordableValuePlan
         }
         else if (InputKeys(node).Any(key => IsEchoed(node, key) && IsInputWithheld(node, key))) WithholdResult(node.Id, WholeResult);
 
+        if (AccessesWorkflowState(node) && (readsWithheld || UsesWithheldState(node))) WithholdWorkflowState();
         foreach (var (variable, path) in node.Captures)
             if (IsResultWithheld(node.Id, path)) WithholdVariable(body, variable);
     }
@@ -308,7 +315,7 @@ internal sealed class RecordableValuePlan
     {
         var access = node.Script;
         if (!readsWithheld && access?.Variables.Any(read => read.Variable is { } variable && IsVariableWithheld(body, variable)) != true &&
-            !UsesWithheldState(access))
+            !UsesWithheldState(node))
             return;
 
         WithholdResult(node.Id, WholeResult);
@@ -317,8 +324,10 @@ internal sealed class RecordableValuePlan
         if (access.WorkflowState) WithholdWorkflowState();
     }
 
-    private bool UsesWithheldState(Native.ScriptAccess? access) =>
-        access?.WorkflowState == true && WorkflowState.Any(state => IsVariableWithheld("", state));
+    private static bool AccessesWorkflowState(Native.Node node) => node.Script?.WorkflowState == true || node.Hosted?.AccessesWorkflowState == true;
+
+    private bool UsesWithheldState(Native.Node node) =>
+        AccessesWorkflowState(node) && WorkflowState.Any(state => _variables.Any(variable => variable.Body.Length == 0 && Contains(state, variable.Name)));
 
     private void WithholdWorkflowState()
     {
@@ -366,6 +375,9 @@ internal sealed class RecordableValuePlan
 
     private bool IsVariableWithheld(string body, string name) => _variables.Contains((body, name));
 
+    // A step sets one output. A script can set any of them.
+    private bool IsOutputWithheld(string name) => IsVariableWithheld("", WorkflowOutput) || IsVariableWithheld("", MemberOf(WorkflowOutput, name));
+
     // A part of a withheld result is withheld, and so is a result with a withheld part.
     private bool IsResultWithheld(string node, string path) => _results.Any(result => result.Node == node && (Contains(result.Path, path) || Contains(path, result.Path)));
 
@@ -374,7 +386,7 @@ internal sealed class RecordableValuePlan
 
     private void WithholdOutput(string body, string name)
     {
-        if (body.Length == 0) WithholdVariable("", WorkflowOutput);
+        if (body.Length == 0) WithholdVariable("", MemberOf(WorkflowOutput, name));
         else WithholdResult(body, name);
     }
 

@@ -1,5 +1,9 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Kernel.Foundation.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
+using StoredMessage = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Kernel.EntityFramework;
 
@@ -16,6 +20,8 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
     internal AuthoredPublication? Author { get; init; }
     internal bool Initial { get; init; }
     internal bool DeadLettered { get; init; }
+    internal long Sequence { get; init; }
+    internal int Attempts { get; init; }
     internal (string? Text, bool Escaped) Payload { get; init; }
 
     internal static RootPublicEventTicket Authored(EventRow publication, Message issued, long acceptedAt)
@@ -68,7 +74,8 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
             row.Id != FoundationEventIdentity.PublishId(new(wire.Key, wire.EventId, null, 0), wire.Incarnation))
             throw BadTicket();
         return new(row.Id, target, wire.Key, wire.EventId, wire.Incarnation, wire.Occurrence, row.KeepUntil)
-            { Author = wire.Author, Initial = wire.Initial, DeadLettered = deadLettered, Payload = (row.Payload, wire.PayloadEscaped) };
+            { Author = wire.Author, Initial = wire.Initial, DeadLettered = deadLettered, Payload = (row.Payload, wire.PayloadEscaped),
+                Sequence = row.Seq, Attempts = row.Attempts };
     }
 
     internal Message ToMessage()
@@ -87,38 +94,84 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
 
     private static InstanceRef Publisher(int partition) => InstanceRef.In(partition, "publisher");
 
-    internal async Task EnqueueAsync(KernelDb db, CancellationToken token)
+    /// <summary>The message that lets the owner of the target deliver this event.</summary>
+    internal StoredMessage NewMessage()
     {
         if (DeadLettered) throw BadTicket();
-        var written = await EventDispatchStatements.For(db).EnqueueTicketAsync(db, this, Header(Initial), token);
-        if (written != 1) throw BadTicket();
-        db.InboxWrites.Add(Target.Partition);
+        return new()
+        {
+            Id = Id, InboxScope = Scope, Target = Target.Id, Partition = Target.Partition, Kind = Kinds.Publish, Start = Header(Initial),
+            Payload = Payload.Text, KeepUntil = ReceiptUntil
+        };
     }
 
-    internal async Task<bool> DeadLetterAuthoredAsync(KernelDb db, long sequence, int attempts, bool fromPark, CancellationToken token)
-    {
-        if (Author is null || DeadLettered || Target == Publisher(Target.Partition)) throw BadTicket();
-        var statements = EventDispatchStatements.For(db);
-        if (!Initial && await statements.DeadLetterDispatchAsync(db, this, token) != 1) return false;
+    /// <summary>The record of how far this event has been delivered.</summary>
+    internal EventDispatchEntity NewDispatch() => new() { Occurrence = Occurrence, Ticket = Id, Target = Target.Id, Partition = Target.Partition };
 
-        var now = await statements.ReadClockAsync(db, token);
-        var until = checked(now + (long)AuthoredDeadLetterWindow.TotalMilliseconds);
-        // Keep the same ticket and initial body off the actor mailbox so retirement can remove its own residue.
-        var written = await statements.DeadLetterTicketAsync(db, this, Publisher(Target.Partition), Header(Initial, Target.Id), until,
-            sequence, attempts, fromPark, token);
-        if (written != 1) return false;
-        await RootEventStarts.DiscardStagedMatchesAsync(db, Occurrence, token);
+    internal IQueryable<EventDispatchEntity> PendingDispatch(ActorFoundationDbContext engine) => engine.Set<EventDispatchEntity>()
+        .Where(row => row.Occurrence == Occurrence && row.Ticket == Id && row.Target == Target.Id && row.Partition == Target.Partition &&
+            row.Status == (int)Contract.PublicationStatus.Pending);
+
+    /// <summary>Marks the ticket as taken by the owner that holds the partition at <paramref name="epoch"/>. False when it already was.</summary>
+    internal async Task<bool> ReserveAsync(ActorFoundationDbContext engine, long epoch, CancellationToken token) =>
+        await Pending(engine).Where(row => row.Trial != epoch)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Seen, epoch).SetProperty(row => row.Trial, epoch), token) == 1;
+
+    internal async Task<bool> RecordFailureAsync(ActorFoundationDbContext engine, long epoch, CancellationToken token) =>
+        await Pending(engine).Where(row => row.Trial == epoch)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Trial, 0).SetProperty(row => row.Attempts, row => row.Attempts + 1), token) == 1;
+
+    /// <summary>Puts the ticket behind all other messages for the next page. The event itself is stored by then, so the ticket no longer carries it.</summary>
+    internal async Task<bool> RequeueAsync(KernelDb db, ActorFoundationDbContext engine, long epoch, CancellationToken token)
+    {
+        // PostgreSQL numbers a new row itself. For SQLite it is numbered here, while the old row still has its number.
+        var next = (this with { Initial = false, Payload = default }).NewMessage();
+        await EngineDialect.For(db).NumberAsync(engine, [next], token);
+        if (await Pending(engine).Where(row => row.Trial == epoch).ExecuteDeleteAsync(token) != 1) return false;
+        engine.Add(next);
+        await engine.SaveChangesAsync(token);
         return true;
     }
 
-    internal enum Change { Reserve, RecordFailure, Materialize, Advance, Settle }
-
-    internal async Task<bool> ChangeAsync(KernelDb db, long sequence, int attempts, long? epoch, Change mutation, CancellationToken token)
+    /// <summary>Settles the ticket. It stays, without content, until a repeated one can no longer arrive.</summary>
+    /// <param name="epoch">The epoch at which the owner took the ticket, or null when it gave up on it.</param>
+    internal async Task<bool> SettleAsync(ActorFoundationDbContext engine, long? epoch, CancellationToken token)
     {
-        var header = mutation == Change.Materialize ? Header(initial: false) : null;
-        var keepUntil = Author is { AcceptedAt: long accepted } author ? checked(accepted + author.KeepFor) : 0;
-        return await EventDispatchStatements.For(db).ChangeTicketAsync(db, this, sequence, attempts, epoch, mutation, header, keepUntil, token) == 1;
+        var until = ReceiptUntil ?? checked(Author!.AcceptedAt!.Value + Author.KeepFor);
+        return await Pending(engine).Where(row => epoch == null || row.Trial == epoch)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Done, true).SetProperty(row => row.Trial, 0).SetProperty(row => row.KeepUntil, until)
+                .SetProperty(row => row.Payload, (string?)null).SetProperty(row => row.Start, (string?)null), token) == 1;
     }
+
+    /// <summary>
+    /// Gives up on delivering the event. The ticket of a workflow stays for an hour, outside the inbox of that workflow, which can then be deleted.
+    /// </summary>
+    internal async Task<bool> DeadLetterAsync(KernelDb db, ActorFoundationDbContext engine, bool fromPark, CancellationToken token)
+    {
+        if (DeadLettered) throw BadTicket();
+        if (!Initial && await PendingDispatch(engine)
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, (int)Contract.PublicationStatus.DeadLettered), token) != 1)
+            return false;
+        if (!(Author is null ? await SettleAsync(engine, epoch: null, token) : await PutAsideAsync(db, engine, fromPark, token))) return false;
+        await RootEventStarts.DiscardStagedMatchesAsync(engine, Occurrence, token);
+        return true;
+    }
+
+    private async Task<bool> PutAsideAsync(KernelDb db, ActorFoundationDbContext engine, bool fromPark, CancellationToken token)
+    {
+        var until = checked(await EngineDialect.For(db).ReadTimeAsync(db, token) + (long)AuthoredDeadLetterWindow.TotalMilliseconds);
+        var (publisher, header) = (Publisher(Target.Partition).Id, Header(Initial, Target.Id));
+        var row = fromPark ? Stored(engine).Where(row => row.Done && row.KeptBy == (short)ParkKeepReason.Consumed) : Pending(engine);
+        return await row.ExecuteUpdateAsync(set => set.SetProperty(row => row.Target, publisher).SetProperty(row => row.Start, header)
+            .SetProperty(row => row.Done, true).SetProperty(row => row.Trial, 0).SetProperty(row => row.KeptBy, (short?)null)
+            .SetProperty(row => row.KeepUntil, until), token) == 1;
+    }
+
+    private IQueryable<StoredMessage> Stored(ActorFoundationDbContext engine) => engine.Set<StoredMessage>()
+        .Where(row => row.InboxScope == Scope && row.Id == Id && row.Target == Target.Id && row.Partition == Target.Partition && row.Seq == Sequence &&
+            row.Attempts == Attempts && row.Kind == Kinds.Publish);
+
+    private IQueryable<StoredMessage> Pending(ActorFoundationDbContext engine) => Stored(engine).Where(row => !row.Done);
 
     private static StoreFormatException BadTicket() => new("The durable public Event publication ticket has an invalid shape.");
 }

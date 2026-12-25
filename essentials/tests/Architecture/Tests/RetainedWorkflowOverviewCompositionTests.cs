@@ -63,7 +63,6 @@ public sealed class RetainedWorkflowOverviewCompositionTests
             var features = provider.GetRequiredService<ShellSettings>().EnabledFeatures;
             Assert.DoesNotContain("WorkflowsRuntimeApi", features);
             Assert.DoesNotContain("WorkflowsRuntimeEntityFrameworkCore", features);
-            Assert.Null(provider.GetService<IWorkflowExecutionStateStore>());
             Assert.IsType<EfWorkflowPortfolioDataSource>(provider.GetRequiredService<IWorkflowPortfolioDataSource>());
             Assert.False(Assert.IsType<RetainedWorkflowRunHealthDataSource>(provider.GetRequiredService<IWorkflowRunHealthDataSource>()).IsAvailable);
             Assert.Contains(provider.GetServices<IAttentionContributor>(), contributor => contributor.Descriptor.Id == "modularity");

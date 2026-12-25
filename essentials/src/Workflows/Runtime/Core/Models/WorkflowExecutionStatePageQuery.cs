@@ -26,13 +26,6 @@ public sealed record WorkflowExecutionStatePageQuery(
     }
 }
 
-/// <summary>A bounded workflow-execution history page and its opaque forward continuation.</summary>
-public sealed record WorkflowExecutionStatePage(
-    IReadOnlyList<WorkflowExecutionState> Items,
-    string? NextCursor,
-    bool HasNext,
-    long TotalCount);
-
 /// <summary>The time and filter semantics of workflow-execution history.</summary>
 public static class WorkflowExecutionStateHistory
 {

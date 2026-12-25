@@ -1,6 +1,5 @@
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using static Kernel.Foundation.Hosting.RootAdmissionWire;
 using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
@@ -22,17 +21,9 @@ internal sealed partial class PostgresRootAdmission
     internal async Task<HeldRootAdmission> PublishRequestAsync(HeldRootRequest request, string key, string? payload, CancellationToken token)
     {
         if (!RootEventAdmission.IsValidPublicRequest(request, key, payload)) return HeldRootAdmission.Refused;
-        for (var retry = 0; ; retry++)
-        {
-            try { return await PublishRequestOnceAsync(request, key, payload, deduplicationWindow, token); }
-            catch (RootEventAdmission.HeldPublicEventExpired) { return HeldRootAdmission.Expired; }
-            catch (PostgresException error) when (retry < 2 &&
-                error.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure)
-            {
-                // The database rolled back the whole attempt. Keep the caller's original deadline and operation id.
-                await Task.Delay(TimeSpan.FromMilliseconds(10 * (retry + 1)), token);
-            }
-        }
+        // Every attempt keeps the caller's deadline and operation id.
+        try { return await RetryConflictsAsync(() => PublishRequestOnceAsync(request, key, payload, deduplicationWindow, token), token); }
+        catch (RootEventAdmission.HeldPublicEventExpired) { return HeldRootAdmission.Expired; }
     }
 
     private async Task<HeldRootAdmission> PublishRequestOnceAsync(HeldRootRequest request, string key, string? payload,

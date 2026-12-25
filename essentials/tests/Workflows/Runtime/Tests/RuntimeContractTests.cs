@@ -1,10 +1,6 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Reflection;
 using Elsa.Primitives.Models;
-using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Tests;
@@ -132,23 +128,6 @@ public sealed class RuntimeContractTests
         Assert.Contains(nameof(ExecutableChildSlot.Name), members);
         Assert.Contains(nameof(ExecutableChildSlot.Activities), members);
         Assert.DoesNotContain("Metadata", members);
-    }
-
-    [Fact]
-    public void ActivityExecution_IdentifiesConcreteRunsOfTheSameExecutableNode()
-    {
-        var first = new ActivityExecution(
-            ActivityExecutionId: "actexec-1",
-            WorkflowExecutionId: "wfexec-1",
-            ExecutableNodeId: "node-runtime-1",
-            AuthoredActivityId: "activity-authored-1",
-            ActivityType: "Elsa.SendEmail",
-            ActivityTypeVersion: "1.0.0");
-        var second = first with { ActivityExecutionId = "actexec-2" };
-
-        Assert.Equal(first.ExecutableNodeId, second.ExecutableNodeId);
-        Assert.Equal(first.AuthoredActivityId, second.AuthoredActivityId);
-        Assert.NotEqual(first.ActivityExecutionId, second.ActivityExecutionId);
     }
 
     [Fact]

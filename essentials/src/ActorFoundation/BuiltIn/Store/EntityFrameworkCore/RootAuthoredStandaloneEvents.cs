@@ -1,30 +1,40 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Kernel.Durable;
 using Kernel.Foundation.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
 
+/// <summary>
+/// The events that workflows of one tenant publish, for the host to hand on to another system. Each stays until the host confirms that it did.
+/// </summary>
 internal static class RootAuthoredStandaloneEvents
 {
     private const int PageSize = 32;
 
+    // What an event takes besides its payload, at most.
+    private const int EventOverheadBytes = 2048;
+
     internal static async Task InstallAsync(KernelDb db, bool create, CancellationToken token)
     {
-        var expected = db.PublicEventHost?.AuthoredStandaloneTenant;
         if (create)
-            await StandaloneEventStatements.For(db).InsertHostAsync(db, expected, token);
+        {
+            await using var engine = EngineDialect.For(db).Open(db);
+            engine.Add(new AuthoredEventHostEntity { Singleton = true, Tenant = db.PublicEventHost?.AuthoredStandaloneTenant });
+            await engine.SaveChangesAsync(token);
+        }
         await ReadTenantAsync(db, token);
     }
 
+    /// <summary>The tenant whose events are handed on, or null when none are. It stays so until the transaction ends.</summary>
     internal static async Task<string?> ReadTenantAsync(KernelDb db, CancellationToken token)
     {
-        if (db.Database.CurrentTransaction is null)
-            throw new NotSupportedException("Authored standalone Events require the selected provider transaction.");
-        var selected = await StandaloneEventStatements.For(db).ReadHostAsync(db, token);
-        var expected = db.PublicEventHost?.AuthoredStandaloneTenant;
-        // A present singleton with SQL NULL explicitly disables the relay. Missing authority is invalid.
-        if (selected is null ||
-            selected.Tenant is { } tenant && !IsOrdinaryTenant(tenant) || selected.Tenant != expected)
+        var dialect = EngineDialect.For(db);
+        await using var engine = dialect.Open(db);
+        var selected = await dialect.HoldShared<AuthoredEventHostEntity>(engine, "\"Singleton\" = {0}", true).AsNoTracking().SingleOrDefaultAsync(token);
+        if (selected is null || selected.Tenant is { } tenant && !IsOrdinaryTenant(tenant) || selected.Tenant != db.PublicEventHost?.AuthoredStandaloneTenant)
             throw new StoreFormatException("The selected authored standalone Event publisher scope does not belong to the installed store.");
         return selected.Tenant;
     }
@@ -32,16 +42,18 @@ internal static class RootAuthoredStandaloneEvents
     private static bool IsOrdinaryTenant(string tenant) => tenant.Length is >= 1 and <= 64 &&
         tenant.All(value => value is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
 
-    internal static async Task CaptureAsync(KernelDb db, EfStore.WorkerRoot root, RootPublicEventTicket ticket, string tenant, CancellationToken token)
+    /// <summary>Adds an event that <paramref name="publisher"/> published, for the host to hand on. The caller saves it.</summary>
+    internal static void Capture(ActorFoundationDbContext engine, EfStore.WorkerRoot publisher, RootPublicEventTicket ticket)
     {
-        if (root.Tenant != tenant) return;
-        var name = ticket.QualifiedKey[(tenant.Length + 1)..];
+        var name = ticket.QualifiedKey[(publisher.Tenant.Length + 1)..];
         var committed = ticket.Author!.AcceptedAt!.Value;
         var (payload, escaped) = ticket.Payload;
-        var fingerprint = Fingerprint(tenant, ticket.Occurrence, root.Reference, root.Partition, name, payload, escaped, committed);
-        var count = await StandaloneEventStatements.For(db).InsertTransferAsync(db, root, ticket.Occurrence, tenant, name, payload, escaped,
-            committed, fingerprint, token);
-        if (count != 1) throw new StoreFormatException("The authored Event transfer could not bind its exact committed publisher.");
+        engine.Add(new AuthoredEventTransferEntity
+        {
+            Occurrence = ticket.Occurrence, Publisher = publisher.Reference, Partition = publisher.Partition, EventName = name, Payload = payload,
+            PayloadEscaped = escaped, CommittedAt = committed,
+            Fingerprint = Fingerprint(publisher.Tenant, ticket.Occurrence, publisher.Reference, publisher.Partition, name, payload, escaped, committed)
+        });
     }
 
     internal static async Task<IReadOnlyList<AuthoredStandaloneEvent>> ReadAsync(KernelDb db, Contract.BoundScope scope,
@@ -50,8 +62,17 @@ internal static class RootAuthoredStandaloneEvents
         await RequireScopeAsync(db, scope, token);
         if (after is not null && (after.CommittedAt <= 0 || !FoundationRootCreator.IsGeneratedReference(after.Occurrence)))
             throw new ArgumentException("The standalone Event cursor is invalid.", nameof(after));
-        var rows = await StandaloneEventStatements.For(db).ReadTransfersAsync(db, after?.CommittedAt ?? 0, after?.Occurrence ?? "", PageSize, token);
-        return rows.Select(row =>
+        var (time, occurrence) = (after?.CommittedAt ?? 0, after?.Occurrence ?? "");
+        await using var engine = EngineDialect.For(db).Open(db);
+        var pending = engine.Set<AuthoredEventTransferEntity>().AsNoTracking()
+            .Where(row => row.CommittedAt >= time && (row.CommittedAt != time || string.Compare(row.Occurrence, occurrence) > 0))
+            .OrderBy(row => row.CommittedAt).ThenBy(row => row.Occurrence)
+            .Select(row => new SizedRow<AuthoredEventTransferEntity>
+            {
+                Row = row, Bytes = ActorFoundationDbContext.ByteCount(row.Payload ?? "") + (long)EventOverheadBytes
+            });
+        var page = await BoundedPage.ReadAsync(pending, PageSize, FoundationMetadataLimits.MessageContentBytes, token);
+        return page.Rows.Select(row =>
         {
             if (row.Fingerprint != Fingerprint(scope.Tenant, row.Occurrence, row.Publisher, row.Partition, row.EventName,
                     row.Payload, row.PayloadEscaped, row.CommittedAt))
@@ -66,7 +87,9 @@ internal static class RootAuthoredStandaloneEvents
         await RequireScopeAsync(db, scope, token);
         if (!FoundationRootCreator.IsGeneratedReference(occurrence) || !FoundationRootCreator.IsGeneratedReference(fingerprint))
             throw new ArgumentException("The standalone Event acknowledgement is invalid.");
-        return await StandaloneEventStatements.For(db).DeleteTransferAsync(db, occurrence, fingerprint, scope.Tenant, token) == 1;
+        await using var engine = EngineDialect.For(db).Open(db);
+        return await engine.Set<AuthoredEventTransferEntity>().Where(row => row.Occurrence == occurrence && row.Fingerprint == fingerprint)
+            .ExecuteDeleteAsync(token) == 1;
     }
 
     private static async Task RequireScopeAsync(KernelDb db, Contract.BoundScope scope, CancellationToken token)

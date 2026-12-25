@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 namespace Elsa.Activities.Http.StandaloneTriggers;
 
 /// <summary>The selected durable source's committed response state.</summary>
-internal enum RuntimeStandaloneHttpResponseState { Legacy, Pending, Missing, TooLarge, Ready }
+internal enum RuntimeStandaloneHttpResponseState { Pending, Missing, TooLarge, Ready }
 
 /// <summary>One exact observed response for an already authorized HTTP source.</summary>
 internal sealed record RuntimeStandaloneHttpResponse(RuntimeStandaloneHttpResponseState State, string? ActorReference = null,

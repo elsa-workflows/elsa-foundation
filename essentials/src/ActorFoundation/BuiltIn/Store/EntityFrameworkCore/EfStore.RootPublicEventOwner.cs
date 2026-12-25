@@ -1,3 +1,5 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
@@ -60,77 +62,56 @@ public sealed partial class EfStore
             if (Target is not null && _ticket is { } ticket && ticket.Target.Id != Target) throw PublicationShape();
             // The key lock precedes the fence, as in authored checkpoint and subscription commits.
             if (_ticket is { } page && Target is not null)
-                await RootCheckpointStatements.For(db).LockPublicationKeysAsync(db, [page.QualifiedKey], token);
+                await EngineDialect.For(db).LockKeysAsync(db, [page.QualifiedKey], token);
         }
 
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             if (_ticket is not { } ticket) return false;
-            if (Target is null)
-                return await ChangeTicketAsync(RootPublicEventTicket.Change.Reserve, Fence.Epoch);
-            if (Exhausted == false)
-                return await ChangeTicketAsync(RootPublicEventTicket.Change.RecordFailure, Fence.Epoch);
-            if (Exhausted == true && ticket.Author is not null)
-                return await ticket.DeadLetterAuthoredAsync(db, Sequence, Attempts, fromPark: false, token);
-
-            if (ticket.Initial)
-            {
-                await RequireWindowAsync();
-                var author = ticket.Author!;
-                var accepted = author.AcceptedAt!.Value;
-                var until = checked(accepted + author.KeepFor);
-                var payload = RootAdmissionWire.DecodePayload(ticket.Payload.Text, ticket.Payload.Escaped);
-                await RootPublicEventPublications.InsertAsync(db, author.Tenant, ticket.QualifiedKey, ticket.EventId,
-                    ticket.Occurrence, ticket.Incarnation, ticket.Occurrence, payload, accepted, receiveThrough: null, until, token);
-                await RootPublicEventDispatch.AddAsync(db, ticket.Occurrence, ticket.Id, ticket.Target.Id, Fence.Partition, token);
-                if (!await ChangeTicketAsync(RootPublicEventTicket.Change.Materialize, Fence.Epoch)) return false;
-                await RequireWindowAsync();
-                return true;
-            }
-
-            var item = await RootPublicEventDispatch.ReadPendingAsync(db, ticket.Occurrence, ticket.Id, ticket.Target.Id,
-                Fence.Partition, token);
-            if (item is null || item.Key != ticket.QualifiedKey || item.EventId != ticket.EventId)
-                throw PublicationShape();
-            var outside = ticket.Author is null;
-            if (Exhausted == true)
-            {
-                if (!await RootPublicEventDispatch.ChangeAsync(db, item, item.Position, Contract.PublicationStatus.DeadLettered, token) ||
-                    !await ChangeTicketAsync(RootPublicEventTicket.Change.Settle, epoch: null))
-                    return false;
-                await RootEventStarts.DiscardStagedMatchesAsync(db, ticket.Occurrence, token);
-                return true;
-            }
+            await using var engine = EngineDialect.For(db).Open(db);
+            if (Target is null) return await ticket.ReserveAsync(engine, Fence.Epoch, token);
+            if (Exhausted is { } exhausted)
+                return exhausted ? await ticket.DeadLetterAsync(db, engine, fromPark: false, token) : await ticket.RecordFailureAsync(engine, Fence.Epoch, token);
 
             await RequireWindowAsync();
-            var (next, complete) = await MatchAsync(item);
-            if (!await RootPublicEventDispatch.ChangeAsync(db, item, next,
-                complete ? Contract.PublicationStatus.Matched : Contract.PublicationStatus.Pending, token) ||
-                !await ChangeTicketAsync(complete ? RootPublicEventTicket.Change.Settle : RootPublicEventTicket.Change.Advance, Fence.Epoch))
-                return false;
+            var complete = ticket.Initial ? KeepAuthored(engine, ticket) : await DeliverPageAsync(db, engine, ticket, token);
+            if (!(complete ? await ticket.SettleAsync(engine, Fence.Epoch, token) : await ticket.RequeueAsync(db, engine, Fence.Epoch, token))) return false;
             await RequireWindowAsync();
             return true;
 
-            async Task<(RootPublicEventDispatch.Cursor Next, bool Complete)> MatchAsync(RootPublicEventDispatch.Publication publication)
-            {
-                var position = publication.Position;
-                if (position.LiveComplete)
-                    return (position, await RootEventStarts.DispatchStagedPageAsync(db, publication, outside, token));
-
-                var live = await RootEventAdmission.MatchLivePageAsync(db, publication.Tenant, publication.Key, publication.EventId,
-                    publication.Occurrence, publication.Payload, publication.KeepUntil, position.LiveThrough, token);
-                return (new(live.Through, live.Complete),
-                    live.Complete && !await RootEventStarts.HasStagedMatchesAsync(db, publication.Occurrence, token));
-            }
-
-            Task<bool> ChangeTicketAsync(RootPublicEventTicket.Change change, long? epoch) =>
-                ticket.ChangeAsync(db, Sequence, Attempts, epoch, change, token);
-
             async Task RequireWindowAsync()
             {
-                var now = await RootCheckpointStatements.For(db).ReadPublicationClockAsync(db, token);
-                if (now >= Deadline!.Value) throw new StoreException(Failure.Definite, "The public Event publication page deadline elapsed.");
+                if (await EngineDialect.For(db).ReadTimeAsync(db, token) >= Deadline!.Value)
+                    throw new StoreException(Failure.Definite, "The public Event publication page deadline elapsed.");
             }
+        }
+
+        /// <summary>Keeps the event of a workflow, which its ticket carried until now. The pages follow, so this is never the last step.</summary>
+        private static bool KeepAuthored(ActorFoundationDbContext engine, RootPublicEventTicket ticket)
+        {
+            var author = ticket.Author!;
+            var accepted = author.AcceptedAt!.Value;
+            RootPublicEventPublications.Add(engine, author.Tenant, ticket.QualifiedKey, ticket.EventId, ticket.Occurrence, ticket.Incarnation, ticket.Occurrence,
+                RootAdmissionWire.DecodePayload(ticket.Payload.Text, ticket.Payload.Escaped), accepted, receiptUntil: null, checked(accepted + author.KeepFor));
+            engine.Add(ticket.NewDispatch());
+            return false;
+        }
+
+        /// <summary>Delivers the event to the next workflows: first to those that wait for it, then to those that it starts. True when it reached all.</summary>
+        private static async Task<bool> DeliverPageAsync(KernelDb db, ActorFoundationDbContext engine, RootPublicEventTicket ticket, CancellationToken token)
+        {
+            var (dispatch, publication) = await ticket.PendingDispatch(engine)
+                .Join(engine.Set<EventPublicationEntity>(), row => row.Occurrence, row => row.Occurrence, (dispatch, publication) => new { dispatch, publication })
+                .SingleOrDefaultAsync(token) is { } work ? (work.dispatch, work.publication) : throw PublicationShape();
+            if (publication.Key != ticket.QualifiedKey || DurableKeyJson.Read<string>(publication.EventId) != ticket.EventId) throw PublicationShape();
+            if (!dispatch.LiveComplete) await RootEventAdmission.DeliverPageAsync(db, engine, publication, dispatch, token);
+            else
+            {
+                if (await RootEventStarts.DispatchStagedPageAsync(engine, publication, outside: ticket.Author is null, token))
+                    dispatch.Status = (int)Contract.PublicationStatus.Matched;
+                await engine.SaveChangesAsync(token);
+            }
+            return dispatch.Status == (int)Contract.PublicationStatus.Matched;
         }
     }
 
