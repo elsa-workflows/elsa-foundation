@@ -93,7 +93,7 @@ internal static class PostgresHeldCallerChecks
         var scope = EmbeddedTenant.Bind("held-callers");
         var escalated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var service = new PostgresPreviewHostedService(Open, Node, actor, message => escalated.TrySetResult(message),
-            new() { PollInterval = TimeSpan.FromMilliseconds(20) }, requests: foundation.Requests);
+            new() { PollInterval = TimeSpan.FromMilliseconds(20) }, requests: foundation.Requests).WithJobs(scope.Tenant, actor);
         await service.StartAsync(stop);
         try
         {

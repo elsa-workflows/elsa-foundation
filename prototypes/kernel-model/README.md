@@ -387,29 +387,6 @@ approval. The journal records the cancelled frame once. This Embedded preview su
 self inputs on a generated root. Same-turn retraction, whole-workflow operator termination, Park and Cluster timer
 recovery fall outside this case.
 
-### PostgreSQL timed Native job settlement
-
-Set `KERNEL_PREVIEW_POSTGRES` to a fresh dedicated database for each run. Use
-`pg-root-timed-job-settlement checked complete` with the Native runner. The other fence is `in-batch`, and
-`timeout` runs the deadline-first case. `late-clock` delays PostgreSQL responses and releases the current
-owner's callback after the database deadline while its local estimate still reads earlier.
-
-The first owner commits a real Native job and deadline. A fresh owner then settles the pair under its own
-fence. In the completion case the callback publishes before the deadline and the owner settles after it.
-In the timeout case the new owner takes after the deadline and the old callback returns late. The owner sends
-one PostgreSQL clock query for each callback result offered for publication. The fixture counts that query
-and uses the sampled time to qualify completion even when the commit runs later. An unavailable sample leaves
-the deadline eligible to settle the job. A stale fence
-and a current fence offered an early timeout leave the pair pending.
-
-Settlement replaces both rows with one recorded result and advances the checkpoint without changing the
-saved Native wait. A third owner applies that stored result through Native and records one terminal outcome.
-Use `unhandled-timeout` to run a workflow with no timeout handler. The third owner consumes the exact recorded
-timeout and persists an authored `Faulted` outcome with workflow substatus `job`, an end marker and no Park.
-The accepted receipt remains a duplicate. A fourth owner waits for the delayed input admitted before the
-fault and settles that input under its fence, without a new workflow turn or journal entry.
-The fixture counts durable outcomes. The completion case deliberately executes the callback again after takeover.
-
 ### PostgreSQL Suspend and Resume preview
 
 On a fresh dedicated PostgreSQL database, set `KERNEL_PREVIEW_POSTGRES` and run `../../essentials/tests/ActorFoundation/Native/Run/run-root-operator-preview.sh [checked|in-batch]`.
