@@ -62,6 +62,17 @@ describe("useStudioUnsavedChanges", () => {
     expect(confirm).toHaveBeenCalledOnce();
   });
 
+  it("asks when the user made an edit that the save doesn't cover while it ran", async () => {
+    const { confirm, update } = render(async () => false);
+    let saved!: (value: boolean) => void;
+    update({ dirty: true, save: () => new Promise(resolve => { saved = resolve; }) });
+    const decision = leave();
+    update({ dirty: true });
+    saved(true);
+    expect(await decision).toBe(false);
+    expect(confirm).toHaveBeenCalledOnce();
+  });
+
   it("ignores an answer that arrives after the screen is gone", async () => {
     let answer!: (value: boolean) => void;
     const { update } = render(() => new Promise(resolve => { answer = resolve; }));

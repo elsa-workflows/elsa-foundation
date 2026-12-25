@@ -7,7 +7,10 @@ export interface StudioUnsavedChangesOptions {
   dirty: boolean;
   /** A save is in progress. Leaving waits until it ends. */
   saving?: boolean;
-  /** For a screen that saves by itself: leaving saves what is left, and asks only when this returns false. */
+  /**
+   * For a screen that saves by itself: leaving saves what is left, and asks only when this returns false. Leave it out
+   * while the screen holds edits that it doesn't cover.
+   */
   save?(): Promise<boolean>;
   dialogs: Pick<StudioDialogApi, "confirm">;
   /** Lower-case name of what is being edited, such as "secret". */
@@ -49,7 +52,9 @@ export function useStudioUnsavedChanges({ dirty, saving = false, save, dialogs, 
         return;
       }
       confirmWith(async () => {
-        if (state.current.save && await state.current.save()) return true;
+        const { save } = state.current;
+        // The user can start an edit that the save doesn't cover while it runs.
+        if (save && await save() && state.current.save) return true;
         return await state.current.dialogs.confirm({
           title: "Discard unsaved changes?", message: `Your changes to this ${state.current.subject} will be lost.`,
           confirmLabel: "Discard changes", cancelLabel: "Keep editing", tone: "danger"
