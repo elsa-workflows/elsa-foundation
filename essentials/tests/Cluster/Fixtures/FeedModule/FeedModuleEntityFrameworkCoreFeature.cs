@@ -10,11 +10,14 @@ namespace Elsa.Cluster.Fixtures.FeedModule;
 /// </summary>
 [ShellFeature(name: FeedModule.EntityFrameworkCoreFeature, DisplayName = "Feed module fixture persistence")]
 [UsesEfModule(FeedModule.Name)]
+[EfPersistenceResourceParticipant]
 public sealed class FeedModuleEntityFrameworkCoreFeature : IShellFeature
 {
     private static readonly EfModuleBinding Binding = EfModuleBinding.For(typeof(FeedModuleDbContext));
 
     public string? ConnectionString { get; set; }
+
+    public string? ConnectionName { get; set; }
 
     /// <summary>The engine the module binds: <c>Sqlite</c> or <c>PostgreSql</c>. The engine assembly is the host's.</summary>
     public string Provider { get; set; } = "Sqlite";
@@ -34,7 +37,7 @@ public sealed class FeedModuleEntityFrameworkCoreFeature : IShellFeature
         where TContext : FeedModuleDbContext
     {
         Binding.AddContext<TContext>(services, pooled: false, (provider, builder) =>
-            Binding.Apply(builder, provider, Provider, ConnectionString, connectionName: null));
+            Binding.Apply(builder, provider, Provider, ConnectionString, ConnectionName));
         services.AddScoped<FeedModuleDbContext>(provider => provider.GetRequiredService<TContext>());
     }
 }

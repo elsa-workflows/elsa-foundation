@@ -57,15 +57,21 @@ internal static class FoundationHostComposition
     /// </summary>
     public static string Shells(string connectionString, params string[] features) => ShellsOn("Sqlite", connectionString, features);
 
+    /// <summary>The same shell, whose persistence feature names no database of its own and so takes the selected persistence resource.</summary>
+    public static string ShellsOnSelectedResource(params string[] features) => Shells(_ => [], features);
+
     /// <inheritdoc cref="Shells"/>
     /// <param name="provider">The engine the fixture's persistence feature binds, by its <c>Provider</c> setting.</param>
-    public static string ShellsOn(string provider, string connectionString, params string[] features)
+    public static string ShellsOn(string provider, string connectionString, params string[] features) =>
+        Shells(feature => feature == EntityFrameworkCoreFeature
+            ? new JsonObject { ["ConnectionString"] = connectionString, ["Provider"] = provider }
+            : [], features);
+
+    private static string Shells(Func<string, JsonObject> featureSettings, string[] features)
     {
         var enabled = new JsonObject();
         foreach (var feature in features)
-            enabled[feature] = feature == EntityFrameworkCoreFeature
-                ? new JsonObject { ["ConnectionString"] = connectionString, ["Provider"] = provider }
-                : new JsonObject();
+            enabled[feature] = featureSettings(feature);
 
         var configuration = new JsonObject
         {
