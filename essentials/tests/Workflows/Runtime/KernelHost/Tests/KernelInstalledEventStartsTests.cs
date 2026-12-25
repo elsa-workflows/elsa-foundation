@@ -25,6 +25,7 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
@@ -1391,6 +1392,7 @@ public sealed class KernelInstalledEventStartsTests
                 services.AddSingleton<IWellKnownTypeRegistry, FixtureTypes>();
                 KernelRuntimeFixture.Add(services, provider, runtime);
                 services.Replace(ServiceDescriptor.Singleton<IRuntimePersistenceModeResolver>(new KernelPersistenceModeResolver(gate.DefaultMode)));
+                services.AddSingleton<WorkflowActivationStrategies>();
                 services.AddPublishingEntityFrameworkCore(new() { Provider = provider, ConnectionString = runtime });
                 services.AddScoped<PublicationActivator>();
                 services.AddScoped<UnpublishPublicationSlotRequestHandler>();

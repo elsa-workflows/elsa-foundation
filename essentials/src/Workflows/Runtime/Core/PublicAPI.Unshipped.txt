@@ -8187,7 +8187,6 @@ static Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxProcessResult.o
 static readonly Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxClaimTransitions.RetryDelay -> System.TimeSpan
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.Alias.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.Description.get -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.DisplayName.get -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.GetExclusiveKey(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext! context) -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.RequiresCorrelationId.get -> bool

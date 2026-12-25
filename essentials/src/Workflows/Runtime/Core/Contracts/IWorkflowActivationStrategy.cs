@@ -19,9 +19,6 @@ public interface IWorkflowActivationStrategy
     /// <summary>The name an author sees.</summary>
     string DisplayName { get; }
 
-    /// <summary>What the strategy allows, for an author who has to choose one.</summary>
-    string Description { get; }
-
     /// <summary>
     /// Whether a start needs a correlation id. Such a start is refused without one, and a workflow that a schedule or an
     /// HTTP request starts cannot use the strategy, because neither carries one.

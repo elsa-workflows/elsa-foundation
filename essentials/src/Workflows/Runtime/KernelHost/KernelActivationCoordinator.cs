@@ -432,7 +432,7 @@ public sealed class KernelActivationCoordinator(
 
     /// <summary>
     /// Refuses a strategy that would not hold: the host does not have it, the active runs of an Ephemeral workflow are not
-    /// recorded, or a start carries no correlation id where the strategy needs one. An event can carry one, so it is checked when it starts a run.
+    /// recorded, or the workflow starts on something that carries no correlation id and the strategy needs one. An event can carry one.
     /// </summary>
     private NativeMappingRefusedException? FindUnsupportedActivationStrategy(WorkflowExecutable executable, KernelServingPlan plan)
     {

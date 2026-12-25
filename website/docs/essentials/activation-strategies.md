@@ -48,7 +48,7 @@ Pass the correlation id in the body of the Execute request. A strategy that need
 Publishing fails when the strategy could not hold:
 
 - The host does not have the strategy.
-- The workflow is [`Ephemeral`](persistence-modes.md), because other hosts cannot see a run in memory.
+- The workflow is set to [`Ephemeral`](persistence-modes.md), because other hosts cannot see a run in memory. A workflow that sets no mode runs as `Balanced` when the host's default is `Ephemeral`.
 - The strategy needs a correlation id and the workflow starts from a Timer, a Cron or an HTTP Endpoint, which carry none.
 
 > **Not covered yet:** runs started by a Timer, a Cron, an event, a standalone trigger or **Dispatch Workflow** do not follow the strategy. They always start, and they do not block other starts.
@@ -62,7 +62,6 @@ public sealed class CustomerStrategy : IWorkflowActivationStrategy
 {
     public string Alias => "Acme.Customer";
     public string DisplayName => "One per customer";
-    public string Description => "Only one run can be active at a time for each customer.";
     public bool RequiresCorrelationId => true;
     public string GetExclusiveKey(WorkflowActivationContext context) => context.CorrelationId!.Split('-')[0];
 }

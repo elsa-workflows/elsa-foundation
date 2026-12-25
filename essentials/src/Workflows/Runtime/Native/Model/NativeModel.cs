@@ -398,7 +398,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 (_s.TriggerNode, _s.Trigger) = (start.TriggerNode, start.Trigger ?? turn.Ambient as JsonNode);
                 if (start.CorrelationId is { } correlation)
                 {
-                    // The dispatching parent checked the length. A turn that holds no labels still lets expressions read the id.
+                    // Whoever started the run checked the length. A turn that holds no labels still lets expressions read the id.
                     _s.CorrelationId = correlation;
                     try { turn.SetLabel(NativeLabels.CorrelationId, correlation); }
                     catch (NotSupportedException) { }

@@ -66,7 +66,7 @@ If the engine itself fails while it runs a workflow, for example because of a de
 | Direct start with an `idempotencyKey` | Refused, because nothing is stored to recognize a repeat |
 | Workflow with an [activation strategy](activation-strategies.md) | Publishing fails, because other hosts cannot see a run in memory |
 
-This also holds for a workflow that gets `Ephemeral` from the host's default. If you change the default to `Ephemeral`, workflows with a schedule or event start that were published before keep running as `Balanced` until you publish them again.
+This also holds for a workflow that gets `Ephemeral` from the host's default, except one with an activation strategy: it runs as `Balanced`. If you change the default to `Ephemeral`, workflows with a schedule or event start that were published before keep running as `Balanced` until you publish them again.
 
 ---
 

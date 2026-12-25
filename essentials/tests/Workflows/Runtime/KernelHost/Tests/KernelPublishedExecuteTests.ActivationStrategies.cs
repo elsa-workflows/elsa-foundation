@@ -18,8 +18,9 @@ public sealed partial class KernelPublishedExecuteTests
         const int callersPerNode = 8;
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
+        // Without a strategy, the node that takes the request would run this workflow up to its wait before it is recorded.
         await using var first = await OneNodeHost.StartAsync("singleton_" + (atomicAdmission ? "atomic" : "leased"), atomicAdmission,
-            [WithActivationStrategy(ExecutableOf("job", "job", Sequence("sequence", Node("wait", Types.Event, [Literal("EventName", "Continue", "String")]))), "Singleton")],
+            [WithActivationStrategy(ExecutableOf("job", "job", Sequence("sequence", Node("wait", Types.Delay, [Literal("Duration", "01:00:00", "TimeSpan")]))), "Singleton")],
             token, owners: atomicAdmission ? 2 : 1);
         await using var second = await first.AddNodeAsync(token);
 

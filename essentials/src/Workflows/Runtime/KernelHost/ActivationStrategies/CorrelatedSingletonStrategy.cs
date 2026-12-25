@@ -3,11 +3,11 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 
+/// <summary>Only one run of this workflow can be active at a time for each correlation id.</summary>
 internal sealed class CorrelatedSingletonStrategy : IWorkflowActivationStrategy
 {
     public string Alias => "CorrelatedSingleton";
     public string DisplayName => "Correlated singleton";
-    public string Description => "Only one run of this workflow can be active at a time for each correlation id.";
     public bool RequiresCorrelationId => true;
 
     // The length keeps two different pairs from spelling the same key.

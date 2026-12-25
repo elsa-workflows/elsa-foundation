@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using Elsa.Activities;
 using Elsa.Activities.Http;
@@ -11,10 +12,13 @@ using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Services.Executables;
+using Elsa.ActorFoundation.Hosting;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 
@@ -37,19 +41,47 @@ public sealed class WorkflowActivationStrategyTests
 
     private static async Task CheckSingletonAsync(bool postgres)
     {
-        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(Waiting("job"), "Singleton"), WithActivationStrategy(Waiting("other"), "Singleton"));
+        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(Waiting("job"), "Singleton"));
 
         var first = await host.StartAsync("job", key: "first");
         Assert.Equal("Accepted", first.CommandDispatchStatus);
         var second = await host.StartAsync("job");
         Assert.Equal(("Rejected", "AlreadyRunning", first.WorkflowExecutionId), (second.CommandDispatchStatus, second.Reason, second.ActiveWorkflowExecutionId));
-        Assert.Equal("Accepted", (await host.StartAsync("other")).CommandDispatchStatus);
-        // A client that repeats its request asks for the run it started.
-        var repeat = await host.StartAsync("job", key: "first");
-        Assert.Equal(("Duplicate", first.WorkflowExecutionId), (repeat.CommandDispatchStatus, repeat.WorkflowExecutionId));
+        Assert.Equal(0, await host.CountAsync("elsa_engine_prepared_start"));
+        await AssertRepeatFindsFirstAsync();
 
         await host.EndAsync(first.WorkflowExecutionId!);
 
+        Assert.Equal("Accepted", (await host.StartAsync("job")).CommandDispatchStatus);
+        await AssertRepeatFindsFirstAsync();
+
+        // A client that repeats its request asks for the run it started, whichever run is active.
+        async Task AssertRepeatFindsFirstAsync()
+        {
+            var repeat = await host.StartAsync("job", key: "first");
+            Assert.Equal(("Duplicate", first.WorkflowExecutionId), (repeat.CommandDispatchStatus, repeat.WorkflowExecutionId));
+        }
+    }
+
+    [Fact]
+    public Task Deleting_a_run_deletes_its_claim_on_Sqlite() => CheckDeletionAsync(postgres: false);
+
+    [SkippableFact]
+    public Task Deleting_a_run_deletes_its_claim_on_PostgreSql()
+    {
+        PostgresTestDatabase.RequireServer();
+        return CheckDeletionAsync(postgres: true);
+    }
+
+    private static async Task CheckDeletionAsync(bool postgres)
+    {
+        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(Waiting("job"), "Singleton"));
+        await host.EndAsync((await host.StartAsync("job")).WorkflowExecutionId!);
+        Assert.Equal(1, await host.CountAsync("elsa_engine_exclusive_start"));
+
+        await host.DeleteFinishedRunsAsync();
+
+        Assert.Equal(0, await host.CountAsync("elsa_engine_exclusive_start"));
         Assert.Equal("Accepted", (await host.StartAsync("job")).CommandDispatchStatus);
     }
 
@@ -103,6 +135,7 @@ public sealed class WorkflowActivationStrategyTests
             var second = await host.RequestAsync(withoutReply);
             Assert.Equal((EventReplyStatus.Refused, EventRefusal.AlreadyRunning, first.RunId), (second.Status, second.Refusal, second.RunId));
         }
+        Assert.Equal(0, await host.CountAsync("elsa_engine_prepared_start"));
     }
 
     [Fact]
@@ -214,6 +247,22 @@ public sealed class WorkflowActivationStrategyTests
         internal async Task WaitForEndAsync(string run)
         {
             while ((await Runs.GetAsync(new(run), _deadline.Token)).Run?.View.Header.EndedAt is null) await Task.Delay(20, _deadline.Token);
+        }
+
+        internal async Task DeleteFinishedRunsAsync()
+        {
+            var store = await _services.GetRequiredService<KernelShellStorage>().OpenAsync(_deadline.Token);
+            await store.DeleteFinishedRunsAsync(_services, EmbeddedTenant.Bind(Scope.Value), _deadline.Token);
+        }
+
+        internal async Task<long> CountAsync(string table)
+        {
+            await using DbConnection connection = _stores.Foundation is { } postgres
+                ? new NpgsqlConnection(postgres) : new SqliteConnection($"Data Source={_stores.FoundationPath};Pooling=False");
+            await connection.OpenAsync(_deadline.Token);
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT count(*) FROM \"{table}\"";
+            return (long)(await command.ExecuteScalarAsync(_deadline.Token))!;
         }
 
         private ValueTask<AsyncServiceScope> OpenScopeAsync() => _services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);

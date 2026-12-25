@@ -101,13 +101,10 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         var provenance = WorkflowExecutableSourceProvenance.From(source);
         if (mode == PersistenceMode.Ephemeral)
         {
-            // An inline start keeps no durable record, so it can honour neither an idempotency key nor an activation strategy.
-            var refusal = key is not null ? KernelStartIdempotency.RequiresDurableStartReason :
-                spec.ExclusiveKey is not null ? "ActivationStrategyRequiresDurableStart" :
-                inline is null ? "EphemeralPublishedStartUnavailable" : null;
-            if (refusal is not null)
-                return Result(operationId, executable.Identity, provenance, new(AdmissionOutcome.Refused), clock.GetUtcNow(), refusal);
-            var outcome = await inline!(operationId, spec, published.Workflow, cancellationToken);
+            // An inline start keeps no durable receipt, so it cannot honour a key.
+            if (inline is null || key is not null) return Result(operationId, executable.Identity, provenance, new(AdmissionOutcome.Refused),
+                clock.GetUtcNow(), key is null ? "EphemeralPublishedStartUnavailable" : KernelStartIdempotency.RequiresDurableStartReason);
+            var outcome = await inline(operationId, spec, published.Workflow, cancellationToken);
             return InlineResult(operationId, executable.Identity, provenance, outcome, clock.GetUtcNow());
         }
         if (durableInline is not null && mode == PersistenceMode.Balanced && published.Workflow.Recording is null &&
