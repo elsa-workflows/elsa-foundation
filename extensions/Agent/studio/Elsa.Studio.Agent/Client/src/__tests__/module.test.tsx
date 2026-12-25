@@ -29,7 +29,7 @@ describe("agent module", () => {
 
     expect(featureAreas).toHaveBeenCalledTimes(1);
     const area = featureAreas.mock.calls[0][0];
-    expect(area).toMatchObject({ id: "agents", ownedPaths: ["/agents"], required: false, nav: { path: "/agents", icon: Bot } });
+    expect(area).toMatchObject({ id: "agents", ownedPaths: ["/agents"], nav: { path: "/agents", icon: Bot } });
     expect(area.routes).toEqual([expect.objectContaining({ path: "/agents", requiresBackend: [{ id: "elsa.api.activity-design", contractVersion: "1" }] })]);
   });
 

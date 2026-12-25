@@ -135,8 +135,6 @@ export function register(api: ElsaStudioModuleApi) {
     title: "Workflows",
     description: "Design, publish and run workflow definitions and inspect runs.",
     ownedPaths: ["/workflows"],
-    required: true,
-    defaultEnabled: true,
     order: 20,
     nav: {
       title: "Workflows",

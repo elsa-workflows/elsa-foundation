@@ -37,6 +37,11 @@ export function ShellNavigation({ areas, currentAreaId, currentItemId, docked, a
     };
   }, [openArea]);
 
+  // A list that opened over the content must not come back when the window narrows again.
+  useEffect(() => {
+    if (docked) setOpenAreaId(null);
+  }, [docked]);
+
   function closeFlyout() {
     setOpenAreaId(null);
     rootRef.current?.querySelector<HTMLElement>(`[aria-controls="${flyoutId}"]`)?.focus();
@@ -75,10 +80,7 @@ export function ShellNavigation({ areas, currentAreaId, currentItemId, docked, a
         {account ? <div className="shell-rail-account">{account}</div> : null}
       </div>
       {openArea ? (
-        <AreaPages key={openArea.id} id={flyoutId} area={openArea} currentItemId={currentItemId} flyout onNavigate={path => {
-          closeFlyout();
-          onNavigate(path);
-        }} />
+        <AreaPages key={openArea.id} id={flyoutId} area={openArea} currentItemId={currentItemId} onNavigate={onNavigate} onOpened={closeFlyout} />
       ) : docked && currentArea && hasPageList(currentArea) ? (
         <AreaPages area={currentArea} currentItemId={currentItemId} onNavigate={onNavigate} />
       ) : null}
@@ -86,20 +88,23 @@ export function ShellNavigation({ areas, currentAreaId, currentItemId, docked, a
   );
 }
 
-function AreaPages({ id, area, currentItemId, flyout = false, onNavigate }: {
+function AreaPages({ id, area, currentItemId, onNavigate, onOpened }: {
   id?: string;
   area: NavigationArea;
   currentItemId?: string;
-  flyout?: boolean;
   onNavigate(path: string): void;
+  /** Studio opened a page, here or in a workspace tab. Passed when the list lies over the content. */
+  onOpened?(): void;
 }) {
+  const flyout = onOpened !== undefined;
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (flyout) (ref.current?.querySelector<HTMLElement>('[aria-current="page"]') ?? ref.current?.querySelector("a"))?.focus();
   }, [flyout]);
 
   return (
-    <nav ref={ref} id={id} className="shell-pages" data-flyout={flyout || undefined} aria-label={area.label}>
+    <nav ref={ref} id={id} className="shell-pages" data-flyout={flyout || undefined} aria-label={area.label}
+      onClick={event => { if (event.defaultPrevented) onOpened?.(); }}>
       <p className="shell-pages-title">{area.label}</p>
       {area.groups.map(group => (
         <div key={group.id} className="shell-page-group">

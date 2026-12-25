@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ShellFrame, pageListCollapsedStorageKey } from "../app/shell/ShellFrame";
 import { getStudioNavigation } from "../app/navigation/studioNavigation";
-import type { StudioNavigationContribution } from "../sdk";
+import { studioWorkspaceTabRequestedEvent, type StudioNavigationContribution } from "../sdk";
 
 const entries: StudioNavigationContribution[] = [
   { id: "home", label: "Home", path: "/dashboard", placement: "home" },
@@ -118,6 +118,28 @@ describe("pages that open on request", () => {
     click(area("Operate"));
     flushSync(() => container.querySelector<HTMLInputElement>("input")!.focus());
     expect(pages("Operate")).toBeNull();
+  });
+
+  it("closes when a page opens in a workspace tab", () => {
+    const openTab = (event: Event) => event.preventDefault();
+    window.addEventListener(studioWorkspaceTabRequestedEvent, openTab);
+    try {
+      render("/tasks");
+      click(area("Build"));
+      flushSync(() => { pages("Build")!.querySelector("a")!.dispatchEvent(new MouseEvent("click", { altKey: true, bubbles: true, cancelable: true })); });
+      expect(pages("Build")).toBeNull();
+      expect(onNavigate).not.toHaveBeenCalled();
+    } finally { window.removeEventListener(studioWorkspaceTabRequestedEvent, openTab); }
+  });
+
+  it("does not come back after the window was wide in between", () => {
+    render("/tasks");
+    click(area("Build"));
+    width = 1440;
+    render("/tasks");
+    width = 1000;
+    render("/tasks");
+    expect(pages("Build")).toBeNull();
   });
 
   it("opens an area that is one page directly", () => {

@@ -51,23 +51,22 @@ export function getNavigationOrder(item: Pick<StudioNavigationContribution, "ord
   return item.order ?? defaultStudioNavigationOrder;
 }
 
-export function isNavigationRequirementMet(
-  required: StudioNavigationRequirement | undefined,
-  granted: Iterable<string> | undefined
-): boolean {
-  const needed = asRequirementList(required);
-  if (needed.length === 0) {
-    return true;
-  }
-
-  const available = new Set([...(granted ?? [])].map(normalizeRequirement));
-  return needed.every(value => available.has(normalizeRequirement(value)));
+function areFeaturesEnabled(required: StudioNavigationRequirement | undefined, enabled: Iterable<string>) {
+  const available = new Set([...enabled].map(normalizeRequirement));
+  return asRequirementList(required).every(feature => available.has(normalizeRequirement(feature)));
 }
 
-function satisfiesNavigationPermissions(required: StudioNavigationRequirement | undefined, granted: readonly string[] = []): boolean {
+function hasAnyRole(required: StudioNavigationRequirement | undefined, granted: readonly string[] = []) {
+  const accepted = asRequirementList(required);
+  const available = new Set(granted.map(normalizeRequirement));
+  return accepted.length === 0 || accepted.some(role => available.has(normalizeRequirement(role)));
+}
+
+function hasAnyPermission(required: StudioNavigationRequirement | undefined, granted: readonly string[] = []): boolean {
   const available = granted.filter(permission => permission === permission.trim())
     .map(permission => normalizeRequirement(permission).normalize("NFC"));
-  return asRequirementList(required).every(permission => {
+  const accepted = asRequirementList(required);
+  return accepted.length === 0 || accepted.some(permission => {
     const key = normalizeRequirement(permission).normalize("NFC");
     if (available.includes(key) || available.includes("*")) return true;
 
@@ -99,15 +98,15 @@ export function isNavigationItemAccessible(
     return false;
   }
 
-  if (access.enabledFeatures && !isNavigationRequirementMet(item.requiresFeature, access.enabledFeatures)) {
+  if (access.enabledFeatures && !areFeaturesEnabled(item.requiresFeature, access.enabledFeatures)) {
     return false;
   }
 
   if (access.authenticated) {
-    if (!isNavigationRequirementMet(item.requiresRole, access.roles)) {
+    if (!hasAnyRole(item.requiresRole, access.roles)) {
       return false;
     }
-    if (!satisfiesNavigationPermissions(item.requiresPermission, access.permissions)) {
+    if (!hasAnyPermission(item.requiresPermission, access.permissions)) {
       return false;
     }
   }
@@ -154,14 +153,13 @@ export function getTopLevelNavigationItemsByPlacement(
   navigation: StudioNavigationContribution[],
   placement: StudioNavigationPlacement
 ) {
-  const ids = new Set(navigation.map(item => item.id));
   return navigation
     .filter(item => {
       if (resolveNavigationPlacement(item, navigation) !== placement) {
         return false;
       }
       const parent = item.parentId ? navigation.find(candidate => candidate.id === item.parentId) : undefined;
-      if (!parent || !ids.has(parent.id)) {
+      if (!parent) {
         return true;
       }
       return resolveNavigationPlacement(item, navigation) !== resolveNavigationPlacement(parent, navigation);

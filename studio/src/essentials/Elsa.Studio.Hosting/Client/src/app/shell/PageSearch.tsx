@@ -96,8 +96,8 @@ function PageSearchDialog({ areas, links, onNavigate, onClose }: PageSearchProps
 function listSearchablePages(areas: NavigationArea[], onNavigate: (path: string) => void) {
   const describe = (page: NavigationPage, context: string): SearchResult[] => {
     const nested = [...page.children, ...page.views].flatMap(child => describe(child, `${context} › ${page.item.label}`));
-    // A parent without a page of its own opens its first child, which is listed anyway.
-    return page.children.length > 0 ? nested : [{ id: page.item.id, label: page.item.label, context, open: () => onNavigate(page.path) }, ...nested];
+    // A group without a page of its own opens its first child, which is listed anyway.
+    return [...page.children, ...page.views].some(child => child.path === page.path) ? nested : [{ id: page.item.id, label: page.item.label, context, open: () => onNavigate(page.path) }, ...nested];
   };
   return areas.flatMap(area => area.groups.flatMap(group =>
     group.pages.flatMap(page => describe(page, group.label ? `${area.label} › ${group.label}` : area.label))));

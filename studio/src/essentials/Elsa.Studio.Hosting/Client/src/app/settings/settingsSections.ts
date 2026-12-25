@@ -1,9 +1,10 @@
 import {
   filterAccessibleNavigation,
-  getTopLevelNavigationItemsByPlacement,
+  compareNavigationItems,
+  resolveNavigationPlacement,
   type NavigationAccess
 } from "../navigation/placement";
-import type { StudioNavigationContribution } from "../../sdk";
+import type { StudioNavigationContribution, StudioNavigationPlacement } from "../../sdk";
 
 export const settingsPathPrefix = "/settings";
 export const settingsAccessDeniedMessage = "You don't have access to this section.";
@@ -45,20 +46,16 @@ export function getSettingsSectionGroups(
   access: NavigationAccess = {}
 ): SettingsSectionGroup[] {
   const visible = filterAccessibleNavigation([...navigation], access);
-  const groups: SettingsSectionGroup[] = [];
-  const studio = getTopLevelNavigationItemsByPlacement(visible, "settings");
-  const administration = getTopLevelNavigationItemsByPlacement(visible, "admin");
-  if (studio.length > 0) {
-    groups.push({ id: "studio", label: "Studio", sections: studio });
-  }
-  for (const [id, label] of [["authoring", "Workflow authoring"], ["runtime", "Runtime"]] as const) {
-    const sections = getTopLevelNavigationItemsByPlacement(visible, id);
-    if (sections.length > 0) groups.push({ id, label, sections });
-  }
-  if (administration.length > 0) {
-    groups.push({ id: "administration", label: "Administration", sections: administration });
-  }
-  return groups;
+  // Settings is flat: a child is a page of its own.
+  const inPlacement = (placement: StudioNavigationPlacement) =>
+    visible.filter(item => resolveNavigationPlacement(item, visible) === placement).sort(compareNavigationItems);
+  const groups: SettingsSectionGroup[] = [
+    { id: "studio", label: "Studio", sections: inPlacement("settings") },
+    { id: "authoring", label: "Workflow authoring", sections: inPlacement("authoring") },
+    { id: "runtime", label: "Runtime", sections: inPlacement("runtime") },
+    { id: "administration", label: "Administration", sections: inPlacement("admin") }
+  ];
+  return groups.filter(group => group.sections.length > 0);
 }
 
 export function listSettingsSections(groups: SettingsSectionGroup[]) {

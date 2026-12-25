@@ -342,7 +342,7 @@ prop to show the corresponding output or outcome mappings.
 Studio has five areas: Home, Build, Operate, Library and Settings. The user picks an area, then one of its pages.
 An extra module adds a page to one area, so the other areas stay as short as they were. Give every top-level entry
 the `placement` of its area. There is no default: an entry without a placement has a route but isn't in the
-navigation.
+navigation, and an unknown placement stops the module from loading.
 
 | Placement | Area | What belongs there |
 |---|---|---|
@@ -352,11 +352,20 @@ navigation.
 | `library` | Library | What workflows are made from: activity definitions, templates, connections, secrets. |
 | `settings`, `authoring`, `runtime`, `admin` | Settings | Settings, under the headings Studio, Workflow authoring, Runtime and Administration. Only `admin` also requires host-control read. |
 
-Use `parentId` to join an existing page. A child inherits its parent's placement; with a placement of its own it is
-listed in that area instead. A parent with `childDisplay: "links"` lists its children below it. With
-`childDisplay: "views"` the page itself shows them as links, and `viewLabel` adds the parent's own route to those,
-such as Overview in Diagnostics. A parent without `viewLabel` opens its first accessible child, and is left out when
-it has none. Feature-area navigation forwards the same fields.
+Use `parentId` to join an existing page. Pages nest one level deep. A child inherits its parent's placement; with a
+placement of its own it is listed in that area instead. Settings is flat: a child is a page of its own there.
+
+| `childDisplay` | Children | The parent |
+|---|---|---|
+| not set | Listed below it. | Keeps its own page. |
+| `"links"` | Listed below it. | A group: opens its first accessible child, and is left out when it has none. |
+| `"views"` | Shown by the page itself as links. | The same group. |
+
+With `viewLabel` a `"links"` or `"views"` parent keeps its own page too, and `"views"` lists it under that label,
+such as Overview in Diagnostics. Feature-area navigation forwards the same fields.
+
+`requiresFeature` needs every listed feature. `requiresRole` and `requiresPermission` need one of the listed values,
+so list every permission that gives the page a use, such as read and manage.
 
 Declare an `icon` for every page in a list. It sits in front of the page's name and on its workspace tab.
 

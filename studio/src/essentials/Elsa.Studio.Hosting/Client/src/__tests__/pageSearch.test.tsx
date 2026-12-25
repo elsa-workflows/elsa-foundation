@@ -20,6 +20,9 @@ beforeEach(() => {
     { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "build", childDisplay: "views" },
     { id: "definitions", label: "Definitions", path: "/workflows/definitions", parentId: "workflows", order: 10 },
     { id: "tags", label: "Tags", path: "/workflows/tags", parentId: "workflows", order: 20 },
+    { id: "pipelines", label: "Pipelines", path: "/pipelines", placement: "operate" },
+    { id: "pipeline-runs", label: "Pipeline runs", path: "/pipelines/runs", parentId: "pipelines" },
+    { id: "archive", label: "Workflows archive", path: "/archive", placement: "library" },
     { id: "features", label: "Features", path: "/features", placement: "admin", order: 40 }
   ]));
   flushSync(() => root.render(<PageSearch areas={areas} links={[{ label: "Documentation", href: "https://docs.example" }]} onNavigate={onNavigate} />));
@@ -42,10 +45,11 @@ function type(value: string) {
 }
 const key = (name: string) => flushSync(() => { input()!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })); });
 
-it("lists every page with where it is, including the views inside a page", () => {
+it("lists every page once with where it is, including the views inside a page", () => {
   shortcut();
   expect(options()).toEqual([
-    "Home | Home", "Workflows | Build", "Definitions | Build › Workflows", "Tags | Build › Workflows",
+    "Home | Home", "Definitions | Build › Workflows", "Tags | Build › Workflows",
+    "Pipelines | Operate", "Pipeline runs | Operate › Pipelines", "Workflows archive | Library",
     "Appearance | Settings › Studio", "Modules | Settings › Administration", "Package feeds | Settings › Administration", "Features | Settings › Administration",
     "Documentation | Help"
   ]);
@@ -54,13 +58,13 @@ it("lists every page with where it is, including the views inside a page", () =>
 it("puts pages whose name matches before pages that match by where they are", () => {
   shortcut();
   type("WORKFLOWS");
-  expect(options()).toEqual(["Workflows | Build", "Definitions | Build › Workflows", "Tags | Build › Workflows"]);
+  expect(options()).toEqual(["Workflows archive | Library", "Definitions | Build › Workflows", "Tags | Build › Workflows"]);
 });
 
 it("opens the chosen page from the keyboard and closes", () => {
   shortcut();
   type("workflows");
-  expect(active()).toBe("Workflows");
+  expect(active()).toBe("Workflows archive");
   key("ArrowUp");
   expect(active()).toBe("Tags");
   key("Enter");

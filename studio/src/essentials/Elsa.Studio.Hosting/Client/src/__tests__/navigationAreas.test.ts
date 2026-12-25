@@ -105,3 +105,13 @@ it("keeps moved settings deep links and their own permissions without adding the
   expect(getSettingsSectionGroups(navigation, { authenticated: true, canReadAdmin: false, permissions: [] }).map(group => group.id)).toEqual(["runtime"]);
   expect(getSettingsSectionGroups(navigation, { authenticated: true, canReadAdmin: false, permissions: ["authoring:manage"] }).map(group => group.id)).toEqual(["authoring", "runtime"]);
 });
+
+it("lists a child of a settings page as a page of its own", () => {
+  const navigation: StudioNavigationContribution[] = [
+    { id: "security", label: "Security", path: "/security", placement: "admin" },
+    { id: "keys", label: "Keys", path: "/security-keys", parentId: "security" }
+  ];
+  const settings = getNavigationAreas(navigation).find(area => area.id === "settings")!;
+  expect(listAreaPages(settings).map(page => page.path)).toEqual(["/settings/keys", "/settings/security"]);
+  expect(findNavigationLocation("/security-keys", navigation, navigation)).toEqual({ areaId: "settings", itemId: "keys" });
+});

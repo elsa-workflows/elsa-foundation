@@ -13,8 +13,6 @@ export function register(api: ElsaStudioModuleApi) {
     title: "Secrets",
     description: "Manage named secrets and bind workflow inputs to secret references.",
     ownedPaths: ["/security/secrets", "/secrets"],
-    required: false,
-    defaultEnabled: true,
     order: 45,
     nav: {
       icon: KeyRound,

@@ -21,7 +21,7 @@ $ARGUMENTS
 1. Read `docs/skills/catalog.md#create-module`.
 2. Read `docs/modules.md` — the `StudioModule` contract and the 5 touchpoints.
 3. Pin down the module shape: `id` (kebab-case), `placement`, leaf-vs-parent nav,
-   `ownedPaths`, `required`, `defaultEnabled`, and whether the first page is a
+   `ownedPaths`, and whether the first page is a
    real list page or a `ComingSoon` placeholder.
 4. Produce the exact file list before editing:
    `features/<id>/module.ts`, `lib/modules/registry.ts`,

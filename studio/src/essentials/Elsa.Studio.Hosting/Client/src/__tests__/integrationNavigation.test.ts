@@ -31,7 +31,7 @@ describe("registered integration navigation", () => {
     expect(api.activityDefinitionCollectionActions?.list()).toEqual([]);
 
     registerElsa3Import(api);
-    expect(api.featureAreas.list()).toEqual([expect.objectContaining({ id: "elsa3-import", required: false, ownedPaths: [path] })]);
+    expect(api.featureAreas.list()).toEqual([expect.objectContaining({ id: "elsa3-import", ownedPaths: [path] })]);
     expect(api.navigation.list()).toEqual([]);
     expect(api.routes.list()).toEqual([]);
     expect(api.routes.compose({ includeUnavailable: true })).toEqual([expect.objectContaining({
@@ -78,6 +78,8 @@ describe("registered integration navigation", () => {
       { label: "Task forms", path: "/user-tasks/forms" }
     ]);
     expect(getTopLevelNavigationItemsByPlacement(filterAccessibleNavigation(api.navigation.list(), { authenticated: true, permissions: [] }), "operate")).toEqual([]);
+    const inboxOnly = filterAccessibleNavigation(api.navigation.list(), { authenticated: true, permissions: ["user-tasks:read"] });
+    expect(getTopLevelNavigationItemsByPlacement(inboxOnly, "operate").map(item => item.label)).toEqual(["User tasks"]);
   });
 
   it("keeps external sign-in and user access discoverable under their own permissions", () => {

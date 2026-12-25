@@ -219,7 +219,8 @@ export interface StudioActivityDefinitionCollectionActionContribution extends St
 /**
  * Where a navigation entry appears. Studio has five areas: `home`, `build`, `operate`, `library` and
  * Settings, which groups its entries under `settings` (Studio), `authoring` (Workflow authoring),
- * `runtime` and `admin` (Administration). There is no catch-all. A child inherits its parent's placement.
+ * `runtime` and `admin` (Administration). There is no catch-all: another value is refused. A child inherits its
+ * parent's placement.
  * `admin` also requires host-control read when signed in.
  */
 export type StudioNavigationPlacement = "home" | "build" | "operate" | "library" | "settings" | "authoring" | "runtime" | "admin";
@@ -233,8 +234,13 @@ export interface StudioNavigationContribution extends StudioBackendAwareContribu
   path: string;
   activePathPrefix?: string;
   order?: number;
+  /** The page this one belongs to. Pages nest one level deep. */
   parentId?: string;
-  /** Render children as nested navigation links or local route views. */
+  /**
+   * How children show: `links` lists them below this entry, `views` leaves them to the page itself. With either, and
+   * without a `viewLabel`, this entry is a group without a page of its own: it opens its first accessible child, and is
+   * left out when it has none. Without `childDisplay`, children are listed and this entry keeps its own page.
+   */
   childDisplay?: "links" | "views";
   /** Include the parent's own route as a local view, such as Definitions or Overview. */
   viewLabel?: string;
@@ -242,9 +248,9 @@ export interface StudioNavigationContribution extends StudioBackendAwareContribu
   placement?: StudioNavigationPlacement;
   /** Hide the item when any listed feature is disabled. The contributing module's own gate still applies. */
   requiresFeature?: StudioNavigationRequirement;
-  /** Hide the item from authenticated users who lack every listed role. */
+  /** Hide the item from authenticated users who have none of the listed roles. */
   requiresRole?: StudioNavigationRequirement;
-  /** Hide the item from authenticated users who lack every listed permission. `admin` implies host-control read. */
+  /** Hide the item from authenticated users who have none of the listed permissions. */
   requiresPermission?: StudioNavigationRequirement;
   /** The icon beside the label. Entries without one get a neutral placeholder. */
   icon?: ComponentType<{ size?: number }>;
@@ -526,7 +532,6 @@ export interface StudioFeatureAreaNavLeaf extends StudioBackendAwareContribution
   path: string;
   /** Module-owned icon, forwarded to the navigation contribution. */
   icon?: StudioNavigationContribution["icon"];
-  placeholder?: boolean;
   placement?: StudioNavigationPlacement;
   parentId?: string;
   childDisplay?: StudioNavigationContribution["childDisplay"];
@@ -569,8 +574,6 @@ export interface StudioFeatureAreaContribution {
   title: string;
   description?: string;
   ownedPaths: string[];
-  required?: boolean;
-  defaultEnabled?: boolean;
   order?: number;
   nav: StudioFeatureAreaNavContribution;
   routes: StudioFeatureAreaRouteContribution[];

@@ -39,7 +39,7 @@ export function getNavigationAreas(navigation: StudioNavigationContribution[]): 
   areas.push({
     ...settingsArea,
     groups: getSettingsSectionGroups(navigation).map(({ id, label, sections }) => ({
-      id, label, pages: sections.map(item => ({ ...createPage(item, navigation), path: settingsPathFor(item) }))
+      id, label, pages: sections.map(item => ({ item, path: settingsPathFor(item), children: [], views: [] }))
     }))
   });
   return areas.filter(area => area.groups.some(group => group.pages.length > 0));

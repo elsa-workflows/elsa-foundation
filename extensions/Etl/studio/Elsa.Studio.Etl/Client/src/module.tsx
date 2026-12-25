@@ -15,7 +15,7 @@ export function register(api: Pick<ElsaStudioModuleApi, "featureAreas" | "proper
   api.featureAreas.add({
     id: "etl", title: "ETL pipelines", order: 55,
     description: "Author finite HTTP and file pipelines and inspect their durable execution.",
-    ownedPaths: ["/etl/definitions", "/etl/connectors", "/etl/runs"], required: false, defaultEnabled: true,
+    ownedPaths: ["/etl/definitions", "/etl/connectors", "/etl/runs"],
     nav: {
       title: "ETL pipelines", icon: DatabaseZap, path: authoringAvailable ? "/etl/definitions" : "/etl/runs", placement: authoringAvailable ? "build" : "operate", order: 35,
       requiresBackend:authoringAvailable ? design : runtime,

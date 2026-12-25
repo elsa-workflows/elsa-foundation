@@ -16,6 +16,7 @@ import {
   type StudioActivityPropertyEditorContext,
   type StudioExpressionEditorContribution,
   type StudioFeatureAreaContribution,
+  type StudioNavigationContribution,
   type StudioTestStimulusEditorContribution,
   type StudioUserTaskFieldControlContribution
 } from "../sdk";
@@ -356,6 +357,12 @@ describe("studio registry", () => {
     expect(api.expressionEditors.list()[0]?.sourceRenderer).toBe(inlineEditor.sourceRenderer);
   });
 
+  it("refuses a navigation entry whose area doesn't exist", () => {
+    const api = createStudioRegistry({ hostVersion: "1.0.0", sdkVersion: "1.0.0", ...createEndpointContext("https://studio.example") });
+    const item = { id: "acme", label: "Acme", path: "/acme", placement: "sidebar" } as unknown as StudioNavigationContribution;
+    expect(() => api.navigation.add(item)).toThrow('Navigation entry "acme" has an unknown placement "sidebar"');
+  });
+
   it("expands feature areas into navigation and route contributions", () => {
     const api = createStudioRegistry({
       hostVersion: "1.0.0",
@@ -372,8 +379,6 @@ describe("studio registry", () => {
       title: "Workflows",
       description: "Workflow management.",
       ownedPaths: ["/workflows"],
-      required: true,
-      defaultEnabled: true,
       order: 20,
       nav: {
         title: "Workflows",
@@ -391,7 +396,7 @@ describe("studio registry", () => {
     });
 
     expect(api.featureAreas.list()).toEqual([
-      expect.objectContaining({ id: "workflows", ownedPaths: ["/workflows"], required: true, defaultEnabled: true })
+      expect.objectContaining({ id: "workflows", ownedPaths: ["/workflows"] })
     ]);
     expect(api.navigation.list()).toEqual([
       expect.objectContaining({ id: "workflows", path: "/workflows/definitions", activePathPrefix: "/workflows", icon: ParentIcon }),

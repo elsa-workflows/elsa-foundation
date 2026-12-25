@@ -105,7 +105,6 @@ async function readShellGeometry(page: Page) {
         body: { ...dimensions(document.body), margin: bodyStyle.margin, padding: bodyStyle.padding, overflow: bodyStyle.overflow },
         shell: dimensions(document.querySelector<HTMLElement>(".studio-shell")!),
         topbar: dimensions(document.querySelector<HTMLElement>(".topbar")!),
-        statusbar: describe(".studio-statusbar"),
         visualViewport: { width: window.visualViewport?.width, offsetLeft: window.visualViewport?.offsetLeft }
       },
       document: { scrollX: window.scrollX, clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth },
@@ -132,7 +131,7 @@ function expectHeaderToFit(geometry: Awaited<ReturnType<typeof readShellGeometry
   for (const element of [geometry.document, geometry.layout.shell, geometry.frame, geometry.actions]) {
     expect(element.scrollWidth, diagnostic).toBe(element.clientWidth);
   }
-  for (const control of [geometry.frame, geometry.layout.topbar, geometry.layout.statusbar, ...Object.values(geometry.controls)]) {
+  for (const control of [geometry.frame, geometry.layout.topbar, ...Object.values(geometry.controls)]) {
     if (!control) continue;
     expect(control.left, diagnostic).toBeGreaterThanOrEqual(0);
     expect(control.right, diagnostic).toBeLessThanOrEqual(width);
