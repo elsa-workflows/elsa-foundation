@@ -352,10 +352,12 @@ public sealed class KernelRunVariablesTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task An_isolated_Test_Run_reads_its_variables_from_the_isolated_reads_unless_it_tests_a_published_activity(bool activity)
+    [InlineData("WorkflowDraft")]
+    [InlineData(IPublishedActivityTestRunReader.SourceKind)]
+    [InlineData(IPublishedActivityTestRunReader.DraftSourceKind)]
+    public async Task An_isolated_Test_Run_reads_its_variables_from_the_isolated_reads_unless_it_tests_an_activity(string sourceKind)
     {
+        var activity = sourceKind != "WorkflowDraft";
         var executable = Orders();
         var waiting = await NativeTurn.StartAsync(MapPrototype(executable));
         var view = Run("test", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true);
@@ -367,7 +369,7 @@ public sealed class KernelRunVariablesTests
             Model = NativeExecutionModel.ModelKey,
             Ephemeral = activity,
             TestStart = new("scope", DateTimeOffset.UnixEpoch.AddYears(60), Tenant, "partition", "source",
-                activity ? IPublishedActivityTestRunReader.SourceKind : "WorkflowDraft", "source-id", null, "version", "artifact", "digest", null)
+                sourceKind, "source-id", null, "version", "artifact", "digest", null)
         };
         var run = new KernelRunReader.Run(KernelRunStates.From(view, header, executable.Identity, Tenant), header, executable, view,
             new KernelRuns(isolatedScope, _ => ValueTask.FromResult<IActorReads>(isolated)));

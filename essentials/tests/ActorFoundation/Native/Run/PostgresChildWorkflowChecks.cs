@@ -71,8 +71,8 @@ internal static class PostgresChildWorkflowChecks
         var waiting = await WaitForAsync(reference, image => image.Children is not null, service);
         string? childRef;
         while ((childRef = await db.Database.SqlQuery<string>($"""
-            SELECT "FoundationReference" AS "Value" FROM "Instances"
-            WHERE "Parent" = {waiting.Actor.Id} AND "FoundationTenant" = {scope.Tenant}
+            SELECT "Reference" AS "Value" FROM "elsa_engine_actor"
+            WHERE "Parent" = {waiting.Actor.Id} AND "Tenant" = {scope.Tenant}
             """).SingleOrDefaultAsync(token)) is null)
         {
             if (service.LastError is { } failure) throw new InvalidOperationException("The owner failed.", failure);
@@ -180,7 +180,7 @@ internal static class PostgresChildWorkflowChecks
             var inRace = await WaitForAsync(cancelParent, image => image.Children is not null, successor);
             string? cancelChild;
             while ((cancelChild = await db.Database.SqlQuery<string>($"""
-                SELECT "FoundationReference" AS "Value" FROM "Instances" WHERE "Parent" = {inRace.Actor.Id}
+                SELECT "Reference" AS "Value" FROM "elsa_engine_actor" WHERE "Parent" = {inRace.Actor.Id}
                 """).SingleOrDefaultAsync(token)) is null) await Task.Delay(15, token);
             var win = Json.Read<NativeState>(inRace.State!).Frames.Values.Single(frame => frame.Node == "win");
             Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(cancelParent), "cancel-dispatch", CompositeSignal.Kind,
@@ -189,7 +189,7 @@ internal static class PostgresChildWorkflowChecks
             var cancelledChild = await WaitForAsync(new(cancelChild), image => image.Status == InstanceStatus.Cancelled, successor);
             var afterCancel = await WaitForAsync(cancelParent, image => image.Children is null, successor);
             Check(await db.Database.SqlQuery<int>($"""
-                SELECT CAST(count(*) AS integer) AS "Value" FROM "Messages" WHERE "Target" = {afterCancel.Actor.Id} AND "Kind" = {Kinds.ChildFinished} AND NOT "Done"
+                SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_message" WHERE "Target" = {afterCancel.Actor.Id} AND "Kind" = {Kinds.ChildFinished} AND NOT "Done"
                 """).SingleAsync(token) == 0, "an ended parent settles each final notice in the commit that removes its child");
             Check(cancelledChild.Revision == 2 && afterCancel.Revision == 2 && afterCancel.Status == InstanceStatus.Finished,
                 "the losing Dispatch cancels its exact child and the ended parent settles the final notice without a new model turn");
@@ -206,7 +206,7 @@ internal static class PostgresChildWorkflowChecks
             do
             {
                 children = await db.Database.SqlQuery<string>($"""
-                    SELECT "FoundationReference" AS "Value" FROM "Instances" WHERE "Parent" = {cascadeParent.Actor.Id}
+                    SELECT "Reference" AS "Value" FROM "elsa_engine_actor" WHERE "Parent" = {cascadeParent.Actor.Id}
                     """).ToListAsync(token);
                 if (children.Count != 2) await Task.Delay(15, token);
             } while (children.Count != 2);
@@ -232,7 +232,7 @@ internal static class PostgresChildWorkflowChecks
             var registry = await WaitForAsync(bulkParent, image => ChildRegistry.Read(image.Children).Count > CascadeProtocol.PageLimit, successor);
             var last = ChildRegistry.Read(registry.Children)[^1].Id;
             var lastReference = await db.Database.SqlQuery<string>($"""
-                SELECT "Reference" AS "Value" FROM "FoundationRootBirths" WHERE "Actor" = {last}
+                SELECT "Reference" AS "Value" FROM "elsa_engine_root" WHERE "Actor" = {last}
                 """).SingleAsync(token);
             var bulkSelection = (await nextFoundation.GetAsync(scope, bulkParent, token))!.Selection;
             Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(bulkParent), "bulk-terminate", Contract.Kinds.Terminate,
@@ -240,7 +240,7 @@ internal static class PostgresChildWorkflowChecks
                 "the operator admits the large parent's Terminate");
             await WaitForAsync(new(lastReference), image => image.Status == InstanceStatus.Cancelled, successor);
             Check(!await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "FoundationRootChildCascades" WHERE "Reference" = {bulkParent.Id}) AS "Value"
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_child_cascade" WHERE "Reference" = {bulkParent.Id}) AS "Value"
                 """).SingleAsync(token), "the durable second cascade page reaches its child and clears the ledger");
             if (protection is not null)
             {
@@ -256,7 +256,7 @@ internal static class PostgresChildWorkflowChecks
                     "a detached Native child was protected by its issuing parent checkpoint without an attachment");
                 Check(protection.RetriedExactPartial, "a partial pin batch was retried with identical issuance and no Foundation write or birth");
             }
-            await ParentReferenceReadChecks.VerifyEquivalenceAsync(postgres: true, db, Check, token);
+            await ParentReferenceReadChecks.VerifyEquivalenceAsync(db, Check, token);
             await successor.StopAsync(token);
             Check(service.LastError is null && successor.LastError is null, "both owners stopped and ran without fault");
         }
@@ -299,7 +299,7 @@ internal static class PostgresChildWorkflowChecks
             var refusedRecovery = Json.Write(new { Outcome = "refused", Operation = "recover-creator", Reason = "plan" });
             Check(afterRecovery is { Status: InstanceStatus.Faulted, ParkAt: not null } &&
                 await db.Messages.AnyAsync(row => row.InboxScope == 0 && row.Id == creatorId && row.Done, token) &&
-                await db.Journal.AnyAsync(row => row.Instance == afterRecovery.Actor.Id && row.Revision == 2 &&
+                await db.Journal.AnyAsync(row => row.Actor == afterRecovery.Actor.Id && row.Revision == 2 &&
                     row.Entries == refusedRecovery, token),
                 "Recover records a plan refusal and retains the creator when Native has no committed state");
             Check(await foundation.SendAsync(scope, new Contract.Target.Ref(parent), "terminate-recovery-refused-child",
@@ -323,8 +323,8 @@ internal static class PostgresChildWorkflowChecks
                 var creator = "root:" + parked.Actor.Id;
                 Check(parked.Parent == registered.Actor.Id && noticed is { Status: InstanceStatus.Running, Children: not null } &&
                     await db.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Id" = {creator} AND "Target" = {parked.Actor.Id}
-                            AND "InboxScope" = 0 AND "Done" AND "FoundationKeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Id" = {creator} AND "Target" = {parked.Actor.Id}
+                            AND "InboxScope" = 0 AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
                         """).SingleAsync(token), "the first child checkpoint retains the failed creator and commits the non-final parent notice");
                 var creatorPark = await ChildBirthProofChecks.ReadBirthAsync(Open, scope, target, address, 1, token);
                 if (protection is not null)
@@ -368,8 +368,8 @@ internal static class PostgresChildWorkflowChecks
                     "the selected parked compound reaches the attached child for durable refusal");
                 await WaitForAsync(attached, image => image.ParkAt == parkedChild.ParkAt && image.Revision == parkedChild.Revision + 2, successor);
                 var refusals = await db.Database.SqlQuery<string>($"""
-                    SELECT "Entries" AS "Value" FROM "Journal"
-                    WHERE "Instance" = {parkedChild.Actor.Id} AND "Revision" > {parkedChild.Revision} ORDER BY "Revision"
+                    SELECT "Entries" AS "Value" FROM "elsa_engine_journal"
+                    WHERE "Actor" = {parkedChild.Actor.Id} AND "Revision" > {parkedChild.Revision} ORDER BY "Revision"
                     """).ToArrayAsync(token);
                 Check(refusals.Length == 2 && refusals.All(entry => entry.Contains("\"Reason\":\"outstanding\"", StringComparison.Ordinal)),
                     "unsupported parked Delete and compound leave the exact Park held with durable refusal entries");
@@ -398,7 +398,7 @@ internal static class PostgresChildWorkflowChecks
         }
 
         Task<string> ReferenceAsync(CreationAddress life) => db.Database.SqlQuery<string>($"""
-            SELECT "Reference" AS "Value" FROM "FoundationRootBirths" WHERE "Actor" = {life.Id}
+            SELECT "Reference" AS "Value" FROM "elsa_engine_root" WHERE "Actor" = {life.Id}
             """).SingleAsync(token);
 
         async Task<EfStore.RootImage> WaitForAsync(Contract.ActorRef target, Func<EfStore.RootImage, bool> ready, PostgresPreviewHostedService owner)

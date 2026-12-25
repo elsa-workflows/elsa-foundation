@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { runStatus } from "./runStatus";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Member = { referenceKey: string; name: string; type: { alias: string }; isRequired: boolean; default: { syntax: string; value: unknown } | null };
@@ -16,7 +18,8 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   const keyboardActions: string[] = [];
   proof.keyboardActions = keyboardActions;
   async function captureAt(target: Locator, name: string) {
-    await target.scrollIntoViewIfNeeded();
+    // Centred, because the least scroll can leave a field cut off by part of a pixel at the edge of its panel.
+    await target.evaluate(element => element.scrollIntoView({ block: "center", inline: "nearest" }));
     await expect(target).toBeInViewport({ ratio: 1 });
     await capture(page, info, name);
   }
@@ -30,13 +33,18 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     expect(response.ok(), `${method} ${path}: ${response.status()} ${text}`).toBe(true);
     return text ? JSON.parse(text) as T : undefined as T;
   }
+  async function browseActivities(runPath: string) {
+    const page = await api<{ items: { execution: { authoredActivityId: string; activityExecutionId: string } }[] }>(`${runPath}/activity-executions?limit=100`);
+    return page.items.map(item => item.execution);
+  }
   async function completed(id: string) {
     const path = `/runtime/workflows/instances/${id}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(path)).instance.status, { timeout: 30_000 }).toBe("Completed");
+    await expect.poll(() => runStatus(statusPath => page.request.fetch(`${backend}${statusPath}`), id), { timeout: 30_000 }).toBe("Completed");
     const detail = await api<{ instance: { blockingIncidentCount?: number }; activities: unknown[] }>(path);
     expect(detail.instance.blockingIncidentCount ?? 0).toBe(0);
-    expect(detail.activities.length).toBeGreaterThan(0);
-    return detail;
+    const activityExecutions = await browseActivities(path);
+    expect(activityExecutions.length).toBeGreaterThan(0);
+    return { ...detail, activityExecutions };
   }
   async function runWorkflowTest(expectedInputs: Record<string, unknown>) {
     const response = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/test-runs"));
@@ -54,10 +62,15 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     const response = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.includes("/publishing/activity-") && new URL(response.url()).pathname.endsWith("/test-runs"));
     await activate(control, name);
     const started = await response; expect(started.ok(), await started.text()).toBe(true);
-    const initial = await started.json() as { testRunId: string; workflowExecutionId: string };
-    const execution = await completed(initial.workflowExecutionId);
-    const receipt = await api<{ testRunId: string; workflowExecutionId: string; failure?: unknown }>(`/publishing/activity-test-runs/${initial.testRunId}`);
+    const initial = await started.json() as { testRunId: string };
+    const read = () => api<{ testRunId: string; workflowExecutionId?: string; failure?: unknown; resultStatus?: string; outputs?: unknown; outcome?: string }>(`/publishing/activity-test-runs/${initial.testRunId}`);
+    // The execution identity stays empty until the Test Run scope has a committed binding.
+    await expect.poll(async () => Boolean((await read()).workflowExecutionId), { timeout: 30_000 }).toBe(true);
+    const execution = await completed((await read()).workflowExecutionId!);
+    const receipt = await read();
     expect(receipt.testRunId).toBe(initial.testRunId); expect(receipt.failure ?? null).toBeNull();
+    // Only a run that keeps its root result has committed outputs and an outcome to show.
+    expect(receipt).toMatchObject({ resultStatus: "Available", outputs: expect.any(Object), outcome: "Done" });
     const result = page.getByRole("dialog").getByRole("region", { name: "Test run result", exact: true });
     await expect.poll(async () => {
       if (await result.count() === 0) return null;
@@ -67,8 +80,8 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
       // A rerun remounts this disclosure. Keep opening only the closed current result until its exact ID arrives.
       return await result.locator(".ad-test-run-technical code").evaluateAll(items => items[0]?.getAttribute("title") ?? null);
     }, { timeout: 30_000 }).toBe(initial.testRunId);
-    // Rerun history also contains earlier Completed labels; qualify the current result's heading alone.
-    await expect(result.locator(".ad-test-run-result-heading .ad-test-run-stage")).toHaveText("Completed", { timeout: 30_000 });
+    // Rerun history also contains earlier Completed labels; qualify the current result's summary alone.
+    await expect(result.locator(".ad-test-run-summary .ad-test-run-stage")).toHaveText("Completed", { timeout: 30_000 });
     return { request: { url: started.url(), body: started.request().postDataJSON() }, receipt, completed: execution };
   }
   const definitionIds = new Map<string, string>();
@@ -105,28 +118,36 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   const activityRoute = `/workflows/activity-definitions?definition=${created.definition.definitionId}&section=editor&draft=${created.draft.draftId}`;
   const saved = () => api<Draft>(`/design/activities/drafts/${created.draft.draftId}`);
   const note = async () => (await saved()).contract.inputs.find(member => member.referenceKey === "note")!;
-  const row = () => page.locator('[data-contract-row-kind="input"][data-contract-reference-key="note"]');
+  const row = (key = "note") => page.locator(`[data-contract-row-kind="input"][data-contract-reference-key="${key}"]`);
   // The Required checkbox lives in the input's editor, which inputs() opens; the row itself is a read-only summary.
   const required = () => page.locator('input[data-contract-field="isRequired"][aria-label="note required"]');
   const views = () => page.getByRole("tablist", { name: "Activity Definition authoring views" });
   async function activate(control: Locator, name: string) {
-    await expect(control).toBeEnabled(); await control.focus(); await expect(control).toBeFocused(); await page.keyboard.press("Enter");
+    await expect(control).toBeEnabled();
+    // The editor can still replace a control while its draft loads, which drops the focus.
+    await expect(async () => { await control.focus(); await expect(control).toBeFocused({ timeout: 1_000 }); }).toPass({ timeout: 15_000 });
+    await page.keyboard.press("Enter");
     keyboardActions.push(`Enter: ${name}`);
   }
   async function selectWithKeyboard(control: Locator, value: string) {
     await expect(control).toBeVisible(); await expect(control).toBeEnabled();
-    const options = await control.locator("option:not([disabled])").evaluateAll(items => items.map(item => (item as HTMLOptionElement).value));
-    expect(options).toContain(value);
-    await control.focus(); await page.keyboard.press("Home");
-    for (let index = 0; index < options.indexOf(value); index++) await page.keyboard.press("ArrowDown");
-    await expect(control).toHaveValue(value);
-    keyboardActions.push(`Home/ArrowDown: ${value}`);
+    const options = await control.locator("option:not([disabled])").evaluateAll(items => items.map(item => ({ value: (item as HTMLOptionElement).value, label: (item as HTMLOptionElement).label })));
+    const chosen = options.find(option => option.value === value);
+    expect(chosen, value).toBeTruthy();
+    // Arrow keys on a closed native select open the operating-system popup on macOS and commit no value; type-ahead
+    // commits one on every platform (dashboardKeyboard.selectOption). A type-ahead still pending from an earlier
+    // choice on the same control swallows this one, so type again once it has lapsed.
+    await expect(async () => {
+      await control.focus(); await page.keyboard.type(chosen!.label);
+      await expect(control).toHaveValue(value, { timeout: 1_500 });
+    }).toPass({ timeout: 15_000 });
+    keyboardActions.push(`Type-ahead: ${value}`);
   }
-  async function inputs() {
+  async function inputs(key = "note", label = "Note") {
     await activate(views().getByRole("tab", { name: /^Inputs/ }), "Inputs tab");
-    const toggle = row().locator('[data-member-reference-key="note"]');
-    if (await toggle.getAttribute("aria-expanded") !== "true") await activate(toggle, "Expand Note");
-    await row().scrollIntoViewIfNeeded();
+    const toggle = row(key).locator(`[data-member-reference-key="${key}"]`);
+    if (await toggle.getAttribute("aria-expanded") !== "true") await activate(toggle, `Expand ${label}`);
+    await row(key).scrollIntoViewIfNeeded();
   }
   async function chooseDefault(value: string) {
     const control = page.getByRole("combobox", { name: "Default", exact: true });
@@ -233,15 +254,16 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await expect(dialog.getByRole("combobox", { name: "Count", exact: true }).locator('option[value="Null"]')).toBeEnabled();
     await capture(page, info, "activity-test-inputs");
     const initialActivityRun = await runActivityTest(runTest, "Run activity test");
+    await captureAt(dialog.locator(".ad-test-run-summary"), "activity-test-result");
     proof.activityTestRequest = initialActivityRun.request; proof.activityTestCompletion = initialActivityRun;
     await activate(dialog.getByRole("button", { name: "Close", exact: true }).first(), "Close Test Run");
 
     // A type edit must persist and change the reopened test-drive contract.
-    const countRow = () => page.locator('[data-contract-row-kind="input"][data-contract-reference-key="count"]');
-    await countRow().locator('[data-contract-field="type.alias"]').selectOption("String");
+    const countType = () => page.locator('section[data-contract-kind="input"][data-contract-reference-key="count"] [data-contract-field="type.alias"]');
+    await inputs("count", "Count"); await countType().selectOption("String");
     await expect.poll(async () => (await saved()).contract.inputs.find(member => member.referenceKey === "count")!.type.alias).toBe("String");
-    await page.reload(); await inputs();
-    await expect(countRow().locator('[data-contract-field="type.alias"]')).toHaveValue("String");
+    await page.reload(); await inputs("count", "Count");
+    await expect(countType()).toHaveValue("String");
     await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Open Test Run");
     await selectWithKeyboard(dialog.getByRole("combobox", { name: "Note", exact: true }), "Null");
     const changedCount = dialog.getByRole("combobox", { name: "Count", exact: true });
@@ -260,7 +282,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     expect(changedActivityRun.receipt.testRunId).not.toBe(nullableOmission.receipt.testRunId);
     proof.changedTypeRequest = changedActivityRun.request; proof.changedTypeCompletion = changedActivityRun;
     await activate(dialog.getByRole("button", { name: "Close", exact: true }).first(), "Close Test Run");
-    await countRow().locator('[data-contract-field="type.alias"]').selectOption("Int32");
+    await countType().selectOption("Int32");
     await expect.poll(async () => (await saved()).contract.inputs.find(member => member.referenceKey === "count")!.type.alias).toBe("Int32");
     await page.reload(); await inputs();
     await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Open Test Run");
@@ -290,6 +312,10 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     const workflowSaved = () => api<{ state: { inputs: { referenceKey: string; name: string; type: { alias: string } }[]; outputs: { referenceKey: string; name: string; type: { alias: string } }[] } }>(`/design/workflows/drafts/${workflow.draft.id}`);
     const workflowInputRow = (name: string) => page.locator(".wf-properties-table tbody tr").filter({ has: page.locator(`input[aria-label="Input name"][value="${name}"]`) });
     async function workflowTab(name: "Inputs" | "Outputs") {
+      // On a narrow screen a test run's results cover the editor until the author goes back to the canvas.
+      const canvas = page.getByRole("button", { name: "Back to canvas", exact: true });
+      await expect(workflowViews().or(canvas).first()).toBeVisible();
+      if (await workflowViews().count() === 0) await activate(canvas, "Back to the workflow canvas");
       await activate(workflowViews().getByRole("tab", { name, exact: true }), `Workflow ${name}`);
     }
     async function setWorkflowInputType(name: string, alias: string) {
@@ -324,11 +350,12 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await expect(page.getByRole("alert").filter({ hasText: "Topic is required" })).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Topic", exact: true })).toHaveValue("null");
     await activate(page.getByRole("button", { name: "Send null for Count", exact: true }), "Send null for Int32");
-    await capture(page, info, "workflow-test-inputs");
+    await captureAt(page.getByRole("textbox", { name: "Count", exact: true }), "workflow-test-inputs");
     await activate(page.getByRole("button", { name: "Send null for Payload", exact: true }), "Send null for Any");
     await expect(page.getByRole("textbox", { name: "Payload", exact: true })).toHaveValue("null");
     await activate(page.getByRole("button", { name: "Send null for Flag", exact: true }), "Send null for Boolean");
-    await capture(page, info, "workflow-type-matrix");
+    await expect(page.getByRole("textbox", { name: "Flag", exact: true })).toHaveValue("null");
+    await captureAt(page.getByRole("textbox", { name: "Flag", exact: true }), "workflow-type-matrix");
     proof.workflowTest = await runWorkflowTest({ topic: null, count: null, payload: null, flag: null });
 
     await activate(page.getByRole("button", { name: "Return to editing", exact: true }), "Return to workflow editing");
@@ -425,17 +452,19 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     expect(diagnosticsDraft.state.strategyOptions.nullHandling).toEqual({ defaultOnNull: true, undefinedAsNull: false });
     const diagVersion = await api<{ id: string }>(`/design/workflows/drafts/${diagnostics.draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() });
     const diagPublication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${diagVersion.id}/publish`, "POST", {});
-    const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${diagPublication.artifactId}/execute`, "POST", { sourceReferenceId: diagPublication.sourceReferenceId });
+    const run = await executeWorkflow<{ workflowExecutionId: string }>(
+      (path, data) => page.request.fetch(`${backend}${path}`, { method: "POST", data }),
+      `/runtime/workflows/executables/${diagPublication.artifactId}/execute`,
+      { sourceReferenceId: diagPublication.sourceReferenceId });
     const runtimePath = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(runtimePath)).instance.status, { timeout: 30_000 }).toBe("Completed");
-    const detail = await api<{ activities: { authoredActivityId: string; activityExecutionId: string }[] }>(runtimePath);
+    await expect.poll(() => runStatus(statusPath => page.request.fetch(`${backend}${statusPath}`), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
+    const activityExecutions = await browseActivities(runtimePath);
     async function warnings(node: string) {
-      const execution = detail.activities.find(item => item.authoredActivityId === node)!;
+      const execution = activityExecutions.find(item => item.authoredActivityId === node)!;
       expect(execution).toBeTruthy();
       await page.goto(`/workflows/instances/${run.workflowExecutionId}?selected=${encodeURIComponent(execution.activityExecutionId)}`);
       const inspector = page.getByRole("complementary", { name: "Run details panel", exact: true });
       await inspector.getByRole("tab", { name: "Activity", exact: true }).click();
-      await inspector.getByRole("tablist", { name: "Activity execution views", exact: true }).getByRole("tab", { name: "Data", exact: true }).click();
       const section = inspector.getByTestId("execution-warnings"); await expect(section).toBeVisible(); await section.scrollIntoViewIfNeeded(); return section;
     }
     async function captureWarningCard(section: Locator, edge: "first" | "last", name: string) {

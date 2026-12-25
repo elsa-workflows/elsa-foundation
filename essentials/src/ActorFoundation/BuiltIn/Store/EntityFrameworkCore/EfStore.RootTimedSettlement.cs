@@ -97,7 +97,7 @@ public sealed partial class EfStore
                 RootJobTicket.Read(original, row.Id, row.Model, timed: true) is not { } ticket ||
                 !jobs.Contains(new(ticket.Key, original.JobGeneration)) || deadline != RootJobTicket.Deadline(row.Id, ticket) ||
                 row.Status != InstanceStatus.Running || state != current.State || row.StateVersion != current.StateVersion ||
-                row.Jobs != current.Jobs || row.NextJobGeneration != current.NextJobGeneration || turn.FoundationHeader is not null || turn.Journal is not null ||
+                row.Jobs != current.Jobs || row.NextJobGeneration != current.NextJobGeneration || turn.Header is not null || turn.Journal is not null ||
                 turn.FoundationSelfRecalls is not null ||
                 turn.Sent is not [var emitted]) throw RootShape();
             var payload = Json.Write(new JobFinished(ticket.Key, null, "timeout"));

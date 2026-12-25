@@ -10,16 +10,16 @@ namespace Kernel.Native.Run;
 
 /// <summary>
 /// The actor point and list reads project each listed actor's parent reference (#6906). These checks hold that projection
-/// to the earlier lookup by FoundationReference for every listed actor, and require the reads' actual statements to reach
+/// to the earlier lookup by Reference for every listed actor, and require the reads' actual statements to reach
 /// the actor's Instances row by primary key: Instances keeps every retired run, so a scan grows with retained history.
 /// </summary>
 internal static class ParentReferenceReadChecks
 {
-    // The projection before #6906. It matched Instances by FoundationReference, which has no index.
+    // The projection before #6906. It matched Instances by Reference, which has no index.
     private const string ScanningProjection = """
-        (SELECT p."Reference" FROM "Instances" child JOIN "FoundationRootBirths" p
-            ON p."Actor" = child."Parent" AND p."Tenant" = child."FoundationTenant" AND p."Creation" = 1
-            WHERE child."FoundationReference" = l."Reference" AND child."FoundationTenant" = l."Tenant")
+        (SELECT p."Reference" FROM "elsa_engine_actor" child JOIN "elsa_engine_root" p
+            ON p."Actor" = child."Parent" AND p."Tenant" = child."Tenant" AND p."Creation" = 1
+            WHERE child."Reference" = l."Reference" AND child."Tenant" = l."Tenant")
         """;
 
     internal sealed record Equivalence(long Rows, long WithParent, long Differing);
@@ -28,7 +28,7 @@ internal static class ParentReferenceReadChecks
     internal static async Task VerifyAsync(bool postgres, KernelDb db, EfStore probe, Observation plans, string tenant,
         string child, string parent, Action<bool, string> check, CancellationToken token)
     {
-        await VerifyEquivalenceAsync(postgres, db, check, token);
+        await VerifyEquivalenceAsync(db, check, token);
         plans.Clear();
         var point = await probe.ReadRootActorAsync(tenant, child, token);
         // The tenant can list more actors than one page holds, so page on until the child is found.
@@ -47,23 +47,23 @@ internal static class ParentReferenceReadChecks
     }
 
     /// <summary>Requires the current projection to return the earlier lookup's parent for every listed actor.</summary>
-    internal static async Task VerifyEquivalenceAsync(bool postgres, KernelDb db, Action<bool, string> check, CancellationToken token)
+    internal static async Task VerifyEquivalenceAsync(KernelDb db, Action<bool, string> check, CancellationToken token)
     {
-        var compared = await db.Database.SqlQuery<Equivalence>(EfStore.WithRootParent(FormattableStringFactory.Create($"""
+        var compared = await db.Database.SqlQuery<Equivalence>(FormattableStringFactory.Create($"""
             SELECT CAST(count(*) AS bigint) AS "Rows",
                 CAST(coalesce(sum(CASE WHEN x.scanned IS NOT NULL THEN 1 ELSE 0 END), 0) AS bigint) AS "WithParent",
                 CAST(coalesce(sum(CASE WHEN x.scanned IS NULL AND x.seeked IS NULL OR x.scanned = x.seeked THEN 0 ELSE 1 END), 0) AS bigint) AS "Differing"
-            FROM (SELECT {ScanningProjection} AS scanned, /*parent*/ AS seeked FROM "FoundationActorList" l) x
-            """), postgres)).SingleAsync(token);
+            FROM (SELECT {ScanningProjection} AS scanned, parent."Reference" AS seeked FROM "elsa_engine_actor_list" l {EfStore.ListedActorRows}) x
+            """)).SingleAsync(token);
         check(compared is { Rows: > 1, WithParent: > 0, Differing: 0 },
-            $"the primary-key parent lookup matches the FoundationReference lookup for every listed actor ({compared})");
+            $"the primary-key parent lookup matches the Reference lookup for every listed actor ({compared})");
     }
 
     private static bool SeeksInstancesByKey(bool postgres, IReadOnlyList<string> plan) => postgres
-        ? plan.Any(line => line.Contains("Scan using \"PK_Instances\" on \"Instances\" child", StringComparison.Ordinal)) &&
-          !plan.Any(line => line.Contains("Seq Scan on \"Instances\"", StringComparison.Ordinal))
-        : plan.Any(line => line.StartsWith("SEARCH child USING", StringComparison.Ordinal) && line.Contains("(Id=?)", StringComparison.Ordinal)) &&
-          !plan.Any(line => line.StartsWith("SCAN child", StringComparison.Ordinal));
+        ? plan.Any(line => line.Contains("Scan using \"PK_elsa_engine_actor\" on elsa_engine_actor own", StringComparison.Ordinal)) &&
+          !plan.Any(line => line.Contains("Seq Scan on elsa_engine_actor", StringComparison.Ordinal))
+        : plan.Any(line => line.StartsWith("SEARCH own USING", StringComparison.Ordinal) && line.Contains("(Id=?)", StringComparison.Ordinal)) &&
+          !plan.Any(line => line.StartsWith("SCAN own", StringComparison.Ordinal));
 
     /// <summary>Records the plan of each statement that projects a parent reference, as it runs, on its own connection.</summary>
     internal sealed class Observation(bool postgres) : DbCommandInterceptor

@@ -119,8 +119,8 @@ internal static class PostgresRootRetirementChecks
         await using (var db = Open())
         {
             var marker = await db.Database.SqlQuery<PhysicalMarker>($"""
-                SELECT "State", octet_length("FoundationStateWire") AS "WireBytes", "FoundationHeader" AS "Header", "Retired", "Revision"
-                FROM "Instances" WHERE "Id" = {before.Actor.Id}
+                SELECT "State", octet_length("StateWire") AS "WireBytes", "Header", "Retired", "Revision"
+                FROM "elsa_engine_actor" WHERE "Id" = {before.Actor.Id}
                 """).SingleAsync(stop);
             var history = await cold.ReadJournalOfAsync(0, before.Actor.Id, 0, stop);
             Check(marker is { State: "null", WireBytes: null, Header: null, Retired: true } && marker.Revision == before.Revision + 1 &&
@@ -186,7 +186,7 @@ internal static class PostgresRootRetirementChecks
             await using var db = Open();
             await using var transaction = await db.Database.BeginTransactionAsync(stop);
             await db.Database.ExecuteSqlRawAsync("""
-                SELECT pg_advisory_xact_lock(48602346, ('"KernelStoreVersions"'::regclass::oid::bigint - 2147483648)::integer)
+                SELECT pg_advisory_xact_lock(48602346, ('"elsa_engine_store_version"'::regclass::oid::bigint - 2147483648)::integer)
                 """, stop);
             try
             {
@@ -205,7 +205,7 @@ internal static class PostgresRootRetirementChecks
             try
             {
                 await using var db = Open();
-                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "KernelStoreVersions" RENAME TO "SavedKernelVersions" """, stop);
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_store_version" RENAME TO "SavedKernelVersions" """, stop);
                 await RequiresFormatError(async () => _ = await cold.ReadFirstRootAsync(tenant.Tenant, neighbor.Id, stop));
                 await RequiresFormatError(async () => _ = await ingress.SendAsync(tenant, new Contract.Target.Ref(neighbor),
                     "unavailable-store", "ordinary", null, cancellationToken: stop));
@@ -218,7 +218,7 @@ internal static class PostgresRootRetirementChecks
                 if (await db.Database.SqlQueryRaw<bool>("""
                     SELECT pg_catalog.to_regclass('"SavedKernelVersions"') IS NOT NULL AS "Value"
                     """).SingleAsync(cleanup.Token))
-                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SavedKernelVersions" RENAME TO "KernelStoreVersions" """, cleanup.Token);
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SavedKernelVersions" RENAME TO "elsa_engine_store_version" """, cleanup.Token);
             }
 
             static async Task RequiresFormatError(Func<Task> attempt)
@@ -244,13 +244,13 @@ internal static class PostgresRootRetirementChecks
             await using var db = Open();
             foreach (var (label, plant, remove) in new (string, FormattableString, FormattableString)[]
             {
-                ("jobs", $"""UPDATE "Instances" SET "Jobs" = '[]' WHERE "Id" = {instance.Id}""", $"""UPDATE "Instances" SET "Jobs" = NULL WHERE "Id" = {instance.Id}"""),
-                ("children", $"""UPDATE "Instances" SET "Children" = '[]' WHERE "Id" = {instance.Id}""", $"""UPDATE "Instances" SET "Children" = NULL WHERE "Id" = {instance.Id}"""),
-                ("handles", $"""UPDATE "Instances" SET "CustomHandles" = '[]' WHERE "Id" = {instance.Id}""", $"""UPDATE "Instances" SET "CustomHandles" = NULL WHERE "Id" = {instance.Id}"""),
+                ("jobs", $"""UPDATE "elsa_engine_actor" SET "Jobs" = '[]' WHERE "Id" = {instance.Id}""", $"""UPDATE "elsa_engine_actor" SET "Jobs" = NULL WHERE "Id" = {instance.Id}"""),
+                ("children", $"""UPDATE "elsa_engine_actor" SET "Children" = '[]' WHERE "Id" = {instance.Id}""", $"""UPDATE "elsa_engine_actor" SET "Children" = NULL WHERE "Id" = {instance.Id}"""),
+                ("handles", $"""UPDATE "elsa_engine_actor" SET "CustomHandles" = '[]' WHERE "Id" = {instance.Id}""", $"""UPDATE "elsa_engine_actor" SET "CustomHandles" = NULL WHERE "Id" = {instance.Id}"""),
                 ("a pending message", $"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
+                    INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
                     VALUES (0, 'leftover', 0, {instance.Id}, 'advance', 0, 0, 0, 0, false)
-                    """, $"""DELETE FROM "Messages" WHERE "Id" = 'leftover'""")
+                    """, $"""DELETE FROM "elsa_engine_message" WHERE "Id" = 'leftover'""")
             })
             {
                 Check(await db.Database.ExecuteSqlInterpolatedAsync(plant, stop) == 1, $"the fixture leaves {label} on the ended run");
@@ -293,15 +293,15 @@ internal static class PostgresRootRetirementChecks
                 await db.Database.ExecuteSqlRawAsync(rejection switch
                 {
                     RetirementRejection.MarkerError => """
-                        CREATE TRIGGER fixture_refuse_deletion_marker BEFORE INSERT ON "Journal"
+                        CREATE TRIGGER fixture_refuse_deletion_marker BEFORE INSERT ON "elsa_engine_journal"
                         FOR EACH ROW WHEN (NEW."Revision" = -1) EXECUTE FUNCTION fixture_refuse_deletion_marker('throw');
                         """,
                     RetirementRejection.MarkerSuppressed => """
-                        CREATE TRIGGER fixture_refuse_deletion_marker BEFORE INSERT ON "Journal"
+                        CREATE TRIGGER fixture_refuse_deletion_marker BEFORE INSERT ON "elsa_engine_journal"
                         FOR EACH ROW WHEN (NEW."Revision" = -1) EXECUTE FUNCTION fixture_refuse_deletion_marker('suppress');
                         """,
                     _ => """
-                        CREATE TRIGGER fixture_refuse_projection_delete BEFORE DELETE ON "FoundationActorList"
+                        CREATE TRIGGER fixture_refuse_projection_delete BEFORE DELETE ON "elsa_engine_actor_list"
                         FOR EACH ROW EXECUTE FUNCTION fixture_refuse_deletion_marker('suppress');
                         """
                 }, stop);
@@ -329,8 +329,8 @@ internal static class PostgresRootRetirementChecks
                 using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
                 await using var db = Open();
                 await db.Database.ExecuteSqlRawAsync("""
-                    DROP TRIGGER IF EXISTS fixture_refuse_deletion_marker ON "Journal";
-                    DROP TRIGGER IF EXISTS fixture_refuse_projection_delete ON "FoundationActorList";
+                    DROP TRIGGER IF EXISTS fixture_refuse_deletion_marker ON "elsa_engine_journal";
+                    DROP TRIGGER IF EXISTS fixture_refuse_projection_delete ON "elsa_engine_actor_list";
                     DROP FUNCTION IF EXISTS fixture_refuse_deletion_marker();
                     """, cleanup.Token);
                 await store.ReleaseAsync(0, lease.Epoch, cleanup.Token);

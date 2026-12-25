@@ -38,7 +38,7 @@ html[data-workspace-style] .wf-canvas { background-color: var(--studio-canvas); 
 :where(html[data-workspace-style]) .wf-node:where(:not(.selected):not(.wf-node-runtime):not(.wf-node-unavailable):not(.wf-node-ghost)) {
   border-color: transparent;
   background: var(--studio-panel);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--studio-shadow-md);
 }
 
 :where(html[data-workspace-style]) .wf-node.selected:where(:not(.wf-node-runtime):not(.wf-node-unavailable):not(.wf-node-ghost)) {
@@ -65,7 +65,7 @@ html[data-workspace-style] .react-flow__node:focus-visible .wf-node {
     margin: 12px;
     border: 1px solid var(--studio-edge-subtle);
     border-radius: var(--studio-radius-lg);
-    box-shadow: var(--shadow-lg);
+    box-shadow: var(--studio-shadow-lg);
   }
 
   html[data-workspace-style="focus"] .wf-editor-body:not(.phone-layout) > .wf-side-resize-handle {

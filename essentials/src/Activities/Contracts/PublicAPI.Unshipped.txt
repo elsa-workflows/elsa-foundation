@@ -1369,3 +1369,5 @@ Elsa.Activities.ReplacesActivityTypeAttribute.TypeName.get -> string!
 static Elsa.Activities.VersionAttribute.Of(System.Type! activity) -> string!
 Elsa.Activities.CompositeActivity<TResult>
 Elsa.Activities.CompositeActivity<TResult>.CompositeActivity() -> void
+const Elsa.Activities.ActivityKeyRegistry.MaxKeyBytes = 256 -> int
+static Elsa.Activities.ActivityKeyRegistry.Fits(string! key) -> bool

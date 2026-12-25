@@ -47,7 +47,7 @@ public sealed partial class InMemoryStore
     private FoundationSubscriptionInsert? PrepareFoundationSubscriptionInsert(TurnCommit turn, IReadOnlyDictionary<int, long> epochs, long now,
         IReadOnlySet<SubscriptionRow>? removed, IReadOnlySet<string>? cleared)
     {
-        var requested = turn.Subscribed.Where(subscription => subscription.FoundationTenant is not null).ToArray();
+        var requested = turn.Subscribed.Where(subscription => subscription.Tenant is not null).ToArray();
         if (requested.Length == 0)
             return null;
         if (turn.Row is not { Retired: false } row || row.Id != turn.Instance ||
@@ -61,7 +61,7 @@ public sealed partial class InMemoryStore
         var restoring = turn.FoundationRecoverySubscriptions is not null;
         var names = new Dictionary<string, HashSet<string>>(_foundationEventEquality);
         foreach (var removal in turn.Unsubscribed)
-            if (removal.FoundationTenant is not null && removal.Instance == row.Id && removal.Creation == row.Creation)
+            if (removal.Tenant is not null && removal.Instance == row.Id && removal.Creation == row.Creation)
                 Reserve(removal);
         var rows = new List<SubscriptionRow>();
         foreach (var subscription in requested)
@@ -70,7 +70,7 @@ public sealed partial class InMemoryStore
             if (Reserve(subscription) && (existing is null || SubscriptionWasRemoved(existing, removed, cleared)))
             {
                 if (_subscriptions.TryGetValue(subscription, out var exact) &&
-                    exact.FoundationTenant != subscription.FoundationTenant && !SubscriptionWasRemoved(exact, removed, cleared))
+                    exact.Tenant != subscription.Tenant && !SubscriptionWasRemoved(exact, removed, cleared))
                     throw ConflictingSubscriptionScope();
                 rows.Add(subscription with { FoundationIncarnation = Guid.NewGuid(), FoundationRegisteredAt = now });
             }
@@ -91,7 +91,7 @@ public sealed partial class InMemoryStore
         var suffix = restoring ? "0001" : "keep";
         var origin = CreationProtocol.Origin(row.Id, row.Creation);
         var first = InboxKey.Issued(FormattableString.Invariant($"{origin}#{row.Revision}.{suffix}"));
-        var ticket = new ParkCatchUpTicket(FoundationEventIdentity.CatchUpId(first), 0, CatchUpEntitlement(keeping.FoundationTenant!, now));
+        var ticket = new ParkCatchUpTicket(FoundationEventIdentity.CatchUpId(first), 0, CatchUpEntitlement(keeping.Tenant!, now));
         return new(rows, CatchUpMessage(first.Id, row.Id, row.Creation, ticket));
 
         bool Reserve(SubscriptionRow subscription)
@@ -294,7 +294,7 @@ public sealed partial class InMemoryStore
         {
             var position = new CatchUpPosition(wait.Key, wait.Wait, "");
             var relative = ticket.After is { } after ? position.CompareTo(after with { Event = "" }) : 1;
-            if (relative < 0 || !_foundationPublicationsByTenant.TryGetValue(wait.FoundationTenant!, out var keys) ||
+            if (relative < 0 || !_foundationPublicationsByTenant.TryGetValue(wait.Tenant!, out var keys) ||
                 !keys.TryGetValue(wait.Key, out var publications)) continue;
             var first = relative == 0 ? FirstAfter(publications.Keys, ticket.After!.Value.Event) : 0;
             for (var index = first; index < publications.Count; index++)
@@ -307,7 +307,7 @@ public sealed partial class InMemoryStore
 
     private CatchUpCoverage? StartCoverage(ParkCatchUpTicket ticket, StartCatchUpRegistration start) =>
         _foundationCatchUpCoverage.TryGetValue(start.Incarnation, out var coverage) && coverage.Ticket.Chain == ticket.Chain &&
-        coverage.Wait.Start is not null && coverage.Wait.FoundationTenant == start.Tenant &&
+        coverage.Wait.Start is not null && coverage.Wait.Tenant == start.Tenant &&
         coverage.Wait.Key == start.Key && coverage.Wait.Wait == start.Wait ? coverage : null;
 
     private static int FirstAfter(IList<string> ids, string after)
@@ -392,7 +392,7 @@ public sealed partial class InMemoryStore
     }
 
     private bool OwedToCatchUp(EventRow publication) => _foundationCatchUpCoverage.Values.Any(entry =>
-        entry.Wait.FoundationTenant == publication.FoundationTenant && _foundationEventEquality.Equals(entry.Wait.Key, publication.Key) &&
+        entry.Wait.Tenant == publication.Tenant && _foundationEventEquality.Equals(entry.Wait.Key, publication.Key) &&
         entry.Ticket.Entitlement <= publication.KeepUntil);
 
     private void RemoveCatchUpCoverage(SubscriptionRow subscription)
@@ -404,14 +404,14 @@ public sealed partial class InMemoryStore
     {
         _foundationEvents.Remove(key);
         UnindexFoundationPublication(publication);
-        if (publication.FoundationTenant is { } tenant &&
+        if (publication.Tenant is { } tenant &&
             (!_foundationSweepHorizon.TryGetValue(tenant, out var previous) || publication.KeepUntil > previous))
             _foundationSweepHorizon[tenant] = publication.KeepUntil;
     }
 
     private void UnindexFoundationPublication(EventRow publication)
     {
-        var tenant = publication.FoundationTenant!;
+        var tenant = publication.Tenant!;
         var keys = _foundationPublicationsByTenant[tenant];
         var publications = keys[publication.Key];
         publications.Remove(publication.Id);
@@ -426,7 +426,7 @@ public sealed partial class InMemoryStore
         var key = (publication.Key, publication.Id);
         if (_foundationEvents.TryGetValue(key, out var previous)) UnindexFoundationPublication(previous);
         _foundationEvents[key] = publication;
-        var tenant = publication.FoundationTenant!;
+        var tenant = publication.Tenant!;
         if (!_foundationPublicationsByTenant.TryGetValue(tenant, out var keys))
             _foundationPublicationsByTenant.Add(tenant, keys = new(_foundationEventEquality));
         if (!keys.TryGetValue(publication.Key, out var publications))

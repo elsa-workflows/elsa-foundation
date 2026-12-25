@@ -11,12 +11,12 @@ internal sealed partial class PostgresRootCheckpointStatements
         var id = EfStore.StoredJobId(original.InboxKey);
         var home = new InstanceRef(actor.Id).Partition;
         var rows = await db.Messages.FromSqlInterpolated($"""
-            SELECT * FROM "Messages" WHERE "InboxScope" = {EfStore.RootJobScope} AND "Id" = {id}
+            SELECT * FROM "elsa_engine_message" WHERE "InboxScope" = {EfStore.RootJobScope} AND "Id" = {id}
                 AND "Target" = {actor.Id} AND "Partition" = {home} AND NOT "Done" FOR UPDATE
             """).AsNoTracking().ToListAsync(token);
         if (rows is not [var stored] || EfStore.DecodeRootJob(stored) != original.WithoutTicketAuthority()) return false;
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "Messages" WHERE "InboxScope" = {EfStore.RootJobScope} AND "Id" = {id}
+            DELETE FROM "elsa_engine_message" WHERE "InboxScope" = {EfStore.RootJobScope} AND "Id" = {id}
                 AND "Target" = {actor.Id} AND "Partition" = {home} AND NOT "Done"
             """, token) == 1;
     }

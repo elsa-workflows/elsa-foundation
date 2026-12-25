@@ -100,8 +100,10 @@ public sealed partial class KernelStandalonePreparedStartTests
             var expressions = new StandaloneHttpExpressions();
             var proofs = new DelayedFirstBirthAcknowledgement();
             var clock = !postgres && actorWaits ? new StandaloneHttpClock() : null;
-            var heldTemplate = actorWaits ? HeldRoute + "/{id}" : HeldRoute;
-            var heldPath = actorWaits ? HeldRoute + "/MiXeD" : HeldRoute;
+            // The waits' paths are longer than a key, so their keys are hashes.
+            var longRoute = HeldRoute + "/" + new string('a', 256);
+            var heldTemplate = actorWaits ? longRoute + "/{id}" : HeldRoute;
+            var heldPath = actorWaits ? longRoute + "/MiXeD" : HeldRoute;
             WorkflowExecutable AuthoredWait(string id, string routeValue, string? template = null) => ExecutableOf(id, id, Sequence("sequence",
                 Node("wait", Types.HttpEndpoint, [Literal("Path", template ?? heldTemplate), Literal("SupportedMethods", new[] { "POST" }),
                     Literal("CanStartWorkflow", false), Literal("RouteValues", new Dictionary<string, string> { ["id"] = routeValue })]),

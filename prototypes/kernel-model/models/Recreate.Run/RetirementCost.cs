@@ -27,7 +27,7 @@ internal static class RetirementCost
         }
         var control=await Sample(raw,false);var retirement=await Sample(kept,true);
         await using var size=data.CreateCommand("""
-            SELECT pg_column_size(i),pg_column_size(i."Retired") FROM "Instances" i WHERE i."Id"=$1
+            SELECT pg_column_size(i),pg_column_size(i."Retired") FROM "elsa_engine_actor" i WHERE i."Id"=$1
             """);size.Parameters.AddWithValue(kept);
         await using var reader=await size.ExecuteReaderAsync();Harness.Check(await reader.ReadAsync(),"marker size row");
         Console.WriteLine($"PostgreSQL physical retirement sample: raw delete trips={control.Trips}, WAL bytes={control.Wal}; marker trips={retirement.Trips}, WAL bytes={retirement.Wal}; retained tuple bytes={reader.GetInt32(0)}, bool datum bytes={reader.GetInt32(1)}.");

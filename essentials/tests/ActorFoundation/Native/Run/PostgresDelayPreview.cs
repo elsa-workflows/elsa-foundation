@@ -68,7 +68,7 @@ internal static class PostgresDelayPreview
             await using var db = Open();
             var key = CreationProtocol.Origin(image.Actor.Id, image.Actor.Creation) + "#" + wait.Key;
             Check(await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "Messages" m JOIN "Instances" i ON m."Target" = i."Id" AND m.xmin = i.xmin
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i ON m."Target" = i."Id" AND m.xmin = i.xmin
                    WHERE m."Id" = {key} AND m."InboxScope" = {EfStore.RootSelfScope} AND m."Due" = {due} AND NOT m."Done"
                      AND i."Id" = {image.Actor.Id} AND i."Revision" = {image.Revision}) AS "Value"
                 """).SingleAsync(stop), "the timer and its waiting checkpoint must share a PostgreSQL transaction");
@@ -86,8 +86,8 @@ internal static class PostgresDelayPreview
                     !await db.Messages.AnyAsync(m => m.Target == image.Actor.Id && m.InboxScope == EfStore.RootSelfScope, stop),
                     "the scoped recall removes its private timer and retains the exact ordinary message");
                 Check(await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "Instances" i JOIN "Journal" j ON i."Id" = j."Instance" AND j."Revision" = i."Revision"
-                        JOIN "Messages" m ON m."Target" = i."Id" AND m."Done" AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" i JOIN "elsa_engine_journal" j ON i."Id" = j."Actor" AND j."Revision" = i."Revision"
+                        JOIN "elsa_engine_message" m ON m."Target" = i."Id" AND m."Done" AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
                         WHERE i."Id" = {image.Actor.Id} AND i."Revision" = {won.Revision} AND m.xmin = i.xmin AND j.xmin = i.xmin) AS "Value"
                     """).SingleAsync(stop), "the ordinary approval, winning checkpoint and journal must share a transaction");
             }
@@ -158,7 +158,7 @@ internal static class PostgresDelayPreview
                 owner.Fences.Single(), InstanceStatus.Finished, cold.State, cold.StateVersion, cold.TypeData, cold.Labels, "[\"end\"]", stop);
             var kept = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
             await using var check = Open();
-            var journalRows = await check.Database.SqlQuery<int>($"""SELECT count(*)::integer AS "Value" FROM "Journal" WHERE "Instance" = {cold.Actor.Id}""").SingleAsync(stop);
+            var journalRows = await check.Database.SqlQuery<int>($"""SELECT count(*)::integer AS "Value" FROM "elsa_engine_journal" WHERE "Actor" = {cold.Actor.Id}""").SingleAsync(stop);
             Check(!forged.Landed && journalRows == 1 && kept.Revision == cold.Revision && kept.Status == InstanceStatus.Running && kept.State == cold.State &&
                 kept.TerminalAt is null && await check.Messages.CountAsync(m => m.InboxScope == EfStore.RootSelfScope && m.Target == cold.Actor.Id, stop) == 1 &&
                 (await store.PollAsync(0, epoch, TimeSpan.Zero, 2, stop)).Messages.Any(m => m.Message == timer),

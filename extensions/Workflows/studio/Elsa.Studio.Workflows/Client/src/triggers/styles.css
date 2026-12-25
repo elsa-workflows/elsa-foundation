@@ -619,7 +619,7 @@
 .wf-trigger-source-pill[aria-pressed="true"] {
   background: var(--studio-surface);
   color: var(--studio-text);
-  box-shadow: var(--studio-shadow-xs);
+  box-shadow: var(--studio-shadow-sm);
 }
 .wf-trigger-source-pill:focus-visible {
   outline: 2px solid var(--studio-focus);

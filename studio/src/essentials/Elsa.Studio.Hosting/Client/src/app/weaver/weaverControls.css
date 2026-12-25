@@ -22,7 +22,7 @@
   padding: 0 0.75rem 0 0.65rem;
   white-space: nowrap;
   font-size: 0.8125rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -38,7 +38,7 @@
   margin-left: 0.15rem;
   color: var(--studio-text-muted);
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .weaver-session-indicator > span {
@@ -60,12 +60,12 @@
 .weaver-session-indicator > span[data-state="blocked"],
 .weaver-session-indicator > span[data-state="failed"] {
   border-color: var(--studio-danger);
-  color: var(--studio-danger);
+  color: var(--studio-danger-fg);
 }
 
 .weaver-session-indicator > span[data-state="waiting"] {
   border-color: var(--studio-warning);
-  color: var(--studio-warning);
+  color: var(--studio-warning-fg);
 }
 
 .weaver-launcher:hover:not(:disabled),
@@ -143,7 +143,7 @@
   border-color: var(--studio-danger);
   background: color-mix(in srgb, var(--studio-danger) 18%, var(--studio-surface));
   color: var(--studio-danger-fg);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* Low risk stays neutral-informational using the success tone. */
@@ -154,7 +154,7 @@
 }
 
 .weaver-context-chip em {
-  color: var(--studio-warning);
+  color: var(--studio-warning-fg);
   font-style: normal;
 }
 
@@ -261,37 +261,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
-}
-
-html[data-theme-material] .weaver-launcher {
-  border-color: var(--studio-material-edge);
-  background: var(--studio-material-panel-bg-strong);
-  background-size: var(--studio-material-panel-bg-size);
-  box-shadow: var(--studio-material-shadow-strong);
-}
-
-html[data-theme-material] .weaver-launcher:hover:not(:disabled),
-html[data-theme-material] .weaver-launcher:focus-visible {
-  border-color: var(--studio-material-edge-strong);
-  color: var(--studio-accent);
-  box-shadow: var(--studio-material-shadow-strong);
-}
-
-html[data-theme-material] .weaver-context-chip,
-html[data-theme-material] .weaver-prompt-starters button,
-html[data-theme-material] .weaver-proposal-result,
-html[data-theme-material] .weaver-proposal footer button {
-  border-color: var(--studio-material-edge);
-  background: var(--studio-material-control-bg);
-  background-size: var(--studio-material-panel-bg-size);
-  box-shadow: var(--studio-material-inset-low);
-}
-
-html[data-theme-material] .weaver-proposal {
-  border-color: var(--studio-material-edge);
-  background: var(--studio-material-panel-bg);
-  background-size: var(--studio-material-panel-bg-size);
-  box-shadow: var(--studio-material-shadow);
 }
 
 /* Recovery (#3441): the owner's statement about an uncertain client operation. */

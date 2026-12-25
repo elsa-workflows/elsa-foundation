@@ -53,10 +53,7 @@ import { disposeStudioModuleInstance, initializeStudioModules, registerStudioMod
 import type {StudioConnectionController, StudioManagedBackendSession, StudioShellContribution} from "../sdk";
 import {watchStudioModuleChanges} from "./moduleReset";
 import {ConfiguredBackendConnection,reloadConnectionOnPageRestore} from "./connection";
-import { ThemeProvider, useNavMode, useWorkspaceStyle } from "./components/ThemeProvider";
-import { ThemeSwitcher } from "./components/ThemeSwitcher";
 import { UserMenu } from "./components/UserMenu";
-import { defaultThemeStoreCapabilities, getThemeStoreCapabilities, type ThemeStoreCapabilities } from "./themes/themeStoreApi";
 import { QueryProvider } from "./providers/QueryProvider";
 import { useStudioManifest } from "./hooks/useStudioManifest";
 import { getHealthErrorMessage } from "./hooks/useHostHealth";
@@ -69,7 +66,6 @@ import { readToastDurationPreference, saveToastDurationPreference, type ToastDur
 import { useNotificationScope } from "./useNotificationScope";
 import { ModuleManagementPage } from "./modules/ModuleManagementPage";
 import { PackageFeedsPage } from "./modules/PackageFeedsPage";
-import { ThemeBuilderPage } from "./modules/ThemeBuilderPage";
 import { registerBuiltInPropertyEditors } from "./propertyEditors";
 import { registerHome } from "./home/registerHome";
 import {
@@ -86,14 +82,9 @@ import {
   writeNavigationGroups,
   type NavigationAccess
 } from "./navigation/placement";
-import { NavigationSearch } from "./navigation/NavigationSearch";
 import { NavigationGroup } from "./navigation/NavigationGroup";
 import { NavigationContextLink, NavigationViews, findNavigationViews } from "./navigation/NavigationViews";
 import { useShellNavigationAccess } from "./navigation/useShellNavigationAccess";
-import {
-  appearanceChromeStorageKeys,
-  appearanceResetEventName
-} from "./themes/appearance";
 import {
   getSettingsSectionGroups,
   hasSettingsSections,
@@ -104,7 +95,6 @@ import { isNavigationItemActive } from "./navigation/active";
 import elsaLogo from "../assets/images/icon.png";
 import { WeaverSurface } from "./weaver";
 import "./styles.css";
-import "./themes/workspaceStyles.css";
 import "./navigation/navigation.css";
 import { WeaverLauncher, createWeaverClient, type WeaverSessionIndicatorSession } from "./weaver";
 import "./weaver/weaverControls.css";
@@ -133,18 +123,14 @@ type DiagnosticsWidgetBoundaryState = {
   error: string | null;
 };
 
-// Single source of truth for the categorical nav-icon accent colours. Both the built-in
-// navigation entries and getDefaultNavIconColor() (which matches contributed modules by id
-// substring) resolve against this map so the palette is defined exactly once.
-// (The HostHealthRegistry/HostHealthEntry types that #192 added here alongside this map now live in
-// hooks/useHostHealth.ts after the #189 Query migration, so they are intentionally not re-added.)
+// Shared by the built-in entries and getDefaultNavIconColor(), which matches module entries by id.
 const navIconColors = {
   dashboard: "var(--studio-nav-icon-blue)",
   weather: "var(--studio-nav-icon-teal)",
   diagnostics: "var(--studio-success-fg)",
   modules: "var(--studio-nav-icon-violet)",
   feeds: "var(--studio-nav-icon-amber)",
-  themes: "var(--studio-nav-icon-teal)"
+  settings: "var(--studio-nav-icon-teal)"
 } as const;
 
 const builtInNavigation: StudioNavigationContribution[] = [
@@ -153,32 +139,22 @@ const builtInNavigation: StudioNavigationContribution[] = [
   { id: "diagnostics", label: "Diagnostics", path: "/diagnostics", activePathPrefix: "/diagnostics", order: 60, iconColor: navIconColors.diagnostics, placement: "operate", childDisplay: "views", viewLabel: "Overview" }
 ];
 
-const themeBuilderNavigation: StudioNavigationContribution = {
-  id: "theme-builder",
-  label: "Theme builder",
-  path: "/theme-builder",
-  activePathPrefix: "/theme-builder",
-  order: 20,
-  iconColor: navIconColors.themes,
-  placement: "admin"
-};
-
 const appearanceNavigation: StudioNavigationContribution = {
   id: "appearance",
   label: "Appearance",
   path: "/settings/appearance",
   activePathPrefix: "/settings/appearance",
   order: 10,
-  iconColor: navIconColors.themes,
+  iconColor: navIconColors.settings,
   placement: "settings"
 };
 
 const ModulesChangedEventName = "elsa-studio:modules-changed";
-const sidebarCollapsedStorageKey = appearanceChromeStorageKeys.sidebarCollapsed;
-const bottomPanelHeightStorageKey = appearanceChromeStorageKeys.bottomPanelHeight;
-const activeBottomPanelStorageKey = appearanceChromeStorageKeys.activeBottomPanel;
-const bottomPanelCollapsedStorageKey = appearanceChromeStorageKeys.bottomPanelCollapsed;
-const bottomPanelMaximizedStorageKey = appearanceChromeStorageKeys.bottomPanelMaximized;
+const sidebarCollapsedStorageKey = "elsa-studio-sidebar-collapsed";
+const bottomPanelHeightStorageKey = "elsa-studio-bottom-panel-height";
+const activeBottomPanelStorageKey = "elsa-studio-active-bottom-panel";
+const bottomPanelCollapsedStorageKey = "elsa-studio-bottom-panel-collapsed";
+const bottomPanelMaximizedStorageKey = "elsa-studio-bottom-panel-maximized";
 const defaultBottomPanelHeight = 260;
 const minBottomPanelHeight = 140;
 const maxBottomPanelHeight = 560;
@@ -197,7 +173,6 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
   const [api, setApi] = useState<ElsaStudioModuleApi | null>(null);
   const [registryGeneration,setRegistryGeneration]=useState(0);
   const [moduleRegistryRevision, setModuleRegistryRevision] = useState(0);
-  const [themeCapabilities, setThemeCapabilities] = useState<ThemeStoreCapabilities>(defaultThemeStoreCapabilities);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [toastDurationPreference, setToastDurationPreference] = useState<ToastDurationPreference>(() => readToastDurationPreference());
   useNotificationScope(backendSession, notificationController, notificationStorage);
@@ -286,24 +261,6 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
     window.addEventListener(studioBackendCapabilitiesChangedEvent,refresh);
     return () => window.removeEventListener(studioBackendCapabilitiesChangedEvent,refresh);
   },[backendSession]);
-
-  useEffect(() => {
-    let disposed = false;
-
-    async function loadThemeCapabilities() {
-      const capabilities = await getThemeStoreCapabilities(shellContext);
-      if (!disposed) {
-        setThemeCapabilities(capabilities);
-      }
-    }
-
-    void loadThemeCapabilities();
-    window.addEventListener(ModulesChangedEventName, loadThemeCapabilities);
-    return () => {
-      disposed = true;
-      window.removeEventListener(ModulesChangedEventName, loadThemeCapabilities);
-    };
-  }, [shellContext]);
 
   useEffect(() => {
     if (manifestQuery.isPending) {
@@ -398,11 +355,10 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
   const access = useShellNavigationAccess(enabledFeatures);
   const navigation = useMemo(
     () => getStudioNavigation(api?.navigation.list() ?? [], {
-      includeThemeBuilder: themeCapabilities.managementEnabled,
       hasDiagnosticWidgets: (api?.diagnosticsWidgets.list().length ?? 0) > 0,
       access
     }),
-    [api, themeCapabilities.managementEnabled, access]
+    [api, access]
   );
   const panels = useMemo(
     () => (api?.panels.list() ?? []).sort((a, b) => (a.order ?? 500) - (b.order ?? 500)),
@@ -468,13 +424,13 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
         </> : null}
         {screenSettingsSurface ? (
           <Suspense fallback={<SkeletonRows rows={8} label="Loading settings" />}>
-            {/* Legacy /modules, /package-feeds and /theme-builder URLs must stay on this surface so the host-control gate applies. */}
+            {/* Legacy /modules and /package-feeds URLs must stay on this surface so the host-control gate applies. */}
             <SettingsRoute
               path={screenPath}
               navigation={navigation}
               enabledFeatures={enabledFeatures}
               onNavigate={navigateTo}
-              renderSection={section => renderHostSettingsSection(section, api!, routes, navigateTo, themeCapabilities.managementEnabled)}
+              renderSection={section => renderHostSettingsSection(section, api!, routes, navigateTo)}
             />
           </Suspense>
         ) : null}
@@ -501,28 +457,28 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
         ) : null}
       </>
     );
-  }, [access, api, enabledFeatures, featureAreas, navigateTo, navigation, routes, themeCapabilities.managementEnabled]);
+  }, [access, api, enabledFeatures, featureAreas, navigateTo, navigation, routes]);
 
   if (state === "loading") {
     return (
-      <ThemeProvider storeContext={shellContext}>
+      <>
         <ShellFrame navigation={navigation} panels={[]} path={path} title="Loading modules" onNavigate={navigateTo} backendBaseUrl={backendBaseUrl} backendAction={(api?.shell?.list().some(slot=>slot.placement==="connection") ?? modules.some(item=>item.instance.shell?.some(slot=>slot.placement==="connection"))) ? <ShellContributions api={api} modules={modules} placement="connection" navigate={navigateTo}/> : undefined} enabledFeatures={enabledFeatures} accountAction={<UserMenu />}>
           <ShellContributions api={api} modules={modules} placement="notice" navigate={navigateTo}/>
           <SkeletonRows rows={8} label="Loading Studio modules" />
         </ShellFrame>
-      </ThemeProvider>
+      </>
     );
   }
 
   if (state === "failed") {
     return (
-      <ThemeProvider storeContext={shellContext}>
+      <>
         <ShellFrame navigation={navigation} panels={[]} path={path} title="Startup failed" onNavigate={navigateTo} backendBaseUrl={backendBaseUrl} backendAction={(api?.shell?.list().some(slot=>slot.placement==="connection") ?? modules.some(item=>item.instance.shell?.some(slot=>slot.placement==="connection"))) ? <ShellContributions api={api} modules={modules} placement="connection" navigate={navigateTo}/> : undefined} enabledFeatures={enabledFeatures} accountAction={<UserMenu />}>
           <div className="error-state">{error}</div>
           <ShellContributions api={api} modules={modules} placement="notice" navigate={navigateTo}/>
           <ShellContributions api={api} modules={modules} placement="recovery" navigate={navigateTo}/>
         </ShellFrame>
-      </ThemeProvider>
+      </>
     );
   }
 
@@ -547,7 +503,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
   });
 
   return (
-    <ThemeProvider storeContext={shellContext}>
+    <>
       <ShellFrame
         navigation={navigation}
         panels={panels}
@@ -559,7 +515,6 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
         enabledFeatures={enabledFeatures}
         assistantAction={evaluateBackendRequirements(backendSession,[{id:"elsa.api.weaver",contractVersion:"1"}]).state === "available" ? <WeaverLauncher open={assistantOpen} sessions={weaverSessions} onClick={() => setAssistantOpen(current => !current)} /> : null}
         notificationAction={<NotificationCenter navigate={navigateTo} toastDurationPreference={toastDurationPreference} onToastDurationPreferenceChange={updateToastDurationPreference} />}
-        themeAction={themeCapabilities.pickerEnabled ? <ThemeSwitcher /> : null}
         accountAction={<UserMenu />}
         contentRef={contentRef}
         toastHost={<ToastHost navigate={navigateTo} durationPreference={toastDurationPreference} />}
@@ -596,7 +551,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
       {assistantOpen ? (
         <WeaverSurface key={registryGeneration} api={api!} surface={{ route: path }} variant="dock" onClose={() => setAssistantOpen(false)} onSessionIndicatorChange={setWeaverSessions} incomingPrompt={incomingPrompt} onPromptConsumed={consumeIncomingPrompt} />
       ) : null}
-    </ThemeProvider>
+    </>
   );
 }
 
@@ -639,7 +594,7 @@ function safeDecodeSegment(segment: string) {
 }
 
 function ScreenIcon({ path, navigation }: { path: string; navigation: StudioNavigationContribution[] }) {
-  if (isSettingsSurfacePath(path, navigation)) return <Settings size={14} style={{ color: navIconColors.themes }} />;
+  if (isSettingsSurfacePath(path, navigation)) return <Settings size={14} style={{ color: navIconColors.settings }} />;
   const item = [...navigation].reverse().find(candidate => isNavigationItemActive(candidate, path, navigation));
   if (!item) return <FileText size={14} />;
   return <span style={{ display: "inline-flex", color: item.iconColor ?? getDefaultNavIconColor(item.id) }}><NavIcon id={item.id} icon={item.icon} /></span>;
@@ -660,7 +615,7 @@ function routeMatchesPath(routePath: string, path: string) {
 
 /**
  * Publishes the top bar's bottom edge as `--studio-shell-header-bottom` on the document root, so host
- * overlays bounded by the header (toasts, the Notification Center) follow theme layouts and the
+ * overlays bounded by the header (toasts, the Notification Center) follow the
  * stacked narrow-viewport layout instead of assuming a fixed header height. The shell itself never
  * scrolls, so the edge only moves when the header or the main frame around it resizes.
  */
@@ -719,7 +674,6 @@ export function ShellFrame({
   backendBaseUrl,
   assistantAction,
   notificationAction,
-  themeAction,
   accountAction,
   backendAction,
   enabledFeatures,
@@ -736,7 +690,6 @@ export function ShellFrame({
   backendBaseUrl: string;
   assistantAction?: React.ReactNode;
   notificationAction?: React.ReactNode;
-  themeAction?: React.ReactNode;
   accountAction?: React.ReactNode;
   backendAction?: React.ReactNode;
   enabledFeatures?: ReadonlySet<string> | readonly string[];
@@ -749,15 +702,7 @@ export function ShellFrame({
   children: React.ReactNode;
 }) {
   const [navQuery, setNavQuery] = useState("");
-  const searchInput = useRef<HTMLInputElement>(null);
-  const workspaceStyle = useWorkspaceStyle();
-  const [navCollapsedChoice, setNavCollapsedChoice] = useState<boolean | null>(() => {
-    try {
-      const saved = window.localStorage.getItem(sidebarCollapsedStorageKey);
-      return saved === "true" ? true : saved === "false" ? false : null;
-    } catch { return null; }
-  });
-  const navCollapsed = navCollapsedChoice ?? workspaceStyle === "focus";
+  const [navCollapsed, setNavCollapsed] = useState(() => getInitialBoolean(sidebarCollapsedStorageKey, false));
   const [desktopNavigation, setDesktopNavigation] = useState(() => typeof window.matchMedia !== "function" || window.matchMedia("(min-width: 1025px)").matches);
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
@@ -770,17 +715,13 @@ export function ShellFrame({
   const [breadcrumbTarget, setBreadcrumbTarget] = useState<HTMLDivElement | null>(null);
   const topbarRef = useRef<HTMLElement>(null);
   useShellHeaderBottom(topbarRef);
-  // The top navigation mode turns the sidebar into a menubar and moves backend status into a
-  // status bar; the icon-rail collapse has no meaning there, so it is ignored (not forgotten).
-  const topNav = useNavMode() === "top";
   const backendHost = new URL(backendBaseUrl).host;
   const access = useShellNavigationAccess(enabledFeatures);
   const visibleNavigation = filterAccessibleNavigation(navigation, access);
 
   useEffect(() => {
-    if (navCollapsedChoice === null) window.localStorage.removeItem(sidebarCollapsedStorageKey);
-    else window.localStorage.setItem(sidebarCollapsedStorageKey, String(navCollapsedChoice));
-  }, [navCollapsedChoice]);
+    window.localStorage.setItem(sidebarCollapsedStorageKey, String(navCollapsed));
+  }, [navCollapsed]);
 
   useEffect(() => {
     if (navCollapsed) setNavQuery("");
@@ -789,24 +730,6 @@ export function ShellFrame({
   useEffect(() => {
     writeNavigationGroups(groupChoices);
   }, [groupChoices]);
-
-  useEffect(() => {
-    const onAppearanceReset = () => { setNavCollapsedChoice(null); setGroupChoices({}); };
-    window.addEventListener(appearanceResetEventName, onAppearanceReset);
-    return () => window.removeEventListener(appearanceResetEventName, onAppearanceReset);
-  }, []);
-
-  function toggleNavCollapsed() {
-    setNavCollapsedChoice(() => {
-      const next = !navCollapsed;
-      if (next) {
-        // The search box is hidden while collapsed, so drop any active filter rather than
-        // leaving the nav invisibly filtered.
-        setNavQuery("");
-      }
-      return next;
-    });
-  }
 
   const childrenByParentId = new Map<string, StudioNavigationContribution[]>();
   for (const item of visibleNavigation) {
@@ -820,11 +743,6 @@ export function ShellFrame({
   }
 
   const query = navQuery.trim().toLowerCase();
-  const topSearch = topNav && Boolean(query);
-  const navigateFromMainNavigation = (destination: string) => {
-    if (topNav) setNavQuery("");
-    onNavigate(destination);
-  };
   const matchesQuery = (item: StudioNavigationContribution) => item.label.toLowerCase().includes(query);
   // A parent stays visible when it matches directly or when any of its children match, so a filtered
   // child never becomes orphaned. Children are filtered independently in the render below.
@@ -839,19 +757,15 @@ export function ShellFrame({
   const searchableSettingsItems = settingsGroups.flatMap(group => group.sections).filter(itemVisible);
   const showSettingsEntry = hasSettingsSections(settingsGroups) && (!query || "settings".includes(query));
   const settingsActive = isSettingsSurfacePath(path, navigation);
-  const topSearchItems: StudioNavigationContribution[] = [
-    ...visibleNavigation.filter(item => matchesQuery(item) && resolveNavigationPlacement(item, visibleNavigation)),
-    ...(showSettingsEntry ? [{ id: "studio-settings", label: "Settings", path: "/settings", placement: "main" as const, icon: Settings }] : [])
-  ].sort(compareNavigationItems);
-  const hasNavResults = topSearch ? topSearchItems.length > 0
-    : mainItems.length + groupedItems.reduce((count, group) => count + group.items.length, 0) + searchableSettingsItems.length + (showSettingsEntry ? 1 : 0) > 0;
+  const hasNavResults =
+    mainItems.length + groupedItems.reduce((count, group) => count + group.items.length, 0) + searchableSettingsItems.length + (showSettingsEntry ? 1 : 0) > 0;
 
   const branding = getStudioBranding();
   return (
-    <div className={navCollapsed && !topNav ? "studio-shell sidebar-collapsed" : "studio-shell"}>
+    <div className={navCollapsed ? "studio-shell sidebar-collapsed" : "studio-shell"}>
       <aside className="sidebar">
         <div className="sidebar-top">
-          <a className="brand" href={qualifyStudioBackendPath("/")} onClick={event => { event.preventDefault(); navigateFromMainNavigation("/"); }}>
+          <a className="brand" href={qualifyStudioBackendPath("/")} onClick={event => { event.preventDefault(); onNavigate("/"); }}>
             <span className="brand-mark" aria-hidden="true">
               <img src={branding.logoUrl ?? elsaLogo} alt="" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = elsaLogo; }} />
             </span>
@@ -866,7 +780,7 @@ export function ShellFrame({
             aria-label={navCollapsed ? "Expand navigation" : "Collapse navigation"}
             aria-expanded={!navCollapsed}
             title={navCollapsed ? "Expand navigation" : "Collapse navigation"}
-            onClick={toggleNavCollapsed}
+            onClick={() => setNavCollapsed(current => !current)}
           >
             {navCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </StudioIconButton>
@@ -875,7 +789,6 @@ export function ShellFrame({
         <label className="sidebar-search">
           <Search size={16} aria-hidden="true" />
           <input
-            ref={searchInput}
             type="search"
             aria-label="Search Studio"
             placeholder="Search Studio"
@@ -885,7 +798,7 @@ export function ShellFrame({
             }}
             onKeyDown={event => {
               if (event.key !== "Escape") return;
-              if (navQuery && !topNav) {
+              if (navQuery) {
                 event.preventDefault();
                 setNavQuery("");
               }
@@ -893,11 +806,11 @@ export function ShellFrame({
           />
         </label>
 
-        {query && !hasNavResults && !topSearch ? (
+        {query && !hasNavResults ? (
           <p className="sidebar-search-empty" role="status">No destinations match "{navQuery.trim()}".</p>
         ) : null}
 
-        {mainItems.length > 0 && !topSearch ? (
+        {mainItems.length > 0 ? (
           <nav className="nav-section" aria-label="Main">
             {mainItems.map(item => (
               <NavItemGroup
@@ -907,29 +820,25 @@ export function ShellFrame({
                 items={visibleNavigation}
                 path={path}
                 collapsed={navCollapsed}
-                onNavigate={navigateFromMainNavigation}
+                onNavigate={onNavigate}
               />
             ))}
           </nav>
         ) : null}
 
-        {topSearch ? <NavigationSearch query={navQuery} path={path} searchInput={searchInput}>
-          {!hasNavResults ? <p className="sidebar-search-empty" role="status">No destinations match "{navQuery.trim()}".</p> : null}
-          {topSearchItems.map(item =>
-            <NavItemGroup key={item.id} item={item} childItems={[]} items={visibleNavigation} path={path} collapsed={false} onNavigate={navigateFromMainNavigation} />)}
-        </NavigationSearch> : groupedItems.map(group => (
-          <NavigationGroup key={group.id} label={group.label} top={topNav} rail={navCollapsed && !topNav && desktopNavigation}
+        {groupedItems.map(group => (
+          <NavigationGroup key={group.id} label={group.label} rail={navCollapsed && desktopNavigation}
             path={path} query={query} open={groupChoices[group.id] !== false}
             active={group.items.some(item => isNavigationItemActive(item, path, visibleNavigation) || getChildNavigationItems(visibleNavigation, item).some(child => isNavigationItemActive(child, path, visibleNavigation)))}
             onToggle={open => setGroupChoices(current => ({ ...current, [group.id]: open }))}>
             {group.items.map(item => <NavItemGroup key={item.id} item={item}
               showViewLinks={Boolean(query)} childItems={childItemsFor(item, visibleNavigation, query, matchesQuery)} items={visibleNavigation}
-              path={path} collapsed={navCollapsed} onNavigate={navigateFromMainNavigation} />)}
+              path={path} collapsed={navCollapsed} onNavigate={onNavigate} />)}
           </NavigationGroup>
         ))}
 
         <div className="sidebar-settings">
-        {!topSearch && query && searchableSettingsItems.length > 0 ? (
+        {query && searchableSettingsItems.length > 0 ? (
           <nav className="nav-section" aria-label="Settings">
             <span className="nav-heading">Settings</span>
             {searchableSettingsItems.map(item => (
@@ -940,11 +849,11 @@ export function ShellFrame({
                 items={visibleNavigation}
                 path={path}
                 collapsed={navCollapsed}
-                onNavigate={navigateFromMainNavigation}
+                onNavigate={onNavigate}
               />
             ))}
           </nav>
-        ) : !topSearch && showSettingsEntry ? (
+        ) : showSettingsEntry ? (
           <nav className="nav-section" aria-label="Settings">
             <a
               className={settingsActive ? "active" : ""}
@@ -959,10 +868,10 @@ export function ShellFrame({
                 }
                 if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
-                navigateFromMainNavigation("/settings");
+                onNavigate("/settings");
               }}
             >
-              <span className="nav-icon-tile" style={{ "--nav-icon-color": navIconColors.themes } as NavIconTileStyle} aria-hidden="true">
+              <span className="nav-icon-tile" style={{ "--nav-icon-color": navIconColors.settings } as NavIconTileStyle} aria-hidden="true">
                 <Settings size={18} />
               </span>
               <span className="nav-label">Settings</span>
@@ -979,7 +888,7 @@ export function ShellFrame({
               <small>{backendHost}</small>
             </span>
           </div>}
-          <div className="sidebar-account">{topNav ? null : accountAction}</div>
+          <div className="sidebar-account">{accountAction}</div>
         </div>
       </aside>
 
@@ -999,7 +908,6 @@ export function ShellFrame({
             {branding.showPrivacyLink ? <a href={branding.privacyUrl ?? "https://docs.elsaworkflows.io"} aria-label={branding.privacyUrl ? "Privacy" : "Documentation"}>
               {branding.privacyUrl ? <Shield size={18} /> : <ExternalLink size={18} />}
             </a> : null}
-            {themeAction}
             {accountAction}
           </div>
         </header>
@@ -1010,12 +918,6 @@ export function ShellFrame({
       </div>
       {panels.length > 0 ? <BottomPanel panels={panels} /> : null}
       {toastHost}
-      {topNav ? (
-        <footer className="studio-statusbar" aria-label="Environment status">
-          {backendAction ?? <span title="Configured backend endpoint; connectivity is not measured"><span className="sidebar-status-dot" aria-hidden="true" />Backend API · {backendHost}</span>}
-          <span>Studio / {title}</span>
-        </footer>
-      ) : null}
     </div>
   );
 }
@@ -1065,17 +967,6 @@ function BottomPanel({ panels }: { panels: StudioPanelContribution[] }) {
     if (maximized) window.localStorage.setItem(bottomPanelMaximizedStorageKey, "true");
     else window.localStorage.removeItem(bottomPanelMaximizedStorageKey);
   }, [maximized]);
-
-  useEffect(() => {
-    const onAppearanceReset = () => {
-      setCollapsed(true);
-      setMaximized(false);
-      setHeight(null);
-      setActivePanelId("");
-    };
-    window.addEventListener(appearanceResetEventName, onAppearanceReset);
-    return () => window.removeEventListener(appearanceResetEventName, onAppearanceReset);
-  }, []);
 
   useEffect(() => {
     document.body.classList.toggle("bottom-panel-maximized", maximized);
@@ -1667,7 +1558,7 @@ function NavIcon({ id, icon: Icon }: Pick<StudioNavigationContribution, "id" | "
     return <GitBranch size={18} />;
   }
 
-  if (id.includes("theme") || id.includes("appearance")) {
+  if (id.includes("appearance")) {
     return <Paintbrush size={18} />;
   }
 
@@ -1699,7 +1590,6 @@ function getDefaultNavIconColor(id: string) {
   if (id.includes("weather")) return navIconColors.weather;
   if (id.includes("diagnostics")) return navIconColors.diagnostics;
   if (id.includes("modules")) return navIconColors.modules;
-  if (id.includes("theme")) return navIconColors.themes;
   if (id.includes("feeds")) return navIconColors.feeds;
   return "var(--studio-accent)";
 }
@@ -1708,11 +1598,10 @@ export { isDashboardPath, isExactSegmentPrefix, isNavigationItemActive } from ".
 
 export function getStudioNavigation(
   moduleNavigation: StudioNavigationContribution[],
-  options: { includeThemeBuilder?: boolean; hasDiagnosticWidgets?: boolean; access?: NavigationAccess } = {}
+  options: { hasDiagnosticWidgets?: boolean; access?: NavigationAccess } = {}
 ) {
   const hostNavigation = [
     appearanceNavigation,
-    ...(options.includeThemeBuilder ? [themeBuilderNavigation] : []),
     ...builtInNavigation,
     ...(moduleNavigation.some(item => item.parentId === "library") ? [{ id: "library", label: "Library", path: "/library", placement: "build" as const, childDisplay: "links" as const, order: 35 }] : [])
   ];
@@ -1729,8 +1618,7 @@ function renderHostSettingsSection(
   section: StudioNavigationContribution,
   api: ElsaStudioModuleApi,
   routes: Array<{ path: string; component: React.ComponentType<{ navigate: (path: string) => void }>; availability: StudioContributionAvailability }>,
-  navigate: (path: string) => void,
-  themeBuilderEnabled: boolean
+  navigate: (path: string) => void
 ) {
   const route = findRouteForPath(routes, section.path);
   if (route && route.availability.state !== "available") {
@@ -1738,9 +1626,6 @@ function renderHostSettingsSection(
   }
   if (section.id === "modules" || section.path === "/modules") {
     return <ModuleManagementPage api={api} />;
-  }
-  if ((section.id === "theme-builder" || section.path === "/theme-builder") && themeBuilderEnabled) {
-    return <ThemeBuilderPage api={api} />;
   }
   if (section.id === "package-feeds" || section.path === "/package-feeds") {
     return <PackageFeedsPage api={api} />;
@@ -1901,11 +1786,11 @@ function BackendApplication({authManager}:{authManager:AuthProviderManager|null}
      <StudioButton onClick={reloadAfterDraft}>Reload Studio</StudioButton>
    </StudioAlert> : null}
    {boot ? <ConnectionApplication authManager={authManager} connections={boot.connection} modules={boot.modules} manifest={boot.manifest} /> :
-     <ThemeProvider storeContext={hostContext}>
+     <>
        {startupError ? <StudioResultState tone="danger" title="Studio modules could not load" description={startupError}
          actions={<StudioButton onClick={() => window.location.reload()}>Reload Studio</StudioButton>} /> :
          <SkeletonRows rows={3} label="Loading Studio modules" />}
-     </ThemeProvider>}
+     </>}
  </>;
 }
 
@@ -1925,7 +1810,7 @@ function ConnectionApplication({authManager,connections,modules,manifest}:{authM
   const session=connections.getSnapshot().active;
   if(await reviewStudioNavigation(from,path) && from===currentRelativeLocation() && session===connections.getSnapshot().active && !session?.pendingWrites)window.location.assign(path);
  };
- if(!snapshot.active || !initialized || snapshot.loading || initializationError)return <ThemeProvider storeContext={connections.hostContext}><ShellFrame navigation={[]} panels={[]} path="/" title="Connection" backendBaseUrl={resolveRuntimeBaseUrl(getStudioRuntimeConfig().backendBaseUrl,window.location.origin)} onNavigate={navigate} accountAction={<UserMenu/>} backendAction={<ShellContributions modules={modules} placement="connection" navigate={navigate}/>}>
+ if(!snapshot.active || !initialized || snapshot.loading || initializationError)return <ShellFrame navigation={[]} panels={[]} path="/" title="Connection" backendBaseUrl={resolveRuntimeBaseUrl(getStudioRuntimeConfig().backendBaseUrl,window.location.origin)} onNavigate={navigate} accountAction={<UserMenu/>} backendAction={<ShellContributions modules={modules} placement="connection" navigate={navigate}/>}>
  {(!initialized || snapshot.loading) && !initializationError ? <SkeletonRows rows={3} label="Connecting to backend" /> : <>
    <StudioResultState
      tone={initializationError || snapshot.error ? "danger" : "neutral"}
@@ -1936,7 +1821,7 @@ function ConnectionApplication({authManager,connections,modules,manifest}:{authM
    <ShellContributions modules={modules} placement="notice" navigate={navigate} />
    <ShellContributions modules={modules} placement="recovery" navigate={navigate} />
  </>}
- </ShellFrame></ThemeProvider>;
+ </ShellFrame>;
  const content=<SelectedBackendApplication authManager={authManager} backendSession={snapshot.active} connections={connections} modules={modules} manifest={manifest}/>;
  return <HostAuthContext.Provider value={hostAuth}>{snapshot.active.manager===authManager ? content : snapshot.active.manager?<AuthProvider manager={snapshot.active.manager}>{content}</AuthProvider>:<AnonymousAuthProvider>{content}</AnonymousAuthProvider>}</HostAuthContext.Provider>;
 }

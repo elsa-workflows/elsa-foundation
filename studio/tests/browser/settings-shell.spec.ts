@@ -28,24 +28,13 @@ test.describe("settings shell", () => {
     deviceScaleFactor: 2
   });
 
-  test("captures the pre-S4 Classic light empty /settings route when asked", async ({ page }) => {
-    test.skip(!process.env.SETTINGS_SCREENSHOTS || !process.env.SETTINGS_BEFORE, "Before screenshots are captured once from main.");
-    await mkdir(screenshotDir, { recursive: true });
-    await page.goto("/?mode=settings-before");
-    await expect(page.getByText("No Studio route is registered for /settings.")).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "before-classic-light.png"), fullPage: false });
-  });
-
   test("opens /settings with a section list, Appearance, and a sidebar Settings entry", async ({ page }) => {
     await page.goto("/settings/appearance?mode=settings");
     await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Settings" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Administration" })).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Appearance" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
-    await expect(page.getByRole("radiogroup", { name: "Colour mode" }).getByRole("radio", { name: /System/ })).toBeVisible();
-    await page.getByText("Theme presets", { exact: true }).click();
-    await expect(page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: /Classic/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open Theme builder" })).toBeVisible();
+    await expect(page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /System/ })).toBeVisible();
     await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Modules" }).click();
     await expect(page).toHaveURL(/\/settings\/modules/);
     await expect(page.getByRole("heading", { name: "Modules" })).toBeVisible();
@@ -54,7 +43,7 @@ test.describe("settings shell", () => {
   test("follows a live OS colour-scheme change in System mode", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/settings/appearance?mode=settings&appearance=system");
-    await page.getByRole("radiogroup", { name: "Colour mode" }).getByRole("radio", { name: /System/ }).click();
+    await page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /System/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "light");
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
@@ -80,11 +69,11 @@ test.describe("settings shell", () => {
 
   test("moves through Appearance radios with the keyboard", async ({ page }) => {
     await page.goto("/settings/appearance?mode=settings");
-    const system = page.getByRole("radiogroup", { name: "Colour mode" }).getByRole("radio", { name: /System/ });
+    const system = page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /System/ });
     await system.focus();
     await page.keyboard.press("ArrowRight");
-    await expect(page.getByRole("radiogroup", { name: "Colour mode" }).getByRole("radio", { name: "Light" })).toBeFocused();
-    await expect(page.getByRole("radiogroup", { name: "Colour mode" }).getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /^Light/ })).toBeFocused();
+    await expect(page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /^Light/ })).toBeChecked();
   });
 
   test("captures after screenshots when asked", async ({ page }) => {
@@ -93,11 +82,11 @@ test.describe("settings shell", () => {
 
     await page.goto("/settings/appearance?mode=settings");
     await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "after-classic-light.png"), fullPage: false });
+    await page.screenshot({ path: resolve(screenshotDir, "after-light.png"), fullPage: false });
 
     await page.goto("/settings/appearance?mode=settings&appearance=dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
     await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "after-classic-dark.png"), fullPage: false });
+    await page.screenshot({ path: resolve(screenshotDir, "after-dark.png"), fullPage: false });
   });
 });

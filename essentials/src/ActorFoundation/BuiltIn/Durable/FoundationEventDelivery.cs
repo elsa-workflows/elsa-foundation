@@ -27,7 +27,7 @@ internal static class FoundationEventDelivery
 
         return new EventMatch(key, id, message.Target.Id, wait, message.TargetCreation ?? 0)
         {
-            FoundationTenant = key[..separator],
+            Tenant = key[..separator],
             FoundationIncarnation = incarnation
         };
     }

@@ -142,7 +142,7 @@ test("quoted case names stay distinct from each other and Default in navigation"
 });
 
 test("Parallel's initially empty branches use the same editor", async ({ page }) => {
-  await page.goto("/?mode=activity-duplicate-editor&host=activity&composition=sequence&collection-slots=parallel&theme=classic");
+  await page.goto("/?mode=activity-duplicate-editor&host=activity&composition=sequence&collection-slots=parallel");
   await canvasAdd(page, "branch").click();
   const branches = page.getByRole("region", { name: "Branches", exact: true });
   await expect(branches.getByRole("textbox", { name: "Branch 1 name", exact: true })).toHaveValue("Branch 1");

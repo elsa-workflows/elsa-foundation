@@ -96,7 +96,7 @@ internal static class PostgresRootOperatorChecks
             Check((await Send(blue, a, "future", Contract.Kinds.Resume, new(DueAt: long.MaxValue, KeepFor: TimeSpan.Zero))).Outcome ==
                 Contract.AdmissionOutcome.Accepted, "a future command may outlive its receipt");
             while (!await clock.Database.SqlQueryRaw<bool>("""
-                SELECT EXISTS (SELECT 1 FROM "FoundationOperatorReceipts"
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_operator_receipt"
                     WHERE "Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint) AS "Value"
                 """).SingleAsync(ct)) await Task.Delay(5, ct);
             while (await store.SweepAsync(ct) == 0) await Task.Delay(5, ct);
@@ -185,7 +185,7 @@ internal static class PostgresRootOperatorChecks
                 await db.Messages.AnyAsync(m => m.Target == image.Actor.Id && m.Due == long.MaxValue && !m.Done, ct), "sweeping a receipt preserves its pending occurrence");
             var operation = FoundationRootCreator.OperationDigest(SuspendId);
             Check(await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "FoundationOperatorReceipts" r JOIN "Messages" m ON m.xmin = r.xmin
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_operator_receipt" r JOIN "elsa_engine_message" m ON m.xmin = r.xmin
                     WHERE r."Tenant" = 'blue' AND r."Operation" = {operation} AND r."Reference" = {refs[0].Id} AND m."Id" = {first!.InboxKey.Id}) AS "Value"
                 """).SingleAsync(ct), "the receipt and exact command were inserted by one PostgreSQL transaction");
         }
@@ -346,7 +346,7 @@ internal static class PostgresRootOperatorChecks
         {
             await using var db = Open();
             return await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "Messages" m JOIN "Instances" i ON i."Id" = m."Target" AND i."Partition" = m."Partition"
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i ON i."Id" = m."Target" AND i."Partition" = m."Partition"
                     WHERE m."Target" = {message.Target.Id} AND m."Id" = {message.InboxKey.Id} AND m."InboxScope" = {message.InboxKey.Scope}
                         AND m."Done" AND m."Start" IS NULL AND (NOT {currentCheckpoint} OR m.xmin = i.xmin)) AS "Value"
                 """).SingleAsync(ct);

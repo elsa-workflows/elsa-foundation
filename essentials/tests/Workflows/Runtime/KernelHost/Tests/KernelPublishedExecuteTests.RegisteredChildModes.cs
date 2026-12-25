@@ -283,7 +283,7 @@ public sealed partial class KernelPublishedExecuteTests
             await using DbConnection db = sqlitePath is null ? new NpgsqlConnection(foundation) : new SqliteConnection(foundation);
             await db.OpenAsync(token);
             await using var command = db.CreateCommand();
-            command.CommandText = """SELECT count(*) FROM "FoundationRootBirths" """;
+            command.CommandText = """SELECT count(*) FROM "elsa_engine_root" """;
             return Convert.ToInt64(await command.ExecuteScalarAsync(token));
         }
     }

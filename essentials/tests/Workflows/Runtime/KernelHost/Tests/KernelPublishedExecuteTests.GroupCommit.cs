@@ -69,7 +69,7 @@ public sealed partial class KernelPublishedExecuteTests
             await using var runtime = new KernelDbFor(shared).Open();
             var ids = isolated.Select(start => start.Receipt!.WorkflowExecutionId!).Distinct().ToArray();
             Assert.Equal(3, await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::int AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = ANY({ids})
+                SELECT count(*)::int AS "Value" FROM "elsa_engine_root" WHERE "Reference" = ANY({ids})
                 """).SingleAsync(token));
         }
         finally { await shell.StopAsync(CancellationToken.None); }
@@ -138,14 +138,14 @@ public sealed partial class KernelPublishedExecuteTests
             // its history once.
             Assert.Equal(birthsBefore + 4, await BirthsAsync());
             Assert.Equal(2, await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::int AS "Value" FROM "Journal" history JOIN "FoundationRootBirths" birth
-                    ON birth."Actor" = history."Instance" AND birth."Partition" = history."Partition"
+                SELECT count(*)::int AS "Value" FROM "elsa_engine_journal" history JOIN "elsa_engine_root" birth
+                    ON birth."Actor" = history."Actor" AND birth."Partition" = history."Partition"
                 WHERE birth."Reference" = ANY({runs.ToArray()})
                 """).SingleAsync(token));
             // And the owners take new starts inline again.
             await WarmOwnersAsync(shell, http, simple, token);
 
-            Task<int> BirthsAsync() => runtime.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM "FoundationRootBirths" """)
+            Task<int> BirthsAsync() => runtime.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM "elsa_engine_root" """)
                 .SingleAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
@@ -205,13 +205,13 @@ public sealed partial class KernelPublishedExecuteTests
             var simples = all.Where(run => !run.Timer).Select(run => run.Reference).ToArray();
             // Revision 2 and two history rows per timer run, one history row per simple run, and no timer row left.
             Assert.Equal($"{timers.Length},{timers.Length * 2 + simples.Length},0", await runtime.Database.SqlQuery<string>($"""
-                SELECT (SELECT count(*) FROM "Instances" instance JOIN "FoundationRootBirths" birth
+                SELECT (SELECT count(*) FROM "elsa_engine_actor" instance JOIN "elsa_engine_root" birth
                         ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
                         WHERE birth."Reference" = ANY({timers}) AND instance."Revision" = 2)::text
-                    || ',' || (SELECT count(*) FROM "Journal" history JOIN "FoundationRootBirths" birth
-                        ON birth."Actor" = history."Instance" AND birth."Partition" = history."Partition"
+                    || ',' || (SELECT count(*) FROM "elsa_engine_journal" history JOIN "elsa_engine_root" birth
+                        ON birth."Actor" = history."Actor" AND birth."Partition" = history."Partition"
                         WHERE birth."Reference" = ANY({all.Select(run => run.Reference).ToArray()}))::text
-                    || ',' || (SELECT count(*) FROM "Messages" timer JOIN "FoundationRootBirths" birth
+                    || ',' || (SELECT count(*) FROM "elsa_engine_message" timer JOIN "elsa_engine_root" birth
                         ON birth."Actor" = timer."Target" AND birth."Partition" = timer."Partition"
                         WHERE birth."Reference" = ANY({timers}))::text AS "Value"
                 """).SingleAsync(token));

@@ -323,7 +323,7 @@ internal sealed partial class ActorAdapter
             var entries = _input.Pending is List<object> pending ? [.. pending, .. _entries] : _entries;
             var journal = entries.Count > 0 ? Durable.Json.Write(entries) :
                 _row.History == Durable.History.State && State != (_row.FoundationNullState ? null : _row.State) ? "[]" : null;
-            outcome.FoundationHeader = _header ?? _row.FoundationInlineHeader ?? (_input.Row is null ? InitialHeader(Header.TypeData, _input.Spec?.Labels) : null);
+            outcome.Header = _header ?? _row.FoundationInlineHeader ?? (_input.Row is null ? InitialHeader(Header.TypeData, _input.Spec?.Labels) : null);
             if (row.FoundationInlineBirth is not null)
             {
                 var until = _input.Unwritten ? _input.Until : InlineUntil();
@@ -343,7 +343,7 @@ internal sealed partial class ActorAdapter
                     outcome.InMemory = true;
                     outcome.Until = until;
                     outcome.Pending = entries;
-                    return _turn.Seal(outcome, row with { FoundationInlineHeader = outcome.FoundationHeader }, State, null);
+                    return _turn.Seal(outcome, row with { FoundationInlineHeader = outcome.Header }, State, null);
                 }
             }
             var sealedTurn = _turn.Seal(outcome, row, State, journal);

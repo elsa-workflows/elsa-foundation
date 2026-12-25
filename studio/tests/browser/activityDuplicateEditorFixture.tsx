@@ -3,8 +3,6 @@ import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app
 import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences, type ThemeModePreference } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import React, { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type {
@@ -41,6 +39,7 @@ import type { ActivityCatalogItem, ActivityNode, WorkflowDraft } from "../../../
 import { collectActivityNodeIds, createActivityNode, getChildSlots } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
 import { activityGraphLayoutFromDesign } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphDocumentAdapter";
+import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 const WorkflowEditor = lazy(() => import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
@@ -271,14 +270,10 @@ const expressionEditors: StudioExpressionEditorContribution[] = [{
   surfaces: { inline: JavaScriptInlineEditor, expanded: JavaScriptExpandedEditor }
 }];
 
-const paletteTheme = new URLSearchParams(window.location.search).get("palette-theme");
-if (paletteTheme) writeAppearancePreferences({ themeId: paletteTheme, mode: (new URLSearchParams(window.location.search).get("appearance") ?? "light") as ThemeModePreference, navigation: "left" });
+const requestedAppearance = new URLSearchParams(window.location.search).get("appearance");
+if (isAppearanceMode(requestedAppearance)) setAppearanceMode(requestedAppearance);
 
 export function ActivityDuplicateEditorFixture() {
-  return paletteTheme ? <ThemeProvider><ActivityDuplicateEditorFixtureContent /></ThemeProvider> : <ActivityDuplicateEditorFixtureContent />;
-}
-
-function ActivityDuplicateEditorFixtureContent() {
   const [notifications] = useState(() => {
     const controller = createNotificationController();
     controller.setScope("editor-fixture");

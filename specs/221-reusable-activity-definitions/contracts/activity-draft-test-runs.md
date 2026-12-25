@@ -47,6 +47,23 @@ and wrapper/provider payloads may not be returned.
 Source-reference expiry does not imply deletion while a retained execution still pins the artifact. Receipt
 expiry is later and does not claim that Runtime Evidence has been deleted.
 
+## Direct dispatch
+
+A host that dispatches Test Runs directly, such as the default kernel host, runs a graph draft the way it runs a
+[published graph activity](authoring-api.md#published-graph-activity-test-run). The differences from the sections
+above and below are:
+
+- Direct dispatch is used whenever the host offers it, also when the queued Runtime services are registered.
+- The run is bound to the exact saved revision through a candidate version derived from the draft and its revision.
+- `workflowExecutionId` stays null until the Test Run scope has a committed execution binding. It is then the actual
+  Runtime identity. The Test Run scope, not a predicted execution identity, reconciles a lost acknowledgement.
+- `resultStatus`, and with `Available` also `outputs` and `outcome`, are projected with the published meanings.
+- A supplied value that its input does not accept is rejected as `activity.test-run.input-invalid`, naming the input.
+- A draft whose implementation is not a graph is rejected as `activity.test-run.draft-not-runnable`.
+- An expired receipt is no longer found, and cancellation stops the exact bound execution.
+
+Both draft routes are advertised together with the published-version routes.
+
 ## Cancellation
 
 `POST /publishing/activity-test-runs/{testRunId}/cancel`

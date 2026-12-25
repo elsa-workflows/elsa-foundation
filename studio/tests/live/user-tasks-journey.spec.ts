@@ -11,7 +11,7 @@ test.setTimeout(120_000);
 type Receipt = { taskId: string; title: string; executionId: string; definitionId: string; baseUrl: string; artifactId: string; sourceReferenceId: string };
 
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) test(`real Studio inbox validates and completes the selected action once (${width}px ${theme})`, async ({ page }, testInfo) => {
-  await page.addInitScript(mode => { localStorage.setItem("elsa-studio-theme-mode", mode); localStorage.setItem("elsa-studio-workspace-style", "linen"); }, theme);
+  await page.addInitScript(mode => { localStorage.setItem("elsa-studio-theme-mode", mode); }, theme);
   const receipt = JSON.parse(readFileSync(receiptPath!, "utf8")) as Receipt;
   await page.setViewportSize({ width, height: 1000 }); await signIn(page);
   let taskId = receipt.taskId; let executionId = receipt.executionId;

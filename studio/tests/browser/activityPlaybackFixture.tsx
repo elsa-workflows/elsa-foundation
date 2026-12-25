@@ -4,8 +4,8 @@ import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ActivityPlaybackControls } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/playback/ActivityPlaybackControls";
 import { useActivityPlayback } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/playback/useActivityPlayback";
 import type { PlaybackPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/playback/activityPlaybackApi";
-import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
 import "../../ui/src/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 interface FixtureState {
   requests: { position: string; sequenceToken: string | null }[];
@@ -14,9 +14,7 @@ interface FixtureState {
 }
 declare global { interface Window { __activityPlaybackFixture: FixtureState } }
 const parameters = new URLSearchParams(location.search), scenario = parameters.get("scenario");
-const palette = getTheme("classic")![parameters.get("theme") === "dark" ? "dark" : "light"];
-for (const token of themeTokenNames) document.documentElement.style.setProperty(`--${token.replace(/([A-Z])/g, "-$1").toLowerCase()}`, palette[token]);
-document.documentElement.style.setProperty("--studio-font-ui", "system-ui, sans-serif");
+if (parameters.get("theme") === "dark") setAppearanceMode("dark");
 document.body.style.cssText = "margin:0;background:var(--studio-surface);color:var(--studio-text);font-family:var(--studio-font-ui)";
 const count = scenario === "pointer-ended" ? 2 : scenario === "empty" ? 0 : scenario === "one" ? 1 : 200;
 const held = new Map<string, (() => void)[]>();

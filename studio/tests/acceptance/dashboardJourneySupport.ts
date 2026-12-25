@@ -105,7 +105,6 @@ export async function attachDashboardJson(info: TestInfo, name: string, value: u
 }
 
 export async function signInDashboardReader(page: Page, info: TestInfo) {
-  await page.addInitScript(mode => { localStorage.setItem("elsa-studio-theme-mode", mode); localStorage.setItem("elsa-studio-workspace-style", "linen"); }, info.project.use.colorScheme ?? "light");
   await page.goto("/questions");
   const form = page.locator('form[action="/_elsa/identity/login"]');
   await form.getByLabel(/username/i).fill("dashboard-reader");

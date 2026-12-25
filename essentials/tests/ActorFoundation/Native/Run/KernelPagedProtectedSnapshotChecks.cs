@@ -47,7 +47,7 @@ internal static partial class KernelAuthoredEventChecks
                     RootAdmissionWire.DecodePayload(ticket.Payload.Text, ticket.Payload.Escaped) == ProtectedSnapshotActor.Body,
                     "the producer committed its original body and initial authored ticket");
                 var materialized = await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "FoundationPublicEventPublications" WHERE "Occurrence" = {ticket.Occurrence}) AS "Value"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_event_publication" WHERE "Occurrence" = {ticket.Occurrence}) AS "Value"
                     """).SingleAsync(token);
                 Check(!materialized, "the first owner stopped before materializing the publication");
                 return ticket;
@@ -66,8 +66,8 @@ internal static partial class KernelAuthoredEventChecks
             {
                 await using var db = open();
                 return await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "FoundationPublicEventDispatch" d
-                        JOIN "FoundationPublicEventPublications" p ON p."Occurrence" = d."Occurrence"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_event_dispatch" d
+                        JOIN "elsa_engine_event_publication" p ON p."Occurrence" = d."Occurrence"
                         WHERE d."Occurrence" = {produced.Occurrence} AND p."Tenant" = {scope.Tenant}
                             AND p."EventId" = {DurableKeyJson.Write(produced.EventId)}
                             AND p."Incarnation" = {produced.Incarnation.ToString("N")}

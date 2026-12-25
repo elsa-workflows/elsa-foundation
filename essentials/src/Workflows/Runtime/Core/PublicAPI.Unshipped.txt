@@ -10530,7 +10530,7 @@ override Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp.ToString(
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp.operator !=(Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp? left, Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp.operator ==(Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp? left, Elsa.Workflows.Runtime.Core.Contracts.WorkflowActivationStamp? right) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader
-Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.ReadAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord! scope, string! artifactId, string! definitionId, string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence?>
+Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.ReadAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord! scope, Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence?>
 Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence
 Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.<Clone>$() -> Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence!
 Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.PublishedActivityTestRunEvidence(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! Execution, string? OuterActivityExecutionId, System.Text.Json.JsonElement? Outputs, string? Outcome) -> void
@@ -10545,6 +10545,30 @@ Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.Outputs.g
 Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.Outputs.init -> void
 const Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.SourceKind = "ActivityDefinitionVersionTestRun" -> string!
 const Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.ExecutableScope = "activity-version-test-run" -> string!
+const Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.DraftSourceKind = "ActivityDraftTestRun" -> string!
+const Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.DraftExecutableScope = "activity-draft-test-run" -> string!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.<Clone>$() -> Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.ActivityTestRunSource(string! Kind, string! SourceId, string! ArtifactId, string! DefinitionId, string! VersionId) -> void
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.ArtifactId.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.ArtifactId.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.Deconstruct(out string! Kind, out string! SourceId, out string! ArtifactId, out string! DefinitionId, out string! VersionId) -> void
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.DefinitionId.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.DefinitionId.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.Equals(Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource? other) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.Kind.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.Kind.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.SourceId.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.SourceId.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.VersionId.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.VersionId.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.IsActivityScope(string? executableScope) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.IPublishedActivityTestRunReader.IsActivitySource(string? sourceKind) -> bool
+override Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.ToString() -> string!
+static Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.operator !=(Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource? left, Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource? right) -> bool
+static Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource.operator ==(Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource? left, Elsa.Workflows.Runtime.Core.Contracts.ActivityTestRunSource? right) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowDirectTestRunDispatcher.WasCommittedRootRetiredAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Runtime.Core.Background.BackgroundEligibility
 Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityCriterion

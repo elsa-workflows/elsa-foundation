@@ -76,7 +76,7 @@ internal static partial class RootPublicEventStarts
         {
             var operation = "event/" + FoundationRootCreator.OperationDigest(publication + "/" + target.Registration);
             var name = tenant + "_" + operation;
-            var actor = InstanceRef.In(InstanceRef.Spread(name, issuer.Partitions), name);
+            var actor = InstanceRef.In(InstanceRef.Spread(name, issuer.PartitionCount), name);
             var reference = FoundationRootCreator.ReferenceFor(issuer.Key, tenant, new(actor.Id, 1));
             var template = DurableKeyJson.Read<Contract.StartSpec>(target.Start);
             if (host is not null && host.ActorType != template.Type)

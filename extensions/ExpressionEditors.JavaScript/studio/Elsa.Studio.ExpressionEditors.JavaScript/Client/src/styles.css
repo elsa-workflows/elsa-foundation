@@ -36,7 +36,7 @@
 
 .js-expression-toolbar span {
   font-size: var(--studio-label-size);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .js-expression-expanded .studio-code-editor {

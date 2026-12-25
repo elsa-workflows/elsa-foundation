@@ -36,7 +36,7 @@ internal sealed partial class PostgresRootAdmission
                 throw new NotSupportedException("Starting a caller-key root requires a host without root start protection.");
         }
         await RootAdmissionStatements.For(db).LockCallerKeyAsync(db, tenant + "/" + FoundationRootCreator.OperationDigest(target.CallerKey), token);
-        var result = await RootKeyedAdmission.ApplyAsync(db, request, issuer.Key, issuer.Partitions, caller, CanReceiveAsync, attempt, token);
+        var result = await RootKeyedAdmission.ApplyAsync(db, request, issuer.Key, issuer.PartitionCount, caller, CanReceiveAsync, attempt, token);
         await CommitAsync(db, transaction, token);
         if (result?.Outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();
         return result;

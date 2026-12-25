@@ -35,7 +35,7 @@ internal sealed class MySqlCommitDialect : CommitDialect
 
     // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it (Engines.cs).
     public override string SubscribeRows(string rows) =>
-        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES {rows} ON DUPLICATE KEY UPDATE "Key" = "Subscriptions"."Key" """;
+        $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES {rows} ON DUPLICATE KEY UPDATE "Key" = "elsa_engine_subscription"."Key" """;
 
     public override string TupleList(IEnumerable<string> tuples) => "(" + string.Join(", ", tuples) + ")";
 
@@ -49,13 +49,13 @@ internal sealed class MySqlCommitDialect : CommitDialect
         {
             var r = rows[0];
             var held = unfenced ? "1 = 1" : $"\"Epoch\" = {Epoch(c, r.Epoch)} AND \"Position\" = {Position(c, r.Position)}";
-            c.Statement($"""UPDATE "Partitions" SET "Position" = {Position(c, r.NewPosition)} WHERE "Id" = {Id(c, r.Id)} AND ({held})""");
+            c.Statement($"""UPDATE "elsa_engine_partition" SET "Position" = {Position(c, r.NewPosition)} WHERE "Id" = {Id(c, r.Id)} AND ({held})""");
         }
         else
         {
             // k rows: locked in ascending Id order first, then one UPDATE joined with the row set.
             LockRows(c, rows);
-            c.Statement($"""UPDATE {FenceSet(c, "f", rows, false)} STRAIGHT_JOIN "Partitions" AS p ON p."Id" = f."vId" SET p."Position" = f."vNp" WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.\"vEpoch\" AND p.\"Position\" = f.\"vPos\"")}""");
+            c.Statement($"""UPDATE {FenceSet(c, "f", rows, false)} STRAIGHT_JOIN "elsa_engine_partition" AS p ON p."Id" = f."vId" SET p."Position" = f."vNp" WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.\"vEpoch\" AND p.\"Position\" = f.\"vPos\"")}""");
         }
         c.Statement($"""SELECT ROW_COUNT() AS "Matched", {Now} AS "Now" """, Expect.Fence, rows.Count);
     }
@@ -78,21 +78,21 @@ internal sealed class MySqlCommitDialect : CommitDialect
     /// </summary>
     public override void InsertMessages(OwnedCommand c, string columns, string rows, Func<string> keys, string key, int count)
     {
-        c.Statement($"""INSERT INTO "Messages" ({columns}) {rows}""");
-        c.Statement($"""SELECT t."Seq" FROM {keys()} STRAIGHT_JOIN "Messages" AS t ON {key} ORDER BY t."Seq" """, Expect.Seq, count);
+        c.Statement($"""INSERT INTO "elsa_engine_message" ({columns}) {rows}""");
+        c.Statement($"""SELECT t."Seq" FROM {keys()} STRAIGHT_JOIN "elsa_engine_message" AS t ON {key} ORDER BY t."Seq" """, Expect.Seq, count);
     }
 
     /// <summary>InnoDB seeks the rows in the row set's order (STRAIGHT_JOIN): the rows are locked in ascending Id.</summary>
     protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
-        c.Statement($"""SELECT COUNT(*) FROM {IdSet(c, "l", ids)} STRAIGHT_JOIN "Partitions" AS p ON p."Id" = l."vId" FOR UPDATE OF p""", Expect.Count, ids.Count);
+        c.Statement($"""SELECT COUNT(*) FROM {IdSet(c, "l", ids)} STRAIGHT_JOIN "elsa_engine_partition" AS p ON p."Id" = l."vId" FOR UPDATE OF p""", Expect.Count, ids.Count);
 
     /// <summary>Each row the database holds under an alias must be equal to both spellings: a count of n, else not landed.</summary>
     public override void AliasCheck(OwnedCommand c, string source, int count) =>
-        c.Statement($"""SELECT COUNT(*) FROM {source} STRAIGHT_JOIN "Instances" AS t ON t."Id" = s."vRow" AND t."Id" = s."vActor" """, Expect.Count, count);
+        c.Statement($"""SELECT COUNT(*) FROM {source} STRAIGHT_JOIN "elsa_engine_actor" AS t ON t."Id" = s."vRow" AND t."Id" = s."vActor" """, Expect.Count, count);
 
     // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it (Engines.cs).
     public override string SubscribeIfAbsent(string source) =>
-        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT s."vKey", s."vInstance", s."vWait", s."vPartition" FROM {source} ON DUPLICATE KEY UPDATE "Key" = "Subscriptions"."Key" """;
+        $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") SELECT s."vKey", s."vActor", s."vWait", s."vPartition" FROM {source} ON DUPLICATE KEY UPDATE "Key" = "elsa_engine_subscription"."Key" """;
 
     public override async Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken)
     {

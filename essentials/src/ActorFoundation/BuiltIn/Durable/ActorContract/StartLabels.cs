@@ -9,7 +9,7 @@ namespace Kernel.Durable;
 /// </summary>
 internal static class StartLabels
 {
-    /// <summary>The label naming the executable a root runs. Its birth records the value for <see cref="Executable"/> reads.</summary>
+    /// <summary>The label naming the executable a root runs. Its birth records the value for <see cref="Executable"/> reads, so it is limited as a name is.</summary>
     internal const string ExecutableLabel = "executable";
 
     /// <summary>The canonical text of <paramref name="labels"/>, or null when there are none.</summary>
@@ -22,6 +22,8 @@ internal static class StartLabels
                 Encoding.UTF8.GetByteCount(pair.Key) > HeaderLimits.MaxLabelBytes || Encoding.UTF8.GetByteCount(pair.Value) > HeaderLimits.MaxLabelBytes ||
                 pair.Key.Contains('\0') || pair.Value.Contains('\0')))
             throw new ArgumentException("A start carries at most five labels of at most 1,024 bytes per key and value, without NUL.", nameof(labels));
+        if (labels.TryGetValue(ExecutableLabel, out var executable) && !FoundationMetadataLimits.FitsName(executable))
+            throw new MetadataLimitExceeded(nameof(labels), FoundationMetadataLimits.NameBytes);
         return DurableKeyJson.Write(labels.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray());
     }
 

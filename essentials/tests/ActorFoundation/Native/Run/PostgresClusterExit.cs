@@ -29,12 +29,12 @@ internal static class PostgresClusterExit
                     CREATE FUNCTION {observer}() RETURNS trigger LANGUAGE plpgsql AS $$
                     BEGIN
                         INSERT INTO {changesTable} VALUES (OLD."Owner", OLD."Epoch", NEW."Owner", NEW."Epoch", NEW."Died",
-                            (SELECT "LeaseUntil" FROM "Nodes" WHERE "Id" = OLD."Owner"),
+                            (SELECT "LeaseUntil" FROM "elsa_engine_node" WHERE "Id" = OLD."Owner"),
                             floor(extract(epoch from statement_timestamp()) * 1000)::bigint,
                             floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
                         RETURN NEW;
                     END $$;
-                    CREATE TRIGGER {observer} AFTER UPDATE OF "Owner" ON "Partitions"
+                    CREATE TRIGGER {observer} AFTER UPDATE OF "Owner" ON "elsa_engine_partition"
                         FOR EACH ROW WHEN (OLD."Id" = {partition.ToString(CultureInfo.InvariantCulture)} AND OLD."Owner" IS DISTINCT FROM NEW."Owner")
                         EXECUTE FUNCTION {observer}();
                     """, stop);
@@ -46,7 +46,7 @@ internal static class PostgresClusterExit
             var left = await db.Database.SqlQuery<LeaseSample>($"""
                 SELECT p."Owner", p."Epoch", n."LeaseUntil",
                     floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "Observed"
-                FROM "Partitions" p JOIN "Nodes" n ON n."Id" = p."Owner" WHERE p."Id" = {partition}
+                FROM "elsa_engine_partition" p JOIN "elsa_engine_node" n ON n."Id" = p."Owner" WHERE p."Id" = {partition}
                 """).SingleOrDefaultAsync(stop);
             if (left is null || left.Owner != peer || left.Epoch != epoch || left.LeaseUntil <= left.Observed)
                 throw new InvalidOperationException("The exited peer must still own its partition under a live lease.");
@@ -73,7 +73,7 @@ internal static class PostgresClusterExit
             await using var cleanup = open();
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             await cleanup.Database.ExecuteSqlRawAsync($"""
-                DROP TRIGGER IF EXISTS {observer} ON "Partitions";
+                DROP TRIGGER IF EXISTS {observer} ON "elsa_engine_partition";
                 DROP FUNCTION IF EXISTS {observer}();
                 DROP TABLE IF EXISTS {changesTable};
                 """, deadline.Token);

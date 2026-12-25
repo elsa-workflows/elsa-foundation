@@ -72,7 +72,7 @@
 }
 
 .wf-test-drive-panel .wf-test-drive-error {
-  color: var(--studio-warning);
+  color: var(--studio-warning-fg);
 }
 
 .wf-test-drive-diagnostics {
@@ -170,7 +170,7 @@
 }
 
 .wf-test-drive-exchange header [data-ok="false"] {
-  color: var(--studio-warning);
+  color: var(--studio-warning-fg);
 }
 
 .wf-test-drive-exchange p {

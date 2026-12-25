@@ -91,7 +91,7 @@ internal static partial class PlaybackChecks
             ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
             : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
-                { DataSource = sqlite, ForeignKeys = true, Pooling = false }.ConnectionString).Options;
+                { DataSource = sqlite, Pooling = false }.ConnectionString).Options;
         KernelDb Open() => postgres
             ? PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false)
             : KernelDb.ForRoots(options);
@@ -148,16 +148,19 @@ internal static partial class PlaybackChecks
                 using var rows = System.Text.Json.JsonDocument.Parse(ParityCorpus[index]);
                 await SequencedThroughAsync(expected += rows.RootElement.GetArrayLength());
             }
-            string[] malformedDiagnostics =
+            string[] unplayable =
             [
                 """[{"NativeStructure":1,"Kind":6,"At":1003,"Frame":"f1","Node":"n","Code":""}]""",
                 """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Message":"m","Severity":"Error"}]""",
                 """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Message":"m","Severity":"Warning","Details":{"bad":42}}]""",
                 """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Code":"other","Message":"m","Severity":"Warning"}]""",
-                """[{"NativeStructure":1,"Kind":8,"At":1003,"Frame":"f1","Node":"n","Code":"test.future"}]"""
+                """[{"NativeStructure":1,"Kind":8,"At":1003,"Frame":"f1","Node":"n","Code":"test.future"}]""",
+                // An activity id is a key of at most 64 characters. A longer one must not fail the commit.
+                $$"""[{"NativeStructure":1,"Kind":2,"At":1003,"Frame":"{{new string('f', 65)}}","Node":"n"}]""",
+                $$"""[{"NativeStructure":1,"Kind":2,"At":1003,"Frame":"long-parent","Node":"n","Parent":"{{new string('p', 65)}}"}]"""
             ];
-            for (var index = 0; index < malformedDiagnostics.Length; index++)
-                await RecordDiagnosticRowAsync($"malformed-diagnostic-{index}", malformedDiagnostics[index], 1);
+            for (var index = 0; index < unplayable.Length; index++)
+                await RecordDiagnosticRowAsync($"unplayable-{index}", unplayable[index], 1);
             await owner.StopAsync(token);
             await VerifyDiagnosticPlaybackAsync();
             Require(await ReadPlaybackAsync(expected) is
@@ -191,14 +194,12 @@ internal static partial class PlaybackChecks
                     "the start and the diagnostic row store one step each, and the steps are numbered without a gap");
                 RequireSteps(stored[2..], ExpectedSteps, step => rowStarts[step.Row], "the corpus");
                 var invalid = await db.Database.SqlQueryRaw<long>("""
-                    SELECT "Sequence" AS "Value" FROM "FoundationJournalPlaybackInvalid" ORDER BY "Sequence"
+                    SELECT "Sequence" AS "Value" FROM "elsa_engine_playback_gap" ORDER BY "Sequence"
                     """).ToArrayAsync(token);
                 Require(await db.Database.SqlQueryRaw<int>("""
-                    SELECT CAST(COUNT(*) AS integer) AS "Value" FROM "FoundationSequencedJournal" s
-                    JOIN "Journal" j ON j."Partition" = s."Partition" AND j."Position" = s."Position"
-                    WHERE s."EntryBytes" <> octet_length(j."Entries")
+                    SELECT CAST(COUNT(*) AS integer) AS "Value" FROM "elsa_engine_journal" WHERE "EntryBytes" <> octet_length("Entries")
                     """).SingleAsync(token) == 0, "each journal row records the size of its entries");
-                Require(invalid.Length == malformedDiagnostics.Length + 1 && invalid[0] == rowStarts[1] + 1,
+                Require(invalid.Length == unplayable.Length + 1 && invalid[0] == rowStarts[1] + 1,
                     "each row with an invalid entry has one mark, at its first invalid entry");
                 Console.WriteLine($"ok the writer stores the expected steps, scopes and marks of {ParityCorpus.Length} corpus rows");
 
@@ -207,17 +208,11 @@ internal static partial class PlaybackChecks
                 await using (var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token))
                 {
                     var tail = await db.Database.SqlQueryRaw<ParityTail>("""
-                        SELECT s."Partition", s."Actor", (SELECT MAX(j."Position") FROM "Journal" j WHERE j."Partition" = s."Partition") AS "Position"
-                        FROM "FoundationSequencedJournal" s ORDER BY s."Position" DESC LIMIT 1
+                        SELECT "Partition", "Actor", "Position" FROM "elsa_engine_journal" ORDER BY "Position" DESC LIMIT 1
                         """).SingleAsync(token);
                     var entries = ParityCorpus[0].Replace("\"Frame\":\"", "\"Frame\":\"x", StringComparison.Ordinal)
                         .Replace("\"Parent\":\"a\"", "\"Parent\":\"xa\"", StringComparison.Ordinal);
-                    await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
-                        VALUES ({tail.Partition}, {tail.Position + 1}, {tail.Actor}, {1000L}, {entries})
-                        """, token);
-                    Require(await EfStore.WriteRootHistoryAsync(db, tail.Partition, tail.Position + 1, entries, token) == 1,
-                        "inline promotion's writer writes the edge row's range");
+                    await EfStore.AppendRunJournalAsync(db, tail.Partition, tail.Position + 1, tail.Actor, revision: 1000, entries, token);
                     var renamed = ExpectedSteps.Where(step => step.Row == 0).Select(step => step with
                     {
                         Activity = "x" + step.Activity,
@@ -243,7 +238,7 @@ internal static partial class PlaybackChecks
         {
             await using var db = Open();
             while (await db.Database.SqlQueryRaw<long>("""
-                SELECT CAST(COALESCE(MAX("LastSequence"), 0) AS bigint) AS "Value" FROM "FoundationSequencedJournal"
+                SELECT CAST(COALESCE(MAX("LastSequence"), 0) AS bigint) AS "Value" FROM "elsa_engine_journal"
                 """).SingleAsync(token) < sequence)
                 await Task.Delay(25, token);
         }
@@ -251,16 +246,15 @@ internal static partial class PlaybackChecks
         async Task<StoredStep[]> StepsAsync(KernelDb db)
         {
             var steps = await db.Database.SqlQueryRaw<StoredStep>("""
-                SELECT "Activity", "Ordinal", "Sequence", "CommitOrdinal", "Parent", "Observation" FROM "FoundationJournalPlayback" ORDER BY "Ordinal"
+                SELECT "Activity", "Ordinal", "Sequence", "CommitOrdinal", "Parent", "Observation" FROM "elsa_engine_playback_activity" ORDER BY "Ordinal"
                 """).ToArrayAsync(token);
             var scopes = await db.Database.SqlQueryRaw<StoredScope>("""
-                SELECT "Activity", "Scope", "Ordinal", "Sequence", "Known" FROM "FoundationJournalPlaybackScopes"
+                SELECT "Sequence", "Scope", "Ordinal" FROM "elsa_engine_playback_scope"
                 """).ToArrayAsync(token);
-            Require(scopes.Where(member => member.Known == 1).GroupBy(member => member.Scope).All(scope =>
-                    scope.OrderBy(member => member.Sequence).Select((member, index) => member.Ordinal == index).All(numbered => numbered)),
-                "each scope numbers its steps in sequence order without a gap");
-            foreach (var step in steps) step.Scopes = [.. scopes.Where(scope => scope.Activity == step.Activity)];
-            Require(steps.All(step => step.Scopes.All(scope => scope.Sequence == step.Sequence)), "each scope row carries its step's sequence");
+            Require(scopes.GroupBy(member => member.Scope).All(scope =>
+                    scope.OrderBy(member => member.Sequence).Select((member, index) => member.Ordinal == index + 1).All(numbered => numbered)),
+                "each scope numbers the steps inside it in sequence order from 1, without a gap");
+            foreach (var step in steps) step.Scopes = [.. scopes.Where(scope => scope.Sequence == step.Sequence).Select(scope => scope.Scope)];
             return steps;
         }
 
@@ -276,9 +270,9 @@ internal static partial class PlaybackChecks
                 using var observation = JsonDocument.Parse(step.Observation);
                 using var expectedObservation = JsonDocument.Parse(wanted.Observation);
                 Require(JsonElement.DeepEquals(observation.RootElement, expectedObservation.RootElement), $"{label} keeps the observation of {wanted.Activity} ({step.Observation})");
-                var known = wanted.Scopes.Length != 0;
-                Require(step.Scopes.All(scope => scope.Known == (known ? 1 : 0)) && step.Scopes.Select(scope => scope.Scope).Order(StringComparer.Ordinal)
-                        .SequenceEqual((known ? wanted.Scopes : [wanted.Activity]).Order(StringComparer.Ordinal)),
+                // An activity is the first of its own scope without a row. No expected scopes: its path to the root is unknown.
+                var scopes = wanted.Scopes.Length == 0 ? [EfStore.UnknownScope] : wanted.Scopes.Where(scope => scope != wanted.Activity);
+                Require(step.Scopes.Order(StringComparer.Ordinal).SequenceEqual(scopes.Order(StringComparer.Ordinal)),
                     $"{label} stores the scopes of {wanted.Activity}");
             }
         }
@@ -292,10 +286,10 @@ internal static partial class PlaybackChecks
         public int CommitOrdinal { get; init; }
         public string? Parent { get; init; }
         public string Observation { get; init; } = "";
-        [System.ComponentModel.DataAnnotations.Schema.NotMapped] public StoredScope[] Scopes { get; set; } = [];
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped] public string[] Scopes { get; set; } = [];
     }
 
-    private sealed record StoredScope(string Activity, string Scope, long Ordinal, long Sequence, int Known);
+    private sealed record StoredScope(long Sequence, string Scope, long Ordinal);
 
     private sealed record ParityTail(int Partition, string Actor, long Position);
 }

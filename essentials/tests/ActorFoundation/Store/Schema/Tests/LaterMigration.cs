@@ -25,7 +25,7 @@ internal sealed class LaterMigration : Migration
     private const string Id = "20990101000000_Later";
 
     protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.UpdateData(
-        "KernelStoreVersions", "Id", 1, nameof(StoreVersionEntity.MessageProtocol), MessageProtocol);
+        "elsa_engine_store_version", "Id", 1, nameof(StoreVersionEntity.MessageProtocol), MessageProtocol);
 
     protected override void BuildTargetModel(ModelBuilder modelBuilder) => BuildVersionModel(modelBuilder, MessageProtocol);
 
@@ -37,7 +37,7 @@ internal sealed class LaterMigration : Migration
         b.Property<int>(nameof(StoreVersionEntity.MessageProtocol)).HasColumnType("integer");
         b.Property<int>(nameof(StoreVersionEntity.JournalCodec)).HasColumnType("integer");
         b.HasKey(nameof(StoreVersionEntity.Id));
-        b.ToTable("KernelStoreVersions");
+        b.ToTable("elsa_engine_store_version");
         b.HasData(new { Id = 1, ActorFoundationEfModule.StoreSchema, MessageProtocol = messageProtocol, ActorFoundationEfModule.JournalCodec });
     });
 }

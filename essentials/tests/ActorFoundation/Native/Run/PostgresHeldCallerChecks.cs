@@ -267,7 +267,7 @@ internal static class PostgresHeldCallerChecks
         {
             await using var db = Open();
             return await db.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "Messages" WHERE "Target" = {actorId} AND NOT "Done"
+                SELECT count(*)::integer AS "Value" FROM "elsa_engine_message" WHERE "Target" = {actorId} AND NOT "Done"
                 """).SingleAsync(stop);
         }
 

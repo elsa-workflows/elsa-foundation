@@ -30,7 +30,7 @@ public sealed partial class KernelPublishedExecuteTests
         await host.RestartAsync(hosting => (hosting.FinishedRetentionSeconds, hosting.RetentionConfirmation) = (1, quote.Confirmation), token);
         var started = Stopwatch.GetTimestamp();
         string left;
-        while ((left = await host.ReadAsync($"""SELECT count(*)::text AS "Value" FROM "FoundationActorList" """, token)) != "0")
+        while ((left = await host.ReadAsync($"""SELECT count(*)::text AS "Value" FROM "elsa_engine_actor_list" """, token)) != "0")
         {
             Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20), $"{left} of {runs} runs left after 20 seconds. Retention: {Retention()}.");
             await Task.Delay(50, token);
@@ -42,7 +42,7 @@ public sealed partial class KernelPublishedExecuteTests
         {
             await Parallel.ForAsync(0, count, new ParallelOptions { MaxDegreeOfParallelism = 16, CancellationToken = token },
                 async (_, stop) => await host.StartRunAsync(stop));
-            while (await host.ReadAsync($"""SELECT count(*)::text AS "Value" FROM "FoundationActorList" WHERE "EndedAt" IS NULL""", token) != "0")
+            while (await host.ReadAsync($"""SELECT count(*)::text AS "Value" FROM "elsa_engine_actor_list" WHERE "EndedAt" IS NULL""", token) != "0")
                 await Task.Delay(20, token);
             // The retention window.
             await Task.Delay(TimeSpan.FromSeconds(1), token);

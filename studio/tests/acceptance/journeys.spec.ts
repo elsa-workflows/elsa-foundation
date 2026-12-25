@@ -214,20 +214,6 @@ test.afterEach(async ({ page, playwright }, info) => {
 });
 
 test.beforeEach(async ({ page }, info) => {
-  const reportedAppearance = ["feature filtering and settings dialogs", "executable activity bindings fit the inspector"].includes(info.title);
-  const authoredNamesTheme = ["explicit authored activity names survive publication and execution", "named blocks across graph authoring", "named blocks preserve declared expression results", "named blocks promote to reusable activities"].includes(info.title)
-    ? info.project.use.colorScheme === "dark" ? "builtin:graphite" : "builtin:porcelain"
-    : undefined;
-  await page.addInitScript(({ mode, reportedAppearance, authoredNamesTheme }) => {
-    if (reportedAppearance) localStorage.setItem("elsa-studio-theme", "classic");
-    else if (authoredNamesTheme) localStorage.setItem("elsa-studio-theme", authoredNamesTheme);
-    else localStorage.removeItem("elsa-studio-theme");
-    if (authoredNamesTheme) {
-      localStorage.removeItem("elsa-studio-workspace-style");
-      localStorage.removeItem("elsa-studio-color-scheme");
-    } else localStorage.setItem("elsa-studio-workspace-style", reportedAppearance ? "minimal" : "linen");
-    localStorage.setItem("elsa-studio-theme-mode", mode);
-  }, { mode: info.project.use.colorScheme ?? "light", reportedAppearance, authoredNamesTheme });
   designerDefinitions.set(page, []);
   const errors: string[] = [];
   browserErrors.set(page, errors);
@@ -238,24 +224,6 @@ test.beforeEach(async ({ page }, info) => {
   // Keep browser runtime errors actionable without accepting an assertion-only green result.
   await info.attach("source", { body: process.env.UX_SOURCE_SHA ?? "unknown", contentType: "text/plain" });
   await signIn(page);
-  if (reportedAppearance) {
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "classic");
-    await expect(page.locator("html")).toHaveAttribute("data-color-scheme", "classic");
-    await expect(page.locator("html")).toHaveAttribute("data-workspace-style", "minimal");
-  }
-  if (authoredNamesTheme) {
-    await expect(page.locator("html")).toHaveAttribute("data-theme", authoredNamesTheme);
-    await expect(page.locator("html")).toHaveAttribute("data-color-scheme", authoredNamesTheme);
-    await expect(page.locator("html")).toHaveAttribute("data-workspace-style", "minimal");
-    await expect(page.locator("html")).toHaveAttribute("data-theme-mode", info.project.use.colorScheme ?? "light");
-    await info.attach("authored-name-appearance", { body: JSON.stringify({
-      theme: await page.locator("html").getAttribute("data-theme"),
-      colorScheme: await page.locator("html").getAttribute("data-color-scheme"),
-      workspaceStyle: await page.locator("html").getAttribute("data-workspace-style"),
-      mode: await page.locator("html").getAttribute("data-theme-mode"),
-      viewport: page.viewportSize()
-    }), contentType: "application/json" });
-  }
   const main = page.getByRole("main");
   await expect(page).toHaveURL(url => url.pathname === "/workflows/definitions");
   const empty = main.getByRole("heading", { name: "No active workflow definitions in All workflows", exact: true });
@@ -803,7 +771,7 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   // Search must enter host configuration through native SPA navigation, as integrations do.
   const documentEpoch = await page.evaluate(() => performance.timeOrigin);
   await search.fill("Features");
-  await page.getByRole("navigation", { name: /^(Settings|Search results)$/ }).getByRole("link", { name: "Features", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: "Features", exact: true }).filter({ visible: true }).click();
   await expect(page).toHaveURL(/\/features(?:\?|$)/);
   await search.fill("");
   await page.getByRole("tab", { name: "Studio", exact: true }).click();
@@ -827,135 +795,12 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   await navLink("Connections").click();
   await expectConnectionsSettled(page);
   await capture(page, info, "completed");
-  // Verify the same real module composition through the alternate navigation and contrast axes.
   await page.goto("/settings/appearance");
-  await page.getByRole("radiogroup", { name: "Navigation", exact: true }).getByRole("radio", { name: "Top", exact: true }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-nav-mode", "top");
-  const topSearch = sidebar.getByRole("searchbox", { name: "Search Studio", exact: true });
-  const topFrame = () => sidebar.evaluate(node => {
-    const topbar = document.querySelector(".topbar"), content = document.querySelector(".content");
-    if (!topbar || !content) throw new Error("The composed shell frame is missing");
-    return { stripHeight: node.getBoundingClientRect().height, topbarTop: topbar.getBoundingClientRect().top, contentTop: content.getBoundingClientRect().top };
-  });
-  await expect(topSearch).toHaveValue("");
-  const ordinaryTopFrame = await topFrame();
-  const assertTopFrame = async () => {
-    await expect.poll(async () => {
-      const current = await topFrame();
-      return Math.max(...Object.keys(ordinaryTopFrame).map(key => Math.abs(current[key as keyof typeof current] - ordinaryTopFrame[key as keyof typeof ordinaryTopFrame])));
-    }, { message: "Search and dismissal must preserve the ordinary navigation height and composed frame position" }).toBeLessThanOrEqual(1);
-  };
-  await topSearch.fill("templates");
-  const topResults = page.getByRole("navigation", { name: "Search results", exact: true });
-  const templateResult = topResults.getByRole("link", { name: "Templates", exact: true });
-  await expect(templateResult).toBeInViewport({ ratio: 1 });
-  await expect(templateResult.locator(".nav-label")).toBeInViewport({ ratio: 1 });
-  expect(await templateResult.evaluate(node => {
-    const label = document.createRange(); label.selectNodeContents(node.querySelector(".nav-label")!);
-    const box = label.getBoundingClientRect();
-    return box.left >= 0 && box.right <= innerWidth && node.contains(document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2));
-  })).toBe(true);
-  await assertTopFrame();
-  await capture(page, info, "top-search");
-  await topSearch.press("Escape");
-  await expect(topResults).toBeHidden();
-  await expect(topSearch).toBeFocused();
-  await assertTopFrame();
-  await topSearch.fill("");
-  const headerHeight = await sidebar.evaluate(node => node.getBoundingClientRect().height);
-  const absentDestination = "no-such-navigation-acceptance-long-unbroken-destination";
-  await topSearch.fill(absentDestination);
-  const topNoMatch = topResults.getByRole("status");
-  const assertNoMatch = async () => {
-    await expect(topNoMatch).toHaveText(`No destinations match "${absentDestination}".`);
-    await expect(topResults).toBeVisible();
-    await expect(topNoMatch).toBeInViewport({ ratio: 1 });
-    expect(await topNoMatch.evaluate(node => {
-      const range = document.createRange(); range.selectNodeContents(node);
-      const surface = node.closest(".nav-search-results")!.getBoundingClientRect();
-      return Array.from(range.getClientRects()).every(rect => rect.left >= 0 && rect.right <= innerWidth &&
-        rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= surface.left && rect.right <= surface.right &&
-        rect.top >= surface.top && rect.bottom <= surface.bottom &&
-        node.contains(document.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2))) &&
-        node.scrollWidth <= node.clientWidth + 1;
-    }), "The complete no-match message must wrap inside the visible search surface").toBe(true);
-  };
-  await assertNoMatch();
-  expect(Math.abs(await sidebar.evaluate(node => node.getBoundingClientRect().height) - headerHeight), "No-match feedback must not shift the navigation strip").toBeLessThanOrEqual(1);
-  await assertTopFrame();
-  await capture(page, info, "top-search-no-match");
-  await topSearch.press("Escape");
-  await expect(topResults).toBeHidden();
-  await expect(topNoMatch).toBeHidden();
-  await expect(topSearch).toBeFocused();
-  await expect(topSearch).toHaveValue(absentDestination);
-  await assertTopFrame();
-  await capture(page, info, "top-search-no-match-dismissed");
-  // An edit releases dismissal even when a later edit restores the previously dismissed query.
-  await topSearch.fill("templates");
-  await expect(templateResult).toBeInViewport({ ratio: 1 });
-  await expect(topSearch).toBeFocused();
-  await assertTopFrame();
-  await capture(page, info, "top-search-query-edited");
-  await topSearch.fill(absentDestination);
-  await assertNoMatch();
-  await expect(topSearch).toBeFocused();
-  await assertTopFrame();
-  await capture(page, info, "top-search-query-returned");
-  await topSearch.press("Escape");
-  await expect(topResults).toBeHidden();
-  await expect(topNoMatch).toBeHidden();
-  await expect(topSearch).toBeFocused();
-  await expect(topSearch).toHaveValue(absentDestination);
-  await assertTopFrame();
-  // Input-to-outside keyboard traversal must dismiss without stealing outside focus.
-  await topSearch.fill(absentDestination + "-tab");
-  await expect(topNoMatch).toBeVisible();
-  await topSearch.press("Tab");
-  const afterTab = await page.evaluateHandle(() => document.activeElement);
-  expect(await afterTab.evaluate(node => node instanceof HTMLElement && node !== document.querySelector('input[aria-label="Search Studio"]') && !node.closest(".nav-search-results"))).toBe(true);
-  await expect(topResults).toBeHidden();
-  await expect(topSearch).toHaveValue(absentDestination + "-tab");
-  await page.keyboard.press("Escape");
-  expect(await afterTab.evaluate(node => node === document.activeElement)).toBe(true);
-  await afterTab.dispose();
-  await capture(page, info, "top-search-tab-dismissed");
-  await topSearch.fill("templates");
-  await expect(templateResult).toBeVisible();
-  await topSearch.press("Shift+Tab");
-  const beforeSearch = await page.evaluateHandle(() => document.activeElement);
-  expect(await beforeSearch.evaluate(node => node instanceof HTMLElement && node !== document.querySelector('input[aria-label="Search Studio"]') && !node.closest(".nav-search-results"))).toBe(true);
-  await expect(topResults).toBeHidden();
-  await expect(topSearch).toHaveValue("templates");
-  await page.keyboard.press("Escape");
-  expect(await beforeSearch.evaluate(node => node === document.activeElement)).toBe(true);
-  await beforeSearch.dispose();
-  await capture(page, info, "top-search-shift-tab-dismissed");
-  await topSearch.fill("");
-  await topSearch.fill("templates");
-  await topSearch.press("Tab");
-  await expect(templateResult).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await expect(topSearch).toBeFocused();
-  await expect(topResults).toBeVisible();
-  await topSearch.press("Escape");
-  await expect(topResults).toBeHidden();
-  await expect(topSearch).toBeFocused();
-  await topSearch.fill("");
-  await sidebar.getByRole("button", { name: "Build", exact: true }).click();
-  await sidebar.getByRole("navigation", { name: "Build", exact: true }).getByRole("link", { name: "Library", exact: true }).click();
-  await expect(page).toHaveURL(/\/workflows\/activity-definitions(?:\?|$)/);
-  await expect(activityDefinitions).toBeVisible();
-  await capture(page, info, "top-navigation");
-  await page.goto("/settings/appearance");
-  await page.getByRole("radiogroup", { name: "Colour mode", exact: true }).getByRole("radio", { name: "High contrast", exact: true }).click();
+  await page.getByRole("radio", { name: /^High contrast/ }).check();
   await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "high-contrast");
-  await sidebar.getByRole("button", { name: "Integrations", exact: true }).click();
-  await sidebar.getByRole("navigation", { name: "Integrations", exact: true }).getByRole("link", { name: "Connections", exact: true }).click();
+  await navLink("Connections").click();
   await expectConnectionsSettled(page);
-  await sidebar.getByRole("button", { name: "Integrations", exact: true }).click();
   await capture(page, info, "high-contrast");
-  await page.keyboard.press("Escape");
 });
 
 test("publication blockers explain how to correct agent settings", async ({ page }, info) => {
@@ -1168,7 +1013,7 @@ test("workflow template metadata defaults", async ({ page }, info) => {
     const frame = control.locator("xpath=ancestor::fieldset[1]");
     const focus = await frame.evaluate(element => {
       const style = getComputedStyle(element);
-      const probe = document.createElement("span"); probe.style.color = "var(--studio-focus-ring-solid, var(--studio-accent))";
+      const probe = document.createElement("span"); probe.style.color = "var(--studio-accent)";
       element.append(probe); const color = getComputedStyle(probe).color; probe.remove();
       return { border: style.borderColor, focus: color, outline: style.outlineStyle };
     });

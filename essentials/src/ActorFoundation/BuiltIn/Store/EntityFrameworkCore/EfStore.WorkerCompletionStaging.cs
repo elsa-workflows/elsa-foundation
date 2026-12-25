@@ -29,7 +29,7 @@ public sealed partial class EfStore
         if (assignment.HasPendingCompletion)
         {
             return await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "FoundationWorkerAssignments"
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_worker_assignment"
                 WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
                     AND "Generation" = {job.Generation} AND "JobKey" = {key} AND "Attempt" = {grant.Attempt}
                     AND "PendingResult" = {payload}) AS "Value"
@@ -38,7 +38,7 @@ public sealed partial class EfStore
 
         if (outcome.Error == JobResultEncoding.DeadlineError) return StageWorkerCompletion.Refused;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationWorkerAssignments" SET "PendingResult" = {payload}
+            UPDATE "elsa_engine_worker_assignment" SET "PendingResult" = {payload}
             WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
                 AND "Generation" = {job.Generation} AND "JobKey" = {key} AND "Attempt" = {grant.Attempt}
                 AND "PendingResult" IS NULL AND "ReceiptUntil" IS NULL
@@ -49,7 +49,7 @@ public sealed partial class EfStore
 
     private static Task<string?> ReadStagedCompletionPayloadAsync(KernelDb db, WorkerJobIdentity job, CancellationToken token) =>
         db.Database.SqlQuery<string?>($"""
-            SELECT "PendingResult" AS "Value" FROM "FoundationWorkerAssignments"
+            SELECT "PendingResult" AS "Value" FROM "elsa_engine_worker_assignment"
             WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
                 AND "Generation" = {job.Generation} AND "JobKey" = {DurableKeyJson.Write(job.Key)}
                 AND "ReceiptUntil" IS NULL
@@ -83,7 +83,7 @@ public sealed partial class EfStore
                 WITH page AS (
                     SELECT a."Actor", a."Creation", a."Generation", a."JobKey", a."OriginPartition", a."OriginActor", a."OriginCreation",
                         a."Worker", a."Attempt", a."Slot", a."AttemptNumber", a."LeaseUntil", a."Deadline", a."Tenant", a."Partition"
-                    FROM "FoundationWorkerAssignments" a
+                    FROM "elsa_engine_worker_assignment" a
                     WHERE a."Tenant" = {tenant} AND a."Partition" = {partition} AND a."PendingResult" IS NOT NULL
                         AND (a."Actor", a."Creation", a."Generation") > ({after?.Actor ?? ""}, {after?.Creation ?? 0}, {after?.Generation ?? 0})
                     ORDER BY a."Actor", a."Creation", a."Generation" LIMIT {limit}
@@ -91,20 +91,16 @@ public sealed partial class EfStore
                 SELECT a."Actor", a."Creation", a."Generation", a."JobKey", a."OriginPartition", a."OriginActor", a."OriginCreation",
                     a."Worker", a."Attempt", a."Slot", a."AttemptNumber", a."LeaseUntil", a."Deadline",
                     (i."Id" IS NOT NULL AND a."Deadline" > {now} AND NOT i."Retired" AND NOT i."Suspended"
-                        AND ((i."Status" = {(int)InstanceStatus.Running} AND i."FoundationParkAt" IS NULL)
-                            OR (i."Status" = {(int)InstanceStatus.Faulted} AND i."FoundationParkAt" IS NOT NULL
-                                AND i."FoundationParkLiveJob" IS NOT NULL AND i."FoundationHeader" IS NOT NULL
-                                AND i."FoundationParkClearing" IS NULL))) AS "Eligible"
-                FROM page a LEFT JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
+                        AND ((i."Status" = {(int)InstanceStatus.Running} AND i."ParkAt" IS NULL)
+                            OR (i."Status" = {(int)InstanceStatus.Faulted} AND i."ParkAt" IS NOT NULL
+                                AND i."ParkLiveJob" IS NOT NULL AND i."Header" IS NOT NULL
+                                AND i."ParkClearing" IS NULL))) AS "Eligible"
+                FROM page a LEFT JOIN "elsa_engine_root" b ON b."Tenant" = a."Tenant"
                     AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
-                LEFT JOIN "Instances" i ON i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
-                    AND i."Partition" = b."Partition" AND i."Id" = b."Actor"/*instance-collation*/
+                LEFT JOIN "elsa_engine_actor" i ON i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
+                    AND i."Partition" = b."Partition" AND i."Id" = b."Actor"
                 ORDER BY a."Actor", a."Creation", a."Generation"
                 """;
-            // PostgreSQL's instance ID primary key uses the database's deterministic default collation.
-            // Match it for this equality alone. The pending page retains the assignment key's ordinal order.
-            query = FormattableStringFactory.Create(query.Format.Replace("/*instance-collation*/",
-                db.Database.IsNpgsql() ? """ COLLATE "default" """ : "", StringComparison.Ordinal), query.GetArguments());
             var records = await db.Database.SqlQuery<StagedWorkerReference>(query).ToArrayAsync(token);
             var grants = records.Where(row => row.Eligible).Select(row => new WorkerJobGrant(ToIdentity(row),
                 new(tenant, row.OriginPartition, row.OriginActor, row.OriginCreation), row.Worker, row.Attempt,

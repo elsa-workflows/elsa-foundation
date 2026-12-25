@@ -37,7 +37,7 @@ public static partial class NativeExecutableMapper
     }
 
     private static bool IsActivityTest(WorkflowExecutable executable) =>
-        executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope") == IPublishedActivityTestRunReader.ExecutableScope;
+        IPublishedActivityTestRunReader.IsActivityScope(executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope"));
 
     // An accepted run settles as faulted instead of waiting for the implementation to return.
     private static Native.Workflow RefusedInstalledActivityTest(WorkflowExecutable executable, string? definition, string reason)

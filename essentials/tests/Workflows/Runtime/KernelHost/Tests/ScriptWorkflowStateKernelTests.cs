@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Scripting;
 using Elsa.Expressions;
+using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Core.Contracts;
@@ -136,6 +137,24 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         Assert.Equal(Native.TransitionKind.Complete, completed.Kind);
         Assert.Equal(["VF-NUM-001", "VF-UNDEF-002", "VF-UNDEF-003"], warnings.Select(warning => warning.Code).Order());
         Assert.Equal(!protectedArguments, JsonSerializer.Serialize(warnings).Contains("privateKey", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_step_with_a_secret_input_records_a_warning_in_its_protected_form(bool hasSecret)
+    {
+        var warnings = new List<Native.NativeWarning>();
+        var secrets = new Dictionary<string, Native.NativeSecretReference>(StringComparer.Ordinal);
+        if (hasSecret) secrets.Add("apiKey", new("partner-key"));
+        using var services = new RegisteredActivationServices(_provider, null, null,
+            new Native.NativeHostedCall("Tests.Warns", [], "run", "frame", "step", 0, "effect") { Secrets = secrets, Warn = warnings.Add });
+        var warning = ExecutionWarning.FromJsonConversion("VF-UNDEF-002", "$.customer.privateKey", typeof(object), null, "result");
+        Assert.NotNull(warning.ProtectedForm);
+
+        ((IExecutionWarningSink)services).Report(warning);
+
+        Assert.Equal(!hasSecret, JsonSerializer.Serialize(Assert.Single(warnings)).Contains("privateKey", StringComparison.Ordinal));
     }
 
     private async Task<Native.Transition> RunRegisteredScriptAsync(JsonObject inputs, Action<Native.NativeWarning>? onWarning = null,

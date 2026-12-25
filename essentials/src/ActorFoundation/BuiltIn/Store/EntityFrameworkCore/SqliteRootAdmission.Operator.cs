@@ -51,7 +51,7 @@ internal sealed partial class SqliteRootAdmission
                 ? PostgresRootAdmission.RetentionOperationFor(tenant, reference.Id, 1, terminal!, policy?.Policy.Revision) : operation;
             var digest = PostgresRootAdmission.OperatorDigest(idKey, retryFailedDelivery ? park : null);
             var prior = await db.Database.SqlQuery<string>($"""
-                SELECT "Reference" AS "Value" FROM "FoundationOperatorReceipts"
+                SELECT "Reference" AS "Value" FROM "elsa_engine_operator_receipt"
                 WHERE "Tenant" = {tenant} AND "Operation" = {digest} AND "Until" >= {now}
                 """).SingleOrDefaultAsync(ct);
             if (prior == reference.Id) return new(Contract.AdmissionOutcome.Duplicate, reference);
@@ -71,7 +71,7 @@ internal sealed partial class SqliteRootAdmission
 
             var until = checked(now + windows.ReceiptMs);
             RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationOperatorReceipts" ("Tenant", "Operation", "Reference", "Until")
+                INSERT INTO "elsa_engine_operator_receipt" ("Tenant", "Operation", "Reference", "Until")
                 VALUES ({tenant}, {digest}, {reference.Id}, {until})
                 ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = excluded."Reference", "Until" = excluded."Until"
                 """, ct));
@@ -90,9 +90,9 @@ internal sealed partial class SqliteRootAdmission
         await db.Database.OpenConnectionAsync(token);
         await EfStore.RequireSqliteRootAdmissionAsync(db, token);
         var result = await db.Database.SqlQuery<int?>($"""
-            SELECT i."Status" AS "Value" FROM "Instances" i
-                JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                    AND b."Reference" = i."FoundationReference" AND b."Tenant" = i."FoundationTenant"
+            SELECT i."Status" AS "Value" FROM "elsa_engine_actor" i
+                JOIN "elsa_engine_root" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
+                    AND b."Reference" = i."Reference" AND b."Tenant" = i."Tenant"
             WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1
             """).SingleOrDefaultAsync(token);
         return (Contract.ActorStatus?)result;
@@ -111,21 +111,21 @@ internal sealed partial class SqliteRootAdmission
 
     private static Task<bool> MatchesParkAsync(KernelDb db, string tenant, string reference, Target target, FoundationParkMark park,
         CancellationToken token) => db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor"
                 WHERE "Id" = {target.Actor} AND "Partition" = {target.Partition} AND NOT "Retired"
-                    AND "FoundationTenant" = {tenant} AND "FoundationReference" = {reference}
-                    AND "Status" = {(int)InstanceStatus.Faulted} AND "FoundationParkAt" = {park.At}
-                    AND "FoundationParkRevision" = {park.Revision} AND "FoundationParkClearing" IS NULL
-                    AND "FoundationTerminalRevision" IS NULL AND "FoundationTerminalAt" IS NULL) AS "Value"
+                    AND "Tenant" = {tenant} AND "Reference" = {reference}
+                    AND "Status" = {(int)InstanceStatus.Faulted} AND "ParkAt" = {park.At}
+                    AND "ParkRevision" = {park.Revision} AND "ParkClearing" IS NULL
+                    AND "TerminalRevision" IS NULL AND "TerminalAt" IS NULL) AS "Value"
             """).SingleAsync(token);
 
     private static Task<bool> MatchesTerminalAsync(KernelDb db, string tenant, string reference, Target target, FoundationTerminalStamp? mark,
         CancellationToken token) => db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM "Instances"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor"
                 WHERE "Id" = {target.Actor} AND "Partition" = {target.Partition} AND NOT "Retired"
-                    AND "FoundationTenant" = {tenant} AND "FoundationReference" = {reference}
-                    AND "FoundationParkAt" IS NULL AND "FoundationTerminalRevision" IS NOT NULL AND "FoundationTerminalAt" IS NOT NULL
+                    AND "Tenant" = {tenant} AND "Reference" = {reference}
+                    AND "ParkAt" IS NULL AND "TerminalRevision" IS NOT NULL AND "TerminalAt" IS NOT NULL
                     AND ({mark?.Revision} IS NULL OR
-                        "FoundationTerminalRevision" = {mark?.Revision} AND "FoundationTerminalAt" = {mark?.At})) AS "Value"
+                        "TerminalRevision" = {mark?.Revision} AND "TerminalAt" = {mark?.At})) AS "Value"
             """).SingleAsync(token);
 }
