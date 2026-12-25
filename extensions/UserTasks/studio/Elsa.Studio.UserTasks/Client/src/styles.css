@@ -11,7 +11,6 @@
 .user-task-boolean-checkbox { min-height: var(--studio-control-height); }
 .user-task-boolean-checkbox > small { color: var(--studio-text-muted); }
 .user-task-fields label { display: grid; gap: .25rem; }
-.user-task-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin-block: .75rem; }
 .user-tasks :is(input:not([type="checkbox"], [type="search"]), textarea, select):not(.studio-field *) { max-width: 100%; min-width: 0; min-height: var(--studio-control-height); box-sizing: border-box; padding: .45rem .75rem; border: 1px solid var(--studio-border); border-radius: var(--studio-radius); background: var(--studio-surface); color: var(--studio-text); font: inherit; }
 .user-tasks td { overflow-wrap: anywhere; }
 .user-tasks [aria-invalid="true"] { border-color: var(--studio-danger); }

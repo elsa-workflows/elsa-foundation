@@ -271,7 +271,9 @@ it("saves over a view that another session changed, on the second try", async ()
   await open("?view=mine");
   click(await vi.waitFor(() => { const found = button("Save view"); expect(found).toBeDefined(); return found; }));
   const update = () => [...document.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === "Update Recent invoices")!;
-  click(await vi.waitFor(() => { expect(update()).toBeDefined(); return update(); }));
+  const updateButton = await vi.waitFor(() => { expect(update()).toBeDefined(); return update(); });
+  updateButton.focus();
+  click(updateButton);
   await vi.waitFor(() => expect(document.body.textContent).toContain("Someone else changed this view."));
   expect(document.activeElement).toBe(document.querySelector("form input[required]"));
   await vi.waitFor(() => expect(requested.filter(url => url.pathname === "/views")).toHaveLength(2));
