@@ -91,7 +91,7 @@ async function mockServer(page: Page) {
     "GET /design/activities/definitions": () => items(activity("dependency", "Create invoice")),
     "GET /design/activities/definitions/dependency": () => activity("dependency", "Create invoice"),
     "GET /design/activities/definitions/activity-child": () => activity("activity-child", "Send invoice"),
-    "GET /design/workflows/definitions/workflow": () => ({ definition: { id: "workflow", name: "Invoice approval" } }),
+    "GET /design/workflows/definitions/workflow": () => ({ definition: { id: "workflow", name: "Invoice approval" }, draft: null, versions: [] }),
     "GET /design/activities/definitions/dependency/versions": () => items(version("dependency", 1, "2026-07-01T00:00:00Z"), version("dependency", 2, "2026-07-02T00:00:00Z")),
     "GET /design/activities/definitions/activity-child/versions": () => items(version("activity-child", 1, "2026-07-01T00:00:00Z"),
       ...state.childPublished ? [version("activity-child", 2, "2026-07-19T04:15:00Z")] : []),
