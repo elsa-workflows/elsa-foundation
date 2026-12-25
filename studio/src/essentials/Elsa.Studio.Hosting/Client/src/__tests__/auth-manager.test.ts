@@ -192,6 +192,25 @@ describe("auth provider manager", () => {
     expect(localAdapter.getAccessToken).not.toHaveBeenCalled();
   });
 
+  it("tells subscribers when a refresh finds that the session has ended", async () => {
+    const adapter = stubAdapter("entra", "external-oidc", authenticatedSession("alice"));
+    const manager = createAuthProviderManager({
+      bootstrap: async () => bootstrap("entra"),
+      capabilities: async () => capabilities(),
+      adapters: [adapter]
+    });
+    await manager.initialize();
+    const seen: string[] = [];
+    const unsubscribe = manager.subscribe(() => seen.push(manager.getSession().status));
+
+    adapter.refresh = vi.fn(async (): Promise<AuthSession> => ({ status: "anonymous", roles: [], permissions: [] }));
+    await manager.refresh();
+    unsubscribe();
+    await manager.refresh();
+
+    expect(seen).toEqual(["anonymous"]);
+  });
+
   it("preserves the previous session when a returned provider cannot be resolved", async () => {
     const oidcAdapter = stubAdapter("entra", "external-oidc", authenticatedSession("alice"));
     oidcAdapter.refresh = vi.fn(async () => ({

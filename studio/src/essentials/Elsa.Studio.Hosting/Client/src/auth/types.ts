@@ -82,6 +82,11 @@ export interface AuthProviderAdapter {
 
 export interface AuthProviderManager {
   getSession(): AuthSession;
+  /**
+   * Calls the listener after every update of the session, also when a request found that the server ended it.
+   * Unlike `authSessionEndedEvent`, this also covers a session that a request to a backend found ended.
+   */
+  subscribe(listener: () => void): () => void;
   getCapabilities(): Promise<AuthCapabilities>;
   initialize(): Promise<AuthSession>;
   login(options?: LoginOptions): Promise<void>;

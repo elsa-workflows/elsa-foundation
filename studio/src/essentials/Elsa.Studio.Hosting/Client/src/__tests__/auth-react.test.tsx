@@ -399,6 +399,7 @@ function stubManager(session: AuthSession): AuthProviderManager {
 
   return {
     getSession: vi.fn(() => currentSession),
+    subscribe: () => () => undefined,
     getCapabilities: vi.fn(async () => capabilities()),
     initialize: vi.fn(async () => currentSession),
     login: vi.fn(async () => undefined),

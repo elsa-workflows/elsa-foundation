@@ -11,7 +11,7 @@ import { readTaskBrowseLocation, taskCollectionPath } from "./taskNavigation";
 
 export function TaskDetailPage({ api, id, navigate }: { api: ElsaStudioModuleApi; id: string; navigate(path: string): void }) {
   const location = useStudioRouteLocation();
-  const backPath = taskCollectionPath(readTaskBrowseLocation(location.search), id);
+  const backPath = taskCollectionPath(readTaskBrowseLocation(location.search));
   const scope = api.backendSession ?? api.backend;
   const [authorization, setAuthorization] = useState<{ scope: typeof scope; identity?: TaskActor; error?: string }>();
   const identity = authorization?.scope === scope ? authorization.identity : undefined;

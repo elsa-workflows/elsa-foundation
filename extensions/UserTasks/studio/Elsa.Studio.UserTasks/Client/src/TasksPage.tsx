@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Inbox } from "lucide-react";
 import { isStudioWorkspaceTabClick, openStudioWorkspaceTab, useStudioListError, useStudioPagedCollection, useStudioRouteLocation, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
@@ -42,7 +42,7 @@ function TaskInbox({ api, navigate, identity, refreshIdentity }: Props & { ident
     window.addEventListener("popstate", update);
     return () => window.removeEventListener("popstate", update);
   }, []);
-  const { view, search, focusTask } = browse;
+  const { view, search } = browse;
   const changeBrowse = (change: { view?: string; search?: string }) => {
     const next = { view, search, ...change };
     setBrowse(next);
@@ -51,17 +51,8 @@ function TaskInbox({ api, navigate, identity, refreshIdentity }: Props & { ident
   const term = search.trim();
   const tasks = useStudioPagedCollection(["user-tasks", api.backend.baseUrl, view, term], cursor => list(api, view, cursor, term));
 
-  // Coming back from a task, continue at that task.
-  const searchInput = useRef<HTMLInputElement>(null);
-  const returnLink = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    const target = returnLink.current ?? searchInput.current;
-    // The page has the focus since it opened, unless the user already moved on.
-    if (focusTask && !tasks.loading && target && document.activeElement?.contains(target)) target.focus();
-  }, [focusTask, tasks.loading]);
-
   const readOnly = !["claim", "release", "reassign", "complete"].some(operation => hasTaskOperation(api, operation));
-  const open = (task: TaskItem) => { replaceTaskBrowseLocation(browse, task.id); navigate(taskDetailPath(task.id, browse)); };
+  const open = (task: TaskItem) => navigate(taskDetailPath(task.id, browse));
   return <StudioCollectionPage {...inbox} {...tasks} onOpen={open}
     onRefresh={async () => { await Promise.all([refreshIdentity(), tasks.onRefresh()]); }}
     description={readOnly ? "Work for you and your groups. This backend shows tasks, but takes no responses." : "Work for you and your groups."}
@@ -69,8 +60,8 @@ function TaskInbox({ api, navigate, identity, refreshIdentity }: Props & { ident
       { id: "mine", label: "My tasks" }, { id: "queue", label: "Group queue" }, { id: "history", label: "History" },
       ...(identity.canManage ? [{ id: "all", label: "All tasks" }] : [])
     ] }}
-    search={{ value: search, onChange: value => changeBrowse({ search: value }), inputRef: searchInput }}
-    columns={columns(identity, task => <a ref={task.id === focusTask ? returnLink : undefined} className="studio-row-link" href={taskDetailPath(task.id, browse)} onClick={event => {
+    search={{ value: search, onChange: value => changeBrowse({ search: value }) }}
+    columns={columns(identity, task => <a className="studio-row-link" href={taskDetailPath(task.id, browse)} onClick={event => {
       if (isStudioWorkspaceTabClick(event) && openStudioWorkspaceTab(taskDetailPath(task.id, browse))) { event.preventDefault(); return; }
       if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();

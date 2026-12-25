@@ -61,7 +61,7 @@ function Fixture() {
     const id = matched ? decodeURIComponent(matched[1]) : null;
     const query = new URLSearchParams(params);
     if (id) query.set("task", id); else query.delete("task");
-    for (const key of ["view", "search", "focusTask", "backend"]) {
+    for (const key of ["view", "search", "backend"]) {
       if (destination.searchParams.has(key)) query.set(key, destination.searchParams.get(key)!); else query.delete(key);
     }
     window.history.replaceState(window.history.state, "", `${fixturePath}?${query}`);
