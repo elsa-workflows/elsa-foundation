@@ -41,9 +41,9 @@ internal static class PostgresRootPlanSelectionChecks
         var fixture = new MigrationSelectionFixture(Source, Target, NativeExecutionModel.ModelKey, OtherModel.ModelKey);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow(Source, TestWf.If("finish-or-wait", Binding.Expr("input.complete"),
-                TestWf.Sequence("finished"), Wf.Node<Idle>("wait"))))
-            .Add(Wf.Workflow(Target, Wf.Node<Idle>("wait")));
-        var actorType = new PublicActor([new NativeExecutionModel(registry), new OtherModel(), fixture.PlanModel]);
+                TestWf.Sequence("finished"), TestWf.Node<Idle>("wait"))))
+            .Add(Wf.Workflow(Target, TestWf.Node<Idle>("wait")));
+        var actorType = new PublicActor([new NativeExecutionModel(registry, new NativeOptions()), new OtherModel(), fixture.PlanModel]);
 
         var eligible = await Start(blue, "eligible", NativeSource(complete: false));
         var colliding = await Start(blue, "other-model", new(OtherModel.ModelKey, Source));

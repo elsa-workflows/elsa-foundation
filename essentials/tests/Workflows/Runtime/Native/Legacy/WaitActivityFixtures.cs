@@ -6,7 +6,6 @@ namespace Kernel.Native;
 public sealed record DelayState(long Milliseconds);
 
 /// <summary>Elsa 4 wrote a durable timer through a scheduler. Here the trigger becomes a message to self with a due time.</summary>
-[TimerWait]
 public sealed class Delay : StatefulActivity<Unit, DelayState, JsonNode?>
 {
     [Input] public long Milliseconds { get; set; }
@@ -43,7 +42,7 @@ public sealed class PublishEvent : Activity
     [Input] public string EventName { get; set; } = "";
     [Input] public JsonNode? Payload { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context)
     {
         return new(Complete().With(new PublishKeyEffect(EventKey.Of(EventName), Payload)));
     }
@@ -63,28 +62,22 @@ public sealed record DispatchResult(
     string Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChildWorkflowExecutionId = null)
 {
-    /// <summary>
-    /// What a faulted child ended with (its fault's code and message). The designer's activity has no such output, so
-    /// no published workflow reads it; a workflow authored for the Native model can.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public JsonNode? Fault { get; init; }
-
     internal const string Dispatched = "Dispatched";
     internal const string Completed = "Completed";
 }
 
 public sealed record DispatchState(string Workflow);
 
-public sealed record ChildDone(string Status, JsonNode? Output, string Child);
+public sealed record ChildDone([property: JsonPropertyName("status")] string Status, [property: JsonPropertyName("output")] JsonNode? Output,
+    [property: JsonPropertyName("runId")] string Child);
 
 /// <summary>
 /// Elsa 4 read the parent's state, executable and node pin from stores and staged a dispatch record. Here: without a
 /// wait, a detached start effect; with a wait, a child trigger (the kernel's Start) and its child-finished message.
 /// </summary>
-public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, DispatchState, ChildDone>, IPrototypeCaptureBehavior
+public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, DispatchState, ChildDone>
 {
-    IReadOnlyList<string> IPrototypeCaptureBehavior.PreserveAbsentCaptures => [nameof(DispatchResult.Output)];
+    internal override IReadOnlyList<string> PreserveAbsentCaptures => [nameof(DispatchResult.Output)];
 
     internal const string InvalidInputFaultCode = "dispatch.input.invalid";
     /// <summary>The designer's input that names the child, under which publication pins it.</summary>
@@ -122,8 +115,7 @@ public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, Dispatch
         var status = context.Trigger.Status switch { "Finished" => DispatchResult.Completed, var other => other };
         // A published child's output is an object; a Native-authored child may set any value, which passes as it is.
         var output = status == DispatchResult.Completed && context.Trigger.Output is { } outputs ? outputs : new JsonObject();
-        var fault = status == "Faulted" ? context.Trigger.Output : null;
-        return new(Complete(new DispatchResult(output, status, context.Trigger.Child) { Fault = fault }, status));
+        return new(Complete(new DispatchResult(output, status, context.Trigger.Child), status));
     }
 
     // Null for an unbound or blank id, which leaves the child with the parent's.

@@ -57,7 +57,7 @@ internal static class IntrinsicChecks
                 await owner.PumpAsync();
                 return Values.To<DispatchResult>(owner.State($"0/{id}")?.Variables.GetValueOrDefault("result"));
             }
-            string? Code(DispatchResult? result) => Values.To<ActivityFault>(result?.Fault)?.Code;
+            string? Code(DispatchResult? result) => Values.To<ActivityFault>(owner.Fault(result?.ChildWorkflowExecutionId))?.Code;
 
             var outputs = await Child("intrinsic-outputs");
             check(outputs is { Status: "Completed", Output: JsonObject o } && o["total"]?.GetValue<double>() == 3 && o["status"]?.GetValue<string>() == "ok",

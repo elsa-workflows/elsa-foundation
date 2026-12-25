@@ -300,7 +300,7 @@ internal static class PostgresClusterChecks
                 var builder = Host.CreateEmptyApplicationBuilder(new());
                 builder.Logging.ClearProviders();
                 var service = new PostgresPreviewHostedService(Open, name,
-                    new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]), Environment.FailFast, loopOptions,
+                    new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry, new NativeOptions())]), Environment.FailFast, loopOptions,
                     requests: PostgresPreviewHosting.CreateRequests(Open, name, WorkflowActor.WorkflowActor.ActorType));
                 builder.Services.AddHostedService(_ => service);
                 var application = builder.Build();

@@ -46,7 +46,7 @@ internal static partial class KernelAuthoredEventChecks
         registry.Add(chart).Add(native);
         var old = Register(chart, "old-activation");
         var next = Register(native, "new-activation");
-        var model = new PublicWorkflow([new NativeExecutionModel(registry, new FixtureNativeOptions())]);
+        var model = new PublicWorkflow([new NativeExecutionModel(registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
         var directory = Directory.CreateTempSubdirectory("event-starts");
         try
         {

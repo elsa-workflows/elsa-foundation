@@ -68,7 +68,7 @@ internal static class PostgresLiveRemoteHttpChecks
             startNodeId = "open",
             connections = new[] { new { source = new { nodeId = "open", port = "Done" }, target = new { nodeId = "answer" } } }
         }), slots: [Slot("Flowchart.Activities", Endpoint("flowchart"), Respond(201, "mapped flowchart"))]));
-        var model = new LiveWorkflowActor([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions())]);
+        var model = new LiveWorkflowActor([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
         var loops = new LoopOptions { BalanceEvery = TimeSpan.FromMilliseconds(125), PollInterval = TimeSpan.FromMilliseconds(25) };
         var edge = PostgresPreviewHosting.CreateRequests(Open, caller, model.Type);
         var ownerEdge = PostgresPreviewHosting.CreateRequests(Open, owner, model.Type);

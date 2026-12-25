@@ -8,6 +8,12 @@ public sealed record OutboundSending(InstanceInfo Instance, string Frame, string
 
 public sealed class NativeOptions : NativeExecutionOptions
 {
+    public NativeOptions()
+    {
+        RunRegisteredLeaf = (call, cancellationToken) => TestActivity.RunAsync(call, Http, cancellationToken);
+        ReadBackgroundTimeout = TestWf.ReadTimeout;
+    }
+
     public NativeHttpOptions? Http { get; init; }
 
     /// <summary>Gates a background job before it runs (the simulation decides when it completes).</summary>
@@ -23,6 +29,8 @@ public sealed class NativeOptions : NativeExecutionOptions
     /// turn, before its commit: at least once.
     /// </summary>
     public Action<OutboundSending>? OnOutbound { get; init; }
+    /// <summary>Called when a run ends faulted: the run and its fault.</summary>
+    public Action<InstanceRef, JsonNode?>? OnFaulted { get; init; }
 }
 
 public sealed class NativeModel(WorkflowRegistry registry, NativeOptions? options = null) : IExecutionModel, IModelMetadata
@@ -60,6 +68,6 @@ public sealed class NativeModel(WorkflowRegistry registry, NativeOptions? option
     public async ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken)
     {
         if (Options.Gate is { } gate) await gate(job, cancellationToken);
-        return await NativeExecutionModel.ExecuteBackground(registry, new(job.Instance.Id), job.Arguments, cancellationToken, Options.Http);
+        return await NativeExecutionModel.ExecuteBackground(registry, new(job.Instance.Id), job.Arguments, cancellationToken, Options.RunRegisteredLeaf);
     }
 }

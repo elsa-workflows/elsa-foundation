@@ -11,7 +11,7 @@ internal static class PurchaseFlowchart
     internal static Workflow Build() => Wf.Workflow(Definition,
         TestWf.Flowchart("purchase",
             [Wf.Set("start", "ready", false), TestWf.If("decision", Binding.Expr("input.manualReview")),
-             Wf.Node<Approval>("risk"), Wf.Set("bypass", "bypassed", true), Wf.Node<Approval>("finance"),
+             TestWf.Node<Approval>("risk"), Wf.Set("bypass", "bypassed", true), TestWf.Node<Approval>("finance"),
              Wf.Set("join", "ready", true)],
             [new("start", "decision"), new("start", "finance"), new("decision", "risk", "True"),
              new("decision", "bypass", "False"), new("risk", "join"), new("bypass", "join"), new("finance", "join")],

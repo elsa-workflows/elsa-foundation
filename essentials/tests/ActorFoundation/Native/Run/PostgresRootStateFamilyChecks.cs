@@ -142,11 +142,11 @@ internal static class PostgresRootStateFamilyChecks
         var api = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(ct), 16),
             WorkflowActor.WorkflowActor.ActorType);
         var runtime = new WorkflowRuntime(api, api);
-        Node Work() => TestWf.AsBackground(new Node("work", typeof(DirectApprovalWorkflow.WaitForCancellation)) { JobTimeout = TimeSpan.FromMinutes(10) });
+        Node Work() => TestWf.Job<DirectApprovalWorkflow.WaitForCancellation>("work", TimeSpan.FromMinutes(10));
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow(FirstJob, TestWf.Sequence("flow", Wf.Set("fill", "pad", ""), Work()), ("pad", "")))
             .Add(Wf.Workflow(TurnJob, TestWf.Sequence("flow", Wf.Set("fill", "pad", ""),
-                Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"), Work()), ("pad", "")));
+                TestWf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"), Work()), ("pad", "")));
         var pads = new Dictionary<string, int>();
         var padded = new HashSet<string>();
         await store.PrepareOwnerAsync(ct);

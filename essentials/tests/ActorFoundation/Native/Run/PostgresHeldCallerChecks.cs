@@ -37,7 +37,7 @@ internal static class PostgresHeldCallerChecks
                 TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 PrototypeHttp.Respond("created", "created", 201))))
             .Add(Wf.Workflow("approval", TestWf.Sequence("main",
-                Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
+                TestWf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
                 TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 PrototypeHttp.Respond("approved", "approved"))))
             .Add(Wf.Workflow("slow", TestWf.Sequence("main",
@@ -60,7 +60,7 @@ internal static class PostgresHeldCallerChecks
             // A fault in a later turn while a timed job runs.
             .Add(Wf.Workflow("fault-beside-job", TestWf.Parallel("both", null,
                 TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
-                TestWf.Sequence("then", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
+                TestWf.Sequence("then", TestWf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
                     TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault beside a running job"))))))
             // The collection limit is enforced before scheduling the body.
             .Add(Wf.Workflow("many", TestWf.Sequence("main",
@@ -72,13 +72,13 @@ internal static class PostgresHeldCallerChecks
             // A Parallel that one branch completes, cancelling the other branch's running timed job: the root finishes in the
             // cancelling turn, or in a later one before the job answers.
             .Add(Wf.Workflow("cancel-finish", TestWf.Sequence("main",
-                TestWf.Parallel("par", 1, TestWf.Sequence("a", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
+                TestWf.Parallel("par", 1, TestWf.Sequence("a", TestWf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
                     TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
                 TestWf.WriteLine("after", "after"))))
             .Add(Wf.Workflow("cancel-later", TestWf.Sequence("main",
-                TestWf.Parallel("par", 1, TestWf.Sequence("a", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
+                TestWf.Parallel("par", 1, TestWf.Sequence("a", TestWf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
                     TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
-                Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve-again"),
+                TestWf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve-again"),
                 TestWf.WriteLine("after", "after"))))
             // A loop that never waits, on a host without self-sends.
             .Add(Wf.Workflow("spins", TestWf.Sequence("main", TestWf.While("forever", Binding.Literal(true), Wf.Set("step", "x", Binding.Literal(1)))), ("x", 0)));
@@ -86,7 +86,7 @@ internal static class PostgresHeldCallerChecks
         var partner = new Partner();
         // Opt out of self-sends in the model to exercise its single-turn burst limit on the shipped store.
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry,
-            new NativeExecutionOptions { SelfSends = false }.WithHttp(new NativeHttpOptions { Client = new HttpClient(partner) }))]);
+            new NativeOptions { SelfSends = false, Http = new NativeHttpOptions { Client = new HttpClient(partner) } })]);
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, WorkflowActor.WorkflowActor.ActorType,
             PostgresPreviewHosting.CreateRequests(Open, Node, WorkflowActor.WorkflowActor.ActorType), cancellationToken: stop);
         var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));

@@ -118,7 +118,7 @@ internal static class ShippedWriteBudget
                     TestWf.Sequence("body", TestWf.Delay("wait", 2), TestWf.WriteLine("write-item", Binding.Expr("currentItem")))));
             var sequenced = (Contract.IActorSequencedJournalReads)reads;
             var model = new NativeExecutionModel(new WorkflowRegistry().Add(definition),
-                new() { SelfSends = true, UseStructuralJournal = true });
+                new NativeOptions { SelfSends = true, UseStructuralJournal = true });
             var actor = new PublicActor([model]);
             var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
             var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,

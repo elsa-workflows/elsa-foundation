@@ -25,9 +25,7 @@ public sealed record MemberRead(string Path, bool AbsentAsNull = false)
     /// <param name="member">What is picked from it, or null for the whole value.</param>
     /// <param name="from">The binding, whose source a message names.</param>
     /// <param name="labels">The author's names of the variables the engine keeps under another.</param>
-    /// <param name="resuming">Whether a step that already started reads its inputs again: it read the member when it
-    /// started, so one that is gone since reads as null, and the input's own null rule applies.</param>
-    internal static JsonNode? Of(JsonNode? source, MemberRead? member, Binding from, IReadOnlyDictionary<string, string> labels, bool resuming)
+    internal static JsonNode? Of(JsonNode? source, MemberRead? member, Binding from, IReadOnlyDictionary<string, string> labels)
     {
         if (member is null) return source;
         var names = member.Path.Split('.');
@@ -35,9 +33,9 @@ public sealed record MemberRead(string Path, bool AbsentAsNull = false)
         {
             if (source is null || source.GetValueKind() == JsonValueKind.Null) return null;
             if (source is not JsonObject parent)
-                return resuming ? null : throw Failed(NotAnObjectCode, member, from, labels, $"{(index == 0 ? "it" : $"'{names[index - 1]}'")} is {Kind(source)}, which has no fields");
+                throw Failed(NotAnObjectCode, member, from, labels, $"{(index == 0 ? "it" : $"'{names[index - 1]}'")} is {Kind(source)}, which has no fields");
             if (TryRead(parent, names[index], out source)) continue;
-            if (member.AbsentAsNull || resuming) return null;
+            if (member.AbsentAsNull) return null;
             throw Failed(AbsentCode, member, from, labels, $"there is no field '{names[index]}'{(index == 0 ? "" : $" in '{names[index - 1]}'")}");
         }
         return source;

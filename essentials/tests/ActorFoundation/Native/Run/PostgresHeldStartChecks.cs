@@ -39,13 +39,13 @@ internal static class PostgresHeldStartChecks
                 PrototypeHttp.Respond("created", Binding.Result("start", "Body.name"), 201))))
             .Add(Wf.Workflow("slow", TestWf.Sequence("main",
                 PrototypeHttp.HttpEndpoint("start", "slow"),
-                Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
+                TestWf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
                 PrototypeHttp.Respond("approved", "approved"))))
             .Add(Wf.Workflow("early", TestWf.Sequence("main",
                 PrototypeHttp.HttpEndpoint("start", "early", respondBeforeCommit: true),
                 PrototypeHttp.Respond("early-response", "early", 202))));
         var routes = new HttpRoutes(registry);
-        var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]);
+        var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry, new NativeOptions())]);
 
         // Refused before anything runs: a store with held replies needs the transport its callers wait on.
         await RequireRefusedAsync(() => PostgresPreviewHosting.StartAsync(Open, Node, actor, _ => { }, cancellationToken: stop),
@@ -402,7 +402,7 @@ internal static class PostgresHeldStartChecks
         var registry = new WorkflowRegistry().Add(Wf.Workflow("orders", TestWf.Sequence("main",
             PrototypeHttp.HttpEndpoint("start", "orders"), PrototypeHttp.Respond("created", Binding.Result("start", "Body.name"), 201))));
         var routes = new HttpRoutes(registry);
-        await using var service = new PostgresPreviewHostedService(Open, Node, new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]),
+        await using var service = new PostgresPreviewHostedService(Open, Node, new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry, new NativeOptions())]),
             message => throw new InvalidOperationException(message), new() { PollInterval = TimeSpan.FromMilliseconds(20) }, requests: requests);
         await service.StartAsync(stop);
         var scope = EmbeddedTenant.Bind("reply-order");

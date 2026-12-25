@@ -16,12 +16,12 @@ public sealed class SendEmail : Activity
 
     public static string MessageId(string effectKey) => $"<{effectKey}@{MessageIdDomain}>";
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) =>
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context) =>
         new(Complete().With(PrototypeEffects.Send(context, new EmailSendEffect(
             new OutboundEmail(To, Subject, Body, MessageId(context.EffectKey))))));
 }
 
 public static partial class TestWf
 {
-    public static Node Email(string id, Binding to, Binding subject, Binding body) => Wf.Node<SendEmail>(id, ("To", to), ("Subject", subject), ("Body", body));
+    public static Node Email(string id, Binding to, Binding subject, Binding body) => Node<SendEmail>(id, ("To", to), ("Subject", subject), ("Body", body));
 }

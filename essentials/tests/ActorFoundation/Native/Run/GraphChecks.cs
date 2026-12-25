@@ -97,7 +97,7 @@ internal static class GraphChecks
                         GraphActivity("inner", new GraphBoundary { Variables = [new("v", Literal(1))] }, Delay("wait", 60_000)),
                         Complete("done", "done"))),
                 Flowchart("routes",
-                    [Node<SetVariable>("mark", ("Name", "r"), ("Value", "x")), GraphActivity("again-whole", Approval, Complete("only2", "reject")),
+                    [TestWf.Node<SetVariable>("mark", ("Name", "r"), ("Value", "x")), GraphActivity("again-whole", Approval, Complete("only2", "reject")),
                         GraphActivity("again-race", Approval, Parallel("par3", null, Complete("first2", "approve"), Complete("second2", "reject"))),
                         Set("rej", "whole", "Rejected"), Set("app", "race", "Approved")],
                     [new("mark", "again-whole"), new("again-whole", "rej", "Rejected"), new("rej", "again-race"), new("again-race", "app", "Approved")]),
@@ -136,10 +136,10 @@ internal static class GraphChecks
     private static Node Hold() => Event("hold", "never");
 
     private static Node Completes(string id, params string[] keys) =>
-        Node<Complete>(id, ("Outcomes", Literal(new JsonArray([.. keys.Select(key => (JsonNode?)JsonValue.Create(key))]))));
+        TestWf.Node<Complete>(id, ("Outcomes", Literal(new JsonArray([.. keys.Select(key => (JsonNode?)JsonValue.Create(key))]))));
 
     // As the host maps a bound computed outcome: the value's binding, and the mark that it is bound.
-    private static Node Computes(string id, Binding value) => Node<Complete>(id, ("ComputedOutcome", value), ("Computed", Literal(true)));
+    private static Node Computes(string id, Binding value) => TestWf.Node<Complete>(id, ("ComputedOutcome", value), ("Computed", Literal(true)));
 
     internal static async Task RunAsync(Action<bool, string> check)
     {
@@ -147,21 +147,16 @@ internal static class GraphChecks
         var registry = new WorkflowRegistry();
         foreach (var workflow in Workflows()) registry.Add(workflow);
 
-        check(Refused(() => Workflow("outside", Sequence("root", Complete("c", "approve")))),
-            "a Complete outside every GraphActivity is refused when it is registered");
-        check(Refused(() => Workflow("undeclared", GraphActivity("g", Approval, Complete("c", "maybe")))),
-            "a Complete whose literal outcome its boundary does not declare is refused when it is registered");
-        check(Refused(() => Workflow("two", Node<GraphActivity>("g").With(Set("a", "x", 1), Set("b", "x", 2)))) &&
-              Refused(() => Workflow("bare", Node<GraphActivity>("g").With(Set("a", "x", 1)))) &&
-              Refused(() => Workflow("stray", Node<Sequence>("seq").Declaring(Approval))) &&
+        check(Refused(() => Workflow("two", TestWf.Node<GraphActivity>("g").With(Set("a", "x", 1), Set("b", "x", 2)))) &&
+              Refused(() => Workflow("bare", TestWf.Node<GraphActivity>("g").With(Set("a", "x", 1)))) &&
+              Refused(() => Workflow("stray", TestWf.Node<Sequence>("seq").Declaring(Approval))) &&
               Refused(() => Workflow("clash", GraphActivity("g", new GraphBoundary { Inputs = [new("x")], Variables = [new("x")] }, Set("a", "x", 1)))),
             "a GraphActivity without a declaration, with other than one body, or with an input and a variable of one name, and a declaration on another node, are refused");
         check(Refused(() => Workflow("typo", GraphActivity("g", Pricing, Set("s", "x", 1), ("amout", 5)))) &&
               Refused(() => Workflow("blank-key", GraphActivity("g", new GraphBoundary { CompleteOutcomes = new Dictionary<string, string> { [" "] = "X" } }, Set("s", "x", 1)))) &&
               Refused(() => Workflow("cased", GraphActivity("g", new GraphBoundary { Inputs = [new("a"), new("A")] }, Set("s", "x", 1)))) &&
-              Refused(() => Workflow("spaces", GraphActivity("g", new GraphBoundary { OutcomeMappings = new Dictionary<string, string> { ["Done"] = " " } }, Set("s", "x", 1)))) &&
-              Refused(() => Workflow("captured", GraphActivity("g", Approval, Complete("c", "approve").Capture("x")))),
-            "an input bound under a name the boundary does not declare, inputs that differ only by case, a blank outcome or key, and a capture on a Complete are refused");
+              Refused(() => Workflow("spaces", GraphActivity("g", new GraphBoundary { OutcomeMappings = new Dictionary<string, string> { ["Done"] = " " } }, Set("s", "x", 1)))),
+            "an input bound under a name the boundary does not declare, inputs that differ only by case, and a blank outcome or key are refused");
 
         foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
         {
@@ -197,7 +192,7 @@ internal static class GraphChecks
                 $"{mode}: a Complete as the whole body, the first of two racing ones, and a nested boundary that waits ended with the outer one ('{Output(edges)}')");
 
             async Task<DispatchResult?> Child(string workflow) => Values.To<DispatchResult>((await Run("graph-parent-" + workflow))?.Variables.GetValueOrDefault("result"));
-            string? Code(DispatchResult? result) => Values.To<ActivityFault>(result?.Fault)?.Code;
+            string? Code(DispatchResult? result) => Values.To<ActivityFault>(owner.Fault(result?.ChildWorkflowExecutionId))?.Code;
             var noExit = await Child("graph-no-exit");
             check(noExit?.Status == "Faulted" && Code(noExit) == GraphActivity.EntryCompletedWithoutMappingFaultCode,
                 $"{mode}: a body that ends without reaching a Complete faults a boundary whose outcomes all come from Completes ({Code(noExit)})");
@@ -213,8 +208,8 @@ internal static class GraphChecks
             var computedInvalid = await Child("graph-computed-invalid");
             var computedUnknown = await Child("graph-computed-unknown");
             check(Code(computedInvalid) == Complete.ComputedOutcomeInvalidFaultCode && Code(computedUnknown) == GraphActivity.CompleteOutcomeUnknownFaultCode &&
-                  Values.To<ActivityFault>(computedUnknown?.Fault)?.Message.Contains("computed [\"approve\",\"maybe\"], which names 'maybe'") == true,
-                $"{mode}: a computed value that is no outcome faults the Complete, and a computed name the boundary does not declare faults it, naming the value ({Code(computedInvalid)}, {Values.To<ActivityFault>(computedUnknown?.Fault)?.Message})");
+                  Values.To<ActivityFault>(owner.Fault(computedUnknown?.ChildWorkflowExecutionId))?.Message.Contains("computed [\"approve\",\"maybe\"], which names 'maybe'") == true,
+                $"{mode}: a computed value that is no outcome faults the Complete, and a computed name the boundary does not declare faults it, naming the value ({Code(computedInvalid)}, {Values.To<ActivityFault>(owner.Fault(computedUnknown?.ChildWorkflowExecutionId))?.Message})");
             var unknown = await Child("graph-unknown");
             check(unknown?.Status == "Faulted" && Code(unknown) == GraphActivity.CompleteOutcomeUnknownFaultCode,
                 $"{mode}: a computed Complete outcome the boundary does not declare faults it ({Code(unknown)})");

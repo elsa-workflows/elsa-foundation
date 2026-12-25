@@ -182,7 +182,7 @@ public sealed class WriteHttpResponse : Activity<HttpResponse>
     /// </summary>
     [Input] public bool DesignerResult { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context)
     {
         IReadOnlyDictionary<string, string> headers;
         try { headers = HttpFields.AuthoredResponseHeaders(Headers); }

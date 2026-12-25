@@ -33,7 +33,7 @@ internal static class PostgresRootListChecks
         var ct = timeout.Token;
         var blue = EmbeddedTenant.Bind("list-blue");
         var query = ApprovalQuery();
-        var stateVersion = new NativeExecutionModel(new WorkflowRegistry()).StateVersion;
+        var stateVersion = new NativeExecutionModel(new WorkflowRegistry(), new NativeOptions()).StateVersion;
         await using var db = Open();
         if (saved is null)
         {
@@ -95,9 +95,9 @@ internal static class PostgresRootListChecks
         Check((await api.ListAsync(blue, query, cancellationToken: ct)).Items.Count == 0 &&
             await api.GetAsync(blue, unusual, ct) is null, "admitted creators do not project uncommitted actors");
         var approvalDefinition = Wf.Workflow(DirectApprovalWorkflow.Definition, TestWf.Sequence("approval-flow",
-            Wf.SetCorrelationId("list-correlation", CorrelationId), Wf.Node<DirectApprovalWorkflow>("approve")));
+            Wf.SetCorrelationId("list-correlation", CorrelationId), TestWf.Node<DirectApprovalWorkflow>("approve")));
         var registry = new WorkflowRegistry().Add(approvalDefinition)
-            .Add(Wf.Workflow("terminal", Wf.Node<PurchaseFlowchart.Approval>("approval")));
+            .Add(Wf.Workflow("terminal", TestWf.Node<PurchaseFlowchart.Approval>("approval")));
         var prepared = await PostgresNativeRootOwner.PreparePartitionAsync(store, "root-list", 0, registry, 16, ct);
         await using (var owner = await prepared.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected a fresh partition owner."))
         {

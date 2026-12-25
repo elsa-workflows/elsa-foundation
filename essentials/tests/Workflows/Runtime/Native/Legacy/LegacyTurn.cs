@@ -75,8 +75,11 @@ internal sealed class LegacyTurn : INativeTurn
     }
     public void Record(string entry) => _turn.Record(entry);
 
-    public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) =>
+    public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output)
+    {
         _turn.SetStatus((InstanceStatus)status, subStatus, output);
+        if (status == Contract.ActorStatus.Faulted) _options.OnFaulted?.Invoke(_turn.Instance.Ref, output);
+    }
     public void SetLabel(string name, string? value) => throw new NotSupportedException("The legacy host projects no labels.");
     public void RecordOutput(JsonNode output) => throw new NotSupportedException("The legacy host stores no values outside the state.");
 

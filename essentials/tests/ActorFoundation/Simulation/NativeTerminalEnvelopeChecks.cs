@@ -44,7 +44,7 @@ internal static class NativeTerminalEnvelopeChecks
             .Add(Wf.Workflow("grandchild", TestWf.Delay("wait", 100_000)))
             .Add(Wf.Workflow("candidate", TestWf.Parallel("branches", null, Branches(mode))))
             .Add(Wf.Workflow("parent", TestWf.Dispatch("child", "candidate", wait: true, mode: mode)));
-        var model = new ReceiptModel(new NativeExecutionModel(registry), run => run.Workflow == "candidate", ReceiptGrowth);
+        var model = new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()), run => run.Workflow == "candidate", ReceiptGrowth);
         var actor = new PublicWorkflow([model]);
         var start = await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("parent", mode));
         var parent = start.Actor ?? throw new InvalidOperationException("The Native parent was not admitted.");
@@ -213,19 +213,19 @@ internal static class NativeTerminalEnvelopeChecks
 
     private static Node[] Branches(string mode) =>
     [
-        Wf.Node<Padding>("padding"),
+        TestWf.Node<Padding>("padding"),
         TestWf.Dispatch("attached", "grandchild", wait: true, mode: mode),
         TestWf.Sequence("old-creators", Spawn(1, mode), TestWf.Event("await-two", "batch-two"), Spawn(2, mode),
             TestWf.Event("await-three", "batch-three"), Spawn(3, mode)),
     ];
 
-    private static Node Spawn(int batch, string mode) => Wf.Node<DetachBatch>($"spawns-{batch}", (nameof(DetachBatch.Mode), mode));
+    private static Node Spawn(int batch, string mode) => TestWf.Node<DetachBatch>($"spawns-{batch}", (nameof(DetachBatch.Mode), mode));
 
     private sealed class DetachBatch : Activity
     {
         [Input] public string Mode { get; set; } = Modes.Balanced;
 
-        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) =>
+        protected override ValueTask<Transition> ExecuteAsync(TestContext context) =>
             new(Complete().With(Enumerable.Range(0, CreatorBatch)
                 .Select(_ => (Effect)new DispatchEffect("detached", null, Mode)).ToArray()));
     }

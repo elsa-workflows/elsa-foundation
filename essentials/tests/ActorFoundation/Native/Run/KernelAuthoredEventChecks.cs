@@ -43,7 +43,7 @@ internal static partial class KernelAuthoredEventChecks
                 Node("wait", Types.Event, [Literal("EventName", "Order", "String"), Literal("CanStartWorkflow", false, "Boolean")]),
                 SetOutput("seen", "seen", Result("value", "wait", "Payload")))]));
         registry.Add(MapShipped(chart));
-        var model = new PublicWorkflow([new NativeExecutionModel(registry, new FixtureNativeOptions())]);
+        var model = new PublicWorkflow([new NativeExecutionModel(registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
 
         var directory = Directory.CreateTempSubdirectory("authored-events");
         try

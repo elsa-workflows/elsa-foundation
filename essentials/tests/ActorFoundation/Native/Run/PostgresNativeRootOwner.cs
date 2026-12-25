@@ -32,7 +32,7 @@ internal sealed class PostgresNativeRootOwner
     }
 
     internal static ActorAdapter Adapter(EfStore store, EfStore.WorkerRoots roots, WorkflowRegistry registry) =>
-        new(store.WorkerHeaders(roots), new PublicActor([new NativeExecutionModel(registry)]), store.RootSelfIssuer, store.RootJobHandle,
+        new(store.WorkerHeaders(roots), new PublicActor([new NativeExecutionModel(registry, new NativeOptions())]), store.RootSelfIssuer, store.RootJobHandle,
             store.ReadRootTimedJobPublicationTimeAsync,
             rootHeldReplies: store.RootSelfIssuer is not null, rootTerminalOutputLimit: store.RootSelfIssuer is null ? 0 : EfStore.RootContentBytes);
 

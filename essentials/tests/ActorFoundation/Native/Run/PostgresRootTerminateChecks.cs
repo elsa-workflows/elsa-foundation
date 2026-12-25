@@ -45,9 +45,9 @@ internal static class PostgresRootTerminateChecks
             (scope, kind) => ReferenceEquals(scope, tenant) && kind is Contract.Kinds.Terminate or Contract.Kinds.Suspend);
         var runtime = new WorkflowRuntime(basic, basic);
         var registry = new WorkflowRegistry().Add(Wf.Workflow(definition, TestWf.Parallel("root", null,
-            Wf.Node<DirectApprovalWorkflow>("approval"), Wf.Node<Idle>("idle"))))
+            TestWf.Node<DirectApprovalWorkflow>("approval"), TestWf.Node<Idle>("idle"))))
             .Add(Wf.Workflow(instantDefinition, TestWf.Sequence("instant")));
-        var native = new NativeExecutionModel(registry);
+        var native = new NativeExecutionModel(registry, new NativeOptions());
         var writer = new ObservedNative(native, native.StateVersion);
         var reader = new ObservedNative(native, native.StateVersion + 1, fallback ? 400_000 : 0);
         var upgradedActor = new PublicActor([reader]);

@@ -39,10 +39,10 @@ internal static class NativeVersionTerminateChecks
         var reads = new ActorList(store, 16);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("root", TestWf.Parallel("parallel", null,
-                Wf.Node<Padding>("padding"),
+                TestWf.Node<Padding>("padding"),
                 TestWf.Dispatch("child", "descendant", wait: true))))
             .Add(Wf.Workflow("descendant", TestWf.Event("wait", "never-delivered")));
-        var native = new NativeExecutionModel(registry);
+        var native = new NativeExecutionModel(registry, new NativeOptions());
         var version = native.StateVersion;
         var writer = new ObservedNative(native, version, growth);
         var reader = new ObservedNative(native, version + 1, growth, expands ? 65_536 : 0);

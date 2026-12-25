@@ -124,9 +124,6 @@ public class NativeExecutionOptions
     internal TimeProvider? StepClock { get; init; }
 
     public TimeSpan EventWindow { get; init; } = TimeSpan.FromHours(1);
-    internal object? PrototypeBackgroundServices { get; set; }
-    /// <summary>The console stream for WriteLine and WriteLines in this model.</summary>
-    public TextWriter? ConsoleOutput { get; init; }
     /// <summary>The host's evaluator for host expressions (JavaScript, Liquid); without it such a binding faults its activation.</summary>
     public INativeExpressions? Expressions { get; init; }
     /// <summary>The host's storage drivers; a workflow that names one does not run without it.</summary>
@@ -145,7 +142,7 @@ public class NativeExecutionOptions
         ValueTask<IReadOnlySet<string>>>? ReadAcknowledgedRegisteredWaits { get; init; }
     internal Func<Contract.IJob, RegisteredWorkRequest, CancellationToken, ValueTask<object?>>? RunRegisteredWork { get; init; }
     /// <summary>Reads a background activity's timeout input by the activities' own rule; null for a value that rule refuses.</summary>
-    internal Func<JsonNode, TimeSpan?>? ReadBackgroundTimeout { get; set; }
+    internal Func<JsonNode, TimeSpan?>? ReadBackgroundTimeout { get; init; }
     /// <summary>The host's runner for the composites it installs (<see cref="HostedComposite"/>, spec 1265); null where it runs none.</summary>
     public INativeHostedComposites? HostedComposites { get; init; }
 
@@ -606,8 +603,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (node.Background)
         {
             // The slow activity is a background job: its intent rides in this commit, its result comes back as a message.
-            var jobInputs = pinned ??
-                Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
+            var jobInputs = pinned ?? Hydrator.Snapshot(node, b => Evaluate(b, scope));
             _s.Frames[frame.Id] = frame;
             var wait = NewId("w");
             var path = IterationPath(frame);
@@ -694,20 +690,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 }
                 finally { _starting = null; }
                 break;
-            case IStateful stateful:
-            {
-                var delivery = PendingTrigger == node.Id;
-                var trigger = delivery ? _s.Trigger : null;
-                if (delivery) (_s.TriggerNode, _s.Trigger, _s.EmptyEventStartPending) = (null, null, false);
-                var context = Context(frame);
-                await ApplyAsync(frame, await stateful.StartAsync(context, delivery, trigger));
-                break;
-            }
-            case ILeaf leaf:
-                RecordExternalAttempt(node, frame);
-                var leafContext = Context(frame);
-                await ApplyAsync(frame, await leaf.ExecuteAsync(leafContext));
-                break;
         }
     }
 
@@ -789,7 +771,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             if (frame.ActivityType is { } started && started != TypeKey(node)) return frame;
             foreach (var wait in waits[frame.Id])
                 if (wait.Kind == "job" ? !node.Background :
-                    node.Background || node.Hosted?.Waiting != true && !typeof(IStateful).IsAssignableFrom(node.Type)) return frame;
+                    node.Background || node.Hosted?.Waiting != true) return frame;
             if (withChildren.Contains(frame.Id) && !typeof(CompositeActivity).IsAssignableFrom(node.Type)) return frame;
         }
         foreach (var work in _s.Agenda.Where(w => !w.Resume && (!_wf.Nodes.ContainsKey(w.Node!) || MovedUnder(w.Node!, w.Parent))))
@@ -848,61 +830,46 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             await ApplyAsync(frame, new Transition(result.Kind, result.Result, result.Outcome, result.Fault, Outcomes: result.Outcomes));
             return;
         }
-        if (node.Type == typeof(RegisteredLeaf) && node.Hosted is { Waiting: true } registration)
+        var workDone = wait.Kind == RegisteredWork.Kind ? Values.To<Contract.JobFinished>(work.Payload) : null;
+        if (workDone?.Error is { } workError)
         {
-            var result = wait.Kind == RegisteredWork.Kind ? Values.To<Contract.JobFinished>(work.Payload) : null;
-            if (result?.Error is { } error)
-            {
-                var timedOut = error == "timeout";
-                Fail(frame, new ActivityFault(timedOut ? "hosted.work-timeout" : "hosted.work-failed",
-                    timedOut ? "The activity's background work did not finish in time." : "The activity's background work failed."));
-                return;
-            }
-            var stored = frame.RecoveryInputs ?? frame.RegisteredWaitInputs;
-            if (stored is null)
-            {
-                Fail(frame, new ActivityFault("hosted.state-invalid", "The waiting activity has no committed input snapshot."));
-                return;
-            }
-            var inputs = (JsonObject)stored.DeepClone();
-            var payload = result is not null ? Values.Parse(result.Result) : work.Payload;
-            if (wait.Kind == "child" && payload is JsonObject finishedChild)
-            {
-                var childStatus = finishedChild["Status"]?.GetValue<string>();
-                var resultPayload = new JsonObject
-                {
-                    ["runId"] = finishedChild["Child"]?.DeepClone(),
-                    ["status"] = childStatus,
-                    ["output"] = childStatus == nameof(Contract.ActorStatus.Finished) ? finishedChild["Output"]?.DeepClone() : null
-                };
-                if (ChildTerminalReceipt.Read(finishedChild["Terminal"]?.ToJsonString()) is { } receipt)
-                    resultPayload["terminal"] = new JsonObject
-                    {
-                        ["incidentCount"] = receipt.IncidentCount,
-                        ["incidentIds"] = JsonSerializer.SerializeToNode(receipt.IncidentIds),
-                        ["incidentsTruncated"] = receipt.IncidentsTruncated
-                    };
-                payload = resultPayload;
-            }
-            var callback = new RegisteredWaitCallback(frame.State, payload);
-            var resumeContext = Context(frame);
-            var registeredTransition = await RegisteredLeaf.ExecuteAsync(registration, inputs, resumeContext, callback);
-            if (registeredTransition.Kind is TransitionKind.Complete or TransitionKind.Suspend)
-                frame.RegisteredWaitIterationPath ??= resumeContext.IterationPath;
-            await ApplyAsync(frame, registeredTransition);
+            var timedOut = workError == "timeout";
+            Fail(frame, new ActivityFault(timedOut ? "hosted.work-timeout" : "hosted.work-failed",
+                timedOut ? "The activity's background work did not finish in time." : "The activity's background work failed."));
             return;
         }
-        // The wait and the frame are gone by now, so a host expression that fails here faults the frame directly.
-        IStateful activity;
-        try
+        var stored = frame.RecoveryInputs ?? frame.RegisteredWaitInputs;
+        if (stored is null)
         {
-            activity = (IStateful)Hydrator.Create(node, b => Evaluate(b, new FrameScope(this, frame, resuming: true)), _wf.DefaultOnNull,
-                target => Warn(frame, NullDefaulted(target)));
+            Fail(frame, new ActivityFault("hosted.state-invalid", "The waiting activity has no committed input snapshot."));
+            return;
         }
-        catch (NativeExpressionException failed) { Fail(frame, ExpressionFault(frame, failed)); return; }
-        var context = Context(frame);
-        var transition = await activity.ResumeAsync(context, frame.State, work.Payload);
-        await ApplyAsync(frame, transition);
+        var inputs = (JsonObject)stored.DeepClone();
+        var payload = workDone is not null ? Values.Parse(workDone.Result) : work.Payload;
+        if (wait.Kind == "child" && payload is JsonObject finishedChild)
+        {
+            var childStatus = finishedChild["Status"]?.GetValue<string>();
+            var resultPayload = new JsonObject
+            {
+                ["runId"] = finishedChild["Child"]?.DeepClone(),
+                ["status"] = childStatus,
+                ["output"] = childStatus == nameof(Contract.ActorStatus.Finished) ? finishedChild["Output"]?.DeepClone() : null
+            };
+            if (ChildTerminalReceipt.Read(finishedChild["Terminal"]?.ToJsonString()) is { } receipt)
+                resultPayload["terminal"] = new JsonObject
+                {
+                    ["incidentCount"] = receipt.IncidentCount,
+                    ["incidentIds"] = JsonSerializer.SerializeToNode(receipt.IncidentIds),
+                    ["incidentsTruncated"] = receipt.IncidentsTruncated
+                };
+            payload = resultPayload;
+        }
+        var callback = new RegisteredWaitCallback(frame.State, payload);
+        var resumeContext = Context(frame);
+        var registeredTransition = await RegisteredLeaf.ExecuteAsync(node.Hosted!, inputs, resumeContext, callback);
+        if (registeredTransition.Kind is TransitionKind.Complete or TransitionKind.Suspend)
+            frame.RegisteredWaitIterationPath ??= resumeContext.IterationPath;
+        await ApplyAsync(frame, registeredTransition);
     }
 
     private ActivityContext Context(Frame frame)
@@ -910,7 +877,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         var path = IterationPath(frame);
         var node = _wf.Nodes[frame.Node];
         var state = StepStateFor(frame);
-        return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path))
+        return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, path, EffectKeyOf(frame, path))
         {
             StepState = state,
             HasPublishedVariableAccess = state is not null && node.Script is not null,
@@ -919,7 +886,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             DefaultOnNull = _wf.DefaultOnNull,
             OnWarning = warning => Warn(frame, warning),
             ExactStart = node.Hosted is not null ? turn.ExactStart : null,
-            ConsoleOutput = options.ConsoleOutput,
             RunRegisteredLeaf = options.RunRegisteredLeaf,
             Tenant = turn.Tenant
         };
@@ -1289,7 +1255,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         // activity whole: no capture of it is written and nothing follows it. An activity that produced nothing (a
         // request that timed out) captures nothing to convert: null stays null.
         var node = _wf.Nodes[frame.Node];
-        var preserveAbsent = node.Hosted?.PreserveAbsentCaptures ?? node.PrototypeAbsentCaptures;
+        var preserveAbsent = node.Hosted?.PreserveAbsentCaptures ?? [];
         bool MissingCapture(string path) => result is JsonObject written && preserveAbsent.Any(member =>
             !written.ContainsKey(member) && (path == member || path.StartsWith(member + ".", StringComparison.Ordinal)));
 
@@ -1598,7 +1564,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     };
 
     private JsonNode? Picked(JsonNode? source, MemberRead? member, Binding from, IScope scope) =>
-        MemberRead.Of(source, member, from, _wf.VariableLabels, scope is FrameScope { Resuming: true });
+        MemberRead.Of(source, member, from, _wf.VariableLabels);
 
     private static JsonNode? ReadResultSegments(JsonNode? value, IReadOnlyList<string> segments)
     {
@@ -1672,11 +1638,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 }
 
-/// <param name="resuming">Whether a step that waited reads its inputs again, after its event is consumed (<see cref="MemberRead"/>).</param>
-internal sealed class FrameScope(Burst burst, Frame frame, bool resuming = false) : IScope, IVisibleScope
+internal sealed class FrameScope(Burst burst, Frame frame) : IScope, IVisibleScope
 {
     internal Frame Frame => frame;
-    internal bool Resuming => resuming;
 
     public IReadOnlyDictionary<string, JsonNode?> Visible() => burst.VisibleVariables(frame);
     public JsonNode? Variable(string name) => burst.Read(frame, name);

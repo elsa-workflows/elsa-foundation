@@ -29,14 +29,14 @@ internal static class PostgresChildWorkflowChecks
         await ProductStore.PrepareAsync(Open, token, Defaults.ServerPartitions);
 
         var aliases = new WorkflowRegistry()
-            .Add(Wf.Workflow("child", TestWf.Sequence("child-sequence", Wf.Node<ReleaseChild>("gate"),
+            .Add(Wf.Workflow("child", TestWf.Sequence("child-sequence", TestWf.Node<ReleaseChild>("gate"),
                 Wf.SetOutput("return", "child-value", "from-child"))))
             .Add(Wf.Workflow("parent", TestWf.Flowchart("chart",
                 [TestWf.Dispatch("dispatch", "child", wait: true),
                  Wf.Set("use-child", "result", Binding.Result("dispatch", "Output.child-value"))],
                 [new Connection("dispatch", "use-child", "Completed")])))
             .Add(Wf.Workflow("cancel-parent",
-                TestWf.Parallel("race", 1, TestWf.Dispatch("dispatch", "child", wait: true), Wf.Node<ReleaseChild>("win"))))
+                TestWf.Parallel("race", 1, TestWf.Dispatch("dispatch", "child", wait: true), TestWf.Node<ReleaseChild>("win"))))
             .Add(Wf.Workflow("cascade-parent", TestWf.Parallel("cascade", null,
                 TestWf.Dispatch("left", "child", wait: true), TestWf.Dispatch("right", "child", wait: true))))
             .Add(Wf.Workflow("nested-parent", TestWf.Dispatch("dispatch", "parent", wait: true)))
@@ -44,9 +44,9 @@ internal static class PostgresChildWorkflowChecks
             .Add(Wf.Workflow(creatorFaultChild, Wf.SetOutput("finish", "child-value", "unused")))
             .Add(Wf.Workflow("job-parent", TestWf.Dispatch("dispatch", "job-child", wait: true)))
             .Add(Wf.Workflow("job-child", TestWf.Http("fetch", "https://partner.example/stuck", timeout: TimeSpan.FromMinutes(2))))
-            .Add(Wf.Workflow("bulk-parent", Wf.Node<ReleaseChild>("wait")))
+            .Add(Wf.Workflow("bulk-parent", TestWf.Node<ReleaseChild>("wait")))
             .Add(Wf.Workflow("detached-parent", TestWf.Dispatch("dispatch", "detached-child", wait: false)))
-            .Add(Wf.Workflow("detached-child", Wf.Node<ReleaseChild>("wait")));
+            .Add(Wf.Workflow("detached-child", TestWf.Node<ReleaseChild>("wait")));
         NativeChildOutcomeChecks.AddTo(aliases);
         NativeTerminalJobRecallChecks.AddTo(aliases);
         NativeLeafCancelChecks.AddTo(aliases);
@@ -54,7 +54,7 @@ internal static class PostgresChildWorkflowChecks
         var partner = new BlockingPartner();
         using var http = new HttpClient(partner);
         var actor = new ChildFixtureActor(new WorkflowActor.WorkflowActor([new NativeExecutionModel(aliases,
-            new NativeExecutionOptions().WithHttp(new NativeHttpOptions { Client = http }))]), creatorFaultChild);
+            new NativeOptions { Http = new NativeHttpOptions { Client = http } })]), creatorFaultChild);
         var scope = EmbeddedTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, scope) : null;
         var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, actor.Type,

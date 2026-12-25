@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Kernel.Native.Run;
@@ -6,10 +8,12 @@ namespace Kernel.Native.Run;
 /// <summary>One node's owner of one partition, with the native model; its live output goes over the network's transport.</summary>
 public sealed class Owner
 {
+    private readonly ConcurrentDictionary<string, JsonNode?> _faults = new(StringComparer.Ordinal);
+
     public Owner(string node, int partition, IKernelStore store, WorkflowRegistry registry, Network network, Func<long>? monotonic = null, NativeOptions? native = null, TimeSpan? lease = null)
     {
         Requests = network.Node(node);
-        Model = new NativeModel(registry, new NativeOptions { Flaws = native?.Flaws ?? NativeFlaw.None, Gate = native?.Gate, OnExternal = native?.OnExternal, OnOutbound = native?.OnOutbound, Http = native?.Http, Expressions = native?.Expressions });
+        Model = new NativeModel(registry, new NativeOptions { Flaws = native?.Flaws ?? NativeFlaw.None, Gate = native?.Gate, OnExternal = native?.OnExternal, OnOutbound = native?.OnOutbound, Http = native?.Http, Expressions = native?.Expressions, OnFaulted = (run, fault) => _faults[run.Id] = fault });
         Worker = new Worker(node, partition, store, new WorkflowInstance([Model, new Kernel.Sim.Sequence()]), new WorkerOptions
         {
             Monotonic = monotonic ?? (static () => Environment.TickCount64),
@@ -31,6 +35,9 @@ public sealed class Owner
         await Host.ActivateAsync(Worker.Partition);
         await Worker.PollAsync();   // caught up: from here on it hands over in memory
     }
+
+    /// <summary>What a run this node ran ended with, when it ended faulted.</summary>
+    public JsonNode? Fault(string? id) => id is null ? null : _faults.GetValueOrDefault(id);
 
     public InstanceStatus? Status(string id) => Worker.Instances.FirstOrDefault(i => i.Id == id).Row?.Status;
 

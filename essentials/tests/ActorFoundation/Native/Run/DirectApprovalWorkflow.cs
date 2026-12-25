@@ -19,39 +19,36 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity, ISignalledComp
     internal const string WaitEntry = "awaiting-approval:";
     public DirectApprovalWorkflow() { }
 
-    internal static Workflow Build() => Wf.Workflow(Definition, Wf.Node<DirectApprovalWorkflow>("approve"));
+    internal static Workflow Build() => Wf.Workflow(Definition, TestWf.Node<DirectApprovalWorkflow>("approve"));
 
     internal static Workflow BuildWithJob() => Wf.Workflow(JobDefinition, TestWf.Sequence("main",
-        Wf.Node<DirectApprovalWorkflow>("approve"), TestWf.AsBackground(Wf.Node<ProcessApproval>(JobNode))));
+        TestWf.Node<DirectApprovalWorkflow>("approve"), TestWf.Job<ProcessApproval>(JobNode)));
 
     internal static Workflow BuildWithTimedJob(bool timesOut = false)
     {
-        var work = TestWf.AsBackground(new Node(JobNode, timesOut ? typeof(WaitForCancellation) : typeof(ProcessApproval))
-        {
-            JobTimeout = TimeSpan.FromSeconds(timesOut ? 2 : 20)
-        });
-        var approve = Wf.Node<DirectApprovalWorkflow>("approve");
+        var work = TestWf.Job(JobNode, timesOut ? typeof(WaitForCancellation) : typeof(ProcessApproval), TimeSpan.FromSeconds(timesOut ? 2 : 20));
+        var approve = TestWf.Node<DirectApprovalWorkflow>("approve");
         if (timesOut)
-            return Wf.Workflow(TimeoutDefinition, TestWf.Sequence("main", approve, Wf.Node<CatchTimeout>(TimeoutBoundary).With(work)));
+            return Wf.Workflow(TimeoutDefinition, TestWf.Sequence("main", approve, TestWf.Node<CatchTimeout>(TimeoutBoundary).With(work)));
 
-        var followUp = TestWf.AsBackground(new Node(SuccessorJobNode, typeof(ProcessApproval)) { JobTimeout = TimeSpan.FromSeconds(20) });
+        var followUp = TestWf.Job<ProcessApproval>(SuccessorJobNode, TimeSpan.FromSeconds(20));
         return Wf.Workflow(TimedDefinition, TestWf.Sequence("main", approve, work, followUp));
     }
 
     internal static Workflow BuildWithTimedTakeover(string? releaseFile = null)
     {
-        var work = TestWf.AsBackground(new Node(JobNode, typeof(WaitForTakeover)) { JobTimeout = TimeSpan.FromSeconds(releaseFile is null ? 15 : 45) });
+        var work = TestWf.Job<WaitForTakeover>(JobNode, TimeSpan.FromSeconds(releaseFile is null ? 15 : 45));
         if (releaseFile is not null)
             work.Inputs[nameof(WaitForTakeover.ReleaseFile)] = releaseFile;
-        return Wf.Workflow(releaseFile is null ? TakeoverDefinition : TakeoverCompletionDefinition, TestWf.Sequence("main", Wf.Node<DirectApprovalWorkflow>("approve"),
-            Wf.Node<CatchTimeout>(TimeoutBoundary).With(work)));
+        return Wf.Workflow(releaseFile is null ? TakeoverDefinition : TakeoverCompletionDefinition, TestWf.Sequence("main", TestWf.Node<DirectApprovalWorkflow>("approve"),
+            TestWf.Node<CatchTimeout>(TimeoutBoundary).With(work)));
     }
 
     public sealed class WaitForTakeover : Activity<string>
     {
         [Input] public string? ReleaseFile { get; set; }
 
-        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        protected override async ValueTask<Transition> ExecuteAsync(TestContext context)
         {
             Console.WriteLine($"{ActiveJobEntry}{context.Instance.Id} {context.EffectKey}");
             if (ReleaseFile is null)
@@ -66,7 +63,7 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity, ISignalledComp
 
     public sealed class WaitForCancellation : Activity<string>
     {
-        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        protected override async ValueTask<Transition> ExecuteAsync(TestContext context)
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, context.CancellationToken);
             return Complete(JobResult);
@@ -82,7 +79,7 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity, ISignalledComp
 
     public sealed class ProcessApproval : Activity<string>
     {
-        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => ValueTask.FromResult(Complete(JobResult));
+        protected override ValueTask<Transition> ExecuteAsync(TestContext context) => ValueTask.FromResult(Complete(JobResult));
     }
 
     protected override void Execute(CompositeContext context)

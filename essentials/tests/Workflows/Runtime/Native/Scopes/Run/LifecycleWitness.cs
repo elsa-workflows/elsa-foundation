@@ -45,14 +45,14 @@ internal sealed class LifecycleWitness(string mode, bool nested, bool reverse, b
             children.Add(TestWf.Sequence("action-" + region, TestWf.Event(region + "-action-wait", "action-" + region),
                 Wf.Set(region + "-action-increment", "counter", Binding.Expr("counter + 1")),
                 Wf.Set(region + "-action-parent", "total", Binding.Expr("total + 1")),
-                Wf.Node<EchoScopeValue>(region + "-echo", ("Value", Binding.Var("counter"))).Capture(region + "-captured"),
+                TestWf.Node<EchoScopeValue>(region + "-echo", ("Value", Binding.Var("counter"))).Capture(region + "-captured"),
                 Wf.Set(region + "-outer", region + "-outer", Binding.Var("outer"))));
             children.Add(TestWf.Sequence("exit-" + region, TestWf.Event(region + "-exit-wait", "exit-" + region),
                 Wf.Set(region + "-exit-value", region + "-exit-value", Binding.Var("counter"))));
         }
         children.Add(TestWf.Sequence("reset-E", TestWf.Event("reset-wait", "reset-E"), Wf.Set("reset-read", "reset-read", Binding.Var("counter")), Wf.Set("reset-change", "counter", 1)));
         children.Add(Wf.Set("should-not-run", "escaped", true));
-        var session = Wf.Node<ScopeStages>("session").With(children.ToArray());
+        var session = TestWf.Node<ScopeStages>("session").With(children.ToArray());
         var root = nested ? TestWf.Flowchart("outer", [session, Wf.Set("returned", "returned", true)], [new("session", "returned")]) : session;
         NativeWorkflows.Registry.Add(Wf.Workflow("lexical-lifecycle", root, ("outer", 9)));
         Apply(new("take", Actor.Id)); Add(new("start", _target, Kinds.Start, Start: NativeModel.Spec("lexical-lifecycle", mode) with { Creation = new(1, 0, "scopes") })); Drain();
@@ -178,5 +178,5 @@ internal sealed class EchoScopeValue : Activity<JsonNode?>
 {
     public EchoScopeValue() { }
     [Input] public JsonNode? Value { get; set; }
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => ValueTask.FromResult(Complete(Value));
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context) => ValueTask.FromResult(Complete(Value));
 }

@@ -7,7 +7,6 @@ using Kernel.Graph;
 namespace Kernel.Native;
 
 /// <summary>Stateless: the next child follows from the position of the one that completed.</summary>
-[EffectFree]
 public sealed class Sequence : CompositeActivity, IPrototypeStartChildren, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
     IEnumerable<Node> IPrototypeStartChildren.StartChildren(Node node) => node.Children.Take(1);
@@ -290,7 +289,6 @@ public sealed record ParallelState
 }
 
 /// <summary>Fork and threshold join. It counts its branches in its own state, where Elsa 4 queried the activity-state store.</summary>
-[EffectFree]
 public sealed class Parallel : CompositeActivity, IPrototypeStructureMigration, IPrototypeCompositeDefinition
 {
     StructuredMigrationFinding? IPrototypeStructureMigration.ValidateStructure(Node before, Node after,

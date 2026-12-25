@@ -20,12 +20,6 @@ internal interface IPrototypeGraphEntries
 }
 
 internal interface IPrototypeEntryOnlyInputs;
-internal interface IPrototypeBoundaryExit;
-
-internal interface IPrototypeCaptureBehavior
-{
-    IReadOnlyList<string> PreserveAbsentCaptures { get; }
-}
 
 internal interface IPrototypeCompositeDefinition
 {

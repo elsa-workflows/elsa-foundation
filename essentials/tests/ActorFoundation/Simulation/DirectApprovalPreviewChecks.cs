@@ -80,7 +80,7 @@ internal static class DirectApprovalPreviewChecks
         async Task<IScopeActivation> Activate(string node)
         {
             var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
-            var actor = new WorkflowActorType([new NativeExecutionModel(registry)]);
+            var actor = new WorkflowActorType([new NativeExecutionModel(registry, new NativeOptions())]);
             var worker = new Worker(node, 0, wire, new ActorAdapter(store, actor), new WorkerOptions { Monotonic = () => 0 });
             return (await new DurableHost([worker]).ActivateAsync(0))!;
         }

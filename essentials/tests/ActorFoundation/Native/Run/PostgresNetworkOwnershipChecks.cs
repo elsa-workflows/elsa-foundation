@@ -273,7 +273,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
 
     private static Task<RuntimeNode> StartOwnerAsync(Func<KernelDb> open, string node, PostgresDirectRequests requests,
         Action<string> endProcess, CancellationToken token) => PostgresPreviewHosting.StartAsync(open, node,
-        new WorkflowActor.WorkflowActor([new NativeExecutionModel(new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()))]),
+        new WorkflowActor.WorkflowActor([new NativeExecutionModel(new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()), new NativeOptions())]),
         endProcess, cancellationToken: token, requests: requests);
 
     private static void UnexpectedWatchdog(string message)

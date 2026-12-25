@@ -34,8 +34,8 @@ internal static class PostgresDelayPreview
         var api = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 32),
             WorkflowActor.WorkflowActor.ActorType);
         var delayed = TestWf.Sequence(recall ? "slow" : "sequence", TestWf.Delay("wait", DelayMs), Wf.Set("finished-delay", "result", "continued"));
-        var body = recall ? TestWf.Sequence("sequence", TestWf.Parallel("race", 1, delayed, Wf.Node<PurchaseFlowchart.Approval>("win")),
-            Wf.Node<PurchaseFlowchart.Approval>("finish")) : delayed;
+        var body = recall ? TestWf.Sequence("sequence", TestWf.Parallel("race", 1, delayed, TestWf.Node<PurchaseFlowchart.Approval>("win")),
+            TestWf.Node<PurchaseFlowchart.Approval>("finish")) : delayed;
         var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, body));
         using var trace = new System.Diagnostics.Activity("postgres.delay.preview").Start();
         var applications = new List<(Message Input, long Now)>();

@@ -8,8 +8,7 @@ namespace Kernel.Native.Run;
 
 internal static class NativeChildOutcomeChecks
 {
-    private sealed record Case(string Name, Contract.ActorStatus Status, string Route, Node Child, JsonNode? ExpectedOutput, JsonNode? ExpectedFault = null,
-        bool Terminate = false)
+    private sealed record Case(string Name, Contract.ActorStatus Status, string Route, Node Child, JsonNode? ExpectedOutput, bool Terminate = false)
     {
         internal string Parent => $"child-outcome-parent-{Name}";
         internal string Definition => $"child-outcome-child-{Name}";
@@ -21,12 +20,12 @@ internal static class NativeChildOutcomeChecks
         Finished("business-error", new JsonObject { ["kind"] = "BusinessError", ["code"] = "OrderDeclined" }),
         new("technical-fault", Contract.ActorStatus.Faulted, "Faulted",
             TestWf.Fault("fail", Binding.Literal("PartnerUnavailable"), Binding.Literal("Partner failed.")),
-            new JsonObject(), new JsonObject { ["Code"] = "PartnerUnavailable", ["Message"] = "Partner failed." }),
+            new JsonObject()),
         new("cancellation", Contract.ActorStatus.Cancelled, "Cancelled",
-            Wf.Node<Event>("wait", ("EventName", "cancelled-child"), ("CanStartWorkflow", false)), new JsonObject(), Terminate: true),
+            TestWf.Node<Event>("wait", ("EventName", "cancelled-child"), ("CanStartWorkflow", false)), new JsonObject(), Terminate: true),
         // #6739: a child whose step cancels ends Cancelled itself, and its parent's Dispatch routes it like a terminated child.
         new("step-cancellation", Contract.ActorStatus.Cancelled, "Cancelled",
-            TestWf.Sequence("cancelling", Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), Wf.SetOutput("after", "after", "ran")),
+            TestWf.Sequence("cancelling", TestWf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), Wf.SetOutput("after", "after", "ran")),
             new JsonObject())
     ];
 
@@ -49,8 +48,7 @@ internal static class NativeChildOutcomeChecks
                      new Connection("dispatch", "fault", "Faulted"),
                      new Connection("dispatch", "cancel", "Cancelled")]),
                 Wf.SetOutput("status", "status", Binding.Result("dispatch", "Status")),
-                Wf.SetOutput("child-output", "output", Binding.Result("dispatch", "Output")),
-                Wf.SetOutput("child-fault", "fault", Binding.Result("dispatch", "Fault")))));
+                Wf.SetOutput("child-output", "output", Binding.Result("dispatch", "Output")))));
         }
     }
 
@@ -84,7 +82,7 @@ internal static class NativeChildOutcomeChecks
             var result = terminal?.Values is { } bytes ? JsonNode.Parse(bytes) : null;
             if (childRun.Header.Parent != parent || result?["route"]?.GetValue<string>() != scenario.Route ||
                 result["status"]?.GetValue<string>() != scenario.Route || !result.AsObject().ContainsKey("output") ||
-                !JsonNode.DeepEquals(result["output"], scenario.ExpectedOutput) || !JsonNode.DeepEquals(result["fault"], scenario.ExpectedFault))
+                !JsonNode.DeepEquals(result["output"], scenario.ExpectedOutput))
                 throw new InvalidOperationException($"Native child {scenario.Name} returned the wrong Dispatch result: {result}.");
 
             Console.WriteLine($"ok Native child {scenario.Name} reached its exact parent as {scenario.Status} on the {scenario.Route} route with the expected output");

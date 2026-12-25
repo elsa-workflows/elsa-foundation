@@ -38,9 +38,9 @@ internal static class PostgresRootThenDeleteChecks
             (scope, _) => allowDelete && ReferenceEquals(scope, tenant));
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("wait", Wf.Node<Idle>("idle")))
-            .Add(Wf.Workflow("approve", Wf.Node<PurchaseFlowchart.Approval>("approve")));
-        var actorType = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry), run => run.Ref == protectedTarget)]);
+            .Add(Wf.Workflow("wait", TestWf.Node<Idle>("idle")))
+            .Add(Wf.Workflow("approve", TestWf.Node<PurchaseFlowchart.Approval>("approve")));
+        var actorType = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()), run => run.Ref == protectedTarget)]);
 
         var remove = await Start("remove");
         var keep = await Start("keep");

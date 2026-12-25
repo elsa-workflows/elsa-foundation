@@ -202,11 +202,11 @@ public sealed class Flowchart : CompositeActivity, IPrototypeCompositeDefinition
     /// starting elsewhere, including one resumed from an older checkpoint, keeps its original loop boundaries.
     /// </summary>
     internal static bool IsEntry(Node flowchart, Node child) =>
-        (child.Type == typeof(HttpEndpoint) || child.Type == typeof(Timer) || child.Type == typeof(Cron)) &&
+        (child.Runs<HttpEndpoint>() || child.Runs<Timer>() || child.Runs<Cron>()) &&
         !flowchart.Connections.Any(connection => connection.Target == child.Id);
 
     internal static bool IsEventEntry(Node flowchart, Node child) =>
-        child.Type == typeof(Event) && StartOption.CanStart(child) &&
+        child.Runs<Event>() && StartOption.CanStart(child) &&
         !flowchart.Connections.Any(connection => connection.Target == child.Id);
 
     private static string KindOf(Gateway gateway) => gateway switch

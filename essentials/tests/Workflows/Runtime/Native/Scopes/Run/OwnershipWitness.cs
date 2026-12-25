@@ -29,7 +29,7 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
         if (kind.StartsWith("queued-", StringComparison.Ordinal))
         {
             var disposal = kind["queued-".Length..];
-            var queued = Wf.Node<QueuedScopeOwner>("queued", ("Disposition", disposal)).With(Wf.Set("queued-work", "escaped", true));
+            var queued = TestWf.Node<QueuedScopeOwner>("queued", ("Disposition", disposal)).With(Wf.Set("queued-work", "escaped", true));
             root = disposal switch
             {
                 "complete" => queued,
@@ -37,15 +37,15 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
                 _ => TestWf.Parallel("pair", 1, queued, Wf.Set("winner", "winner", true))
             };
         }
-        else if (kind == "borrow-parent") root = Wf.Node<BorrowingParent>("parent").With(
-            Wf.Node<ScopeBorrower>("borrower", ("Ancestor", Binding.Var("ancestor"))).With(TestWf.Sequence("borrow-work", TestWf.Event("borrow-wait", "borrow"), Wf.Set("borrow-write", "total", Binding.Expr("total + 1")))),
+        else if (kind == "borrow-parent") root = TestWf.Node<BorrowingParent>("parent").With(
+            TestWf.Node<ScopeBorrower>("borrower", ("Ancestor", Binding.Var("ancestor"))).With(TestWf.Sequence("borrow-work", TestWf.Event("borrow-wait", "borrow"), Wf.Set("borrow-write", "total", Binding.Expr("total + 1")))),
             Wf.Set("read", "observed", Binding.Var("total")));
         else
         {
-            Node Owner(string label, bool fail) => Wf.Node<OwningScope>(label, ("Fail", fail)).With(
-                TestWf.Event("wait-" + label, label), Wf.Node<ExpectedScopeFault>("fault-" + label), Wf.Set("escape-" + label, "escaped", true));
+            Node Owner(string label, bool fail) => TestWf.Node<OwningScope>(label, ("Fail", fail)).With(
+                TestWf.Event("wait-" + label, label), TestWf.Node<ExpectedScopeFault>("fault-" + label), Wf.Set("escape-" + label, "escaped", true));
             var a = Owner("A", false); var b = Owner("B", kind == "fault-absorbed");
-            root = kind == "fault-absorbed" ? TestWf.Parallel("pair", 1, a, b) : Wf.Node<ScopePair>("pair").With(a, b);
+            root = kind == "fault-absorbed" ? TestWf.Parallel("pair", 1, a, b) : TestWf.Node<ScopePair>("pair").With(a, b);
         }
         if (nested) root = TestWf.Flowchart("outer", [root, Wf.Set("returned", "returned", true)], [new(root.Id, "returned")]);
         NativeWorkflows.Registry.Add(Wf.Workflow("scope-ownership", root));
@@ -180,7 +180,7 @@ internal sealed class ScopePair : CompositeActivity, ISignalledComposite
 internal sealed class ExpectedScopeFault : Kernel.Native.Activity
 {
     public ExpectedScopeFault() { }
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => ValueTask.FromResult(Fault("expected-scope-fault", "ordinary disposal witness"));
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context) => ValueTask.FromResult(Fault("expected-scope-fault", "ordinary disposal witness"));
 }
 internal sealed class BorrowingParent : CompositeActivity
 {

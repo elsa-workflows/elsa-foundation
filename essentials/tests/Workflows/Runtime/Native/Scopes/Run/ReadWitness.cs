@@ -20,17 +20,17 @@ internal static class ReadWitness
         Actor Actor() => world.Of(owner, 0);
         Node Branch(string prefix, int item)
         {
-            var probe = Wf.Node<ReadProbe>("probe" + prefix, ("Prefix", prefix), ("Ancestor", Binding.Var("ancestor"))).With(
+            var probe = TestWf.Node<ReadProbe>("probe" + prefix, ("Prefix", prefix), ("Ancestor", Binding.Var("ancestor"))).With(
                 TestWf.Sequence("entry" + prefix, Wf.Set("increment" + prefix, "counter", Binding.Expr("counter + 1")),
                     Wf.Set("local" + prefix, "activityLocal" + prefix, Binding.Var("counter")),
                     Wf.Set("outer" + prefix, "activityOuter" + prefix, Binding.Var("outerOnly")),
                     Wf.Set("borrow" + prefix, "activityBorrow" + prefix, Binding.Var("borrowedOnly")),
                     Wf.Set("item" + prefix, "activityItem" + prefix, Binding.Var("currentItem")),
                     Wf.Set("global" + prefix, "activityGlobal" + prefix, Binding.Var("workflowOnly")),
-                    Wf.Node<ReadValue>("value" + prefix, ("Value", Binding.Literal(new JsonObject { ["n"] = 23 }))),
+                    TestWf.Node<ReadValue>("value" + prefix, ("Value", Binding.Literal(new JsonObject { ["n"] = 23 }))),
                     TestWf.Event("wait" + prefix, "read-" + prefix)));
             probe.Captures.Add("composite" + prefix, "");
-            return TestWf.ForEach("loop" + prefix, Binding.Literal(new[] { item }), Wf.Node<ReadWrapper>("wrapper" + prefix).With(probe));
+            return TestWf.ForEach("loop" + prefix, Binding.Literal(new[] { item }), TestWf.Node<ReadWrapper>("wrapper" + prefix).With(probe));
         }
         Node root = TestWf.Parallel("pair", null, Branch("A", 5), Branch("B", 6));
         if (nested) root = TestWf.Flowchart("flow", [root, Wf.Set("return", "returned", true)], [new("pair", "return")]);
@@ -157,5 +157,5 @@ internal sealed class ReadValue : Kernel.Native.Activity<JsonObject>
 {
     public ReadValue() { }
     [Input] public JsonObject Value { get; set; } = new();
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => ValueTask.FromResult(Complete(Value));
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context) => ValueTask.FromResult(Complete(Value));
 }
