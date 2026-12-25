@@ -4,35 +4,6 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    bool IOwnerPollLookups.CanPollLookups => postgres && _ordinaryRoots is { Discover: true };
-
-    async ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> IOwnerPollLookups.PollLookupsAsync(
-        IReadOnlyCollection<PartitionFence> fences, TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups,
-        CancellationToken token)
-    {
-        if (fences.Count == 0) return (new([], 0), null);
-        StoreBatchRules.RequireDistinct(fences);
-        var scope = _ordinaryRoots!;
-        await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, token, genericPlans: PostgresSetPoll(db));
-        var poll = fences.Count == 1 || scope.FixedPartition is not null
-            ? await PollOneAsync(db, fences.Single().Partition, fences.Single().Epoch, horizon, limit, token)
-            : await PollOwnedAsync(db, fences, horizon, limit, token);
-        var ids = selectLookups(poll);
-        if (ids.Length is 0 or > IOwnerPollLookups.MaximumActors) return (poll, null);
-        try
-        {
-            var rows = await LoadPinnedPostgresWorkerRootsAsync(db, scope, ids, token);
-            return (poll, ActorLookup.Ordinal(ids, rows));
-        }
-        catch (Exception) when (!token.IsCancellationRequested)
-        {
-            // A speculative lookup cannot discard the inbox page or decide a malformed lookup. The normal
-            // load still runs if the worker needs it, under its usual error and retry handling.
-            return (poll, null);
-        }
-    }
-
     private async Task<IReadOnlyList<InstanceRow>> LoadPostgresWorkerRootsAsync(KernelDb db, WorkerRoots scope,
         IReadOnlyCollection<string> ids, CancellationToken token)
     {

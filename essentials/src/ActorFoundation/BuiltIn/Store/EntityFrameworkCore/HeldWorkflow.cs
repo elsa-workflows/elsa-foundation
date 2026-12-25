@@ -41,8 +41,7 @@ internal sealed class HeldWorkflow
                 Status = row.Status, Revision = row.Revision, WriteRevision = row.WriteRevision, Suspended = row.Suspended, Fault = row.Fault,
                 Jobs = row.Jobs, NextJobGeneration = row.NextJobGeneration, Children = row.Children, CustomHandles = row.CustomHandles,
                 TerminalAt = row.TerminalAt, TerminalRevision = row.TerminalRevision,
-                ParkAt = row.ParkAt, ParkRevision = row.ParkRevision, ParkGeneration = row.ParkGeneration,
-                ParkJobResult = row.ParkJobResult,
+                ParkAt = row.ParkAt, ParkRevision = row.ParkRevision, ParkJobResult = row.ParkJobResult,
                 ParkClearing = row.ParkClearing, ParkClearingKind = row.ParkClearingKind, ParkCleared = row.ParkCleared
             })
             .SingleOrDefaultAsync(token);

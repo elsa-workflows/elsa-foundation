@@ -60,7 +60,7 @@ internal sealed class RootTurnWriter(KernelDb db, ActorFoundationDbContext engin
                 {
                     Id = row.Id, Partition = row.Partition, Tenant = row.Tenant, Reference = row.Reference, Revision = row.Revision, Status = row.Status,
                     Suspended = row.Suspended, Jobs = row.Jobs, NextJobGeneration = row.NextJobGeneration, Parent = row.Parent, Children = row.Children,
-                    ParkGeneration = row.ParkGeneration, StateVersion = row.StateVersion, Header = row.Header
+                    StateVersion = row.StateVersion, Header = row.Header
                 },
                 _ends && engine.Set<StoredWait>().Any(wait => wait.Actor == _actor), _ends && timers.Any()))
             .SingleOrDefaultAsync(token);

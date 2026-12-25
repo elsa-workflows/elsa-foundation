@@ -58,8 +58,6 @@ public sealed class ActorFoundationSqliteDbContext(DbContextOptions<ActorFoundat
             // One writer at a time: the store assigns the next number under the write lock.
             b.Property(x => x.Seq).ValueGeneratedNever();
             b.HasIndex(x => x.Seq, "IX_elsa_engine_message_Seq").IsUnique();
-            b.HasIndex(x => new { x.Partition, x.Seq, x.Target, x.Due, x.Seen }, "IX_elsa_engine_message_CohortSequence")
-                .HasFilter("\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0'");
         });
         IndexOperatorCommands(modelBuilder);
         ApplyOrdinalCollation(modelBuilder, ExpectedProviderName);

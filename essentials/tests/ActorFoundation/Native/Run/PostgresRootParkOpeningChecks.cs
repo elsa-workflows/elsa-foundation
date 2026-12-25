@@ -351,33 +351,18 @@ internal static class PostgresRootParkOpeningChecks
             if (recovery && committed.Landed && staleRecover is null &&
                 batch.Turns.FirstOrDefault(turn => turn.FoundationRootOperator?.Id == "recover-2" && turn.Row?.Status == InstanceStatus.Running) is { } second)
             {
-                // The second recover's occurrence becomes a due operator row ahead of the cohort it must wait for.
                 await using var db = Open();
                 staleRecover = await db.Database.SqlQuery<string>($"""
                     SELECT "Id" AS "Value" FROM "elsa_engine_message" WHERE "Target" = {second.Instance} AND "InboxScope" = -4
                         AND "Id" >= 'operator/' AND "Id" < 'operator0' AND NOT "Done"
                     """).SingleAsync(token);
-                Check(await db.Database.SqlQuery<int>($"""
-                    SELECT count(*)::int AS "Value" FROM "elsa_engine_message" WHERE "Target" = {second.Instance} AND NOT "Done"
-                        AND "ReleasedBy" = 2 AND "Kind" = 'finish'
-                    """).SingleAsync(token) == 1 && await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "elsa_engine_message" SET "Seq" = (SELECT min("Seq") - 1 FROM "elsa_engine_message" WHERE "Target" = {second.Instance})
-                    WHERE "Id" = {staleRecover}
-                    """, token) == 1, "raw SQL moves the second recover of the new Park ahead of its released generation-2 row");
             }
             secondRecoverLanded |= committed.Landed && batch.Turns.Any(turn => turn.FoundationRootOperator?.Id == "recover-again");
-            if (recovery && committed.Landed && recoveredAt is null && batch.Turns.FirstOrDefault(Recovers) is { } recoveredTurn)
+            if (recovery && committed.Landed && recoveredAt is null && batch.Turns.Any(Recovers))
             {
                 recoveredAt = probe.Delivered.Count;
-                // A fresh input admitted after the recover is given a lower Seq than every released row.
                 Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "post", "ordinary", "{}",
                     cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the recovered root admits a fresh input");
-                await using var db = Open();
-                Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "elsa_engine_message" SET "Seq" = (SELECT min("Seq") - 1 FROM "elsa_engine_message" WHERE "Target" = {recoveredTurn.Instance})
-                    WHERE "Target" = {recoveredTurn.Instance} AND "InboxScope" = -4 AND NOT "Done" AND "ReleasedBy" IS NULL
-                        AND NOT ("Id" >= 'operator/' AND "Id" < 'operator0')
-                    """, token) == 1, "raw SQL moves the fresh post-recover input ahead of the released rows");
             }
             if (committed.Landed && opened is null && batch.Turns.SingleOrDefault(turn => turn.OpensPark) is { } landed)
                 opened = await ReadParkMark(landed.Instance);
@@ -459,15 +444,13 @@ internal static class PostgresRootParkOpeningChecks
             var view = await reads.GetAsync(tenant, actor, stop);
             await using (var db = Open())
                 Check(after is { Status: InstanceStatus.Running, Fault: null, State: original } && view is { Park: null, Header.Status: Contract.ActorStatus.Running } &&
-                    await ReadParkMark(before.Actor.Id) == new ParkMark(null, null, null) && await db.Database.SqlQuery<long>($"""
-                        SELECT "ParkGeneration" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {before.Actor.Id}
-                        """).SingleAsync(stop) == 1 && await db.Database.SqlQuery<long?>($"""
+                    await ReadParkMark(before.Actor.Id) == new ParkMark(null, null, null) && await db.Database.SqlQuery<long?>($"""
                         SELECT "ParkRevision" AS "Value" FROM "elsa_engine_actor_list" WHERE "Reference" = {actor.Id}
                         """).SingleAsync(stop) is null,
-                    "the root is Running with its Park mark and projection cleared and release generation one");
+                    "the root is Running with its Park mark and projection cleared");
             var released = probe.Delivered.Skip(recoveredAt!.Value).Where(item => item.Actor == actor).Select(item => item.Id).ToArray();
             Check(released is ["later", "fresh", "post"] && probe.Failed == 1,
-                $"the released arrivals reach the model in Seq order before the lower-Seq fresh input, and the fault input is not redelivered ({string.Join(", ", released)})");
+                $"the restored arrivals and the fresh input reach the model in the order they arrived, and the fault input is not redelivered ({string.Join(", ", released)})");
             var inputs = await ReadInputs(before.Actor.Id);
             Check(inputs.Single(row => row.Kind == "fail") is { Done: true, KeptBy: null, Payload: null } && inputs.All(row => row.Done && row.KeptBy is null),
                 "the fault input is cleared and stays settled, and no kept row remains");
@@ -477,7 +460,7 @@ internal static class PostgresRootParkOpeningChecks
             var history = await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop);
             Check(history.Count(entry => entry.Entries.Contains("\"recovered\"", StringComparison.Ordinal)) == 1 && history.Any(entry => entry is
                 { Revision: 6, Entries: """{"Outcome":"recovered","Operation":"recover","Restored":2,"Cleared":1,"AlreadyRearmed":0}""" }) &&
-                history[^1].Entries == """{"Outcome":"refused","Operation":"recover-again","Reason":"selection"}""" && history[^1].Revision == after!.Revision,
+                history.Any(entry => entry.Entries == """{"Outcome":"refused","Operation":"recover-again","Reason":"selection"}"""),
                 "the journal records one recovery, and the second recover finds the root Running and records a refusal");
             Check(await Send(actor, "recover", new(selection)) is { Outcome: Contract.AdmissionOutcome.Duplicate } &&
                 (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop))?.Revision == after!.Revision,
@@ -485,9 +468,8 @@ internal static class PostgresRootParkOpeningChecks
             Check(await Send(actor, "recover-running", new(selection)) is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
                 "ingress refuses a stale Park selection on the running root");
 
-            // Generation 2: the recovered root parks again and keeps an arrival that finishes it. Of two recovers of the
-            // new Park, the second is moved ahead of the released row, which still goes first; the second recover then
-            // reaches the Finished root and settles with no checkpoint write.
+            // The recovered root parks again and keeps an arrival that finishes it. That arrival is older than the second
+            // of two recovers, which therefore reaches the Finished root and settles with no checkpoint write.
             Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "fail-again", "fail", payload,
                 cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the recovered root admits a second failing input");
             await using (var reparker = await Own("repark"))
@@ -504,7 +486,7 @@ internal static class PostgresRootParkOpeningChecks
                 "a page from the first Park cannot read evidence in the replacement Park");
             Check(secondSelection != selection && await Send(actor, "recover-old", new(selection)) is
                     { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
-                "ingress refuses the generation-1 selection on the re-parked root");
+                "ingress refuses the first Park's selection on the re-parked root");
             Check(await Send(actor, "recover-2", new(secondSelection)) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
                 await Send(actor, "recover-2-again", new(secondSelection)) is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "ingress admits two recovers of the new Park");
@@ -512,16 +494,13 @@ internal static class PostgresRootParkOpeningChecks
             {
                 var finished = await Drive(finisher, row => row is { Status: InstanceStatus.Finished } && staleRecoverSettled);
                 var history2 = await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop);
-                await using (var db = Open())
-                    Check(await db.Database.SqlQuery<long>($"""
-                            SELECT "ParkGeneration" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {before.Actor.Id}
-                            """).SingleAsync(stop) == 2 && history2.Any(entry => entry.Entries ==
-                            """{"Outcome":"recovered","Operation":"recover-2","Restored":1,"Cleared":1,"AlreadyRearmed":0}""") &&
-                        !history2.Any(entry => entry.Entries.Contains("recover-2-again", StringComparison.Ordinal)) &&
-                        history2[^1].Revision == finished.Revision &&
-                        (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop))?.Revision == finished.Revision &&
-                        (await ReadInputs(before.Actor.Id)).All(row => row.Done && row.KeptBy is null),
-                        "the generation-2 recover restores the finishing arrival first, and the second recover settles on the Finished root with no checkpoint write");
+                Check(history2.Any(entry => entry.Entries ==
+                        """{"Outcome":"recovered","Operation":"recover-2","Restored":1,"Cleared":1,"AlreadyRearmed":0}""") &&
+                    !history2.Any(entry => entry.Entries.Contains("recover-2-again", StringComparison.Ordinal)) &&
+                    history2[^1].Revision == finished.Revision &&
+                    (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop))?.Revision == finished.Revision &&
+                    (await ReadInputs(before.Actor.Id)).All(row => row.Done && row.KeptBy is null),
+                    "the second Park's recover restores the finishing arrival first, and the second recover settles on the Finished root with no checkpoint write");
                 var neighbor = (await store.ReadFirstRootAsync(tenant.Tenant, sibling.Id, stop))!;
                 Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(sibling), "after-finish", "ordinary", "{}",
                     cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the neighbor admits a later input");

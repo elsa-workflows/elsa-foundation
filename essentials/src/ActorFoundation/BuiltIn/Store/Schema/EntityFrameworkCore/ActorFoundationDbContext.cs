@@ -74,20 +74,17 @@ public abstract class ActorFoundationDbContext(DbContextOptions options) : DbCon
         }
     }
 
-    /// <summary>The indexes that find the operator commands of a partition.</summary>
+    /// <summary>The index that finds the operator commands of a workflow.</summary>
     /// <param name="includeAnnotation">What this database's provider calls the columns that an index only carries along, or null when
     /// the database has none. They then join the key.</param>
     protected static void IndexOperatorCommands(ModelBuilder modelBuilder, string? includeAnnotation = null) => modelBuilder.Entity<MessageEntity>(b =>
     {
-        const string commands = "\"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0'";
-        Index("IX_elsa_engine_message_CohortGroups", [nameof(MessageEntity.Partition), nameof(MessageEntity.Seen), nameof(MessageEntity.Due), nameof(MessageEntity.Seq)],
-            nameof(MessageEntity.Target)).HasFilter($"\"EventMatch\" IS NULL AND NOT \"Done\" AND {commands}");
-        Index("IX_elsa_engine_message_Pending", [nameof(MessageEntity.Partition), nameof(MessageEntity.Target), nameof(MessageEntity.Seq)],
-            nameof(MessageEntity.Due)).HasFilter($"{commands} AND NOT \"Done\"");
-
-        IndexBuilder Index(string name, string[] key, string carried) => includeAnnotation is null
-            ? b.HasIndex([.. key, carried], name)
-            : b.HasIndex(key, name).HasAnnotation(includeAnnotation, new[] { carried });
+        const string name = "IX_elsa_engine_message_Pending";
+        string[] key = [nameof(MessageEntity.Partition), nameof(MessageEntity.Target), nameof(MessageEntity.Seq)];
+        var index = includeAnnotation is null
+            ? b.HasIndex([.. key, nameof(MessageEntity.Due)], name)
+            : b.HasIndex(key, name).HasAnnotation(includeAnnotation, new[] { nameof(MessageEntity.Due) });
+        index.HasFilter("\"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0' AND NOT \"Done\"");
     });
 
     /// <summary>Compares and orders text by its bytes, whatever the language of the database.</summary>

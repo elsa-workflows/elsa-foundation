@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Kernel.Foundation.Hosting;
 using Contract = Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -162,22 +161,6 @@ public sealed partial class EfStore
 
     internal static string ChildOccurrence(string reference, string id) =>
         reference + "/child/" + FoundationRootCreator.OperationDigest(id);
-
-    internal static string RootChildNoticePredicate(string alias) =>
-        $"""(COALESCE({alias}."Start", '') LIKE '{RootChildNoticePrefix}%' OR COALESCE({alias}."Start", '') LIKE '{RootChildInputPrefix}%' OR COALESCE({alias}."Start", '') = '{RootChildCascadeWire}')""";
-
-    internal static string RootChildTerminatePredicate(string input, string target) =>
-        FormattableString.Invariant($"""
-            ({input}."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND {input}."Kind" = '{Kinds.Terminate}'
-                AND {input}."Start" LIKE '{RootChildInputPrefix}%' AND {input}."Sender" = {target}."Parent")
-            """);
-
-    internal static string RootChildParkInputs(string input, string target) => $"""
-        ({target}."ParkAt" IS NULL OR NOT {RootChildNoticePredicate(input)} OR
-            {RootChildTerminatePredicate(input, target)} AND {target}."ParkClearing" IS NULL
-            AND {target}."CustomHandles" IS NULL
-            AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" s WHERE s."Actor" = {target}."Id"))
-        """;
 
     internal static bool IsRootChildTerminate(Message message) => message.FoundationRootChildInput && message.Kind == Kinds.Terminate;
 

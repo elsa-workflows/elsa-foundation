@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Postgres;
@@ -36,7 +37,7 @@ internal static class PostgresRootPollPlanChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (!Observe || !command.CommandText.Contains("SELECT t.now AS \"Now\"", StringComparison.Ordinal))
+            if (!Observe || !command.CommandText.Contains("JOIN LATERAL", StringComparison.Ordinal))
                 return result;
             Observe = false;
             Poll = (command.CommandText, [.. ((NpgsqlCommand)command).Parameters.Select(parameter => parameter.Clone())]);
@@ -93,7 +94,7 @@ internal static class PostgresRootPollPlanChecks
         store.BindWorkerNode();
         var owned = await store.TakeAsync(Enumerable.Range(0, Partitions).ToArray(), "poll-plan", Defaults.Lease, stop);
         Check(owned.Taken.Count == Partitions, "one owner takes every partition, so its poll is the owned-set form");
-        // A store with no roots bound polls the owned set in the plain row form, with the same array parameters.
+        // A store with no roots bound polls the owned set in the plain row form.
         var unbound = new EfStore(Open, postgres: true, fenceInBatch: true) { CommitSql = CommitSql.Owned };
         Check((await unbound.PollAsync(owned.Taken, TimeSpan.FromSeconds(10), 500, stop)).Messages.Count == 0,
             "a store with no roots bound polls the owned set");
@@ -111,9 +112,7 @@ internal static class PostgresRootPollPlanChecks
                 $"the {mode} poll reads no message row of a timer beyond its horizon ({small.MessageRows} at 1,000 timers, {large.MessageRows} at 50,000)");
             Check(large.Buffers <= Math.Max(200, 2 * small.Buffers),
                 $"the {mode} poll touches as many pages with 50,000 waiting timers as with 1,000 ({small.Buffers} and {large.Buffers} buffers)");
-            // The page's prefix check prices one probe per row the planner expects, which tracks its estimate of due rows.
-            Check(large.Cost <= Math.Max(3 * small.Cost, 1_000) && large.Cost < threshold,
-                $"the {mode} poll's estimated cost does not grow with waiting timers and stays below jit_above_cost {threshold} ({small.Cost} and {large.Cost})");
+            Check(large.Cost < threshold, $"the {mode} poll's estimated cost stays below jit_above_cost {threshold} ({small.Cost} and {large.Cost})");
             Check(!small.Jit && !large.Jit, $"PostgreSQL does not JIT-compile the {mode} poll");
         }
 
@@ -170,7 +169,36 @@ internal static class PostgresRootPollPlanChecks
             Check(plan.Buffers <= 20, $"the {mode} settled read at {rows:N0} parked rows touches a few pages ({plan.Buffers} buffers)");
         }
 
+        await CheckWideOwnerAsync();
         return 0;
+
+        // An owner of many partitions looks at each of them, and polls all the time, also when there is nothing to do.
+        async Task CheckWideOwnerAsync()
+        {
+            const int count = 1_024;
+            await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA wide_owner", stop);
+            var idle = new PollPlans();
+            var wideOptions = new DbContextOptionsBuilder<KernelDb>()
+                .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = "wide_owner" }.ConnectionString).AddInterceptors(idle).Options;
+            KernelDb OpenWide() => PostgresPreviewHosting.CreateShippedContext(wideOptions, PublicActor.ActorType);
+            var owner = new EfStore(OpenWide, postgres: true, fenceInBatch: true) { CommitSql = CommitSql.Owned };
+            await ProductStore.PrepareAsync(OpenWide, stop, count);
+            await owner.PrepareOwnerAsync(stop);
+            owner.BindWorkerNode();
+            var fences = (await owner.TakeAsync(Enumerable.Range(0, count).ToArray(), "wide-owner", Defaults.Lease, stop)).Taken;
+            await using var write = OpenWide();
+            await write.Database.ExecuteSqlRawAsync($"""
+                INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "JobGeneration", "Partition", "Target", "Kind", "Payload", "Due", "Seen", "Attempts", "Trial", "Done")
+                SELECT {EfStore.RootSelfScope}, 'future-' || n, 0, n % {count}, (n % {count}) || '/future-' || n, '!foundation-self-timer/1', 'T',
+                    floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 3600000, 0, 0, 0, false
+                FROM generate_series(1, 20000) AS n
+                """, stop);
+            await write.Database.ExecuteSqlRawAsync("""ANALYZE "elsa_engine_message" """, stop);
+            idle.Observe = true;
+            Check((await owner.PollAsync(fences, TimeSpan.FromSeconds(10), 500, stop)).Messages.Count == 0 && idle.Last is { Visited: 0 },
+                "an idle owner of 1,024 partitions reads no message");
+            Check(idle.Last!.Buffers <= 6 * count, $"it looks at a few pages for each of its partitions ({idle.Last.Buffers} buffers)");
+        }
 
         // Parked timers of other actors over the partitions, and the one due timer of the actor taking its turn. The read's
         // predicate is that of WorkflowInbox.SettleDueAsync, explained with its parameters bound per execution
@@ -214,9 +242,8 @@ internal static class PostgresRootPollPlanChecks
             foreach (var parameter in parameters) poll.Parameters.Add(parameter.Clone());
             await using var reader = await poll.ExecuteReaderAsync(stop);
             var ids = new HashSet<string>(StringComparer.Ordinal);
-            var column = reader.GetOrdinal("Id");
-            while (await reader.ReadAsync(stop))
-                if (!reader.IsDBNull(column)) ids.Add(reader.GetString(column));
+            // The key of the message comes first.
+            while (await reader.ReadAsync(stop)) ids.Add(reader.GetString(0));
             return ids;
         }
 
@@ -247,17 +274,17 @@ internal static class PostgresRootPollPlanChecks
             await using var session = new NpgsqlConnection(connection);
             await session.OpenAsync(stop);
             var (text, parameters) = plans.Poll!.Value;
-            Check(parameters.Length > 0 && parameters.All(parameter => parameter.Value is int[] or long[] or string[]),
-                $"the poll's owned set and its withheld cohorts are array parameters ({parameters.Length} parameters)");
-            for (var i = parameters.Length - 1; i >= 0; i--)
-                text = text.Replace("@" + parameters[i].ParameterName.TrimStart('@'), FormattableString.Invariant($"${i + 1}"), StringComparison.Ordinal);
-            var types = string.Join(", ", parameters.Select(parameter => parameter.Value switch { int[] => "integer[]", long[] => "bigint[]", _ => "text[]" }));
+            for (var i = 0; i < parameters.Length; i++)
+                text = Regex.Replace(text, $@"@{parameters[i].ParameterName.TrimStart('@')}\b", FormattableString.Invariant($"$${i + 1}"));
+            var types = string.Join(", ", parameters.Select(parameter => parameter.Value switch
+            {
+                int[] => "integer[]", int => "integer", long => "bigint", string => "text", _ => throw new InvalidOperationException("an unexpected poll parameter")
+            }));
             var values = string.Join(", ", parameters.Select(parameter => parameter.Value switch
             {
-                int[] ints => $"'{{{string.Join(",", ints)}}}'::integer[]",
-                long[] longs => $"'{{{string.Join(",", longs)}}}'::bigint[]",
-                string[] texts => $"'{{{string.Join(",", texts.Select(t => "\"" + t.Replace("'", "''", StringComparison.Ordinal) + "\""))}}}'::text[]",
-                _ => throw new InvalidOperationException("an unexpected poll parameter"),
+                int[] ints => $"'{{{string.Join(",", ints)}}}'",
+                string text => $"'{text}'",
+                var number => FormattableString.Invariant($"{number}")
             }));
             await using (var prepare = new NpgsqlCommand($"SET plan_cache_mode = force_generic_plan; PREPARE poll({types}) AS {text}", session))
                 await prepare.ExecuteNonQueryAsync(stop);

@@ -79,7 +79,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     StateWire = table.Column<byte[]>(type: "longblob", nullable: true),
                     ParkAt = table.Column<long>(type: "bigint", nullable: true),
                     ParkRevision = table.Column<long>(type: "bigint", nullable: true),
-                    ParkGeneration = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L),
                     ParkJobResult = table.Column<string>(type: "longtext", nullable: true, collation: "utf8mb4_0900_bin"),
                     ParkClearing = table.Column<string>(type: "longtext", nullable: true, collation: "utf8mb4_0900_bin"),
                     ParkClearingKind = table.Column<string>(type: "longtext", nullable: true, collation: "utf8mb4_0900_bin"),
@@ -89,7 +88,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 {
                     table.PrimaryKey("PK_elsa_engine_actor", x => x.Id);
                     table.CheckConstraint("CK_elsa_engine_actor_ParkClearing", "(`ParkClearing` IS NULL) = (`ParkCleared` IS NULL) AND (`ParkClearing` IS NULL) = (`ParkClearingKind` IS NULL) AND (`ParkClearing` IS NULL OR `Status` = 2 AND `ParkAt` IS NOT NULL AND `ParkCleared` > 0 AND `ParkClearingKind` IN ('kernel.terminate', 'kernel.delete'))");
-                    table.CheckConstraint("CK_elsa_engine_actor_ParkGeneration", "`ParkGeneration` >= 0");
                     table.CheckConstraint("CK_elsa_engine_actor_ParkRevision", "`ParkRevision` > 0");
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
@@ -408,15 +406,13 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     KeepUntil = table.Column<long>(type: "bigint", nullable: true),
                     Done = table.Column<bool>(type: "tinyint(1)", nullable: false),
                     ReplyTo = table.Column<string>(type: "longtext", nullable: true, collation: "utf8mb4_0900_bin"),
-                    KeptBy = table.Column<short>(type: "smallint", nullable: true),
-                    ReleasedBy = table.Column<long>(type: "bigint", nullable: true)
+                    KeptBy = table.Column<short>(type: "smallint", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_elsa_engine_message", x => new { x.Id, x.InboxScope });
                     table.UniqueConstraint("AK_elsa_engine_message_Seq", x => x.Seq);
                     table.CheckConstraint("CK_elsa_engine_message_KeptBy", "`KeptBy` IS NULL OR (`KeptBy` IN (0, 1) AND `Done`)");
-                    table.CheckConstraint("CK_elsa_engine_message_ReleasedBy", "`ReleasedBy` IS NULL OR (`ReleasedBy` > 0 AND `InboxScope` IN (-4, -5))");
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
 
@@ -1046,11 +1042,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_engine_message_CohortGroups",
-                table: "elsa_engine_message",
-                columns: new[] { "Done", "InboxScope", "Partition", "Seen", "Due", "Seq", "Target" });
-
-            migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Jobs",
                 table: "elsa_engine_message",
                 columns: new[] { "InboxScope", "Partition", "Target", "JobGeneration" });
@@ -1068,7 +1059,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Partition_Due",
                 table: "elsa_engine_message",
-                columns: new[] { "Done", "Partition", "Due" });
+                columns: new[] { "Done", "Partition", "Due", "Seq" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Partition_Seq",
@@ -1084,11 +1075,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "IX_elsa_engine_message_Pending",
                 table: "elsa_engine_message",
                 columns: new[] { "InboxScope", "Done", "Partition", "Target", "Seq", "Due" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_elsa_engine_message_Released",
-                table: "elsa_engine_message",
-                columns: new[] { "Done", "Partition", "Target", "ReleasedBy", "Seq" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Self",
