@@ -197,9 +197,8 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
       onPointerDown={event => { if (controller.current?.capture()) event.preventDefault(); }} onClick={() => open || scopeOpen ? close("opener") : begin()}>
       Insert data
     </button> : null}
-    {scopeOpen && hasScope ? <AnchoredPopover anchorRef={chooserAnchor}
-      portalContainer={trigger.current?.closest(".wf-property-editor-dialog")} open className="wf-data-chooser"
-      minWidth={220} onDismiss={() => close("none")} onPositioned={() => chooserPanel.current?.querySelector("button")?.focus()}>
+    {scopeOpen && hasScope ? <AnchoredPopover anchorRef={chooserAnchor} open className="wf-data-chooser"
+      minWidth={220} onDismiss={reason => close(reason === "escape" ? "opener" : "none")} onPositioned={() => chooserPanel.current?.querySelector("button")?.focus()}>
       <div ref={chooserPanel} role="dialog" aria-labelledby={chooserId} className="wf-data-chooser-panel"
         onKeyDown={event => {
           if (event.key === "Escape") {

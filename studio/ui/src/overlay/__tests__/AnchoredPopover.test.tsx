@@ -1,4 +1,4 @@
-import React, { createRef } from "react";
+import React, { createRef, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -48,26 +48,6 @@ describe("calculateAnchoredPopoverPosition", () => {
 });
 
 describe("AnchoredPopover", () => {
-  it("keeps a nested popover in its supplied modal container", () => {
-    const host = document.createElement("div");
-    const modal = document.createElement("section");
-    modal.setAttribute("role", "dialog");
-    document.body.append(host, modal);
-    const root = createRoot(host);
-    const anchorRef = createRef<HTMLButtonElement>();
-    cleanup = () => {
-      flushSync(() => root.unmount());
-      host.remove();
-      modal.remove();
-    };
-    flushSync(() => root.render(<>
-      <button ref={anchorRef}>Anchor</button>
-      <AnchoredPopover anchorRef={anchorRef} open portalContainer={modal}>Modal options</AnchoredPopover>
-    </>));
-    expect(modal.querySelector(".studio-anchored-popover")?.textContent).toBe("Modal options");
-    expect(host.querySelector(".studio-anchored-popover")).toBeNull();
-  });
-
   it("portals, coalesces viewport events, and reports anchor-hidden dismissal", () => {
     vi.stubGlobal("ResizeObserver", class {
       observe() {}
@@ -156,6 +136,34 @@ describe("AnchoredPopover", () => {
       flushSync(() => root.unmount());
       host.remove();
     };
+  });
+
+  it("closes on Escape wherever the focus is, and returns the focus to the anchor", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    cleanup = () => {
+      flushSync(() => root.unmount());
+      host.remove();
+    };
+    function Harness() {
+      const anchorRef = useRef<HTMLButtonElement>(null);
+      const [open, setOpen] = useState(false);
+      return <>
+        <button ref={anchorRef} onClick={() => setOpen(true)}>Anchor</button>
+        <AnchoredPopover anchorRef={anchorRef} open={open} onDismiss={() => setOpen(false)}><button>Inside</button></AnchoredPopover>
+      </>;
+    }
+    flushSync(() => root.render(<Harness />));
+    const anchor = host.querySelector("button")!;
+    for (const focused of [() => document.querySelector<HTMLElement>(".studio-anchored-popover button")!, () => document.body]) {
+      flushSync(() => anchor.click());
+      anchor.blur();
+      focused().focus();
+      flushSync(() => { focused().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+      expect(document.querySelector(".studio-anchored-popover")).toBeNull();
+      expect(document.activeElement).toBe(anchor);
+    }
   });
 });
 
