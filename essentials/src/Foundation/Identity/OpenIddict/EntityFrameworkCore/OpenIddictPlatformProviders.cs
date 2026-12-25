@@ -32,7 +32,8 @@ internal static class OpenIddictPlatformProviders
         ArgumentNullException.ThrowIfNull(hostDefaults);
         ArgumentNullException.ThrowIfNull(assemblies);
 
-        var loaded = assemblies.Where(assembly => !assembly.IsDynamic).Distinct().ToArray();
+        // A host and a package can both carry the same assembly, and feature discovery refuses a feature it finds twice.
+        var loaded = assemblies.Where(assembly => !assembly.IsDynamic).DistinctBy(assembly => assembly.FullName).ToArray();
         var descriptors = FeatureDiscovery.DiscoverFeatures(loaded).ToDictionary(feature => feature.Id, StringComparer.OrdinalIgnoreCase);
         var builder = new ShellBuilder(shell);
         hostDefaults.Configure(builder, configuration);

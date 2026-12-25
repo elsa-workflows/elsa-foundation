@@ -148,8 +148,15 @@ public static class EfToolingHost
         CannotUnloadAppDomainException or
         ThreadAbortException);
 
-    private static IEnumerable<Assembly> LoadedAssemblies() =>
-        AssemblyLoadContext.All.SelectMany(context => context.Assemblies).Distinct();
+    /// <summary>
+    /// Every loaded assembly once. A host and a package can both carry the same assembly, and feature discovery refuses a
+    /// feature it finds twice; the package's copy counts, as it does in the running host.
+    /// </summary>
+    internal static IEnumerable<Assembly> LoadedAssemblies() =>
+        AssemblyLoadContext.All
+            .OrderBy(context => context == AssemblyLoadContext.Default)
+            .SelectMany(context => context.Assemblies)
+            .DistinctBy(assembly => assembly.FullName);
 
     private static async Task<EfToolingRequest> ReadAsync(Stream request, CancellationToken cancellationToken)
     {
