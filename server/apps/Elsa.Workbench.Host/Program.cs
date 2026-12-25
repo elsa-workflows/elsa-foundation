@@ -401,16 +401,6 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Agent.OpenAI.OpenAIAgentsFeature).Assembly,
             // Agent source storage.
             typeof(Elsa.Agent.Persistence.EntityFrameworkCore.AgentSourcesEntityFrameworkCoreFeature).Assembly,
-            // Opt-in ETL authoring, execution and inspection for standalone ETL applications.
-            typeof(Elsa.Etl.Design.EtlDesignFeature).Assembly,
-            typeof(Elsa.Etl.Design.Api.EtlDesignApiFeature).Assembly,
-            typeof(Elsa.Etl.Runtime.EtlRuntimeFeature).Assembly,
-            typeof(Elsa.Etl.Runtime.Api.EtlRuntimeApiFeature).Assembly,
-            typeof(Elsa.Etl.Persistence.EntityFrameworkCore.EtlDesignEntityFrameworkCoreFeature).Assembly,
-            // Opt-in durable Rules. Package qualification references these same host assemblies from NuGet;
-            // the configured deployment receipt must still match the active package graph and loaded assets.
-            typeof(Elsa.Rules.Runtime.RulesRuntimeFeature).Assembly,
-            typeof(Elsa.Rules.Persistence.EntityFrameworkCore.RulesRuntimeEntityFrameworkCoreFeature).Assembly,
             typeof(StructuredLogsFeature).Assembly,
             typeof(OpenTelemetryFeature).Assembly,
             // Optional real migration services; the default shell does not enable these features.

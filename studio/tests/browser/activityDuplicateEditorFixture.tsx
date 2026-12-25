@@ -75,11 +75,11 @@ const writeLineCatalog: ActivityCatalogItem = {
     : [{ name: "Done", displayName: "Done", isBrowsable: true }],
   available: true
 };
-const runEtlCatalog: ActivityCatalogItem = {
-  ...writeLineCatalog, activityVersionId: "run-etl-v1", activityTypeKey: "Elsa.RunEtl", displayName: "Run Etl",
-  inputs: [{ referenceKey: "Pipeline", name: "Pipeline", displayName: "Pipeline", typeName: "System.String", isRequired: true }]
+const sendInvoiceCatalog: ActivityCatalogItem = {
+  ...writeLineCatalog, activityVersionId: "send-invoice-v1", activityTypeKey: "Elsa.SendInvoice", displayName: "Send Invoice",
+  inputs: [{ referenceKey: "Recipient", name: "Recipient", displayName: "Recipient", typeName: "System.String", isRequired: true }]
 };
-const missingPipeline = { type: "InputOutput/MissingRequired", path: "write-one/inputs/Pipeline", message: 'Required input "Pipeline" on Run Etl is empty.' };
+const missingRecipient = { type: "InputOutput/MissingRequired", path: "write-one/inputs/Recipient", message: 'Required input "Recipient" on Send Invoice is empty.' };
 
 const denseOutcomeCatalog: ActivityCatalogItem = {
   ...writeLineCatalog,
@@ -102,7 +102,7 @@ const httpEndpointCatalog: ActivityCatalogItem = {
   ]
 };
 
-const notifyBuyer: ActivityNode = staleValidationsFixture ? { ...leafNode("write-one"), activityVersionId: runEtlCatalog.activityVersionId, inputs: [] } : workflowStartFixture ? {
+const notifyBuyer: ActivityNode = staleValidationsFixture ? { ...leafNode("write-one"), activityVersionId: sendInvoiceCatalog.activityVersionId, inputs: [] } : workflowStartFixture ? {
   nodeId: "write-one", activityVersionId: "http-endpoint-v1", outputs: [],
   inputs: [
     { referenceKey: "CanStartWorkflow", value: { expressionType: "Literal", value: "true" } },
@@ -216,8 +216,8 @@ function editorDraft(): WorkflowDraft {
       { nodeId: "write-one", x: 420, y: 180 },
       { nodeId: "write-two", x: 720, y: 180 }
     ],
-    activityPresentation: [{ nodeId: "write-one", displayName: staleValidationsFixture ? "Run Etl" : workflowStartFixture ? "Http Endpoint" : "Notify buyer" }],
-    validationErrors: staleValidationsFixture ? [missingPipeline] : []
+    activityPresentation: [{ nodeId: "write-one", displayName: staleValidationsFixture ? "Send Invoice" : workflowStartFixture ? "Http Endpoint" : "Notify buyer" }],
+    validationErrors: staleValidationsFixture ? [missingRecipient] : []
   };
 }
 
@@ -356,10 +356,10 @@ export function createEditorContext(live?: { status: string; disconnected: boole
     }], paletteHints: { containerModes: ["bpmn"], description: "BPMN Decision is intended for a gateway in a BPMN Process." } },
     { ...writeLineCatalog, activityVersionId: "complete-v1", activityTypeKey: "Elsa.Complete", displayName: "Complete", paletteHints: { resourceKinds: ["activity-definition-graph"] } }
   ] : [];
-  const catalog = [writeLineCatalog, ...(staleValidationsFixture ? [runEtlCatalog] : []), flowchartActivity, sequenceActivity, forEachActivity, ...(slotAssignment ? [whileActivity] : []), ...(rootSlots ? [ifActivity] : []), ...paletteFixtures, ...((adaptivePorts || collectionSlotsFixture || runLayoutFixture) && !bpmnDecisionFixture ? [bpmnActivity] : []), ...(adaptivePorts === "dense" ? [denseOutcomeCatalog] : []), ...(workflowStartFixture ? [httpEndpointCatalog] : []), ...(collectionSlotsFixture ? [collectionFixtureCatalog()] : [])];
+  const catalog = [writeLineCatalog, ...(staleValidationsFixture ? [sendInvoiceCatalog] : []), flowchartActivity, sequenceActivity, forEachActivity, ...(slotAssignment ? [whileActivity] : []), ...(rootSlots ? [ifActivity] : []), ...paletteFixtures, ...((adaptivePorts || collectionSlotsFixture || runLayoutFixture) && !bpmnDecisionFixture ? [bpmnActivity] : []), ...(adaptivePorts === "dense" ? [denseOutcomeCatalog] : []), ...(workflowStartFixture ? [httpEndpointCatalog] : []), ...(collectionSlotsFixture ? [collectionFixtureCatalog()] : [])];
   const validationReads: boolean[] = [];
   (window as Window & { staleValidationReads?: boolean[] }).staleValidationReads = validationReads;
-  const hasEtl = () => !!draft.state.rootActivity && collectActivityNodeIds(draft.state.rootActivity, catalog).has("write-one");
+  const hasSendInvoice = () => !!draft.state.rootActivity && collectActivityNodeIds(draft.state.rootActivity, catalog).has("write-one");
   const compiled = (node: ActivityNode): object => ({
     executableNodeId: `exec-${node.nodeId}`, authoredActivityId: node.nodeId,
     activityType: catalog.find(item => item.activityVersionId === node.activityVersionId)?.activityTypeKey ?? "unknown",
@@ -458,8 +458,8 @@ export function createEditorContext(live?: { status: string; disconnected: boole
           };
         }
         if (staleValidationsFixture && url === "/design/workflows/drafts/draft-1/validations") {
-          const present = hasEtl(); validationReads.push(present);
-          return { errors: present ? [{ code: missingPipeline.type, message: missingPipeline.message, nodeId: "write-one", member: "inputs/Pipeline" }] : [] };
+          const present = hasSendInvoice(); validationReads.push(present);
+          return { errors: present ? [{ code: missingRecipient.type, message: missingRecipient.message, nodeId: "write-one", member: "inputs/Recipient" }] : [] };
         }
         if (url === "/design/workflows/definitions/definition-1") {
           return {
@@ -564,7 +564,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
         if (persistFixture) {
           if (staleValidationsFixture === "slow-save") await new Promise(resolve => setTimeout(resolve, 2200));
           draft = { ...draft, ...body as object };
-          if (staleValidationsFixture) draft.validationErrors = hasEtl() ? [missingPipeline] : [];
+          if (staleValidationsFixture) draft.validationErrors = hasSendInvoice() ? [missingRecipient] : [];
           sessionStorage.setItem(adaptiveStorageKey, JSON.stringify(draft));
         }
         return draft;

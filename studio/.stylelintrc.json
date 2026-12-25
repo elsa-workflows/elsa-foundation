@@ -13,7 +13,6 @@
         "../extensions/Dashboard/studio/**/*.css",
         "../extensions/Decisions/studio/**/*.css",
         "../extensions/Elsa3/studio/**/*.css",
-        "../extensions/Etl/studio/**/*.css",
         "../extensions/ExpressionEditors.JavaScript/studio/**/*.css",
         "../extensions/ExpressionEditors.Liquid/studio/**/*.css",
         "../extensions/ExtensionBuilder/studio/**/*.css",

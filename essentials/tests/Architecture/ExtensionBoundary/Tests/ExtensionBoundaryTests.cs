@@ -54,10 +54,9 @@ public sealed class ExtensionBoundaryTests
         // Weaver and the Acme example contribute to saved dashboard contracts.
         ("Elsa.Weaver.Dashboard", "Elsa.Studio.Dashboard.Core"),
         ("Acme.Processing", "Elsa.Studio.Dashboard.Core"),
-        // Agent and ETL use the shared service connection contracts.
+        // Agent uses the shared service connection contracts.
         ("Elsa.Agent.Api", "Elsa.Connections.Core"),
         ("Elsa.Agent.Connections", "Elsa.Connections.Core"),
-        ("Elsa.Etl.Runtime", "Elsa.Connections.Core"),
         // Connector providers register and resolve connections. OAuth2 also uses the built-in connection services.
         ("Elsa.Integrations.Connectors.Microsoft365", "Elsa.Connections.Core"),
         ("Elsa.Integrations.Connectors.OAuth2", "Elsa.Connections"),

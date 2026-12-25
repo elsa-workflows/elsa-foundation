@@ -199,23 +199,6 @@ not automatic constitution violations.
 | Workflows runtime — kernel API (execution, test runs, executable inspection and retained run details) | [`essentials/src/Workflows/Runtime/KernelApi/EXTENSION_POINTS.md`](essentials/src/Workflows/Runtime/KernelApi/EXTENSION_POINTS.md) |
 | Workflows runtime — actor wait and recovery lifecycle | [Durable resumption](docs/runtime-durable-resumption.md) |
 
-### Rules
-
-| Domain | Catalog |
-|---|---|
-| Rules compilation, invocation preparation and deployment identity | [`extensions/Rules/src/Core/EXTENSION_POINTS.md`](extensions/Rules/src/Core/EXTENSION_POINTS.md) |
-
-### ETL
-
-| Domain | Catalog |
-|---|---|
-| Safe scoped binding discovery | [`extensions/Etl/src/Core/EXTENSION_POINTS.md`](extensions/Etl/src/Core/EXTENSION_POINTS.md) |
-| Draft and immutable publication metadata | [`extensions/Etl/src/Design/Elsa.Etl.Design/EXTENSION_POINTS.md`](extensions/Etl/src/Design/Elsa.Etl.Design/EXTENSION_POINTS.md) |
-| Shared ETL API transport | [`extensions/Etl/src/Api/EXTENSION_POINTS.md`](extensions/Etl/src/Api/EXTENSION_POINTS.md) |
-| Runtime inspection and cancellation API | [`extensions/Etl/src/Runtime/Api/EXTENSION_POINTS.md`](extensions/Etl/src/Runtime/Api/EXTENSION_POINTS.md) |
-| Authoring API operations and host composition | [`extensions/Etl/src/Design/Api/EXTENSION_POINTS.md`](extensions/Etl/src/Design/Api/EXTENSION_POINTS.md) |
-| Studio authoring, inspection and published selection | [`extensions/Etl/studio/Elsa.Studio.Etl/EXTENSION_POINTS.md`](extensions/Etl/studio/Elsa.Studio.Etl/EXTENSION_POINTS.md) |
-
 ### Decisions
 
 | Domain | Catalog |

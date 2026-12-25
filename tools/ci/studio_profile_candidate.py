@@ -127,11 +127,11 @@ def verify_bundle(bundle, arch, run_id, attempt, provenance):
     smoke = read_json(bundle / "qualification" / "smoke.json")
     require((smoke["imageId"], smoke["platform"], smoke["network"]) ==
             (build["profileImageId"], expected["platform"], "none"), f"Smoke receipt mismatch for linux/{arch}")
-    etl = next(row for row in read_json(bundle / "nuget-subjects.json") if row["id"] == "Elsa.Studio.Etl")
+    add_on = next(row for row in read_json(bundle / "nuget-subjects.json") if row["id"] == "Elsa.Studio.Decisions")
     require(smoke["defaultAuth"]["shell"] == 200 and smoke["defaultAuth"]["managementRead"] == 401
             and smoke["defaultAuth"]["managementWrite"] == 401 and smoke["defaultAuth"]["assets"]
-            and "EtlStudio" in smoke["demo"]["enabledFeatures"] and smoke["demo"]["etlAssets"]
-            and smoke["demo"]["etlArchiveSha256"] == etl["sha256"],
+            and "DecisionsStudio" in smoke["demo"]["enabledFeatures"] and smoke["demo"]["addOnAssets"]
+            and smoke["demo"]["addOnArchiveSha256"] == add_on["sha256"],
             f"Smoke evidence is incomplete for linux/{arch}")
 
     images = {role: f"{image}:qualification-{run_id}-{attempt}-{arch}" for role, image in IMAGES.items()}

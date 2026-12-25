@@ -364,8 +364,8 @@ Open an explicitly mounted classic shell with its matching immutable Workbench i
 Keep its `WorkflowsRuntimeEntityFrameworkCore` recovery and hierarchy signing keys with that deployment.
 Current Workbench refuses the classic Runtime API and persistence selectors before opening a store.
 Keep the matching classic deployment for prior opt-ins such as workflow Decisions, Agent human review,
-ETL and Rules workflow waits, classic dispatch, JSON artifact import, reference cleanup and engine tracing.
-The stock Workbench keeps the independent Decision, Agent authoring, ETL, Rules and OpenTelemetry modules.
+classic dispatch, JSON artifact import, reference cleanup and engine tracing.
+The stock Workbench keeps the independent Decision, Agent authoring and OpenTelemetry modules.
 
 For the historical apphost witnesses, build both Workbench and the Native runner from the same
 checkout. Pass the checkout as the second argument after the configuration to the scripts in
