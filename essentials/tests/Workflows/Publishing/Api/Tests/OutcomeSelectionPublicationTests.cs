@@ -168,18 +168,19 @@ public sealed class OutcomeSelectionPublicationTests
         CompileAsync(root, [typeof(FlowchartActivity), .. activityTypes], structures: Structures);
 
     [Theory]
-    [InlineData("MatchFirst")]
-    [InlineData("MatchAny")]
-    public async Task A_connection_from_a_case_with_a_blank_label_publishes_as_Done(string mode)
+    [InlineData("MatchFirst", "", "Done")]
+    [InlineData("MatchAny", "", "Done")]
+    [InlineData("MatchFirst", " a ", "a")]
+    public async Task A_connection_from_a_case_publishes_with_its_trimmed_label_or_Done(string mode, string label, string outcome)
     {
         var root = Flowchart(
-            [Switch("switch", mode, "", "Done"), Leaf("after", typeof(PlainStep))],
-            [new(new("switch", ""), new("after"))]);
+            [Switch("switch", mode, label, outcome), Leaf("after", typeof(PlainStep))],
+            [new(new("switch", label), new("after"))]);
 
         var executable = await Compile(root, typeof(SwitchActivity), typeof(PlainStep));
 
         var node = Assert.Single(executable.RootActivity.DescendantsAndSelf(), node => node.ExecutableNodeId == "switch");
-        Assert.Equal(["Break", "Default", "Done"], node.ActivityContract!.Outcomes.Order(StringComparer.Ordinal));
+        Assert.Equal(["Break", "Default", outcome], node.ActivityContract!.Outcomes.Order(StringComparer.Ordinal));
     }
 
     [Theory]
