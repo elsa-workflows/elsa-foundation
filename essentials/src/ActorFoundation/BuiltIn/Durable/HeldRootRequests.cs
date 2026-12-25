@@ -20,7 +20,6 @@ internal static class HeldRootAdmissions
 internal sealed record HeldRootRequest(string Tenant, string Node, Request Caller, bool ReleaseBeforeCommit, TimeSpan? KeepFor)
 {
     internal bool SingleWait { get; init; }
-    internal bool WaitsOnly { get; init; }
     internal Contract.ActorRef? Receiver { get; set; }
     internal bool IsOpen => Caller.Tenant == Tenant && !Caller.Done;
     internal string Address => Caller.ReplyAddress(Node, ReleaseBeforeCommit);
@@ -34,8 +33,6 @@ internal interface IHeldRootAdmission
     ValueTask<long> ReadClockAsync(CancellationToken token);
     Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token);
     Task<HeldRootAdmission> SendAsync(HeldRootRequest request, string reference, string kind, string? payload, CancellationToken token);
-    Task<Contract.Admission?> AdmitKeyAsync(HeldRootRequest request, Contract.Target.Key key, string kind, string? payload,
-        CancellationToken token);
     Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token);
     ValueTask<Contract.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token);
 }
@@ -131,7 +128,7 @@ internal sealed class HeldRootRequests : IReplyTransport
         StartSpec? spec = null;
         switch (target)
         {
-            case Contract.Target.Ref or Contract.Target.Event or Contract.Target.Key:
+            case Contract.Target.Ref or Contract.Target.Event:
                 break;
             case Contract.Target.Start start:
                 if (startType is null)
@@ -153,8 +150,7 @@ internal sealed class HeldRootRequests : IReplyTransport
         // An early response can arrive before the actor has a readable checkpoint.
         if (target is Contract.Target.Event { SingleWait: true })
             return reply with { Actor = actor };
-        return (spec is not null || target is Contract.Target.Key { Spec: not null }) &&
-            !request.ReleaseBeforeCommit && reply.Error is null ? reply with { Actor = actor } : reply;
+        return spec is not null && !request.ReleaseBeforeCommit && reply.Error is null ? reply with { Actor = actor } : reply;
 
         async Task<Contract.Reply?> IssueAsync(HeldRootRequest caller, CancellationToken token)
         {
@@ -166,27 +162,12 @@ internal sealed class HeldRootRequests : IReplyTransport
                 if (started is null) return new(null, null, Error: "timeout");
                 actor = new Contract.ActorRef(started);
             }
-            else if (target is Contract.Target.Key key)
-            {
-                var result = await admission.AdmitKeyAsync(caller, key, kind, payload, token);
-                actor = result?.Actor;
-                if (result is null) return new(null, null, Error: "timeout");
-                if (result.Reason == Contract.RefusalReason.ObligationOutstanding)
-                    return new(null, null, Error: "in progress") { RefusalReason = result.Reason, RetryAfter = result.RetryAfter };
-                if (result.Outcome == Contract.AdmissionOutcome.Refused)
-                    return new(null, null, Error: result.Reason switch
-                    {
-                        Contract.RefusalReason.Conflict => "conflict",
-                        Contract.RefusalReason.Repeat => "repeat",
-                        _ => "missing"
-                    });
-            }
             else
             {
                 HeldRootAdmission result;
                 if (target is Contract.Target.Event publish)
                 {
-                    caller = caller with { SingleWait = publish.SingleWait, WaitsOnly = publish.WaitsOnly };
+                    caller = caller with { SingleWait = publish.SingleWait };
                     result = await admission.PublishAsync(caller, publish.CorrelationKey, payload, token);
                     actor = caller.Receiver;
                 }
@@ -194,7 +175,7 @@ internal sealed class HeldRootRequests : IReplyTransport
                 if (result == HeldRootAdmission.Expired) return new(null, null, Error: "timeout");
                 if (result == HeldRootAdmission.Refused) return new(null, null, Error: "missing");
                 if (result == HeldRootAdmission.NoWaiter) return new(null, null, Error: "no waiter");
-                if ((caller.SingleWait || caller.WaitsOnly) && result == HeldRootAdmission.Duplicate) return new(null, null, Error: "repeat");
+                if (target is Contract.Target.Event && result == HeldRootAdmission.Duplicate) return new(null, null, Error: "repeat");
             }
             // A duplicate does not attach this new registration to an earlier operation.
             return null;

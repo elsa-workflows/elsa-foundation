@@ -619,7 +619,6 @@ public sealed class KernelInstalledEventStartsTests
                 try
                 {
                     await firstApp.StartAsync(token);
-                    if (shipped) await CheckGenericStartRefusedAsync(firstApp);
                     original = await PublishAsync(services, first, 0, null);
                     Assert.True(original.Succeeded, original.Failure?.Message);
                     var unsupported = await PublishAsync(services, ephemeral, 0, null);
@@ -668,7 +667,6 @@ public sealed class KernelInstalledEventStartsTests
                 try
                 {
                     await restarted.StartAsync(token);
-                    if (shipped) await CheckGenericStartRefusedAsync(restarted);
                     var services = restarted.Services.GetRequiredService<IServiceScopeFactory>();
                     await using (var owner = await services.CreateAsyncScopeAsync(Persistence))
                     {
@@ -1328,7 +1326,7 @@ public sealed class KernelInstalledEventStartsTests
                     command.CommandText = matched ? """
                         SELECT count(*) FROM "elsa_engine_event_publication" p
                         JOIN "elsa_engine_event_dispatch" d ON d."Occurrence" = p."Occurrence"
-                        WHERE p."EventId" = @id AND d."Status" = 1 AND d."LiveComplete" AND d."StartsComplete"
+                        WHERE p."EventId" = @id AND d."Status" = 1 AND d."LiveComplete"
                         """ : """
                         SELECT count(*) FROM "elsa_engine_event_publication" p
                         JOIN "elsa_engine_event_start_page" s ON s."Occurrence" = p."Occurrence"
@@ -1373,15 +1371,6 @@ public sealed class KernelInstalledEventStartsTests
                 await using var read = await services.CreateAsyncScopeAsync(Persistence);
                 return await read.ServiceProvider.GetRequiredService<IRuntimeKernelEventPublicationStore>()
                     .FindAsync(Scope, slot.SlotId, slot.Revision, token);
-            }
-
-            async Task CheckGenericStartRefusedAsync(WebApplication app)
-            {
-                var storage = app.Services.GetRequiredService<KernelShellStorage>();
-                var foundation = await storage.OpenAsync(token);
-                var generic = new Contract.StartSpec(Kernel.WorkflowActor.WorkflowActor.ActorType, "fixture", "{}");
-                await Assert.ThrowsAsync<NotSupportedException>(() =>
-                    foundation.Ingress.SetStartAsync(Tenant, "event:Changed", "unprotected", generic, token).AsTask());
             }
 
             WebApplication OpenShell(bool priorCapabilities = false, string? removedActivity = null)

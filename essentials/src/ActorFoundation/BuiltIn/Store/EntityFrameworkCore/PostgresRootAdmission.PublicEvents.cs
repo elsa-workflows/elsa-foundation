@@ -7,14 +7,14 @@ namespace Kernel.EntityFramework;
 
 internal sealed partial class PostgresRootAdmission
 {
-    internal async Task<bool> MaintainPublicEventsAsync(RootPublicEventStarts.MaintenanceWork work, CancellationToken token)
+    internal async Task<bool> MaintainPublicEventsAsync(RootPublicEventMaintenance.Work work, CancellationToken token)
     {
         await using var db = create();
         db.Database.SetCommandTimeout(TimeSpan.FromSeconds(2));
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
         await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
         bool changed;
-        if (work == RootPublicEventStarts.MaintenanceWork.Cleanup)
+        if (work == RootPublicEventMaintenance.Work.Cleanup)
         {
             var sampled = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
             var candidates = await RootPublicEventPublications.FindCleanupAsync(db, sampled, token);
@@ -23,19 +23,12 @@ internal sealed partial class PostgresRootAdmission
             var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
             changed = await RootPublicEventPublications.CleanupAsync(db, candidates, now, token);
         }
-        else if (work == RootPublicEventStarts.MaintenanceWork.Live)
+        else
         {
             var candidate = await RootPublicEventLiveWaits.FindAsync(db, token);
             if (candidate is null) return false;
             await RootAdmissionStatements.For(db).LockKeysAsync(db, [candidate.Key!], token);
             changed = await RootPublicEventLiveWaits.CatchUpAsync(db, candidate, token);
-        }
-        else
-        {
-            var candidate = await RootPublicEventStarts.FindCatchUpAsync(db, token);
-            if (candidate is null) return false;
-            await RootAdmissionStatements.For(db).LockKeysAsync(db, [candidate.Key!], token);
-            changed = await RootPublicEventStarts.CatchUpAsync(db, candidate, token);
         }
         await CommitAsync(db, transaction, token);
         return changed;
@@ -70,18 +63,6 @@ internal sealed partial class PostgresRootAdmission
         await CommitAsync(db, transaction, token);
         if (result.Outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();
         return result;
-    }
-
-    internal async Task SetPublicEventStartAsync(string tenant, string key, string wait, Contract.StartSpec? spec, CancellationToken token)
-    {
-        await using var db = create();
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-        await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
-        var qualified = tenant + "_" + key;
-        await RootAdmissionStatements.For(db).LockKeysAsync(db, [qualified], token);
-        var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
-        await RootPublicEventStarts.SetAsync(db, tenant, qualified, wait, spec, now, token);
-        await transaction.CommitAsync(token);
     }
 
     internal static async Task RequirePublicEventHostAsync(KernelDb db, RootPublicEventHost? host, CancellationToken token)

@@ -30,7 +30,7 @@ internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.
         ArgumentNullException.ThrowIfNull(options);
         if (options.AllowMultipleWaiters && (options.ServedStart is not null || options.StartWithoutReply))
             return new(EventReplyStatus.Refused);
-        var target = (Contract.Target)new Contract.Target.Event(key) { SingleWait = !options.AllowMultipleWaiters, WaitsOnly = true };
+        var target = (Contract.Target)new Contract.Target.Event(key) { SingleWait = !options.AllowMultipleWaiters };
         var kind = Contract.Kinds.Event;
         var input = payload?.GetRawText();
 

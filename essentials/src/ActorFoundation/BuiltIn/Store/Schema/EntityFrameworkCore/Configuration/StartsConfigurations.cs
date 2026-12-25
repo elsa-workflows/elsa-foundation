@@ -56,32 +56,6 @@ internal sealed class DirectReceiptConfiguration : IEntityTypeConfiguration<Dire
     }
 }
 
-internal sealed class KeyBindingConfiguration : IEntityTypeConfiguration<KeyBindingEntity>
-{
-    public void Configure(EntityTypeBuilder<KeyBindingEntity> b)
-    {
-        b.ToTable("elsa_engine_key_binding", t =>
-        {
-            t.HasCheckConstraint("CK_elsa_engine_key_binding_Generation", "\"Generation\" > 0");
-        });
-        b.HasKey(x => new { x.Tenant, x.KeyDigest });
-        b.HasAlternateKey(x => x.Actor);
-        b.HasIndex(x => x.Reference).IsUnique();
-    }
-}
-
-internal sealed class KeyReceiptConfiguration : IEntityTypeConfiguration<KeyReceiptEntity>
-{
-    public void Configure(EntityTypeBuilder<KeyReceiptEntity> b)
-    {
-        b.ToTable("elsa_engine_key_receipt", t =>
-        {
-            t.HasCheckConstraint("CK_elsa_engine_key_receipt_Generation", "\"Generation\" > 0");
-        });
-        b.HasKey(x => new { x.Actor, x.Operation });
-    }
-}
-
 internal sealed class PreparedStartConfiguration : IEntityTypeConfiguration<PreparedStartEntity>
 {
     public void Configure(EntityTypeBuilder<PreparedStartEntity> b)

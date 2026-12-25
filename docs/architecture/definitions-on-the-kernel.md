@@ -90,12 +90,11 @@ sequenceDiagram
 4. **Serve.** After the commit, the kernel host updates what serves:
    - it adds the workflow to the kernel's registry, a host singleton the shells share;
    - it rebuilds the route table from the serving set;
-   - it points each schedule's run at the new artifact (`ScheduleActor.RegisterRunAsync`) and sets its schedule
-     (`SetAsync`, with the slot's revision as the revision).
+   - it sets each schedule (`SetAsync`, with the slot's revision as the revision).
 
    A failure here reverts the switch, as the old coordinator reverts on a failed observer.
-5. **Deactivate.** The coordinator moves the slot off and removes the workflow from the serving set. For each schedule
-   it calls `StopAsync`, then `RegisterRunAsync(null)`, in that order.
+5. **Deactivate.** The coordinator moves the slot off and removes the workflow from the serving set. It calls `StopAsync`
+   for each schedule.
 6. **Ensure serving.** The slot authority lists slots by definition only. So a process that starts reads the
    publication journal's active records, finds each slot and the executable it names, and maps it into the registry.
    `EnsureServingAsync` does the same for one slot when its artifact is missing from the registry, as it is after a

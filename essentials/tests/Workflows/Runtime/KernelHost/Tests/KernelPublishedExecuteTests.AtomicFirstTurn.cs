@@ -550,7 +550,7 @@ public sealed partial class KernelPublishedExecuteTests
         // established store and only checks it.
         await Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.ActorFoundationMigrations.ApplyPostgreSqlAsync(shared, new(), cancellationToken: token);
         await Kernel.Foundation.Postgres.PostgresPreviewHosting.PrepareStoreAsync(kernel, Kernel.WorkflowActor.WorkflowActor.ActorType,
-            protectsStarts: true, publisherScope: null, token, partitions: 2);
+            publisherScope: null, token, partitions: 2);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -1286,7 +1286,7 @@ public sealed partial class KernelPublishedExecuteTests
                 "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::integer[]%",
                 "WITH wanted AS MATERIALIZED (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::integer[], $5::bigint[]%",
                 "SELECT b.\"Tenant\", b.\"Reference\", b.\"Actor\"%",
-                "SELECT e.\"Revision\", e.\"Status\"%",
+                "SELECT e.\"Id\", e.\"Partition\", e.\"Tenant\", %FOR UPDATE OF \"elsa_engine_actor\"%",
                 "SELECT e.\"Id\", e.\"InboxScope\", %FROM elsa_engine_message AS e%ORDER BY e.\"Seq\"%",
                 "UPDATE elsa_engine_actor SET \"Revision\"%"
             ];

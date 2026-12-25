@@ -39,7 +39,7 @@ internal static class ShippedScheduleOwnerModeChecks
                 ?? throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture."));
             await using (var db = Open())
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
-            await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActorType.ActorType, protectsStarts: false), token, Defaults.ServerPartitions);
+            await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActorType.ActorType), token, Defaults.ServerPartitions);
         }
         else
         {
@@ -100,7 +100,7 @@ internal static class ShippedScheduleOwnerModeChecks
         await using (var db = Open())
         {
             await db.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_schedule_owner_mode" WHERE "Singleton" = 1""", token);
-            if (postgres) await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActorType.ActorType, protectsStarts: false), token, Defaults.ServerPartitions);
+            if (postgres) await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActorType.ActorType), token, Defaults.ServerPartitions);
             else await sqlite!.InstallAsync(token);
 
             await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-incomplete", wantsManaged: false), "missing from the installed root store");

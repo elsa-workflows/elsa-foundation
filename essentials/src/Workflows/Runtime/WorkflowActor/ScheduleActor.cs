@@ -81,9 +81,7 @@ public interface IScheduleOccurrenceAcceptor
 
 /// <summary>
 /// The schedule actor (owner decision of 24 November, card 3 B): one durable actor per recurring start trigger, keyed by
-/// the trigger, with one self-timer for the next occurrence. For a legacy schedule, the host registers the
-/// run on that key (<see cref="RegisterRunAsync"/>), so a republished definition changes the registration, not the actor.
-/// The publication, the consumed timer and the next timer commit in one turn, so an occurrence that commits publishes
+/// the trigger, with one self-timer for the next occurrence. /// The publication, the consumed timer and the next timer commit in one turn, so an occurrence that commits publishes
 /// once; the next timer counts from the turn's time, so an owner that wakes after downtime fires the due occurrence once
 /// and moves on, as the old core's pump does.
 /// A managed schedule uses a timed job to offer the exact authenticated occurrence to the host. Its control revision
@@ -136,46 +134,6 @@ public sealed class ScheduleActor : IActorType
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Inherited = false);
 
     public string Type => ActorType;
-
-    /// <summary>Registers the run each occurrence starts on the trigger's start key; null removes it.</summary>
-    public static ValueTask RegisterRunAsync(IIngress ingress, BoundScope scope, string startKey, WorkflowStart? run, CancellationToken cancellationToken = default) =>
-        ingress.SetStartAsync(scope, startKey, StartWait, run is null ? null : WorkflowActor.Start(run), cancellationToken);
-
-    /// <summary>
-    /// Creates the trigger's schedule actor, or applies <paramref name="revision"/> to it (a publication of the definition,
-    /// say): a repeat of one revision is a duplicate, an older one changes nothing, and a newer one replaces the schedule.
-    /// One revision means one schedule: a revision sent again with another schedule is refused or ignored, and the first is kept. A
-    /// schedule that does not read is refused; a cron expression is read with <paramref name="calendar"/> when one is given.
-    /// </summary>
-    /// <remarks>To unpublish, stop the schedule before removing its run's registration, so no occurrence is published without one.</remarks>
-    public static async ValueTask<Admission> SetAsync(IIngress ingress, BoundScope scope, string key, long revision, RecurringSchedule schedule, string startKey,
-        ICronCalendar? calendar = null, CancellationToken cancellationToken = default)
-    {
-        if (schedule.Kind == RecurringSchedule.Interval ? !RecurringSchedule.TryParseInterval(schedule.Value, out _) : schedule.Kind != RecurringSchedule.Cron || !ReadsCron(calendar, schedule.Value))
-            throw new ArgumentException($"The schedule {schedule.Kind} '{schedule.Value}' does not read.", nameof(schedule));
-        var header = JsonSerializer.Serialize(new ScheduleHeader(schedule with { Value = schedule.Value.Trim() }, startKey, revision));
-        var id = $"{key}#{revision.ToString(CultureInfo.InvariantCulture)}";
-        var created = await ingress.SendAsync(scope, new Target.Key(key, new StartSpec(ActorType, header, History: History.Minimal)), id, SetKind, header,
-            cancellationToken: cancellationToken);
-        // The key's actor exists already: the foundation takes one start per key (Repeat), so the new schedule goes to it as a
-        // message. A repeat of such a message meets that message's receipt, which differs from a start's (Conflict).
-        return created is { Outcome: AdmissionOutcome.Refused, Reason: RefusalReason.Repeat or RefusalReason.Conflict }
-            ? await ingress.SendAsync(scope, new Target.Key(key), id, SetKind, header, cancellationToken: cancellationToken)
-            : created;
-    }
-
-    private static bool ReadsCron(ICronCalendar? calendar, string expression)
-    {
-        if (string.IsNullOrWhiteSpace(expression)) return false;
-        if (calendar is null) return true;
-        try { calendar.Next(expression.Trim(), 0); return true; }
-        catch (Exception refused) when (refused is FormatException or ArgumentException) { return false; }
-    }
-
-    /// <summary>Disarms the trigger's schedule at <paramref name="revision"/>; a later Set re-arms it. A repeat is a duplicate.</summary>
-    public static ValueTask<Admission> StopAsync(IIngress ingress, BoundScope scope, string key, long revision, CancellationToken cancellationToken = default) =>
-        ingress.SendAsync(scope, new Target.Key(key), $"{key}#stop#{revision.ToString(CultureInfo.InvariantCulture)}", StopKind,
-            revision.ToString(CultureInfo.InvariantCulture), cancellationToken: cancellationToken);
 
     public bool Withholds(ActorHeader header) => false;
 

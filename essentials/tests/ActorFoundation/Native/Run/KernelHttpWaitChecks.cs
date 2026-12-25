@@ -225,7 +225,7 @@ internal static class KernelHttpWaitChecks
             var race = new PostgresEventRace();
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).AddInterceptors(race).Options;
-            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicWorkflow.ActorType, protectsStarts: false);
+            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicWorkflow.ActorType);
             race.IsBlockingAsync = async (pid, ct) =>
             {
                 await using var db = Open();

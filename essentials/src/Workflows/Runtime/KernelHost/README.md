@@ -20,8 +20,8 @@ the Native model's definitions.
     version its definition serves.
 - `KernelRuns` is the host-shared run reads: the foundation's reads and the tenant the host binds them to. The
   `WorkflowsRuntimeKernelApi` feature (`Elsa.Workflows.Runtime.KernelApi`) lists a kernel shell's runs from it.
-- `IScheduleActors` is how the coordinator reaches the schedule actors. `IngressScheduleActors` implements it on the
-  host's ingress.
+- `IScheduleActors` is how the coordinator reaches the schedule actors. With `RuntimeManagedScheduleActors` the shell
+  applies the schedules that the publication transaction committed.
 - `KernelTriggerBindingExtractor` reports no old-core triggers, so the publication preflight checks only the slot.
 - `WorkflowsRuntimeKernelFeature` (`WorkflowsRuntimeKernel`) composes the kernel into a shell. After every other feature
   has registered, it replaces the old core's default activation coordinator and trigger extractor with the kernel's.
@@ -63,8 +63,8 @@ the Native model's definitions.
 - `InstalledActivities` runs the .NET activities a host or module installs, and refuses at publish the ones it does not run
   yet; the rules are in [definitions on the kernel](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules).
 - `UnavailableScheduleActors` is for a host that runs no schedule actor. Such a host also says `Schedules: false`, so a
-  Timer or Cron never reaches it. Setting a schedule throws the reason; stopping one and unregistering a run do nothing,
-  so unpublishing never fails on them.
+  Timer or Cron never reaches it. Setting a schedule throws the reason; stopping one does nothing, so unpublishing never
+  fails on it.
 
 The contracts this project implements and the seams it adds are in [EXTENSION_POINTS.md](EXTENSION_POINTS.md).
 

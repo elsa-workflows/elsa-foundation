@@ -47,7 +47,7 @@ internal static class PostgresRootParkedOperatorChecks
         string? Payload, string? Sender, long? KeepUntil, string? ReplyTo, long Seen, int Attempts, long Trial, bool Done, short? KeptBy);
 
     // The product store, bound to this fixture's actor type.
-    private static KernelDb OpenStore(DbContextOptions<KernelDb> options) => PostgresPreviewHosting.CreateShippedContext(options, Probe.Type, false);
+    private static KernelDb OpenStore(DbContextOptions<KernelDb> options) => PostgresPreviewHosting.CreateShippedContext(options, Probe.Type);
 
     internal static async Task<int> RunAsync(bool inBatch, string? only = null)
     {
@@ -588,7 +588,7 @@ internal static class PostgresRootParkedOperatorChecks
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA hosted_authored_withholding", stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "hosted_authored_withholding" }.ConnectionString;
             var hostOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenHosted() => PostgresPreviewHosting.CreateShippedContext(hostOptions, Probe.Type, protectsStarts: false);
+            KernelDb OpenHosted() => PostgresPreviewHosting.CreateShippedContext(hostOptions, Probe.Type);
             await using var set = new Set("hosted-authored", OpenHosted, inBatch, tenant, stop);
             await set.InstallAsync();
 

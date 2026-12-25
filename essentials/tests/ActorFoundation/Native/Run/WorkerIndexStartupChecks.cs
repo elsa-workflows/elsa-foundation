@@ -38,7 +38,7 @@ internal static class WorkerIndexStartupChecks
     private static async Task RunAsync(string path, bool postgres, CancellationToken token)
     {
         var actor = new WorkflowActorType([]);
-        var host = new RootPublicEventHost(actor.Type, false);
+        var host = new RootPublicEventHost(actor.Type);
         var options = new DbContextOptionsBuilder<KernelDb>();
         if (postgres)
             options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
@@ -83,10 +83,10 @@ internal static class WorkerIndexStartupChecks
             if (postgres)
             {
                 await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, Validate, cancellationToken: token);
-                await PostgresPreviewHosting.PrepareStoreAsync(options.Options, actor.Type, false, null, token, partitions: 1);
+                await PostgresPreviewHosting.PrepareStoreAsync(options.Options, actor.Type, null, token, partitions: 1);
             }
             else
-                await SqliteEmbeddedHosting.PrepareStoreAsync(path, actor.Type, protectsStarts: false, publisherScope: null,
+                await SqliteEmbeddedHosting.PrepareStoreAsync(path, actor.Type, publisherScope: null,
                     (file, stop) => ActorFoundationMigrations.ApplySqliteAsync(file, Validate, stop), token);
         }
 

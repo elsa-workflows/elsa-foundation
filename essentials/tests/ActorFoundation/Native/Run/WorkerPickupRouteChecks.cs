@@ -21,7 +21,7 @@ internal static partial class WorkerPickupRouteChecks
         {
             var path = await SqliteEmbeddedHosting.InstallShippedFileAsync(Path.Combine(folder.FullName, "pickup.db"),
                 token,
-                new RootPublicEventHost(Kind, true), ProductStore.MigrateSqliteAsync);
+                new RootPublicEventHost(Kind), ProductStore.MigrateSqliteAsync);
             var scope = Elsa.ActorFoundation.TestSupport.ContractScopes.Bind("default");
             var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, protectRootStart: Protect);
             var starts = requests.BindProtectedRootStarts(scope);

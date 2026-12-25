@@ -233,7 +233,7 @@ internal static partial class KernelAuthoredEventChecks
 
         var pg = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
-        KernelDb OpenPostgres() => PostgresPreviewHosting.CreateShippedContext(pg, model.Type, protectsStarts);
+        KernelDb OpenPostgres() => PostgresPreviewHosting.CreateShippedContext(pg, model.Type);
         if (!attachExisting)
         {
             await using var database = OpenPostgres();

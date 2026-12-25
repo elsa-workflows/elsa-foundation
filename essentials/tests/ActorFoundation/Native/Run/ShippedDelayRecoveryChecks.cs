@@ -55,7 +55,7 @@ internal static class ShippedDelayRecoveryChecks
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString);
             KernelDb Open() => OpenWith(options.Options);
             KernelDb OpenWith(DbContextOptions<KernelDb> configuration) => postgres
-                ? PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType, protectsStarts: false)
+                ? PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType)
                 : KernelDb.ForRoots(configuration);
 
             var cold = new EfStore(Open, postgres);
@@ -65,7 +65,7 @@ internal static class ShippedDelayRecoveryChecks
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
                 await ProductStore.PrepareAsync(Open, token);
             }
-            else await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, protectsStarts: false, token);
+            else await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, token);
 
             var scope = EmbeddedTenant.Bind("shipped-delay");
             bool Authorize(Contract.BoundScope caller, Contract.ActorRef _, string kind) =>

@@ -2063,9 +2063,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 Interlocked.Increment(ref script._requests);
                 return reply(cancellationToken);
             }
-
-            public ValueTask SetStartAsync(Contract.BoundScope scope, string key, string wait, Contract.StartSpec? spec,
-                CancellationToken cancellationToken = default) => inner.SetStartAsync(scope, key, wait, spec, cancellationToken);
         }
     }
 

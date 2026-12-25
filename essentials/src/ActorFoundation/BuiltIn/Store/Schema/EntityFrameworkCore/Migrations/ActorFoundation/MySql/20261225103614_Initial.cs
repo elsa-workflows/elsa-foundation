@@ -205,15 +205,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     Status = table.Column<int>(type: "int", nullable: false),
                     LiveThroughActor = table.Column<string>(type: "longtext", nullable: true, collation: "utf8mb4_0900_bin"),
                     LiveThroughWait = table.Column<string>(type: "longtext", nullable: true, collation: "utf8mb4_0900_bin"),
-                    LiveComplete = table.Column<bool>(type: "tinyint(1)", nullable: false),
-                    StartThrough = table.Column<string>(type: "longtext", nullable: true, collation: "utf8mb4_0900_bin"),
-                    StartsComplete = table.Column<bool>(type: "tinyint(1)", nullable: false)
+                    LiveComplete = table.Column<bool>(type: "tinyint(1)", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_elsa_engine_event_dispatch", x => x.Occurrence);
                     table.CheckConstraint("CK_elsa_engine_event_dispatch_LiveThrough", "(`LiveThroughActor` IS NULL) = (`LiveThroughWait` IS NULL)");
-                    table.CheckConstraint("CK_elsa_engine_event_dispatch_Order", "`LiveComplete` OR (`StartThrough` IS NULL AND NOT `StartsComplete`)");
                     table.CheckConstraint("CK_elsa_engine_event_dispatch_Partition", "`Partition` >= 0");
                     table.CheckConstraint("CK_elsa_engine_event_dispatch_Status", "`Status` IN (0, 1, 2)");
                 })
@@ -353,48 +350,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
-                name: "elsa_engine_event_start_wait",
-                columns: table => new
-                {
-                    Tenant = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false, collation: "utf8mb4_0900_bin"),
-                    Key = table.Column<string>(type: "varchar(321)", maxLength: 321, nullable: false, collation: "utf8mb4_0900_bin"),
-                    Wait = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false, collation: "utf8mb4_0900_bin"),
-                    Incarnation = table.Column<string>(type: "longtext", nullable: false, collation: "utf8mb4_0900_bin"),
-                    Start = table.Column<string>(type: "longtext", nullable: false, collation: "utf8mb4_0900_bin"),
-                    RetainFrom = table.Column<long>(type: "bigint", nullable: false),
-                    CatchAfter = table.Column<long>(type: "bigint", nullable: false),
-                    CatchThrough = table.Column<long>(type: "bigint", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_elsa_engine_event_start_wait", x => new { x.Tenant, x.Key, x.Wait });
-                    table.CheckConstraint("CK_elsa_engine_event_start_wait_CatchUp", "`CatchAfter` <= `CatchThrough`");
-                })
-                .Annotation("MySQL:Charset", "utf8mb4");
-
-            migrationBuilder.CreateTable(
-                name: "elsa_engine_event_target",
-                columns: table => new
-                {
-                    Tenant = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false, collation: "utf8mb4_0900_bin"),
-                    Publication = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false, collation: "utf8mb4_0900_bin"),
-                    Registration = table.Column<string>(type: "varchar(36)", maxLength: 36, nullable: false, collation: "utf8mb4_0900_bin"),
-                    Key = table.Column<string>(type: "longtext", nullable: false, collation: "utf8mb4_0900_bin"),
-                    Wait = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false, collation: "utf8mb4_0900_bin"),
-                    EventId = table.Column<string>(type: "longtext", nullable: false, collation: "utf8mb4_0900_bin"),
-                    Start = table.Column<string>(type: "longtext", nullable: false, collation: "utf8mb4_0900_bin"),
-                    Payload = table.Column<string>(type: "longtext", nullable: true, collation: "utf8mb4_0900_bin"),
-                    PayloadEscaped = table.Column<bool>(type: "tinyint(1)", nullable: false),
-                    Reference = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: true, collation: "utf8mb4_0900_bin")
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_elsa_engine_event_target", x => new { x.Tenant, x.Publication, x.Registration });
-                    table.CheckConstraint("CK_elsa_engine_event_target_Payload", "NOT `PayloadEscaped` OR `Payload` IS NOT NULL");
-                })
-                .Annotation("MySQL:Charset", "utf8mb4");
-
-            migrationBuilder.CreateTable(
                 name: "elsa_engine_journal",
                 columns: table => new
                 {
@@ -414,44 +369,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     table.CheckConstraint("CK_elsa_engine_journal_EntryBytes", "`EntryBytes` > 0");
                     table.CheckConstraint("CK_elsa_engine_journal_FirstSequence", "`FirstSequence` > 0");
                     table.CheckConstraint("CK_elsa_engine_journal_LastSequence", "`LastSequence` BETWEEN `FirstSequence` AND 9007199254740991 AND `LastSequence` - `FirstSequence` < 2147483647");
-                })
-                .Annotation("MySQL:Charset", "utf8mb4");
-
-            migrationBuilder.CreateTable(
-                name: "elsa_engine_key_binding",
-                columns: table => new
-                {
-                    Tenant = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false, collation: "utf8mb4_0900_bin"),
-                    KeyDigest = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false, collation: "utf8mb4_0900_bin"),
-                    KeyBytes = table.Column<byte[]>(type: "longblob", nullable: false),
-                    Actor = table.Column<string>(type: "varchar(191)", maxLength: 191, nullable: false, collation: "utf8mb4_0900_bin"),
-                    Partition = table.Column<int>(type: "int", nullable: false),
-                    Generation = table.Column<long>(type: "bigint", nullable: false),
-                    Reference = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false, collation: "utf8mb4_0900_bin"),
-                    ReuseAfter = table.Column<long>(type: "bigint", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_elsa_engine_key_binding", x => new { x.Tenant, x.KeyDigest });
-                    table.UniqueConstraint("AK_elsa_engine_key_binding_Actor", x => x.Actor);
-                    table.CheckConstraint("CK_elsa_engine_key_binding_Generation", "`Generation` > 0");
-                })
-                .Annotation("MySQL:Charset", "utf8mb4");
-
-            migrationBuilder.CreateTable(
-                name: "elsa_engine_key_receipt",
-                columns: table => new
-                {
-                    Actor = table.Column<string>(type: "varchar(191)", maxLength: 191, nullable: false, collation: "utf8mb4_0900_bin"),
-                    Operation = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false, collation: "utf8mb4_0900_bin"),
-                    Fingerprint = table.Column<string>(type: "longtext", nullable: false, collation: "utf8mb4_0900_bin"),
-                    Generation = table.Column<long>(type: "bigint", nullable: false),
-                    Reference = table.Column<string>(type: "longtext", nullable: false, collation: "utf8mb4_0900_bin")
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_elsa_engine_key_receipt", x => new { x.Actor, x.Operation });
-                    table.CheckConstraint("CK_elsa_engine_key_receipt_Generation", "`Generation` > 0");
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
 
@@ -663,8 +580,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 columns: table => new
                 {
                     Singleton = table.Column<bool>(type: "tinyint(1)", nullable: false),
-                    ActorType = table.Column<string>(type: "longtext", nullable: false, collation: "utf8mb4_0900_bin"),
-                    ProtectsStarts = table.Column<bool>(type: "tinyint(1)", nullable: false)
+                    ActorType = table.Column<string>(type: "longtext", nullable: false, collation: "utf8mb4_0900_bin")
                 },
                 constraints: table =>
                 {
@@ -1106,31 +1022,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_engine_event_start_wait_CatchUp",
-                table: "elsa_engine_event_start_wait",
-                column: "CatchThrough");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_elsa_engine_event_target_Pending",
-                table: "elsa_engine_event_target",
-                columns: new[] { "Reference", "Tenant", "Publication", "Wait" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_elsa_engine_event_target_Reference",
-                table: "elsa_engine_event_target",
-                column: "Reference",
-                unique: true);
-
-            migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_journal_Partition_Actor_LastSequence",
                 table: "elsa_engine_journal",
                 columns: new[] { "Partition", "Actor", "LastSequence" },
-                unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_elsa_engine_key_binding_Reference",
-                table: "elsa_engine_key_binding",
-                column: "Reference",
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -1331,19 +1225,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "elsa_engine_event_start_target");
 
             migrationBuilder.DropTable(
-                name: "elsa_engine_event_start_wait");
-
-            migrationBuilder.DropTable(
-                name: "elsa_engine_event_target");
-
-            migrationBuilder.DropTable(
                 name: "elsa_engine_journal");
-
-            migrationBuilder.DropTable(
-                name: "elsa_engine_key_binding");
-
-            migrationBuilder.DropTable(
-                name: "elsa_engine_key_receipt");
 
             migrationBuilder.DropTable(
                 name: "elsa_engine_message");

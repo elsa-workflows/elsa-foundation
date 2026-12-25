@@ -73,7 +73,7 @@ internal static class PostgresRootParkOpeningChecks
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var recoveryQuote = new RecoveryQuoteObservation();
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(recoveryQuote).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Probe.ActorType, false);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Probe.ActorType);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch)
             { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));

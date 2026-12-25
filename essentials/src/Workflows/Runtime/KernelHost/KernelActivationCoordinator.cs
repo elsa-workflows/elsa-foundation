@@ -385,16 +385,9 @@ public sealed class KernelActivationCoordinator(
         if (schedules is not RuntimeManagedScheduleActors)
         {
             foreach (var schedule in after)
-            {
-                await schedules.RegisterRunAsync(schedule.StartKey, schedule.Start(), cancellationToken);
                 await schedules.SetAsync(schedule.Key, revision, Recurring(schedule), schedule.StartKey, cancellationToken);
-            }
             foreach (var schedule in before.Where(old => after.All(now => now.Key != old.Key)))
-            {
-                // Stop first, so no occurrence is published without a run registered.
                 await schedules.StopAsync(schedule.Key, revision, cancellationToken);
-                await schedules.RegisterRunAsync(schedule.StartKey, null, cancellationToken);
-            }
         }
         await ApplyTriggerIndexesAsync(cancellationToken);
     }
