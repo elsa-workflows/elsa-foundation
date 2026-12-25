@@ -103,14 +103,7 @@
           "Elsa.Workflows.Runtime.WorkflowActor": "[4.0.0-dev, )",
           "Kernel.Foundation.InMemory": "[1.0.0, )",
           "Kernel.Native.Legacy": "[1.0.0, )",
-          "Kernel.Statecharts": "[1.0.0, )",
           "Kernel.Workflows": "[1.0.0, )"
-        }
-      },
-      "kernel.statecharts": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )"
         }
       },
       "Kernel.Workflows": {

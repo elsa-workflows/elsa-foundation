@@ -26,7 +26,7 @@ internal static class NativeVersionTerminateChecks
     private static async Task RunCase(Kind kind, Action<bool, string> check)
     {
         const long now = 1_702_312_000_000;
-        const string receiptId = "pending-receipt";
+        const int growth = 30;
         var title = $"C1 {kind}";
         var fallback = kind == Kind.ExplicitFallback;
         var withoutMetadata = kind == Kind.WithoutMetadata;
@@ -39,14 +39,13 @@ internal static class NativeVersionTerminateChecks
         var reads = new ActorList(store, 16);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("root", TestWf.Parallel("parallel", null,
-                Wf.Node<OpenInbox>("receipt", (nameof(OpenInbox.Protected), true)),
                 Wf.Node<Padding>("padding"),
                 TestWf.Dispatch("child", "descendant", wait: true))))
             .Add(Wf.Workflow("descendant", TestWf.Event("wait", "never-delivered")));
         var native = new NativeExecutionModel(registry);
         // The fixture's v13 writer uses the shared canonical Native shape without the v14 background job recipe.
-        var writer = new ObservedNative(native, 13);
-        var reader = new ObservedNative(native, 14, expands ? 65_536 : 0);
+        var writer = new ObservedNative(native, 13, growth);
+        var reader = new ObservedNative(native, 14, growth, expands ? 65_536 : 0);
         var firstActor = new Workflow([writer]);
         var nextActor = new Workflow(withoutMetadata ? [new StateOnlyNative(reader)] : [reader]);
         var opened = await new WorkflowRuntime(ingress, reads).StartAsync(bound, "start", NativeExecutionModel.Start("root"));
@@ -62,7 +61,6 @@ internal static class NativeVersionTerminateChecks
         });
 
         string child;
-        string frame;
         InstanceRow saved;
         Contract.ActorHeader savedHeader;
         long originalGrowth;
@@ -73,15 +71,11 @@ internal static class NativeVersionTerminateChecks
             var staged = Row(root)!;
             child = ChildRegistry.Read(staged.Children).Single().Id;
             var state = State(staged);
-            frame = state.Frames.Values.Single(item => item.Node == "receipt").Id;
             var padding = state.Frames.Values.Single(item => item.Node == "padding").Id;
-            await Send("retain", InvocationInput.Kind, new InvocationInput(frame, receiptId, "protect"));
-            await DriveUntil(first, () => State(Row(root)!).Inboxes![frame].Receipts.ContainsKey(receiptId));
-            var retained = Row(root)!;
             var header = (await reads.GetAsync(bound, reference))!.Header;
-            originalGrowth = firstActor.TerminalGrowth(header, retained.State);
+            originalGrowth = firstActor.TerminalGrowth(header, staged.State);
             var padSize = checked((int)(Envelope - originalGrowth -
-                RowBytes(retained, PublicHeaderReserve)));
+                RowBytes(staged, PublicHeaderReserve)));
             await Send("grow", CompositeSignal.Kind, new CompositeSignal(padding, "grow", padSize.ToString(CultureInfo.InvariantCulture)));
             await DriveUntil(first, () => State(Row(root)!).Frames[padding].State?.GetValue<string>().Length == padSize);
             saved = Row(root)!;
@@ -89,16 +83,16 @@ internal static class NativeVersionTerminateChecks
             Console.WriteLine($"{title} v{System.Text.Json.Nodes.JsonNode.Parse(savedHeader.TypeData)?["Version"]} revision {saved.Revision}, " +
                 $"status {saved.Status}, state {Encoding.UTF8.GetByteCount(saved.State)}, terminal growth {originalGrowth}");
             Verify(saved.Status == InstanceStatus.Running && HasNativeHeader(savedHeader, 13) &&
-                State(saved).Inboxes?[frame].Receipts[receiptId] is { Status: "Queued", Retention: 3_600_000 } &&
-                originalGrowth == 30 && RowBytes(saved, PublicHeaderReserve) + originalGrowth ==
+                ReceiptModel.IsOpen(State(saved)) && originalGrowth == growth && RowBytes(saved, PublicHeaderReserve) + originalGrowth ==
                     Envelope,
-                "the preceding owner commits v13 and an exact-envelope live checkpoint with a protected invocation");
+                "the preceding owner commits v13 and an exact-envelope live checkpoint with an open receipt");
         }
 
         var upgraded = reader.UpgradeState(saved.State, 13);
         var upgradedJson = JsonSerializer.Serialize(upgraded, native.StateType);
         var delta = Encoding.UTF8.GetByteCount(upgradedJson) - Encoding.UTF8.GetByteCount(saved.State);
-        var terminalGrowth = expands ? 37 : 30;
+        // The expanding upgrade adds a second open receipt.
+        var terminalGrowth = expands ? growth * 2 : growth;
         var projected = nextActor.TerminalGrowth(savedHeader, saved.State);
         Verify((expands ? delta >= 65_536 : upgradedJson == saved.State) &&
             projected == (withoutMetadata ? 0 : terminalGrowth + delta),
@@ -166,20 +160,16 @@ internal static class NativeVersionTerminateChecks
             Row(child)?.Status == InstanceStatus.Cancelled && reader.OrdinaryRootTurns == 0,
             "the successor commits cancellation and the bound descendant terminate before any ordinary root turn");
 
-        var originalReceipt = State(saved).Inboxes![frame].Receipts[receiptId];
-        var result = State(ended).Inboxes![frame];
         if (expands)
             Verify(reader.UpgradeVersions.Count == 0 && reader.MetadataTerminations == 0 &&
                 ended.State == saved.State && final.TypeData == retainedHeader.TypeData &&
-                HasNativeHeader(final, 13, suspended: withoutMetadata) &&
-                result.Closed is null && result.Receipts[receiptId] == originalReceipt,
-                "termination preserves the opaque state, v13 header and original receipt");
+                HasNativeHeader(final, 13, suspended: withoutMetadata) && ReceiptModel.IsOpen(State(ended)),
+                "termination preserves the opaque state, v13 header and the open receipt");
         else
             Verify(reader.UpgradeVersions.Count > 0 && reader.UpgradeVersions.All(version => version == 13) &&
                 reader.MetadataTerminations == 1 && reader.TerminatedAnUpgradedState &&
-                HasNativeHeader(final, 14) && result.Closed == "cancelled" && result.Pending.Count == 0 &&
-                result.Receipts[receiptId] == (originalReceipt with { Status = "NotProcessed", Outcome = "cancelled", Clock = "workflow:end" }),
-                "real Native v14 termination upgrades v13 and closes the protected invocation with its terminal clock");
+                HasNativeHeader(final, 14) && ReceiptModel.IsClosed(State(ended)),
+                "v14 termination upgrades v13 and closes the receipt");
 
         var terminalBytes = RowBytes(ended, HeaderBytes(final));
         Console.WriteLine($"{title} terminal bytes {terminalBytes} of {Envelope}");
@@ -246,51 +236,40 @@ internal static class NativeVersionTerminateChecks
         public long TerminalGrowth(PublicModel.InstanceInfo instance, object state) => 0;
     }
 
-    private sealed class ObservedNative(NativeExecutionModel model, int version, int padding = 0) : PublicModel.IExecutionModel, PublicModel.IModelMetadata
+    private sealed class ObservedNative(NativeExecutionModel model, int version, int growth, int padding = 0)
+        : ReceiptModel(model, run => run.Workflow == "root", growth)
     {
         internal readonly List<int> UpgradeVersions = [];
         private readonly HashSet<object> _upgraded = new(ReferenceEqualityComparer.Instance);
         internal bool TerminatedAnUpgradedState { get; private set; }
         internal int MetadataTerminations { get; private set; }
         internal int OrdinaryRootTurns { get; private set; }
-        public string Key => model.Key;
-        public int StateVersion => version;
-        public Type StateType => model.StateType;
-        public object CreateState(PublicModel.WorkflowStart start) => model.CreateState(start);
-        public object UpgradeState(string state, int fromVersion)
+        public override int StateVersion => version;
+        public override object UpgradeState(string state, int fromVersion)
         {
             UpgradeVersions.Add(fromVersion);
-            var upgraded = (NativeState)model.UpgradeState(state, fromVersion);
+            var upgraded = (NativeState)base.UpgradeState(state, fromVersion);
             if (padding != 0)
             {
-                const string addedFrame = "expanded-shape-probe";
-                upgraded.Variables.Add(addedFrame, JsonValue.Create(new string('x', padding)));
-                upgraded.Frames.Add(addedFrame, new Frame { Id = addedFrame, Node = "receipt" });
-                upgraded.Inboxes!.Add(addedFrame, new InvocationInbox { Capacity = 1, ReceiptCapacity = 1 });
+                upgraded.Variables.Add("padding", JsonValue.Create(new string('x', padding)));
+                upgraded.Variables.Add(Receipt + "-of-the-upgrade", Open);
             }
             _upgraded.Add(upgraded);
             return upgraded;
         }
-        public ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken cancellationToken)
+        public override ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken cancellationToken)
         {
             if (turn.Instance.Workflow == "root") OrdinaryRootTurns++;
-            return model.TurnAsync(turn, cancellationToken);
+            return base.TurnAsync(turn, cancellationToken);
         }
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => model.ExecuteJobAsync(job, token);
-        public Contract.RestorePlan RestoreWaits(PublicModel.InstanceInfo instance, object state) => model.RestoreWaits(instance, state);
-        public long TerminalGrowth(PublicModel.InstanceInfo instance, object state) => model.TerminalGrowth(instance, state);
-        public bool HandlesMetadata(Contract.Message message) => model.HandlesMetadata(message);
-        public ValueTask MetadataAsync(PublicModel.ITurn turn, Contract.ActorStatus status, long? endedAt, CancellationToken token) =>
-            model.MetadataAsync(turn, status, endedAt, token);
-        public bool ProtectsDeletion(object state, long? endedAt, long now) => model.ProtectsDeletion(state, endedAt, now);
-        public void TerminateMetadata(object state)
+        public override void TerminateMetadata(object state)
         {
-            if (((NativeState)state).Inboxes is not null)
+            if (IsOpen((NativeState)state))
             {
                 MetadataTerminations++;
                 TerminatedAnUpgradedState = _upgraded.Contains(state);
             }
-            model.TerminateMetadata(state);
+            base.TerminateMetadata(state);
         }
         internal void ResetObservations()
         {

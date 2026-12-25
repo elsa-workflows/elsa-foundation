@@ -8,6 +8,7 @@ using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using PublicModel = Kernel.Model.Contracts;
 using PublicActor = Kernel.WorkflowActor.WorkflowActor;
+using static Kernel.Testing.NativeTerminalFixture;
 
 namespace Kernel.Native.Run;
 
@@ -37,7 +38,7 @@ internal static class PostgresRootRetirementChecks
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("finish", TestWf.Sequence("instant")))
-            .Add(Wf.Workflow("protect", Wf.Node<PostgresRootTerminateChecks.InvocationWait>("receive")));
+            .Add(Wf.Workflow("protect", Wf.Node<Idle>("idle")));
         var model = new ProtectedReceiptModel(new NativeExecutionModel(registry));
         var actorType = new PublicActor([model]);
 
@@ -64,7 +65,7 @@ internal static class PostgresRootRetirementChecks
                 Contract.AdmissionOutcome.Accepted, "a protected model can reach an ordinary ended checkpoint");
             protectedBefore = await Drive(owner, protectedActor, InstanceStatus.Cancelled);
             Check(protectedBefore.Revision == active.Revision + 1 &&
-                protectedBefore.TerminalAt is not null && Json.Read<NativeState>(protectedBefore.State!).Inboxes?.Count == 1,
+                protectedBefore.TerminalAt is not null && ReceiptModel.IsClosed(Json.Read<NativeState>(protectedBefore.State!)),
                 "the protected Native state and terminal clock are persisted");
             staleEpoch = ((Worker)owner).Epoch;
         }
@@ -353,27 +354,13 @@ internal static class PostgresRootRetirementChecks
         Console.WriteLine($"ok {description}");
     }
 
-    private sealed class ProtectedReceiptModel(NativeExecutionModel model) : PublicModel.IExecutionModel, PublicModel.IModelMetadata
+    private sealed class ProtectedReceiptModel(NativeExecutionModel model) : ReceiptModel(model, run => run.Workflow == "protect")
     {
-        public string Key => model.Key;
-        public Type StateType => model.StateType;
-        public int StateVersion => model.StateVersion;
         internal long? ObservedTerminalTime { get; private set; }
-        public object CreateState(PublicModel.WorkflowStart start) => model.CreateState(start);
-        public object UpgradeState(string state, int version) => model.UpgradeState(state, version);
-        public ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken stop) => model.TurnAsync(turn, stop);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken stop) => model.ExecuteJobAsync(job, stop);
-        public Contract.RestorePlan RestoreWaits(PublicModel.InstanceInfo instance, object state) => model.RestoreWaits(instance, state);
-        public long TerminalGrowth(PublicModel.InstanceInfo instance, object state) => model.TerminalGrowth(instance, state);
-        public bool HandlesMetadata(Contract.Message message) => model.HandlesMetadata(message);
-        public ValueTask MetadataAsync(PublicModel.ITurn turn, Contract.ActorStatus status, long? endedAt, CancellationToken stop) =>
-            model.MetadataAsync(turn, status, endedAt, stop);
-        public void TerminateMetadata(object state) => model.TerminateMetadata(state);
 
-        // Deterministic model policy for the physical writer fixture.
-        public bool ProtectsDeletion(object state, long? endedAt, long now)
+        public override bool ProtectsDeletion(object state, long? endedAt, long now)
         {
-            if (state is not NativeState { Inboxes.Count: > 0 }) return false;
+            if (!base.ProtectsDeletion(state, endedAt, now)) return false;
             ObservedTerminalTime = endedAt;
             return endedAt is not null;
         }

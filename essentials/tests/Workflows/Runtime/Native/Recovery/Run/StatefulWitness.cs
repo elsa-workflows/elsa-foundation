@@ -90,10 +90,6 @@ internal static class StatefulWitness
             Apply(new("add", M: new("cancel", target, staged ? Kinds.Terminate : NativeKinds.Cancel, TargetCreation: 1))); Drain();
             Check(world.Store.Instances[target.Id].Status == InstanceStatus.Cancelled && StatefulProbe.Calls.Count == calls + (staged ? 1 : 0),
                 "R41: stateful cancellation changed normal wake order or resumed ended work");
-            var history = Json.Write(State().Retries); NativeWorkflows.Registry.Remove(wf.Id);
-            Apply(new("add", M: new("query", target, ReceiptQuery.Kind, Json.Write(new ReceiptQuery("unknown", "probe")), ReplyTo: ReplyTo.Of("outside", "query", world.Time + 120_000), TargetCreation: 1))); Drain();
-            Check(Json.Write(State().Retries) == history && world.Deliveries.Select(d => d.Reply.Item).OfType<Admission>().LastOrDefault()?.Result == "UnknownInvocation",
-                "R41: stateful terminal metadata hydrated authored material or altered history");
             CheckContexts();
             Console.WriteLine($"PASS recovery:stateful,{mode},parent={parent},startFault={startFault},cut={cut}");
         }

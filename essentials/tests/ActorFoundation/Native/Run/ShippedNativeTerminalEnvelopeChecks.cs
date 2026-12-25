@@ -36,7 +36,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             var cold = new EfStore(open, postgres);
             var runtime = new WorkflowRuntime(ingress, reads);
             var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.Parallel("root", null,
-                Wf.Node<OpenInbox>("receive"), Wf.Node<Padding>("padding"))));
+                Wf.Node<Padding>("padding"))));
             var native = new NativeExecutionModel(registry, new() { SelfSends = false });
             // The earlier runner uses the canonical Native shape without features requiring v14.
             var v13 = new PostgresRootTerminateChecks.ObservedNative(native, 13);
@@ -46,11 +46,10 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             var overflow = await StartAsync("overflow");
             EfStore.RootImage saved;
             long previousEpoch;
-            string exactInbox;
             int exactPadding;
             await using (var original = await OwnAsync("original", new PublicActor([v13])))
             {
-                (saved, exactInbox, exactPadding) = await GrowAsync(original, exact, extraBytes: 0);
+                (saved, exactPadding) = await GrowAsync(original, exact, extraBytes: 0);
                 await GrowAsync(original, overflow, extraBytes: 1);
                 previousEpoch = original.Epoch;
             }
@@ -71,11 +70,10 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 terminal.Header.EndedAt == ended.TerminalAt && terminal.Header.Ref == exact,
                 "the replacement owner stamps the exact terminal revision and time and publishes the matching terminal selection");
             var terminalState = State(ended);
-            var closedInbox = terminalState.Inboxes![exactInbox];
             Check(Version(ended) == native.StateVersion && v14.UpgradedOnTerminate && v14.OrdinaryTurns == 0 &&
                 terminalState.Frames.Values.Single(frame => frame.Node == "padding").State!.GetValue<string>().Length == exactPadding &&
-                terminalState.Inboxes.Count == 1 && closedInbox.Closed == "cancelled",
-                "Terminate upgrades before any ordinary turn and closes the authored inbox with its padding intact");
+                ReceiptModel.IsClosed(terminalState),
+                "Terminate upgrades before any ordinary turn and closes the receipt with the padding intact");
 
             var content = await ReadPhysicalContentAsync(ended.Actor.Id);
             var journal = await cold.ReadJournalOfAsync(0, ended.Actor.Id, 0, token);
@@ -91,15 +89,14 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 (await runtime.StartAsync(scope, id, NativeExecutionModel.Start(Definition), cancellationToken: token)).Actor
                 ?? throw new InvalidOperationException($"The {id} root start was refused.");
 
-            async Task<(EfStore.RootImage Checkpoint, string Inbox, int Padding)> GrowAsync(Worker owner, Contract.ActorRef reference, int extraBytes)
+            async Task<(EfStore.RootImage Checkpoint, int Padding)> GrowAsync(Worker owner, Contract.ActorRef reference, int extraBytes)
             {
                 var before = await DriveAsync(owner, reference, 1);
                 var state = State(before);
-                var receivingFrame = state.Frames.Values.Single(frame => frame.Node == "receive").Id;
                 var row = committed[reference.Id];
                 var growth = row.FoundationDispatchHeader!.TerminalGrowth;
-                Check(growth == 7 && state.Inboxes is { Count: 1 } && state.Inboxes[receivingFrame].Closed is null,
-                    "the committed Native state contains one open invocation inbox with its closure reserve");
+                Check(growth == 7 && ReceiptModel.IsOpen(state),
+                    "the committed state holds one open receipt with its closure reserve");
                 // Padding replaces the empty frame state with ASCII, adding exactly this many UTF-8 bytes.
                 var padding = checked((int)(Envelope - RowBytes(row, PublicHeaderReserve) - growth + extraBytes));
                 var paddingFrame = state.Frames.Values.Single(frame => frame.Node == "padding").Id;
@@ -119,7 +116,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                         (await reads.GetAsync(scope, reference, token)) is { Park: not null, Header.EndedAt: null },
                         "one extra byte opens Park and preserves the previous checkpoint without a terminal stamp");
                 }
-                return (result, receivingFrame, padding);
+                return (result, padding);
             }
 
             async Task SendAsync<T>(Contract.ActorRef reference, string id, string kind, T message) =>
