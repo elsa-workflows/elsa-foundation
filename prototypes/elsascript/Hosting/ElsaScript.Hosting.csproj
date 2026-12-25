@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><Version>0.6.0-innovation</Version></PropertyGroup>
+  <PropertyGroup><Version>0.7.0-innovation</Version></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Activities/ElsaScript.Activities.csproj" />
     <ProjectReference Include="../Native/ElsaScript.Native.csproj" />

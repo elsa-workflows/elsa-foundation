@@ -1,16 +1,16 @@
 using System.Text.Json;
 using ElsaScript;
+using ElsaScript.Hosting;
 
 namespace Innovation.Studio;
 
 // Only the dedicated, explicitly mounted local export directory is visible to this host mode.
 internal static class RunSnapshots
 {
-    private sealed record Step(string Phase, string Name, Location At, int Sequence, string? Detail);
-    private sealed record Entry(long Revision, Step Step);
+    private sealed record Entry(long Revision, ScriptEvent Step);
     private sealed record Snapshot(string Run, string Definition, string Artifact, string Version, string Source,
         DateTimeOffset ObservedAt, string Status, string[] Imports, Entry[] History, bool Waiting,
-        JsonElement? Task, JsonElement? Output);
+        JsonElement? Task, JsonElement? Output, JsonElement[]? Tasks, JsonElement? Fault);
 
     public static object Read(string path)
     {

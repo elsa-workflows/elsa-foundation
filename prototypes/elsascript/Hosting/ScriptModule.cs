@@ -25,7 +25,7 @@ public sealed record PublishedScript(WorkflowExecutable Executable, IReadOnlyDic
 public static class ScriptModule
 {
     public static IServiceCollection AddElsaScript(this IServiceCollection services, ActivityExposure? exposure = null) =>
-        services.AddActivity<ScriptProgram>().AddActivity<ScriptDelay>().AddActivity<ScriptFunction>()
+        services.AddActivity<ScriptProgram>().AddActivity<ScriptJoin>().AddActivity<ScriptDelay>().AddActivity<ScriptFunction>()
             .AddSingleton(exposure ?? ActivityExposure.Discoverable).AddScoped<HostedCatalog>().AddScoped<ScriptDirectory>();
 }
 
@@ -65,106 +65,139 @@ public sealed class ScriptDirectory(IActivityRegistry registry, HostedCatalog ca
 
     private PublishedScript Build(string source, Script script, Definition entry)
     {
-        var tape = new Lowering(script, (id, _, _) => Kernel.Native.Wf.Node<ScriptFrame>(id)).Sequential(entry.Name);
-        var children = new List<ExecutableNode>();
-        var mappings = new List<Argument[]>();
-        var failures = new List<FailureOutcome?>();
-        var pins = new List<ActivityPin>();
-        foreach (var op in tape.Where(op => op.Code is Op.Call or Op.Fork))
-        {
-            if (op.Code == Op.Fork || script.Workflows.ContainsKey(op.Name))
-                throw new ScriptError(op.At, "This host supports sequential entries without workflow calls.");
-            string type = "ElsaScript.Delay", version = "1.0.0";
-            Argument[] args = [new("Milliseconds", 0)];
-            IReadOnlyDictionary<string, object>? constants = null;
-            FailureOutcome? failure = null;
-            bool automatic = false;
-            var export = script.Bindings.GetValueOrDefault(op.Name);
-            if (export?.Function != null)
-            {
-                type = "ElsaScript.Function";
-                args = [new("Arguments", 0, Whole: true)];
-                constants = new Dictionary<string, object>
-                {
-                    ["Identity"] = export.Identity, ["Contract"] = ScriptFunction.Digest(export)
-                };
-            }
-            else if (export?.Activity is { } activity)
-            {
-                type = activity;
-                version = export.Version;
-                if (catalog.Routes.TryGetValue(export.Identity, out var route))
-                {
-                    args = route.Arguments;
-                    constants = route.Constants;
-                    failure = route.Failure;
-                }
-                else automatic = true;
-            }
-            else if (op.Name != "delay") throw new ScriptError(op.At, $"Unsupported hosted call '{op.Name}'.");
-            var registration = registry.Find(type, version);
-            if (registration == null || registration.Unavailable != null || registration.Descriptor.Version != version)
-                throw new ScriptError(op.At, $"Missing exact activity {type} v{version}.");
-            var descriptor = registration.Descriptor;
-            var digest = ActivityCatalog.Digest(descriptor);
-            if (export?.Activity != null && export.Contract != digest)
-                throw new ScriptError(op.At, $"The registered contract changed for {type} v{version}.");
-            pins.Add(new(type, version, digest, automatic));
-            if (automatic)
-            {
-                var call = script.Expressions.Keys.First(x => x.Kind == Kind.Call && x.Name == op.Name && x.At == op.At);
-                var fields = call.Parts.Length > 0 ? script.Expressions[call.Parts[0]].Fields : null;
-                args = descriptor.Inputs.Where(d => fields == null || fields.ContainsKey(ActivityCatalog.Key(d.Key)))
-                    .Select(d => new Argument(d.Key, 0, fields == null ? null : ActivityCatalog.Key(d.Key))).ToArray();
-            }
-            if (args.Any(a => !a.Whole && (a.Index < 0 || a.Index >= op.Keys!.Length)))
-                throw new ScriptError(op.At, $"Invalid argument mapping for {type} v{version}.");
-            var argsAtRuntime = args.Where(a => !a.Literal).ToArray();
-            var inputs = argsAtRuntime.Select((a, i) => Variable(a.Input, "arg" + i)).ToList();
-            foreach (var argument in args.Where(a => a.Literal))
-            {
-                var call = script.Expressions.Keys.Single(x => x.Kind == Kind.Call && x.Name == op.Name && x.At == op.At);
-                var value = call.Parts[argument.Index];
-                if (argument.Member != null)
-                {
-                    var index = Array.IndexOf(value.Keys, argument.Member);
-                    if (value.Kind != Kind.Record || index < 0)
-                        throw new ScriptError(value.At, $"Supply a fixed record with '{argument.Member}'.");
-                    value = value.Parts[index];
-                }
-                if (value.Kind != Kind.Literal || value.Value == null)
-                    throw new ScriptError(value.At, $"Supply a fixed literal for {argument.Input}.");
-                inputs.Add(Literal(argument.Input, value.Value, value.Name));
-            }
-            if (constants != null) inputs.AddRange(constants.Select(pair => Literal(pair.Key, pair.Value)));
-            if (inputs.Select(i => i.InputKey).Distinct().Count() != inputs.Count ||
-                inputs.Any(i => !descriptor.Inputs.Any(d => d.Key == i.InputKey)) ||
-                descriptor.Inputs.Any(d => d.Required && !d.DefaultValue.HasValue && inputs.All(i => i.InputKey != d.Key)))
-                throw new ScriptError(op.At, $"Input contract mismatch for {type} v{version}.");
-            if (failure != null && !descriptor.Outcomes.Contains(failure.Outcome))
-                throw new ScriptError(op.At, $"Unknown failure outcome '{failure.Outcome}' for {type}.");
-            failures.Add(failure);
-            mappings.Add(argsAtRuntime);
-            children.Add(Node("step" + op.N, type, version, inputs));
-        }
-        var bindings = new[] { Literal(WorkflowIntrinsicInputKeys.Name, "result", "String"), Variable(WorkflowIntrinsicInputKeys.Value, "arg0") };
-        children.Add(new("result", "result", "elsa.intrinsic.setoutput", "1.0.0", WellKnownRuntimeActivityConsumers.Intrinsic,
-            JsonSerializer.SerializeToElement(new { kind = "SetOutput", schemaVersion = "1.0.0" }),
-            bindings.ToDictionary(i => i.InputKey), new Dictionary<string, string>(), intrinsicKind: WorkflowIntrinsicKind.SetOutput));
-        var imports = script.Bindings.Values.Select(b => b.Identity).Order(StringComparer.Ordinal).ToArray();
-        var plan = new Plan(source, entry.Name, [.. entry.Parameters.Keys], tape, [.. mappings], [.. failures], [.. pins],
-            [.. Enumerable.Range(0, Math.Max(1, mappings.Select(m => m.Length).DefaultIfEmpty().Max())).Select(i => "arg" + i)], imports);
-        var root = Node("root", "ElsaScript.Program", "1.0.0",
-            [new("Arguments", new ValueTypeDescriptor("Object"), Inline, RuntimeInputBindingSource.WorkflowRequest,
-                workflowRequest: new RuntimeWorkflowRequestReference("arguments"))],
-            [new("Steps", children)], new("elsascript.program", "1.0.0", JsonSerializer.SerializeToElement(plan, Json)));
-        var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { compiler = "0.6", root }, Json)));
+        var serial = 0;
+        var root = Frame("root", entry.Body, null);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { compiler = "0.7", root }, Json)));
         var identity = new WorkflowExecutableIdentity(hash, entry.Id!, entry.Id + "-" + hash, entry.Version ?? "1", "sha256:" + hash);
         var executable = new WorkflowExecutable(identity, root, new Dictionary<string, WorkflowExecutableResumeTarget>(),
             DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
             new WorkflowExecutableInputContract(1, [new WorkflowDeclaredInput("arguments", new TypeReference("Object"), true)]),
             null, null, null, new IncidentStrategyReference("Fault", "1"));
         return new(executable, entry.Parameters.Keys.Zip(script.Signatures[entry.Name].Inputs).ToDictionary(p => p.First, p => p.Second));
+
+        string NextId(Location at) => ++serial <= 10_000 ? "script" + serial :
+            throw new ScriptError(at, "Expanded workflow exceeds 10,000 nodes.");
+
+        ExecutableNode Join(string key, Syntax site, string parent)
+        {
+            var map = site.Kind == Kind.Map;
+            var spec = new JoinSpec(site.Keys, map ? site.Name : null, site.Limit);
+            var bodies = map ? [site.Parts[1]] : site.Parts;
+            var branches = bodies.Select(b => Frame(NextId(b.At), b, key)).ToList();
+            var payload = JsonSerializer.SerializeToElement(new JoinPlan(spec, ["arg0"]), Json);
+            return Node(key, "ElsaScript.Join", "1.0.0", [Variable("Arguments", "arg0", parent)],
+                [new("Branches", branches)], new("elsascript.join", "1.0.0", payload));
+        }
+
+        ExecutableNode Frame(string key, Syntax body, string? parent)
+        {
+            var (tape, sites) = Lowering.Scope(script, body);
+            var children = new List<ExecutableNode>();
+            var mappings = new List<Argument[]>();
+            var failures = new List<FailureOutcome?>();
+            var pins = new List<ActivityPin?>();
+            foreach (var op in tape.Where(op => op.Code is Op.Call or Op.Fork))
+            {
+                var childId = NextId(op.At);
+                if (op.Code == Op.Fork || script.Workflows.ContainsKey(op.Name))
+                {
+                    children.Add(op.Code == Op.Fork ? Join(childId, sites[op.N], key)
+                        : Frame(childId, script.Workflows[op.Name].Body, key));
+                    pins.Add(null);
+                    failures.Add(null);
+                    mappings.Add([]);
+                    continue;
+                }
+                string type = "ElsaScript.Delay", version = "1.0.0";
+                Argument[] args = [new("Milliseconds", 0)];
+                IReadOnlyDictionary<string, object>? constants = null;
+                FailureOutcome? failure = null;
+                bool automatic = false;
+                var export = script.Bindings.GetValueOrDefault(op.Name);
+                if (export?.Function != null)
+                {
+                    type = "ElsaScript.Function";
+                    args = [new("Arguments", 0, Whole: true)];
+                    constants = new Dictionary<string, object>
+                    {
+                        ["Identity"] = export.Identity, ["Contract"] = ScriptFunction.Digest(export)
+                    };
+                }
+                else if (export?.Activity is { } activity)
+                {
+                    type = activity;
+                    version = export.Version;
+                    if (catalog.Routes.TryGetValue(export.Identity, out var route))
+                    {
+                        args = route.Arguments;
+                        constants = route.Constants;
+                        failure = route.Failure;
+                    }
+                    else automatic = true;
+                }
+                else if (op.Name != "delay") throw new ScriptError(op.At, $"Unsupported hosted call '{op.Name}'.");
+                var registration = registry.Find(type, version);
+                if (registration == null || registration.Unavailable != null || registration.Descriptor.Version != version)
+                    throw new ScriptError(op.At, $"Missing exact activity {type} v{version}.");
+                var descriptor = registration.Descriptor;
+                var digest = ActivityCatalog.Digest(descriptor);
+                if (export?.Activity != null && export.Contract != digest)
+                    throw new ScriptError(op.At, $"The registered contract changed for {type} v{version}.");
+                pins.Add(new(type, version, digest, automatic));
+                if (automatic)
+                {
+                    var call = sites[op.N];
+                    var fields = call.Parts.Length > 0 ? script.Expressions[call.Parts[0]].Fields : null;
+                    args = descriptor.Inputs.Where(d => fields == null || fields.ContainsKey(ActivityCatalog.Key(d.Key)))
+                        .Select(d => new Argument(d.Key, 0, fields == null ? null : ActivityCatalog.Key(d.Key))).ToArray();
+                }
+                if (args.Any(a => !a.Whole && (a.Index < 0 || a.Index >= op.Keys!.Length)))
+                    throw new ScriptError(op.At, $"Invalid argument mapping for {type} v{version}.");
+                var argsAtRuntime = args.Where(a => !a.Literal).ToArray();
+                var inputs = argsAtRuntime.Select((a, i) => Variable(a.Input, "arg" + i, key)).ToList();
+                foreach (var argument in args.Where(a => a.Literal))
+                {
+                    var call = sites[op.N];
+                    var value = call.Parts[argument.Index];
+                    if (argument.Member != null)
+                    {
+                        var index = Array.IndexOf(value.Keys, argument.Member);
+                        if (value.Kind != Kind.Record || index < 0)
+                            throw new ScriptError(value.At, $"Supply a fixed record with '{argument.Member}'.");
+                        value = value.Parts[index];
+                    }
+                    if (value.Kind != Kind.Literal || value.Value == null)
+                        throw new ScriptError(value.At, $"Supply a fixed literal for {argument.Input}.");
+                    inputs.Add(Literal(argument.Input, value.Value, value.Name));
+                }
+                if (constants != null) inputs.AddRange(constants.Select(pair => Literal(pair.Key, pair.Value)));
+                if (inputs.Select(i => i.InputKey).Distinct().Count() != inputs.Count ||
+                    inputs.Any(i => !descriptor.Inputs.Any(d => d.Key == i.InputKey)) ||
+                    descriptor.Inputs.Any(d => d.Required && !d.DefaultValue.HasValue && inputs.All(i => i.InputKey != d.Key)))
+                    throw new ScriptError(op.At, $"Input contract mismatch for {type} v{version}.");
+                if (failure != null && !descriptor.Outcomes.Contains(failure.Outcome))
+                    throw new ScriptError(op.At, $"Unknown failure outcome '{failure.Outcome}' for {type}.");
+                failures.Add(failure);
+                mappings.Add(argsAtRuntime);
+                children.Add(Node(childId, type, version, inputs));
+            }
+            if (parent == null)
+            {
+                var bindings = new[] { Literal(WorkflowIntrinsicInputKeys.Name, "result", "String"),
+                    Variable(WorkflowIntrinsicInputKeys.Value, "arg0", key) };
+                children.Add(new("result", "result", "elsa.intrinsic.setoutput", "1.0.0", WellKnownRuntimeActivityConsumers.Intrinsic,
+                    JsonSerializer.SerializeToElement(new { kind = "SetOutput", schemaVersion = "1.0.0" }),
+                    bindings.ToDictionary(i => i.InputKey), new Dictionary<string, string>(), intrinsicKind: WorkflowIntrinsicKind.SetOutput));
+            }
+            var plan = new Plan(parent == null ? source : null, entry.Name, tape, [.. mappings], [.. failures], [.. pins],
+                [.. Enumerable.Range(0, Math.Max(1, mappings.Select(m => m.Length).DefaultIfEmpty().Max())).Select(i => "arg" + i)],
+                parent == null ? [.. script.Bindings.Values.Select(b => b.Identity).Order(StringComparer.Ordinal)] : []);
+            RuntimeInputBinding input = parent != null ? Variable("Arguments", "arg0", parent) :
+                new("Arguments", new ValueTypeDescriptor("Object"), Inline, RuntimeInputBindingSource.WorkflowRequest,
+                    workflowRequest: new RuntimeWorkflowRequestReference("arguments"));
+            return Node(key, "ElsaScript.Program", "1.0.0", [input],
+                [new("Steps", children)], new("elsascript.program", "1.0.0", JsonSerializer.SerializeToElement(plan, Json)));
+        }
     }
 
     public async Task PublishAsync(PublishedScript script, CancellationToken token = default)
@@ -210,8 +243,8 @@ public sealed class ScriptDirectory(IActivityRegistry registry, HostedCatalog ca
         new(key, key, type, version, ActivityRegistry.CatalogConsumer, JsonSerializer.SerializeToElement(new { }),
             inputs.ToDictionary(i => i.InputKey), new Dictionary<string, string>(), slots, structure);
 
-    private static RuntimeInputBinding Variable(string key, string name) =>
-        new(key, new ValueTypeDescriptor("Object"), Inline, RuntimeInputBindingSource.VariableRead, variable: new RuntimeVariableReference(name, "root"));
+    private static RuntimeInputBinding Variable(string key, string name, string scope) =>
+        new(key, new ValueTypeDescriptor("Object"), Inline, RuntimeInputBindingSource.VariableRead, variable: new RuntimeVariableReference(name, scope));
 
     private static RuntimeInputBinding Literal(string key, object value, string alias = "Object") =>
         new(key, new ValueTypeDescriptor(alias), Inline, RuntimeInputBindingSource.Literal,

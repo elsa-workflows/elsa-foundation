@@ -50,6 +50,33 @@ internal sealed class Batch
     public int Active { get; set; }
     public JsonNode?[] Results { get; set; } = [];
     public SortedDictionary<int, ActivityFault> Faults { get; set; } = [];
+
+    public void Settle(int index, JsonNode? result, ActivityFault? fault)
+    {
+        if (fault != null) Faults.Add(index, fault);
+        else Results[index] = result?.DeepClone();
+        Active--;
+    }
+
+    public void Fill(JoinSpec spec, JsonObject environment, JsonArray? items, Action<int, JsonObject> schedule)
+    {
+        while (Next < Results.Length && Active < spec.Limit)
+        {
+            var index = Next++;
+            var locals = environment.DeepClone().AsObject();
+            if (spec.Item != null) locals[spec.Item] = items![index]?.DeepClone();
+            schedule(index, locals);
+            Active++;
+        }
+    }
+
+    public JsonNode Collect(JoinSpec spec)
+    {
+        if (spec.Item != null) return new JsonArray(Results);
+        var record = new JsonObject();
+        for (int i = 0; i < spec.Keys.Length; i++) record.Add(spec.Keys[i], Results[i]);
+        return record;
+    }
 }
 
 internal sealed class JoinFrame : CompositeActivity
@@ -76,36 +103,18 @@ internal sealed class JoinFrame : CompositeActivity
     {
         var batch = context.GetState<Batch>();
         var index = int.Parse(tag, System.Globalization.CultureInfo.InvariantCulture);
-        if (fault != null)
-            batch.Faults.Add(index, fault);
-        else
-            batch.Results[index] = result?.DeepClone();
-        batch.Active--;
+        batch.Settle(index, result, fault);
         Advance(context, batch);
     }
 
     private void Advance(CompositeContext context, Batch batch)
     {
-        while (batch.Next < batch.Results.Length && batch.Active < Spec.Limit)
-        {
-            var index = batch.Next++;
-            var locals = Environment.DeepClone().AsObject();
-            if (Spec.Item != null)
-                locals[Spec.Item] = Items![index]?.DeepClone();
+        batch.Fill(Spec, Environment, Items, (index, locals) =>
             context.Schedule(context.Children[Spec.Item == null ? index : 0],
                 index.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                new Dictionary<string, JsonNode?> { [Compiler.Local] = locals });
-            batch.Active++;
-        }
-        if (batch.Active > 0)
-        { context.SetState(batch); return; }
-        if (batch.Faults.Count > 0)
-        { context.Fault(Faults.Combine(batch.Faults, Spec.Keys)); return; }
-        if (Spec.Item != null)
-        { context.Complete(result: new JsonArray(batch.Results)); return; }
-        var record = new JsonObject();
-        for (int i = 0; i < Spec.Keys.Length; i++)
-            record.Add(Spec.Keys[i], batch.Results[i]);
-        context.Complete(result: record);
+                new Dictionary<string, JsonNode?> { [Compiler.Local] = locals }));
+        if (batch.Active > 0) context.SetState(batch);
+        else if (batch.Faults.Count > 0) context.Fault(Faults.Combine(batch.Faults, Spec.Keys));
+        else context.Complete(result: batch.Collect(Spec));
     }
 }

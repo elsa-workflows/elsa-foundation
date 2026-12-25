@@ -1,33 +1,60 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, Clock3, RefreshCw, History, Code2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock3, CircleStop, RefreshCw, History, Code2 } from "lucide-react";
 import { StudioButton as Button, StatusChip, StudioShellBreadcrumbs } from "@elsa-workflows/studio-ui";
 import type { Span } from "./scriptEditor";
 
 type Event = { revision: number; step: {
+  reference?: string; frame?: string; path?: string[]; parent?: string; label?: string; causes?: string[];
   phase: string; name: string; detail?: string; sequence: number; at: { line: number; column: number }
 }};
+type Review = { id: string; title: string; reference?: string; assigneeId: string };
 type Snapshot = { colors: Span[]; report: {
   definition: string; run: string; source: string; artifact: string; version: string; imports: string[];
   status: string; history: Event[]; observedAt: string; output?: {result?: unknown}; waiting: boolean;
-  task?: { id: string; title: string; reference?: string; assigneeId: string }
+  task?: Review; tasks?: Review[]
 }};
 
 function timeline(events: Event[]) {
-  // Retain distinct occurrences of the same call. A return shares the preceding sequence.
+  // Step numbers are scoped to one activation, including each iteration of a parallel loop.
   const calls = new Map<string, Event>();
+  const children = new Map<string, string[]>();
   const counts = new Map<string, number>();
-  for (const event of events) {
-    const key = event.step.phase === "returned" ? "return" : String(event.step.sequence);
-    calls.set(key, event);
+  for (const {revision, step} of events) {
+    const frame = step.frame ?? "root";
+    const call = frame + "/" + step.sequence;
+    const returned = step.phase === "returned";
+    const fault = step.phase === "faulted";
+    // A branch's implicit return adds no information after its last step. Keep pure branches.
+    if (returned && step.parent && (step.sequence || !step.path?.length)) continue;
+    if (fault && calls.get(call)?.step.phase === "failed") continue;
+    const key = returned || fault ? frame + "/" + step.phase : call;
+    const previous = calls.get(key);
+    if (!previous) {
+      const parent = step.parent ?? "";
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent)!.push(key);
+    }
+    calls.set(key, {revision, step: {...step, label: step.label ?? previous?.step.label}});
   }
-  return [...calls.entries()].map(([key, event]) => {
-    const { name, at, phase } = event.step;
-    const id = name + "/" + at.line + "/" + at.column;
+  const rows = [];
+  const pending = [...(children.get("") ?? [])].reverse();
+  while (pending.length) {
+    const key = pending.pop()!;
+    const event = calls.get(key)!;
+    const { name, at, phase, label, parent, path, frame } = event.step;
+    const group = parent ? calls.get(parent)?.step.name : null;
+    const branch = group === "parallel" || group === "parallel for" ? path?.at(-1) : undefined;
+    if (phase === "returned" && parent && !branch) continue;
+    const id = [frame, name, at.line, at.column].join("/");
     const attempt = (counts.get(id) ?? 0) + 1;
     counts.set(id, attempt);
-    const label = phase === "returned" ? "Return" : name === "delay" ? "Delay" : name;
-    return { key, ...event, label, attempt };
-  });
+    const title = phase === "returned" ? "Return" : name === "delay" ? "Delay" : name || "Expression";
+    const nested = children.get(key) ?? [];
+    rows.push({ key, ...event, label: [branch, title, label].filter(Boolean).join(" · "),
+      attempt, depth: path?.length ?? 0, composite: nested.length > 0 });
+    for (let i = nested.length - 1; i >= 0; i--) pending.push(nested[i]);
+  }
+  return rows;
 }
 
 function Source({ snapshot, line, column }: { snapshot: Snapshot; line?: number; column?: number }) {
@@ -54,13 +81,16 @@ function Source({ snapshot, line, column }: { snapshot: Snapshot; line?: number;
   })}</pre>;
 }
 
-export function RunHistory({load, initialRun = "", back, decide}: {
+export function RunHistory({load, initialRun = "", back, decide, cancel}: {
   load: () => Promise<Snapshot[]>; initialRun?: string; back?: () => void;
+  cancel?: (run: string) => Promise<void>;
   decide?: (run: string, task: string, approve: boolean) => Promise<void>;
 }) {
   const [items, setItems] = useState<Snapshot[]>([]);
   const [run, select] = useState(initialRun);
   const [awaiting, waitForRun] = useState(!!initialRun);
+  const [taskId, selectTask] = useState("");
+  const confirm = useRef<HTMLDialogElement>(null);
   const [submitted, markSubmitted] = useState("");
   const [selection, choose] = useState("");
   const [error, fail] = useState("");
@@ -68,15 +98,21 @@ export function RunHistory({load, initialRun = "", back, decide}: {
   const target = useRef<HTMLDivElement>(null);
   const selected = items.find(s => s.report.run === run) ?? (awaiting ? undefined : items[0]);
   const report = selected?.report;
+  const tasks = report?.tasks ?? (report?.task ? [report.task] : []);
+  const task = tasks.find(t => t.id === taskId) ?? tasks[0];
   const rows = timeline(report?.history ?? []);
   const current = rows.find(row => row.key === selection) ?? rows.at(-1);
   const result = report?.output?.result;
-  const status = report?.status === "Faulted" ? "Faulted" : report?.task ? "Awaiting approval" :
+  const terminal = report && ["Cancelled", "Faulted"].includes(report.status);
+  const status = terminal ? report.status : task ? "Awaiting approval" :
     report?.waiting ? "Waiting for timer" : typeof result === "string" ? result : report?.status;
-  async function refresh() {
-    setBusy(true);
+  const requestId = useRef(0);
+  async function refresh(background = false) {
+    const id = ++requestId.current;
+    if (!background) setBusy(true);
     try {
       const result = await load();
+      if (id !== requestId.current) return;
       setItems(result);
       if (result.some(item => item.report.run === run)) waitForRun(false);
       else if (!awaiting) {
@@ -84,22 +120,33 @@ export function RunHistory({load, initialRun = "", back, decide}: {
         choose("");
       }
       fail("");
-    } catch (e) { fail((e as Error).message); }
-    finally { setBusy(false); }
+    } catch (e) { if (id === requestId.current) fail((e as Error).message); }
+    finally { if (id === requestId.current) setBusy(false); }
   }
   useEffect(() => { void refresh(); }, []);
   useEffect(() => {
-    if (!back || busy || error || (!awaiting && (!report || (report.task && report.task.id !== submitted) || ["Faulted", "Finished", "Cancelled"].includes(report.status)))) return;
-    const timer = setTimeout(() => void refresh(), 1200);
+    if (!back || busy || error || (!awaiting && (!report || ["Faulted", "Finished", "Cancelled"].includes(report.status)))) return;
+    const timer = setTimeout(() => void refresh(true), 1200);
     return () => clearTimeout(timer);
-  }, [back, busy, error, awaiting, report, submitted]);
+  }, [back, busy, error, awaiting, report]);
   async function complete(approve: boolean) {
-    if (!report?.task || !decide) return;
+    if (!report || !task || !decide) return;
+    requestId.current++;
     setBusy(true);
     try {
-      await decide(report.run, report.task.id, approve);
-      markSubmitted(report.task.id);
+      await decide(report.run, task.id, approve);
+      markSubmitted(task.id);
       choose("");
+      await refresh();
+    } catch (e) { fail((e as Error).message); setBusy(false); }
+  }
+  async function cancelRun() {
+    if (!report || !cancel) return;
+    confirm.current?.close();
+    requestId.current++;
+    setBusy(true);
+    try {
+      await cancel(report.run);
       await refresh();
     } catch (e) { fail((e as Error).message); setBusy(false); }
   }
@@ -112,12 +159,15 @@ export function RunHistory({load, initialRun = "", back, decide}: {
     <StudioShellBreadcrumbs items={[]} current="Execution history"/>
     <div className="es-bar es-actions">
       <div className="es-title"><h1>Execution history</h1>
-        {report && <select aria-label="Workflow run" value={report.run}
+        {report && <select aria-label="Workflow run" value={report.run} disabled={busy}
           onChange={event => {select(event.target.value); choose("");}}>
-          {items.map(({report: r}) => <option value={r.run} key={r.run}>{r.definition} · {r.task?.reference && r.task.reference + " · "}{r.run.slice(0,10)}</option>)}
+          {items.map(({report: r}) => <option value={r.run} key={r.run}>
+            {[r.definition, r.history[0]?.step.reference ?? r.task?.reference, r.run.slice(0,10)].filter(Boolean).join(" · ")}
+          </option>)}
         </select>}
       </div>
       <div className="es-row">
+        {cancel && report?.status === "Running" && <Button disabled={busy} onClick={() => confirm.current?.showModal()}>Cancel run</Button>}
         {back && <Button onClick={back}>Back to editor</Button>}
         <Button disabled={busy} onClick={() => void refresh()}><RefreshCw size={14}/>Refresh</Button>
       </div>
@@ -126,17 +176,30 @@ export function RunHistory({load, initialRun = "", back, decide}: {
     {!report && !error && <p role="status">{awaiting ? "Opening the published run…" : busy ? "Reading runs…" :
         back ? "No runs yet. Publish a saved workflow from the editor." : "No runs yet. Start an invoice in the local host, then refresh."}</p>}
     {report && <>
+      {cancel && <dialog ref={confirm} aria-labelledby="cancel-heading">
+        <h2 id="cancel-heading">Cancel this run?</h2>
+        <p>Stop all pending branches of {report.definition} · {report.run.slice(0,10)}. Completed work will remain.</p>
+        <div className="es-row">
+          <Button onClick={() => confirm.current?.close()}>Keep running</Button>
+          <Button disabled={busy} onClick={() => void cancelRun()}>Confirm cancellation</Button>
+        </div>
+      </dialog>}
       <div className="es-bar es-result">
         <div className="es-row">
           <StatusChip tone={report.status === "Faulted" ? "danger" : report.status === "Finished" ? "neutral" : "warning"}>{status}</StatusChip>
-          {report.task && <span>{report.task.title}{report.task.reference && <strong> · {report.task.reference}</strong>} · Assigned to {report.task.assigneeId}</span>}
-          {report.task && report.task.id === submitted && <span>Decision submitted</span>}
-          {report.task && decide && report.task.id !== submitted && <>
+          {tasks.length > 1 && <select aria-label="Review task" disabled={busy} value={task.id} onChange={event => selectTask(event.target.value)}>
+            {tasks.map(t => <option key={t.id} value={t.id}>{t.title} · {t.id.slice(0,8)}</option>)}
+          </select>}
+          {task && <span>{task.title}{task.reference && <strong> · {task.reference}</strong>} · Assigned to {task.assigneeId}</span>}
+          {task && task.id === submitted && <span>Decision submitted</span>}
+          {task && decide && task.id !== submitted && <>
             <Button disabled={busy} onClick={() => void complete(false)}>Reject</Button>
             <Button variant="primary" disabled={busy} onClick={() => void complete(true)}>Approve</Button>
           </>}
           {report.waiting && <span>The local host resumes execution when the timer is due.</span>}
-          {result !== undefined && typeof result !== "string" && <code aria-label="Workflow result">{JSON.stringify(result)}</code>}
+          {result !== undefined && typeof result !== "string" && <code aria-label="Workflow result">
+            {JSON.stringify(result).split(/(?<=,)/).map((part, i) => <React.Fragment key={i}>{part}<wbr/></React.Fragment>)}
+          </code>}
           <small>{back ? "Updated" : "Snapshot"} · {new Date(report.observedAt).toLocaleString()}</small>
         </div>
         <details><summary>Run details</summary>
@@ -147,16 +210,21 @@ export function RunHistory({load, initialRun = "", back, decide}: {
       <div className="es-panes">
         <section className="es-pane">
           <div className="es-bar"><h2><History size={16}/>Steps</h2><small>Select a step to locate its source</small></div>
-          {rows.map(({step, key, revision, label, attempt}) => {
-            const failed = step.phase === "failed";
+          {rows.map(({step, key, revision, label, attempt, depth, composite}) => {
+            const failed = step.phase === "failed" || step.phase === "faulted";
             const pending = step.phase === "scheduled";
-            const Icon = failed ? AlertCircle : pending ? Clock3 : CheckCircle2;
-            const detail = pending ? "Waiting" : step.phase === "returned" ? status : step.detail === "Done" ? "Completed" : step.detail;
+            const stopped = pending && terminal;
+            const Icon = stopped ? CircleStop : failed ? AlertCircle : pending ? Clock3 : CheckCircle2;
+            const detail = stopped ? report.status === "Cancelled" ? "Cancelled" : "Stopped" :
+              pending ? composite ? "Running" : "Waiting" :
+              step.phase === "returned" ? step.parent ? "Completed" : status :
+              step.detail === "Done" ? "Completed" : step.detail;
             return <button key={key} type="button" className="es-history-step" aria-pressed={key === current?.key}
-              data-phase={step.phase} onClick={() => locate(key)}>
+              style={{"--depth": Math.min(depth, 5)} as React.CSSProperties}
+              data-phase={stopped ? "stopped" : failed ? "failed" : step.phase} onClick={() => locate(key)}>
               <Icon size={17} aria-hidden="true"/>
-              <span><strong>{label}{(attempt > 1 || failed) && " · Attempt " + attempt}</strong>
-                <small>{failed && "Failed · "}{detail}</small></span>
+              <span><strong>{label}{(attempt > 1 || (failed && !depth && !composite)) && " · Attempt " + attempt}</strong>
+                <small>{failed && "Failed · "}{detail}{!!step.causes?.length && " · " + step.causes.join(", ")}</small></span>
               <small>Line {step.at.line}<br/>Rev {revision}</small>
             </button>;
           })}

@@ -6,6 +6,7 @@ using ElsaScript.Invoices;
 
 namespace Innovation.Studio;
 
+internal sealed record CancelRun(string Run);
 internal sealed record TaskDecision(string Run, string Task, bool Approve);
 
 internal static class Connected
@@ -23,6 +24,12 @@ internal static class Connected
             var script = scripts.Compile(file.Source, req.Entry);
             var run = await scripts.PublishAndStartAsync(script, req.Inputs ?? new(), token);
             return new { run };
+        }));
+
+        api.MapPost("/cancel", (CancelRun req, CancellationToken token) => DemoHost.InScope(factory, async services =>
+        {
+            await DemoHost.CancelAsync(services, req.Run, token);
+            return new { accepted = true };
         }));
 
         api.MapPost("/task", (TaskDecision req, CancellationToken token) => DemoHost.InScope(factory, async services =>

@@ -260,7 +260,8 @@ function Workspace() {
   if (mount?.inspection) return <RunHistory load={() => request("history")} />;
   return <>
     {mount?.hosted && history !== undefined && <RunHistory load={() => request("history")} initialRun={history}
-      back={() => showHistory(undefined)} decide={(run, task, approve) => request("task", {run, task, approve})}/>}
+      back={() => showHistory(undefined)} cancel={run => request("cancel", {run})}
+      decide={(run, task, approve) => request("task", {run, task, approve})}/>}
     <section hidden={history !== undefined} className="es-workspace" aria-label="ElsaScript workspace">
     {history === undefined && <StudioShellBreadcrumbs items={[]} current={file?.name ?? "ElsaScript"} />}
     <div className="es-bar">

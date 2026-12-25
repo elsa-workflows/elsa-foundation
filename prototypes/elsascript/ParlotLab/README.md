@@ -37,3 +37,11 @@ The production parser builds full definitions, expressions, token positions and 
 - The four incomplete call, option, member and slot cases and an empty buffer produced matching line and column locations. The current parser supplies a more specific message. Both trial parsers accepted a missing statement separator and a duplicate field, and rejected the Unicode comment and full hosted invoice. These are limitations of this experimental grammar. Parlot allows more specific errors, whitespace handling and semantic checks.
 - Fluent makes composition concise. The generator removes the runtime grammar graph and adds an analyzer project, a partial-method contract and restrictions on callbacks. Sharing a grammar worked here. Maintaining two production grammars or changing the third-party extension model would take substantially more evidence.
 - Reconsider after profiling a real Studio workload. A replacement should emit the same syntax tree, cover the full corpus and malformed drafts, preserve editor ranges and messages, and show a useful improvement in end-to-end editing latency. The current isolated comparison gives no reason to switch the shipping language.
+
+## Maintainability in 0.7
+
+The release work changed no grammar rules. The handwritten parser occupies lines 132–510 of [Syntax.cs](../Language/Syntax.cs). Its 379 lines include construction of the syntax tree and error reporting. The 42 lines in [the lab grammar](Generated/Grammar.parlot.cs) describe a much smaller language and output. Subtracting these counts would greatly overstate the savings.
+
+For example, the existing loop rule takes 17 lines including its braces. Parlot could express the punctuation and optional clause declaratively. We would still need to distinguish ordinary and parallel loops, validate positive integer limits, retain the precise error position and build the same typed syntax nodes. The current lexer also feeds highlighting and help on incomplete input. Changing the grammar library would leave activity binding, type checking, publishing, persistence and history intact.
+
+Keep the handwritten parser for now. Reconsider if changing syntax becomes costly. Compare a complete rule and its invalid and incomplete inputs against identical tree, range, diagnostic and editor tests before estimating a reduction.

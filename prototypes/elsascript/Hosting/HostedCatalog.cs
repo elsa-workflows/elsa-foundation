@@ -20,7 +20,7 @@ public sealed class HostedCatalog
         foreach (var extension in extensions) extension.Register(Language);
         if (Language.Exports.Any(item => item.Activity != null))
             throw new InvalidOperationException("Register activities through the Elsa registry or a Route.");
-        var reserved = new HashSet<string>(StringComparer.Ordinal) { "ElsaScript.Program", "ElsaScript.Delay", "ElsaScript.Function" };
+        var reserved = new HashSet<string>(StringComparer.Ordinal) { "ElsaScript.Program", "ElsaScript.Join", "ElsaScript.Delay", "ElsaScript.Function" };
         foreach (var route in routes)
         {
             var export = route.Export;

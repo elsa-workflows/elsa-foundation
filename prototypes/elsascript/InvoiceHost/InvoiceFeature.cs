@@ -13,23 +13,36 @@ namespace ElsaScript.Invoices;
 [ShellFeature("InvoiceScripts", DependsOn = ["UserTasksRuntime"])]
 public sealed class InvoiceFeature : IShellFeature
 {
+    public LocalCancellation Cancellation { get; set; } = null!;
     public string Ledger { get; set; } = "";
 
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddElsaScript(new(d => d.Type is
-                "Shipping.CalculateShippingCost" or "Shipping.SendInvoice" or "Fulfillment.LabelParcel" or CreateUserTask.ActivityType))
-            .AddActivity<SendInvoice>()
+                "Releases.Qualify" or "Shipping.CalculateShippingCost" or "Shipping.SendInvoice" or "Fulfillment.LabelParcel" or CreateUserTask.ActivityType))
+            .AddActivity<SendInvoice>().AddActivity<Qualify>()
             .AddScoped<Example.Shipping.RateTable>()
             .AddActivity<Example.Shipping.CalculateShippingCost>()
             .AddActivity<Example.Fulfillment.LabelParcel>()
             .AddActivity<Example.Fulfillment.InternalRate>();
         // Persist only the demo's display reference. Never expose the full argument object to history.
         services.AddSingleton<ScriptRunReference>((entry, args) =>
+            entry == "Release" && args.TryGetProperty("version", out var version) &&
+            version.ValueKind == System.Text.Json.JsonValueKind.String ? version.GetString() :
             entry == "DeliverInvoice" && args.TryGetProperty("invoice", out var invoice) &&
             invoice.ValueKind == System.Text.Json.JsonValueKind.Object && invoice.TryGetProperty("id", out var id) &&
             id.ValueKind == System.Text.Json.JsonValueKind.String ? id.GetString() : null);
+        services.AddSingleton<ScriptStepLabel>((name, args) =>
+            name == "qualify" && args["arg1"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var platform)
+                ? platform : null);
+        services.AddSingleton(Cancellation);
+        services.AddSingleton(new LocalStore(Path.GetDirectoryName(Ledger)!));
         services.AddSingleton(new DeliveryLedger(Ledger));
+        services.AddSingleton(new Route(new("Releases", "qualify", "1.0.0",
+            new(new("String"), new Shape("String"), new Shape("String")),
+            new(["version", "platform"], "Wait for a simulated platform qualification.", "Release demo"),
+            Activity: "Releases.Qualify"), [new("Version", 0), new("Platform", 1)],
+            Failure: new("Failed", "PlatformFailed", "The simulated platform check failed.")));
         services.AddScoped<IUserTaskAccess, LocalManager>();
         services.AddSingleton<IScriptExtension, Resilience>();
         services.AddSingleton<IScriptExtension, InvoiceTypes>();

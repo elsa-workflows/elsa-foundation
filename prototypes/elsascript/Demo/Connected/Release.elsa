@@ -1,0 +1,27 @@
+import { requestApproval } from "HumanTasks"
+import { qualify } from "Releases"
+
+@id("elsa.release")
+workflow Release(version: String) {
+    const { checks, review } = parallel {
+        checks: CheckPlatforms(version),
+        review: requestApproval({
+            title: "Review Elsa 4 release",
+            assignee: "manager"
+        })
+    }
+
+    return { version, checks, status: ReleaseStatus(review.action) }
+}
+
+workflow ReleaseStatus(action: String): String {
+    if (action == "Approve") return "Ready for release"
+    return "Held"
+}
+
+workflow CheckPlatforms(version: String): String[] {
+    const platforms = ["Linux", "Windows", "macOS"]
+    return parallel for (platform of platforms) limit 2 {
+        return qualify(version, platform)
+    }
+}

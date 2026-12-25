@@ -18,6 +18,8 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Kernel.Foundation.Contracts;
+using Kernel.Foundation.Sqlite;
+using Kernel.WorkflowActor;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,6 +38,12 @@ public static class DemoHost
     public static async Task RunAsync(string directory, Func<IServiceScopeFactory, Task> execute, CancellationToken token)
     {
         directory = Directory.CreateDirectory(directory).FullName;
+        var file = Path.Join(directory, "actor.db");
+        // Open the demo host's SQLite profile before the shell owns the file. No starts are admitted here.
+        var foundation = SqliteEmbeddedFoundation.WithFailedDeliveryRecovery(file, "elsascript-operator", WorkflowActor.ActorType,
+            (_, _) => ValueTask.FromResult(false), null);
+        await foundation.InstallShippedAsync(token);
+        var cancellation = await LocalCancellation.OpenAsync(foundation, token);
         var connection = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = Path.Join(directory, "runtime.db") }.ToString();
         var key = Path.Join(directory, "recovery.key");
         if (!File.Exists(key))
@@ -76,7 +84,11 @@ public static class DemoHost
                 .WithFeature<FileSystemLockingFeature>(feature => feature.LocksFolderPath = Path.Join(directory, "locks"))
                 .WithFeature<SerializationFeature>()
                 .WithFeature<ExpressionsFeature>()
-                .WithFeature<InvoiceFeature>(feature => feature.Ledger = Path.Join(directory, "gateway.db"))));
+                .WithFeature<InvoiceFeature>(feature =>
+                {
+                    feature.Ledger = Path.Join(directory, "gateway.db");
+                    feature.Cancellation = cancellation;
+                })));
 
         await using var app = builder.Build();
         var registry = app.Services.GetRequiredService<IShellRegistry>();
@@ -91,17 +103,48 @@ public static class DemoHost
         return await action(scope.ServiceProvider);
     }
 
+    public static async Task CancelAsync(IServiceProvider services, string run, CancellationToken token)
+    {
+        var runs = services.GetRequiredService<KernelRuns>();
+        var actor = new ActorRef(run);
+        // A newly started owner may still be waiting for the previous SQLite lease.
+        // Confirm on the read side. Never repeat an admitted command for the same selection.
+        string? submitted = null;
+        var attempts = 0;
+        for (var i = 0; i < 150; i++)
+        {
+            var view = (await runs.GetAsync(actor, token)).Run?.View;
+            if (view?.Header.Status == ActorStatus.Cancelled) return;
+            if (view?.Header.Status != ActorStatus.Running || view.Selection is not { } selection)
+                throw new InvalidOperationException("Only a running workflow can be cancelled.");
+            if (submitted != selection && attempts < 3)
+            {
+                var receipt = await services.GetRequiredService<LocalCancellation>().SendAsync(runs.Tenant, actor,
+                    new OperatorCommand(selection, ExpectedTarget: actor), token);
+                if (receipt.Outcome != AdmissionOutcome.Accepted)
+                    throw new InvalidOperationException("Cancellation was refused. Refresh the run and try again.");
+                submitted = selection;
+                attempts++;
+            }
+            await Task.Delay(200, token);
+        }
+        throw new InvalidOperationException("Cancellation has not been confirmed. Refresh the run to check its status.");
+    }
+
     public static async Task DecideAsync(IServiceProvider services, string run, string taskId, bool approve, CancellationToken token)
     {
         var tasks = services.GetRequiredService<IUserTaskOperations>();
         var task = await tasks.GetAsync(taskId, token);
+        var runs = services.GetRequiredService<KernelRuns>();
+        if ((await runs.GetAsync(new ActorRef(run), token)).Run?.View.Header.Status != ActorStatus.Running)
+            throw new InvalidOperationException("This task is not open for the selected run.");
         if (task.WorkflowExecutionId != run || task.Status != UserTaskStatus.Open)
             throw new InvalidOperationException("This task is not open for the selected run.");
         await tasks.CompleteAsync(task.Id, new(task.Revision, Guid.NewGuid().ToString("N"),
             approve ? "Approve" : "Reject", JsonSerializer.SerializeToElement(new { })), token);
     }
 
-    public static async Task<JsonElement> ObserveAsync(IServiceProvider services, string run, string operation, CancellationToken token)
+    public static async Task<JsonElement> ObserveAsync(IServiceProvider services, string run, string operation, CancellationToken token, string? afterStep = null, string? answered = null)
     {
         var tasks = services.GetRequiredService<IUserTaskOperations>();
         var runs = services.GetRequiredService<KernelRuns>();
@@ -127,17 +170,29 @@ public static class DemoHost
                 next = page.Next;
             } while (next != null);
             var history = entries.Select(e => new { e.Revision, Step = ScriptEvent.Read(e.Entry) }).Where(e => e.Step != null).ToArray();
-            UserTaskRecord? task = null;
+            var open = new List<UserTaskRecord>();
             string? cursor = null;
             do
             {
                 var inbox = await tasks.ListAsync("mine", 100, cursor, cancellationToken: token);
-                task = inbox.Items.FirstOrDefault(t => t.WorkflowExecutionId == run && t.Status == UserTaskStatus.Open);
+                open.AddRange(inbox.Items.Where(t => t.WorkflowExecutionId == run && t.Status == UserTaskStatus.Open));
                 cursor = inbox.Next;
-            } while (task == null && cursor != null);
+            } while (cursor != null);
             var ended = view.Header.EndedAt;
-            var waiting = ended == null && history.LastOrDefault()?.Step is { Name: "delay", Phase: "scheduled" };
-            if (ended == null && !(operation == "show" || (operation == "start" && task != null) || (operation == "approve" && waiting))) continue;
+            if (ended != null) open.Clear();
+            var pending = open.Select(t => new { t.Id, t.Title, t.AssigneeId, t.Revision,
+                reference = history.FirstOrDefault()?.Step?.Reference }).ToArray();
+            var waiting = ended == null && history.GroupBy(e => (e.Step!.Frame, e.Step.Sequence))
+                .Any(group => group.Last().Step is { Name: "delay", Phase: "scheduled" });
+            var ready = operation switch
+            {
+                "show" or "cancel" => true,
+                "start" => pending.Length > 0 && (afterStep == null ||
+                    history.Any(e => e.Step!.Name == afterStep && e.Step.Phase == "completed")),
+                "approve" or "reject" => waiting || pending.Any(t => t.Id != answered),
+                _ => false
+            };
+            if (ended == null && !ready) continue;
             var executable = await store.FindAsync(header.Workflow, token) ?? throw new InvalidOperationException("Missing pinned executable.");
             var payload = executable.RootActivity.Structure!.Payload;
             JsonElement? output = null;
@@ -149,11 +204,37 @@ public static class DemoHost
                 artifact = header.Workflow, definition = header.Definition, version = executable.Identity.ArtifactVersion,
                 source = payload.GetProperty("source"), imports = payload.GetProperty("imports"),
                 status = view.Header.Status.ToString(), header.Suspended, view.Header.Fault,
-                task = task == null ? null : new { task.Id, task.Title, task.AssigneeId, task.Revision,
-                        reference = history.FirstOrDefault()?.Step?.Reference },
+                task = pending.FirstOrDefault(), tasks = pending,
                 waiting, output, history
             };
             return JsonSerializer.SerializeToElement(report, JsonSerializerOptions.Web);
         }
+    }
+}
+
+// The demo lets its single trusted operator cancel only the run selected in the shell's tenant.
+public sealed class LocalCancellation
+{
+    private readonly AsyncLocal<(BoundScope Scope, ActorRef Actor)?> selected = new();
+    private IIngress ingress = null!;
+
+    internal static async Task<LocalCancellation> OpenAsync(SqliteEmbeddedFoundation foundation, CancellationToken token)
+    {
+        var control = new LocalCancellation();
+        control.ingress = await foundation.OpenIngressWithOperatorsAsync((scope, target, kind) =>
+            kind == Kinds.Terminate && control.selected.Value is { } current &&
+            current.Scope.Tenant == scope.Tenant && current.Actor == target, token);
+        return control;
+    }
+
+    internal async Task<Admission> SendAsync(BoundScope scope, ActorRef actor, OperatorCommand command, CancellationToken token)
+    {
+        selected.Value = (scope, actor);
+        try
+        {
+            return await ingress.SendAsync(scope, new Target.Ref(actor), Guid.NewGuid().ToString("N"), Kinds.Terminate,
+                JsonSerializer.Serialize(command), cancellationToken: token);
+        }
+        finally { selected.Value = null; }
     }
 }

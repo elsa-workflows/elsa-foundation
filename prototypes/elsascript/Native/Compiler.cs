@@ -45,19 +45,27 @@ internal sealed class Lowering(Script program, ActivityFactory factory)
         return Wf.Workflow(version, root, ("output", null));
     }
 
-    internal Instruction[] Sequential(string entry)
+    // Lower each scope once. Both execution targets consume the same instructions and ordered child sites.
+    internal static (Instruction[] Tape, List<Syntax> Sites) Scope(Script script, Syntax body)
     {
-        var builder = new Code(this, Wf.Node<ScriptFrame>("root"));
-        builder.Body(script.Workflows[entry].Body);
-        return builder.Tape.ToArray();
+        var sites = new List<Syntax>();
+        var builder = new Code(script, sites);
+        builder.Body(body);
+        return (builder.Tape.ToArray(), sites);
     }
 
     private Node Frame(Syntax body, string label, string scope = Local)
     {
         var node = Wf.Node<ScriptFrame>(Id(body.At, label), (nameof(ScriptFrame.Environment), Binding.Var(scope)));
-        var builder = new Code(this, node);
-        builder.Body(body);
-        node.Inputs[nameof(ScriptFrame.Instructions)] = Binding.Literal(builder.Tape.ToArray());
+        var (tape, sites) = Scope(script, body);
+        foreach (var x in sites)
+        {
+            if (x.Kind is Kind.Parallel or Kind.Map) node.With(Join(x));
+            else if (script.Workflows.TryGetValue(x.Name, out var d)) node.With(Frame(d.Body, x.Name));
+            else node.With(bind(Id(x.At, x.Name), x.Name,
+                Enumerable.Range(0, x.Parts.Length).Select(i => Binding.Var(Local, "arg" + i)).ToArray()));
+        }
+        node.Inputs[nameof(ScriptFrame.Instructions)] = Binding.Literal(tape);
         return node;
     }
 
@@ -82,7 +90,7 @@ internal sealed class Lowering(Script program, ActivityFactory factory)
         public List<int> Breaks { get; } = [];
         public List<int> Continues { get; } = [];
     }
-    private sealed class Code(Lowering owner, Node node)
+    private sealed class Code(Script script, List<Syntax> sites)
     {
         internal readonly List<Instruction> Tape = [];
         private int handlers;
@@ -94,10 +102,10 @@ internal sealed class Lowering(Script program, ActivityFactory factory)
         }
         private void Patch(int address) => Tape[address] = Tape[address] with { N = Tape.Count };
         private void PatchAll(List<int> addresses) { foreach (var a in addresses) Patch(a); }
-        private void AddChild(Op op, Syntax x, Node child, string[] keys)
+        private void AddChild(Op op, Syntax x, string[] keys)
         {
-            Emit(op, x, x.Name, node.Children.Count, keys);
-            node.Children.Add(child);
+            Emit(op, x, x.Name, sites.Count, keys);
+            sites.Add(x);
         }
         public void Body(Syntax body)
         {
@@ -113,7 +121,7 @@ internal sealed class Lowering(Script program, ActivityFactory factory)
             switch (x.Kind)
             {
                 case Kind.Construct:
-                    Statement(owner.script.Expansions[x]);
+                    Statement(script.Expansions[x]);
                     break;
                 case Kind.Block:
                     foreach (var child in p)
@@ -246,7 +254,7 @@ internal sealed class Lowering(Script program, ActivityFactory factory)
                 case Kind.Binary:
                     Expression(p[0]);
                     Expression(p[1]);
-                    Emit(Op.Binary, x, x.Name, owner.script.Expressions[x].Name == "Duration" ? 1 : 0);
+                    Emit(Op.Binary, x, x.Name, script.Expressions[x].Name == "Duration" ? 1 : 0);
                     break;
                 case Kind.List:
                 case Kind.Record:
@@ -261,20 +269,15 @@ internal sealed class Lowering(Script program, ActivityFactory factory)
                 case Kind.Call:
                     foreach (var arg in p)
                         Expression(arg);
-                    if (owner.script.Workflows.TryGetValue(x.Name, out var d))
-                        AddChild(Op.Call, x, owner.Frame(d.Body, x.Name), [.. d.Parameters.Keys]);
-                    else
-                    {
-                        var keys = Enumerable.Range(0, p.Length).Select(i => "arg" + i).ToArray();
-                        var inputs = keys.Select(k => Binding.Var(Local, k)).ToArray();
-                        AddChild(Op.Call, x, owner.bind(owner.Id(x.At, x.Name), x.Name, inputs), keys);
-                    }
+                    AddChild(Op.Call, x, script.Workflows.TryGetValue(x.Name, out var definition)
+                        ? [.. definition.Parameters.Keys]
+                        : [.. Enumerable.Range(0, p.Length).Select(i => "arg" + i)]);
                     break;
                 case Kind.Map:
                 case Kind.Parallel:
                     if (x.Kind == Kind.Map)
                         Expression(p[0]);
-                    AddChild(Op.Fork, x, owner.Join(x), []);
+                    AddChild(Op.Fork, x, []);
                     break;
                 default:
                     throw new ScriptError(x.At, "Unexpected expression.");

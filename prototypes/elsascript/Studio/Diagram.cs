@@ -41,16 +41,18 @@ internal static class Diagram
     private static object ProjectScript(PreviewRequest request, Catalog catalog, SpanInfo[] colors, ScriptDirectory? host)
     {
         var script = Script.Compile(request.Source, catalog);
-        var entry = request.Entry != null && script.Workflows.ContainsKey(request.Entry)
-            ? request.Entry : script.Workflows.Keys.First();
+        var entries = script.Workflows.Values.Where(w => host == null || w.Id != null).Select(w => w.Name).ToArray();
+        if (entries.Length == 0) throw new ScriptError(script.Workflows.Values.First().At, "Add @id to publish this workflow.");
+        var entry = request.Entry != null && entries.Contains(request.Entry) ? request.Entry : entries[0];
         var definition = script.Workflows[entry];
         if (host == null) _ = new Compiler(script, Contracts.Bind).Build(entry, "preview");
         else host.Compile(request.Source, entry);
         return new
         {
-            entry, entries = script.Workflows.Keys, id = definition.Id, version = definition.Version,
+            entry, entries, id = definition.Id, version = definition.Version,
             inputs = host == null ? Contracts.Defaults(entry) : definition.Id == "invoice.delivery"
-                ? new JsonObject { ["invoice"] = new JsonObject { ["id"] = "INV-1042" } } : new JsonObject(), colors,
+                ? new JsonObject { ["invoice"] = new JsonObject { ["id"] = "INV-1042" } }
+                : definition.Id == "elsa.release" ? new JsonObject { ["version"] = "4.0.0-rc.1" } : new JsonObject(), colors,
             diagrams = script.Workflows.Values.Select(d => new { d.Name, line = d.At.Line,
                 tree = Visit(d.Body, request.Source, script) with { Label = d.Name, Line = d.At.Line, Column = d.At.Column } })
         };

@@ -179,7 +179,8 @@
 .es-history summary { cursor: pointer; color: var(--studio-text-muted); }
 .es-history-step {
   display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 12px; align-items: start;
-  padding: 16px; margin: 0; border: 0; border-radius: 0; color: inherit; background: transparent;
+  padding: 16px; padding-inline-start: calc(14px + var(--depth, 0) * 17px);
+  margin: 0; border: 0; border-radius: 0; color: inherit; background: transparent;
   cursor: pointer; width: 100%; text-align: start; font: inherit; line-height: 1.5;
 }
 .es-history-step + .es-history-step { border-top: 1px solid var(--studio-border); }
@@ -188,7 +189,7 @@
 .es-history-step strong { overflow-wrap: anywhere; font-weight: 600; }
 .es-history-step svg { color: var(--studio-success-fg); margin-top: 2px; }
 .es-history-step[data-phase=failed] :is(svg,span small) { color: var(--studio-danger-fg); }
-.es-history-step[data-phase=scheduled] svg { color: var(--studio-text-muted); }
+.es-history-step:is([data-phase=scheduled],[data-phase=stopped]) svg { color: var(--studio-text-muted); }
 .es-history-step:hover { background: var(--studio-bg); }
 .es-history-step:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: -3px; }
 .es-pinned { margin: 0; padding: 12px 0; overflow: auto; max-height: 65vh; }
@@ -203,5 +204,5 @@
 .es-pinned [data-call] { text-decoration: underline 2px var(--studio-accent); text-underline-offset: 3px; }
 @container (max-width: 820px) {
   .es-history .es-panes { grid-template-columns: minmax(0,1fr); }
-  .es-history-step { padding: 12px; }
+  .es-history-step { padding: 12px; padding-inline-start: calc(10px + var(--depth, 0) * 8px); }
 }
