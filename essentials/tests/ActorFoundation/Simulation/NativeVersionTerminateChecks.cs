@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -39,7 +38,7 @@ internal static class NativeVersionTerminateChecks
         var reads = new ActorList(store, 16);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("root", TestWf.Parallel("parallel", null,
-                TestWf.Node<Padding>("padding"),
+                TestWf.Node<Idle>("idle"),
                 TestWf.Dispatch("child", "descendant", wait: true))))
             .Add(Wf.Workflow("descendant", TestWf.Event("wait", "never-delivered")));
         var native = new NativeExecutionModel(registry, new NativeOptions());
@@ -71,13 +70,12 @@ internal static class NativeVersionTerminateChecks
             var staged = Row(root)!;
             child = ChildRegistry.Read(staged.Children).Single().Id;
             var state = State(staged);
-            var padding = state.Frames.Values.Single(item => item.Node == "padding").Id;
             var header = (await reads.GetAsync(bound, reference))!.Header;
             originalGrowth = firstActor.TerminalGrowth(header, staged.State);
             var padSize = checked((int)(Envelope - originalGrowth -
                 RowBytes(staged, PublicHeaderReserve)));
-            await Send("grow", CompositeSignal.Kind, new CompositeSignal(padding, "grow", padSize.ToString(CultureInfo.InvariantCulture)));
-            await DriveUntil(first, () => State(Row(root)!).Frames[padding].State?.GetValue<string>().Length == padSize);
+            await Send("grow", ReceiptModel.Grow, padSize);
+            await DriveUntil(first, () => ReceiptModel.PaddingOf(State(Row(root)!)).Length == padSize);
             saved = Row(root)!;
             savedHeader = (await reads.GetAsync(bound, reference))!.Header;
             Console.WriteLine($"{title} v{System.Text.Json.Nodes.JsonNode.Parse(savedHeader.TypeData)?["Version"]} revision {saved.Revision}, " +
@@ -251,7 +249,7 @@ internal static class NativeVersionTerminateChecks
             var upgraded = (NativeState)base.UpgradeState(state, fromVersion);
             if (padding != 0)
             {
-                upgraded.Variables.Add("padding", JsonValue.Create(new string('x', padding)));
+                upgraded.Variables.Add("upgrade-padding", JsonValue.Create(new string('x', padding)));
                 upgraded.Variables.Add(Receipt + "-of-the-upgrade", Open);
             }
             _upgraded.Add(upgraded);

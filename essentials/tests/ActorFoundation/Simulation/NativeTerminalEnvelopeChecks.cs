@@ -103,7 +103,6 @@ internal static class NativeTerminalEnvelopeChecks
 
         var beforeGrowth = Row(candidateId)!;
         var state = State(beforeGrowth);
-        var frame = state.Frames.Values.Single(candidate => candidate.Node == "padding");
         // C1 projects the UTF-8 state, metadata, child reserve, maximum public header and the model's termination growth.
         var atLimit = checked((int)(Envelope - RowBytes(beforeGrowth, PublicHeaderReserve) - ReceiptGrowth));
         var padding = atLimit + (boundary switch
@@ -112,8 +111,7 @@ internal static class NativeTerminalEnvelopeChecks
             Boundary.ExcessByte => 1,
             _ => 0
         });
-        var signal = new CompositeSignal(frame.Id, "grow", padding.ToString(CultureInfo.InvariantCulture));
-        var growing = await ingress.SendAsync(scope, new Contract.Target.Ref(reference), "grow", CompositeSignal.Kind, JsonSerializer.Serialize(signal));
+        var growing = await ingress.SendAsync(scope, new Contract.Target.Ref(reference), "grow", ReceiptModel.Grow, padding.ToString(CultureInfo.InvariantCulture));
         await DriveUntil(successor, () => Row(candidateId)!.Revision > beforeGrowth.Revision);
         var afterGrowth = Row(candidateId)!;
         var growthView = await reads.GetAsync(scope, reference);
@@ -213,7 +211,7 @@ internal static class NativeTerminalEnvelopeChecks
 
     private static Node[] Branches(string mode) =>
     [
-        TestWf.Node<Padding>("padding"),
+        TestWf.Node<Idle>("idle"),
         TestWf.Dispatch("attached", "grandchild", wait: true, mode: mode),
         TestWf.Sequence("old-creators", Spawn(1, mode), TestWf.Event("await-two", "batch-two"), Spawn(2, mode),
             TestWf.Event("await-three", "batch-three"), Spawn(3, mode)),

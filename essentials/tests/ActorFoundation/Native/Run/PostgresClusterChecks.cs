@@ -127,11 +127,11 @@ internal static class PostgresClusterChecks
             await Until(async () => await Image(target) is { Revision: 1 });
             var beforeApproval = await Placement(target);
             Check(beforeApproval.Node == Peer, "peer owns the target immediately before approval admission");
-            await Send(target, "approve-1", "Ada", Contract.AdmissionOutcome.Accepted);
+            await Send(target, "approve-1", DirectApprovalWorkflow.First, "Ada", Contract.AdmissionOutcome.Accepted);
             await Until(async () => await Image(target) is { Revision: 2 });
             Check(await Placement(target) == beforeApproval, "the same peer epoch spans approval admission and the second checkpoint");
             var prefix = await api.TailAsync(scope, target.Ref, cancellationToken: stop);
-            Check(prefix.Items.Count(e => e.Revision == 2 && ProductStore.Decode(e) == "approved:approve-1") == 1 && prefix.Next is not null,
+            Check(prefix.Items.Count(e => e.Revision == 2 && ProductStore.Decode(e) == "approved:first") == 1 && prefix.Next is not null,
                 "the public journal records the first approval once before peer departure");
             if (abrupt)
                 await PostgresClusterExit.ObserveAsync(Open, target.Actor.Partition, Peer, beforeApproval.Epoch, Primary, child, stop);
@@ -144,19 +144,19 @@ internal static class PostgresClusterChecks
             await Until(async () => await Count(Primary) == partitions);
             var afterDeparture = await Placement(target);
             Check(afterDeparture.Node == Primary && afterDeparture.Epoch > beforeApproval.Epoch, "remaining node assumed the exact root's partition at a later epoch");
-            await Send(target, "approve-1", "changed", Contract.AdmissionOutcome.Duplicate);
+            await Send(target, "approve-1", DirectApprovalWorkflow.First, "changed", Contract.AdmissionOutcome.Duplicate);
             Check((await api.TailAsync(scope, target.Ref, prefix.Next, stop)).Items.Count == 0, "replay added no public journal entry");
-            await Send(target, "approve-2", "Grace", Contract.AdmissionOutcome.Accepted);
+            await Send(target, "approve-2", DirectApprovalWorkflow.Second, "Grace", Contract.AdmissionOutcome.Accepted);
             await Until(async () => await Image(target) is { Status: InstanceStatus.Finished });
             var image = (await Image(target))!;
-            var results = Json.Read<NativeState>(image.State!).Results["approve"]!.AsArray().Select(x => x!.GetValue<string>());
+            var results = DirectApprovalWorkflow.Approvals(Json.Read<NativeState>(image.State!));
             var suffix = await api.TailAsync(scope, target.Ref, prefix.Next, stop);
-            Check(suffix.Items.All(e => e.Revision == 3 && ProductStore.Decode(e) != "approved:approve-1") &&
-                suffix.Items.Count(e => ProductStore.Decode(e) == "approved:approve-2") == 1,
+            Check(suffix.Items.All(e => e.Revision == 3 && ProductStore.Decode(e) != "approved:first") &&
+                suffix.Items.Count(e => ProductStore.Decode(e) == "approved:second") == 1,
                 "the pre-exit bookmark returns only the third revision and its single second approval");
             var journal = await api.TailAsync(scope, target.Ref, cancellationToken: stop);
-            Check(journal.Items.Count(e => ProductStore.Decode(e) == "approved:approve-1") == 1 &&
-                journal.Items.Count(e => e.Revision == 3 && ProductStore.Decode(e) == "approved:approve-2") == 1,
+            Check(journal.Items.Count(e => ProductStore.Decode(e) == "approved:first") == 1 &&
+                journal.Items.Count(e => e.Revision == 3 && ProductStore.Decode(e) == "approved:second") == 1,
                 "public journal contains both applied approvals once");
             Check(image.Revision == 3 && results.SequenceEqual(["Ada", "Grace"]) &&
                 journal.Items.Select(x => x.Revision).Distinct().SequenceEqual([1L, 2L, 3L]), "exactly one approval of each kind landed across handover");
@@ -230,21 +230,19 @@ internal static class PostgresClusterChecks
             await Until(async () => await Image(target) is { } i && PurchaseFlowchart.State(i) is { Agenda.Count: 0 } s &&
                 s.Frames.Values.Any(f => f.Node == "risk") && s.Frames.Values.Any(f => f.Node == "finance"));
             var state = PurchaseFlowchart.State((await Image(target))!);
-            var finance = PurchaseFlowchart.Frame(state, "finance");
-            async Task Signal(string op, string frame, string value, Contract.AdmissionOutcome outcome)
+            async Task Signal(string op, string gate, string value, Contract.AdmissionOutcome outcome)
             {
-                var input = Json.Write(new CompositeSignal(frame, "approve", value));
-                await PostgresMultiRootClient.Send(api, scope, target.Ref, op, input, outcome, stop);
+                await PostgresMultiRootClient.Send(api, scope, target.Ref, op, Gate.Open(gate, value), outcome, stop);
             }
-            await Signal("risk-approval", PurchaseFlowchart.Frame(state, "risk"), "Risk accepted", Contract.AdmissionOutcome.Accepted);
+            await Signal("risk-approval", "risk", "Risk accepted", Contract.AdmissionOutcome.Accepted);
             await Until(async () => await Image(target) is { } i && PurchaseFlowchart.State(i) is { Agenda.Count: 0 } s &&
                 s.Results.ContainsKey("risk") && s.Frames.Values.All(f => f.Node != "risk"));
             var waiting = (await Image(target))!;
-            await Signal("risk-approval", finance, "changed body", Contract.AdmissionOutcome.Duplicate);
+            await Signal("risk-approval", "finance", "changed body", Contract.AdmissionOutcome.Duplicate);
             var afterReplay = await Image(target);
             Check(waiting.Revision == 6 && afterReplay?.Revision == waiting.Revision && afterReplay.State == waiting.State,
                 "the changed risk replay preserves the exact waiting checkpoint before finance approval");
-            await Signal("finance-approval", finance, "Finance accepted", Contract.AdmissionOutcome.Accepted);
+            await Signal("finance-approval", "finance", "Finance accepted", Contract.AdmissionOutcome.Accepted);
             await Until(async () => await Image(target) is { Status: InstanceStatus.Finished });
             var finished = (await Image(target))!;
             state = PurchaseFlowchart.State(finished);
@@ -254,7 +252,7 @@ internal static class PostgresClusterChecks
                 state.Results["finance"]?.GetValue<string>() == "Finance accepted" &&
                 state.Variables["ready"]?.GetValue<bool>() == true && suffix.Items.Count(PurchaseFlowchart.IsJoin) == 1 &&
                 applied.GetValueOrDefault(InboxKey.Issued(persisted!)) == 1, "the successor applied the original stored continuation and joined once");
-            await Signal("finance-approval", finance, "changed again", Contract.AdmissionOutcome.Duplicate);
+            await Signal("finance-approval", "finance", "changed again", Contract.AdmissionOutcome.Duplicate);
             Check((await Image(target))!.Revision == finished.Revision && (await api.TailAsync(scope, target.Ref, birth.Next, stop)).Items.SequenceEqual(suffix.Items) &&
                 await Placement(target) == after, "stable public result and successor epoch");
             await PostgresMultiRootClient.CallSecondaryAsync(stop, "missing", target.Ref.Id);
@@ -276,10 +274,9 @@ internal static class PostgresClusterChecks
             var address = (await admission.ResolveAsync(scope.Tenant, reference.Id, stop))!;
             roots.Add(new(reference, new(address.Id)));
         }
-        async Task Send(Root root, string id, string value, Contract.AdmissionOutcome expected)
+        async Task Send(Root root, string id, string approval, string value, Contract.AdmissionOutcome expected)
         {
-            var frame = Json.Read<NativeState>((await Image(root))!.State!).Frames.Single().Key;
-            var input = Json.Write(new CompositeSignal(frame, "approve", value));
+            var input = Gate.Open(approval, value);
             await PostgresMultiRootClient.Send(api, scope, root.Ref, id, input, expected, stop);
         }
         Task<EfStore.RootImage?> Image(Root root) => store.ReadFirstRootAsync(scope.Tenant, root.Ref.Id, stop);

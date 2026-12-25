@@ -29,24 +29,20 @@ internal static class NativeTerminalFixture
             throw new InvalidOperationException("Idle has no authored children.");
     }
 
-    internal sealed class Padding : CompositeActivity, ISignalledComposite
-    {
-        protected override void Execute(CompositeContext context) => context.SetState("");
-        public bool CanAccept(CompositeContext context) => true;
-        public void Accept(CompositeContext context, string messageId, CompositeSignal signal) =>
-            context.SetState(new string('x', int.Parse(signal.Value!, CultureInfo.InvariantCulture)));
-        protected override void OnChildCompleted(CompositeContext context, ChildCompleted child) =>
-            throw new InvalidOperationException("Padding has no authored children.");
-    }
-
     /// <summary>
     /// The Native model with receipts of its own in the runs that <paramref name="keeps"/> selects. A receipt is open until
     /// the run is terminated, which makes the state <paramref name="growth"/> bytes longer, and protects the run from deletion.
+    /// A <see cref="Grow"/> message makes the state longer by the number of bytes in its payload.
     /// </summary>
     internal class ReceiptModel(NativeExecutionModel native, Func<PublicModel.InstanceInfo, bool> keeps, int growth = 7)
         : PublicModel.IExecutionModel, PublicModel.IModelMetadata
     {
         internal const string Receipt = "receipt", Open = "open";
+        internal const string Grow = "grow";
+        private const string Padding = "padding";
+
+        /// <summary>The bytes that a check asked for.</summary>
+        internal static string PaddingOf(NativeState state) => state.Variables[Padding]!.GetValue<string>();
 
         internal static bool IsOpen(NativeState state) => Receipts(state).Any(IsOpen);
         internal static bool IsClosed(NativeState state) => Receipts(state) is { Length: > 0 } receipts && !receipts.Any(IsOpen);
@@ -60,7 +56,11 @@ internal static class NativeTerminalFixture
         public virtual async ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken cancellationToken)
         {
             await native.TurnAsync(turn, cancellationToken);
-            if (keeps(turn.Instance) && turn.State is NativeState state) state.Variables.TryAdd(Receipt, Open);
+            if (!keeps(turn.Instance) || turn.State is not NativeState state) return;
+            state.Variables.TryAdd(Receipt, Open);
+            state.Variables.TryAdd(Padding, "");
+            foreach (var message in turn.Inbox.Where(message => message.Kind == Grow))
+                state.Variables[Padding] = new string('x', int.Parse(message.Payload!, CultureInfo.InvariantCulture));
         }
         public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => native.ExecuteJobAsync(job, cancellationToken);
         public Contract.RestorePlan RestoreWaits(PublicModel.InstanceInfo instance, object state) => native.RestoreWaits(instance, state);

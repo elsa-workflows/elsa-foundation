@@ -28,7 +28,8 @@ internal static class ReadWitness
                     Wf.Set("item" + prefix, "activityItem" + prefix, Binding.Var("currentItem")),
                     Wf.Set("global" + prefix, "activityGlobal" + prefix, Binding.Var("workflowOnly")),
                     TestWf.Node<ReadValue>("value" + prefix, ("Value", Binding.Literal(new JsonObject { ["n"] = 23 }))),
-                    TestWf.Event("wait" + prefix, "read-" + prefix)));
+                    TestWf.Event("wait" + prefix, "read-" + prefix)),
+                TestWf.Node<Gate>("probe-" + prefix));
             probe.Captures.Add("composite" + prefix, "");
             return TestWf.ForEach("loop" + prefix, Binding.Literal(new[] { item }), TestWf.Node<ReadWrapper>("wrapper" + prefix).With(probe));
         }
@@ -49,12 +50,19 @@ internal static class ReadWitness
             }
             throw new InvalidOperationException("RS0: read proof exceeded bounded drain");
         }
-        Frame Frame(string prefix) => State().Frames.Values.Single(f => f.Node == "probe" + prefix);
+        // The gate that asks for the read opens and waits again; everything else must stay as it was.
+        string Kept()
+        {
+            var state = State();
+            Frame("A", state).Results!.Remove("probe-A");
+            return Json.Write(new { state.LexicalScopes, state.Variables, state.Agenda, Frames = state.Frames.Values.Where(f => f.Node != "probe-A") });
+        }
+        Frame Frame(string prefix, NativeState? state = null) => (state ?? State()).Frames.Values.Single(f => f.Node == "probe" + prefix);
         void Signal(string name, string? value = null)
         {
-            var before = Json.Write(State());
-            Apply(new("add", M: new("signal" + ++serial, target, CompositeSignal.Kind, Json.Write(new CompositeSignal(Frame("A").Id, name, value)), TargetCreation: 1))); Drain();
-            Check(Json.Write(State()) == before, "RS3: refused or invalid read changed native values, work or allocation");
+            var before = Kept();
+            Apply(new("add", M: new("signal" + ++serial, target, NativeKinds.Resume, Gate.Open("probe-A", new JsonArray(name, value)), TargetCreation: 1))); Drain();
+            Check(Kept() == before, "RS3: refused or invalid read changed native values, work or allocation");
         }
         void Release(string prefix)
         {
@@ -103,7 +111,7 @@ internal sealed class ReadWrapper : CompositeActivity
     { context.ReleaseLexicalScope(context.ReadState<string>()!); context.Complete(result: child.Result); }
 }
 
-internal sealed class ReadProbe : CompositeActivity, ISignalledComposite
+internal sealed class ReadProbe : CompositeActivity
 {
     public ReadProbe() { }
     [Input] public string Prefix { get; set; } = "";
@@ -112,31 +120,37 @@ internal sealed class ReadProbe : CompositeActivity, ISignalledComposite
     {
         var outer = context.CreateLexicalScope(new Dictionary<string, JsonNode?> { ["counter"] = Values.From(10), ["outerOnly"] = Values.From(11) }, Ancestor);
         var inner = context.CreateLexicalScope(new Dictionary<string, JsonNode?> { ["counter"] = Values.From(20), ["obj"] = new JsonObject { ["n"] = 7 } }, outer);
-        context.SetState(new ReadScopeState(outer, inner)); context.ScheduleInScope(context.Children.Single(), inner);
+        context.SetState(new ReadScopeState(outer, inner)); context.ScheduleInScope(context.Children[0], inner);
+        context.Schedule(context.Children[1]);
     }
-    public bool CanAccept(CompositeContext context) => true;
-    public void Accept(CompositeContext context, string messageId, CompositeSignal signal)
+    private void Probe(CompositeContext context, string name, string? foreign)
     {
-        if (signal.Name.StartsWith("foreign-", StringComparison.Ordinal))
+        if (name.StartsWith("foreign-", StringComparison.Ordinal))
         {
             foreach (var (binding, kind) in new (Binding, string)[] { (Binding.Literal(1), "literal"), (Binding.Result("value" + Prefix), "result"), (Binding.Expr("true"), "expression") })
             {
-                try { context.EvaluateInScope(binding, signal.Value!); }
+                try { context.EvaluateInScope(binding, foreign!); }
                 catch (InvalidOperationException e) when (e.Message == "Lexical scope is missing or inaccessible.") { continue; }
                 throw new InvalidOperationException("RS2: invalid scope was read by " + kind);
             }
-            context.Record("read-refused:" + signal.Name); return;
+            context.Record("read-refused:" + name); return;
         }
-        if (signal.Name == "syntax")
+        if (name == "syntax")
         {
             try { context.EvaluateInScope(Binding.Expr("("), context.ReadState<ReadScopeState>()!.Inner); }
             catch (FormatException e) when (e.Message == "Unexpected end of '('.") { context.Record("read-error:syntax"); return; }
             throw new InvalidOperationException("RS4: malformed expression did not preserve its normal error");
         }
-        throw new InvalidOperationException("RS0: unexpected read signal");
+        throw new InvalidOperationException("RS0: unexpected read");
     }
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
+        if (child.Node == context.Children[1].Id)
+        {
+            context.Schedule(context.Children[1]);
+            Probe(context, child.Result![0]!.GetValue<string>(), child.Result[1]?.GetValue<string>());
+            return;
+        }
         var state = context.ReadState<ReadScopeState>()!;
         JsonNode? Read(Binding binding) => context.EvaluateInScope(binding, state.Inner);
         if (Read(Binding.Var("counter"))?.ToString() != "21") throw new InvalidOperationException("RS1: targeted read lost nearest scope value");

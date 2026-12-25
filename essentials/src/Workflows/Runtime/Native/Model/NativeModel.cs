@@ -357,7 +357,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         FaultNotStartedOver();
         if (_retryAccepted) ContinueBurst();
         else await DrainAsync();
-        FinishSignals();
     }
 
     private async ValueTask<bool> EndOnRefusedActivationAsync()
@@ -407,9 +406,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 _s.Agenda.Add(new Work { Frame = NewId("f"), Node = _wf.Root.Id });
                 break;
             }
-            case CompositeSignal.Kind:
-                AcceptSignal(m);
-                break;
             case NativeKinds.Timer:
             {
                 // The timer's message is consumed by this turn. Its resume may wait in the agenda past a Durable boundary,

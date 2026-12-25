@@ -41,7 +41,7 @@ internal static class PostgresHeldDirectChecks
         var transport = new EdgeLink(requests);
         var first = await Take(store, "first");
         EfStore.RootImage waiting;
-        Contract.PageToken bookmark;
+        Contract.PageToken? bookmark;
         Message pending;
         Request request;
         Task<Reply> answer;
@@ -50,11 +50,10 @@ internal static class PostgresHeldDirectChecks
         {
             oldEpoch = first.Fences.Single().Epoch;
             waiting = await Drive(first, store, 1);
-            var frame = Json.Read<NativeState>(waiting.State!).Frames.Values.Single(f => f.Node == "approve").Id;
             var history = await api.TailAsync(scope, actor, cancellationToken: stop);
             Check(waiting.Revision == 1 && waiting.Status == InstanceStatus.Running && history.Items.All(e => e.Revision == 1),
                 "The first owner's checkpoint must be waiting for approval.");
-            bookmark = history.Next ?? throw new InvalidOperationException("Expected a public journal bookmark before approval.");
+            bookmark = history.Next;
             var ordinary = new EfStore(() => new KernelDb(options), postgres: true);
             try
             {
@@ -69,28 +68,28 @@ internal static class PostgresHeldDirectChecks
             }
             catch (StoreException error) when (error.Failure == Failure.Definite) { }
 
-            var signal = Json.Write(new CompositeSignal(frame, Operation, "Ada"));
+            var signal = Gate.Open("approve", "Ada");
             var now = await DatabaseNow();
             request = requests.OpenBound(Operation, now + (afterDeadline ? 4_000 : 30_000), Tenant, null);
             answer = requests.CompletionOf(request);
             var expired = requests.OpenBound("expired", now - 1, Tenant, null);
-            Check(await admission.AdmitDirectRequestAsync(Tenant, actor.Id, CompositeSignal.Kind, signal, Receiver, expired, false, stop)
+            Check(await admission.AdmitDirectRequestAsync(Tenant, actor.Id, NativeKinds.Resume, signal, Receiver, expired, false, stop)
                 == DirectResult.Expired, "The database must refuse an already-expired registration.");
             requests.Disconnect(expired);
             var other = requests.OpenBound(Operation, now + 30_000, "other", null);
-            Check(await admission.AdmitDirectRequestAsync(Tenant, actor.Id, CompositeSignal.Kind, signal, Receiver, other, false, stop)
+            Check(await admission.AdmitDirectRequestAsync(Tenant, actor.Id, NativeKinds.Resume, signal, Receiver, other, false, stop)
                 == DirectResult.Refused, "A registration can only be used in its own tenant.");
-            Check(await admission.AdmitDirectRequestAsync("other", actor.Id, CompositeSignal.Kind, signal, Receiver, other, false, stop)
+            Check(await admission.AdmitDirectRequestAsync("other", actor.Id, NativeKinds.Resume, signal, Receiver, other, false, stop)
                 == DirectResult.MissingTarget, "A different tenant cannot admit to this root.");
             requests.Disconnect(other);
-            Check(await admission.AdmitDirectRequestAsync(Tenant, actor.Id, CompositeSignal.Kind, signal, Receiver, request, false, stop)
+            Check(await admission.AdmitDirectRequestAsync(Tenant, actor.Id, NativeKinds.Resume, signal, Receiver, request, false, stop)
                 == DirectResult.Accepted, "The bound request must be admitted to the exact root.");
             pending = (await admission.ReadPendingDirectAsync(Tenant, actor.Id, stop)).Single();
             Check(pending is { Id: Operation } && pending.ReplyTo == request.ReplyAddress(Receiver) && pending.Payload == signal &&
                 !answer.IsCompleted && (await api.TailAsync(scope, actor, bookmark, stop)).Items.Count == 0,
                 "The route must be durable with the admitted input while the receiver still waits.");
             Check((await api.InboxAsync(scope, actor, cancellationToken: stop)).Items is
-                [{ Id: Operation, Kind: CompositeSignal.Kind, State: Contract.DeliveryState.Pending, Sender: null }]
+                [{ Id: Operation, Kind: NativeKinds.Resume, State: Contract.DeliveryState.Pending, Sender: null }]
                 && !answer.IsCompleted, "Inspecting the pending input must leave its held reply registration untouched.");
             var oldAdmission = new PostgresRootAdmission(() => new KernelDb(options), TimeSpan.FromHours(1));
             try
@@ -144,7 +143,7 @@ internal static class PostgresHeldDirectChecks
         Check(row.Done && row.ReplyTo is null && (await admission.ReadPendingDirectAsync(Tenant, actor.Id, stop)).Count == 0,
             "Settling the input must clear the reply route while retaining the receipt.");
         var replay = requests.OpenBound(Operation, await DatabaseNow() + 30_000, Tenant, null);
-        Check(await admission.AdmitDirectRequestAsync(Tenant, actor.Id, CompositeSignal.Kind, "changed", Receiver, replay, false, stop)
+        Check(await admission.AdmitDirectRequestAsync(Tenant, actor.Id, NativeKinds.Resume, "changed", Receiver, replay, false, stop)
             == DirectResult.Duplicate, "A new registration cannot reopen a settled operation.");
         await Pass(successor);
         Check(transport.Attempts == 1 && transport.Carriers == committedCarriers &&
@@ -213,23 +212,7 @@ internal static class PostgresHeldDirectChecks
     }
 
     internal static Workflow Build() => Wf.Workflow(Definition, TestWf.Sequence("flow",
-        TestWf.Node<ApprovalSignal>("approve"), PrototypeHttp.Respond("response", "approved", 202)));
-
-    public sealed class ApprovalSignal : CompositeActivity, ISignalledComposite
-    {
-        protected override void Execute(CompositeContext context)
-        {
-            context.SetState(false);
-            context.Record("awaiting-approval");
-        }
-        public bool CanAccept(CompositeContext context) => true;
-        public void Accept(CompositeContext context, string messageId, CompositeSignal signal)
-        {
-            if (signal.Name == Operation && signal.Value == "Ada") context.Complete();
-        }
-        protected override void OnChildCompleted(CompositeContext context, ChildCompleted child) =>
-            throw new InvalidOperationException("This approval has no children.");
-    }
+        TestWf.Node<Gate>("approve"), PrototypeHttp.Respond("response", "approved", 202)));
 
     private sealed class EdgeLink(Requests requests) : IReplyTransport
     {

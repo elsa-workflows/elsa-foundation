@@ -45,7 +45,7 @@ internal static class PostgresRootTerminateChecks
             (scope, kind) => ReferenceEquals(scope, tenant) && kind is Contract.Kinds.Terminate or Contract.Kinds.Suspend);
         var runtime = new WorkflowRuntime(basic, basic);
         var registry = new WorkflowRegistry().Add(Wf.Workflow(definition, TestWf.Parallel("root", null,
-            TestWf.Node<DirectApprovalWorkflow>("approval"), TestWf.Node<Idle>("idle"))))
+            DirectApprovalWorkflow.Approval("approval"), TestWf.Node<Idle>("idle"))))
             .Add(Wf.Workflow(instantDefinition, TestWf.Sequence("instant")));
         var native = new NativeExecutionModel(registry, new NativeOptions());
         var writer = new ObservedNative(native, native.StateVersion);
@@ -74,11 +74,9 @@ internal static class PostgresRootTerminateChecks
         var declaredGrowth = new Dictionary<long, long>();
         await using (var owner = await Own("writer", new PublicActor([writer])))
         {
-            var start = await Drive(owner, image => image is { Revision: 1 });
-            var frame = Json.Read<NativeState>(start.State!).Frames.Values.Single(item => item.Node == "approval").Id;
-            var value = new string('x', payloadLength);
-            var signal = Json.Write(new CompositeSignal(frame, "approve", value));
-            Check((await basic.SendAsync(tenant, new Contract.Target.Ref(actor), "first", CompositeSignal.Kind, signal,
+            await Drive(owner, image => image is { Revision: 1 });
+            var signal = Gate.Open(DirectApprovalWorkflow.First, new string('x', payloadLength));
+            Check((await basic.SendAsync(tenant, new Contract.Target.Ref(actor), "first", NativeKinds.Resume, signal,
                 cancellationToken: stop)).Outcome == Contract.AdmissionOutcome.Accepted, "the first authored approval is admitted");
             await Drive(owner, image => image is { Revision: 2 });
             Check((await Control(tenant, "pause", Contract.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Accepted,
@@ -95,16 +93,15 @@ internal static class PostgresRootTerminateChecks
                 before.Bytes is > payloadLength and < 16_457_728,
                 "the actual Native workflow checkpoints near the limit with its receipt open");
 
-            Check((await basic.SendAsync(tenant, new Contract.Target.Ref(actor), "later", CompositeSignal.Kind,
-                Json.Write(new CompositeSignal(frame, "approve", "Grace")), cancellationToken: stop)).Outcome ==
+            Check((await basic.SendAsync(tenant, new Contract.Target.Ref(actor), "later", NativeKinds.Resume,
+                Gate.Open(DirectApprovalWorkflow.Second, "Grace"), cancellationToken: stop)).Outcome ==
                 Contract.AdmissionOutcome.Accepted, "a following approval is durably accepted while the root is suspended");
             held = (await admission.ReadPendingDirectAsync(tenant.Tenant, actor.Id, stop)).Single();
             if (neighbor is { } other)
             {
                 neighborBefore = await Drive(owner, image => image is { Revision: 1 }, other);
-                var otherFrame = Json.Read<NativeState>(neighborBefore.State!).Frames.Values.Single(item => item.Node == "approval").Id;
-                Check((await basic.SendAsync(tenant, new Contract.Target.Ref(other), "neighbor-input", CompositeSignal.Kind,
-                    Json.Write(new CompositeSignal(otherFrame, "approve", neighborApproval)), cancellationToken: stop)).Outcome ==
+                Check((await basic.SendAsync(tenant, new Contract.Target.Ref(other), "neighbor-input", NativeKinds.Resume,
+                    Gate.Open(DirectApprovalWorkflow.First, neighborApproval), cancellationToken: stop)).Outcome ==
                     Contract.AdmissionOutcome.Accepted, "the neighboring actor has its own pending input");
             }
             await Drive(owner, image => image is { Revision: 1 }, secondActor);
@@ -208,8 +205,7 @@ internal static class PostgresRootTerminateChecks
             else
             {
                 var terminalState = Json.Read<NativeState>(ended.State!);
-                var retained = terminalState.Frames.Values.Single(item => item.Node == "approval")
-                    .State!.AsArray().Single()!.GetValue<string>();
+                var retained = terminalState.Results[DirectApprovalWorkflow.First]!.GetValue<string>();
                 Check(Version(ended) == reader.StateVersion && reader.UpgradedOnTerminate &&
                     ReceiptModel.IsClosed(terminalState) &&
                     retained.Length == payloadLength && retained.AsSpan().IndexOfAnyExcept('x') < 0,
@@ -242,7 +238,7 @@ internal static class PostgresRootTerminateChecks
             var history = await cold.ReadJournalOfAsync(0, ended.Actor.Id, 0, stop);
             var entries = history.SelectMany(row => Json.Read<string[]>(row.Entries)).ToArray();
             Check(history.Last() is { Revision: 4, Entries: """["end"]""" } && history.Count(row => row.Revision == 4) == 1 &&
-                entries.Count(entry => entry == "approved:first") == 1 && !entries.Contains("approved:later"),
+                entries.Count(entry => entry == "approved:first") == 1 && !entries.Contains("approved:second"),
                 "the journal records the original approval once and the exact ending entry");
             if (neighbor is { } other && neighborBefore is { } neighborImage && adjacentInput is { } originalInput)
             {
@@ -258,12 +254,12 @@ internal static class PostgresRootTerminateChecks
         {
             await using var normal = await Own("normal-owner", new PublicActor([new ObservedNative(native, native.StateVersion)]));
             var advanced = await Drive(normal, image => image is { Revision: 2 }, remaining);
-            var values = Json.Read<NativeState>(advanced.State!).Frames.Values.Single(item => item.Node == "approval").State!.AsArray();
-            Check(advanced.Status == InstanceStatus.Running && values.Count == 1 &&
-                values[0]!.GetValue<string>() == neighborApproval &&
+            var results = Json.Read<NativeState>(advanced.State!).Results;
+            Check(advanced.Status == InstanceStatus.Running && results.Count == 1 &&
+                results[DirectApprovalWorkflow.First]!.GetValue<string>() == neighborApproval &&
                 (await admission.ReadPendingDirectAsync(tenant.Tenant, remaining.Id, stop)).Count == 0 &&
                 (await cold.ReadJournalOfAsync(0, advanced.Actor.Id, 0, stop)).SelectMany(row => Json.Read<string[]>(row.Entries))
-                    .Count(entry => entry == "approved:neighbor-input") == 1,
+                    .Count(entry => entry == "approved:first") == 1,
                 "releasing the selected owner lets the neighboring actor resume exactly once");
         }
         await CheckTerminalSelections();

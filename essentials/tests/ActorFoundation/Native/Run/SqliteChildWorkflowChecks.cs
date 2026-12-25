@@ -28,20 +28,20 @@ internal static class SqliteChildWorkflowChecks
         const string creatorFaultChild = "creator-fault-child";
         var aliases = new WorkflowRegistry()
             .Add(Wf.Workflow("child", TestWf.Sequence("child-sequence",
-                TestWf.Node<PostgresChildWorkflowChecks.ReleaseChild>("gate"), Wf.SetOutput("return", "child-value", "from-child"))))
+                TestWf.Node<Gate>("gate"), Wf.SetOutput("return", "child-value", "from-child"))))
             .Add(Wf.Workflow("parent", TestWf.Flowchart("chart",
                 [TestWf.Dispatch("dispatch", "child", wait: true), Wf.Set("use-child", "result", Binding.Result("dispatch", "Output.child-value"))],
                 [new Connection("dispatch", "use-child", "Completed")])))
             .Add(Wf.Workflow("cancel-parent", TestWf.Parallel("race", 1,
-                TestWf.Dispatch("dispatch", "child", wait: true), TestWf.Node<PostgresChildWorkflowChecks.ReleaseChild>("win"))))
+                TestWf.Dispatch("dispatch", "child", wait: true), TestWf.Node<Gate>("win"))))
             .Add(Wf.Workflow("nested-parent", TestWf.Dispatch("dispatch", "parent", wait: true)))
             .Add(Wf.Workflow("creator-fault-parent", TestWf.Dispatch("dispatch", creatorFaultChild, wait: true)))
             .Add(Wf.Workflow(creatorFaultChild, Wf.SetOutput("finish", "child-value", "unused")))
             .Add(Wf.Workflow("job-parent", TestWf.Dispatch("dispatch", "job-child", wait: true)))
             .Add(Wf.Workflow("job-child", TestWf.Http("fetch", "https://partner.example/stuck", timeout: TimeSpan.FromMinutes(2))))
-            .Add(Wf.Workflow("bulk-parent", TestWf.Node<PostgresChildWorkflowChecks.ReleaseChild>("wait")))
+            .Add(Wf.Workflow("bulk-parent", TestWf.Node<Gate>("wait")))
             .Add(Wf.Workflow("detached-parent", TestWf.Dispatch("dispatch", "detached-child", wait: false)))
-            .Add(Wf.Workflow("detached-child", TestWf.Node<PostgresChildWorkflowChecks.ReleaseChild>("wait")));
+            .Add(Wf.Workflow("detached-child", TestWf.Node<Gate>("wait")));
         NativeChildOutcomeChecks.AddTo(aliases);
         NativeTerminalJobRecallChecks.AddTo(aliases);
         NativeLeafCancelChecks.AddTo(aliases);
@@ -135,8 +135,8 @@ internal static class SqliteChildWorkflowChecks
             await SendAsync(childRef, "recover-child", Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(childSelection)));
             await WaitAsync(childRef, row => row is { Status: InstanceStatus.Running, Revision: 4 });
 
-            Check(await replacementIngress.SendAsync(tenant, new Contract.Target.Ref(childRef), "release-1", CompositeSignal.Kind,
-                Json.Write(new CompositeSignal(gate.Id, "release", "continue")), cancellationToken: token) is
+            Check(await replacementIngress.SendAsync(tenant, new Contract.Target.Ref(childRef), "release-1", NativeKinds.Resume,
+                Gate.Open("gate"), cancellationToken: token) is
                 { Outcome: Contract.AdmissionOutcome.Accepted }, "the replacement owner accepts the exact child signal");
             var finished = await EventuallyAsync(successor, () => store.ReadFirstRootAsync(tenant.Tenant, parentRef.Id, token),
                 row => row is { Status: InstanceStatus.Finished });
@@ -164,8 +164,7 @@ internal static class SqliteChildWorkflowChecks
 
             var raceParent = await StartAsync("cancel-parent", "race-parent");
             var (raceWait, raceChild) = await ChildAsync(raceParent);
-            var win = Json.Read<NativeState>(raceWait.State!).Frames.Values.Single(frame => frame.Node == "win");
-            await SendAsync(raceParent, "win-race", CompositeSignal.Kind, Json.Write(new CompositeSignal(win.Id, "release", "continue")));
+            await SendAsync(raceParent, "win-race", NativeKinds.Resume, Gate.Open("win"));
             var cancelled = await WaitAsync(raceChild, row => row.Status == InstanceStatus.Cancelled);
             var endedRace = await WaitAsync(raceParent, row => row is { Status: InstanceStatus.Finished, Children: null });
             Check(await db.Database.SqlQuery<int>($"""
