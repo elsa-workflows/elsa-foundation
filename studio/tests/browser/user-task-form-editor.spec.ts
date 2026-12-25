@@ -166,6 +166,18 @@ test("keeps the selected field in view when a panel opens over a full canvas", a
   await expect(page.getByRole("button", { name: "Select Text field 4" })).toBeInViewport();
 });
 
+test("stays where the user scrolled when another field is removed or the window shrinks", async ({ page }) => {
+  await page.setViewportSize(desktop);
+  await page.goto("/form-designer.html");
+  await createForm(page, "Purchase request");
+  for (let index = 0; index < 9; index++) await addField(page, "Text input");
+  await page.getByRole("button", { name: "Select Text field 1" }).scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Remove Text field 1" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Select Text field 2" })).toBeFocused();
+  await page.setViewportSize({ ...desktop, height: desktop.height - 60 });
+  await expect(page.getByRole("button", { name: "Select Text field 2" })).toBeInViewport();
+});
+
 for (const [size, viewport] of Object.entries({ desktop, phone })) {
   test(`keeps the keyboard at the field on a ${size}`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -251,6 +263,8 @@ test("edits the form as JSON, and saves or publishes only what is applied", asyn
   await expect(source).toContainText('"trueLabel": null');
   const form = JSON.parse(await source.innerText()) as { id: string; fields: { key: string; label: string }[] };
   await source.fill(JSON.stringify({ ...form, id: "other" }, null, 2));
+  await page.getByRole("tab", { name: "Designer" }).click();
+  await page.getByRole("button", { name: "Open source" }).click();
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.locator(".user-task-designer__source-error")).toContainText("identifier cannot be changed");
   await page.getByRole("button", { name: "Reset", exact: true }).click();

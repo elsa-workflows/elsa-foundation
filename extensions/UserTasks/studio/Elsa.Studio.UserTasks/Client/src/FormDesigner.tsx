@@ -142,8 +142,8 @@ export function FormDesigner({ api, opened, canEdit, navigate, onReload, onReope
       <FieldProperties key={selected.id} field={selected.field} fields={form.fields} errors={errors[rows.indexOf(selected)]} disabled={locked} fieldControls={fieldControls}
         onChange={field => changeRows(rows.map(row => row.id === selectedId ? { ...row, field } : row))} />
     </> : <FormProperties form={form} disabled={locked} onChange={draft.change} /> }}>
+    {unappliedSource ? <StudioAlert><div className="studio-page-alert"><span>Apply or reset the changes in the source to edit here.</span><StudioButton onClick={() => setView("source")}>Open source</StudioButton></div></StudioAlert> : null}
     <div className="user-task-designer__canvas-scroll">
-      {unappliedSource ? <StudioAlert><div className="studio-page-alert"><span>Apply or reset the changes in the source to edit here.</span><StudioButton onClick={() => setView("source")}>Open source</StudioButton></div></StudioAlert> : null}
       <FormCanvas rows={rows} selectedId={selected?.id} disabled={locked} fieldControls={fieldControls} onSelect={selectField}
         onMove={(from, to) => { changeRows(arrayMove(rows, from, to)); setSelectedId(rows[from].id); }} onDuplicate={index => insertField(index + 1, duplicateTaskField(rows[index].field, form.fields))} onRemove={removeField} />
     </div>

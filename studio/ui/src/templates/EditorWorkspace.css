@@ -16,6 +16,7 @@
 .studio-editor-workspace > aside:first-child { border-inline-end: 1px solid var(--studio-border); }
 .studio-editor-workspace > aside:last-child { border-inline-start: 1px solid var(--studio-border); }
 .studio-editor-workspace > section { background: var(--studio-bg); }
+.studio-editor-workspace > section > .studio-alert { flex: 0 0 auto; margin: var(--studio-space-2); }
 
 .studio-editor-workspace > aside > header {
   display: flex;

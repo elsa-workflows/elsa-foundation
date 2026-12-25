@@ -91,14 +91,25 @@ function FieldCard({ row, index, count, selected, disabled, fieldControls, onSel
   onRemove: () => void;
 }) {
   const { attributes, listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({ id: row.id, disabled });
-  // The field can be out of view: added from the palette, chosen in the list of issues, moved, or behind a panel that opened.
+  // The selection can come from the palette or the list of issues, while the field is out of view.
+  useEffect(() => { if (selected) node.current?.scrollIntoView?.({ block: "nearest" }); }, [node, selected]);
+  // A panel that opens on a phone takes height from the canvas. That must not hide a selected field that was in view.
   useEffect(() => {
     const canvas = node.current?.closest(".user-task-designer__canvas-scroll");
     if (!selected || !canvas) return;
-    const observer = new ResizeObserver(() => node.current?.scrollIntoView({ block: "nearest" }));
+    let height = canvas.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const top = node.current!.getBoundingClientRect().top - canvas.getBoundingClientRect().top;
+      if (canvas.clientHeight < height && top + node.current!.offsetHeight > 0 && top < height) node.current!.scrollIntoView({ block: "nearest" });
+      height = canvas.clientHeight || height;
+    });
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [index, node, selected]);
+  }, [node, selected]);
+  const move = (offset: number) => {
+    onMove(offset);
+    requestAnimationFrame(() => node.current?.scrollIntoView?.({ block: "nearest" }));
+  };
   const label = row.field.label.trim() || `Field ${index + 1}`;
   return <article ref={setNodeRef} className={`user-task-designer__field${selected ? " is-selected" : ""}${isDragging ? " is-dragging" : ""}`} style={{ transform: CSS.Transform.toString(transform), transition }}>
     <div className="user-task-designer__field-heading">
@@ -107,8 +118,8 @@ function FieldCard({ row, index, count, selected, disabled, fieldControls, onSel
         <span>{label}</span><small>{resolveTaskFieldControl(row.field, fieldControls).control?.label ?? row.field.controlId ?? row.field.kind}</small>
       </button>
       <div className="user-task-designer__field-actions" aria-label={`${label} actions`}>
-        <StudioButton variant="ghost" title="Move up" aria-label={`Move ${label} up`} disabled={disabled} aria-disabled={index === 0} onClick={() => { if (index > 0) onMove(-1); }}><MoveUp aria-hidden="true" /></StudioButton>
-        <StudioButton variant="ghost" title="Move down" aria-label={`Move ${label} down`} disabled={disabled} aria-disabled={index === count - 1} onClick={() => { if (index < count - 1) onMove(1); }}><MoveDown aria-hidden="true" /></StudioButton>
+        <StudioButton variant="ghost" title="Move up" aria-label={`Move ${label} up`} disabled={disabled} aria-disabled={index === 0} onClick={() => { if (index > 0) move(-1); }}><MoveUp aria-hidden="true" /></StudioButton>
+        <StudioButton variant="ghost" title="Move down" aria-label={`Move ${label} down`} disabled={disabled} aria-disabled={index === count - 1} onClick={() => { if (index < count - 1) move(1); }}><MoveDown aria-hidden="true" /></StudioButton>
         <StudioButton variant="ghost" title="Duplicate field" aria-label={`Duplicate ${label}`} disabled={disabled || count >= maximumFields} onClick={onDuplicate}><Copy aria-hidden="true" /></StudioButton>
         <StudioButton variant="ghost" title="Remove field" aria-label={`Remove ${label}`} disabled={disabled} onClick={onRemove}><Trash2 aria-hidden="true" /></StudioButton>
       </div>
