@@ -63,12 +63,12 @@
                         },
                         {
                             "op": "exists",
-                            "actualValue": "{{ $.this.output.EventListenerCorrelationIdentifier }}",
+                            "actualValue": "{{ $.this.output.EventListenerCorrelationIdentifier{{ $.env.workflowOutputValue }} }}",
                             "description": "EventListenerCorrelationIdentifier exists in output"
                         }
                     ],
                     "save": {
-                        "$.globals.eventListenerCorrelationId": "{{ $.this.output.EventListenerCorrelationIdentifier }}"
+                        "$.globals.eventListenerCorrelationId": "{{ $.this.output.EventListenerCorrelationIdentifier{{ $.env.workflowOutputValue }} }}"
                     }
                 },
                 {
@@ -106,11 +106,11 @@
                     "assert": [
                         {
                             "op": "exists",
-                            "actualValue": "{{ $.this.output.Result }}"
+                            "actualValue": "{{ $.this.output.Result{{ $.env.workflowOutputValue }} }}"
                         },
                         {
                             "op": "equals",
-                            "actualValue": "{{ $.this.output.Result.message }}",
+                            "actualValue": "{{ $.this.output.Result{{ $.env.workflowOutputValue }}.message }}",
                             "expectedValue": "{{ $.globals.eventPayload.message }}"
                         }
                     ]

@@ -10,9 +10,9 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 namespace Elsa.Activities.Http.Kernel;
 
 internal sealed record HttpWorkflowRoute(
-    ServedTrigger Trigger, string Method, HttpRouteTemplate Template, bool StartsRun, HttpEndpointStimulusOptions Options);
+    ServedTrigger Trigger, IReadOnlyList<string> Methods, HttpRouteTemplate Template, bool StartsRun, HttpEndpointStimulusOptions Options);
 
-internal sealed record HttpWorkflowMatch(HttpWorkflowRoute Route, IReadOnlyDictionary<string, string> Values);
+internal sealed record HttpWorkflowMatch(HttpWorkflowRoute Route, string Method, IReadOnlyDictionary<string, string> Values);
 
 /// <summary>Validates authored HTTP claims and keeps the router's ordered view of served slots.</summary>
 internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabilities) : ITriggerIndex
@@ -41,7 +41,7 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
                     return new(starts, [new("http.route.conflict", ConflictMessage(conflicting, route))]);
                 routes.Add(route);
                 if (route.StartsRun)
-                    starts.Add(trigger.ActivityId, new(HttpWorkflowKeys.Literal(route.Method, route.Template.Text), TriggerReach.Request));
+                    starts.Add(trigger.ActivityId, new(HttpWorkflowKeys.Start(route.Methods, route.Template.Text), TriggerReach.Request));
             }
         }
         catch (InvalidRoute invalid)
@@ -64,7 +64,7 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
                 Comparer<HttpRouteTemplate>.Create(HttpRouteTemplate.Compare)).ToArray();
             if (routes.Any(route => route.StartsRun && (route.Trigger.ServedStart is null ||
                 route.Trigger.Start is not { Reach: TriggerReach.Request } start ||
-                start.Key != HttpWorkflowKeys.Literal(route.Method, route.Template.Text))))
+                start.Key != HttpWorkflowKeys.Start(route.Methods, route.Template.Text))))
                 throw new InvalidOperationException("The HTTP route snapshot lacks a request start's exact served binding.");
             Volatile.Write(ref _snapshot, new Snapshot(generation, routes));
         }
@@ -78,15 +78,15 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
             : [];
         var verb = method.ToUpperInvariant();
         foreach (var route in Volatile.Read(ref _snapshot).Routes)
-            if (route.Method == verb && TryMatch(route.Template, segments, out var values))
-                return new(route, values);
+            if (route.Methods.Contains(verb) && TryMatch(route.Template, segments, out var values))
+                return new(route, verb, values);
         return null;
     }
 
-    internal bool StillServesWait(HttpWorkflowRoute matched) => Volatile.Read(ref _snapshot).Routes.Any(current =>
-        !current.StartsRun && current.Method == matched.Method && current.Template.Text == matched.Template.Text &&
-        current.Trigger.Workflow == matched.Trigger.Workflow && current.Trigger.ActivityId == matched.Trigger.ActivityId &&
-        SameOptions(current.Options, matched.Options));
+    internal bool StillServesWait(HttpWorkflowMatch match) => Volatile.Read(ref _snapshot).Routes.Any(current =>
+        !current.StartsRun && current.Methods.Contains(match.Method) && current.Template.Text == match.Route.Template.Text &&
+        current.Trigger.Workflow == match.Route.Trigger.Workflow && current.Trigger.ActivityId == match.Route.Trigger.ActivityId &&
+        SameOptions(current.Options, match.Route.Options));
 
     private HttpWorkflowRoute Describe(ServedTrigger trigger)
     {
@@ -101,10 +101,10 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
         try { template = HttpRouteTemplate.Parse(path); }
         catch (HttpRouteTemplateException refused) { throw new InvalidRoute(trigger, "http.route.invalid", refused.Message); }
 
-        var methods = Read<string[]>(trigger, nameof(HttpEndpoint.SupportedMethods));
-        var method = methods is { Length: 1 } && !string.IsNullOrWhiteSpace(methods[0]) ? methods[0].Trim().ToUpperInvariant() : "GET";
-        if (methods is { Length: not 1 })
-            throw new InvalidRoute(trigger, "http.route.invalid-method", "Select one literal HTTP method.");
+        var authored = Read<string[]>(trigger, nameof(HttpEndpoint.SupportedMethods));
+        if (authored?.Any(method => string.IsNullOrWhiteSpace(method) || !method.Trim().All(char.IsAsciiLetter)) == true)
+            throw new InvalidRoute(trigger, "http.route.invalid-method", "An HTTP method is a word such as GET or POST.");
+        var methods = HttpWorkflowKeys.Methods(authored);
 
         if (!start && !template.FullyBound)
             throw new InvalidRoute(trigger, "http.route.invalid-wait", "A waiting endpoint's route must be fully bound.");
@@ -128,7 +128,7 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
         var options = new HttpEndpointStimulusOptions(false, null, timeout > TimeSpan.Zero ? timeout : null, size, mode,
             HttpEndpointUploadLimits.From(fileSize, Read<string[]>(trigger, nameof(HttpEndpoint.AllowedFileExtensions)),
                 Read<string[]>(trigger, nameof(HttpEndpoint.BlockedFileExtensions)), Read<string[]>(trigger, nameof(HttpEndpoint.AllowedMimeTypes))));
-        return new(trigger, method, template, start, options);
+        return new(trigger, methods, template, start, options);
     }
 
     private static ResponseMode ReadResponseMode(ServedTrigger trigger)
@@ -163,7 +163,7 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
 
     private static bool Conflicts(HttpWorkflowRoute first, HttpWorkflowRoute second)
     {
-        if (first.Method != second.Method) return false;
+        if (!first.Methods.Intersect(second.Methods).Any()) return false;
         var a = first.Template;
         var b = second.Template;
         if (first.StartsRun || second.StartsRun) return a.Shape == b.Shape;
@@ -177,7 +177,7 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
     {
         var a = first.Trigger;
         var b = second.Trigger;
-        var route = $"{second.Method} /{second.Template.Text}";
+        var route = $"{string.Join(", ", first.Methods.Intersect(second.Methods))} /{second.Template.Text}";
         if (!first.StartsRun && !second.StartsRun)
             return $"Endpoints '{a.ActivityId}' of definition '{a.Definition}' and '{b.ActivityId}' of definition '{b.Definition}' wait on {route}'s shape with other parameter names, another release rule or other request settings; a request matches the shape once. Make them alike or change one route.";
         if (first.StartsRun != second.StartsRun)

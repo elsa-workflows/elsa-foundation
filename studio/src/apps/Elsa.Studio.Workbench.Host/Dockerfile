@@ -60,6 +60,7 @@ COPY extensions/Identity/studio/ ./extensions/Identity/studio/
 COPY extensions/Secrets/studio/ ./extensions/Secrets/studio/
 COPY extensions/UserTasks/studio/ ./extensions/UserTasks/studio/
 COPY extensions/Weaver/studio/ ./extensions/Weaver/studio/
+COPY extensions/Workflows/studio/ ./extensions/Workflows/studio/
 COPY extensions/Workflows.Dashboard/studio/ ./extensions/Workflows.Dashboard/studio/
 
 # Fail the image build clearly if the frontend build was skipped. The generated

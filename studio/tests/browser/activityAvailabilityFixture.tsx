@@ -1,10 +1,10 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createEndpointContext } from "@elsa-workflows/studio-sdk";
-import { ActivityAvailabilityPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityAvailabilityPage";
-import { activityDesignKeys } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/activityDesign";
-import { writeLine } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
-import type { ActivityAvailabilityDiagnosticEntry } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { ActivityAvailabilityPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-availability/ActivityAvailabilityPage";
+import { activityDesignKeys } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDesignApi";
+import { writeLine } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
+import type { ActivityAvailabilityDiagnosticEntry } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const parameters = new URLSearchParams(location.search);
 const items: ActivityAvailabilityDiagnosticEntry[] = Array.from({ length: parameters.has("short") ? 3 : 96 }, (_, index) => ({

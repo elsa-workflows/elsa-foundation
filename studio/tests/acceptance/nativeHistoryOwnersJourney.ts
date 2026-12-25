@@ -1,7 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
-import type { RuntimeHistoryBookmarkPage, RuntimeHistoryEvent, RuntimeHistoryPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/runtimeHistoryTypes";
-import type { WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import type { RuntimeHistoryBookmarkPage, RuntimeHistoryEvent, RuntimeHistoryPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/history/runtimeHistoryTypes";
+import type { WorkflowInstanceDetails } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { expectQualifiedTimelineCoverage } from "./expectQualifiedTimelineCoverage";
 import { waitCapturedPlaybackReady } from "./waitCapturedPlaybackReady";
 import { executeWorkflow } from "./executeWorkflow.mjs";

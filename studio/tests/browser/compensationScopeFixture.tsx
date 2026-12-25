@@ -1,17 +1,17 @@
 import React, { useMemo, useState } from "react";
 import type { Node } from "@xyflow/react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { CompensationScopeDesigner } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/graph-authoring/CompensationScopeDesigner";
-import { useOperatorActions, type CompensationJournals } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useOperatorActions";
-import { WorkflowIncidentList } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowInstances";
+import { CompensationScopeDesigner } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/compensation/CompensationScopeDesigner";
+import { useOperatorActions, type CompensationJournals } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/operations/useOperatorActions";
+import { WorkflowIncidentList } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
 import {
   compensationScopeStructureKind,
   readCompensationSteps,
   withCompensationSteps
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/compensationScope";
-import type { CompensationScopeRuntime } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/compensationRuntime";
-import type { WorkflowNodeData } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowAdapter";
-import type { ActivityNode, IncidentStateSummary, WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/compensation/compensationScope";
+import type { CompensationScopeRuntime } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/compensation/compensationRuntime";
+import type { WorkflowNodeData } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
+import type { ActivityNode, IncidentStateSummary, WorkflowInstanceDetails } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 // The spec 250 reservation journey: two reservations with handlers, then a confirmation that has none.
 const labels: Record<string, string> = {

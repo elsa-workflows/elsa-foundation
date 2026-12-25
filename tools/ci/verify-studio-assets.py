@@ -22,7 +22,7 @@ EXPECTED_ASSETS = (
     "studio/src/essentials/Elsa.Studio.Hosting/wwwroot/studio/vendor/studio-ui.js",
     "studio/src/essentials/Elsa.Studio.Hosting/wwwroot/studio/sdk/index.js",
     "extensions/Dashboard/studio/Elsa.Studio.Dashboard/wwwroot/studio/modules/dashboard/module.js",
-    "studio/src/essentials/Elsa.Studio.Workflows/wwwroot/studio/modules/workflows/module.js",
+    "extensions/Workflows/studio/Elsa.Studio.Workflows/wwwroot/studio/modules/workflows/module.js",
     "extensions/Agent/studio/Elsa.Studio.Agent/wwwroot/studio/modules/agent/module.js",
     "extensions/Attention/studio/Elsa.Studio.Attention/wwwroot/studio/modules/attention/module.js",
     "extensions/ConsoleStream/studio/Elsa.Studio.ConsoleStream/wwwroot/studio/modules/console-stream/module.js",

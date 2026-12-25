@@ -53,6 +53,62 @@ public sealed class HttpWorkflowTriggerIndexTests
         Assert.Empty(result.Starts);
     }
 
+    [Fact]
+    public async Task One_start_serves_every_method_it_names()
+    {
+        var start = Candidate("orders", ["post", "GET", "POST"]);
+
+        var result = _routes.Check([start], []);
+
+        Assert.Empty(result.Refusals);
+        var key = Assert.Single(result.Starts).Value;
+        Assert.Equal("http:GET,POST:orders", key.Key);
+        await _routes.ApplyAsync([start with { Start = key, ServedStart = "served" }], 1);
+        Assert.Equal("GET", _routes.Match("get", "/orders")!.Method);
+        Assert.Equal("POST", _routes.Match("POST", "/orders")!.Method);
+        Assert.Null(_routes.Match("DELETE", "/orders"));
+    }
+
+    [Theory]
+    [InlineData("DELETE", null)]
+    [InlineData("POST", "http.route.conflict")]
+    public void Two_starts_on_one_route_conflict_when_they_share_a_method(string method, string? code)
+    {
+        var result = _routes.Check([Candidate("second", [method, "PUT"])], [Candidate("first", ["GET", "POST"])]);
+
+        Assert.Equal(code, result.Refusals.SingleOrDefault()?.Code);
+    }
+
+    [Theory]
+    [InlineData("GET,POST")]
+    [InlineData(" ")]
+    public void Refuses_a_method_that_is_not_a_word(string method)
+    {
+        var result = _routes.Check([Candidate("orders", [method])], []);
+
+        Assert.Equal("http.route.invalid-method", Assert.Single(result.Refusals).Code);
+    }
+
+    [Fact]
+    public void No_method_means_get()
+    {
+        var result = _routes.Check([Candidate("orders", [])], []);
+
+        Assert.Equal("http:GET:orders", Assert.Single(result.Starts).Value.Key);
+    }
+
+    private static ServedTrigger Candidate(string id, string[] methods)
+    {
+        var candidate = Candidate(id, JsonSerializer.SerializeToElement("orders"), true, true);
+        return candidate with
+        {
+            LiteralInputs = new Dictionary<string, JsonElement>(candidate.LiteralInputs)
+            {
+                [nameof(HttpEndpoint.SupportedMethods)] = JsonSerializer.SerializeToElement(methods)
+            }
+        };
+    }
+
     private static ServedTrigger Candidate(string id, JsonElement? path, bool bound, bool starts)
     {
         var inputs = new Dictionary<string, JsonElement>

@@ -4,7 +4,7 @@ import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node
 
 const sdk = "studio/src/essentials/Elsa.Studio.Hosting/Client/src/sdk/";
 export const authoritySources = [sdk + "jsonHashInput.ts", sdk + "sha256.ts", sdk + "index.ts",
-  "studio/src/essentials/Elsa.Studio.Workflows/Client/src/sha256.ts"];
+  "extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/sha256.ts"];
 const authorityOwners = new Set([sdk + "jsonHashInput.ts::hashJson", sdk + "jsonHashInput.ts::hashJsonText",
   sdk + "jsonHashInput.ts::hashJsonTextAsync", sdk + "sha256.ts::sha256Hex"]);
 const classifications = new Set(["random_identity", "random_nonce", "json_serialization_nonce", "json_routed",

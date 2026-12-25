@@ -11,6 +11,7 @@ using Kernel.Foundation.Sqlite;
 using Kernel.Native;
 using Kernel.WorkflowActor;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
@@ -26,6 +27,39 @@ public sealed class ExplicitOutcomesKernelTests
 {
     private const string RegisteredChoice = "Tests.RegisteredChoice";
     private const string RegisteredBackgroundChoice = "Tests.RegisteredBackgroundChoice";
+
+    [Fact]
+    public async Task A_step_is_recorded_when_it_ran_within_its_turn()
+    {
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredChoiceActivity>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = new KernelActivityRegistry(
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
+        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", Choice("single"), SetOutput("after", "after", Literal("Value", true)))),
+            KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var clock = new FakeTimeProvider();
+        var invoker = new RegisteredLeafInvocation();
+        var turn = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            UseStructuralJournal = true,
+            StepClock = clock,
+            RunRegisteredLeaf = (call, token) =>
+            {
+                clock.Advance(TimeSpan.FromSeconds(2));
+                return invoker.RunAsync(scope.ServiceProvider, call, token);
+            }
+        }), workflow);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal([0, 2_000], Times("choice"));
+        Assert.Equal([2_000, 2_000], Times("after"));
+
+        long[] Times(string node) => [.. turn.Recorded
+            .Where(entry => entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("Node", out var path) && path.GetString() == node)
+            .Select(entry => entry.GetProperty("At").GetInt64() - NativeTurn.DefaultNow)];
+    }
 
     [Theory]
     [InlineData(false, "default", new[] { "Done" })]

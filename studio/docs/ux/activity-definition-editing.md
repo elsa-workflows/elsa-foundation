@@ -17,7 +17,7 @@ A source-owned activity whose recommended version is active opens in the editor 
 
 ## Where the tests live
 
-- Unit tests: the `activityDefinition*.test.ts(x)` suites in `studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/`.
+- Unit tests: the `activityDefinition*.test.ts(x)` suites in `extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/__tests__/`.
 - Browser fixtures: `studio/tests/browser/activity-definitions.spec.ts` and `studio/tests/browser/activity-definition-graph-authoring.spec.ts`.
 
 These are supporting evidence. Composed-host acceptance follows [Studio UX acceptance](../../../docs/contributing/studio-ux-acceptance.md), and its evidence belongs on the pull request that changes the experience.

@@ -174,7 +174,7 @@
                         {
                             "op": "equals",
                             "actualValue": "{{ $.this.activityState.StatusCode }}",
-                            "expectedValue": "Accepted",
+                            "expectedValue": "{{ $.env.acceptedStatusCode }}",
                             "description": "This is indeed the status code we would expect"
                         }
                     ]
@@ -337,7 +337,7 @@
                         {
                             "op": "equals",
                             "actualValue": "{{ $.this.activityState.StatusCode }}",
-                            "expectedValue": "Accepted"
+                            "expectedValue": "{{ $.env.acceptedStatusCode }}"
                         }
                     ]
                 },

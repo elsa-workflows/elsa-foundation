@@ -719,7 +719,7 @@ jobs:
         uses: ./.github/actions/setup-studio
 
       - name: Unit tests (Workflows, shuffled)
-        working-directory: studio/src/essentials/Elsa.Studio.Workflows/Client
+        working-directory: extensions/Workflows/studio/Elsa.Studio.Workflows/Client
         env:
           SHUFFLE_SEEDS: '1 11 29'
         run: |

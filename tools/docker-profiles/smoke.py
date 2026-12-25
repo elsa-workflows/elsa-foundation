@@ -429,7 +429,6 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
     if preset:
         create.extend([
             "-e", "ELSA_PROFILE_SMOKE_HTTPS=1",
-            "-e", "Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate",
             "-e", f"{SHELL_FEATURES}FoundationIdentityOpenIddict__SigningKey={args.signing_key}",
             "-e", "ASPNETCORE_URLS=http://+:8080;https://+:8443",
             "-e", f"ASPNETCORE_Kestrel__Certificates__Default__Path={SMOKE_TLS_DIRECTORY}/cert.pem",
@@ -437,6 +436,8 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
             "-e", f"{SHELL_FEATURES}FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__IsDevelopmentOrDemo=false",
             "--mount", f"type=bind,source={args.tls_directory},target={SMOKE_TLS_DIRECTORY},readonly",
         ])
+        if preset != "postgresql" or not args.migration_tool:
+            create.extend(["-e", "Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate"])
     if args.shells:
         create.extend(["--mount", f"type=bind,source={args.shells.resolve()},target={args.shell_settings},readonly"])
     if migrated_directory:
@@ -671,6 +672,8 @@ def verify_postgres_preset(args, directory):
             f"ConnectionStrings__Elsa={connection(module_database)}\n"
             f"{POSTGRES_KERNEL_CONNECTION}={connection(actor_database)}\n"
         ))
+        if args.migration_tool:
+            migrate_postgres(args, network, connection(module_database), connection(actor_database))
         if args.log:
             postgres.log = args.log.with_suffix(".postgresql.log")
         smoke(postgres, preset="postgresql", network=network, verify_resume=True)
@@ -689,6 +692,17 @@ def verify_postgres_preset(args, directory):
                 docker("rm", "-f", "-v", database)
         finally:
             docker("network", "rm", network)
+
+
+def migrate_postgres(args, network, module_connection, actor_connection):
+    """Apply the migrations as docker/profiles/essentials/README.md tells a Production deployment to."""
+    docker("run", "--rm", "--pull", "never", "--network", network,
+           "--mount", f"type=bind,source={args.migration_tool.resolve()},target=/cli,readonly",
+           "-e", f"ELSA_EF_CONNECTION={module_connection}", "-e", f"ELSA_ENGINE_CONNECTION={actor_connection}",
+           "--entrypoint", "sh", args.image_id, "-ec", '''
+apply="/cli/dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
+$apply --restore --all
+$apply --modules ActorFoundation --connection-env ELSA_ENGINE_CONNECTION''')
 
 
 def read_image_file(image_id, path):
@@ -831,6 +845,8 @@ def main():
     parser.add_argument("--expect-trigger", action="append", default=[], help="standalone trigger type required in the catalog")
     parser.add_argument("--omit-trigger", action="append", default=[], help="standalone trigger type required absent from the catalog")
     parser.add_argument("--log", type=Path, help="save the container log, including on failure")
+    parser.add_argument("--migration-tool", type=Path, help="installed dotnet-elsa directory: migrate the PostgreSQL preset "
+                        "with it and start under the default Validate policy")
     parser.add_argument("--verify-core-resume", action="store_true", help="Verify a suspended Core workflow resumes after a SQLite restart")
     parser.add_argument("--ready-only", action="store_true", help="measure readiness without running the workflow")
     parser.add_argument("--timeout", type=int, default=120, help="maximum startup wait in seconds")

@@ -2,7 +2,7 @@ import { expectQualifiedTimelineCoverage } from "./expectQualifiedTimelineCovera
 import { waitCapturedPlaybackReady } from "./waitCapturedPlaybackReady";
 import { expect, request, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
-import type { WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import type { WorkflowInstanceDetails } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;

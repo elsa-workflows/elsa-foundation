@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { autosaveDelayMs } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/constants";
+import { autosaveDelayMs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/constants";
 
 const definitionId = process.env.ELSA_WEAVER_WORKFLOW_ID;
 const nodeId = process.env.ELSA_WEAVER_ACTIVITY_ID;
