@@ -1,6 +1,5 @@
 using System.Text;
-using Elsa.Activities.Http.Activities;
-using Elsa.Http.Core;
+using Elsa.Activities.Http.Receiving;
 using Elsa.Primitives.Models;
 using Xunit;
 

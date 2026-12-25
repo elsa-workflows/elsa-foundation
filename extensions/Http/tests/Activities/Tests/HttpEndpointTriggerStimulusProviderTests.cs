@@ -1,5 +1,6 @@
 using System.Text.Json;
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.Responding;
 using Elsa.Http.Core.Routing;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;

@@ -1,6 +1,6 @@
 using Elsa.Activities;
 using Elsa.Activities.Http;
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Receiving;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

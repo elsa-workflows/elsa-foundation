@@ -21,7 +21,7 @@ public sealed class ActivitySideEffectProfileTests
         typeof(Flowchart.Activities.Flowchart),
         typeof(For.Activities.For),
         typeof(ForEach.Activities.ForEach),
-        typeof(Http.Activities.WriteHttpResponse),
+        typeof(Http.Responding.WriteHttpResponse),
         typeof(If.Activities.If),
         typeof(Parallel.Activities.Parallel),
         typeof(ParallelForEach.Activities.ParallelForEach),

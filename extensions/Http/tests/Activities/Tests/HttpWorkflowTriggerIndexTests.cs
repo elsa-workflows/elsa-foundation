@@ -1,6 +1,6 @@
 using System.Text.Json;
-using Elsa.Activities.Http.Activities;
-using Elsa.Activities.Http.Kernel;
+using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.Routing;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Xunit;
 

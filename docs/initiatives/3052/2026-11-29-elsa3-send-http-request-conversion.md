@@ -1,7 +1,7 @@
 # Elsa 3 Send HTTP Request → Elsa 4: what converts faithfully and what stays with the author
 
 This analysis covers `Elsa.SendHttpRequest` and `Elsa.FlowSendHttpRequest` (Elsa 3.6.3) and their Elsa 4
-counterpart, the Elsa 4 `SendHttpRequest` (`Elsa.Activities.Http.Activities.SendHttpRequest`). It follows the faithful-or-refuse policy: the converter either produces an
+counterpart, the Elsa 4 `SendHttpRequest` (`Elsa.Activities.Http.Sending.SendHttpRequest`). It follows the faithful-or-refuse policy: the converter either produces an
 Elsa 4 workflow that behaves as the Elsa 3 one did, or refuses with guidance the author can act on.
 
 Sources:
@@ -9,7 +9,7 @@ Sources:
 - Elsa 3.6.3: `src/modules/Elsa.Http/Activities/SendHttpRequestBase.cs`, `FlowSendHttpRequest.cs`,
   `SendHttpRequest.cs`, `ContentWriters/*`, `Parsers/*`, `Models/HttpHeaders.cs`,
   `Extensions/HttpActivityExecutionContextExtensions.cs`.
-- Elsa 4: `extensions/Http/src/Activities/Activities/SendHttpRequest.cs`.
+- Elsa 4: `extensions/Http/src/Activities/Sending/SendHttpRequest.cs`.
 - Converter: `extensions/Elsa3/src/Mapping/ActivityMap/Elsa3BuiltInActivityMap.Entries.cs` (`SendHttpRequest(...)`),
   `Conversion/Elsa3ActivityNormalizer.cs`, `Conversion/Elsa3ActivityNormalizer.MemberDefaults.cs`,
   `Services/Elsa3ValueFlowLowerer.cs`.

@@ -1,6 +1,6 @@
 using Elsa.Activities.Http;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Http.Constants;
+using Elsa.Activities.Http.Sending;
 using Elsa.Connections.Http;
 using Elsa.Connections.Workflows;
 using Elsa.Workflows.Runtime.Core.Contracts;

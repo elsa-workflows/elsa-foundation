@@ -8,7 +8,7 @@ namespace Elsa.Activities.Design.Tests.Unit;
 public sealed class ActivityAvailabilityEvaluatorTests
 {
     private const string WriteLineTypeKey = "Elsa.Activities.Primitives.Activities.WriteLine";
-    private const string SendHttpTypeKey = "Elsa.Activities.Http.Activities.SendHttpRequest";
+    private const string SendHttpTypeKey = "Elsa.Activities.Http.Sending.SendHttpRequest";
     private const string RunJavaScriptTypeKey = "Elsa.Activities.Scripting.Activities.RunJavaScript";
     private const string MissingActivityTypeKey = "Elsa.Activities.Missing.Activities.LaterInstalled";
 

@@ -1,7 +1,8 @@
 using System.Reflection;
 using System.Text.Json;
 using Elsa.Activities;
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Responding;
+using Elsa.Activities.Http.Sending;
 using Elsa.Activities.Primitives.Activities;
 using Delay = Elsa.Activities.Scheduling.Activities.Delay;
 using TimerActivity = Elsa.Activities.Scheduling.Activities.Timer;
