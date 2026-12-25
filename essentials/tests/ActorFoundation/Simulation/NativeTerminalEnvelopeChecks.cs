@@ -129,7 +129,7 @@ internal static class NativeTerminalEnvelopeChecks
         var growthView = await reads.GetAsync(scope, reference);
         Report(growing.Outcome == Contract.AdmissionOutcome.Accepted &&
             (oversize ? afterGrowth.State == beforeGrowth.State && growthView?.Park is not null &&
-                    afterGrowth.Fault?.Contains("terminal growth exceed", StringComparison.Ordinal) == true
+                    afterGrowth.Fault?.Contains("too large to store", StringComparison.Ordinal) == true
                 : afterGrowth.Status == InstanceStatus.Running && afterGrowth.CustomHandles == oldHandles &&
                     RowBytes(afterGrowth, PublicHeaderReserve) + terminalGrowth == Envelope),
             oversize ? "the excess parks and preserves the previous checkpoint" : "the authored growth commits at the exact projected envelope");

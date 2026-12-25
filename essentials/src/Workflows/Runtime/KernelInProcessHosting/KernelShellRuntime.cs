@@ -115,6 +115,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             ValidateGraphOutput = ValidateGraphOutput,
             SelfSends = serving.Capabilities.SelfSends,
             UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads,
+            StepClock = clock,
             ServedWorkflow = serving.ServedWorkflow,
             PrepareChildStart = PrepareChildStartAsync,
             ResolveWorkflow = ResolveWorkflowAsync

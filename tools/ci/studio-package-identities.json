@@ -73,7 +73,7 @@
     { "id": "Elsa.Studio.Hosting.Distribution", "project": "studio/src/essentials/Elsa.Studio.Hosting.Distribution/Elsa.Studio.Hosting.Distribution.csproj", "introduced_after_consolidation": true, "verify_dependency_metadata": true },
     { "id": "Elsa.Studio.Dashboard", "project": "extensions/Dashboard/studio/Elsa.Studio.Dashboard/Elsa.Studio.Dashboard.csproj", "renamed_from": "studio/src/essentials/Elsa.Studio.Dashboard/Elsa.Studio.Dashboard.csproj" },
     { "id": "Elsa.Studio.UserTasks", "project": "extensions/UserTasks/studio/Elsa.Studio.UserTasks/Elsa.Studio.UserTasks.csproj", "introduced_after_consolidation": true, "verify_dependency_metadata": true },
-    { "id": "Elsa.Studio.Workflows", "project": "studio/src/essentials/Elsa.Studio.Workflows/Elsa.Studio.Workflows.csproj" },
+    { "id": "Elsa.Studio.Workflows", "project": "extensions/Workflows/studio/Elsa.Studio.Workflows/Elsa.Studio.Workflows.csproj", "renamed_from": "studio/src/essentials/Elsa.Studio.Workflows/Elsa.Studio.Workflows.csproj" },
     { "id": "Elsa.Studio.Attention", "project": "extensions/Attention/studio/Elsa.Studio.Attention/Elsa.Studio.Attention.csproj" },
     { "id": "Elsa.Studio.ConsoleStream", "project": "extensions/ConsoleStream/studio/Elsa.Studio.ConsoleStream/Elsa.Studio.ConsoleStream.csproj", "verify_dependency_metadata": true },
     { "id": "Elsa.Studio.Decisions", "project": "extensions/Decisions/studio/Elsa.Studio.Decisions/Elsa.Studio.Decisions.csproj", "introduced_after_consolidation": true },

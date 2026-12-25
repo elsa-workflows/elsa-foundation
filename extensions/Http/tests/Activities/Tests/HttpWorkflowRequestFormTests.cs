@@ -176,9 +176,9 @@ public sealed class HttpWorkflowRequestFormTests
         context.Request.Path = "/workflows/uploads";
         context.Request.ContentType = contentType;
         context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
-        var route = new HttpWorkflowRoute(null!, "POST", HttpRouteTemplate.Parse("uploads"), true, HttpEndpointStimulusOptions.None);
+        var route = new HttpWorkflowRoute(null!, ["POST"], HttpRouteTemplate.Parse("uploads"), true, HttpEndpointStimulusOptions.None);
 
-        var read = await HttpWorkflowRequestReader.ReadAsync(context.Request, new(route, new Dictionary<string, string>()), "uploads", 1024 * 1024, CancellationToken.None);
+        var read = await HttpWorkflowRequestReader.ReadAsync(context.Request, new(route, "POST", new Dictionary<string, string>()), "uploads", 1024 * 1024, CancellationToken.None);
 
         Assert.Null(read.Refusal);
         return read.Request!;

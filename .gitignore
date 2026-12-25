@@ -78,6 +78,7 @@ bld/
 # Studio Vite modules build their static assets beside the relocated Studio project.
 Extensions/*/studio/*/wwwroot/
 extensions/*/studio/*/wwwroot/
+extensions/*/studio/*/Client/dist/
 
 # Visual Studio 2017 auto generated files
 Generated\ Files/

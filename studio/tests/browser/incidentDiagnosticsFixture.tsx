@@ -1,7 +1,7 @@
 import React from "react";
-import { WorkflowIncidentList } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowInstances";
-import type { IncidentStateSummary, WorkflowInstanceSummary } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
-import type { IncidentNextStepGuidance } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useOperatorActions";
+import { WorkflowIncidentList } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import type { IncidentStateSummary, WorkflowInstanceSummary } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { IncidentNextStepGuidance } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/operations/useOperatorActions";
 
 const incident: IncidentStateSummary = {
   incidentId: `incident-${"0123456789abcdef".repeat(12)}`,

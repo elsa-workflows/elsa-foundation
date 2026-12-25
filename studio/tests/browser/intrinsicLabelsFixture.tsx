@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import { ReactFlow } from "@xyflow/react";
-import { buildExecutableActivityGraph } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/executableGraph";
-import { buildExecutableInspectorCanvas } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowExecutableInspector";
-import { buildInstanceCanvas } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowInstances";
-import { nodeTypes, edgeTypes } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/graph";
-import { WorkflowExecutionTimeline } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/WorkflowInstanceTimeline";
-import { bpmnActivity, sequenceActivity, setVariableActivity, setOutputActivity, writeLine } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
-import type { WorkflowExecutableNode, WorkflowInstanceDetails, WorkflowDefinitionVersionDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { buildExecutableActivityGraph } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/executableGraph";
+import { buildExecutableInspectorCanvas } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutableInspector";
+import { buildInstanceCanvas } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import { nodeTypes, edgeTypes } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/graph";
+import { WorkflowExecutionTimeline } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/history/WorkflowInstanceTimeline";
+import { bpmnActivity, sequenceActivity, setVariableActivity, setOutputActivity, writeLine } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
+import type { WorkflowExecutableNode, WorkflowInstanceDetails, WorkflowDefinitionVersionDetails } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 function leaf(id: string, type: string): WorkflowExecutableNode {
   return { executableNodeId: id, authoredActivityId: id, activityType: type, activityTypeVersion: "1.0.0", childSlots: [] };

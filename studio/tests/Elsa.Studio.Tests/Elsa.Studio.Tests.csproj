@@ -39,7 +39,7 @@
     <ProjectReference Include="..\..\..\extensions\Connections\studio\Elsa.Studio.Connections\Elsa.Studio.Connections.csproj" />
     <ProjectReference Include="..\..\..\extensions\Weaver\studio\Elsa.Studio.Weaver.Core\Elsa.Studio.Weaver.Core.csproj" />
     <ProjectReference Include="..\..\..\extensions\Weaver\studio\Elsa.Studio.Weaver.Workflows\Elsa.Studio.Weaver.Workflows.csproj" />
-    <ProjectReference Include="..\..\src\essentials\Elsa.Studio.Workflows\Elsa.Studio.Workflows.csproj" />
+    <ProjectReference Include="..\..\..\extensions\Workflows\studio\Elsa.Studio.Workflows\Elsa.Studio.Workflows.csproj" />
     <ProjectReference Include="..\..\src\essentials\Elsa.Studio.Backends\Elsa.Studio.Backends.csproj" />
     <ProjectReference Include="..\..\..\extensions\Dashboard\studio\Elsa.Studio.Dashboard\Elsa.Studio.Dashboard.csproj" />
     <ProjectReference Include="..\..\..\extensions\Samples.WeatherForecast\studio\Elsa.Studio.Samples.WeatherForecast\Elsa.Studio.Samples.WeatherForecast.csproj" />

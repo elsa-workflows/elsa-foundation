@@ -66,12 +66,12 @@
                         },
                         {
                             "op": "exists",
-                            "actualValue": "{{ $.this.output.DispatchCorrelationIdentifier }}",
+                            "actualValue": "{{ $.this.output.DispatchCorrelationIdentifier{{ $.env.workflowOutputValue }} }}",
                             "description": "Dispatch Correlation ID exists"
                         }
                     ],
                     "save": {
-                        "$.globals.dispatchCorrelationId": "{{ $.this.output.DispatchCorrelationIdentifier }}"
+                        "$.globals.dispatchCorrelationId": "{{ $.this.output.DispatchCorrelationIdentifier{{ $.env.workflowOutputValue }} }}"
                     }
                 }
             ]

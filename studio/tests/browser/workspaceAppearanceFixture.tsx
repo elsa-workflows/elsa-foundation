@@ -10,7 +10,7 @@ import { WorkflowDefinitionBrowseFixture } from "./workflowDefinitionBrowseFixtu
 import { WorkflowPublishChoiceFixture } from "./workflowPublishChoiceFixture";
 import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
+import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/settings.css";
 import "./workspaceAppearanceFixture.css";
 

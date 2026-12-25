@@ -65,7 +65,7 @@
     <ProjectReference Include="..\..\..\..\extensions\Weaver\studio\Elsa.Studio.Weaver.Core\Elsa.Studio.Weaver.Core.csproj"/>
     <ProjectReference Include="..\..\..\..\extensions\Weaver\studio\Elsa.Studio.Weaver.Workflows\Elsa.Studio.Weaver.Workflows.csproj"/>
     <ProjectReference Include="..\..\..\..\extensions\Dashboard\studio\Elsa.Studio.Dashboard\Elsa.Studio.Dashboard.csproj" />
-    <ProjectReference Include="..\..\essentials\Elsa.Studio.Workflows\Elsa.Studio.Workflows.csproj" />
+    <ProjectReference Include="..\..\..\..\extensions\Workflows\studio\Elsa.Studio.Workflows\Elsa.Studio.Workflows.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\Workflows.Dashboard\studio\Elsa.Studio.Workflows.Dashboard\Elsa.Studio.Workflows.Dashboard.csproj"/>
   </ItemGroup>
 
