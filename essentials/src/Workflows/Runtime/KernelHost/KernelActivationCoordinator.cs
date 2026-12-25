@@ -26,8 +26,8 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// <item>Check: the serving set's routes and schedules are built with the candidate in place of what its slot serves; a
 /// conflict fails at <see cref="WorkflowActivationStep.ServingCheck"/>.</item>
 /// <item>Switch: the slot moves, under the lease.</item>
-/// <item>Serve: the workflow joins the registry, the routes are rebuilt, and each schedule's run is pointed at it and its
-/// schedule set at the slot's revision. A failure reverts the switch.</item>
+/// <item>Serve: the workflow joins the registry, the routes are rebuilt, and each schedule is set at the slot's revision.
+/// A failure reverts the switch.</item>
 /// </list>
 /// After each committed activation, deactivation and repair it tells the <see cref="IWorkflowTriggerIndexObserver"/>s, as
 /// the old core does, so that Studio's workflow library refreshes; a failure after an activation or a deactivation reverts
@@ -355,9 +355,9 @@ public sealed class KernelActivationCoordinator(
 
     /// <summary>
     /// Serves <paramref name="plan"/>: its workflow joins the registry and its routes replace the table, then each schedule of
-    /// the workflow it serves has its run pointed at it and its schedule set at <paramref name="revision"/>, and each schedule
-    /// only the workflow it replaces had is stopped and its run removed, in that order. A managed owner reconciles
-    /// the Runtime transaction's schedule controls separately, so it only checks the active claims here.
+    /// the workflow it serves is set at <paramref name="revision"/>, and each schedule that only the workflow it replaces had is
+    /// stopped. A managed owner reconciles the Runtime transaction's schedule controls separately, so it only checks the active
+    /// claims here.
     /// </summary>
     /// <param name="replaced">
     /// The workflow whose schedules the slot served before, when this host may not serve it (a deactivation after a restart);
@@ -384,16 +384,9 @@ public sealed class KernelActivationCoordinator(
         if (schedules is not RuntimeManagedScheduleActors)
         {
             foreach (var schedule in after)
-            {
-                await schedules.RegisterRunAsync(schedule.StartKey, schedule.Start(), cancellationToken);
                 await schedules.SetAsync(schedule.Key, revision, Recurring(schedule), schedule.StartKey, cancellationToken);
-            }
             foreach (var schedule in before.Where(old => after.All(now => now.Key != old.Key)))
-            {
-                // Stop first, so no occurrence is published without a run registered.
                 await schedules.StopAsync(schedule.Key, revision, cancellationToken);
-                await schedules.RegisterRunAsync(schedule.StartKey, null, cancellationToken);
-            }
         }
         await ApplyTriggerIndexesAsync(cancellationToken);
     }

@@ -15,7 +15,7 @@ The initial closed profile is [elsa-dmn-table-v1](../../specs/1195-business-deci
 
 ## Domain ownership and execution
 
-[ADR0088](0088-rules-owns-its-execution-domain.md) remains intact: Rules owns finite positive fact inference and durable rounds. Those fact/premise/conclusion/receipt contracts are not repurposed as typed decision tables. A separate domain reflects different semantics, while reuse follows existing public contracts.
+[ADR0088](https://github.com/elsa-workflows/elsa-foundation/blob/917765bddd0a091f983d150f1533db7515b68f40/docs/adr/0088-rules-owns-its-execution-domain.md) gave Rules its own domain: finite positive fact inference and durable rounds. Rules is not in 4.0 ([ADR 0099](0099-clean-slate-execution-kernel.md)); its name stays reserved. Its fact/premise/conclusion/receipt contracts are not repurposed as typed decision tables. A separate domain reflects different semantics, while reuse follows existing public contracts.
 
 The direct evaluator is a pure, dependency-light .NET library. Ordinary native/BPMN callers use it inside their existing execution authority, checkpoint, retry, cancellation and recovery lifecycle. Publication freezes exact decision content/profile/semantics rather than making runtime read mutable Design storage.
 

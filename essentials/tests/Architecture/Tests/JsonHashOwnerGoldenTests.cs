@@ -22,8 +22,6 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
         {
             try
             {
-                if (vector.TryGetProperty("platform", out var platform) &&
-                    (platform.GetString() == "windows") != OperatingSystem.IsWindows()) continue;
                 var type = Assembly.Load(vector.GetProperty("assembly").GetString()!)
                     .GetType(vector.GetProperty("type").GetString()!, throwOnError: true)!;
                 if (type.IsGenericTypeDefinition)
@@ -40,9 +38,6 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
                         : typeof(JsonElement));
                 var parameters = method.GetParameters();
                 var values = arguments.Select((argument, index) => Argument(argument, parameters[index].ParameterType)).ToArray();
-                if (vector.TryGetProperty("validateWith", out var validation))
-                    ResolveType(validation.GetProperty("type").GetString()!, validation.GetProperty("assembly").GetString()!)
-                        .GetMethod(validation.GetProperty("method").GetString()!, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [values[0]]);
                 var instance = vector.TryGetProperty("instance", out var instanceArgument) ? Argument(instanceArgument, type)
                     : vector.TryGetProperty("instanceKeyHex", out var key)
                     ? Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic, null, [Convert.FromHexString(key.GetString()!)], null)
@@ -155,7 +150,6 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
 
     private object? Argument(JsonElement argument, Type type)
     {
-        if (argument.TryGetProperty("systemTimeProvider", out _)) return TimeProvider.System;
         if (argument.TryGetProperty("emptyScopeFactory", out _)) return services.GetRequiredService<IServiceScopeFactory>();
         if (argument.TryGetProperty("baselineOptions", out _)) return JsonBaseline.Options;
         if (argument.TryGetProperty("clrNull", out _)) return null;
@@ -164,14 +158,6 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
             var valueType = type.GetGenericArguments().Single();
             return Activator.CreateInstance(type.Assembly.GetType("Microsoft.Extensions.Options.OptionsWrapper`1", throwOnError: true)!.MakeGenericType(valueType),
                 [Argument(options, valueType)]);
-        }
-        if (argument.TryGetProperty("arrayArguments", out var elements))
-        {
-            var itemType = type.IsArray ? type.GetElementType()! : type.GetGenericArguments().Single();
-            var result = Array.CreateInstance(itemType, elements.GetArrayLength());
-            var index = 0;
-            foreach (var element in elements.EnumerateArray()) result.SetValue(Argument(element, itemType), index++);
-            return result;
         }
         if (argument.TryGetProperty("clrType", out var clrType))
             type = ResolveType(clrType.GetString()!, argument.GetProperty("clrAssembly").GetString()!);

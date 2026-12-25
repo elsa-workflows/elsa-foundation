@@ -407,12 +407,10 @@ test("Edit secret keeps Scope read-only, explains matching, and saves metadata o
   await expect(dialog.getByRole("heading", { name: "Updated billing integration", exact: true })).toBeVisible();
 });
 
-test("restores row Edit focus when a metadata refresh temporarily removes the opener", async ({ page }) => {
+test("a slow refresh after a save shows the change at once and keeps the focus on the row", async ({ page }) => {
   await page.goto("/secret-scopes.html?scenario=editor-focus-refresh");
   const originalOpener = page.locator('a[data-secret-open="billing.integration-key"]');
   await expect(originalOpener).toBeVisible();
-  const originalElement = await originalOpener.elementHandle();
-  expect(originalElement).toBeTruthy();
   await originalOpener.click();
 
   const dialog = page.locator(".studio-detail-page");
@@ -422,9 +420,8 @@ test("restores row Edit focus when a metadata refresh temporarily removes the op
   await expect(dialog.getByRole("heading", { name: "Focus restored after delayed refresh", exact: true })).toBeVisible();
   await returnToSecrets(page);
   await expect(page.getByTestId("secret-list-requests")).toHaveText("2");
-  await expect(page.getByText("Loading secrets", { exact: true })).toBeVisible();
-  await expect(originalOpener).toHaveCount(0);
-  expect(await originalElement!.evaluate(element => element.isConnected)).toBe(false);
+  await expect(originalOpener).toHaveText("Focus restored after delayed refresh");
+  await expect(originalOpener).toBeFocused();
 
   await page.evaluate(() => window.dispatchEvent(new Event("fixture-release-editor-refresh")));
   await expect(dialog).toHaveCount(0);

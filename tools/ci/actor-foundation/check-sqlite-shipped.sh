@@ -11,7 +11,6 @@ dotnet "$runner" inline-root-promotion sqlite in-batch
 dotnet "$runner" root-failed-delivery-retry sqlite in-batch
 dotnet "$runner" root-managed-schedules sqlite in-batch
 dotnet "$runner" root-auxiliary-owner sqlite in-batch
-dotnet "$runner" keyed-root sqlite in-batch
 dotnet "$runner" playback-observations sqlite
 dotnet "$runner" playback-writer-parity sqlite
 dotnet "$runner" terminal-output-encoding sqlite

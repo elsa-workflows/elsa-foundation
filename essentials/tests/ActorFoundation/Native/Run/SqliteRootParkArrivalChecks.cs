@@ -35,7 +35,7 @@ internal static partial class SqliteHostLifetimeChecks
             var builder = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection).AddInterceptors(observation, rollback);
             if (authored) builder.AddInterceptors(cohortPlan);
             var options = builder.Options;
-            KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(fixture, false));
+            KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(fixture));
             await using var db = Open();
             var partitions = recovery ? 2 : 1;
             await ProductStore.PrepareAsync(db, token, partitions);
@@ -191,7 +191,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await CheckParkInboxCatchUpAsync(recoveryOwner);
                 var guardFile = new SqliteConnectionStringBuilder(connection) { DataSource = Path.Combine(directory.FullName, "guard.db") };
                 var guardOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(guardFile.ConnectionString).Options;
-                await using var guards = KernelDb.ForRoots(guardOptions, publicEventHost: new(fixture, ProtectsStarts: false));
+                await using var guards = KernelDb.ForRoots(guardOptions, publicEventHost: new(fixture));
                 await ProductStore.PrepareAsync(guards, token);
                 await SqliteShippedInstallChecks.CheckStoredRulesAsync(guards, token);
                 return 0;

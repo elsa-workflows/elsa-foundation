@@ -239,9 +239,6 @@ internal static class MigrationPlanDispatchChecks
         public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind, string? payload,
             Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default) =>
             inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
-
-        public ValueTask SetStartAsync(Contract.BoundScope scope, string key, string wait, Contract.StartSpec? spec, CancellationToken cancellationToken = default) =>
-            inner.SetStartAsync(scope, key, wait, spec, cancellationToken);
     }
 
     // This fixture exercises the public command and the genuine sender identity. Native definition mapping is separate.

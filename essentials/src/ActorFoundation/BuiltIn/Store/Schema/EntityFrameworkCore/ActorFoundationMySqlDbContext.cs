@@ -57,7 +57,6 @@ public sealed class ActorFoundationMySqlDbContext(DbContextOptions<ActorFoundati
         ReplaceIndex<WorkerAssignmentEntity>("PendingResult", HasPendingResult, nameof(WorkerAssignmentEntity.Partition), nameof(WorkerAssignmentEntity.Tenant),
             nameof(WorkerAssignmentEntity.Actor), nameof(WorkerAssignmentEntity.Creation), nameof(WorkerAssignmentEntity.Generation));
         ReplaceIndex<SubscriptionEntity>("CatchUp", nameof(SubscriptionEntity.CatchThrough));
-        ReplaceIndex<EventStartWaitEntity>("CatchUp", nameof(EventStartWaitEntity.CatchThrough));
 
         foreach (var entity in modelBuilder.Model.GetEntityTypes())
         {

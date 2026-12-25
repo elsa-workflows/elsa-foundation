@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Kernel.Foundation.InMemory;
 using Contract = Kernel.Foundation.Contracts;
 using Models = Kernel.Model.Contracts;
 using PublicRuntime = Kernel.WorkflowActor.WorkflowRuntime;

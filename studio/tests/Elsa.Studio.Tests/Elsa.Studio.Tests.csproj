@@ -48,8 +48,8 @@
     process. Private=false keeps its shells.json and appsettings.json out of the test output, which holds the Workbench app's.
     -->
     <ProjectReference Include="../../src/apps/Elsa.Studio.Foundation.Host/Elsa.Studio.Foundation.Host.csproj" ReferenceOutputAssembly="false" Private="false" />
-    <!-- Build order only: FoundationStudioAddOnTests packs the ETL Studio module from its own build output without rebuilding it. -->
-    <ProjectReference Include="../../../extensions/Etl/studio/Elsa.Studio.Etl/Elsa.Studio.Etl.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <!-- Build order only: FoundationStudioAddOnTests packs the Decisions Studio module from its own build output without rebuilding it. -->
+    <ProjectReference Include="../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Elsa.Studio.Decisions.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="../../../tools/studio/HostingReuse.Probe/Fixtures/First/First.csproj" />
     <ProjectReference Include="../../../tools/studio/HostingReuse.Probe/Fixtures/Second/Second.csproj" />
   </ItemGroup>

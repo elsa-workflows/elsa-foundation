@@ -16,8 +16,8 @@ internal static class ProductStore
     private static readonly EfMigrateOptions Migrate = new() { Policy = EfMigratePolicy.AutoMigrate };
 
     /// <summary>The store a PostgreSQL host opens for workflow runs.</summary>
-    internal static KernelDb OpenPostgres(DbContextOptions<KernelDb> options, bool protectsStarts = false) =>
-        PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts);
+    internal static KernelDb OpenPostgres(DbContextOptions<KernelDb> options) =>
+        PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType);
 
     /// <summary>Binds partition 0 of a new owner and returns the adapter its worker runs <paramref name="actor"/> through.</summary>
     internal static async Task<ActorAdapter> BindOwnerAsync(EfStore store, Contract.IActorType actor, CancellationToken token)
@@ -98,8 +98,8 @@ internal static class ProductStore
     internal static Task InstallAsync(this SqliteEmbeddedFoundation foundation, CancellationToken token) =>
         foundation.PrepareStoreAsync(MigrateSqliteAsync, token);
 
-    internal static Task InstallSqliteAsync(string path, string actorType, bool protectsStarts, CancellationToken token) =>
-        SqliteEmbeddedHosting.PrepareStoreAsync(path, actorType, protectsStarts, publisherScope: null, MigrateSqliteAsync, token);
+    internal static Task InstallSqliteAsync(string path, string actorType, CancellationToken token) =>
+        SqliteEmbeddedHosting.PrepareStoreAsync(path, actorType, publisherScope: null, MigrateSqliteAsync, token);
 
     internal static Task MigrateSqliteAsync(string connection, CancellationToken token) =>
         ActorFoundationMigrations.ApplySqliteAsync(connection, Migrate, token);

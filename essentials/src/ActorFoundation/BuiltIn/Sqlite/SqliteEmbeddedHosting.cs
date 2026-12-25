@@ -22,14 +22,14 @@ public static partial class SqliteEmbeddedHosting
     /// Runs <paramref name="migrate"/> on the file's connection string while this process holds the file, then writes the starting rows of a
     /// new store or checks that an existing one belongs to this host. The EF migrations of the Actor Foundation create its tables.
     /// </summary>
-    public static Task PrepareStoreAsync(string databasePath, string actorType, bool protectsStarts, Contract.BoundScope? publisherScope,
+    public static Task PrepareStoreAsync(string databasePath, string actorType, Contract.BoundScope? publisherScope,
         Func<string, CancellationToken, Task> migrate, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(migrate);
         if (publisherScope is { IsHostIsolated: true })
             throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
         return InstallShippedFileAsync(databasePath, cancellationToken,
-            new(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant }, migrate);
+            new(actorType) { AuthoredStandaloneTenant = publisherScope?.Tenant }, migrate);
     }
 
     internal static async Task<string> InstallShippedFileAsync(string databasePath, CancellationToken cancellationToken,
@@ -106,7 +106,7 @@ public static partial class SqliteEmbeddedHosting
         {
             if (rootType is not null) requests?.RequireBinding(file.Path, rootType, node);
             var shipped = rootType is not null;
-            var eventHost = requests?.PublicEventHost ?? (requests is null && rootType is not null ? new(rootType, false) : null);
+            var eventHost = requests?.PublicEventHost ?? (requests is null && rootType is not null ? new(rootType) : null);
             KernelDb Open() => shipped ? KernelDb.ForRoots(file.Options, eventHost) : new(file.Options);
 
             int partitions;
@@ -187,7 +187,7 @@ public static partial class SqliteEmbeddedHosting
                 {
                     List<Task> loops = [watchdog.RunAsync(RecordLoopError, stop), ExpiredRowSweep.RunAsync(store, RecordLoopError, stop)];
                     // Only a shipped store has the public event tables.
-                    if (shipped) loops.Add(RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop));
+                    if (shipped) loops.Add(RootPublicEventMaintenance.RunAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop));
                     if (jobWorkers is not null) loops.Add(RunJobWorkersAsync(jobWorkers, stop));
                     await Task.WhenAll(loops);
                 }

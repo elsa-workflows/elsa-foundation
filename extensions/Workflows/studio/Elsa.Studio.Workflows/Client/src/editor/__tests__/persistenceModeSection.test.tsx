@@ -32,7 +32,7 @@ describe("host default persistence mode", () => {
     expect(select.value).toBe("");
     expect(getJson).toHaveBeenCalledWith("/custom/persistence-default");
     expect(container.querySelector("#wf-persistence-mode-help")?.textContent).toContain(mode === "Durable"
-      ? "Commits after every activity" : mode === "Balanced" ? "every N activities" : "unless the host turns it off");
+      ? "Commits after every activity" : mode === "Balanced" ? "every N activities" : "leaves no trace");
     expect(onChange).not.toHaveBeenCalled();
   });
 

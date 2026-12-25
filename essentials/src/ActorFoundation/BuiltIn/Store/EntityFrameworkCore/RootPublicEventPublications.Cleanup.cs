@@ -27,7 +27,6 @@ internal static partial class RootPublicEventPublications
         var page = JsonSerializer.Serialize(expired.Select(publication =>
             new object[] { publication.Tenant, publication.Key, publication.Ordinal, publication.Occurrence }));
         await statements.PruneLiveReceiptsAsync(db, page, token);
-        await statements.PruneBoundTargetsAsync(db, page, token);
         await statements.CloseAsync(db, page, now, token);
         await statements.DeleteAsync(db, page, now, token);
         return true;

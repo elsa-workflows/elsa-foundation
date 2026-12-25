@@ -58,6 +58,8 @@ public sealed class TriggerTargetPersistenceModeTests
 
     private sealed class Modes(PersistenceMode hostDefault) : IRuntimePersistenceModeResolver
     {
+        public PersistenceMode Default => hostDefault;
+
         public PersistenceMode Resolve(WorkflowExecutable executable) => executable.PersistenceMode ?? hostDefault;
     }
 

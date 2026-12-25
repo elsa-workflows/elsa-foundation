@@ -27,7 +27,7 @@ internal static class RootSelfTimedParkChecks
                     DataSource = Path.Combine(directory!.FullName, "park.db")
                 }.ConnectionString);
 
-            var eventHost = new RootPublicEventHost(Probe.ActorType, false);
+            var eventHost = new RootPublicEventHost(Probe.ActorType);
             KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, eventHost)
                 : KernelDb.ForRoots(options.Options, publicEventHost: eventHost);
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };

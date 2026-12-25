@@ -6,6 +6,7 @@ import { SecretDetail } from "./SecretDetail";
 import { createSecret, getSecret, getSecretDescriptors, updateSecret } from "./secretsApi";
 import type { SecretDescriptorsResponse, SecretMetadata } from "./secretTypes";
 import type { SecretEditorState } from "./SecretEditorTabs";
+import { useSecretLists } from "./secretLists";
 import { readSecretBrowse, secretPath } from "./secretNavigation";
 
 export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModuleApi; name?: string; navigate(path: string): void }) {
@@ -47,6 +48,7 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
   const leave = () => {
     if (current()) route(secretPath(browse, { focus: data?.secret?.name ?? name, focusCreate: !name, locationHref: location.href }));
   };
+  const lists = useSecretLists(api.backend);
   const confirmSaved = (title: string, origin: number) => { if (origin === lifetime.current) api.notifications?.notify({ level: "success", title }); };
   if (!name) {
     if (!data) return <StudioDialog open title="New secret" onClose={leave} dismissOnOutsideClick={false}
@@ -57,6 +59,7 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
       onSave={async request => {
         const origin = lifetime.current;
         const created = await createSecret(api.backend, request);
+        void lists.refresh();
         if (!current()) return;
         confirmSaved("Secret created.", origin);
         endProtection();
@@ -72,6 +75,8 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
     copyScope={scope} dialogs={api.dialogs} onSave={async request => {
       const origin = lifetime.current;
       const secret = await updateSecret(api.backend, name, request);
+      lists.replace(secret);
+      void lists.refresh();
       if (!current()) return;
       setLoaded({ ...data, secret });
       confirmSaved("Secret saved.", origin);

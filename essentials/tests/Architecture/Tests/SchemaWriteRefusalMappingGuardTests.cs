@@ -53,8 +53,6 @@ public sealed class SchemaWriteRefusalMappingGuardTests
         typeof(ActivitiesDesignApiFeature),
         typeof(Elsa.Agent.Api.AgentApiFeature),
         typeof(Elsa.Connections.ConnectionsApiFeature),
-        typeof(Elsa.Etl.Design.Api.EtlDesignApiFeature),
-        typeof(Elsa.Etl.Runtime.Api.EtlRuntimeApiFeature),
         typeof(ModularityApiFeature),
         typeof(Elsa.Secrets.SecretsApiFeature),
         typeof(WorkflowsDesignApiFeature),

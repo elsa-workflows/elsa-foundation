@@ -41,11 +41,6 @@ internal static partial class KernelAuthoredEventChecks
                 await using var db = open();
                 return await db.Subscriptions.CountAsync(row => row.Key == scope.Tenant + "_" + PagedEventActor.Key, token) == actors.Count;
             });
-            if (!physicalPages && !parkPublication && !replaceOwner)
-            {
-                foreach (var wait in new[] { "registered-one", "registered-two" })
-                    await ingress.SetStartAsync(scope, PagedEventActor.Key, wait, new(model.Type, "registered", wait), token);
-            }
             if (events is not null)
             {
                 for (var index = 0; index < 2; index++)
@@ -157,7 +152,7 @@ internal static partial class KernelAuthoredEventChecks
                 Check(protectedStarts.Count == 2 && protectedStarts.All(hit => hit.EventId == publicationId &&
                     hit.Registration.ActivationId == hit.Slot && hit.Registration.SourceReferenceId == "source-" + hit.Slot &&
                     hit.Payload == PagedEventActor.Payload),
-                    "the authored pager reached live waits and generic starts and captured both exact protected starts");
+                    "the authored pager reached live waits and captured both exact protected starts");
                 return 0;
             }
 
@@ -196,10 +191,7 @@ internal static partial class KernelAuthoredEventChecks
                     if (view?.Header.Status != Contract.ActorStatus.Finished) return false;
                     if (view.Header.TypeData != publicationId) throw new InvalidOperationException("The recipient saw a different publication.");
                 }
-                if (physicalPages || parkPublication || replaceOwner) return true;
-                var finished = await reads.ListAsync(scope, new Contract.ActorQuery(Type: model.Type, Status: Contract.ActorStatus.Finished),
-                    cancellationToken: token);
-                return finished.Items.Count == actors.Count + 2 + (authored ? 1 : 0) && finished.Items.All(item => item.Header.TypeData == publicationId);
+                return true;
             }
         }
         finally { directory.Delete(recursive: true); }
@@ -284,10 +276,10 @@ internal static partial class KernelAuthoredEventChecks
             if (!replay && !await ticket.ChangeAsync(db, source.Seq, source.Attempts, trialEpoch, RootPublicEventTicket.Change.Reserve, token))
                 throw new InvalidOperationException("The pending ticket could not reserve the page.");
             var publication = await RootPublicEventDispatch.ReadPendingAsync(db, occurrence, ticket.Id, ticket.Target.Id, ticket.Target.Partition, token) ?? throw new InvalidOperationException("The exact publication stopped before its last page.");
-            if (replay) publication = publication with { Position = RootPublicEventDispatch.Cursor.Initial };
+            if (replay) publication = publication with { Position = new(null, LiveComplete: false) };
             var page = await RootEventAdmission.MatchLivePageAsync(db, publication.Tenant, publication.Key, publication.EventId,
                 publication.Occurrence, publication.Payload, publication.KeepUntil, publication.Position.LiveThrough, token);
-            var changed = await RootPublicEventDispatch.ChangeAsync(db, publication, new(page.Through, page.Complete, null),
+            var changed = await RootPublicEventDispatch.ChangeAsync(db, publication, new(page.Through, page.Complete),
                 page.Complete ? Contract.PublicationStatus.Matched : Contract.PublicationStatus.Pending, token);
             if (changed == replay) throw new InvalidOperationException("The durable cursor update disagreed with the exact source position.");
             var mutation = page.Complete ? RootPublicEventTicket.Change.Settle : RootPublicEventTicket.Change.Advance;
@@ -376,11 +368,10 @@ internal static partial class KernelAuthoredEventChecks
                         turn.End(Contract.ActorStatus.Finished);
                     }
                     else if (turn.Header.TypeData == "waiter") turn.Subscribe(Key, "wide-wait");
-                    else turn.State = message.Payload;
                 }
                 if (message.Event is not { } published) continue;
-                if (published.Key != Key || published.Wait != (turn.State ?? "wide-wait") || message.Payload != Payload)
-                    throw new InvalidOperationException("The event did not preserve the registered wait and payload.");
+                if (published.Key != Key || published.Wait != "wide-wait" || message.Payload != Payload)
+                    throw new InvalidOperationException("The event did not preserve the wait and payload.");
                 turn.SetHeader(published.Id, turn.Header.Labels);
                 turn.End(Contract.ActorStatus.Finished);
             }

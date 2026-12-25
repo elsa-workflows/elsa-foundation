@@ -2,12 +2,11 @@ using Kernel.Durable;
 
 namespace Kernel.EntityFramework;
 
-internal sealed record RootPublicEventHost(string ActorType, bool ProtectsStarts)
+internal sealed record RootPublicEventHost(string ActorType)
 {
     internal string? AuthoredStandaloneTenant { get; init; }
 
-    internal bool MatchesEventAuthority(RootPublicEventHost? host) =>
-        host is not null && ActorType == host.ActorType && ProtectsStarts == host.ProtectsStarts;
+    internal bool MatchesEventAuthority(RootPublicEventHost host) => ActorType == host.ActorType;
 
     internal static void RequireConfiguredActorType(string actorType)
     {
@@ -21,7 +20,7 @@ internal sealed record RootPublicEventHost(string ActorType, bool ProtectsStarts
         if (create)
         {
             if (expected is null)
-                throw new StoreFormatException("Set the Event host actor type and root start protection when installing a new shipped store.");
+                throw new StoreFormatException("Set the Event host actor type when installing a new shipped store.");
             await EventDispatchStatements.For(db).InsertHostAsync(db, expected, token);
         }
         await ReadAsync(db, token);
@@ -31,7 +30,7 @@ internal sealed record RootPublicEventHost(string ActorType, bool ProtectsStarts
         CancellationToken token)
     {
         if (!expected.MatchesEventAuthority(await ReadAsync(db, token)))
-            throw new StoreFormatException("The public Event host authority differs from the configured actor type or root start protection.");
+            throw new StoreFormatException("The public Event host authority differs from the configured actor type.");
     }
 
     internal static async Task<RootPublicEventHost> ReadAsync(KernelDb db, CancellationToken token)
@@ -39,7 +38,7 @@ internal sealed record RootPublicEventHost(string ActorType, bool ProtectsStarts
         var installed = await EventDispatchStatements.For(db).ReadHostAsync(db, token)
             ?? throw new StoreFormatException("The store has no public Event host authority.");
         if (db.PublicEventHost is { } expected && !expected.MatchesEventAuthority(installed))
-            throw new StoreFormatException("The public Event host authority differs from the configured actor type or root start protection.");
+            throw new StoreFormatException("The public Event host authority differs from the configured actor type.");
         return installed;
     }
 }

@@ -53,7 +53,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         path = Path.GetFullPath(databasePath);
         this.node = node;
         this.actorType = actorType;
-        publicEventHost = new(actorType, protectRootStart is not null) { AuthoredStandaloneTenant = publisherScope?.Tenant };
+        publicEventHost = new(actorType) { AuthoredStandaloneTenant = publisherScope?.Tenant };
         requests = new(() => SqliteEmbeddedHosting.CreateRequests(InstalledPath, node, actorType,
             protectRootStart: protectRootStart, authoredStandaloneTenant: publisherScope?.Tenant),
             LazyThreadSafetyMode.PublicationOnly);

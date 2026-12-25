@@ -5,8 +5,7 @@ namespace Kernel.Native;
 
 /// <summary>
 /// A recurring start trigger of a registered definition with an interval or a calendar expression. It is keyed by the
-/// definition and node, not by the workflow (the artifact), so a republished definition keeps its schedule actor and points
-/// its run at the new workflow.
+/// definition and node, not by the workflow (the artifact), so a republished definition keeps its schedule actor.
 /// </summary>
 public sealed record NativeSchedule(string Workflow, string Node, string Kind, string Value)
 {
@@ -20,7 +19,7 @@ public sealed record NativeSchedule(string Workflow, string Node, string Kind, s
     /// <summary>The caller key of the schedule's actor: one per definition and trigger.</summary>
     public string Key => $"schedule:{Definition}:{Node}";
 
-    /// <summary>The start key each occurrence publishes to; the host registers <see cref="Start"/> on it.</summary>
+    /// <summary>The start key each occurrence publishes to.</summary>
     public string StartKey => IndexedStartKey ?? $"schedule-start:{Definition}:{Node}";
     internal string? IndexedStartKey { get; init; }
 

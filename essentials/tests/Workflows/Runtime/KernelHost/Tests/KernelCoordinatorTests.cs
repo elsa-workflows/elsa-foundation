@@ -137,15 +137,7 @@ public sealed class KernelCoordinatorTests
     {
         public bool RequiresPublicationClaims { get; set; } = true;
         public List<string> Calls { get; } = [];
-        public Dictionary<string, Models.WorkflowStart?> Runs { get; } = new(StringComparer.Ordinal);
         public string? FailSet { get; set; }
-
-        public ValueTask RegisterRunAsync(string startKey, Models.WorkflowStart? run, CancellationToken cancellationToken = default)
-        {
-            Calls.Add(run is null ? $"unregister {startKey}" : $"register {startKey} {run.Workflow}");
-            Runs[startKey] = run;
-            return ValueTask.CompletedTask;
-        }
 
         public ValueTask SetAsync(string key, long revision, RecurringSchedule schedule, string startKey, CancellationToken cancellationToken = default)
         {
@@ -378,11 +370,7 @@ public sealed class KernelCoordinatorTests
         Assert.Equal("orders", host.Serving.Registry.Get("orders@1").Definition);
         Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
         Assert.Equal("orders@1", host.Serving.ServedWorkflow("orders").Workflow?.Id);
-        Assert.Equal(
-            ["register schedule-start:ticks:tick ticks@1", $"set schedule:ticks:tick {timer.Slot.Revision} interval:PT1M"],
-            host.Schedules.Calls);
-        // The run each occurrence starts carries its definition and begins at the trigger.
-        Assert.Equal(("ticks@1", "ticks"), (host.Schedules.Runs["schedule-start:ticks:tick"]!.Workflow, host.Schedules.Runs["schedule-start:ticks:tick"]!.Definition));
+        Assert.Equal([$"set schedule:ticks:tick {timer.Slot.Revision} interval:PT1M"], host.Schedules.Calls);
         Assert.Equal(WorkflowActivationProjectionState.Active, await host.Bindings.FindActivationStateAsync("orders-1"));
         Assert.Equal(WorkflowActivationProjectionState.Active, await host.RecurringSchedules.FindActivationStateAsync("ticks-1"));
         Assert.Empty(await host.Bindings.ListAllByActivationAsync("orders-1"));
@@ -458,9 +446,7 @@ public sealed class KernelCoordinatorTests
         // The registry keeps the version instances may still run.
         Assert.True(host.Serving.Registry.Contains("orders@1"));
         Assert.Equal(WorkflowActivationOutcome.Activated, ticks.Outcome);
-        Assert.Equal(
-            ["register schedule-start:ticks:tick ticks@2", $"set schedule:ticks:tick {ticks.Slot.Revision} interval:PT5M"],
-            host.Schedules.Calls);
+        Assert.Equal([$"set schedule:ticks:tick {ticks.Slot.Revision} interval:PT5M"], host.Schedules.Calls);
         Assert.Equal("activation-replaced", (await host.ReferenceAsync("orders-1"))!.DeletedReason);
     }
 
@@ -565,7 +551,7 @@ public sealed class KernelCoordinatorTests
     }
 
     [Fact]
-    public async Task A_deactivation_stops_the_schedule_then_unregisters_its_run()
+    public async Task A_deactivation_stops_the_schedule()
     {
         using var host = new Host();
         await host.ActivateAsync(Orders("orders@1"), "orders-1");
@@ -576,7 +562,7 @@ public sealed class KernelCoordinatorTests
         var orders = await host.DeactivateAsync(Orders("orders@1"));
 
         Assert.Equal(WorkflowActivationOutcome.Deactivated, ticks.Outcome);
-        Assert.Equal([$"stop schedule:ticks:tick {ticks.Slot.Revision}", "unregister schedule-start:ticks:tick"], host.Schedules.Calls);
+        Assert.Equal([$"stop schedule:ticks:tick {ticks.Slot.Revision}"], host.Schedules.Calls);
         Assert.Equal(WorkflowActivationOutcome.Deactivated, orders.Outcome);
         Assert.False(host.Serving.Routes().TryStart("POST", "orders", out _));
         Assert.Empty(host.Serving.Slots);
@@ -599,7 +585,6 @@ public sealed class KernelCoordinatorTests
         // The slot names the activation it served before, and so does this host.
         Assert.Equal("ticks-1", failed.Slot.ActiveActivationId);
         Assert.Equal("ticks@1", host.Serving.ServedWorkflow("ticks").Workflow?.Id);
-        Assert.Equal("ticks@1", host.Schedules.Runs["schedule-start:ticks:tick"]!.Workflow);
         Assert.Equal(WorkflowActivationProjectionState.Active, await host.RecurringSchedules.FindActivationStateAsync("ticks-1"));
         Assert.NotEqual(WorkflowActivationProjectionState.Active, await host.RecurringSchedules.FindActivationStateAsync("ticks-2"));
         Assert.True(failed.Slot.Revision > first.Slot.Revision);
@@ -641,9 +626,7 @@ public sealed class KernelCoordinatorTests
         Assert.Equal(2, all.Count);
         Assert.True(host.Serving.Registry.Contains("orders@1"));
         Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
-        Assert.Equal(
-            ["register schedule-start:ticks:tick ticks@1", $"set schedule:ticks:tick {ticks.Slot.Revision} interval:PT1M"],
-            host.Schedules.Calls);
+        Assert.Equal([$"set schedule:ticks:tick {ticks.Slot.Revision} interval:PT1M"], host.Schedules.Calls);
         // Serving again writes nothing more.
         host.Schedules.Calls.Clear();
         Assert.Equal(WorkflowActivationOutcome.AlreadyActive, (await host.Coordinator.EnsureServingAsync("ticks", KernelServing.DefaultSlotName)).Outcome);
@@ -855,7 +838,7 @@ public sealed class KernelCoordinatorTests
         var result = await host.DeactivateAsync(Ticks("ticks@1"));
 
         Assert.Equal(WorkflowActivationOutcome.Deactivated, result.Outcome);
-        Assert.Equal([$"stop schedule:ticks:tick {result.Slot.Revision}", "unregister schedule-start:ticks:tick"], host.Schedules.Calls);
+        Assert.Equal([$"stop schedule:ticks:tick {result.Slot.Revision}"], host.Schedules.Calls);
     }
 
     /// <summary>Workflows with the same content share one stored executable, which names the first of them (#7277).</summary>
@@ -889,7 +872,7 @@ public sealed class KernelCoordinatorTests
             .UnpublishAsync("second", KernelServing.DefaultSlotName, CancellationToken.None);
 
         Assert.Null(unpublished.ActiveActivationId);
-        Assert.Equal([$"stop schedule:second:tick {unpublished.Revision}", "unregister schedule-start:second:tick"], host.Schedules.Calls);
+        Assert.Equal([$"stop schedule:second:tick {unpublished.Revision}"], host.Schedules.Calls);
         Assert.NotNull((await host.ReferenceAsync("publication-second"))!.DeletedAt);
         Assert.Equal("publication-first", (await host.Authority.FindAsync("first", KernelServing.DefaultSlotName))!.ActiveActivationId);
         Assert.Null((await host.ReferenceAsync("publication-first"))!.DeletedAt);
@@ -899,7 +882,6 @@ public sealed class KernelCoordinatorTests
             .RestoreAsync("second", KernelServing.DefaultSlotName, CancellationToken.None);
 
         Assert.Equal("shared@1", host.Serving.ServedWorkflow("second").Workflow?.Id);
-        Assert.Equal("shared@1", host.Schedules.Runs["schedule-start:second:tick"]!.Workflow);
         Assert.Equal("second", (await host.ReferenceAsync(restored.ActiveActivationId!))!.DefinitionId);
         Assert.Equal("second", Assert.Single(await host.Bindings.ListAllByActivationAsync(restored.ActiveActivationId!)).DefinitionId);
     }
@@ -940,7 +922,7 @@ public sealed class KernelCoordinatorTests
 
         Assert.Equal(WorkflowActivationOutcome.Deactivated, ticks.Outcome);
         Assert.Null(ticks.Slot.ActiveActivationId);
-        Assert.Equal([$"stop schedule:ticks:tick {ticks.Slot.Revision}", "unregister schedule-start:ticks:tick"], host.Schedules.Calls);
+        Assert.Equal([$"stop schedule:ticks:tick {ticks.Slot.Revision}"], host.Schedules.Calls);
         Assert.Equal(WorkflowActivationOutcome.Deactivated, orders.Outcome);
         Assert.False(host.Serving.Routes().TryStart("POST", "orders", out _));
         Assert.Empty(host.Serving.Slots);
@@ -962,7 +944,7 @@ public sealed class KernelCoordinatorTests
 
         Assert.Equal(WorkflowActivationOutcome.AlreadyInactive, result.Outcome);
         Assert.Empty(host.Serving.Slots);
-        Assert.Equal([$"stop schedule:ticks:tick {emptied.Slot.Revision}", "unregister schedule-start:ticks:tick"], host.Schedules.Calls);
+        Assert.Equal([$"stop schedule:ticks:tick {emptied.Slot.Revision}"], host.Schedules.Calls);
     }
 
     [Fact]
@@ -1035,7 +1017,6 @@ public sealed class KernelCoordinatorTests
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.TriggerObserverNotification), (failed.Outcome, failed.FailedStep));
         Assert.Equal("ticks-1", failed.Slot.ActiveActivationId);
         Assert.Equal("ticks@1", host.Serving.ServedWorkflow("ticks").Workflow?.Id);
-        Assert.Equal("ticks@1", host.Schedules.Runs["schedule-start:ticks:tick"]!.Workflow);
         Assert.Equal(claim, Assert.Single(await host.Bindings.ListAllByActivationAsync("ticks-1")));
     }
 
@@ -1136,22 +1117,19 @@ public sealed class KernelCoordinatorTests
         Assert.Null(await host.ReferenceAsync("ticks-1"));
         Assert.Null(host.Serving.ServedWorkflow("ticks").Workflow);
         Assert.Equal(WorkflowActivationOutcome.Activated, http.Outcome);
-        // Unpublishing what serves stops no schedule and unregisters no run, which the stand-in takes without failing.
+        // Unpublishing what serves stops no schedule, which the stand-in takes without failing.
         Assert.True((await host.DeactivateAsync(Orders("orders@1"))).Succeeded);
     }
 
     [Fact]
-    public async Task The_stand_in_takes_a_stop_and_an_unregister_and_refuses_a_set()
+    public async Task The_stand_in_takes_a_stop_and_refuses_a_set()
     {
         var schedules = new UnavailableScheduleActors("no schedules here");
 
         await schedules.StopAsync("schedule:ticks:tick", 3);
-        await schedules.RegisterRunAsync("schedule-start:ticks:tick", null);
 
         Assert.Equal("no schedules here", (await Assert.ThrowsAsync<InvalidOperationException>(() =>
             schedules.SetAsync("schedule:ticks:tick", 3, new RecurringSchedule("interval", "PT1M"), "schedule-start:ticks:tick").AsTask())).Message);
-        Assert.Equal("no schedules here", (await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            schedules.RegisterRunAsync("schedule-start:ticks:tick", Native.NativeExecutionModel.Start("ticks@1")).AsTask())).Message);
     }
 
     private static WorkflowExecutable Waits(string artifact, string text) => ExecutableOf(artifact, "waits", Sequence("root",
