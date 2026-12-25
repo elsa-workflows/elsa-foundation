@@ -259,33 +259,25 @@ internal sealed class HttpTestRunIngressMiddleware(
                 await context.Response.WriteAsync(body, cancellationToken);
             return;
         }
-        var isolated = target.SourceReferenceId == target.Scope.ScopeId;
-        if (isolated)
+        var receipt = dispatchResult.Dispatch.CommandDispatch;
+        if (receipt.IsShed)
         {
-            var receipt = dispatchResult.Dispatch.CommandDispatch;
-            if (receipt.IsShed)
-            {
-                context.Response.StatusCode = receipt.Reason == "RateLimited" ? 429 : 503;
-                if (receipt.ShedRetryAfter is { } retry)
-                    context.Response.Headers.RetryAfter = Math.Ceiling(retry.TotalSeconds).ToString(CultureInfo.InvariantCulture);
-                return;
-            }
-            if (receipt.Status == WorkflowExecutionCommandDispatchStatus.Rejected)
-            {
-                context.Response.StatusCode = StatusCodes.Status409Conflict;
-                return;
-            }
-        }
-        if (!isolated && authoredOptions.ResponseMode == ResponseMode.Sync
-            && context.RequestServices.GetService<HttpResponseInstructionDelivery>() is { } delivery
-            && await delivery.TryDeliverAsync(context.Response, [dispatchResult.Dispatch.WorkflowExecutionId], cancellationToken))
+            context.Response.StatusCode = receipt.Reason == "RateLimited" ? 429 : 503;
+            if (receipt.ShedRetryAfter is { } retry)
+                context.Response.Headers.RetryAfter = Math.Ceiling(retry.TotalSeconds).ToString(CultureInfo.InvariantCulture);
             return;
+        }
+        if (receipt.Status == WorkflowExecutionCommandDispatchStatus.Rejected)
+        {
+            context.Response.StatusCode = StatusCodes.Status409Conflict;
+            return;
+        }
 
         context.Response.StatusCode = StatusCodes.Status202Accepted;
         context.Response.ContentType = "application/json";
-        var executionId = isolated && dispatchResult.Dispatch.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Deferred
+        var executionId = dispatchResult.Dispatch.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Deferred
             ? null : dispatchResult.Dispatch.WorkflowExecutionId;
-        if (isolated && authoredOptions.ResponseMode == ResponseMode.Sync && dispatchResult.AlreadyDispatched)
+        if (authoredOptions.ResponseMode == ResponseMode.Sync && dispatchResult.AlreadyDispatched)
         {
             await context.Response.WriteAsync(JsonSerializer.Serialize(new
             {

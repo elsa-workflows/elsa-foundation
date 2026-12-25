@@ -88,7 +88,6 @@ The guard also pins these semantic roles separately:
 | `WeaverToolCallOutcome.Result` | The owned `WeaverToolResult` protocol projection; its payload data remains JSON. |
 | `RuntimePreflightProblemDetails.Diagnostics` | An owned diagnostic projection; its three current producers supply empty lists. No arbitrary data producer is admitted by this role. |
 | `ActivityLayoutRecordsPayload`, `ActivityNodePresentationPayload` | Owner converters for layout/presentation request alternatives, including named node metadata. |
-| `StimulusResumeRecipient` | A user task record carries its resume recipient. The owner converter reads and writes a typed projection of identifiers, a stimulus hash and times, validates what it reads, and carries no free-form data. |
 
 These are exact member/contract classifications. They grant no subtree or dictionary exemption. The generated-wire
 graph is one part of enforcement; persistence document bindings, message codecs and producer/converter source
@@ -243,8 +242,7 @@ The sections below are not about the serializer rule itself. They document persi
 ### Stimulus routing indexes
 
 The trigger + stimulus-routing feature (`WorkflowsRuntimeTriggersFeature`) adds one new persisted document
-kind and two cross-cutting (across-execution / across-artifact) indexes. Both route through the same bridge
-serializer and versioning as every other runtime kind.
+kind. It routes through the same bridge serializer and versioning as every other runtime kind.
 
 - **Document kind `workflowTriggerBinding` (current/minimum version 2).** A durable index entry written at **publish
   time** mapping an external stimulus identity `(stimulusType, stimulusHash)` to a start-trigger activity
@@ -255,19 +253,6 @@ serializer and versioning as every other runtime kind.
   workflow waiting on a stimulus, and one over `artifactId`, used to replace an artifact's bindings on
   republish. Writing an unroutable published trigger (a trigger node whose stimulus
   cannot be derived) **fails the publish** rather than persisting a trigger that can never fire.
-- **New `by-stimulus` index on the existing `bookmarkState` kind.** Added additively so a single stimulus
-  can resume *waiting instances across executions* (fan-in), not only within one `workflowExecutionId`.
-  No version bump or upcaster is needed: the state record shape is unchanged; only a new index was declared.
-- **New `by-parent-activity-execution` index on the existing `activityExecutionState` kind (#514 / #413 item 3).**
-  Added additively so a composite (e.g. a `Parallel` fork/join) can read only the activity-execution states
-  *directly parented by it* via `IActivityExecutionStateStore.ListByParentAsync`, instead of loading every
-  activity-execution state in the workflow and filtering in memory — the join fires once per branch completion,
-  so the whole-workflow read made it O(branches × workflow states). The index is a keyword over the **already
-  persisted** parent identity. No payload change is needed: the state record shape is unchanged; only a new
-  index was declared, so there is no payload to re-freeze — an unchanged shape is the wire-safety proof.
-  The store queries the parent index and then applies a defensive
-  in-memory `workflowExecutionId` filter, so the full `(workflowExecutionId, parentActivityExecutionId)` semantics
-  hold identically across providers without relying on parent activity-execution ids being globally unique.
 
 ### An accepted trigger request starts each workflow once
 
@@ -277,9 +262,9 @@ family and the source key, so a repeated request finds the accepted item and sta
 the item starts has an identity (`RuntimeSubscriptionStartIdentity`) derived from the item id and the subscription,
 so a delivery that is repeated after a crash, or by another node whose claim took over, names the same start.
 
-The source key of a schedule is its occurrence key, `recurring:{slotId}:{executableNodeId}:{stimulusHash}:{occurrenceTicks}`
-with each id escaped (`%` as `%25`, `:` as `%3A`), as `RecurringTriggerSchedule.BuildOccurrenceKey` builds it. It names
-the trigger and not the publication, so a republish that takes over a due occurrence does not start it a second time.
+The source key of a standalone schedule is its occurrence key,
+`recurring-resource:v1:{ScheduleId}:{generation}:{occurrenceTicks}`, as `RecurringTriggerSchedule.BuildOccurrenceKey`
+builds it. It names the schedule, its generation and the occurrence, not the workflow publication.
 
 These ids are persisted, and a repeat is recognized only by deriving the same id again. A changed derivation starts
 every repeated request a second time, so add a new version beside the old one instead of editing it.

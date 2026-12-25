@@ -63,8 +63,7 @@ internal sealed class HttpTriggerSourceContext(IHttpContextAccessor http, IPersi
         current = new(reservation.Scope, new WorkflowExecutionPartition(reservation.Scope.Persistence.Value),
             new WorkflowExecutionAuthoritySnapshot("standalone-trigger", rootActor)) { Reservation = reservation };
     }
-    internal void CaptureRequest(HttpRequestModel model, string stimulusHash, IReadOnlyList<RuntimeIngressWaitObservation>? observedWaits = null,
-        string? exactRelativePath = null, bool utf8Body = true)
+    internal void CaptureRequest(HttpRequestModel model, string stimulusHash, string exactRelativePath, bool utf8Body)
     {
         if (current is null || current.WaitCandidate is not null || request is null || !ReferenceEquals(request, http.HttpContext))
             throw new TriggerOperationException("unavailable", "HTTP request intent cannot be rebound or detached from its source.");
@@ -79,7 +78,7 @@ internal sealed class HttpTriggerSourceContext(IHttpContextAccessor http, IPersi
             ["contentType"] = request.Request.ContentType
         };
         var metadata = new Dictionary<string, string>();
-        if (exactRelativePath is not null && request.Features.Get<IHttpRequestFeature>()?.RawTarget is { Length: > 0 } rawTarget &&
+        if (request.Features.Get<IHttpRequestFeature>()?.RawTarget is { Length: > 0 } rawTarget &&
             !rawTarget.Split('?', 2)[0].Contains('%'))
         {
             metadata[RuntimeMetadataKeys.StandaloneHttpExactPath] = exactRelativePath;
@@ -88,7 +87,7 @@ internal sealed class HttpTriggerSourceContext(IHttpContextAccessor http, IPersi
         }
         var candidate = new RuntimeIngressWaitCandidate(HttpEndpointStimulus.StimulusType, stimulusHash,
             JsonSerializer.SerializeToElement(model, options: Elsa.Serialization.Core.JsonBaseline.Options), metadata,
-            new ValueTypeDescriptor(TypeAliasConvention.CanonicalAlias(typeof(HttpRequestModel)), schemaVersion: 1), HttpEndpoint.ActivityType, observedWaits);
+            new ValueTypeDescriptor(TypeAliasConvention.CanonicalAlias(typeof(HttpRequestModel)), schemaVersion: 1), HttpEndpoint.ActivityType);
         current = current with { SubmittedIntent = JsonSerializer.SerializeToElement(intent, options: Elsa.Serialization.Core.JsonBaseline.Options), WaitCandidate = candidate };
     }
     public ValueTask<StandaloneTriggerInvocationContext> GetAsync(CancellationToken cancellationToken = default)
@@ -101,7 +100,7 @@ internal sealed class HttpTriggerSourceContext(IHttpContextAccessor http, IPersi
     {
         cancellationToken.ThrowIfCancellationRequested();
         var reservation = current?.Reservation;
-        return ValueTask.FromResult(SupportsResourceAuthorization && current?.WaitCandidate?.ObservedWaits is not null && request is not null && !request.RequestAborted.IsCancellationRequested && ReferenceEquals(request, http.HttpContext) &&
+        return ValueTask.FromResult(SupportsResourceAuthorization && current?.WaitCandidate is not null && request is not null && !request.RequestAborted.IsCancellationRequested && ReferenceEquals(request, http.HttpContext) &&
             reservation is not null && reservation.OwnerKind == RuntimeIngressReservation.StandaloneTriggerOwner && reservation.OwnerId == trigger.Id &&
             trigger.Id == signal.TriggerId && trigger.TypeKey == StandaloneHttpTriggerSource.Descriptor.TypeKey &&
             trigger.TenantId == reservation.Scope.TenantId && current!.Scope == reservation.Scope && persistence.Current.Scope == reservation.Scope.Persistence);

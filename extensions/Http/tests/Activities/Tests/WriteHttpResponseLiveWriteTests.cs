@@ -22,7 +22,7 @@ public sealed class WriteHttpResponseLiveWriteTests
             "application/json");
         var httpContext = NewHttpContext();
 
-        await HttpResponseInstructionDelivery.WriteAsync(httpContext.Response, instruction, "wf-1", [new StubJsonContentFactory()], CancellationToken.None);
+        await HttpResponseWriter.WriteAsync(httpContext.Response, instruction, "wf-1", [new StubJsonContentFactory()], CancellationToken.None);
 
         Assert.Equal(201, httpContext.Response.StatusCode);
         Assert.Equal("v1", httpContext.Response.Headers["X-Custom"]);
@@ -40,7 +40,7 @@ public sealed class WriteHttpResponseLiveWriteTests
             "application/vnd.custom+xml");
         var httpContext = NewHttpContext();
 
-        await HttpResponseInstructionDelivery.WriteAsync(httpContext.Response, instruction, "wf-1", [], CancellationToken.None);
+        await HttpResponseWriter.WriteAsync(httpContext.Response, instruction, "wf-1", [], CancellationToken.None);
         Assert.Equal("application/vnd.custom+xml", httpContext.Response.ContentType);
         Assert.Equal("<x/>", await ReadBody(httpContext));
     }
@@ -55,7 +55,7 @@ public sealed class WriteHttpResponseLiveWriteTests
             null);
         var httpContext = NewHttpContext();
 
-        await HttpResponseInstructionDelivery.WriteAsync(httpContext.Response, instruction, "wf-1", [], CancellationToken.None);
+        await HttpResponseWriter.WriteAsync(httpContext.Response, instruction, "wf-1", [], CancellationToken.None);
         Assert.StartsWith("text/plain", httpContext.Response.ContentType);
         Assert.Equal("hello", await ReadBody(httpContext));
     }

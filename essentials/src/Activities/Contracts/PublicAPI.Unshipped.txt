@@ -971,9 +971,6 @@ override Elsa.Activities.Effect.DetachedRun.ToString() -> string!
 override Elsa.Activities.Effect.Equals(object? obj) -> bool
 override Elsa.Activities.Effect.GetHashCode() -> int
 override Elsa.Activities.Effect.Publication.<Clone>$() -> Elsa.Activities.Effect.Publication!
-override Elsa.Activities.Effect.Publication.CorrelatedStart.Equals(object? obj) -> bool
-override Elsa.Activities.Effect.Publication.CorrelatedStart.GetHashCode() -> int
-override Elsa.Activities.Effect.Publication.CorrelatedStart.ToString() -> string!
 override Elsa.Activities.Effect.Publication.Equals(object? obj) -> bool
 override Elsa.Activities.Effect.Publication.GetHashCode() -> int
 override Elsa.Activities.Effect.Publication.ToString() -> string!
@@ -1402,25 +1399,8 @@ Elsa.Activities.ActivityRegistration.ActivityRegistration(System.Type! implement
 Elsa.Activities.ReplacesActivityTypeAttribute
 Elsa.Activities.ReplacesActivityTypeAttribute.ReplacesActivityTypeAttribute(string! typeName) -> void
 Elsa.Activities.ReplacesActivityTypeAttribute.TypeName.get -> string!
-static Elsa.Activities.Effect.Publication.CorrelatedStart.operator !=(Elsa.Activities.Effect.Publication.CorrelatedStart? left, Elsa.Activities.Effect.Publication.CorrelatedStart? right) -> bool
-static Elsa.Activities.Effect.Publication.CorrelatedStart.operator ==(Elsa.Activities.Effect.Publication.CorrelatedStart? left, Elsa.Activities.Effect.Publication.CorrelatedStart? right) -> bool
 static Elsa.Activities.VersionAttribute.Of(System.Type! activity) -> string!
 Elsa.Activities.CompositeActivity<TResult>
 Elsa.Activities.CompositeActivity<TResult>.CompositeActivity() -> void
-Elsa.Activities.Effect.Publication.CorrelatedStart
-Elsa.Activities.Effect.Publication.CorrelatedStart.<Clone>$() -> Elsa.Activities.Effect.Publication.CorrelatedStart!
-Elsa.Activities.Effect.Publication.CorrelatedStart.CorrelatedStart(string! Key, string! CorrelationId) -> void
-Elsa.Activities.Effect.Publication.CorrelatedStart.CorrelationId.get -> string!
-Elsa.Activities.Effect.Publication.CorrelatedStart.CorrelationId.init -> void
-Elsa.Activities.Effect.Publication.CorrelatedStart.Deconstruct(out string! Key, out string! CorrelationId) -> void
-Elsa.Activities.Effect.Publication.CorrelatedStart.Equals(Elsa.Activities.Effect.Publication.CorrelatedStart? other) -> bool
-Elsa.Activities.Effect.Publication.CorrelatedStart.Key.get -> string!
-Elsa.Activities.Effect.Publication.CorrelatedStart.Key.init -> void
-Elsa.Activities.Effect.Publication.Starts.get -> Elsa.Activities.Effect.Publication.CorrelatedStart?
 const Elsa.Activities.ActivityKeyRegistry.MaxKeyBytes = 256 -> int
-override Elsa.Activities.Effect.Publication.CorrelatedStart.Equals(object? obj) -> bool
-override Elsa.Activities.Effect.Publication.CorrelatedStart.GetHashCode() -> int
-override Elsa.Activities.Effect.Publication.CorrelatedStart.ToString() -> string!
 static Elsa.Activities.ActivityKeyRegistry.Fits(string! key) -> bool
-static Elsa.Activities.Effect.Publication.CorrelatedStart.operator !=(Elsa.Activities.Effect.Publication.CorrelatedStart? left, Elsa.Activities.Effect.Publication.CorrelatedStart? right) -> bool
-static Elsa.Activities.Effect.Publication.CorrelatedStart.operator ==(Elsa.Activities.Effect.Publication.CorrelatedStart? left, Elsa.Activities.Effect.Publication.CorrelatedStart? right) -> bool

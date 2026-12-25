@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Api.Contracts;
-using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.KernelHost;
@@ -58,7 +57,9 @@ internal sealed class KernelRecordedValues(KernelRunReader reader, KernelRuns ru
     {
         var (name, type) = Declaration(value, node, executable);
         var withheld = value.Status == ActorRecordedValueStatus.Withheld;
-        return new(name,
+        return new(
+            string.Create(CultureInfo.InvariantCulture, $"{value.Revision}-{value.Ordinal}"),
+            name,
             value.Kind switch
             {
                 ActorRecordedValueKind.Input => ActivityExecutionInspectionValueSubject.ActivityInput,
@@ -72,8 +73,7 @@ internal sealed class KernelRecordedValues(KernelRunReader reader, KernelRuns ru
             CaptureReason: Reason(value),
             IsSensitive: withheld,
             Metadata: withheld ? Withheld(value, node) : new Dictionary<string, string>(),
-            InputKey: value.Kind == ActorRecordedValueKind.Input ? value.Key : null,
-            EvidenceId: string.Create(CultureInfo.InvariantCulture, $"{value.Revision}-{value.Ordinal}"));
+            InputKey: value.Kind == ActorRecordedValueKind.Input ? value.Key : null);
     }
 
     private static (string Name, ValueTypeDescriptor? Type) Declaration(ActorRecordedValue value, ExecutableNode? node, WorkflowExecutable? executable)

@@ -141,8 +141,6 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
 
     public void PostConfigureServices(IServiceCollection services)
     {
-        if (Has<IActivityExecutionStateStore>())
-            services.TryAddScoped<HttpResponseInstructionDelivery>();
         if (Has<ITestRunTargetStore>() && Has<IWorkflowTestScopeStore>() && Has<ITestRunTargetDispatcher>() &&
             Has<IWorkflowExecutionPartitionAccessor>())
             services.TryAddScoped<HttpTestRunIngressMiddleware>();

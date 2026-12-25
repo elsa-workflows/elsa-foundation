@@ -6,8 +6,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using CShells;
 using Elsa.Activities.Http;
-using Elsa.Activities.Http.Receiving;
-using Elsa.Activities.Http.Responding;
 using Elsa.Activities.Http.StandaloneTriggers;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Events;
@@ -30,12 +28,8 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Http;
 using Elsa.Workflows.Runtime.Http.Routes;
-using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
-using Kernel.Foundation.Hosting;
 using Kernel.Native;
 using Kernel.WorkflowActor;
 using Microsoft.AspNetCore.Authentication;
@@ -143,7 +137,6 @@ public sealed partial class KernelStandalonePreparedStartTests
             {
                 await using var operation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                 var services = operation.ServiceProvider;
-                Assert.Null(services.GetService<IWorkflowExecutionStateStore>());
                 await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
                 await EnablePreparedRuntimeSchemaAsync(host, token);
                 var publication = await PublishAsync(services, executable, 0, DateTimeOffset.UtcNow, token);
@@ -551,7 +544,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     var source = await ingress.FindDeliveryAsync(DeliveryScope, sourceId, token);
                     if (source is not null && Progress(source).Receipt is { } receipt)
                     {
-                        Assert.True(source.SubscriptionDelivery.WaitCandidate?.HasNoObservedWaits);
+                        Assert.NotNull(source.SubscriptionDelivery.WaitCandidate);
                         return receipt;
                     }
                     await ProcessAsync(services, token);

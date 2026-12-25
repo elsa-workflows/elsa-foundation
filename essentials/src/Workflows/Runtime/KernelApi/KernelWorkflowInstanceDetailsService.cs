@@ -74,14 +74,15 @@ internal sealed class KernelWorkflowInstanceDetailsService(
     private const string MemoryOnly = "Memory-only values are not saved.";
 
     // Spec 1266: each declared workflow variable, by name, under the reader's rule.
-    private static IReadOnlyList<WorkflowValueView>? ProjectVariables(KernelRunReader.Run run, VariableFrameState? frame, bool canInspectSensitive) =>
-        frame is null || run.Executable is not { } executable
+    private static IReadOnlyList<WorkflowValueView>? ProjectVariables(KernelRunReader.Run run,
+        IReadOnlyDictionary<string, ValueEnvelope>? variables, bool canInspectSensitive) =>
+        variables is null || run.Executable is not { } executable
             ? null
             : executable.WorkflowVariables
                 .OrderBy(declaration => declaration.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(declaration => declaration.Name, StringComparer.Ordinal)
                 .Select(declaration => ProjectValue(declaration.VariableKey, declaration.Name, declaration.StorageDriverKey,
-                    frame.Values[declaration.VariableKey], canInspectSensitive))
+                    variables[declaration.VariableKey], canInspectSensitive))
                 .ToArray();
 
     private static IReadOnlyList<WorkflowValueView>? ProjectInputs(KernelRunReader.Run run, IReadOnlyList<KeyValuePair<string, ValueEnvelope>>? inputs, bool canInspectSensitive)

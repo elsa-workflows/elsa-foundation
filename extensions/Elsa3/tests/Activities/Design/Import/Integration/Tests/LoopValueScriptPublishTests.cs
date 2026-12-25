@@ -25,8 +25,8 @@ public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
         output.WriteLine(run.Describe());
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        var frame = run.Workflow!.RootVariableFrame ?? throw new Xunit.Sdk.XunitException(run.Describe());
-        Assert.True(frame.Values.TryGetValue("last", out var last), string.Join(", ", frame.Values.Keys));
+        var variables = run.Variables ?? throw new Xunit.Sdk.XunitException(run.Describe());
+        Assert.True(variables.TryGetValue("last", out var last), string.Join(", ", variables.Keys));
         Assert.Equal("\"3\"", last.InlineValue?.GetRawText());
     }
 
@@ -42,7 +42,7 @@ public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
         var run = await host.RunAsync(workflow);
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
-        var values = run.Workflow!.RootVariableFrame!.Values.ToDictionary(item => item.Key, item => item.Value.InlineValue?.GetRawText());
+        var values = run.Variables!.ToDictionary(item => item.Key, item => item.Value.InlineValue?.GetRawText());
         Assert.Equal(("3", "\"4\"", "\"south\"", "2", "\"3 4 south 2\""), (values["count"], values["text"], values["item"], values["inner"], values["seen"]));
     }
 

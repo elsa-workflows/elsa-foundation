@@ -28,8 +28,9 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
     /// The checkpoint shows that no step of the run raised an incident, so its journal need not be read for one. False
     /// when it may have one, or when the checkpoint could not be read.
     /// </param>
+    /// <param name="Variables">The declared variables by key.</param>
     /// <param name="Inputs">The declared inputs in the order of the contract, which is by name.</param>
-    internal readonly record struct Result(PersistenceMode? Mode, VariableFrameState? Variables, bool HasNoIncident,
+    internal readonly record struct Result(PersistenceMode? Mode, IReadOnlyDictionary<string, ValueEnvelope>? Variables, bool HasNoIncident,
         IReadOnlyList<KeyValuePair<string, ValueEnvelope>>? Inputs = null);
 
     /// <summary>
@@ -96,9 +97,7 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
             inputs!.Add(new(declaration.Name, await ProjectAsync(started, declaration.Name, Burst.InputLocation,
                 new(declaration.Type.Alias, declaration.Type.CollectionKind), protection.SensitiveInputs.Contains(declaration.Name))));
 
-        var id = run.State.WorkflowExecutionId;
-        return new(mode, new($"{id}:{VariableReference.WorkflowScopeId}", VariableReference.WorkflowScopeId, id, parentFrameId: null, VariableFrameKind.Root, variables),
-            hasNoIncident, inputs);
+        return new(mode, variables, hasNoIncident, inputs);
 
         async ValueTask<ValueEnvelope> ProjectAsync(IDictionary<string, JsonNode?>? values, string name, string at, ValueTypeDescriptor type, bool isSensitive)
         {

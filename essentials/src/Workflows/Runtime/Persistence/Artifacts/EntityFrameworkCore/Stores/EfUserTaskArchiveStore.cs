@@ -300,7 +300,7 @@ internal class EfUserTaskArchiveStore(RuntimeDbContext context, IPersistenceAcce
         var value = JsonSerializer.Deserialize<UserTaskRecord>(content, Elsa.Serialization.Core.JsonBaseline.Options) ?? throw new InvalidDataException("The task journal is invalid.");
         if (actorJournal && (!IsActorTaskId(value.Id) || value.ActorRecipient is not { } actor ||
             actor.ActorId != value.WorkflowExecutionId || actor.FrameId != value.InvocationId ||
-            string.IsNullOrWhiteSpace(actor.WaitId) || value.OperationKey != value.Id || value.Recipient is not null))
+            string.IsNullOrWhiteSpace(actor.WaitId) || value.OperationKey != value.Id))
             throw new InvalidDataException("The Actor task journal lacks its canonical wait identity.");
         var expected = ToRow(value, scope, actorJournal);
         if (row.Id != expected.Id || row.ScopeKey != expected.ScopeKey || row.ScopeHash != expected.ScopeHash ||

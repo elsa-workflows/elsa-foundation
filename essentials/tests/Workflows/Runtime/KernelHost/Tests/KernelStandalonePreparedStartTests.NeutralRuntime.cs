@@ -8,7 +8,6 @@ using Elsa.Persistence.EntityFramework.SchemaFinalization;
 using Elsa.Persistence.Schema.SchemaFinalization;
 using Elsa.Serialization.Core;
 using Elsa.Tasks.Core;
-using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.Extensions;
@@ -16,18 +15,12 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
-using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
-using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Runtime.Scheduling;
 using Elsa.Workflows.Runtime.Scheduling.Options;
-using Elsa.Workflows.Runtime.Services.Executions;
-using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -81,7 +74,6 @@ public sealed partial class KernelStandalonePreparedStartTests
             {
                 await using var operation = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                 var services = operation.ServiceProvider;
-                Assert.Null(services.GetService<IWorkflowExecutionStateStore>());
                 var directTests = Assert.IsType<KernelDirectTestRunDispatcher>(services.GetRequiredService<IWorkflowDirectTestRunDispatcher>());
                 Assert.Same(directTests, services.GetRequiredService<IWorkflowStartDispatcher>());
                 await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
@@ -497,8 +489,8 @@ public sealed partial class KernelStandalonePreparedStartTests
         public async ValueTask<StandaloneTriggerInvocationContext> GetAsync(CancellationToken cancellationToken = default) =>
             (await source.GetAsync(cancellationToken)) with
             {
-                // An empty observation is insufficient unless the installed source owns a detached wait plan.
-                WaitCandidate = new("event", "unqualified-waits", null, new Dictionary<string, string>(), observedWaits: [])
+                // A wait candidate is refused unless the installed source owns a detached wait plan.
+                WaitCandidate = new("event", "unqualified-waits", null, new Dictionary<string, string>())
             };
 
         public ValueTask<bool> AuthorizeAsync(StandaloneTrigger trigger, StandaloneTriggerSignal signal, CancellationToken cancellationToken = default) =>

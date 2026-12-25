@@ -48,9 +48,9 @@ internal static class HttpWorkflowResponse
                 if (!key.Equals(WorkflowInstanceIdHeader, StringComparison.OrdinalIgnoreCase))
                     headers[key] = values;
             var mediaType = string.IsNullOrWhiteSpace(instruction.ContentType)
-                ? HttpResponseInstructionDelivery.InferContentType(instruction.Body)
+                ? HttpResponseWriter.InferContentType(instruction.Body)
                 : instruction.ContentType;
-            return new(instruction.StatusCode, mediaType, HttpResponseInstructionDelivery.BodyText(instruction.Body), headers);
+            return new(instruction.StatusCode, mediaType, HttpResponseWriter.BodyText(instruction.Body), headers);
         }
     }
 
