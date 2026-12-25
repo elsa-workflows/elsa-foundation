@@ -11,6 +11,20 @@ using Innovation.Studio;
 using System.Net;
 using System.Text.Json;
 
+if (args is ["--install", var state, var package, var entryId, var digest])
+{
+    try
+    {
+        await PackageInstaller.InstallAsync(state, package, entryId, digest);
+        return 0;
+    }
+    catch (Exception exception)
+    {
+        Console.Error.WriteLine(exception.Message);
+        return 1;
+    }
+}
+
 var openBrowser = args.LastOrDefault() == "--open";
 if (openBrowser) args = args[..^1];
 if (args.Length < 2 || args[0] is not ("--folder" or "--package" or "--runs" or "--host") ||
@@ -74,14 +88,12 @@ async Task ServeAsync(IServiceScopeFactory? factory)
         });
         api.MapGet("/file", (string name) => workspace.Read(name));
         api.MapPost("/save", (SaveRequest req) => workspace.Save(req));
-        var catalog = factory == null ? Contracts.Create() : await DemoHost.InScope(factory,
-            services => Task.FromResult(services.GetRequiredService<ScriptDirectory>().Language));
-        var language = new LanguageService(catalog);
-        api.MapPost("/language", (ToolRequest req) => language.Query(req.Source, req.Position));
-        api.MapPost("/format", (ToolRequest req) => new { source = language.Format(req.Source) });
-        if (factory != null) api.MapConnected(factory, workspace, language);
+        if (factory != null) api.MapConnected(factory, workspace);
         else
         {
+            var language = new LanguageService(Contracts.Create());
+            api.MapPost("/language", (ToolRequest req) => language.Query(req.Source, req.Position));
+            api.MapPost("/format", (ToolRequest req) => new { source = language.Format(req.Source) });
             api.MapPost("/preview", (PreviewRequest req) => Diagram.Project(req));
             api.MapPost("/run", async (RunRequest req, HttpContext http) =>
             {

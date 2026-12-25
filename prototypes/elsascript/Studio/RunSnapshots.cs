@@ -10,7 +10,7 @@ internal static class RunSnapshots
     private sealed record Entry(long Revision, ScriptEvent Step);
     private sealed record Snapshot(string Run, string Definition, string Artifact, string Version, string Source,
         DateTimeOffset ObservedAt, string Status, string[] Imports, Entry[] History, bool Waiting,
-        JsonElement? Task, JsonElement? Output, JsonElement[]? Tasks, JsonElement? Fault);
+        JsonElement? Task, JsonElement? Output, JsonElement[]? Tasks, JsonElement? Fault, string? Parent, string? Origin);
 
     public static object Read(string path)
     {

@@ -1,6 +1,6 @@
-# ElsaScript 0.7 · Qualify an Elsa 4 release
+# ElsaScript 0.8 · Qualify an Elsa 4 release
 
-Use the [connected Studio host](Connected.md) with a fresh 0.7 workspace. Choose **Release.elsa**, open **Workflow inputs** to check the version, then choose **Publish and run**. All activity runs locally. Elsa handles scheduling, timers, persistence and the user task. The manager identity and platform farm are simulated. No binaries are built or published.
+Use the [connected Studio host](Connected.md) with a fresh 0.8 workspace. Choose **Release.elsa**, open **Workflow inputs** to check the version, then choose **Publish and run**. All activity runs locally. Elsa handles scheduling, timers, persistence and the user task. The manager identity and platform farm are simulated. No binaries are built or published.
 
 ## Try stopping the host
 
@@ -35,7 +35,7 @@ workflow CheckPlatforms(version: String): String[] {
 }
 ```
 
-Only definitions with `@id` appear as launchable entries. Calling a definition by name binds its body in the same document, even if it also has an ID. The compiler checks argument and result types, rejects recursion and limits static expansion to 10,000 nodes. All calls belong to the same pinned artifact and run. There is no lookup of another published workflow, separate child instance or independent child version.
+Only definitions with `@id` appear as launchable entries. Calling a definition by name binds its body in the same document, even if it also has an ID. The compiler checks argument and result types, rejects recursion and limits static expansion to 10,000 nodes. These local calls share the same artifact and run. Use a [workflow import](PublishedWorkflows.md) for an independently published child.
 
 ## What survives a restart
 
@@ -61,4 +61,4 @@ The proof also checks uncaught and caught failures, cancellation, a late decisio
 PW_CHANNEL=chrome node Studio/verify-release.cjs "$(mktemp -d)" Studio/bin/Release/net10.0/ElsaScript.Studio.dll
 ```
 
-Use one host per store. The launcher uses a new directory for 0.7. Leave previous stores with their matching prototype builds. Keep the same installed activity implementations available to resumed runs.
+Use one host per store. The launcher uses a new directory for 0.8. Leave previous stores with their matching prototype builds. Keep the same installed activity implementations available to resumed runs.

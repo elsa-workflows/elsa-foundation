@@ -11,17 +11,43 @@ internal sealed record TaskDecision(string Run, string Task, bool Approve);
 
 internal static class Connected
 {
-    public static void MapConnected(this RouteGroupBuilder api, IServiceScopeFactory factory, Workspace workspace, LanguageService language)
+    public static void MapConnected(this RouteGroupBuilder api, IServiceScopeFactory factory, Workspace workspace)
     {
-        api.MapPost("/preview", (PreviewRequest req) => DemoHost.InScope(factory, services =>
-            Task.FromResult(Diagram.Project(req, services.GetRequiredService<ScriptDirectory>()))));
+        Task<T> Author<T>(CancellationToken token, Func<ScriptDirectory, Task<T>> action) =>
+            DemoHost.InScope(factory, async services =>
+            {
+                var scripts = services.GetRequiredService<ScriptDirectory>();
+                await scripts.LoadWorkflowsAsync(token);
+                return await action(scripts);
+            });
 
-        api.MapPost("/publish-run", (RunRequest req, CancellationToken token) => DemoHost.InScope(factory, async services =>
+        api.MapPost("/language", (ToolRequest req, CancellationToken token) => Author(token, scripts =>
+            Task.FromResult(new LanguageService(scripts.Language).Query(req.Source, req.Position))));
+        api.MapPost("/format", (ToolRequest req, CancellationToken token) => Author(token, scripts =>
+            Task.FromResult(new { source = new LanguageService(scripts.Language).Format(req.Source) })));
+        api.MapPost("/preview", (PreviewRequest req, CancellationToken token) => Author(token, scripts =>
+            Task.FromResult(Diagram.Project(req, scripts))));
+
+        PublishedScript Checked(ScriptDirectory scripts, RunRequest req)
         {
             var file = workspace.Read(req.Name);
             if (file.Revision != req.Revision) throw new RevisionConflict();
-            var scripts = services.GetRequiredService<ScriptDirectory>();
             var script = scripts.Compile(file.Source, req.Entry);
+            if (req.Artifact != script.ArtifactId)
+                throw new InvalidOperationException("The selected workflow or a dependency changed. Reload to review its version.");
+            return script;
+        }
+
+        api.MapPost("/publish", (RunRequest req, CancellationToken token) => Author(token, async scripts =>
+        {
+            var script = Checked(scripts, req);
+            await scripts.PublishAsync(script, token);
+            return new { script.Id, script.ArtifactId, version = script.Executable.Identity.ArtifactVersion };
+        }));
+
+        api.MapPost("/publish-run", (RunRequest req, CancellationToken token) => Author(token, async scripts =>
+        {
+            var script = Checked(scripts, req);
             var run = await scripts.PublishAndStartAsync(script, req.Inputs ?? new(), token);
             return new { run };
         }));
@@ -40,6 +66,7 @@ internal static class Connected
 
         api.MapGet("/history", (CancellationToken token) => DemoHost.InScope(factory, async services =>
         {
+            var language = new LanguageService(new Catalog());
             var reports = new List<JsonElement>();
             await foreach (var (view, _) in services.GetRequiredService<KernelRuns>().ListAsync(null, token))
                 reports.Add(await DemoHost.ObserveAsync(services, view.Header.Ref.Id, "show", token));

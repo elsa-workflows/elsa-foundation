@@ -19,7 +19,7 @@ type Mount = { hosted?: boolean; inspection?: boolean; files: string[]; location
 type FileState = { name: string; revision: string | null; source: string; writable: boolean };
 type Edit = { start: number; literal: string };
 export type Step = { label: string; kind: string; children: Step[]; line?: number; column?: number; from?: number; to?: number; timeout?: Edit };
-type Preview = { diagram?: Step; diagrams?: {name:string; line:number; tree:Step}[]; colors?: Span[]; problem?: Issue; entry?: string; entries?: string[]; id?: string; version?: string; inputs?: unknown };
+type Preview = { artifact?: string; dependencies?: {name:string; version:string; id:string}[]; diagram?: Step; diagrams?: {name:string; line:number; tree:Step}[]; colors?: Span[]; problem?: Issue; entry?: string; entries?: string[]; id?: string; version?: string; inputs?: unknown };
 type Run = { wait?: {id:string; key:string; stamp?:string; description?:string}; virtualMilliseconds?: number; file:string; active: Active[]; registered?:string[]; fault?: string; runId: string; status: string; entry: string; output?: unknown; task?: string; owner?: string; revision: string;
   report?: { candidate: string; checks: {platform: string; passed: boolean}[]; review: {blockers: unknown[]} } };
 type Issue = { message: string; line?: number; range?: Span };
@@ -108,6 +108,7 @@ function Tree({ node, mapping }: { node: Step; mapping: Mapping }) {
 }
 
 function Workspace() {
+  const [published, setPublished] = useState("");
   const [history, showHistory] = useState<string>();
   const [mount, setMount] = useState<Mount>();
   const [file, setFile] = useState<FileState>();
@@ -154,7 +155,7 @@ function Workspace() {
   }, [selected, running]);
 
   function display(next: FileState, selected?: string) {
-    setColors([]); setCursor(-1); setChecked(undefined);
+    setPublished(""); setColors([]); setCursor(-1); setChecked(undefined);
     setConflict(false); setFile(next); setText(next.source); setEntry(selected); setPreview(undefined);
     setProblem(undefined); setUndo([]); setRun(prev => prev?.task || prev?.wait ? prev : undefined); setInputs("");
   }
@@ -234,13 +235,20 @@ function Workspace() {
     setFile(saved);
     setMount(await request<Mount>("files"));
   }
+  async function publish() {
+    if (!file || !preview) return;
+    const result = await request<{id:string; artifactId:string; version:string}>("publish", {
+      name: file.name, revision: file.revision, entry: preview.entry, artifact: preview.artifact
+    });
+    setPublished(result.artifactId);
+  }
   async function start() {
     if (!file || !preview) return;
     const values = inputs.trim() ? JSON.parse(inputs) : preview.inputs;
     if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("Inputs must be a JSON object.");
     if (mount?.hosted) {
       const result = await request<{run: string}>("publish-run", {
-        name: file.name, revision: file.revision, entry: preview.entry, inputs: values
+        name: file.name, revision: file.revision, entry: preview.entry, artifact: preview.artifact, inputs: values
       });
       showHistory(result.run);
       return;
@@ -311,10 +319,17 @@ function Workspace() {
               onChange={e => { setEntry(e.target.value); setChecked(undefined); setRun(prev => prev?.task || prev?.wait ? prev : undefined); setInputs(""); }}>
               {preview.entries.map(item => <option key={item}>{item}</option>)}
             </select></label>}
+          {mount.hosted && isScript && <Button disabled={busy || dirty || conflict || !valid}
+            onClick={() => void perform(publish)}>Publish</Button>}
           {isScript && <Button variant="primary" disabled={busy || conflict || dirty || !valid || !!run?.task || !!run?.wait || (!!released && !current)}
             onClick={() => void perform(start)}><Play size={14}/>{mount.hosted ? "Publish and run" : "Run"}</Button>}
         </div>
       </div>
+      {mount.hosted && valid && (published === preview.artifact || !!preview.dependencies?.length) &&
+        <div className="es-result es-row" role="status">
+          {published === preview.artifact && <strong>Published {preview.id}{preview.version && " v" + preview.version} · No run started</strong>}
+          {preview.dependencies?.map(d => <span key={d.id}>Calls {d.name} · v{d.version} · {d.id}</span>)}
+        </div>}
       {run && <div className="es-result" role="status">
         <div className="es-bar"><strong>{run.entry} · {run.task ? "Approval requested from " + run.owner : run.wait ? "Waiting for " + run.wait.key : run.status}</strong>
           {run.task && <div className="es-row">{["held", "approved"].map(value =>

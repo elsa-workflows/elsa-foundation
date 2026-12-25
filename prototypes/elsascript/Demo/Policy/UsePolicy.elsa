@@ -1,0 +1,7 @@
+import { GetReleasePolicy } from "workflow:release.policy@=1.0.0"
+@id("check.policy")
+workflow ReadPolicy(): String {
+    const policy = GetReleasePolicy()
+    if (policy.minimumChecks == 2) return policy.channel
+    return "invalid"
+}

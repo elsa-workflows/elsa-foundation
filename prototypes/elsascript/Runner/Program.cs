@@ -66,6 +66,8 @@ internal static class Cli
                         ?? throw new ArgumentException("Supply --entry with a registered workflow ID from release inspect.");
                     if (!item.File.EndsWith(".elsa", StringComparison.Ordinal))
                         throw new ArgumentException("This host executes ElsaScript entries only.");
+                    if (item.Dependencies is { Length: > 0 })
+                        throw new ArgumentException("This entry needs the durable host. Install the package with --install.");
                     source = package.Sources[item.File];
                     selected = item.Entry;
                 }

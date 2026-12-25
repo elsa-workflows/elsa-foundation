@@ -57,3 +57,17 @@ A tag points to the exact source commit. Its JSON annotation includes the previo
 A failed deployment can retry with the original package. A matching publish returns the original record. An old replay does not authorize rolling production back. Only deploy the intended release for that environment. If another job wins a sequence with different content, stop the losing job and plan again. A superseded or unrelated commit cannot claim the next number. Missing or malformed history fails closed. Protect the tag series against deletion because Git alone cannot detect removal of the latest suffix.
 
 This local implementation reads the numbered history on demand. It targets a single linear release stream per repository. Large histories, multiple independent applications, signing, migration, production storage and live GitHub Actions execution are outside this experiment.
+
+## Lock a published workflow dependency
+
+For a parent that [imports another workflow](PublishedWorkflows.md), commit a contract file beside the calling script. From the kit, with Studio stopped, export the active child from your trusted local state directory. Use a separate Git source folder for the parent.
+
+```sh
+dotnet ElsaScript.InvoiceHost.dll contract "$state" elsa.check-platforms > Workflows/checks.workflow.json
+```
+
+The planner reads committed `*.workflow.json` contracts offline. Each reachable child contributes its definition ID, version, artifact ID and hash to the parent's dependency list and fingerprint. A new lock can advance the parent even with identical script text. Review and commit an updated contract to adopt a replacement. A contract contains no executable child code.
+
+Use `dotnet ElsaScript.Studio.dll --install "$state" "$package" "$parentId" "$sha256"` with the trusted digest from the release. The host checks the package, live contracts and compiled dependencies before publishing the entry with its Git-assigned version. Installation fails if a locked child has been replaced. An already installed parent keeps its pins. Launch it with the host's `launch` command.
+
+Run `python3 -B dependency_smoke.py` for an isolated example. This uses a disposable local Git remote and an unchanged caller with two different child locks. The offline planner knows the fixture catalog plus exported workflow contracts. Host-specific adapters such as the connected approval task are outside that catalog. Use the connected host for the full interactive demonstration. The standalone fixture runner cannot execute a package that requires attached runs.

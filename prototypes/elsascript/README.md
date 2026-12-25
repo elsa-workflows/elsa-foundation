@@ -1,10 +1,14 @@
-# ElsaScript 0.7 · Innovation
+# ElsaScript 0.8 · Innovation
 
 This is a local compiler, Studio and execution experiment for Elsa 4. The prototype is separate from the GA solutions, hosts, CI and public packages. The CLI uses Elsa's Native execution model and semantic version parser. The optional app composes the standard Studio shell with one opt-in feature, a local fixture host and independently packaged extensions.
 
+## Publish a versioned child
+
+Open **Try Connected.command**, publish **CheckPlatforms.elsa**, then run **VersionedRelease.elsa**. The [versioned workflow walkthrough](PublishedWorkflows.md) replaces the child while its parent waits and follows both run histories. Run `python3 -B versioned.py` and `python3 -B dependency_smoke.py` for the process and Git proofs.
+
 ## Try a release that survives a restart
 
-Open **Try Connected.command**, choose **Release.elsa** and select **Publish and run**. Inspect the concurrent platform checks and manager review. Follow the [release walkthrough](Composition.md) to restart the host, inspect the pinned helper and try cancellation. This simulates qualification locally and publishes no release. Use a fresh 0.7 store.
+Open **Try Connected.command**, choose **Release.elsa** and select **Publish and run**. Inspect the concurrent platform checks and manager review. Follow the [release walkthrough](Composition.md) to restart the host, inspect the pinned helper and try cancellation. This simulates qualification locally and publishes no release. Use a fresh 0.8 store.
 
 ## Start with the connected editor
 

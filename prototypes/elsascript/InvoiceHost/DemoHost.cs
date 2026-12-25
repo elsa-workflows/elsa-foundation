@@ -194,15 +194,19 @@ public static class DemoHost
             };
             if (ended == null && !ready) continue;
             var executable = await store.FindAsync(header.Workflow, token) ?? throw new InvalidOperationException("Missing pinned executable.");
-            var payload = executable.RootActivity.Structure!.Payload;
+            var script = executable.RootActivity.ActivityType == "ElsaScript.Program";
+            var payload = script ? executable.RootActivity.Structure!.Payload : default;
             JsonElement? output = null;
             if (ended != null && (await runs.ReadTerminalOutputAsync(actor, ended.Value, true, token))?.Values is { } bytes)
                 output = JsonSerializer.Deserialize<JsonElement>(bytes);
             var report = new
             {
-                run, process = Environment.ProcessId, observedAt = DateTimeOffset.UtcNow, header.StartedAt,
+                run, parent = view.Header.Parent?.Id, process = Environment.ProcessId, observedAt = DateTimeOffset.UtcNow, header.StartedAt,
                 artifact = header.Workflow, definition = header.Definition, version = executable.Identity.ArtifactVersion,
-                source = payload.GetProperty("source"), imports = payload.GetProperty("imports"),
+                source = script ? payload.GetProperty("source").GetString() : "",
+                origin = script ? "ElsaScript" : "External workflow",
+                imports = script ? payload.GetProperty("imports").Deserialize<string[]>() : [],
+                dependencies = executable.Dependencies.Select(d => d.ArtifactId),
                 status = view.Header.Status.ToString(), header.Suspended, view.Header.Fault,
                 task = pending.FirstOrDefault(), tasks = pending,
                 waiting, output, history

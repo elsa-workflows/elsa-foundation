@@ -4,7 +4,8 @@ using Elsa.Primitives.Versioning;
 
 namespace Innovation;
 
-public sealed record ReleasedWorkflow(string Id, string Version, string File, string Entry, string Fingerprint);
+public sealed record ReleasedWorkflow(string Id, string Version, string File, string Entry, string Fingerprint,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkflowDependency[]? Dependencies = null);
 public sealed record ReleaseManifest(string Format, string SourceCommit, string? ApplicationTag, ReleasedWorkflow[] Workflows);
 public sealed record ReleaseRecord(int Sequence, string? Previous, string ArtifactSha256, ReleaseManifest Manifest);
 public sealed record ReleasePlan(ReleaseRecord Record, byte[] Package, bool Replay);
@@ -58,6 +59,7 @@ public sealed record WorkflowPackage(ReleaseManifest Manifest, IReadOnlyDictiona
         if (actual.Length != package.Manifest.Workflows.Length || actual.Zip(package.Manifest.Workflows).Any(pair =>
                 pair.First.Id != pair.Second.Id || pair.First.File != pair.Second.File || pair.First.Entry != pair.Second.Entry ||
                 pair.First.Fingerprint != pair.Second.Fingerprint ||
+                !(pair.First.Dependencies ?? []).SequenceEqual(pair.Second.Dependencies ?? []) ||
                 pair.First.Requested is { } requested && requested != pair.Second.Version))
             throw new InvalidDataException("Packaged source does not match the manifest.");
         return package;
@@ -88,7 +90,7 @@ public static class ReleasePlanner
         var latest = records.SelectMany(r => r.Manifest.Workflows).GroupBy(x => x.Id).ToDictionary(x => x.Key, x => x.Last());
         versions ??= new NextMajorVersionProvider();
         var workflows = candidates.Select(c => new ReleasedWorkflow(c.Id, Resolve(c, latest.GetValueOrDefault(c.Id), versions),
-            c.File, c.Entry, c.Fingerprint)).ToArray();
+            c.File, c.Entry, c.Fingerprint, c.Dependencies)).ToArray();
         var manifest = new ReleaseManifest(WorkflowPackage.Format, commit, appTag, workflows);
         Validate(manifest);
         var package = Pack(manifest, files);

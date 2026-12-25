@@ -1,4 +1,5 @@
 using ElsaScript.Activities;
+using Elsa.Primitives.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -25,22 +26,26 @@ public sealed record PublishedScript(WorkflowExecutable Executable, IReadOnlyDic
 public static class ScriptModule
 {
     public static IServiceCollection AddElsaScript(this IServiceCollection services, ActivityExposure? exposure = null) =>
-        services.AddActivity<ScriptProgram>().AddActivity<ScriptJoin>().AddActivity<ScriptDelay>().AddActivity<ScriptFunction>()
+        services.AddActivity<ScriptCall>().AddActivity<ScriptProgram>().AddActivity<ScriptJoin>().AddActivity<ScriptDelay>().AddActivity<ScriptFunction>()
             .AddSingleton(exposure ?? ActivityExposure.Discoverable).AddScoped<HostedCatalog>().AddScoped<ScriptDirectory>();
 }
 
 /// <summary>One explicit publication boundary. Resume reads the artifact, never a mutable file.</summary>
-public sealed class ScriptDirectory(IActivityRegistry registry, HostedCatalog catalog, IWorkflowExecutableStore store,
-    IWorkflowActivationAuthority authority, IWorkflowActivationCoordinator activation, IWorkflowStartDispatcher dispatcher)
+public sealed partial class ScriptDirectory(IActivityRegistry registry, HostedCatalog catalog, IWorkflowExecutableStore store,
+    IWorkflowActivationAuthority authority, IWorkflowActivationCoordinator activation, IWorkflowStartDispatcher dispatcher,
+    IWorkflowExecutableSourceReferenceReader references, WorkflowExposure? exposure = null)
 {
     public Catalog Language => catalog.Language;
 
-    public PublishedScript Compile(string source, string entry)
+    public PublishedScript Compile(string source, string entry, string? assignedVersion = null)
     {
         var script = Script.Compile(source, Language);
         if (!script.Workflows.TryGetValue(entry, out var definition)) throw new ScriptError(new(1,1), $"Missing entry '{entry}'.");
         if (definition.Id == null) throw new ScriptError(definition.At, "Add @id to publish this workflow.");
-        return Build(source, script, definition);
+        if (assignedVersion != null && (!SemVer.TryParse(assignedVersion, out _) ||
+            definition.Version != null && definition.Version != assignedVersion))
+            throw new ScriptError(definition.At, "Version does not match the release.");
+        return Build(source, script, definition with { Version = assignedVersion ?? definition.Version });
     }
 
     private static readonly ValueProtectionPolicy Inline = ValueProtectionPolicy.InstanceInline;
@@ -66,13 +71,29 @@ public sealed class ScriptDirectory(IActivityRegistry registry, HostedCatalog ca
     private PublishedScript Build(string source, Script script, Definition entry)
     {
         var serial = 0;
+        var edges = new List<(string Node, WorkflowContract Contract)>();
         var root = Frame("root", entry.Body, null);
-        var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { compiler = "0.7", root }, Json)));
-        var identity = new WorkflowExecutableIdentity(hash, entry.Id!, entry.Id + "-" + hash, entry.Version ?? "1", "sha256:" + hash);
+        // The local host has no Git ledger. Reuse an identical publication, otherwise take the next major.
+        referencesById.TryGetValue(entry.Id!, out var previous);
+        string Hash(string version) => Convert.ToHexStringLower(SHA256.HashData(
+            JsonSerializer.SerializeToUtf8Bytes(new { compiler = "0.8", version, root }, Json)));
+        var release = entry.Version ?? previous?.Executable.ArtifactVersion ?? "1.0.0";
+        var hash = Hash(release);
+        if (entry.Version == null && previous != null && previous.Executable.ArtifactId != hash)
+        {
+            if (!SemVer.TryParse(release, out var current) || current.Major == int.MaxValue)
+                throw new ScriptError(entry.At, "Choose an explicit publication version.");
+            release = $"{current.Major + 1}.0.0";
+            hash = Hash(release);
+        }
+        var identity = new WorkflowExecutableIdentity(hash, entry.Id!, entry.Id + "-" + hash, release, "sha256:" + hash);
+        var api = new WorkflowApi(entry.Name, entry.Parameters.Keys.ToArray(), script.Signatures[entry.Name]);
+        var dependencies = edges.GroupBy(e => e.Contract.ArtifactId).Select(g =>
+            new WorkflowExecutableDependency(g.Key, g.First().Contract.ArtifactHash, g.Select(e => e.Node).ToArray())).ToArray();
         var executable = new WorkflowExecutable(identity, root, new Dictionary<string, WorkflowExecutableResumeTarget>(),
-            DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
+            DateTimeOffset.UnixEpoch, api.Metadata(),
             new WorkflowExecutableInputContract(1, [new WorkflowDeclaredInput("arguments", new TypeReference("Object"), true)]),
-            null, null, null, new IncidentStrategyReference("Fault", "1"));
+            dependencies, null, null, new IncidentStrategyReference("Fault", "1"));
         return new(executable, entry.Parameters.Keys.Zip(script.Signatures[entry.Name].Inputs).ToDictionary(p => p.First, p => p.Second));
 
         string NextId(Location at) => ++serial <= 10_000 ? "script" + serial :
@@ -114,6 +135,23 @@ public sealed class ScriptDirectory(IActivityRegistry registry, HostedCatalog ca
                 FailureOutcome? failure = null;
                 bool automatic = false;
                 var export = script.Bindings.GetValueOrDefault(op.Name);
+                if (export?.Workflow is { } callTarget)
+                {
+                    if (callTarget.Id == entry.Id || !referencesById.TryGetValue(callTarget.Id, out var reference) ||
+                        reference.Executable.ArtifactId != callTarget.ArtifactId)
+                        throw new ScriptError(op.At, "A workflow must call another accessible published definition.");
+                    const string callType = "ElsaScript.Call";
+                    var d = registry.Find(callType, version)?.Descriptor ?? throw new InvalidOperationException("Missing call activity.");
+                    pins.Add(new(callType, version, ActivityCatalog.Digest(d), false, callTarget));
+                    mappings.Add([new("Arguments", 0, Whole: true)]);
+                    failures.Add(null);
+                    edges.Add((childId, callTarget));
+                    children.Add(Node(childId, callType, version,
+                        [Literal("Target", callTarget.Id, "String"), Variable("Arguments", "arg0", key)],
+                        metadata: new Dictionary<string, string> {
+                            [WorkflowReferencePin.MetadataPrefix + "Target"] = JsonSerializer.Serialize(reference, Json) }));
+                    continue;
+                }
                 if (export?.Function != null)
                 {
                     type = "ElsaScript.Function";
@@ -204,11 +242,25 @@ public sealed class ScriptDirectory(IActivityRegistry registry, HostedCatalog ca
     {
         var executable = script.Executable;
         var id = executable.Identity;
+        var slot = await authority.FindAsync(id.DefinitionId, "default", token);
+        var current = await references.ListAllByDefinitionAsync(id.DefinitionId, WorkflowExecutableReferenceScope.Published,
+            liveOnly: true, now: DateTimeOffset.UtcNow, token);
+        var active = current.SingleOrDefault(x => x.ActivationId != null && x.ActivationId == slot?.ActiveActivationId);
+        if (active?.ArtifactId == id.ArtifactId) return;
+        if (active != null && SemVer.TryParse(active.ArtifactVersion, out var previous) &&
+            (!SemVer.TryParse(id.ArtifactVersion, out var next) || next <= previous))
+            throw new InvalidOperationException($"Changed {id.DefinitionId} needs a version higher than {active.ArtifactVersion}.");
+        foreach (var edge in executable.Dependencies)
+        {
+            var target = referencesById.Values.Single(p => p.Executable.ArtifactId == edge.ArtifactId);
+            var live = await references.FindAsync(target.Source.SourceReferenceId, token);
+            if (live == null || live.ArtifactId != edge.ArtifactId || !live.IsLive(DateTimeOffset.UtcNow))
+                throw new InvalidOperationException("The selected workflow changed. Refresh the parent before publishing.");
+        }
         await store.SaveAsync(executable, token);
         var now = DateTimeOffset.UtcNow;
         var reference = new WorkflowExecutableSourceReference("elsascript", id.ArtifactId, "definition", id.DefinitionId,
             id.ArtifactVersion, id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
-        var slot = await authority.FindAsync(id.DefinitionId, "default", token);
         var result = await activation.ActivateAsync(new(executable, reference, "default", Guid.NewGuid().ToString("N"),
             WorkflowActivationSource.Publishing, slot?.Revision ?? 0), token);
         if (!result.Succeeded) throw new InvalidOperationException(result.Diagnostic);
@@ -239,9 +291,9 @@ public sealed class ScriptDirectory(IActivityRegistry registry, HostedCatalog ca
     }
 
     private static ExecutableNode Node(string key, string type, string version, List<RuntimeInputBinding> inputs,
-        ExecutableChildSlot[]? slots = null, ExecutableActivityStructure? structure = null) =>
+        ExecutableChildSlot[]? slots = null, ExecutableActivityStructure? structure = null, IReadOnlyDictionary<string, string>? metadata = null) =>
         new(key, key, type, version, ActivityRegistry.CatalogConsumer, JsonSerializer.SerializeToElement(new { }),
-            inputs.ToDictionary(i => i.InputKey), new Dictionary<string, string>(), slots, structure);
+            inputs.ToDictionary(i => i.InputKey), metadata ?? new Dictionary<string, string>(), slots, structure);
 
     private static RuntimeInputBinding Variable(string key, string name, string scope) =>
         new(key, new ValueTypeDescriptor("Object"), Inline, RuntimeInputBindingSource.VariableRead, variable: new RuntimeVariableReference(name, scope));

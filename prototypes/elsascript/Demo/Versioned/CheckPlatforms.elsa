@@ -1,0 +1,10 @@
+import { qualify } from "Releases"
+
+@id("elsa.check-platforms")
+@version("1.2.0")
+workflow CheckPlatforms(version: String): String[] {
+    const platforms = ["Linux", "Windows"]
+    return parallel for (platform of platforms) limit 2 {
+        return qualify(version, platform)
+    }
+}

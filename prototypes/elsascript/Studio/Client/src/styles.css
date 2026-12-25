@@ -206,3 +206,5 @@
   .es-history .es-panes { grid-template-columns: minmax(0,1fr); }
   .es-history-step { padding: 12px; padding-inline-start: calc(10px + var(--depth, 0) * 8px); }
 }
+.es-relations { margin-block: 8px; overflow-wrap: anywhere; }
+.es-relations button { white-space: normal; max-width: 100%; }

@@ -18,6 +18,7 @@ public sealed class InvoiceFeature : IShellFeature
 
     public void ConfigureServices(IServiceCollection services)
     {
+        services.AddSingleton(new WorkflowExposure("default", _ => true));
         services.AddElsaScript(new(d => d.Type is
                 "Releases.Qualify" or "Shipping.CalculateShippingCost" or "Shipping.SendInvoice" or "Fulfillment.LabelParcel" or CreateUserTask.ActivityType))
             .AddActivity<SendInvoice>().AddActivity<Qualify>()

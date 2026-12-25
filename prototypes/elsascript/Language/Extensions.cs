@@ -12,10 +12,18 @@ public sealed record BlockCall(Location At, Syntax[] Arguments, IReadOnlyDiction
     public string Local(string hint) => $"$block{At.Line}_{At.Column}_{hint}";
 }
 public sealed record BlockDefinition(string Label, ChildSlot[] Slots, Func<BlockCall, Syntax> Expand);
+public sealed record WorkflowContract(string Id, string Name, string Version, string[] Parameters, Signature Signature,
+    string ArtifactId, string ArtifactHash)
+{
+    public Export Export() => new("workflow:" + Id, Name, Version, Signature,
+        new(Parameters, $"Call published workflow {Id} v{Version} and wait for its result.", "Workflow"),
+        Contract: ArtifactHash) { Workflow = this };
+}
 public sealed record Export(string Module, string Name, string Version, Signature Signature, CallHelp Help,
     BlockDefinition? Block = null, Func<IReadOnlyList<JsonNode?>, JsonNode?>? Function = null,
     string? Activity = null, string? Contract = null, Shape? NamedInputs = null)
 {
+    public WorkflowContract? Workflow { get; init; }
     public string Identity => $"{Module}/{Name}@{Version}";
 }
 
@@ -36,8 +44,13 @@ public sealed partial class Catalog
             !Identifier(item.Name) || !SemVer.TryParse(item.Version, out _) ||
             item.Block is { } block && (block.Slots.Count(s => s.Name == "body" && s.Required) != 1 ||
                 block.Slots.Any(s => !Identifier(s.Name)) || block.Slots.Select(s => s.Name).Distinct().Count() != block.Slots.Length) ||
+            item.Module.StartsWith("workflow:", StringComparison.Ordinal) != (item.Workflow != null) ||
+            item.Workflow is { } api && (item.Module != "workflow:" + api.Id || api.Name != item.Name || api.Version != item.Version ||
+                api.Signature != item.Signature || api.Parameters.Length != api.Signature.Inputs.Length ||
+                api.Parameters.Distinct().Count() != api.Parameters.Length || api.Parameters.Any(p => !Identifier(p)) ||
+                string.IsNullOrWhiteSpace(api.ArtifactId) || string.IsNullOrWhiteSpace(api.ArtifactHash)) ||
             exports.Any(e => e.Identity == item.Identity) ||
-            new object?[] { item.Block, item.Function, item.Activity }.Count(v => v != null) != 1)
+            new object?[] { item.Block, item.Function, item.Activity, item.Workflow }.Count(v => v != null) != 1)
             throw new ArgumentException($"Invalid or duplicate export '{item.Identity}'.");
         exports.Add(item);
 
@@ -65,8 +78,10 @@ public sealed partial class Catalog
                 .Select(e => (Item:e, Version:Parse(e.Version))).OrderByDescending(e => e.Version).ToArray();
             if (import.Version != null)
             {
-                var min = Parse(import.Version);
-                matches = matches.Where(e => e.Version.Major == min.Major && e.Version >= min).ToArray();
+                var exact = import.Module.StartsWith("workflow:", StringComparison.Ordinal) && import.Version.StartsWith('=');
+                var min = Parse(exact ? import.Version[1..] : import.Version);
+                matches = matches.Where(e => exact ? e.Item.Version == import.Version[1..] :
+                    e.Version.Major == min.Major && e.Version >= min).ToArray();
             }
             if (matches.Length == 0 && Exclusions.TryGetValue((import.Module, import.Name), out var reason))
                 throw new ScriptError(import.At, $"No compatible export '{import.Name}' from '{import.Module}'. {reason}");

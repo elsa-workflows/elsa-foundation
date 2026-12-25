@@ -1,12 +1,14 @@
-# ElsaScript 0.7 · From registration to a pinned run
+# ElsaScript 0.8 · From registration to a pinned run
 
-Open **Try Connected.command** on macOS with the .NET 10 ASP.NET Core runtime or SDK. The first launch copies the four samples into `~/Library/Application Support/ElsaScript Innovation/0.7/Workflows`. Subsequent launches reuse that directory and its hidden `.elsa-runtime` state. Stop the process with Control+C before reopening it. Use one process per store.
+Open **Try Connected.command** on macOS with the .NET 10 ASP.NET Core runtime or SDK. The first launch copies six samples into `~/Library/Application Support/ElsaScript Innovation/0.8/Workflows`. Subsequent launches reuse that directory and its hidden `.elsa-runtime` state. Stop the process with Control+C before reopening it. Use one process per store.
 
 For an isolated copy from the extracted kit, run these commands from its root. Keep the printed path for restarts.
 
 ```sh
 work=$(mktemp -d)
 cp -R Demo/Connected "$work/Workflows"
+cp Demo/Versioned/CheckPlatforms.elsa "$work/Workflows/"
+cp Demo/Versioned/Release.elsa "$work/Workflows/VersionedRelease.elsa"
 echo "$work/Workflows"
 dotnet ElsaScript.Studio.dll --host "$work/Workflows" --write --open
 ```
@@ -41,4 +43,4 @@ The [sample application](InvoiceHost/InvoiceFeature.cs) also enables parcel labe
 - **Pinning** records the source, selected versions, activity contract digests, function signatures, argument mappings and expanded control flow in the artifact. Imports choose the newest compatible installed version within the requested major. A running script expects the exact resolved contract. Keep its matching implementations available. Digests cannot detect behavior changes behind identical metadata. This prototype does not migrate old stores.
 - **Studio** uses the host's catalog for assistance, checks and visualization. Publication rechecks saved bytes and the current catalog. History reads the kernel journal, pinned executable and user tasks. Refresh updates the snapshot. Running views poll while work progresses. This is a trusted single-user loopback demo with a small local store. It reads all run histories and assumes one local manager. Restart after changing registrations. Use fictitious data.
 
-The durable target supports typed calls within the same document, named parallel branches and parallel loops with an optional concurrency limit. Calls to independently published workflows remain out of scope. The existing `--folder`, `--package` and `--runs` modes remain separate. The [invoice proof](Hosting.md) tests stopping both at approval and at the timer. The [parser comparison](ParlotLab/README.md) remains an isolated experiment.
+The durable target supports typed calls within the same document, named parallel branches and parallel loops with an optional concurrency limit. See [versioned workflow calls](PublishedWorkflows.md) for the other two files, publication rules and separate histories. The existing `--folder`, `--package` and `--runs` modes remain separate. The [invoice proof](Hosting.md) tests stopping both at approval and at the timer. The [parser comparison](ParlotLab/README.md) remains an isolated experiment.

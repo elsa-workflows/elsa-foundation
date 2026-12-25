@@ -2,7 +2,7 @@
 
 A .NET 10 application opts in to ElsaScript. It uses Elsa's in-process kernel, the EF Core runtime artifact store, SQLite actor persistence and Elsa.UserTasks. Closing the process at a human task or a timer leaves the work in SQLite. The workflow never polls, sleeps or reads its source file during a resume.
 
-For the live editor and approval controls in 0.7, see [Connected Studio](Connected.md). This walkthrough deliberately uses a separate host process for each operation and the read-only export viewer.
+For the live editor and approval controls in 0.8, see [Connected Studio](Connected.md). This walkthrough deliberately uses a separate host process for each operation and the read-only export viewer.
 
 ## Try it locally
 
@@ -70,7 +70,7 @@ The host and original local runner share one lowering pass and one instruction i
 
 ## Boundaries
 
-- This optional host supports typed entry inputs, local control flow, installed block expansions, pure functions, compatible registered activities, explicit adapters and durable delay. The [release example](Composition.md) uses same-document calls, named parallel branches and bounded parallel loops. The fixture editor, parallel examples and package runner remain available in their existing host. The demo maps a record to activity inputs and configures a failure outcome.
+- This optional host supports typed entry inputs, local control flow, installed block expansions, pure functions, compatible registered activities, explicit adapters and durable delay. The [release example](Composition.md) uses same-document calls, named parallel branches and bounded parallel loops. The [versioned example](PublishedWorkflows.md) adds calls to separately published definitions. The fixture editor, parallel examples and package runner remain available in their existing host. The demo maps a record to activity inputs and configures a failure outcome.
 - This checkout's user task validator requires fixed literal fields. The manager and title are literal values. The demo does not implement dynamic assignment, external authentication or an inbox.
 - In `--runs` mode Studio reads an atomic snapshot exported after a host command. It uses the artifact selected by Elsa's run header and ordered journal events. Refresh reads exports. It does not poll SQLite, resume an instance or write source. The invoice is authored on disk. The 0.4 Studio editor still runs its own fixture catalog.
 - The proof covers local process exits, republishing, recovery and deduplication by the simulated gateway. It makes no distributed failover, arbitrary crash-window, real provider or exactly-once guarantee. The CLI and Studio use trusted local mounts. There is no public package, GA integration or service deployment.

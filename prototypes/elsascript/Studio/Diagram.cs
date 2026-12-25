@@ -46,13 +46,15 @@ internal static class Diagram
         var entry = request.Entry != null && entries.Contains(request.Entry) ? request.Entry : entries[0];
         var definition = script.Workflows[entry];
         if (host == null) _ = new Compiler(script, Contracts.Bind).Build(entry, "preview");
-        else host.Compile(request.Source, entry);
+        var compiled = host?.Compile(request.Source, entry);
+        var dependencies = compiled?.Executable.Dependencies.Select(d => host!.Contracts.Single(c => c.ArtifactId == d.ArtifactId))
+            .Select(c => new { c.Name, c.Version, c.Id, c.ArtifactId }).ToArray();
         return new
         {
-            entry, entries, id = definition.Id, version = definition.Version,
+            entry, entries, id = definition.Id, version = compiled?.Executable.Identity.ArtifactVersion ?? definition.Version, artifact = compiled?.ArtifactId, dependencies,
             inputs = host == null ? Contracts.Defaults(entry) : definition.Id == "invoice.delivery"
                 ? new JsonObject { ["invoice"] = new JsonObject { ["id"] = "INV-1042" } }
-                : definition.Id == "elsa.release" ? new JsonObject { ["version"] = "4.0.0-rc.1" } : new JsonObject(), colors,
+                : definition.Id is "elsa.release" or "elsa.versioned-release" or "elsa.check-platforms" ? new JsonObject { ["version"] = "4.0.0-rc.1" } : new JsonObject(), colors,
             diagrams = script.Workflows.Values.Select(d => new { d.Name, line = d.At.Line,
                 tree = Visit(d.Body, request.Source, script) with { Label = d.Name, Line = d.At.Line, Column = d.At.Column } })
         };

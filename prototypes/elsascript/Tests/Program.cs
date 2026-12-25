@@ -428,6 +428,26 @@ using (var scope = app.CreateScope())
     try { ActivityCatalog.Describe(unsafeActivity); throw new Exception("Trigger accepted"); }
     catch (NotSupportedException) { count++; }
 }
+{
+    var published = new Catalog();
+    var target = new WorkflowContract("checks", "Check", "1.3.0", ["candidate"],
+        new Signature(new Shape("String").Array(), new Shape("String")), "abc", "sha256:abc");
+    published.Register(target.Export());
+    const string caller = "import { Check as qualify } from \"workflow:checks@1.2.0\" workflow Caller() { return qualify(\"4\") }";
+    Check(Script.Compile(caller, published).Signatures["Caller"].Result.ToString() == "String[]", "Compatible aliased workflow");
+    Script.Compile(caller.Replace("@1.2.0", "@=1.3.0"), published);
+    foreach (var text in new[] { caller.Replace("@1.2.0", "@=1.2.0"), caller.Replace("@1.2.0", "@2.0.0"),
+        caller.Replace("@1.2.0", "@1.4.0"), caller.Replace("\"4\"", "false") })
+    {
+        try { Script.Compile(text, published); throw new Exception("Invalid workflow import or argument accepted"); }
+        catch (ScriptError) { count++; }
+    }
+    const string prefix = "workflow Caller() { return Che";
+    var assistance = new LanguageService(published);
+    Check(assistance.Query(prefix, prefix.Length).Items.Any(i => i.ImportText?.Contains("workflow:checks@1.3.0") == true),
+        "Published workflow completion includes a compatible floor");
+    Check(assistance.Query(caller, caller.IndexOf("\"4\"")).Signature?.Parameter == "candidate", "Published parameter name");
+}
 Console.WriteLine($"Passed {count} assertions on the Native model, fixture host, language and releases.");
 
 internal sealed class TestVersions : IWorkflowVersionProvider

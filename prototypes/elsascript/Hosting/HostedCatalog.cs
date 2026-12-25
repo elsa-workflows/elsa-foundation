@@ -6,7 +6,7 @@ using ElsaScript.Activities;
 
 namespace ElsaScript.Hosting;
 
-internal sealed record ActivityPin(string Type, string Version, string Contract, bool Automatic);
+internal sealed record ActivityPin(string Type, string Version, string Contract, bool Automatic, WorkflowContract? Workflow = null);
 
 /// <summary>One catalog per application scope. A custom route replaces the matching registration's public name.</summary>
 public sealed class HostedCatalog
@@ -20,7 +20,7 @@ public sealed class HostedCatalog
         foreach (var extension in extensions) extension.Register(Language);
         if (Language.Exports.Any(item => item.Activity != null))
             throw new InvalidOperationException("Register activities through the Elsa registry or a Route.");
-        var reserved = new HashSet<string>(StringComparer.Ordinal) { "ElsaScript.Program", "ElsaScript.Join", "ElsaScript.Delay", "ElsaScript.Function" };
+        var reserved = new HashSet<string>(StringComparer.Ordinal) { "ElsaScript.Call", "ElsaScript.Program", "ElsaScript.Join", "ElsaScript.Delay", "ElsaScript.Function" };
         foreach (var route in routes)
         {
             var export = route.Export;

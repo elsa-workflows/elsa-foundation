@@ -169,7 +169,7 @@ public sealed partial class LanguageService(Catalog catalog)
                 {
                     var alias = item.Name;
                     for (int i = 2; occupied.Contains(alias); i++) alias = item.Name + i;
-                    var module = many ? $"{item.Module}@{item.Version}" : item.Module;
+                    var module = many || item.Workflow != null ? $"{item.Module}@{item.Version}" : item.Module;
                     var symbol = alias == item.Name ? item.Name : $"{item.Name} as {alias}";
                     var detail = alias == item.Name ? $"Import from {module}" : $"Import as {alias} from {module}";
                     items.Add(new(item.Name, "function", detail, item.Help.Documentation,

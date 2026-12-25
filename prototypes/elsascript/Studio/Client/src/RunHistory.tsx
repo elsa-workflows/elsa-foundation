@@ -4,12 +4,13 @@ import { StudioButton as Button, StatusChip, StudioShellBreadcrumbs } from "@els
 import type { Span } from "./scriptEditor";
 
 type Event = { revision: number; step: {
+  target?: string; version?: string; childRun?: string;
   reference?: string; frame?: string; path?: string[]; parent?: string; label?: string; causes?: string[];
   phase: string; name: string; detail?: string; sequence: number; at: { line: number; column: number }
 }};
 type Review = { id: string; title: string; reference?: string; assigneeId: string };
 type Snapshot = { colors: Span[]; report: {
-  definition: string; run: string; source: string; artifact: string; version: string; imports: string[];
+  parent?: string; origin?: string; definition: string; run: string; source: string; artifact: string; version: string; imports: string[];
   status: string; history: Event[]; observedAt: string; output?: {result?: unknown}; waiting: boolean;
   task?: Review; tasks?: Review[]
 }};
@@ -50,7 +51,7 @@ function timeline(events: Event[]) {
     counts.set(id, attempt);
     const title = phase === "returned" ? "Return" : name === "delay" ? "Delay" : name || "Expression";
     const nested = children.get(key) ?? [];
-    rows.push({ key, ...event, label: [branch, title, label].filter(Boolean).join(" · "),
+    rows.push({ key, ...event, label: [branch, title, event.step.version && "v" + event.step.version, event.step.childRun?.slice(0,8), label].filter(Boolean).join(" · "),
       attempt, depth: path?.length ?? 0, composite: nested.length > 0 });
     for (let i = nested.length - 1; i >= 0; i--) pending.push(nested[i]);
   }
@@ -98,6 +99,14 @@ export function RunHistory({load, initialRun = "", back, decide, cancel}: {
   const target = useRef<HTMLDivElement>(null);
   const selected = items.find(s => s.report.run === run) ?? (awaiting ? undefined : items[0]);
   const report = selected?.report;
+  const parent = items.find(s => s.report.run === report?.parent)?.report;
+  const children = report ? items.filter(s => s.report.parent === report.run) : [];
+  function navigate(id: string) {
+    select(id);
+    choose("");
+    selectTask("");
+    requestAnimationFrame(() => target.current?.closest(".es-history")?.scrollTo(0,0));
+  }
   const tasks = report?.tasks ?? (report?.task ? [report.task] : []);
   const task = tasks.find(t => t.id === taskId) ?? tasks[0];
   const rows = timeline(report?.history ?? []);
@@ -160,7 +169,7 @@ export function RunHistory({load, initialRun = "", back, decide, cancel}: {
     <div className="es-bar es-actions">
       <div className="es-title"><h1>Execution history</h1>
         {report && <select aria-label="Workflow run" value={report.run} disabled={busy}
-          onChange={event => {select(event.target.value); choose("");}}>
+          onChange={event => navigate(event.target.value)}>
           {items.map(({report: r}) => <option value={r.run} key={r.run}>
             {[r.definition, r.history[0]?.step.reference ?? r.task?.reference, r.run.slice(0,10)].filter(Boolean).join(" · ")}
           </option>)}
@@ -202,6 +211,12 @@ export function RunHistory({load, initialRun = "", back, decide, cancel}: {
           </code>}
           <small>{back ? "Updated" : "Snapshot"} · {new Date(report.observedAt).toLocaleString()}</small>
         </div>
+        {(parent || children.length > 0) && <nav aria-label="Related runs" className="es-row es-relations">
+          {parent && <Button disabled={busy} onClick={() => navigate(parent.run)}>Back to parent · {parent.definition}</Button>}
+          {children.map(({report: r}) => <Button key={r.run} disabled={busy} onClick={() => navigate(r.run)}>
+            Open child · {r.definition} · v{r.version} · {r.status} · {r.run.slice(0,8)}
+          </Button>)}
+        </nav>}
         <details><summary>Run details</summary>
           <div>Run · {report.run}</div><div>Artifact · {report.artifact}</div>
           {report.imports.map(item => <div key={item}>{item}</div>)}
@@ -228,12 +243,13 @@ export function RunHistory({load, initialRun = "", back, decide, cancel}: {
               <small>Line {step.at.line}<br/>Rev {revision}</small>
             </button>;
           })}
-          {!rows.length && <small>No script steps were recorded.</small>}
+          {!rows.length && <small>{report.origin === "External workflow" ? "This child runs outside ElsaScript." : "No script steps were recorded."}</small>}
         </section>
         <section className="es-pane" ref={target}>
           <div className="es-bar"><h2><Code2 size={16}/>Pinned source</h2>
             <small>v{report.version} · {report.artifact.slice(0,10)} · Read-only</small></div>
-          <Source snapshot={selected} line={current?.step.at.line} column={current?.step.at.column}/>
+          {report.source ? <Source snapshot={selected} line={current?.step.at.line} column={current?.step.at.column}/> :
+            <small>This published workflow has no ElsaScript source. See Run details for the exact artifact.</small>}
         </section>
       </div>
     </>}
