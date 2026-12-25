@@ -13,12 +13,12 @@ internal static class OutcomeSelectionChecks
     {
         [Input] public JsonArray Names { get; set; } = [];
 
-        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) =>
+        protected override ValueTask<Transition> ExecuteAsync(TestContext context) =>
             new(Transition.Selecting(JsonValue.Create(1), [.. Names.Select(name => name!.GetValue<string>())]));
     }
 
     private static Node Select(string id, params string[] names) =>
-        Wf.Node<SelectOutcomes>(id, ("Names", Literal(new JsonArray([.. names.Select(name => (JsonNode)name)]))));
+        TestWf.Node<SelectOutcomes>(id, ("Names", Literal(new JsonArray([.. names.Select(name => (JsonNode)name)]))));
 
     private static IEnumerable<Workflow> Workflows()
     {

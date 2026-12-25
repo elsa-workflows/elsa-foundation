@@ -37,7 +37,7 @@ internal static class PostgresHeldCallerChecks
                 TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 PrototypeHttp.Respond("created", "created", 201))))
             .Add(Wf.Workflow("approval", TestWf.Sequence("main",
-                Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
+                TestWf.Node<Gate>("approve"),
                 TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 PrototypeHttp.Respond("approved", "approved"))))
             .Add(Wf.Workflow("slow", TestWf.Sequence("main",
@@ -60,7 +60,7 @@ internal static class PostgresHeldCallerChecks
             // A fault in a later turn while a timed job runs.
             .Add(Wf.Workflow("fault-beside-job", TestWf.Parallel("both", null,
                 TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)),
-                TestWf.Sequence("then", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
+                TestWf.Sequence("then", TestWf.Node<Gate>("approve"),
                     TestWf.Fault("boom", Binding.Literal("deliberate"), Binding.Literal("a fault beside a running job"))))))
             // The collection limit is enforced before scheduling the body.
             .Add(Wf.Workflow("many", TestWf.Sequence("main",
@@ -72,13 +72,13 @@ internal static class PostgresHeldCallerChecks
             // A Parallel that one branch completes, cancelling the other branch's running timed job: the root finishes in the
             // cancelling turn, or in a later one before the job answers.
             .Add(Wf.Workflow("cancel-finish", TestWf.Sequence("main",
-                TestWf.Parallel("par", 1, TestWf.Sequence("a", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
+                TestWf.Parallel("par", 1, TestWf.Sequence("a", TestWf.Node<Gate>("approve")),
                     TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
                 TestWf.WriteLine("after", "after"))))
             .Add(Wf.Workflow("cancel-later", TestWf.Sequence("main",
-                TestWf.Parallel("par", 1, TestWf.Sequence("a", Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve")),
+                TestWf.Parallel("par", 1, TestWf.Sequence("a", TestWf.Node<Gate>("approve")),
                     TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60))),
-                Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve-again"),
+                TestWf.Node<Gate>("approve-again"),
                 TestWf.WriteLine("after", "after"))))
             // A loop that never waits, on a host without self-sends.
             .Add(Wf.Workflow("spins", TestWf.Sequence("main", TestWf.While("forever", Binding.Literal(true), Wf.Set("step", "x", Binding.Literal(1)))), ("x", 0)));
@@ -86,7 +86,7 @@ internal static class PostgresHeldCallerChecks
         var partner = new Partner();
         // Opt out of self-sends in the model to exercise its single-turn burst limit on the shipped store.
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry,
-            new NativeExecutionOptions { SelfSends = false }.WithHttp(new NativeHttpOptions { Client = new HttpClient(partner) }))]);
+            new NativeOptions { SelfSends = false, Http = new NativeHttpOptions { Client = new HttpClient(partner) } })]);
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, WorkflowActor.WorkflowActor.ActorType,
             PostgresPreviewHosting.CreateRequests(Open, Node, WorkflowActor.WorkflowActor.ActorType), cancellationToken: stop);
         var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
@@ -111,10 +111,9 @@ internal static class PostgresHeldCallerChecks
             // (b) A direct input whose response follows a job.
             var approval = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("approval")), "approval-1", Contract.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
-            var waiting = await RunningAsync(approval);
-            var frame = Json.Read<NativeState>(waiting.State!).Frames.Values.Single(f => f.Node == "approve").Id;
-            var approved = await RequestAsync(new Contract.Target.Ref(approval), "approve-1", CompositeSignal.Kind,
-                Json.Write(new CompositeSignal(frame, "approve", "Ada")), RequestTimeout);
+            await RunningAsync(approval);
+            var approved = await RequestAsync(new Contract.Target.Ref(approval), "approve-1", NativeKinds.Resume,
+                Gate.Open("approve", "Ada"), RequestTimeout);
             Require(Status(approved) == 200 && await SettledAsync(approval) is { Status: InstanceStatus.Finished },
                 "a held direct input is answered with the response written after the job it led to, and the root finishes");
 
@@ -164,9 +163,8 @@ internal static class PostgresHeldCallerChecks
                 cancellationToken: stop)).Actor!.Value;
             var runningJob = await RunningAsync(besideJob);
             while (partner.Calls("/stuck") == 0) await Task.Delay(20, stop);
-            var jobFrame = Json.Read<NativeState>((await RunningAsync(besideJob)).State!).Frames.Values.Single(f => f.Node == "approve").Id;
-            await foundation.SendAsync(scope, new Contract.Target.Ref(besideJob), "approve-beside", CompositeSignal.Kind,
-                Json.Write(new CompositeSignal(jobFrame, "approve", "Ada")), cancellationToken: stop);
+            await foundation.SendAsync(scope, new Contract.Target.Ref(besideJob), "approve-beside", NativeKinds.Resume,
+                Gate.Open("approve", "Ada"), cancellationToken: stop);
             var faultedBeside = await SettledAsync(besideJob);
             Require(faultedBeside is { Status: InstanceStatus.Faulted, Jobs: null } && await PendingAsync(runningJob.Actor.Id) == 0,
                 $"a fault while a timed job runs commits Faulted with the job settled and nothing pending ({faultedBeside?.Status}, {await PendingAsync(runningJob.Actor.Id)} pending)");
@@ -286,10 +284,10 @@ internal static class PostgresHeldCallerChecks
             for (var attempt = 0; ; attempt++)
             {
                 if (await store.ReadFirstRootAsync(scope.Tenant, root.Id, stop) is { Status: InstanceStatus.Running, State: { } state } &&
-                    Json.Read<NativeState>(state).Frames.Values.FirstOrDefault(f => f.Node == node) is { } frame)
+                    Json.Read<NativeState>(state).Frames.Values.Any(f => f.Node == node))
                 {
-                    var sent = await foundation.SendAsync(scope, new Contract.Target.Ref(root), id, CompositeSignal.Kind,
-                        Json.Write(new CompositeSignal(frame.Id, "approve", "Ada")), cancellationToken: stop);
+                    var sent = await foundation.SendAsync(scope, new Contract.Target.Ref(root), id, NativeKinds.Resume,
+                        Gate.Open(node, "Ada"), cancellationToken: stop);
                     if (sent.Outcome != Contract.AdmissionOutcome.Accepted) throw new InvalidOperationException($"The signal to '{node}' was {sent.Outcome}.");
                     return;
                 }

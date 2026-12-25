@@ -31,7 +31,7 @@ internal static class MigrationPlanActorChecks
         var plans = new MigrationPlanModel(authority, (executionModel, from, to) =>
             (executionModel is null || executionModel == NativeExecutionModel.ModelKey) &&
             registry.TryGet(from, out _) && registry.TryGet(to, out _));
-        var actorType = new PublicWorkflow([new NativeExecutionModel(registry), plans, new ReadOnlyJournalModel()]);
+        var actorType = new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions()), plans, new ReadOnlyJournalModel()]);
         var deadline = now + 600_000;
         var invalid = false;
         try { _ = plans.Start(new("missing", "target", deadline)); }
@@ -282,7 +282,7 @@ internal static class MigrationPlanActorChecks
         var registry = new WorkflowRegistry().Add(Definition("source", "old")).Add(Definition("target", "new"));
         var plans = new MigrationPlanModel(authority, (executionModel, from, to) =>
             executionModel is null or NativeExecutionModel.ModelKey && registry.TryGet(from, out _) && registry.TryGet(to, out _));
-        var wrapper = new ParkPlanActor(new PublicWorkflow([new NativeExecutionModel(registry), plans]));
+        var wrapper = new ParkPlanActor(new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions()), plans]));
         var worker = new Worker("plan-park", 0, store, foundation.Bind(wrapper), new WorkerOptions { Monotonic = () => now - initial });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
 

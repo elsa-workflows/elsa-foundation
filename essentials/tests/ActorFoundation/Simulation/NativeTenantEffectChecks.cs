@@ -130,7 +130,7 @@ internal static class NativeTenantEffectChecks
 
         async ValueTask<IScopeActivation> Own(string node, IKernelStore wire)
         {
-            var model = new PrototypeEffectModel(new NativeExecutionModel(workflow), effect => receiver.Receive(node, effect));
+            var model = new PrototypeEffectModel(new NativeExecutionModel(workflow, new NativeOptions()), effect => receiver.Receive(node, effect));
             var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([model])),
                 new WorkerOptions { Monotonic = () => now - start, Lease = TimeSpan.FromMilliseconds(100) });
             return await new DurableHost([worker]).ActivateAsync(0) ?? throw new InvalidOperationException("The fixture could not acquire the partition.");

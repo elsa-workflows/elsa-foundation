@@ -15,7 +15,7 @@ public sealed class PostHttp : Activity
     [Input] public string Method { get; set; } = "POST";
     [Input] public JsonNode? Body { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context)
     {
         var request = new OutboundHttpRequest(Method, Url, Body,
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [SendHttpRequest.IdempotencyKeyHeader] = context.EffectKey });
@@ -27,26 +27,27 @@ public sealed class PostHttp : Activity
 public static partial class TestWf
 {
     public static Node Post(string id, Binding url, Binding? body = null, string method = "POST") =>
-        body is null ? Wf.Node<PostHttp>(id, ("Url", url), ("Method", method)) : Wf.Node<PostHttp>(id, ("Url", url), ("Method", method), ("Body", body));
+        body is null ? Node<PostHttp>(id, ("Url", url), ("Method", method)) : Node<PostHttp>(id, ("Url", url), ("Method", method), ("Body", body));
 
     public static Node Http(string id, Binding url, Binding? body = null, string method = "POST", Binding? headers = null, int[]? expectedStatusCodes = null,
         TimeSpan? timeout = null, string? connection = null)
     {
-        var node = Wf.Node<SendHttpRequest>(id, ("Url", url), ("Method", method));
+        var node = Bind(Job(id, typeof(SendHttpRequest), new NativeBackgroundPlacement(nameof(SendHttpRequest.Timeout), SendHttpRequest.DefaultTimeoutMilliseconds,
+            SendHttpRequest.TimeoutOutcome)), [("Url", url), ("Method", method)]);
         if (body is not null) node.Inputs["Body"] = body;
         if (headers is not null) node.Inputs["Headers"] = headers;
         if (expectedStatusCodes is not null) node.Inputs["ExpectedStatusCodes"] = Binding.Literal(expectedStatusCodes);
         if (timeout is { } t) node.Inputs["Timeout"] = Binding.Literal(t.TotalMilliseconds);
         if (connection is not null) node.Inputs["Connection"] = connection;
-        return AsBackground(node, nameof(SendHttpRequest.Timeout), SendHttpRequest.DefaultTimeoutMilliseconds, SendHttpRequest.TimeoutOutcome);
+        return node;
     }
 
-    public static Node Break(string id) => Wf.Node<Break>(id);
-    public static Node WriteLines(string id, Binding lines) => Wf.Node<WriteLines>(id, ("Lines", lines));
+    public static Node Break(string id) => Node<Break>(id);
+    public static Node WriteLines(string id, Binding lines) => Node<WriteLines>(id, ("Lines", lines));
 
     public static Node Fault(string id, Binding? code = null, Binding? message = null, Binding? category = null, Binding? faultType = null)
     {
-        var node = Wf.Node<Fault>(id);
+        var node = Node<Fault>(id);
         if (code is not null) node.Inputs["Code"] = code;
         if (message is not null) node.Inputs["Message"] = message;
         if (category is not null) node.Inputs["Category"] = category;
@@ -55,7 +56,7 @@ public static partial class TestWf
     }
 
     /// <summary>A GraphActivity with its body, its declaration and its inputs bound by name.</summary>
-    public static Node WriteLine(string id, Binding text) => Wf.Node<WriteLine>(id, ("Text", text));
+    public static Node WriteLine(string id, Binding text) => Node<WriteLine>(id, ("Text", text));
 
-    public static Node Inline(string id, Binding expression) => Wf.Node<Inline>(id, ("Expression", expression));
+    public static Node Inline(string id, Binding expression) => Node<Inline>(id, ("Expression", expression));
 }

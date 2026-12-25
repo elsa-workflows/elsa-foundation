@@ -59,7 +59,7 @@ internal static class SqlitePairedLabelChecks
             registry.Add(Workflow(scenario.Id, Sequence("root", [.. steps])));
         }
 
-        var actor = new WorkflowActorType([new NativeExecutionModel(registry)]);
+        var actor = new WorkflowActorType([new NativeExecutionModel(registry, new NativeOptions())]);
         var foundation = new SqliteEmbeddedFoundation(path, $"labels-{phase}", actor.Type);
         if (phase == "seed")
         {
@@ -154,14 +154,15 @@ internal static class SqlitePairedLabelChecks
         if (!expected) throw new InvalidOperationException(message);
     }
 
+    [WorkflowState]
     public sealed class StagedLabels : Activity<string>
     {
         [Input] public string Scenario { get; set; } = "";
 
-        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        protected override ValueTask<Transition> ExecuteAsync(TestContext context)
         {
             var scenario = Cases.Single(item => item.Id == Scenario);
-            var state = context.StepState ?? throw new InvalidOperationException("The fixture has no workflow-state access.");
+            var state = context.WorkflowState ?? throw new InvalidOperationException("The fixture has no workflow-state access.");
             var name = scenario.OversizedName ? new string('x', 1_025) : Name;
             if (scenario.NameFirst) state.InstanceName = name;
             state.CorrelationId = scenario.ClearCorrelation ? null : Correlation;

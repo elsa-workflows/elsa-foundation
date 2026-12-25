@@ -151,9 +151,9 @@ internal static class PortChecks
         foreach (var workflow in Workflows()) registry.Add(workflow);
 
         check(Refused(() => Workflow("dupe", Switch("sw", null, (Case("a"), null), (Case("a"), null)))) &&
-              Refused(() => Workflow("cases", Node<Sequence>("seq").Also(n => n.Cases.Add(Case("a"))))) &&
-              Refused(() => Workflow("stray", Node<Switch>("sw").With(Set("s", "a", 1).In("Case:missing")))) &&
-              Refused(() => Workflow("twice", Node<Switch>("sw").With(Set("s1", "a", 1).In("Default"), Set("s2", "a", 2).In("Default")))),
+              Refused(() => Workflow("cases", TestWf.Node<Sequence>("seq").Also(n => n.Cases.Add(Case("a"))))) &&
+              Refused(() => Workflow("stray", TestWf.Node<Switch>("sw").With(Set("s", "a", 1).In("Case:missing")))) &&
+              Refused(() => Workflow("twice", TestWf.Node<Switch>("sw").With(Set("s1", "a", 1).In("Default"), Set("s2", "a", 2).In("Default")))),
             "a Switch with a repeated label or a branch outside a case's slot or twice in one, and cases on another node, are refused when it is registered");
 
         var original = WriteLine.Out;
@@ -231,7 +231,7 @@ internal static class PortChecks
                     var state = await Run("port-parent-" + workflow);
                     return Values.To<DispatchResult>(state?.Variables.GetValueOrDefault("result"));
                 }
-                ActivityFault? FaultOf(DispatchResult? result) => Values.To<ActivityFault>(result?.Fault);
+                ActivityFault? FaultOf(DispatchResult? result) => Values.To<ActivityFault>(owner.Fault(result?.ChildWorkflowExecutionId));
 
                 var invalid = await Child("port-switch-invalid");
                 check(invalid?.Status == "Faulted" && FaultOf(invalid)?.Code == "switch.condition.invalid",
@@ -247,11 +247,11 @@ internal static class PortChecks
                 check(zero?.Status == "Faulted" && FaultOf(zero)?.Code == "for.step.invalid", $"{mode}: a zero step faults the For ({zero?.Status} {FaultOf(zero)?.Code})");
                 var authored = await Child("port-fault");
                 check(authored?.Status == "Faulted" && FaultOf(authored) is { Code: "order.rejected", Message: "The order was rejected.", Category: "business", FaultType: "Validation" },
-                    $"{mode}: Fault ends the instance with the authored code, message, category and fault type ({authored?.Fault?.ToJsonString()})");
+                    $"{mode}: Fault ends the instance with the authored code, message, category and fault type ({owner.Fault(authored?.ChildWorkflowExecutionId)?.ToJsonString()})");
                 var blank = await Child("port-fault-default");
                 check(FaultOf(blank) is { Code: Fault.DefaultCode, Message: Fault.DefaultMessage, Category: null, FaultType: null } &&
-                      blank!.Fault is JsonObject o && !o.ContainsKey("Category") && !o.ContainsKey("FaultType"),
-                    $"{mode}: a blank code or message takes the defaults, and a fault without a category or fault type writes neither ({blank?.Fault?.ToJsonString()})");
+                      owner.Fault(blank!.ChildWorkflowExecutionId) is JsonObject o && !o.ContainsKey("Category") && !o.ContainsKey("FaultType"),
+                    $"{mode}: a blank code or message takes the defaults, and a fault without a category or fault type writes neither ({owner.Fault(blank?.ChildWorkflowExecutionId)?.ToJsonString()})");
             }
         }
         finally

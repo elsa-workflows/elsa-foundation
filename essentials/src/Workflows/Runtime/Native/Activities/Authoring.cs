@@ -12,32 +12,6 @@ internal sealed record ExactWorkflowStart(string Artifact, string ExecutableSele
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class InputAttribute : Attribute;
 
-/// <summary>
-/// The activity has no effect outside the workflow's own state other than console output, never waits, and completes in
-/// the burst that starts it, once its children have completed. A workflow made only of such activities with literal
-/// inputs ends in its first burst with nothing sent, and running that burst twice is harmless. A host may therefore run
-/// it before the run is recorded. Do not mark an activity that sends, publishes, calls out, schedules, loops or waits.
-/// This is narrower than <c>SideEffectProfile.ReplaySafe</c> on a designed activity, which also covers loops and
-/// branching and says nothing about waiting or about ending in one burst.
-/// </summary>
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class EffectFreeAttribute : Attribute;
-
-/// <summary>
-/// The activity waits on a timer of the workflow itself and does nothing else: it suspends on a
-/// <c>TimerTrigger</c>, which becomes a message to the workflow with a due time, and completes when that message
-/// arrives. A first burst that reaches it ends there, and the timer is a row of the commit that records the burst. A
-/// host may therefore run such a burst before the run is recorded, as for <see cref="EffectFreeAttribute"/>, when it
-/// commits the burst with its timer before it answers. Do not mark an activity that waits on anything else (an event,
-/// a job, a child, a schedule that fires again) or that does more than wait.
-/// </summary>
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class TimerWaitAttribute : Attribute;
-
-/// <summary>Elsa 4's side-effect profile External: an attempt is not safe to replay. In Durable mode it is committed before it runs.</summary>
-[AttributeUsage(AttributeTargets.Class)]
-public sealed class ExternalAttribute : Attribute;
-
 // ---- transitions, triggers, effects --------------------------------------------------------------------------------
 
 public enum TransitionKind { Complete, Suspend, Fault, Cancel }
@@ -135,25 +109,17 @@ public sealed record Transition(
     }
 }
 
-public readonly record struct Unit;
-
 // ---- contexts ------------------------------------------------------------------------------------------------------
 
 public class ActivityContext
 {
     internal ActivityContext(ActorRef instance, string frame, string node, int attempt, CancellationToken cancellationToken, string iterationPath, string effectKey)
-        : this(instance, frame, node, attempt, cancellationToken, null, null, iterationPath, effectKey) { }
-
-    internal ActivityContext(ActorRef instance, string frame, string node, int attempt, CancellationToken cancellationToken, string? operationKey, string? recoverySource, string iterationPath, string effectKey)
-        => (Instance, FrameId, NodeId, Attempt, CancellationToken, OperationKey, RecoverySource, IterationPath, EffectKey) =
-            (instance, frame, node, attempt, cancellationToken, operationKey ?? frame, recoverySource, iterationPath, effectKey);
+        => (Instance, FrameId, NodeId, Attempt, CancellationToken, IterationPath, EffectKey) =
+            (instance, frame, node, attempt, cancellationToken, iterationPath, effectKey);
 
     internal string? JobTenant { get; init; }
     /// <summary>The tenant the foundation admitted the instance under, in a turn; null where the turn has none (#6396).</summary>
     internal string? Tenant { get; init; }
-    internal string OperationKey { get; }
-    internal string? RecoverySource { get; }
-    internal TextWriter? ConsoleOutput { get; init; }
     public ActorRef Instance { get; }
     public string FrameId { get; }
     public string NodeId { get; }
@@ -174,9 +140,6 @@ public class ActivityContext
     /// </summary>
     public string EffectKey { get; }
     public CancellationToken CancellationToken { get; }
-
-    /// <summary>The host's outbound HTTP, for an activity that runs as a background job; null where the host composes none.</summary>
-    internal object? PrototypeBackgroundServices { get; init; }
 
     /// <summary>
     /// The workflow state this step's script may read and write (#6792, spec 1264): the variables visible where it runs,
@@ -481,84 +444,15 @@ public readonly record struct NativeVariableRead(bool Found, JsonNode? Value, st
 /// <summary>The step's workflow state refused a read or a write; the activity faults with <see cref="INativeStepState.RefusedCode"/>.</summary>
 public sealed class NativeStepStateRefusedException(string message) : InvalidOperationException(message);
 
-public sealed class StartContext<TTrigger> : ActivityContext
-{
-    private readonly JsonNode? _trigger;
-    internal StartContext(ActivityContext c, bool delivery, JsonNode? trigger) : base(c.Instance, c.FrameId, c.NodeId, c.Attempt, c.CancellationToken, c.OperationKey, c.RecoverySource, c.IterationPath, c.EffectKey)
-        => (IsTriggerDelivery, _trigger) = (delivery, trigger);
-
-    /// <summary>This activation is the workflow's start trigger being delivered (an HTTP request, an event).</summary>
-    public bool IsTriggerDelivery { get; }
-
-    public bool TryGetTrigger(out TTrigger trigger)
-    {
-        trigger = IsTriggerDelivery ? Values.To<TTrigger>(_trigger)! : default!;
-        return IsTriggerDelivery;
-    }
-}
-
-public sealed class ResumeContext<TState, TTrigger> : ActivityContext
-{
-    internal ResumeContext(ActivityContext c, TState state, TTrigger trigger) : base(c.Instance, c.FrameId, c.NodeId, c.Attempt, c.CancellationToken, c.OperationKey, c.RecoverySource, c.IterationPath, c.EffectKey)
-        => (State, Trigger) = (state, trigger);
-
-    public TState State { get; }
-    public TTrigger Trigger { get; }
-}
-
 // ---- base types ----------------------------------------------------------------------------------------------------
 
 public abstract class ActivityBase;
-
-internal interface ILeaf
-{
-    ValueTask<Transition> ExecuteAsync(ActivityContext context);
-}
-
-internal interface IStateful
-{
-    ValueTask<Transition> StartAsync(ActivityContext context, bool delivery, JsonNode? trigger);
-    ValueTask<Transition> ResumeAsync(ActivityContext context, JsonNode? state, JsonNode? trigger);
-}
 
 /// <summary>A variable write: an engine intrinsic, as in Elsa 4. The interpreter applies it; nothing executes.</summary>
 internal interface IIntrinsic
 {
     string Name { get; }
     JsonNode? Value { get; }
-}
-
-/// <summary>A leaf activity: one attempt, a closed transition.</summary>
-public abstract class Activity<TResult> : ActivityBase, ILeaf
-{
-    protected abstract ValueTask<Transition> ExecuteAsync(ActivityContext context);
-    ValueTask<Transition> ILeaf.ExecuteAsync(ActivityContext context) => ExecuteAsync(context);
-
-    protected static Transition Complete(TResult result, string outcome = "Done") => new(TransitionKind.Complete, Values.From(result), outcome);
-    protected static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
-    protected static Transition Cancel(string reason) => new(TransitionKind.Cancel, Outcome: "Cancelled", Fault: new ActivityFault("cancelled", reason));
-}
-
-public abstract class Activity : Activity<Unit>
-{
-    protected static Transition Complete(string outcome = "Done") => new(TransitionKind.Complete, null, outcome);
-}
-
-/// <summary>An activity that suspends with state and triggers and resumes on a fresh activation.</summary>
-public abstract class StatefulActivity<TResult, TState, TTrigger> : ActivityBase, IStateful
-{
-    protected abstract ValueTask<Transition> ExecuteAsync(StartContext<TTrigger> context);
-    protected abstract ValueTask<Transition> ResumeAsync(ResumeContext<TState, TTrigger> context);
-
-    protected static Transition Complete(TResult result, string outcome = "Done") => new(TransitionKind.Complete, Values.From(result), outcome);
-    protected static Transition Suspend(TState state, params Trigger[] triggers) => new(TransitionKind.Suspend, State: Values.From(state), Triggers: triggers);
-    protected static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
-
-    ValueTask<Transition> IStateful.StartAsync(ActivityContext context, bool delivery, JsonNode? trigger) =>
-        ExecuteAsync(new StartContext<TTrigger>(context, delivery, trigger));
-
-    ValueTask<Transition> IStateful.ResumeAsync(ActivityContext context, JsonNode? state, JsonNode? trigger) =>
-        ResumeAsync(new ResumeContext<TState, TTrigger>(context, Values.To<TState>(state)!, Values.To<TTrigger>(trigger)!));
 }
 
 // ---- values --------------------------------------------------------------------------------------------------------
@@ -568,7 +462,6 @@ public static class Values
     public static JsonNode? From<T>(T value) => value switch
     {
         null => null,
-        Unit => null,
         JsonNode node => node.DeepClone(),
         _ => JsonSerializer.SerializeToNode(value),
     };

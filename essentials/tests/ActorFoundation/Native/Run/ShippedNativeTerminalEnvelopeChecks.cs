@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using Kernel.EntityFramework;
@@ -36,8 +35,8 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             var cold = new EfStore(open, postgres);
             var runtime = new WorkflowRuntime(ingress, reads);
             var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.Parallel("root", null,
-                Wf.Node<Padding>("padding"))));
-            var native = new NativeExecutionModel(registry, new() { SelfSends = false });
+                TestWf.Node<Idle>("idle"))));
+            var native = new NativeExecutionModel(registry, new NativeOptions { SelfSends = false });
             var previous = new PostgresRootTerminateChecks.ObservedNative(native, native.StateVersion);
             var next = new PostgresRootTerminateChecks.ObservedNative(native, native.StateVersion + 1);
             var committed = new Dictionary<string, InstanceRow>(StringComparer.Ordinal);
@@ -70,7 +69,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 "the replacement owner stamps the exact terminal revision and time and publishes the matching terminal selection");
             var terminalState = State(ended);
             Check(Version(ended) == next.StateVersion && next.UpgradedOnTerminate && next.OrdinaryTurns == 0 &&
-                terminalState.Frames.Values.Single(frame => frame.Node == "padding").State!.GetValue<string>().Length == exactPadding &&
+                ReceiptModel.PaddingOf(terminalState).Length == exactPadding &&
                 ReceiptModel.IsClosed(terminalState),
                 "Terminate upgrades before any ordinary turn and closes the receipt with the padding intact");
 
@@ -96,10 +95,9 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 var growth = row.FoundationDispatchHeader!.TerminalGrowth;
                 Check(growth == 7 && ReceiptModel.IsOpen(state),
                     "the committed state holds one open receipt with its closure reserve");
-                // Padding replaces the empty frame state with ASCII, adding exactly this many UTF-8 bytes.
+                // Growing replaces the empty padding with ASCII, adding exactly this many UTF-8 bytes.
                 var padding = checked((int)(Envelope - RowBytes(row, PublicHeaderReserve) - growth + extraBytes));
-                var paddingFrame = state.Frames.Values.Single(frame => frame.Node == "padding").Id;
-                await SendAsync(reference, "grow", CompositeSignal.Kind, new CompositeSignal(paddingFrame, "grow", padding.ToString(CultureInfo.InvariantCulture)));
+                await SendAsync(reference, "grow", ReceiptModel.Grow, padding);
                 var result = await DriveAsync(owner, reference, 2);
                 if (extraBytes == 0)
                 {

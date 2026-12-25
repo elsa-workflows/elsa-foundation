@@ -96,12 +96,11 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         var scope = EmbeddedTenant.Bind(Tenant);
         var target = await SelectTargetAsync(foundation, scope, split);
         var reference = new Contract.ActorRef(target.Reference);
-        var begun = await WaitImageAsync(store, reference, 1);
-        var frame = Json.Read<NativeState>(begun.State!).Frames.Single().Key;
+        await WaitImageAsync(store, reference, 1);
         await SendAsync("approval-1", "Ada", Contract.AdmissionOutcome.Accepted);
         await WaitImageAsync(store, reference, 2);
         var prefix = await foundation.TailAsync(scope, reference, cancellationToken: stop);
-        Require(prefix.Next is not null && prefix.Items.Count(item => ProductStore.Decode(item) == "approved:approval-1") == 1,
+        Require(prefix.Next is not null && prefix.Items.Count(item => ProductStore.Decode(item) == "approved:first") == 1,
             "The victim did not commit the original approval exactly once.");
         var original = (await OwnersAsync())[target.Partition];
         Require(original == split[target.Partition] with { Position = original.Position } && original.Position == 2,
@@ -163,16 +162,18 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         var current = (await OwnersAsync())[target.Partition];
         Require(await store.FenceAsync([new(current.Id, original.Epoch, current.Position, current.Position)], stop) is null,
             "The old owner epoch accepted a physical fence with the current position.");
-        await SendAsync("approval-1", "replacement", Contract.AdmissionOutcome.Duplicate);
+        // The replay names the gate that is still closed: applied, it would be the second approval.
+        await PostgresMultiRootClient.Send(foundation, scope, reference, "approval-1",
+            Gate.Open(DirectApprovalWorkflow.Second, "replacement"), Contract.AdmissionOutcome.Duplicate, stop);
         if (scenario == "crash") await SendAsync(Second, "Grace", Contract.AdmissionOutcome.Accepted);
         var finished = await WaitImageAsync(store, reference, 3);
-        var results = Json.Read<NativeState>(finished.State!).Results["approve"]!.AsArray().Select(item => item!.GetValue<string>());
+        var results = DirectApprovalWorkflow.Approvals(Json.Read<NativeState>(finished.State!));
         Require(finished.Status == InstanceStatus.Finished && results.SequenceEqual(["Ada", "Grace"]),
             "The exact approval did not settle on the survivor after takeover.");
         var complete = await foundation.TailAsync(scope, reference, cancellationToken: stop);
         Require(complete.Items.Select(item => item.Revision).Distinct().SequenceEqual([1L, 2L, 3L]) &&
             complete.Items.Take(prefix.Items.Count).SequenceEqual(prefix.Items) &&
-            complete.Items.Count(item => ProductStore.Decode(item) == "approved:" + Second) == 1,
+            complete.Items.Count(item => ProductStore.Decode(item) == "approved:second") == 1,
             "The takeover must preserve the original prefix and one second approval.");
         var positions = await QueryAsync<long>($"""
             SELECT "Position" AS "Value" FROM "elsa_engine_journal" WHERE "Actor" = {target.Actor} ORDER BY "Position"
@@ -202,7 +203,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             revived = restarted, positions, staleFenceRefused = true, snapshotReplayed = true });
 
         Task SendAsync(string id, string input, Contract.AdmissionOutcome expected) => PostgresMultiRootClient.Send(foundation,
-            scope, reference, id, Json.Write(new CompositeSignal(frame, "approve", input)), expected, stop);
+            scope, reference, id, Gate.Open(id == Second ? DirectApprovalWorkflow.Second : DirectApprovalWorkflow.First, input), expected, stop);
     }
 
     private async Task RunVictimAsync(bool revived)
@@ -273,7 +274,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
 
     private static Task<RuntimeNode> StartOwnerAsync(Func<KernelDb> open, string node, PostgresDirectRequests requests,
         Action<string> endProcess, CancellationToken token) => PostgresPreviewHosting.StartAsync(open, node,
-        new WorkflowActor.WorkflowActor([new NativeExecutionModel(new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()))]),
+        new WorkflowActor.WorkflowActor([new NativeExecutionModel(new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()), new NativeOptions())]),
         endProcess, cancellationToken: token, requests: requests);
 
     private static void UnexpectedWatchdog(string message)

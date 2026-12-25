@@ -5,7 +5,7 @@ namespace Kernel.Native;
 /// <summary>Definitions in code: what a designer would produce, without the designer.</summary>
 public static class Wf
 {
-    public static Node Node<T>(string id, params (string Input, Binding Value)[] inputs) where T : ActivityBase
+    private static Node Node<T>(string id, params (string Input, Binding Value)[] inputs) where T : ActivityBase
     {
         var node = new Node(id, typeof(T));
         foreach (var (input, value) in inputs) node.Inputs[input] = value;

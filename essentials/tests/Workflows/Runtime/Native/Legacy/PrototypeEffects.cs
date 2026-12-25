@@ -18,7 +18,7 @@ public static class PrototypeEffects
     public static Effect Emit(string channel, JsonNode? item) =>
         new RegisteredResponseEffect(JsonValue.Create<Operation>(new Emission(channel, item)));
 
-    public static Effect Send(ActivityContext context, OutboundEffect effect) =>
+    public static Effect Send(TestContext context, OutboundEffect effect) =>
         new RegisteredResponseEffect(JsonValue.Create<Operation>(new Outbound(new(context.Instance, context.FrameId,
             context.NodeId, context.IterationPath, context.Attempt, context.EffectKey, effect))));
 

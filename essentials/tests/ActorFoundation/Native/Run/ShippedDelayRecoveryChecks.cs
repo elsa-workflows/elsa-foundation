@@ -255,7 +255,7 @@ internal static class ShippedDelayRecoveryChecks
             {
                 open ??= Open;
                 with ??= loop;
-                var model = new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { SelfSends = serving.Capabilities.SelfSends });
+                var model = new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync, SelfSends = serving.Capabilities.SelfSends });
                 var actor = new ParkProbe(new PublicActor([model]), timers);
                 void Faulted(Exception error) => failures.Enqueue(error.Message);
                 return postgres
@@ -477,7 +477,7 @@ internal static class ShippedDelayRecoveryChecks
                             (SELECT coalesce(max("Seq"), 0) + 1 FROM "elsa_engine_message"), 0, 0, 0, 0, 0)
                         """, token);
 
-                var actor = new PublicActor([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions())]);
+                var actor = new PublicActor([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
                 var roots = postgres ? keeper.BindWorkerNode(actor.Withholds) : keeper.BindSqliteWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, issuer, rootJobHandle: keeper.RootJobHandle,
                     rootTimedJobClock: keeper.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);

@@ -17,7 +17,7 @@ public sealed class FixtureNativeOptions : Native.NativeExecutionOptions
     }
 
     /// <summary>Receives the console lines of a run, so tests that run at the same time do not share the process console.</summary>
-    public new TextWriter? ConsoleOutput { get; init; }
+    public TextWriter? ConsoleOutput { get; init; }
 
     /// <summary>
     /// Runs the activities a test registers itself, and those that take a test's own script engine, HTTP client or logger.

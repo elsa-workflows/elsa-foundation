@@ -6,10 +6,9 @@ using System.Text.Json.Serialization;
 
 namespace Kernel.Native;
 
-// The authoring surface. A leaf returns a closed transition; a stateful
-// activity suspends with state and triggers and resumes on a fresh object; a composite schedules children and gets
-// their callbacks. Inputs are properties bound by the definition; the output is one typed result. Activities never see
-// the kernel, a store or another instance: what they want from the world is a trigger or an effect in their transition.
+// The authoring surface. A step returns a closed transition, which completes, faults, cancels or suspends it; a composite
+// schedules children and gets their callbacks. Activities never see the kernel, a store or another instance: what they
+// want from the world is a trigger or an effect in their transition.
 
 // ---- inputs --------------------------------------------------------------------------------------------------------
 
@@ -167,13 +166,9 @@ public sealed record Connection(string Source, string Target, string Outcome = "
 /// <summary>One node of a definition: an activity type, its input bindings, its children and (for a flowchart) its connections.</summary>
 public sealed class Node(string id, Type type)
 {
-    private static readonly ConcurrentDictionary<Type, bool> NativeFirstBurstTypes = new();
-
     public string Id { get; } = id;
     public Type Type { get; } = type;
     internal string? DeclaredActivityType { get; init; }
-    internal IReadOnlyList<string> PrototypeAbsentCaptures { get; } = typeof(IPrototypeCaptureBehavior).IsAssignableFrom(type)
-        ? ((IPrototypeCaptureBehavior)Activator.CreateInstance(type)!).PreserveAbsentCaptures : [];
     public Dictionary<string, Binding> Inputs { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<Node> Children { get; } = [];
     public List<Connection> Connections { get; } = [];
@@ -226,12 +221,10 @@ public sealed class Node(string id, Type type)
     internal IReadOnlyList<Node> CompositeDirectStarts { get; set; } = [];
     internal IReadOnlyList<Node> CompositeScheduledStartPaths { get; set; } = [];
     internal IReadOnlyDictionary<string, NativeCompositeVariable>? CompositeVariables { get; set; }
-    internal bool? RegisteredFirstBurst { get; init; }
+    internal bool RegisteredFirstBurst { get; init; }
     internal bool CanRunBeforeRecord => !Background && !External && Hosted is not { AccessesWorkflowState: true } && Hosted?.Secrets is not { Count: > 0 } &&
-        (RegisteredFirstBurst ?? NativeFirstBurstTypes.GetOrAdd(Type, static type =>
-            type.IsDefined(typeof(EffectFreeAttribute), inherit: false) ||
-            type.IsDefined(typeof(TimerWaitAttribute), inherit: false)));
-    internal NativeBackgroundPlacement? BackgroundPlacement { get; set; }
+        RegisteredFirstBurst;
+    internal NativeBackgroundPlacement? BackgroundPlacement => Type == typeof(RegisteredLeaf) ? Hosted?.Background : null;
     internal bool Background => BackgroundPlacement is not null;
     internal bool External;
 }
@@ -268,15 +261,13 @@ public sealed class Workflow
                 throw new InvalidOperationException($"Hosted activity '{node.Id}' in '{id}' names no installed activity.");
             if (node.Structure is not null && node.Type != typeof(HostedComposite))
                 throw new InvalidOperationException($"Node '{node.Id}' in '{id}' carries a compiled structure and is no installed composite.");
-            node.External = node.Type.IsDefined(typeof(ExternalAttribute)) || node.Hosted is { External: true } && node.Type == typeof(RegisteredLeaf);
-            if (node.Type == typeof(RegisteredLeaf)) node.BackgroundPlacement = node.Hosted?.Background;
+            node.External = node.Hosted is { External: true } && node.Type == typeof(RegisteredLeaf);
             if (node.JobTimeout is { } timeout && (!node.Background || timeout < TimeSpan.Zero))
                 throw new ArgumentException($"Node '{node.Id}' requires a nonnegative timeout on a background activity.");
             if (PrototypeCompositeShape.Definition(node.Type) is { } prototype) prototype.Validate(node, id);
             else if (node.Cases.Count != 0) throw new InvalidOperationException($"Node '{node.Id}' in '{id}' has cases and is no Switch.");
             if (node.Type == typeof(GraphActivity)) GraphActivity.Validate(node, id);
             else if (node.Graph is not null) throw new InvalidOperationException($"Node '{node.Id}' in '{id}' declares a boundary and is no GraphActivity.");
-            if (typeof(IPrototypeBoundaryExit).IsAssignableFrom(node.Type)) GraphActivity.ValidateExit(node, Boundary(parent), id);
             if (node.Type == typeof(SetOutput))
             {
                 var boundary = Boundary(parent);

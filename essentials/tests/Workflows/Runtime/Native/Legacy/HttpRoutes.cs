@@ -85,7 +85,7 @@ public sealed class HttpRoutes
         {
             // An endpoint that may not start a run is a wait wherever it is (StartOption).
             var starts = NativeStartTriggers.StartsOf(workflow.Root).Where(StartOption.CanStart).ToHashSet();
-            foreach (var node in workflow.Nodes.Values.Where(n => n.Type == typeof(HttpEndpoint)))
+            foreach (var node in workflow.Nodes.Values.Where(n => n.Runs<HttpEndpoint>()))
             {
                 if (node.Inputs.GetValueOrDefault("Path") is not LiteralBinding { Value: { } literal })
                 {

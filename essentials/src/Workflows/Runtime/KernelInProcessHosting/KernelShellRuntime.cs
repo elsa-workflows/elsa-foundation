@@ -112,7 +112,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             HostedComposites = new InstalledComposites(scopes),
             ReadAcknowledgedRegisteredWaits = ReadAcknowledgedRegisteredWaitsAsync,
             ValueRecording = valueRecording,
-            ConsoleOutput = Console.Out,
             Expressions = expressions,
             ValueStorage = new HostValueStorage(storageDrivers),
             RepeatableRegisteredInputs = true, // Portable bindings admit the read-only, effect-free function contract.

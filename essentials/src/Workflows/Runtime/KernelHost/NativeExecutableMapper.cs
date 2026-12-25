@@ -530,7 +530,7 @@ public static partial class NativeExecutableMapper
             {
                 DeclaredActivityType = source.ActivityType,
                 WorkflowReferencePins = ReadWorkflowReferencePins(source, registration),
-                RegisteredFirstBurst = descriptor is null ? null : descriptor.EffectFree || descriptor.WaitsOnTimerOnly,
+                RegisteredFirstBurst = descriptor is { EffectFree: true } or { WaitsOnTimerOnly: true },
                 Hosted = leaf ?? (composite is null ? null : CompositeRef(source, registration!)),
                 PreExecutionRefusal = registration is null ? null : RegisteredInputAdmission.Check(source, registration,
                     scope.Graph is not null ||

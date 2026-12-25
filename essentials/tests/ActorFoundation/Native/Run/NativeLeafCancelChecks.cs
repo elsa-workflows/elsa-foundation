@@ -19,18 +19,18 @@ internal static class NativeLeafCancelChecks
     private const string JobSameLaterTurn = "leaf-cancel-job-same-later-turn";
 
     internal static void AddTo(WorkflowRegistry registry) => registry
-        .Add(Wf.Workflow(FirstTurn, TestWf.Sequence("steps", Wf.Node<CancelStep>("cancel"), Wf.SetOutput("after", "after", "ran"))))
+        .Add(Wf.Workflow(FirstTurn, TestWf.Sequence("steps", TestWf.Node<CancelStep>("cancel"), Wf.SetOutput("after", "after", "ran"))))
         .Add(Wf.Workflow(Siblings, TestWf.Parallel("branches", null,
             TestWf.Sequence("sibling", Wait("sibling-wait", "leaf-cancel-sibling"), Wf.SetOutput("sibling-after", "sibling", "ran")),
-            TestWf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-go"), Wf.Node<CancelStep>("cancel"),
+            TestWf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-go"), TestWf.Node<CancelStep>("cancel"),
                 Wf.SetOutput("after", "after", "ran")))))
         .Add(Wf.Workflow(WithJob, TestWf.Parallel("branches", null,
-            TestWf.AsBackground(new Node("job", typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) }),
+            TestWf.Job<HeldJob>("job", TimeSpan.FromMinutes(5)),
             TestWf.Delay("timer", 600_000),
-            TestWf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-job-go"), Wf.Node<CancelStep>("cancel")))))
-        .Add(Wf.Workflow(JobSameTurn, TestWf.Parallel("branches", null, TimedJob("job"), Wf.Node<CancelStep>("cancel"))))
+            TestWf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-job-go"), TestWf.Node<CancelStep>("cancel")))))
+        .Add(Wf.Workflow(JobSameTurn, TestWf.Parallel("branches", null, TimedJob("job"), TestWf.Node<CancelStep>("cancel"))))
         .Add(Wf.Workflow(JobSameLaterTurn, TestWf.Sequence("steps", Wait("go-wait", "leaf-cancel-job-same-go"),
-            TestWf.Parallel("branches", null, TimedJob("job"), Wf.Node<CancelStep>("cancel")))));
+            TestWf.Parallel("branches", null, TimedJob("job"), TestWf.Node<CancelStep>("cancel")))));
 
     /// <summary>Starts the runs on the first owner. The returned run leaves two durable waits.</summary>
     internal static async Task<Contract.ActorRef> StartAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
@@ -92,7 +92,7 @@ internal static class NativeLeafCancelChecks
         Console.WriteLine("ok a late event for a withdrawn sibling wait leaves the cancelled run unchanged");
     }
 
-    private static Node TimedJob(string id) => TestWf.AsBackground(new Node(id, typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) });
+    private static Node TimedJob(string id) => TestWf.Job<HeldJob>(id, TimeSpan.FromMinutes(5));
 
     private static async Task<Contract.ActorRef> StartRunAsync(WorkflowRuntime runtime, Contract.BoundScope scope, string workflow,
         CancellationToken token)
@@ -157,7 +157,7 @@ internal static class NativeLeafCancelChecks
             """).SingleAsync(token);
     }
 
-    private static Node Wait(string id, string name) => Wf.Node<Event>(id, ("EventName", name), ("CanStartWorkflow", false));
+    private static Node Wait(string id, string name) => TestWf.Node<Event>(id, ("EventName", name), ("CanStartWorkflow", false));
 
     private static async Task<T> EventuallyAsync<T>(Func<Task<T?>> read, CancellationToken token) where T : class
     {
@@ -170,7 +170,7 @@ internal static class NativeLeafCancelChecks
 
     public sealed class HeldJob : Activity<string>
     {
-        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        protected override async ValueTask<Transition> ExecuteAsync(TestContext context)
         {
             await Task.Delay(Timeout.Infinite, context.CancellationToken);
             return Complete("unreachable");
@@ -179,6 +179,6 @@ internal static class NativeLeafCancelChecks
 
     public sealed class CancelStep : Activity
     {
-        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Cancel("The step cancelled its run."));
+        protected override ValueTask<Transition> ExecuteAsync(TestContext context) => new(Cancel("The step cancelled its run."));
     }
 }

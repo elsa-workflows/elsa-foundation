@@ -59,7 +59,6 @@ internal static class PostgresHttpOwnerLoss
         await original.ExpectAsync("checkpoint 1 1", stop);
 
         var waiting = await ImageAsync();
-        var frame = Json.Read<NativeState>(waiting.State!).Frames.Values.Single(f => f.Node == "approve").Id;
         var initial = await api.TailAsync(scope, actor, cancellationToken: stop);
         var bookmark = initial.Next ?? throw new InvalidOperationException("Expected the waiting checkpoint's bookmark.");
         Require(waiting.Revision == 1 && waiting.Status == InstanceStatus.Running &&
@@ -189,9 +188,9 @@ internal static class PostgresHttpOwnerLoss
         Task<IResult> ApproveAsync(HttpContext context)
         {
             var due = DatabaseNow() + wait;
-            var payload = Json.Write(new CompositeSignal(frame, "approve", "Ada"));
+            var payload = Gate.Open("approve", "Ada");
             return PostgresHttpPreview.ServeAsync(context, wait,
-                token => api.RequestAsync(scope, new Contract.Target.Ref(actor), "approve", CompositeSignal.Kind,
+                token => api.RequestAsync(scope, new Contract.Target.Ref(actor), "approve", NativeKinds.Resume,
                     payload, null, new(null, due), token).AsTask(), stop);
         }
 

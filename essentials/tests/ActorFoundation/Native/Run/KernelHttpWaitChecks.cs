@@ -47,7 +47,7 @@ internal static class KernelHttpWaitChecks
         }
 
         var scope = ContractScopes.Bind("kernel-http-waits");
-        var model = new PublicWorkflow([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions())]);
+        var model = new PublicWorkflow([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
         using var temporary = provider == "sqlite" ? new TemporaryDatabase() : null;
         var fixture = await OpenAsync(provider, inBatch, model, temporary?.Path, token);
         await using var owner = fixture.Owner;
