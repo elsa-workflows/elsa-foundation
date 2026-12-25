@@ -79,7 +79,7 @@ export function BackendsPage({ connections, navigate, notifications, path: expli
 
   // Shown at any address while no backend is connected, so only its own addresses name a backend.
   const id = path.startsWith(`${backendsPath}/`) ? path.slice(backendsPath.length + 1) : "";
-  const creating = id === "new" && connections.allowPersonal;
+  const creating = id === "new" && connections.canChangePersonal;
   const profile = snapshot.profiles.find(item => encodeURIComponent(item.id) === id);
 
   if (profile) return <BackendDetailPage key={profile.id} {...{ connections, profile, navigate, notifications, featureManagementAvailable }}
@@ -90,7 +90,7 @@ export function BackendsPage({ connections, navigate, notifications, path: expli
     <StudioCollectionPage title="Backends" description="Choose where you design and run workflows."
       resource={{ singular: "backend", plural: "backends" }} items={snapshot.profiles} getKey={item => item.id}
       loading={refreshing} error={snapshot.profileError} onRefresh={refresh}
-      create={connections.allowPersonal ? { onCreate: () => navigate(`${backendsPath}/new`) } : undefined}
+      create={connections.canChangePersonal ? { onCreate: () => navigate(`${backendsPath}/new`) } : undefined}
       onOpen={item => navigate(backendPath(item.id))}
       empty={{ icon: <Server size={20} />, description: "Add the address of an Elsa server to work with it." }}
       columns={[

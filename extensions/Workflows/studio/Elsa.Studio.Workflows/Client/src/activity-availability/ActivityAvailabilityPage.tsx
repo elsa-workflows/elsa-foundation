@@ -11,6 +11,7 @@ import {
 } from "../activity-definitions/activityDesignApi";
 import { getDialogs } from "../shared/dialogs";
 import { getNotifications, useNotificationGuard } from "../shared/notifications";
+import { useMayManageActivities } from "../shared/useMayManageActivities";
 import {
   createAvailabilityDraft,
   getAvailabilityModePayload,
@@ -32,6 +33,7 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
   const diagnosticsQuery = useActivityAvailabilityDiagnostics(context);
   const catalogQuery = useWorkflowActivities(context, { availability: "All" });
   const saveMutation = useSaveActivityAvailabilitySettings(context);
+  const readOnly = !useMayManageActivities();
   const [edited, setEdited] = useState<AvailabilityDraft | null>(null);
 
   const settings = settingsQuery.data;
@@ -58,35 +60,36 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
   };
 
   return <StudioDetailPage title="Activity availability" subject="activity availability"
-    description="Choose which activities people can add to workflows. Activities that a workflow already contains stay in it."
+    description={readOnly ? "The activities that people can add to workflows. You don't have permission to change them."
+      : "Choose which activities people can add to workflows. Activities that a workflow already contains stay in it."}
     loading={settingsQuery.isFetching || diagnosticsQuery.isFetching}
     error={settingsQuery.isError || diagnosticsQuery.isError ? "Check that the server is running and that you may manage activities." : null}
     onRefresh={async () => { await Promise.all([settingsQuery.refetch(), diagnosticsQuery.refetch(), catalogQuery.refetch()]); }}
-    save={{
+    save={readOnly ? undefined : {
       dirty, saving, onSave: save,
       error: saveMutation.isError ? saveErrorMessage(saveMutation.error) : null,
       onDiscard: () => { setEdited(null); saveMutation.reset(); }
     }}>
     {settings && diagnostics ? <>
-      <StudioPageSection title="Starting point" description="Another starting point clears the choices below.">
-        <StudioRadioGroup label="Starting point" value={draft.mode} onChange={mode => setEdited(mode === saved.mode ? saved : { mode, activityTypes: [], sets: [] })} options={[
+      <StudioPageSection title="Starting point" description={readOnly ? undefined : "Another starting point clears the choices below."}>
+        <StudioRadioGroup label="Starting point" disabled={readOnly} value={draft.mode} onChange={mode => setEdited(mode === saved.mode ? saved : { mode, activityTypes: [], sets: [] })} options={[
           { value: "AllExcept", label: "Every activity is available, except the ones you turn off" },
           { value: "Only", label: "No activity is available, except the ones you turn on" }
         ]} />
       </StudioPageSection>
       {unresolved.length > 0 ? <StudioPageSection title="Missing activities" description="These choices name an activity or set that is no longer installed.">
         <StudioListContainer>
-          {unresolved.map(entry => <MissingReferenceRow key={`${entry.layer}-${entry.referenceKind}-${entry.referenceName}`} entry={entry} draft={draft} onChange={setEdited} />)}
+          {unresolved.map(entry => <MissingReferenceRow key={`${entry.layer}-${entry.referenceKind}-${entry.referenceName}`} entry={entry} draft={draft} onChange={readOnly ? undefined : setEdited} />)}
         </StudioListContainer>
       </StudioPageSection> : null}
       {diagnostics.sets.length > 0 ? <StudioPageSection title="Sets" description="A set turns a group of activities on or off together. The server configuration defines the sets.">
         <div className="activity-availability-sets">
           {diagnostics.sets.map(set => <StudioCheckboxField key={set.name} label={`${set.name} (${set.activityTypeKeys.length})`}
-            checked={isRuleTargetEnabled(draft, "sets", set.name)}
+            checked={isRuleTargetEnabled(draft, "sets", set.name)} disabled={readOnly}
             onChange={enabled => setEdited(setRuleTargetEnabled(draft, "sets", set.name, enabled))} />)}
         </div>
       </StudioPageSection> : null}
-      <ActivityAvailabilityList diagnostics={diagnostics} catalog={catalogQuery.data?.activities} draft={draft} onChange={setEdited} />
+      <ActivityAvailabilityList diagnostics={diagnostics} catalog={catalogQuery.data?.activities} draft={draft} onChange={readOnly ? undefined : setEdited} />
     </> : null}
   </StudioDetailPage>;
 }
@@ -101,7 +104,8 @@ function saveErrorMessage(error: unknown) {
 function MissingReferenceRow({ entry, draft, onChange }: {
   entry: ActivityAvailabilityDiagnosticEntry;
   draft: AvailabilityDraft;
-  onChange(draft: AvailabilityDraft): void;
+  /** Left out for a user who may only view the settings. */
+  onChange?(draft: AvailabilityDraft): void;
 }) {
   const name = entry.referenceName ?? "";
   const isActivity = isActivityTypeReference(entry);
@@ -109,6 +113,6 @@ function MissingReferenceRow({ entry, draft, onChange }: {
   const kept = draft[list].includes(name);
   return <StudioListRow className="activity-availability-missing" title={name}
     subtitle={!isManagementEntry(entry) ? "Named by the server configuration" : !kept ? "Will be removed when you save" : isActivity ? "Activity" : "Set"}
-    trailing={isManagementEntry(entry) ? <StudioButton aria-label={`${kept ? "Remove" : "Keep"} ${name}`}
+    trailing={onChange && isManagementEntry(entry) ? <StudioButton aria-label={`${kept ? "Remove" : "Keep"} ${name}`}
       onClick={() => onChange({ ...draft, [list]: toggleListValue(draft[list], name) })}>{kept ? "Remove" : "Keep"}</StudioButton> : undefined} />;
 }

@@ -7,11 +7,18 @@ import { ActivityUpgradesPage } from "../ActivityUpgradesPage";
 import type { ActivityUpgradeApplyResult, ActivityUpgradePlan } from "../activityUpgradeTypes";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
 
+const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
+vi.mock("@elsa-workflows/studio-sdk", async original => ({
+  ...await original<object>(),
+  useOptionalAuthContext: () => auth.permissions && { session: { status: "authenticated", permissions: auth.permissions } }
+}));
+
 const upgrades = "/workflows/activity-definitions/upgrades";
 let unmount: (() => void) | undefined;
 
 afterEach(() => {
   unmount?.();
+  auth.permissions = undefined;
   document.body.replaceChildren();
   window.history.replaceState({}, "", "/");
   window.sessionStorage.clear();
@@ -124,6 +131,31 @@ describe("New activity upgrade", () => {
     await waitForText(container, "The server could not prepare the upgrade.");
     expect(checkbox(container, "Invoice approval").checked).toBe(true);
     expect(container.textContent).not.toContain("activity-secret");
+  });
+});
+
+describe("Activity upgrades for a user who may only read", () => {
+  it("shows what uses a version without offering to upgrade it", async () => {
+    auth.permissions = ["activities/design:read"];
+    const { container } = open(`${upgrades}?definition=dependency`, {});
+    await waitForText(container, "Invoice approval");
+    expect(container.textContent).toContain("You don't have permission to upgrade them.");
+    expect(container.querySelectorAll("input[type=checkbox]")).toHaveLength(0);
+    expect(buttons(container, "Review upgrade")).toHaveLength(0);
+  });
+
+  it("shows a plan without offering to apply it", async () => {
+    auth.permissions = ["activities/design:read"];
+    const { container } = open(`${upgrades}?plan=plan-1`, { "GET /upgrade-plans/plan-1": () => planOne(false) });
+    await waitForText(container, "To do");
+    expect(buttons(container, "Apply")).toHaveLength(0);
+  });
+
+  it("offers the upgrade to a user with the permission to manage activities", async () => {
+    auth.permissions = ["activities/design:manage"];
+    const { container } = open(`${upgrades}?plan=plan-1`, { "GET /upgrade-plans/plan-1": () => planOne(false) });
+    await waitForText(container, "Send invoice");
+    expect(buttons(container, "Apply")).toHaveLength(1);
   });
 });
 
