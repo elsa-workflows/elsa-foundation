@@ -280,7 +280,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
     [InlineData("((complete) => complete)('x')")]
     public async Task An_expression_declaring_complete_is_refused_with_rename_guidance(string expression)
     {
-        var root = Sequence("root", Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", expression))));
+        var root = Sequence("root", Activity("node", "Elsa.WriteHttpResponse", ("content", Expression("JavaScript", expression, "Object"))));
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(root));
 
@@ -1615,7 +1615,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
         params Elsa3Variable[] variables) =>
         ConversionServices.ConvertAsync(
             RealActivityCatalog.Create(),
-            ConversionServices.Definition(Sequence("root", Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", expression)))), variables: variables),
+            ConversionServices.Definition(Sequence("root", Activity("node", "Elsa.WriteHttpResponse", ("content", Expression("JavaScript", expression, "Object")))), variables: variables),
             configure: services =>
             {
                 foreach (var hostFunction in hostFunctions)
@@ -1630,7 +1630,7 @@ public sealed class Elsa3JavaScriptHostFunctionTests
 
     private static ExpressionDefinition ReadExpression(Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition> result)
     {
-        var argument = Input(Node(result.Value!.State, "node"), "text");
+        var argument = Input(Node(result.Value!.State, "node"), "Body");
         return (argument.Value.Value is JsonElement element ? element : JsonSerializer.SerializeToElement(argument.Value.Value))
             .Deserialize<ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!;
     }

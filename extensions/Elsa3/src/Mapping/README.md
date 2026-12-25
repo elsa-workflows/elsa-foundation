@@ -307,8 +307,14 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   Elsa 4: it is kept for an `Int32`, `Int64` or `Decimal` input and refused for any other (Elsa 3 converted it into any input).
   A typed output, a typed variable, or a variable only Set Variable writes is not an untyped result. A loop value
   captured into a variable and read outside its loop keeps its own refusal. The same producer-kind checks apply to
-  a `Variable` expression that reads the captured variable. JavaScript and Liquid expressions that read such a value
-  are not yet checked.
+  a `Variable` expression that reads the captured variable.
+- **JavaScript expressions on typed inputs.** Elsa 3 converted what an expression returned to the type of its boolean,
+  string or number input, so `return getCount();` could fill a text input from a number. Elsa 4 takes only a value of the
+  matching kind. Where the script shows another kind, or reads a variable or input that can hold any kind (type `Object`, a
+  loop's current item), the converted script contains Elsa 3's conversion, written out as JavaScript. A value Elsa 3 could
+  not convert fails the activity, as it did in Elsa 3. Where the kind does not show (`return getOrder().total;`), the
+  script stays as it is, and Elsa 4 fails the activity when the value is of another kind: write the conversion yourself,
+  for example `String(…)`. Liquid always gives text.
 - **Literal lists.** A literal bound to a collection input whose text is a JSON array (`["Approved","Rejected"]`,
   `[200,404]`) converts to that JSON array, as Elsa 3 converted the text. Elsa 4 reads literal text for a collection
   as a comma-separated list, so the brackets and quotes would otherwise become part of the items.
