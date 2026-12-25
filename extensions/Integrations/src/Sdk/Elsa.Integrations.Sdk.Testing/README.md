@@ -13,9 +13,9 @@ harness.Connections.Add("my-http", "Bearer", "token");
 harness.Http.EnqueueJson("""{"ok":true}""");
 
 var activity = ActivatorUtilities.CreateInstance<MyActivity>(harness.Services);
-var transition = await activity.ExecuteAsync(context);
+var result = await activity.CompleteAsync();
 ```
 
-`harness.Secrets.Add(...)` and `harness.Connections.Add(name, scheme, credential)` register the in-memory stores. Pass `Create(configure: ...)` to replace the applicator or to register the connector under test.
+`harness.Secrets.Add(...)` and `harness.Connections.Add(name, scheme, credential)` register the in-memory stores. `CompleteAsync`, `FaultAsync` and `RunAsync` run the activity the way the engine calls it. Pass `Create(configure: ...)` to replace the applicator or to register the connector under test.
 
 Scaffold a connector with `dotnet new elsa-connector`. Its test project references this package.

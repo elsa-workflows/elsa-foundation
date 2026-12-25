@@ -103,6 +103,13 @@ public sealed class KernelInstalledEventStartsTests
     public Task Sqlite_registered_Event_retains_correlation_locality_and_passive_deadline() =>
         RunAsync(false, shipped: true, registeredEvents: true);
 
+    [SkippableFact]
+    public Task Postgres_registered_Event_retains_correlation_locality_and_passive_deadline()
+    {
+        PostgresTestDatabase.RequireServer();
+        return RunAsync(true, shipped: true, registeredEvents: true);
+    }
+
     [Fact]
     public Task Sqlite_module_requests_select_the_wait_set_without_publication_starts() =>
         RunAsync(false, shipped: true, heldWaitCohort: true);
@@ -278,6 +285,10 @@ public sealed class KernelInstalledEventStartsTests
                     [Literal("EventName", "Changed", "String"), Literal("CanStartWorkflow", false, "Boolean"),
                         Literal("ExpiresAt", "invalid", "String")]));
                 var correlated = ExecutableOf("correlated", "correlated", Send("send", "blue", "exact"));
+                var correlatedWithoutPayload = ExecutableOf("correlated-without-payload", "correlated-without-payload", Send("send", "red", null));
+                var tooLong = ExecutableOf("too-long", "too-long", Send("send", new string('x', 1_025), null));
+                // Fits one event, but not together with the correlation id that the started workflows get.
+                var tooLarge = ExecutableOf("too-large", "too-large", Send("send", "blue", new string('x', 16_621_568 - 2)));
                 var broadcast = ExecutableOf("broadcast", "broadcast", Send("send", null, null));
                 static WorkflowExecutable Local(string id, string? correlation) =>
                     ExecutableOf(id, id, Sequence("body", Node("fork", Types.Parallel,
@@ -316,7 +327,7 @@ public sealed class KernelInstalledEventStartsTests
                     try
                     {
                         await app.StartAsync(token);
-                        foreach (var executable in new[] { first, matching, other, unscoped, expired, invalidDeadline, correlated, broadcast, local, localBroadcast })
+                        foreach (var executable in new[] { first, matching, other, unscoped, expired, invalidDeadline, tooLong, tooLarge, correlated, correlatedWithoutPayload, broadcast, local, localBroadcast })
                         {
                             var activated = await PublishAsync(services, executable, 0, null);
                             Assert.True(activated.Succeeded, activated.Failure?.Message);
@@ -328,13 +339,16 @@ public sealed class KernelInstalledEventStartsTests
                         }
 
                         var runs = app.Services.GetRequiredService<KernelRuns>();
-                        await ExecuteAsync(app, invalidDeadline);
-                        await UntilAsync(async () =>
+                        foreach (var (invalid, code) in new[] { (invalidDeadline, "event.deadline-invalid"), (tooLong, "workflow.label.refused"), (tooLarge, "event.payload-too-large") })
                         {
-                            if (await ReadRun(runs, invalidDeadline) is not { Status: Contract.ActorStatus.Faulted } faulted) return false;
-                            Assert.Equal("event.deadline-invalid", (await runs.GetAsync(faulted.Ref, token)).Run!.Value.Run.SubStatus);
-                            return true;
-                        });
+                            await ExecuteAsync(app, invalid);
+                            await UntilAsync(async () =>
+                            {
+                                if (await ReadRun(runs, invalid) is not { Status: Contract.ActorStatus.Faulted } faulted) return false;
+                                Assert.Equal(code, (await runs.GetAsync(faulted.Ref, token)).Run!.Value.Run.SubStatus);
+                                return true;
+                            });
+                        }
 
                         foreach (var waiter in new[] { matching, other, unscoped, expired })
                         {
@@ -379,12 +393,21 @@ public sealed class KernelInstalledEventStartsTests
                         return values;
                     }
 
+                    async Task<string?[]> ReadCorrelations(WorkflowExecutable executable)
+                    {
+                        var correlations = new List<string?>();
+                        await foreach (var (actor, _) in runs.ListAsync(executable.Identity.DefinitionId, token))
+                            correlations.Add(actor.Header.Labels.GetValueOrDefault("correlationId"));
+                        return [.. correlations.Order(StringComparer.Ordinal)];
+                    }
+
                     await ExecuteAsync(reopened, correlated);
                     await AssertFinished(matching, "exact");
                     Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, other))!.Status);
                     Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, unscoped))!.Status);
                     Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, expired))!.Status);
-                    Assert.Null(await ReadRun(runs, first));
+                    await AssertFinished(first, "exact");
+                    Assert.Equal(["blue"], await ReadCorrelations(first));
                     foreach (var publisher in new[] { local, localBroadcast })
                     {
                         await ExecuteAsync(reopened, publisher);
@@ -392,12 +415,20 @@ public sealed class KernelInstalledEventStartsTests
                         Assert.Equal("inside", localOutput["also"]?.GetValue<string>());
                         Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, other))!.Status);
                         Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, unscoped))!.Status);
-                        Assert.Null(await ReadRun(runs, first));
+                        Assert.Equal(["blue"], await ReadCorrelations(first));
                     }
                     await ExecuteAsync(reopened, broadcast);
                     await AssertFinished(other, null);
                     await AssertFinished(unscoped, null);
-                    await AssertFinished(first, null);
+                    await UntilAsync(async () => (await ReadCorrelations(first)).Length == 2);
+                    Assert.Equal([null, "blue"], await ReadCorrelations(first));
+
+                    // Publishing a new version replaces both keys of the old one.
+                    var replaced = await PublishAsync(reopened.Services.GetRequiredService<IServiceScopeFactory>(), replacement, 1, null);
+                    Assert.True(replaced.Succeeded, replaced.Failure?.Message);
+                    await ExecuteAsync(reopened, correlatedWithoutPayload);
+                    await UntilAsync(async () => (await ReadCorrelations(first)).Length > 2);
+                    Assert.Equal([null, "blue", "red"], await ReadCorrelations(first));
                     Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, expired))!.Status);
                 }
                 finally { await reopenedShell.StopAsync(CancellationToken.None); }
@@ -1416,14 +1447,11 @@ public sealed class KernelInstalledEventStartsTests
                 }
                 if (!moduleKey)
                 {
-                    Elsa.Activities.ActivityServiceCollectionExtensions.AddActivitySource<LegacyActivitySource>(services);
                     new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);
                     services.Replace(ServiceDescriptor.Singleton<Elsa.Activities.IActivityRegistry>(sp =>
                     {
                         using var scope = sp.CreateScope();
-                        var installed = scope.ServiceProvider.GetServices<Elsa.Activities.IActivitySource>()
-                            .OfType<LegacyActivitySource>().SelectMany(source => source.Activities())
-                            .Concat(scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>())
+                        var installed = scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>()
                             .Where(registration => registration.Descriptor.Type is Types.Event or Types.PublishEvent or Types.Flowchart)
                             .ToArray();
                         Assert.Equal(3, installed.Length);

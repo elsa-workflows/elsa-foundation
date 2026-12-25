@@ -1,12 +1,10 @@
 using System.Text.Json;
-using Elsa.Activities.Bpmn.Internal;
 using Elsa.Activities.Bpmn.Interchange.Models;
 using Elsa.Activities.Bpmn.Interchange.Services;
 using Elsa.Activities.Bpmn.Models;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
-using BpmnProcessActivity = Elsa.Activities.Bpmn.Activities.BpmnProcess;
+using BpmnEventDefinitionTypes = global::Bpmn.Model.BpmnEventDefinitionTypes;
 
 namespace Elsa.Activities.Bpmn.Interchange.Tests;
 
@@ -83,7 +81,7 @@ public sealed class BpmnEventSubprocessInterchangeTests
         Assert.False(escStart.CancelActivity); // isInterrupting="false"
 
         // Validate-representable: the imported graph builds and indexes the escalation catcher.
-        var graph = BpmnGraphAdapter.Build(BridgeToExecutableNode(structure));
+        var graph = BpmnGraphs.Build(structure);
         var catcher = Assert.Single(graph.EventSubprocesses);
         Assert.Equal(BpmnEventSubprocessTriggerKind.Escalation, catcher.TriggerKind);
         Assert.NotNull(graph.EscalationEventSubprocess("E1"));
@@ -105,7 +103,7 @@ public sealed class BpmnEventSubprocessInterchangeTests
         Assert.Equal("E1", escStart.EventDefinitions.Single().Properties[BpmnEventDefinitionProperties.Code]);
         Assert.False(escStart.CancelActivity);
 
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(reimported)));
+        Assert.NotNull(BpmnGraphs.Build(reimported));
     }
 
     [Fact]
@@ -152,7 +150,7 @@ public sealed class BpmnEventSubprocessInterchangeTests
         Assert.Contains(structure.Activities, activity => activity.NodeId == "node-es-listener");
 
         // The imported graph builds and indexes the external-trigger catcher with the listener bound.
-        var graph = BpmnGraphAdapter.Build(BridgeToExecutableNode(structure));
+        var graph = BpmnGraphs.Build(structure);
         var catcher = Assert.Single(graph.EventSubprocesses);
         Assert.True(catcher.IsExternalTrigger);
         Assert.Equal("node-es-listener", catcher.ListenerBindingRef);
@@ -173,7 +171,7 @@ public sealed class BpmnEventSubprocessInterchangeTests
         var reimported = Import(xml);
         var reEs = reimported.Elements.Single(element => element.ElementId == "es");
         Assert.Equal("node-es-listener", reEs.ListenerNodeId);
-        var reGraph = BpmnGraphAdapter.Build(BridgeToExecutableNode(reimported));
+        var reGraph = BpmnGraphs.Build(reimported);
         Assert.True(Assert.Single(reGraph.EventSubprocesses).IsExternalTrigger);
     }
 
@@ -223,7 +221,7 @@ public sealed class BpmnEventSubprocessInterchangeTests
         var errStart = ReadNested(reimported, es.ChildNodeId!).Elements.Single(element => element.ElementId == "es-err-start");
         Assert.Equal(BpmnEventDefinitionTypes.Error, errStart.EventDefinitions.Single().Type);
 
-        var graph = BpmnGraphAdapter.Build(BridgeToExecutableNode(reimported));
+        var graph = BpmnGraphs.Build(reimported);
         var catcher = Assert.Single(graph.EventSubprocesses);
         Assert.Equal(BpmnEventSubprocessTriggerKind.Error, catcher.TriggerKind);
         Assert.True(catcher.Interrupting);
@@ -259,7 +257,7 @@ public sealed class BpmnEventSubprocessInterchangeTests
         Assert.Contains(structure.Elements, element => element.ElementId == "es-1");
         Assert.DoesNotContain(structure.Elements, element => element.ElementId == "es-2");
         Assert.Contains(result.Analysis.Issues, issue => issue.Severity == BpmnImportIssueSeverity.Dropped && issue.ElementId == "es-2");
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 
     private static string EventSubprocessDoc(string id, string body) => $"""
@@ -282,7 +280,7 @@ public sealed class BpmnEventSubprocessInterchangeTests
             issue.Severity == BpmnImportIssueSeverity.Dropped && issue.ElementId == elementId && issue.Message.Contains(expectedFinding, StringComparison.Ordinal));
 
         // The surviving graph is validate-representable.
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 
     private BpmnAuthoredStructure Import(string document) =>
@@ -290,39 +288,4 @@ public sealed class BpmnEventSubprocessInterchangeTests
 
     private static BpmnAuthoredStructure ReadNested(BpmnAuthoredStructure structure, string nodeId) =>
         structure.Activities.Single(activity => activity.NodeId == nodeId).Structure!.Payload.Deserialize<BpmnAuthoredStructure>(SerializerOptions)!;
-
-    private static ExecutableNode BridgeToExecutableNode(BpmnAuthoredStructure structure)
-    {
-        // Preserve each child's BPMN structure so event-subprocess body-shape validation can read the body start event.
-        var children = structure.Activities
-            .Select(activity => new ExecutableNode(
-                executableNodeId: activity.NodeId,
-                authoredActivityId: $"authored-{activity.NodeId}",
-                activityType: StringComparer.Ordinal.Equals(activity.Structure?.Kind, BpmnProcessActivity.StructureKind) ? typeof(BpmnProcessActivity).FullName! : "test",
-                activityTypeVersion: "1.0.0",
-                descriptorType: "test",
-                descriptorPayload: JsonSerializer.SerializeToElement(new { type = "test" }),
-                inputBindings: new Dictionary<string, RuntimeInputBinding>(),
-                metadata: new Dictionary<string, string>(),
-                childSlots: [],
-                structure: activity.Structure is { } childStructure
-                    ? new ExecutableActivityStructure(childStructure.Kind, childStructure.SchemaVersion, childStructure.Payload)
-                    : null))
-            .ToArray();
-
-        return new ExecutableNode(
-            executableNodeId: "node-p",
-            authoredActivityId: "authored-bpmn",
-            activityType: typeof(BpmnProcessActivity).FullName!,
-            activityTypeVersion: "1.0.0",
-            descriptorType: "test",
-            descriptorPayload: JsonSerializer.SerializeToElement(new { type = "test" }),
-            inputBindings: new Dictionary<string, RuntimeInputBinding>(),
-            metadata: new Dictionary<string, string>(),
-            childSlots: [new ExecutableChildSlot(BpmnProcessActivity.ActivitiesSlotName, children)],
-            structure: new ExecutableActivityStructure(
-                BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion,
-                JsonSerializer.SerializeToElement(new BpmnStructure(structure.Elements, structure.SequenceFlows))));
-    }
 }

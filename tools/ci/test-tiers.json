@@ -674,12 +674,6 @@
       "medianMinutes": 0.05
     },
     {
-      "project": "extensions/Agent/tests/ProviderTests/Elsa.Agent.ProviderTests.csproj",
-      "tier": "integration",
-      "trait": "testcontainers",
-      "medianMinutes": null
-    },
-    {
       "project": "extensions/Agent/tests/Tests/Elsa.Agent.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
@@ -994,8 +988,7 @@
           "publishing",
           "rules",
           "transaction-topology",
-          "connections",
-          "agent-journal"
+          "connections"
         ]
       },
       {
@@ -1176,11 +1169,6 @@
     {
       "suite": "weaver-records",
       "project": "extensions/Weaver/tests/Persistence/ProviderTests/Elsa.Weaver.Persistence.ProviderTests.csproj",
-      "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX"
-    },
-    {
-      "suite": "agent-journal",
-      "project": "extensions/Agent/tests/ProviderTests/Elsa.Agent.ProviderTests.csproj",
       "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX"
     }
   ],

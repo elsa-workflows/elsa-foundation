@@ -1,37 +1,31 @@
-using LegacyAttributes = Elsa.Activities.Runtime.Core.Attributes;
-using System.Reflection;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Design.Persistence.Core.Services;
-using Elsa.Activities.Design.Reconciliation.Clr.Services;
-using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using CShells.Features;
+using Elsa.Activities.Bpmn;
 using Elsa.Activities.ControlFlow;
+using Elsa.Activities.DispatchWorkflow.Design;
+using Elsa.Activities.Flowchart;
+using Elsa.Activities.Graph.Runtime;
+using Elsa.Activities.Http;
 using Elsa.Activities.Primitives;
 using Elsa.Activities.Scheduling;
+using Elsa.Activities.Scripting;
 using Elsa.Activities.Sequence;
+using Elsa.Activities.Design.Tests.Fixtures;
 using Elsa.UserTasks;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Xunit;
-using BpmnProcess = Elsa.Activities.Bpmn.Activities.BpmnProcess;
-using DispatchWorkflowActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow;
-using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
-using GraphActivity = Elsa.Activities.Graph.Runtime.Activities.GraphActivity;
-using HttpEndpoint = Elsa.Activities.Http.Activities.HttpEndpoint;
-using RunJavaScript = Elsa.Activities.Scripting.Activities.RunJavaScript;
 
 namespace Elsa.Activities.Design.Tests.Contracts;
 
 /// <summary>
-/// Contract-surface snapshot guard (#1119). Reads the production CLR scan and explicitly registered module
-/// catalog entries, normalizes the result to a total ordinal ordering, and compares it against a committed
+/// Contract-surface snapshot guard (#1119). Reads the catalog entries of the shipped activity
+/// modules, normalizes the result to a total ordinal ordering, and compares it against a committed
 /// baseline. Any added, removed or altered input, output or outcome port lands as a reviewable JSON diff.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The scanner also reads <c>[ActivityValueOutcomes]</c>, so <c>SendHttpRequest</c>'s dynamic per-status-code ports —
+/// The entries carry <c>[ActivityValueOutcomes]</c> too, so <c>SendHttpRequest</c>'s dynamic per-status-code ports —
 /// the exact gap class that motivated this guard — appear in the baseline.
 /// </para>
 /// <para>
@@ -81,7 +75,7 @@ public sealed class ActivityContractSurfaceSnapshotTests
             File.WriteAllText(ActualPath, actual);
             Assert.Fail(
                 $"No activity contract baseline exists at '{BaselinePath}'. " +
-                $"The scanned surface was written to '{ActualPath}'. Generate the baseline with:{Environment.NewLine}{RegenerationCommand}");
+                $"The surface was written to '{ActualPath}'. Generate the baseline with:{Environment.NewLine}{RegenerationCommand}");
         }
 
         var expected = File.ReadAllText(BaselinePath);
@@ -102,84 +96,22 @@ public sealed class ActivityContractSurfaceSnapshotTests
             $"If the change is intended, refresh the baseline in the same commit as the source change:{Environment.NewLine}{RegenerationCommand}");
     }
 
-    /// <summary>
-    /// Every activity module is represented in the scan. A module whose assembly stops being copied into the
-    /// scan folder would otherwise silently drop its whole contract surface and still look like a green
-    /// "no diff" run, so each anchor type is asserted present rather than trusted implicitly.
-    /// </summary>
-    [Fact]
-    public async Task Every_shipped_activity_assembly_contributes_its_anchor_activity()
-    {
-        var models = await ReadShippedActivitiesAsync();
-
-        foreach (var anchor in ActivityAnchors)
-        {
-            var key = anchor.GetCustomAttribute<LegacyAttributes.ActivityAttribute>(inherit: false)?.Type ?? anchor.FullName;
-            Assert.True(models.Any(model => model.ActivityTypeKey == key),
-                $"Assembly '{anchor.Assembly.GetName().Name}' contributed no activities to the contract scan (anchor '{key}' is missing).");
-        }
-
-        foreach (var registered in new[] { CreateUserTask.ActivityType, "Elsa.WriteLine", "Elsa.Delay", "Elsa.If", "Elsa.Sequence" })
-            Assert.Single(models, model => model.ActivityTypeKey == registered && model.ConsumerKey == ActivityRegistry.CatalogConsumer);
-    }
-
-    /// <summary>
-    /// The scan folder holds only the shipped activity assemblies, never the test doubles
-    /// (<c>ProbeActivity</c>, <c>FaultingActivity</c>, the ClrFixture activities). Those live in the same
-    /// output directory, so a scan pointed at <c>AppContext.BaseDirectory</c> would smuggle them into the
-    /// baseline; this asserts the isolation holds.
-    /// </summary>
-    [Fact]
-    public async Task Scan_excludes_test_double_activities()
-    {
-        var models = await ReadShippedActivitiesAsync();
-
-        Assert.DoesNotContain(models, model => model.ActivityTypeKey.Contains(".Testing.", StringComparison.Ordinal));
-        Assert.DoesNotContain(models, model => model.ActivityTypeKey.Contains(".Tests.", StringComparison.Ordinal));
-    }
-
     private static async Task<IReadOnlyList<ActivityVersionReconciliationModel>> ReadShippedActivitiesAsync()
     {
-        using var folder = ActivityAssemblyFolder.Containing(ActivityAssemblies);
-        var scanner = new ClrAssemblyScanner(
-            new ActivityTypeVersionResolver(),
-            new ActivityTypeCategoryResolver(),
-            NullLogger<ClrAssemblyScanner>.Instance);
-
-        var services = new ServiceCollection();
-        foreach (var feature in RegisteredModules)
-            feature.ConfigureServices(services);
-        await using var provider = services.BuildServiceProvider();
-        var registry = provider.GetRequiredService<IActivityRegistry>();
-        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
-        return [.. scanner.Scan(folder.Path), .. await source.Read(CancellationToken.None)];
+        await using var catalog = RegisteredCatalog.Create(services =>
+        {
+            foreach (var module in ShippedModules)
+                module.ConfigureServices(services);
+        });
+        return [.. await catalog.Source.Read(CancellationToken.None)];
     }
 
-    /// <summary>The modules whose activities are only registered, never scanned from their assembly.</summary>
-    private static IReadOnlyList<IShellFeature> RegisteredModules { get; } =
+    /// <summary>The features that install the shipped activities. Removing one shrinks the surface, which fails the comparison.</summary>
+    private static IReadOnlyList<IShellFeature> ShippedModules { get; } =
         [new UserTasksRuntimeFeature(), new ActivitiesPrimitivesFeature(), new KernelActivitiesSchedulingFeature(),
-        new ActivitiesControlFlowFeature(), new ActivitiesSequenceFeature()];
-
-    /// <summary>
-    /// One anchor type per scanned activity assembly. Referencing a type (rather than probing by assembly
-    /// name) makes the compiler enforce that the project reference exists, so deleting a module breaks the
-    /// build here instead of quietly shrinking the baseline.
-    /// </summary>
-    private static IReadOnlyList<Type> ActivityAnchors { get; } =
-    [
-        typeof(BpmnProcess),
-        typeof(DispatchWorkflowActivity),
-        typeof(FlowchartActivity),
-        typeof(GraphActivity),
-        typeof(HttpEndpoint),
-        typeof(RunJavaScript)
-    ];
-
-    private static IReadOnlyList<Assembly> ActivityAssemblies { get; } =
-        ActivityAnchors.Select(anchor => anchor.Assembly).Distinct().ToArray();
-
-    /// <summary>The same assembly set, for sibling contract guards that read attributes through a normal load.</summary>
-    public static IReadOnlyList<Assembly> ShippedActivityAssemblies => ActivityAssemblies;
+        new ActivitiesControlFlowFeature(), new ActivitiesSequenceFeature(), new ActivitiesScriptingFeature(),
+        new ActivitiesFlowchartFeature(), new GraphActivitiesRuntimeHostingFeature(),
+        new DispatchWorkflowDesignFeature(), new KernelActivitiesHttpFeature(), new ActivitiesBpmnFeature()];
 
     private static string BaselinePath => Path.Combine(ContractsDirectory, "activity-contract-surface.baseline.json");
 
@@ -225,45 +157,5 @@ public sealed class ActivityContractSurfaceSnapshotTests
                 .. removed.Take(40).Select(line => "- " + line.Trim()),
                 .. added.Take(40).Select(line => "+ " + line.Trim())
             ]);
-    }
-
-    /// <summary>
-    /// A temp folder holding exactly the shipped activity assemblies. The scanner takes a folder and reads
-    /// every DLL in it, so pointing it at the test output directory would sweep in the test-double activities
-    /// as well; copying the intended set keeps the baseline scoped to what actually ships.
-    /// </summary>
-    private sealed class ActivityAssemblyFolder : IDisposable
-    {
-        private ActivityAssemblyFolder(string path) => Path = path;
-
-        public string Path { get; }
-
-        public static ActivityAssemblyFolder Containing(IEnumerable<Assembly> assemblies)
-        {
-            var directory = System.IO.Path.Combine(
-                System.IO.Path.GetTempPath(),
-                "elsa-activity-contract-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(directory);
-
-            foreach (var assembly in assemblies)
-            {
-                var source = assembly.Location;
-                File.Copy(source, System.IO.Path.Combine(directory, System.IO.Path.GetFileName(source)), overwrite: true);
-            }
-
-            return new ActivityAssemblyFolder(directory);
-        }
-
-        public void Dispose()
-        {
-            try
-            {
-                Directory.Delete(Path, recursive: true);
-            }
-            catch (IOException)
-            {
-                // Best-effort cleanup; a locked file must not fail the test.
-            }
-        }
     }
 }

@@ -1,12 +1,10 @@
-extern alias ActivityContracts;
-
 using Elsa.UserTasks.Durability;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Contracts = ActivityContracts::Elsa.Activities;
+using Contracts = Elsa.Activities;
 
 namespace Elsa.UserTasks;
 

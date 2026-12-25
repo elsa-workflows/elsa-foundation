@@ -3,7 +3,7 @@ import React, { Activity } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StudioHttpError, requestStudioNavigation, type StudioActivityPropertyEditorContribution, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, StudioWorkspaceTabProvider, requestStudioNavigation, type StudioActivityPropertyEditorContribution, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { register } from "../module";
 import { ActionsEditor, AssignmentEditor, FormEditor } from "../PropertyEditors";
 import { BasicTaskForm } from "../TaskForm";
@@ -401,6 +401,50 @@ it.each(["hidden", "visible"] as const)("reconciles an accepted form publication
   expect(container.querySelector(".user-task-form-editor")).not.toBeNull();
   await click("Cancel"); expect(container.querySelector("table")?.textContent).toContain(form.name);
   expect(notifications.notify).not.toHaveBeenCalled(); expect(post).toHaveBeenCalledTimes(1);
+});
+
+describe("an open form in a workspace tab that goes to the background and returns", () => {
+  const form = { id: "purchase", version: "1", name: "Purchase response", provider: "elsa.basic-forms/1", fields: [] };
+  const definition = { tenantId: "tenant", id: form.id, latestPublished: { tenantId: "tenant", form, createdAt: "2026-11-20T00:00:00Z", createdBy: "alice" }, draft: null, revision: 1 };
+  const name = () => [...container.querySelectorAll("label")].find(item => item.textContent?.startsWith("Name"))?.control as HTMLInputElement | undefined;
+  const serve = async (path: string) => path.includes("identity") ? { ...identity, canManageForms: true, canReadForms: true } : path.includes("/purchase/definition") ? definition : { items: [definition] };
+  async function openForm(fails?: (path: string) => boolean) {
+    const get = vi.fn(serve);
+    if (fails) get.mockImplementation(async path => { if (fails(path)) throw new Error("Offline"); return serve(path); });
+    const context = api(get), navigate = vi.fn();
+    let visible = true;
+    const show = (active: boolean) => act(() => { visible = active; root.render(<Activity mode={active ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={{ id: "form", active, location: "/forms", isActive: () => visible, markPendingWork() {}, setTitle() {} }}><FormLifecyclePage api={context} formId="purchase" navigate={navigate} /></StudioWorkspaceTabProvider></Activity>); });
+    await show(true);
+    if (fails) return { context, get, navigate, show };
+    await vi.waitFor(() => expect(name()?.value).toBe(form.name));
+    await input(name()!, "Purchase approval");
+    return { context, get, navigate, show };
+  }
+
+  it("keeps its edits, also when the server cannot be reached on return", async () => {
+    const { get, show } = await openForm();
+    await show(false); get.mockRejectedValue(new Error("Offline")); await show(true);
+    expect(name()?.value).toBe("Purchase approval");
+  });
+
+  it.each(["every request", "only the form"])("tries again on return when %s failed", async failing => {
+    const { get, show } = await openForm(path => failing === "every request" || path.includes("/purchase/definition"));
+    await vi.waitFor(() => expect(container.textContent).toContain("Form unavailable"));
+    await show(false); get.mockImplementation(serve); await show(true);
+    await vi.waitFor(() => expect(name()?.value).toBe(form.name));
+  });
+
+  it("waits with leaving the form until the tab returns", async () => {
+    const { context, navigate, show } = await openForm();
+    let finish!: () => void;
+    const saved = new Promise<object>(resolve => { finish = () => resolve({ ...definition, draft: { form: { ...form, name: "Purchase approval" } }, revision: 2 }); });
+    Object.assign(context.backend.http, { postJson: () => saved });
+    await click("Cancel");
+    await show(false); await act(finish);
+    expect(navigate).not.toHaveBeenCalled();
+    await show(true);
+    expect(navigate).toHaveBeenCalledOnce();
+  });
 });
 
 it("reconciles accepted completion after a retained-tab refresh read the old task", async () => {

@@ -3,10 +3,9 @@ import { createRoot } from "react-dom/client";
 import { StudioCodeEditor, javaScriptLanguageAdapter, type StudioCodeDocument } from "@elsa-workflows/studio-code-editor";
 import { StatusChip, StudioToolbar, StudioToolbarGroup, StudioDataGrid } from "@elsa-workflows/studio-ui";
 
-// Public styles first; the consuming host can then override semantic tokens.
+// The public styles bring their own light, dark and high-contrast colors.
 import "@elsa-workflows/studio-ui/styles.css";
 import "@elsa-workflows/studio-code-editor/style.css";
-import "./theme.css";
 import "./page.css";
 
 function mount(id: string, element: ReturnType<typeof createElement>) {

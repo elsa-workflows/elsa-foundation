@@ -1,16 +1,18 @@
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities;
+using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
 
-[Elsa.Activities.Runtime.Core.Attributes.Version("1.0.0")]
+[Activity("Tests.GeneratedProducerActivity")]
+[Version("1.0.0")]
 public sealed class GeneratedProducerActivity : Activity<string>
 {
-    protected override ValueTask<ActivityTransition<string>> ExecuteAsync(ActivityExecutionContext context) =>
-        ValueTask.FromResult(ActivityTransition.Complete("produced"));
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete("produced"));
 }
 
-[Elsa.Activities.Runtime.Core.Attributes.Version("1.0.0")]
+[Activity("Tests.GeneratedConsumerActivity")]
+[Version("1.0.0")]
 [ActivityOutcome("Done")]
 public sealed class GeneratedConsumerActivity : Activity<string>
 {
@@ -37,6 +39,6 @@ public sealed class GeneratedConsumerActivity : Activity<string>
     [ActivityInput(Key = "fallback", Order = 5, DefaultValue = "contract-default", DefaultSyntax = "Literal")]
     public string? Fallback { get; set; }
 
-    protected override ValueTask<ActivityTransition<string>> ExecuteAsync(ActivityExecutionContext context) =>
-        ValueTask.FromResult(ActivityTransition.Complete(Literal));
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete(Literal));
 }

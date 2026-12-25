@@ -1,18 +1,17 @@
 using System.Text.Json.Nodes;
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
-[Activity(Icon = "send")]
+[Activity("Microsoft365.SendMail", Icon = "send")]
 [Version("1.0.0")]
 [RefusesSecretBinding(nameof(Subject), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Body), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class SendMail(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator)
-    : Microsoft365Activity(httpClientFactory, connectionApplicator)
+    : Microsoft365Activity<ActivityUnit>(httpClientFactory, connectionApplicator)
 {
     [ActivityInput(Key = nameof(To), DisplayName = "To", Tier = InputTier.Essential, Description = "Comma-separated addresses, or a JSON array. Requires Mail.Send.")]
     public string To { get; set; } = "";
@@ -38,15 +37,14 @@ public sealed class SendMail(
     [ActivityInput(Key = nameof(UserId), DisplayName = "User id", Tier = InputTier.Optional, Description = "User id or UPN for a shared mailbox the signed-in user can access. Default /me.")]
     public string? UserId { get; set; }
 
-    protected override async ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         try
         {
             var to = GraphPayloads.Recipients(To, "To");
             if (to.Count == 0)
             {
-                return ActivityTransition.Fault<ActivityUnit>(
-                    new ActivityFault(Microsoft365ErrorCodes.InvalidInput, "Send Mail requires at least one To recipient."));
+                return Fault(Microsoft365ErrorCodes.InvalidInput, "Send Mail requires at least one To recipient.");
             }
 
             var message = new JsonObject
@@ -77,11 +75,10 @@ public sealed class SendMail(
                     $"{Microsoft365Paths.UserRoot(UserId)}/sendMail",
                     body,
                     Connection,
-                    context,
                     context.CancellationToken,
                     Microsoft365Scopes.MailSend)
                 .ConfigureAwait(false);
-            return ActivityTransition.Complete(ActivityUnit.Value);
+            return Complete(ActivityUnit.Value);
         }
         catch (Microsoft365ApiException exception)
         {

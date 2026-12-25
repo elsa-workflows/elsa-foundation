@@ -30,7 +30,7 @@ public sealed class RuntimeCheckpointSerializationTests
     }
 
     [Fact]
-    public void Dispatch_depth_round_trips_through_start_command_checkpoint_and_state()
+    public void Dispatch_depth_round_trips_through_start_command_and_state()
     {
         var authority = WorkflowExecutionAuthoritySnapshot.CreateRoot("caller");
         var request = new WorkflowExecutionStartDispatchRequest(
@@ -40,15 +40,10 @@ public sealed class RuntimeCheckpointSerializationTests
         var command = new WorkflowExecutionStartCommandPayload(
             Executable, Executable.ArtifactId, null, null, null, null, WorkflowRunKind.PublishedRun,
             null, null, null, null, null, authority, null, dispatchNestingDepth: 6);
-        var checkpoint = new RuntimeCheckpointCommandPayload(
-            Executable, "WorkflowStarted", [], RuntimeCheckpointCommandPayload.WorkflowStartReason,
-            null, null, null, null, null, WorkflowRunKind.PublishedRun, null,
-            null, null, null, null, authority, dispatchNestingDepth: 6);
         var state = NewState() with { DispatchNestingDepth = 6 };
 
         Assert.Equal(6, RoundTrip(request).DispatchNestingDepth);
         Assert.Equal(6, RoundTrip(command).DispatchNestingDepth);
-        Assert.Equal(6, RoundTrip(checkpoint).DispatchNestingDepth);
         Assert.Equal(6, RoundTrip(state).DispatchNestingDepth);
     }
 
@@ -57,13 +52,10 @@ public sealed class RuntimeCheckpointSerializationTests
     {
         var request = new WorkflowExecutionStartDispatchRequest(Executable.ArtifactId, "caller");
         var command = new WorkflowExecutionStartCommandPayload(Executable, Executable.ArtifactId);
-        var checkpoint = new RuntimeCheckpointCommandPayload(
-            Executable, "WorkflowStarted", [], RuntimeCheckpointCommandPayload.WorkflowStartReason);
         var state = NewState();
 
         Assert.Equal(0, LegacyRoundTrip(request).DispatchNestingDepth);
         Assert.Equal(0, LegacyRoundTrip(command).DispatchNestingDepth);
-        Assert.Equal(0, LegacyRoundTrip(checkpoint).DispatchNestingDepth);
         Assert.Equal(0, LegacyRoundTrip(state).DispatchNestingDepth);
     }
 

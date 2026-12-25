@@ -46,13 +46,10 @@ From `Elsa.Activities.Primitives` (`Event`, `PublishEvent`) and the old core's r
 
 ### Session 2026-12-11
 
-- Q: Does a published event with a correlation id start new runs on the kernel host? → A: No (option A, chosen by the
-  owner on 2026-12-11). The kernel matches events by exact key, and Event start registrations listen on the same key
-  as uncorrelated waits (`event:<name>`), which external ingress (`Target.Event`) also uses. A publish on that key
-  cannot reach the starts without also waking the uncorrelated waits. So a correlated publish resumes waits with the
-  same correlation id and starts no run on this host, and the limit is stated in the activity shapes and the
-  KernelHost README. Option B (a second start key per Event start node) needs store and relay changes that ADR 0101
-  slice 6 (#6782) will replace.
+- Q: Does a published event with a correlation id start new runs on the kernel host? → A: Yes, each with that correlation
+  id, as Elsa 3 did (the owner, on 2026-12-24, replacing the answer of 2026-12-11). The kernel matches events by exact
+  key, and a publish on the event's own key would also wake the waits without a correlation id. So every Event start
+  listens on a second key, which only correlated publishes use.
 
 ## User Scenarios & Testing
 
@@ -69,7 +66,9 @@ resumes only on the publish with its correlation id.
 3. **Given** the same wait, **When** `paid` is published with no correlation id, **Then** it resumes (broadcast).
 4. **Given** a wait for `paid` with no correlation id, **When** `paid` is published with correlation `order-1`,
    **Then** it keeps waiting.
-5. **Given** a correlated wait, **When** the host restarts before the event, **Then** the wait still resumes on the
+5. **Given** a workflow that starts on `paid`, **When** `paid` is published with correlation `order-1`, **Then** one run
+   starts, with the payload and correlation id `order-1`.
+6. **Given** a correlated wait, **When** the host restarts before the event, **Then** the wait still resumes on the
    matching publish.
 
 ### User Story 2 — Match deadline (Priority: P2)
@@ -108,8 +107,9 @@ resumes only on the publish with its correlation id.
   none, and on nothing else of its name.
 - **FR-003**: An Event wait without a correlation id resumes on a publish of its name without a correlation id, and not
   on one with a correlation id.
-- **FR-004**: A publish with a correlation id starts no run on this host (clarification, option A). A publish without a
-  correlation id behaves as today.
+- **FR-004**: A publish with a correlation id starts a run of every workflow that starts on the event's name. The run
+  gets that correlation id and the event's payload. A publish without a correlation id behaves as today, and its runs
+  have no correlation id. A correlation id over 1,024 bytes faults the publishing step.
 - **FR-005**: An event delivered to a wait at or after its match deadline does not resume it; the wait stays. This holds
   for kernel deliveries, local publishes, the operator resume stimulus and test-run deliveries, so a test run answers as
   production does: a test run does not list a wait past its deadline as one it can deliver to.
@@ -119,7 +119,6 @@ resumes only on the publish with its correlation id.
   commits, and makes no kernel publish.
 - **FR-007**: Correlation and deadline of a wait are part of the instance's saved state and survive a restart,
   including the restored subscriptions.
-- **FR-008**: The reference limit text in `NativeActivityShapes` states FR-004.
 
 ## Success Criteria
 
@@ -129,7 +128,7 @@ resumes only on the publish with its correlation id.
 
 ## Out of scope
 
-- Starts from a correlated publish (option B).
+- Starts of standalone Event triggers from a correlated publish. The converter creates none.
 - Correlation on external ingress (`Target.Event`) and on the operator resume stimulus: they carry no correlation id
   and act as an uncorrelated publish.
 - Event name trimming. The designer's Publish Event trims the name; the Native one does not, before or after this spec.

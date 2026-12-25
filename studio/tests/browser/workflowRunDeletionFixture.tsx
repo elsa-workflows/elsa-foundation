@@ -4,12 +4,10 @@ import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
 import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { WorkflowInstances } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
+import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 setDialogs(dialogs);
 
@@ -19,11 +17,7 @@ const deletionRequests: string[] = [];
 function Fixture() {
   const parameters = new URLSearchParams(window.location.search);
   const theme = parameters.get("theme");
-  if (theme) writeAppearancePreferences({
-    themeId: theme === "light" || theme === "dark" ? "classic" : theme,
-    mode: (parameters.get("mode") ?? theme) === "dark" ? "dark" : "light",
-    navigation: "left"
-  });
+  if (isAppearanceMode(theme)) setAppearanceMode(theme);
   const [opened, setOpened] = useState("");
   const context = useMemo(() => {
     const cleanList = new URLSearchParams(window.location.search).has("clean-list");
@@ -66,12 +60,12 @@ function Fixture() {
       }
     } as unknown as StudioEndpointContext;
   }, []);
-  return <ThemeProvider><main className="wf-editor" style={{ padding: "1rem" }}>
+  return <><main className="wf-editor" style={{ padding: "1rem" }}>
     <h1>Runs</h1><WorkflowInstances context={context} navigate={path => {
       if (/\/instances\/[^?]+$/.test(path)) setOpened(path);
       else window.history.replaceState({}, "", path);
     }} />
     {opened ? <output>Opened {opened}</output> : null}
-  </main><DialogHost /></ThemeProvider>;
+  </main><DialogHost /></>;
 }
 createRoot(document.getElementById("root")!).render(<Fixture />);

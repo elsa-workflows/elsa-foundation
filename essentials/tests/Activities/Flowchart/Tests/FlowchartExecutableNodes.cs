@@ -18,7 +18,7 @@ internal static class FlowchartExecutableNodes
         return new ExecutableNode(
             $"node-flowchart-{id}",
             $"authored-flowchart-{id}",
-            typeof(FlowchartActivity).FullName!,
+            "Elsa.Flowchart",
             "1.0.0",
             "elsa.flowchart",
             JsonSerializer.SerializeToElement(new { }),

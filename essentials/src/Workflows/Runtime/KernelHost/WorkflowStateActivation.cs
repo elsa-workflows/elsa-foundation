@@ -1,14 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities;
-using Elsa.Activities.Runtime.Core.Contracts;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
 /// <summary>Exposes just the state staged by this invocation to the registration's constructor.</summary>
 internal sealed class WorkflowStateActivation(Native.INativeStepState state)
-    : IActivityWorkflowState, IStepWorkflowState, IDisposable
+    : IActivityWorkflowState, IDisposable
 {
     private readonly object _gate = new();
     private Native.INativeStepState? _state = state;
@@ -16,7 +15,6 @@ internal sealed class WorkflowStateActivation(Native.INativeStepState state)
 
     internal const string RefusedCode = "workflow.state.refused";
     internal string? Refusal { get { lock (_gate) return _refusal; } }
-    bool IStepWorkflowState.HasReadProtectedValue => false;
 
     public bool TryGetOutput(string name, out JsonElement value)
     {

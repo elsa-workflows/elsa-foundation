@@ -1,3 +1,4 @@
+using Elsa.Activities;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Expressions.Core.Models;
@@ -45,23 +46,14 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task An_engine_script_activitys_body_decides_its_may_write_set_over_its_type_marker()
+    public async Task A_script_activitys_body_decides_its_may_write_set_over_its_contract_marker()
     {
-        // The probe is an engine script activity, pinned as accessing any visible variable by name (the runtime lets its
+        // The probe is a script activity, pinned as accessing any visible variable by name (the runtime lets its
         // computed names resolve, and C9 refuses it in the background); a body with only literal writes still pins only those.
         var executable = await CompileBodyAsync("variables.greeting = 'hi'; return 1;");
 
         Assert.True(executable.RootActivity.ActivityContract!.AccessesUndeclaredVariables);
         Assert.False(executable.RootActivity.Metadata.ContainsKey(RuntimeMetadataKeys.MayWriteEveryVisibleVariable));
-    }
-
-    [Fact]
-    public async Task A_script_activity_type_that_declares_the_marker_itself_may_write_every_visible_variable()
-    {
-        // FR-028: a declared [AccessesUndeclaredVariables] covers the type's C# code too, so its body does not narrow it.
-        var executable = await CompileBodyAsync("variables.greeting = 'hi'; return 1;", typeof(MarkedScriptProbe));
-
-        Assert.Equal("true", executable.RootActivity.Metadata[RuntimeMetadataKeys.MayWriteEveryVisibleVariable]);
     }
 
     [Fact]
@@ -85,11 +77,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? readResolver = null,
         Elsa.Workflows.Design.Core.Models.ActivityNodeStructure? structure = null)
     {
-        probeType ??= typeof(ScriptProbe);
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(probeType, TypeAliasConvention.CanonicalAlias(probeType));
-        var probe = ClrActivityVersion("activity-script-probe", "Test." + probeType.Name, TypeAliasConvention.CanonicalAlias(probeType));
-        probe.Inputs = [new InputDefinition("script", "Script", new TypeReference("String"), null, "Script", null, IsNullable: true)];
+        var probe = SecretBindingCompilerFixture.RegisteredActivityVersion(probeType ?? typeof(ScriptProbe), "activity-script-probe");
         var node = new Elsa.Workflows.Design.Core.Models.ActivityNode(
             "script",
             "activity-script-probe",
@@ -99,21 +87,8 @@ public sealed partial class WorkflowExecutableCompilerTests
                 new FakeVersionStore(WorkflowVersion(node, variables: [Greeting])),
                 new FakeActivityVersionStore([probe]),
                 _activityStructureService,
-                registry,
+                TestWellKnownTypeRegistry.Create(),
                 scriptVariableReadResolver: readResolver ?? ReadResolver)
             .CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-    }
-
-    [Elsa.Activities.Runtime.Core.Attributes.AccessesUndeclaredVariables]
-    [Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomes("script")]
-    private sealed class MarkedScriptProbe : Elsa.Activities.Runtime.Core.Models.Activity
-    {
-        [Elsa.Activities.Runtime.Core.Attributes.ActivityInput(Key = "script")]
-        public string? Script { get; set; }
-
-        protected override ValueTask<Elsa.Activities.Runtime.Core.Models.ActivityTransition<Elsa.Activities.Runtime.Core.Models.ActivityUnit>> ExecuteAsync(
-            Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext context) =>
-            ValueTask.FromResult(Elsa.Activities.Runtime.Core.Models.ActivityTransition<Elsa.Activities.Runtime.Core.Models.ActivityUnit>.Complete(
-                Elsa.Activities.Runtime.Core.Models.ActivityUnit.Value));
     }
 }

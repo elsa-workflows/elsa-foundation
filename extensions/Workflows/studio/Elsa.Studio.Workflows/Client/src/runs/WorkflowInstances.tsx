@@ -112,7 +112,6 @@ import { RunWorkflowPicker } from "../run-workflow/RunWorkflowPicker";
 import { WorkflowListIdentifiers } from "../shared/WorkflowListIdentifiers";
 import { StudioLink } from "../shared/StudioLink";
 import "../shared/cleanListTables.css";
-import "./minimalRunInspection.css";
 import { RetainFlowViewport } from "../canvas/RetainFlowViewport";
 import { VariableLifecyclePanel } from "../variables/VariableLifecycleViews";
 import { supportsVariableLifecycleInspection, type VariableWriteFilter } from "../variables/variableLifecycleApi";

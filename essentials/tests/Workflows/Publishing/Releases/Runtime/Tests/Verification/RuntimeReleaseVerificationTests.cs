@@ -150,8 +150,8 @@ public sealed class RuntimeReleaseVerificationTests
         var bindings = new Dictionary<string, RuntimeInputBinding>
         {
             ["value"] = new("value", stringType, ValueProtectionPolicy.InstanceInline, RuntimeInputBindingSource.SecretRead, secret: new("source-secret", "api-key", "scope")),
-            ["connection"] = new("connection", new("Elsa.Activities.Runtime.Core.Models.ConnectionReference"), ValueProtectionPolicy.InstanceInline,
-                RuntimeInputBindingSource.Literal, literal: ValueEnvelope.Inline(new("Elsa.Activities.Runtime.Core.Models.ConnectionReference"), RuntimeReleaseFixture.Json("{\"connection\":\"source-name\",\"type\":\"http\"}"), ValueProtectionPolicy.InstanceInline))
+            ["connection"] = new("connection", new("Elsa.Activities.ConnectionReference"), ValueProtectionPolicy.InstanceInline,
+                RuntimeInputBindingSource.Literal, literal: ValueEnvelope.Inline(new("Elsa.Activities.ConnectionReference"), RuntimeReleaseFixture.Json("{\"connection\":\"source-name\",\"type\":\"http\"}"), ValueProtectionPolicy.InstanceInline))
         };
         var member = fixture.Add(fixture.Codec.EncodeWorkflow(new(RuntimeReleaseFixture.Scope, RuntimeReleaseFixture.Workflow(RuntimeReleaseFixture.Node("注文:/node", bindings)))));
         var facts = await fixture.Verify(member);

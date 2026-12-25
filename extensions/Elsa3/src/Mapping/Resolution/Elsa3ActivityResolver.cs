@@ -21,8 +21,7 @@ namespace Elsa3.Mapping.Resolution;
 internal sealed class Elsa3ActivityResolver(
     IElsa3ActivityMap map,
     IActivityDefinitionLookup activityLookup,
-    Elsa3ReplacedActivityTypeIndex? aliasIndex = null,
-    Elsa.Serialization.Core.IWellKnownTypeRegistry? wellKnownTypeRegistry = null)
+    Elsa3ReplacedActivityTypeIndex? aliasIndex = null)
 {
     private const string OutcomesFacetKind = "elsa.outcomes";
     private static readonly JsonSerializerOptions FacetJsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
@@ -180,7 +179,7 @@ internal sealed class Elsa3ActivityResolver(
             {
                 Version = version.Version,
                 Outcomes = outcomes,
-                IsTrigger = Elsa3ActivityTriggerRule.IsTrigger(version, wellKnownTypeRegistry)
+                IsTrigger = version.ExecutionType == ActivityExecutionType.Trigger
             });
         }
         catch (EntityNotFoundException)

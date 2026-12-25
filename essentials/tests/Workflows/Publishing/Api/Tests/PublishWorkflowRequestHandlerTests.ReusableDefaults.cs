@@ -1,3 +1,4 @@
+using Elsa.Activities;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
@@ -6,8 +7,7 @@ using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Graph.Design.Services;
 using Elsa.Activities.Flowchart.Models;
-using Elsa.Activities.Runtime.Core.Abstractions;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
@@ -17,7 +17,6 @@ using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Publishing.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Xunit;
@@ -154,7 +153,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var before = await CountPublishWritesAsync();
         var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
             fixture.Handler.Handle(new PublishWorkflow(fixture.Version.Id), CancellationToken.None));
-        Assert.Equal(SecretBindingDiagnostics.NonClrConsumerRefused("consumer", "value", GraphActivityProvider.RuntimeConsumerKey).Message, exception.Message);
+        Assert.Equal(SecretBindingDiagnostics.UnregisteredActivityRefused("consumer", "value", GraphActivityProvider.RuntimeConsumerKey).Message, exception.Message);
         Assert.Equal(before, await CountPublishWritesAsync());
     }
 
@@ -238,8 +237,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         bool noPublicInputs = false, Func<ActivityNode, ActivityNode>? rootFactory = null)
     {
         var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(DefaultResultProducer), TypeAliasConvention.CanonicalAlias(typeof(DefaultResultProducer)));
-        var producer = SecretBindingCompilerFixture.ClrActivityVersion(typeof(DefaultResultProducer));
+        var producer = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(DefaultResultProducer));
         var bodyVersionStore = new FakeActivityVersionStore([_writeLineActivity]);
         var bodyExecutable = await TestCompiler.Create(new FakeVersionStore(WorkflowVersion(Node("body", Text("body")))),
             bodyVersionStore, _activityStructureService, registry).CompileAsync(new("version-1", WorkflowExecutableReferenceScope.Published,
@@ -291,10 +289,9 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             ? FlowchartNode("flowchart", [later, consumer, earlier],
                 [new(new("earlier", "Done"), new("consumer", null)), new(new("consumer", "Done"), new("later", null))], "earlier")
             : SequenceNode("sequence", [earlier, consumer, later]);
-        var switchVersion = SecretBindingCompilerFixture.ClrActivityVersion(typeof(SwitchActivity));
+        var switchVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(SwitchActivity));
         if (nativeSwitchCaseProperty is not null)
         {
-            registry.RegisterType(typeof(SwitchActivity), TypeAliasConvention.CanonicalAlias(typeof(SwitchActivity)));
             switchVersion.DesignFacets = [StructureFacet(SwitchActivity.StructureKind, SwitchActivity.StructureSchemaVersion)];
             root = new("switch", switchVersion.Id, [new("Value", Elsa.Expressions.Core.Models.ArgumentValue.FromClr("hello", "Literal"), null, null, null, null)], [],
                 new(SwitchActivity.StructureKind, SwitchActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(
@@ -326,10 +323,11 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         Lifecycle = ActivityDefinitionVersionLifecycle.Active
     };
 
+    [Activity("Tests.DefaultResultProducer"), Version("1.0.0")]
     private sealed class DefaultResultProducer : Activity<string>
     {
-        protected override ValueTask<ActivityTransition<string>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete("produced"));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete("produced"));
     }
 
     private sealed class DefaultContractCapabilities : IActivityContractCapabilityCatalog

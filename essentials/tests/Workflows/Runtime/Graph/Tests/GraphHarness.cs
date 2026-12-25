@@ -7,15 +7,13 @@ using Kernel.Graph.Models;
 namespace Kernel.Graph.Tests;
 
 /// <summary>
-/// The host of the graph engine in these tests: what main's <c>WorkflowExecutionHarness</c> does for a Flowchart, and
-/// no more. One container with leaf children (probes with a fixed outcome, or leaves that fault); scheduled children
-/// run one at a time in the order they were scheduled (first in, first out, as main's harness runs them); each run
+/// The host of the graph engine in these tests: one container with leaf children (probes with a fixed outcome, or leaves that fault); scheduled children
+/// run one at a time in the order they were scheduled (first in, first out); each run
 /// takes the next execution id from a pool, the container first; the engine's state is carried from one callback to
-/// the next exactly as main stages it.
+/// the next.
 /// <para>
-/// What it observes is what main's corpus observes: the order children ran in, the container's terminal status, and
-/// the last state main would have committed (a container that completes closes its private state, so that is the
-/// state staged by the callback before; a fault stages its state).
+/// It observes the order children ran in, the container's terminal status, and the last state committed (a container
+/// that completes closes its state, so that is the state staged by the callback before; a fault stages its state).
 /// </para>
 /// </summary>
 internal static class GraphHarness
@@ -86,21 +84,21 @@ internal static class GraphHarness
             }
             catch (Exception exception) when (exception is FlowchartExecutionException or InvalidOperationException)
             {
-                // Main's runtime faults the container on an engine exception (and on a terminal decision that schedules).
+                // A host faults the container on an engine exception (and on a terminal decision that schedules).
                 status = GraphRunStatus.Faulted;
                 faultMessage = exception.Message;
             }
         }
 
-        // A faulted container stays faulted with an incident while the children already scheduled run on (main's
-        // harness: the sibling of a faulted branch still runs). Their completions reach no one.
+        // A faulted container stays faulted with an incident while the children already scheduled run on (the
+        // sibling of a faulted branch still runs). Their completions reach no one.
         while (status == GraphRunStatus.Faulted && queue.TryDequeue(out var orphan))
         {
             ids.Dequeue();
             order.Add(orphan.NodeId);
         }
 
-        var raw = committed is null ? null : JsonSerializer.Serialize(committed, FlowchartStatePersister.SerializerOptions);
+        var raw = committed is null ? null : JsonSerializer.Serialize(committed, JsonSerializerOptions.Web);
         return new GraphRun(order, status, committed, raw, faultMessage);
     }
 
@@ -131,7 +129,7 @@ internal sealed record GraphRun(
 }
 
 /// <summary>
-/// Main's <c>ScriptedPolicy</c>: a policy node that schedules one caller-scripted target per invocation, the stand-in
+/// A policy node that schedules one caller-scripted target per invocation, the stand-in
 /// for a gate whose decision changes between loop iterations.
 /// </summary>
 internal sealed class ScriptedPolicy(string policyKind, params string[] targetNodeIds) : IFlowchartPolicy

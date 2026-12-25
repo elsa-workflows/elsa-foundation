@@ -11,49 +11,6 @@
   font-family: var(--studio-font-ui);
 }
 
-html[data-workspace-style] .wf-sequence-mode-pill {
-  border: 0;
-  background: transparent;
-  font-size: var(--studio-label-size);
-}
-
-html[data-workspace-style] .wf-sequence-content { width: min(100%, 30rem); }
-
-html[data-workspace-style] .wf-sequence-item:not(.is-selected):not(.wf-sequence-runtime) {
-  border-color: transparent;
-  background: var(--studio-panel);
-  box-shadow: var(--shadow-md);
-}
-
-html[data-workspace-style] .wf-sequence-item.is-selected:not(.wf-sequence-runtime) {
-  background: color-mix(in srgb, var(--studio-accent) 7%, var(--studio-panel));
-  box-shadow: 0 0 0 1px var(--studio-accent);
-}
-
-html[data-workspace-style] .wf-sequence-step { padding: 16px; }
-
-html[data-workspace-style="open"] .wf-sequence-content { width: min(100%, 42rem); }
-
-html[data-workspace-style="open"] .wf-sequence-item:not(.wf-sequence-runtime) {
-  background: var(--studio-surface-muted);
-  box-shadow: none;
-}
-
-html[data-workspace-style="open"] .wf-sequence-item.is-selected:not(.wf-sequence-runtime) {
-  border-color: transparent;
-  background: var(--studio-accent-soft);
-  box-shadow: inset 3px 0 var(--studio-accent);
-}
-
-html[data-workspace-style][data-theme-appearance="high-contrast"] .wf-sequence-item:not(.wf-sequence-runtime) {
-  border-color: var(--studio-border);
-}
-
-html[data-workspace-style="minimal"] .wf-sequence-item:not(.wf-sequence-runtime) { border-color: var(--studio-border); border-radius: var(--studio-radius-md); background: var(--studio-surface); box-shadow: var(--studio-shadow-sm); }
-html[data-workspace-style="minimal"] .wf-sequence-item.is-selected:not(.wf-sequence-runtime) { border-color: var(--studio-selection-mark); background: var(--studio-surface); box-shadow: 0 0 0 1px var(--studio-selection-mark); }
-html[data-workspace-style="minimal"] .wf-sequence-item.wf-sequence-runtime:not(.faulted) { border-color: var(--studio-border); border-radius: var(--studio-radius-md); background: var(--studio-surface); box-shadow: var(--studio-shadow-sm); }
-html[data-workspace-style="minimal"] .wf-sequence-item.wf-sequence-runtime.is-selected:not(.faulted) { border-color: var(--studio-selection-mark); box-shadow: 0 0 0 1px var(--studio-selection-mark); }
-
 .wf-sequence-heading {
   /* Keep the caption in the scrolling flow so compact cards cannot pass under it. */
   position: relative;
@@ -238,7 +195,7 @@ html[data-workspace-style="minimal"] .wf-sequence-item.wf-sequence-runtime.is-se
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  color: var(--studio-warning);
+  color: var(--studio-warning-fg);
 }
 
 .wf-sequence-type,

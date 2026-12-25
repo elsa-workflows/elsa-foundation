@@ -30,7 +30,7 @@ public sealed partial class WorkflowExecutableCompilerTests
             [new("script", ArgumentValue.FromClr(body, "Literal"), null, null, null, null)], bound
                 ? [new("result", new ArgumentValue(JsonSerializer.SerializeToElement(new { referenceKey = "captured", declaringScopeId = "workflow" }), "Variable"), null, null, null, null)] : []);
         var compile = SecretBindingCompilerFixture.CompileAsync(root, [typeof(RunJavaScript)],
-            variables: [new("captured", "captured", new("Any"), null, null)], includeDeclaredInputDefaults: true,
+            variables: [new("captured", "captured", new("Any"), null, null)],
             scriptOutcomeAnalyzer: provider.GetRequiredService<IJavaScriptScriptOutcomeAnalyzer>());
         if (refused) Assert.Contains("VF-UNDEF-001", (await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => compile)).Message);
         else await compile;

@@ -1,6 +1,6 @@
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Constants;
-using Elsa.Activities.Runtime.Core.Models;
 
 namespace Elsa.Integrations.Sdk;
 
@@ -65,7 +65,6 @@ public abstract class ConnectorActivity<TResult> : Activity<TResult>
     protected ValueTask ApplyConnectionAsync(
         HttpRequestMessage request,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken = default)
     {
         if (ConnectionApplicator is null)
@@ -75,18 +74,5 @@ public abstract class ConnectorActivity<TResult> : Activity<TResult>
         }
 
         return ConnectionApplicator.ApplyAsync(request, connection, cancellationToken);
-    }
-}
-
-/// <inheritdoc cref="ConnectorActivity{TResult}"/>
-public abstract class ConnectorActivity : ConnectorActivity<ActivityUnit>
-{
-    protected ConnectorActivity()
-    {
-    }
-
-    protected ConnectorActivity(IHttpClientFactory httpClientFactory, IHttpConnectionApplicator connectionApplicator)
-        : base(httpClientFactory, connectionApplicator)
-    {
     }
 }

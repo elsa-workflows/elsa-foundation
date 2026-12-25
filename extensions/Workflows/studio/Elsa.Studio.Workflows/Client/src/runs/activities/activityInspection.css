@@ -68,7 +68,7 @@
 
 .wf-input-inspection-authored-fallback small {
   color: var(--studio-text-muted);
-  font-family: var(--studio-font-sans);
+  font-family: var(--studio-font-ui);
   font-size: var(--studio-label-size);
 }
 
@@ -572,7 +572,7 @@
   flex-shrink: 0;
 }
 
-/* [data-variant] outranks the workspace styles' transparent ghost background, so the open state stays visible. */
+/* [data-variant] outranks the ghost button's transparent background, so the open state stays visible. */
 .wf-input-inspection-info.studio-button[data-variant][aria-expanded="true"] {
   background: var(--studio-accent-soft);
   color: var(--studio-accent);

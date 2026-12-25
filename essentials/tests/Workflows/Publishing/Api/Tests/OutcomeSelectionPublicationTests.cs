@@ -1,11 +1,10 @@
+using Elsa.Activities;
 using System.Text.Json;
 using Elsa.Activities.Flowchart;
 using Elsa.Activities.Flowchart.Models;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Constants;
-using Elsa.Activities.Runtime.Core.Abstractions;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Scripting.Activities;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Switch.Models;
@@ -15,7 +14,6 @@ using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
@@ -82,18 +80,7 @@ public sealed class OutcomeSelectionPublicationTests
     }
 
     [Fact]
-    public async Task A_node_without_Done_whose_activity_does_not_guarantee_a_selection_is_refused()
-    {
-        var error = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
-            Compile(Leaf("maybe", typeof(MayNotDecide)), typeof(MayNotDecide)));
-
-        Assert.StartsWith("VF-AUTH-013:", error.Message, StringComparison.Ordinal);
-        Assert.Contains("'maybe'", error.Message, StringComparison.Ordinal);
-        Assert.Contains(typeof(MayNotDecide).FullName!, error.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_node_without_Done_whose_activity_always_selects_publishes()
+    public async Task A_node_without_Done_publishes()
     {
         var executable = await Compile(Leaf("decide", typeof(AlwaysDecides)), typeof(AlwaysDecides));
 
@@ -138,7 +125,7 @@ public sealed class OutcomeSelectionPublicationTests
             Literal(nameof(SendHttpRequest.ExpectedStatusCodes), new[] { 200, 404 })
         ], []);
 
-        var executable = await CompileAsync(node, [typeof(SendHttpRequest)], includeDeclaredInputDefaults: true);
+        var executable = await CompileAsync(node, [typeof(SendHttpRequest)]);
 
         var outcomes = executable.RootActivity.ActivityContract!.Outcomes;
         Assert.DoesNotContain(ActivityOutcomes.Done, outcomes);
@@ -160,7 +147,7 @@ public sealed class OutcomeSelectionPublicationTests
             Literal(RunJavaScript.PossibleOutcomesInputKey, new[] { "A", "B" })
         ], []);
 
-        var executable = await CompileAsync(node, [typeof(RunJavaScript)], includeDeclaredInputDefaults: true);
+        var executable = await CompileAsync(node, [typeof(RunJavaScript)]);
 
         var contract = executable.RootActivity.ActivityContract!;
         Assert.Equal(["A", "B", ActivityOutcomes.Done], contract.Outcomes.Order(StringComparer.Ordinal));
@@ -172,7 +159,7 @@ public sealed class OutcomeSelectionPublicationTests
     {
         var node = new ActivityNode("script", typeof(RunJavaScript).FullName!, [Literal("script", "return 1;")], []);
 
-        var executable = await CompileAsync(node, [typeof(RunJavaScript)], includeDeclaredInputDefaults: true);
+        var executable = await CompileAsync(node, [typeof(RunJavaScript)]);
 
         var contract = executable.RootActivity.ActivityContract!;
         Assert.Equal([ActivityOutcomes.Done], contract.Outcomes);
@@ -230,29 +217,21 @@ public sealed class OutcomeSelectionPublicationTests
         return services.BuildServiceProvider().GetRequiredService<IActivityStructureService>();
     }
 
-    /// <summary>Declares two outcomes without Done and selects one on every completion.</summary>
+    /// <summary>Declares two outcomes without Done.</summary>
+    [Activity("Tests.AlwaysDecides"), Version("1.0.0")]
     [ActivityOutcome("Approved")]
     [ActivityOutcome("Rejected")]
-    [SelectsOutcomeOnEveryCompletion]
     public sealed class AlwaysDecides : Activity<string>
     {
-        protected override ValueTask<ActivityTransition<string>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete("decided", "Approved"));
-    }
-
-    /// <summary>Declares two outcomes without Done and does not guarantee a selection.</summary>
-    [ActivityOutcome("Approved")]
-    [ActivityOutcome("Rejected")]
-    public sealed class MayNotDecide : Activity<string>
-    {
-        protected override ValueTask<ActivityTransition<string>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete("undecided"));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete("decided", "Approved"));
     }
 
     /// <summary>An ordinary step: no declared outcomes, so its set is Done.</summary>
+    [Activity("Tests.PlainStep"), Version("1.0.0")]
     public sealed class PlainStep : Activity<string>
     {
-        protected override ValueTask<ActivityTransition<string>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete("step"));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete("step"));
     }
 }

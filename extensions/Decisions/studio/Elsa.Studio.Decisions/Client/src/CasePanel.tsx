@@ -3,7 +3,7 @@ import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Circle, Copy, Pencil, Play, RotateCcw, Trash2, XCircle } from "lucide-react";
 import { SkeletonRows, TechnicalDetails, StudioTimestamp, StudioAlert, StudioButton, StudioTableContainer, StudioField, OverflowMenu, StudioResultState, StudioDialogFooter, StatusChip, StatusPill, StudioSearchInput, StudioToggleButton, PeerViewSwitch } from "@elsa-workflows/studio-ui";
-import { useDialogFocus, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { useDialogFocus, useStudioWorkspaceRetainedEffect, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { can, decisionFailure, deleteCase, deleteRun, failureMessage, getRun, history, listCases, runCases, saveCase, type Comparison, type DecisionAsset, type DecisionCase, type DecisionValue, type DecisionVersion, type Diagnostic, type Scalar, type TestRun } from "./decisionsApi";
 import { parseTable, type Clause } from "./decisionXml";
 import { labelsForXml, RuleExplanation, type ExplanationLabels } from "./RuleExplanation";
@@ -137,13 +137,13 @@ export function CasePanel({ api, asset, candidate, xml, dirty, onDraftStateChang
   }, [editing, busy]);
   const caseChanged = editing !== null && baseline.current !== JSON.stringify({ name, inputs, expected, status, sensitive });
   useEffect(() => { onDraftStateChange?.(caseChanged, busy); }, [caseChanged, busy, onDraftStateChange]);
-  useEffect(() => () => onDraftStateChange?.(false, false), [onDraftStateChange]);
+  useStudioWorkspaceRetainedEffect(() => () => onDraftStateChange?.(false, false), [onDraftStateChange]);
   useEffect(() => {
     if (!outputSupplement) setRightView("inspector");
   }, [outputSupplement]);
   let table; try { table = parseTable(xml); } catch { table = null; }
-  const alive = useRef(true); useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => { let current = true; setLoading(true); setCases([]); setRun(null); setHistoricalRun(false); setRunFailure(null); setRuns([]); setEditing(null); setSelectedCaseId(null); setSearch(""); setStatusFilter("all");
+  const alive = useRef(true); useStudioWorkspaceRetainedEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useStudioWorkspaceRetainedEffect(() => { let current = true; setLoading(true); setCases([]); setRun(null); setHistoricalRun(false); setRunFailure(null); setRuns([]); setEditing(null); setSelectedCaseId(null); setSearch(""); setStatusFilter("all");
     void listCases(api, asset.id).then(items => { if (current) { setCases(items); setSelectedCaseId(items[0]?.id ?? null); } }, failure => { if (current) setError(failureMessage(failure)); }).finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
   }, [api, asset.id]);

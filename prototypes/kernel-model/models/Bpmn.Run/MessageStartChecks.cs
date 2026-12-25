@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Bpmn.Model;
+using BpmnEventDefinitionTypes = global::Bpmn.Model.BpmnEventDefinitionTypes;
 
 namespace Kernel.Bpmn.Run;
 

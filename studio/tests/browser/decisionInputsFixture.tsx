@@ -323,7 +323,7 @@ export function DecisionInputsFixture() {
   const draft = { validationErrors: [] } as unknown as WorkflowDraft;
 
   return (
-    <main className="wf-tokens" style={{ minHeight: "100vh", padding: 16, background: "var(--studio-app-bg)", color: "var(--studio-text)" }}>
+    <main className="wf-tokens" style={{ minHeight: "100vh", padding: 16, background: "var(--studio-bg)", color: "var(--studio-text)" }}>
       <aside
         className="wf-inspector"
         aria-label="Activity inspector"

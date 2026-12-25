@@ -201,6 +201,9 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
   await setCell(1, "input amount", "<= 999"); await button("Save").click();
   await expect(surface.getByText("Your unsaved work is still here.", { exact: false })).toBeVisible();
   await expect(cell(1, "input amount")).toHaveText("<= 999"); await part("decision-conflict", button("Reload server draft"));
+  const editedTab = await activeTab.getAttribute("id");
+  await page.getByRole("button", { name: "New tab", exact: true }).click(); await expect(surface).toBeHidden();
+  await page.locator(`[id="${editedTab}"]`).click(); await expect(cell(1, "input amount"), "Unsaved edits survive a visit to another tab").toHaveText("<= 999");
   await button("Reload server draft").click(); await confirm("Reload"); await expect(cell(1, "input amount")).toHaveText("<= 1000");
   await view("Tests"); await view("Case results"); await surface.getByText(/^Test history/).click(); await button("Load test history").click(); const inspect = surface.getByRole("button", { name: /^Inspect run / }).first(); await expect(inspect).toBeVisible(); await inspect.click();
   await expect(surface.getByText("Detailed values were not retained or are unavailable with your permissions.", { exact: true })).toBeVisible();

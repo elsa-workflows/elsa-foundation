@@ -33,12 +33,6 @@ Keep the Runtime task and form journal to retain completed tasks and reusable fo
 can also display earlier tasks that are still open, with task actions disabled. Update existing
 workflows to the current module-owned `Elsa.CreateUserTask` version and republish them before starting new runs.
 
-When upgrading an existing catalog on a custom shell, keep its configured CLR reconciliation
-source identity. In `ClrActivityReconciliation.Options.RegisteredClrVersions`, set
-`"Elsa.CreateUserTask": "2.0.2"` for the current registration so it continues the same CLR catalog
-authority. The source Workbench, Docker Compose and Essentials shells include this setting.
-Existing catalog versions keep their saved descriptors.
-
 Once a task is opened by the module, a normal restart keeps its original task and wait. A response
 accepted while the workflow is opening the task or is parked stays in the journal until the
 workflow can resume. The workflow run stays protected from deletion until the journal records

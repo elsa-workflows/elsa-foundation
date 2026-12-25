@@ -21,7 +21,7 @@ internal sealed class EventStartRegistrationConfiguration : IEntityTypeConfigura
     public void Configure(EntityTypeBuilder<EventStartRegistrationEntity> b)
     {
         b.ToTable("elsa_engine_event_start_registration");
-        b.HasKey(x => new { x.Tenant, x.Slot, x.Node });
+        b.HasKey(x => new { x.Tenant, x.Slot, x.Ordinal });
         b.HasIndex(x => new { x.Tenant, x.Key, x.Slot }, "IX_elsa_engine_event_start_registration_Match");
     }
 }

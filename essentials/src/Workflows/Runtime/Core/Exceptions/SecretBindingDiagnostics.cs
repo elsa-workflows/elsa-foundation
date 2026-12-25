@@ -1,4 +1,4 @@
-using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Activities;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Exceptions;
@@ -104,17 +104,9 @@ public static class SecretBindingDiagnostics
     public static ArgumentException IntrinsicInputRefused(string nodeId, string inputKey) =>
         Refused(nodeId, inputKey, "workflow intrinsics write their values into persisted workflow state");
 
-    /// <summary>The node's activity consumer is not CLR activation, so nothing would resolve the reference.</summary>
-    public static ArgumentException NonClrConsumerRefused(string nodeId, string inputKey, string consumerKey) =>
+    /// <summary>The node is not a registered activity, so nothing would resolve the reference.</summary>
+    public static ArgumentException UnregisteredActivityRefused(string nodeId, string inputKey, string consumerKey) =>
         Refused(nodeId, inputKey, $"activity consumer '{consumerKey}' does not resolve inputs when the activity runs");
-
-    /// <summary>The CLR activity type cannot be resolved, so its refusals cannot be read.</summary>
-    public static ArgumentException UnresolvedActivityTypeRefused(string nodeId, string inputKey) =>
-        Refused(nodeId, inputKey, "the activity type is not available to check whether the input accepts one");
-
-    /// <summary>The activity is a checkpoint participant, which reads its inputs outside activation.</summary>
-    public static ArgumentException CheckpointParticipantRefused(string nodeId, string inputKey) =>
-        Refused(nodeId, inputKey, "the activity reads its inputs into checkpoint state outside activation");
 
     /// <summary>The input is the activity's value-outcomes input, which derives its outcome ports at publish.</summary>
     public static ArgumentException ValueOutcomesInputRefused(string nodeId, string inputKey) =>

@@ -3,13 +3,11 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Design.Persistence.Core.Entities;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Sequence.Models;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Primitives.Entities;
 using Elsa.Primitives.Models;
 using Elsa.Primitives.Persistence;
@@ -20,7 +18,6 @@ using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Xunit.Abstractions;
@@ -33,7 +30,7 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 
 /// <summary>
 /// Same-input/same-output characterization harness for <see cref="WorkflowExecutableCompiler"/> (W30b, #418).
-/// Compiles a corpus spanning the input-type x structure x resume-target surface and pins, per definition,
+/// Compiles a corpus spanning the input-type x structure surface and pins, per definition,
 /// BOTH the full canonically-serialized <see cref="WorkflowExecutable"/> AND its content-addressable
 /// <c>ArtifactHash</c>. Compiler refactors must keep these snapshots byte-identical unless they deliberately
 /// change a semantic input to content hashing. The hash is the sharpest guard (any drift in the canonical hashing
@@ -385,7 +382,6 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
     {
         var writeLine = ActivityVersion("activity-write-line", "Text", new TypeReference("String"));
         var sequence = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(PinnedSequence), "activity-sequence");
-        var probe = ActivityVersion("activity-probe", typeof(ResumeProbeActivity).FullName!);
         var standardActivities = new[] { writeLine, sequence };
 
         var counter = new Elsa.Expressions.Core.Models.VariableDefinition(
@@ -436,11 +432,7 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
                 standardActivities),
             ["nested-child-slots"] = Standard(
                 WorkflowVersion(SequenceNode("sequence", [Node("write-one", Text("one")), Node("write-two", Text("two"))])),
-                standardActivities),
-            ["resume-target-node"] = new(
-                WorkflowVersion(new ActivityNode("delay-1", "activity-probe", Inputs: [], Outputs: [])),
-                [probe, sequence],
-                RegisterResumeTypes: true)
+                standardActivities)
         };
     }
 
@@ -448,12 +440,11 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
         WorkflowDefinitionVersion version,
         ActivityDefinitionVersion[] activities,
         IReadOnlyCollection<ExecutableDependencyClaim>? dependencies = null) =>
-        new(version, activities, RegisterResumeTypes: false, dependencies);
+        new(version, activities, dependencies);
 
     private sealed record CorpusEntry(
         WorkflowDefinitionVersion Version,
         ActivityDefinitionVersion[] Activities,
-        bool RegisterResumeTypes,
         IReadOnlyCollection<ExecutableDependencyClaim>? Dependencies = null)
     {
         public WorkflowExecutableCompileRequest Request => new(
@@ -479,15 +470,11 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
 
         public WorkflowExecutableCompiler BuildCompiler(IActivityStructureService structureService)
         {
-            var registry = TestWellKnownTypeRegistry.Create();
-            if (RegisterResumeTypes)
-                registry.RegisterType(typeof(ResumeProbeActivity), typeof(ResumeProbeActivity).FullName!);
-
             return TestCompiler.Create(
                 new FakeVersionStore(Version),
                 new FakeActivityVersionStore([.. Activities]),
                 structureService,
-                registry,
+                TestWellKnownTypeRegistry.Create(),
                 metadataEnricher: Dependencies is null ? null : new FixedCompilationEnricher(Dependencies));
         }
     }
@@ -508,12 +495,6 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
             ExecutableNode rootActivity,
             CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(new ExecutableCompilationEnrichment(rootActivity, dependencies));
-    }
-
-    private sealed class ResumeProbeActivity : IActivityResult<ActivityUnit>
-    {
-        [ResumeTarget("resume-target:probe")]
-        public ValueTask OnResumeAsync() => ValueTask.CompletedTask;
     }
 
     // ---- Builders (mirror WorkflowExecutableCompilerTests) --------------------------------------------
@@ -588,16 +569,11 @@ public sealed class WorkflowExecutableCompilerGoldenTests(ITestOutputHelper outp
                 ActivityTypeKey = activityTypeKey,
                 Category = "Test"
             },
-            ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+            ProviderKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+            ConsumerKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(
-                id switch
-                {
-                    "activity-probe" => TypeAliasConvention.CanonicalAlias(typeof(ResumeProbeActivity)),
-                    _ => TestActivityAliases.ForActivityVersionId(id)
-                })),
+            DescriptorPayload = TestActivityPayloads.ForActivityVersionId(id),
             Inputs = inputs ?? []
         };
 

@@ -38,10 +38,8 @@ public sealed class Elsa3NativeStructureRawDataTests
         for (var index = 1; index < depth; index++) root = Sequence("container-" + index, root);
         var definition = ConversionServices.Definition(root);
 
-        await using var provider = ConversionServices.Create(RealActivityCatalog.CreateWith(typeof(JsonOrderImportActivity).Assembly));
-        var registry = provider.GetRequiredService<IWellKnownTypeRegistry>();
-        foreach (var type in new[] { typeof(JsonImportOrder), typeof(JsonOrderImportActivity) })
-            registry.RegisterType(type, TypeAliasConvention.CanonicalAlias(type));
+        await using var provider = ConversionServices.Create(RealActivityCatalog.CreateWith(ReplacingTestActivities.Register), configure: ReplacingTestActivities.Register);
+        provider.GetRequiredService<IWellKnownTypeRegistry>().RegisterType(typeof(JsonImportOrder), TypeAliasConvention.CanonicalAlias(typeof(JsonImportOrder)));
         await using var scope = provider.CreateAsyncScope();
         var converted = await scope.ServiceProvider.GetRequiredService<IElsa3DefinitionConverter>().ConvertAsync(new(definition));
         Assert.True(converted.Succeeded, Describe(converted.Diagnostics));

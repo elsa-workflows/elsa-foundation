@@ -15,7 +15,7 @@ public sealed class Microsoft365PagingAndUploadTests
         harness.Http.EnqueueJson("""{"value":[{"id":"m2","subject":"two"},{"id":"m3","subject":"three"}],"@odata.nextLink":"https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$skip=3"}""");
         var activity = Microsoft365TestSupport.Activity<ListMessages>(harness, list => list.MaxItems = 2);
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal(["m1", "m2"], result.Select(message => message.Id));
         Assert.Equal(2, harness.Http.Recorded.Count);
         Microsoft365TestSupport.AssertBearer(harness.Http.Recorded[0]);
@@ -35,7 +35,7 @@ public sealed class Microsoft365PagingAndUploadTests
             list.EndDateTime = new DateTimeOffset(2026, 10, 26, 0, 0, 0, TimeSpan.Zero);
         });
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal(["e1"], result.Select(item => item.Id));
         Assert.Single(harness.Http.Recorded);
     }
@@ -47,7 +47,7 @@ public sealed class Microsoft365PagingAndUploadTests
         harness.Http.EnqueueJson("""{"value":[{"id":"m1","subject":"one"}],"@odata.nextLink":"http://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$skip=1"}""");
         var activity = Microsoft365TestSupport.Activity<ListMessages>(harness);
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal(["m1"], result.Select(message => message.Id));
         Assert.Single(harness.Http.Recorded);
     }
@@ -63,7 +63,7 @@ public sealed class Microsoft365PagingAndUploadTests
             upload.Content = "hello"u8.ToArray();
         });
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal("item-1", result.Id);
         Assert.Equal("note.txt", result.Name);
         var request = Assert.Single(harness.Http.Recorded);
@@ -86,7 +86,7 @@ public sealed class Microsoft365PagingAndUploadTests
             upload.ConflictBehavior = "replace";
         });
 
-        Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        await activity.CompleteAsync();
         var request = Assert.Single(harness.Http.Recorded);
         Assert.Equal(HttpMethod.Put, request.Method);
         Microsoft365TestSupport.AssertConflictBehavior(request, "replace");
@@ -103,7 +103,7 @@ public sealed class Microsoft365PagingAndUploadTests
             upload.ConflictBehavior = "upsert";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_input", fault.Code);
         Assert.Empty(harness.Http.Recorded);
     }
@@ -142,7 +142,7 @@ public sealed class Microsoft365PagingAndUploadTests
             };
         });
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal("item-2", result.Id);
         Assert.Equal(4, harness.Http.Recorded.Count);
 
@@ -183,7 +183,7 @@ public sealed class Microsoft365PagingAndUploadTests
             upload.Upload = new Microsoft365UploadOptions { SimpleUploadMaxBytes = 4, ChunkSizeBytes = 4 };
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_response", fault.Code);
         Assert.Single(harness.Http.Recorded);
     }
@@ -209,7 +209,7 @@ public sealed class Microsoft365PagingAndUploadTests
             upload.Upload = new Microsoft365UploadOptions { SimpleUploadMaxBytes = 2, ChunkSizeBytes = 8 };
         });
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal("item-3", result.Id);
         Assert.Equal(2, harness.Http.Recorded.Count);
         Assert.Null(harness.Http.Recorded[1].Authorization);

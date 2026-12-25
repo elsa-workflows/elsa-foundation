@@ -3,9 +3,6 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ShellFrame } from "../app/App";
-import { ThemeProvider } from "../app/components/ThemeProvider";
-import { AppearancePage } from "../app/settings/AppearancePage";
-import { appearanceResetStorageKeys } from "../app/themes/appearance";
 
 const collapsedKey = "elsa-studio-bottom-panel-collapsed";
 const maximizedKey = "elsa-studio-bottom-panel-maximized";
@@ -18,7 +15,7 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  appearanceResetStorageKeys.forEach(key => window.localStorage.removeItem(key));
+  window.localStorage.clear();
 });
 
 afterEach(() => {
@@ -27,7 +24,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   Object.defineProperty(window, "innerHeight", { configurable: true, value: originalHeight });
-  appearanceResetStorageKeys.forEach(key => window.localStorage.removeItem(key));
+  window.localStorage.clear();
 });
 
 function DummyPanel() {
@@ -41,19 +38,17 @@ const panels = [
 
 function renderShell(children: React.ReactNode = <div>page</div>, toastHost?: React.ReactNode) {
   flushSync(() => root.render(
-    <ThemeProvider>
-      <ShellFrame
-        navigation={[{ id: "dashboard", label: "Dashboard", path: "/dashboard" }]}
-        panels={panels}
-        path="/dashboard"
-        title="Dashboard"
-        backendBaseUrl="https://backend.example/"
-        onNavigate={() => {}}
-        toastHost={toastHost}
-      >
-        {children}
-      </ShellFrame>
-    </ThemeProvider>
+    <ShellFrame
+      navigation={[{ id: "dashboard", label: "Dashboard", path: "/dashboard" }]}
+      panels={panels}
+      path="/dashboard"
+      title="Dashboard"
+      backendBaseUrl="https://backend.example/"
+      onNavigate={() => {}}
+      toastHost={toastHost}
+    >
+      {children}
+    </ShellFrame>
   ));
 }
 
@@ -172,44 +167,5 @@ describe("bottom panel default", () => {
 
     expect(bottomPanel()?.style.getPropertyValue("--bottom-panel-height")).toBe("260px");
     expect(window.localStorage.getItem("elsa-studio-bottom-panel-height")).toBe("260");
-  });
-
-  it("keeps Reset appearance preferences cleared after the mounted shell restores its defaults", async () => {
-    Object.defineProperty(window, "innerHeight", { configurable: true, value: 900 });
-    const stored: Record<string, string> = {
-      "elsa-studio-theme": "drift",
-      "elsa-studio-workspace-style": "focus",
-      "elsa-studio-color-scheme": "meridian",
-      "elsa-studio-theme-mode": "dark",
-      "elsa-studio-nav-mode": "top",
-      "elsa-studio-sidebar-collapsed": "true",
-      "elsa-studio-bottom-panel-collapsed": "false",
-      "elsa-studio-bottom-panel-height": "320",
-      "elsa-studio-bottom-panel-maximized": "true",
-      "elsa-studio-active-bottom-panel": "logs"
-    };
-    Object.entries(stored).forEach(([key, value]) => localStorage.setItem(key, value));
-    renderShell(<AppearancePage onNavigate={() => {}} />);
-    for (let tick = 0; tick < 3; tick++) await new Promise(resolve => setTimeout(resolve, 0));
-    expect(bottomPanel()?.classList.contains("maximized")).toBe(true);
-    expect(bottomPanel()?.getAttribute("style")).toContain("320px");
-
-    const reset = Array.from(container.querySelectorAll("button"))
-      .find(button => button.textContent?.trim() === "Reset appearance")!;
-    flushSync(() => reset.click());
-    for (let tick = 0; tick < 3; tick++) await new Promise(resolve => setTimeout(resolve, 0));
-
-    expect(bottomPanel()?.classList.contains("collapsed")).toBe(true);
-    expect(bottomPanel()?.classList.contains("maximized")).toBe(false);
-    expect(bottomPanel()?.style.getPropertyValue("--bottom-panel-height")).toBe("");
-    appearanceResetStorageKeys.forEach(key => expect(localStorage.getItem(key), key).toBeNull());
-
-    flushSync(() => container.querySelector<HTMLButtonElement>('[aria-label="Expand bottom panel"]')!.click());
-    const resize = container.querySelector('[aria-label="Resize bottom panel"]')!;
-    flushSync(() => resize.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })));
-    expect(localStorage.getItem("elsa-studio-bottom-panel-height")).toBe("276");
-    flushSync(() => container.querySelector<HTMLButtonElement>('[data-tab-id="logs"]')!.click());
-    expect(localStorage.getItem("elsa-studio-active-bottom-panel")).toBe("logs");
-    expect(localStorage.getItem(collapsedKey)).toBe("false");
   });
 });

@@ -7,7 +7,7 @@ for (const mode of ["light", "dark"] as const) {
       await page.addInitScript(mode => {
         localStorage.setItem("elsa-studio-theme-mode", mode);
       }, mode);
-      await page.goto("/workspace-appearance.html?composition=sequence&bottom-panel");
+      await page.goto("/studio-shell.html?composition=sequence&bottom-panel");
       if (width < 600) await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Expand bottom panel", exact: true }).click();
       await page.getByRole("tab", { name: "Properties", exact: true }).click();
@@ -46,7 +46,7 @@ for (const mode of ["light", "dark"] as const) {
   test(`keeps saved workflow metadata readable at 360px in ${mode}`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 900 });
     await page.addInitScript(mode => localStorage.setItem("elsa-studio-theme-mode", mode), mode);
-    await page.goto("/workspace-appearance.html?composition=sequence");
+    await page.goto("/studio-shell.html?composition=sequence");
     await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Expand activities panel", exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Properties", exact: true }).click();

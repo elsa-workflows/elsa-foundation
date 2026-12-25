@@ -6,8 +6,6 @@ Each activity is one class on `Elsa.Activities.Contracts`. `ActivitiesPrimitives
 `services.AddActivity<T>()`, which derives the descriptor that publication, validation and execution share.
 `WriteLine` is the smallest example: one `[ActivityInput]` property and one `ExecuteAsync` method.
 
-The feature also registers `ClrActivityActivator` for activities that have not moved to the public contract yet.
-
 ## `Log`
 
 `Log` writes one entry to the host's logging through `ILoggerFactory` (spec 1254). Its inputs are all optional:
@@ -38,8 +36,8 @@ correlation leave the wait unscoped, preserving broadcast delivery.
 
 `PublishEvent` (`Elsa.PublishEvent`, spec 135) is its **send** sibling. Its inputs are `EventName` (required),
 `CorrelationId` (optional; narrows resume fan-in to waits retaining the same nonblank value, while null/blank
-remains broadcast), and `Payload` (optional `JsonElement`). A correlated send starts no workflow, because starts
-listen on the event name alone. The activity completes `Done` at once
+remains broadcast), and `Payload` (optional `JsonElement`). A workflow that a correlated send starts gets that value
+as its own correlation id. The activity completes `Done` at once
 and returns the event as a `Publication` effect. The kernel commits that effect with the step and delivers it after
 the commit, so an event is never lost between the two. One send starts every published workflow that listens on the
 name and resumes every waiting `Event` with that name. `IsLocalEvent` limits it to waits in the publishing run.

@@ -206,41 +206,6 @@ public sealed class RuntimeVolatileWaitContractTests
             cancellationBehavior: VolatileWaitCancellationBehavior.CancelWait));
     }
 
-    [Fact]
-    public void VolatileWaitPolicyDecision_RequiresReasonWhenDenied()
-    {
-        Assert.Throws<ArgumentException>(() => new RuntimeVolatileWaitPolicyDecision(
-            isAllowed: false,
-            hostShutdownBehavior: VolatileWaitHostShutdownBehavior.CancelWait,
-            cancellationBehavior: VolatileWaitCancellationBehavior.CancelWait,
-            durableFallbackPolicy: VolatileWaitDurableFallbackPolicy.NotAllowed,
-            maximumDuration: TimeSpan.FromSeconds(30),
-            reason: null));
-    }
-
-    [Fact]
-    public void VolatileWaitPolicyRequest_ExposesHostGuardrails()
-    {
-        var request = new RuntimeVolatileWaitPolicyRequest(
-            workflowExecutionId: "wfexec-1",
-            activityExecutionId: "actexec-1",
-            branchId: "branch-a",
-            awaitableKind: "timer",
-            requestedDuration: TimeSpan.FromSeconds(5),
-            hostSupportsInMemoryContinuation: true,
-            requestedHostShutdownBehavior: VolatileWaitHostShutdownBehavior.CancelWait,
-            requestedCancellationBehavior: VolatileWaitCancellationBehavior.CompleteWithCancellationResult,
-            durableFallbackPolicy: VolatileWaitDurableFallbackPolicy.AllowedWhenBookmarkDeclared,
-            metadata: new Dictionary<string, string> { ["Host"] = "http" });
-
-        Assert.True(request.HostSupportsInMemoryContinuation);
-        Assert.Equal(TimeSpan.FromSeconds(5), request.RequestedDuration);
-        Assert.Equal(VolatileWaitHostShutdownBehavior.CancelWait, request.RequestedHostShutdownBehavior);
-        Assert.Equal(VolatileWaitCancellationBehavior.CompleteWithCancellationResult, request.RequestedCancellationBehavior);
-        Assert.Equal(VolatileWaitDurableFallbackPolicy.AllowedWhenBookmarkDeclared, request.DurableFallbackPolicy);
-        Assert.Equal("http", request.Metadata["Host"]);
-    }
-
     private VolatileWaitRegistration NewVolatileWait() => new(
         waitId: "wait-1",
         workflowExecutionId: "wfexec-1",

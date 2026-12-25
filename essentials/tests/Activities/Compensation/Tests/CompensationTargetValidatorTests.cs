@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Elsa.Activities.Compensation.Activities;
 using Elsa.Activities.Compensation.Internal;
@@ -9,7 +10,6 @@ using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Xunit;
-using RuntimeActivityInput = Elsa.Activities.Runtime.Core.Attributes.ActivityInputAttribute;
 
 namespace Elsa.Activities.Compensation.Tests;
 
@@ -111,9 +111,7 @@ public sealed class CompensationTargetValidatorTests
     {
         // Studio's target editor (spec 258 T321) claims these hints; renaming one silently drops the picker.
         var input = activityType.GetProperty("Scope")!
-            .GetCustomAttributes(typeof(RuntimeActivityInput), inherit: false)
-            .Cast<RuntimeActivityInput>()
-            .Single();
+            .GetCustomAttribute<ActivityInputAttribute>(inherit: false)!;
 
         Assert.Equal(("scope", uiHint), (input.Key, input.UIHint));
     }

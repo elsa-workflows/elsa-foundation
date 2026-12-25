@@ -18,7 +18,7 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Flowchart;
 using Elsa.Activities.Flowchart.Models;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Sequence.Models;
 using Elsa.Primitives.Entities;
@@ -42,7 +42,6 @@ using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Runtime.Api.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Services.Triggers;
@@ -67,11 +66,8 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     private readonly ActivityDefinitionVersion _writeLineActivity = ActivityVersion("activity-write-line", "Text", new TypeReference("String"));
     private readonly ActivityDefinitionVersion _sequenceActivity =
         SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(SequenceActivity), "activity-sequence");
-    private readonly ActivityDefinitionVersion _flowchartActivity = ActivityVersion(
-        "activity-flowchart",
-        typeof(FlowchartActivity).FullName!,
-        [],
-        StructureFacet(FlowchartActivity.StructureKind, FlowchartActivity.StructureSchemaVersion));
+    private readonly ActivityDefinitionVersion _flowchartActivity =
+        SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(FlowchartActivity), "activity-flowchart");
     private readonly ActivityDefinitionVersion _ifActivity =
         SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(IfActivity), "activity-if");
     private readonly IActivityStructureService _activityStructureService = ActivityStructureService();
@@ -219,8 +215,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         if (cycle)
             connections.Add(new(new FlowchartEndpoint("consumer", "Done"), new FlowchartEndpoint("start", null)));
         var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(DefaultResultProducer), TypeAliasConvention.CanonicalAlias(typeof(DefaultResultProducer)));
-        var producer = SecretBindingCompilerFixture.ClrActivityVersion(typeof(DefaultResultProducer));
+        var producer = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(DefaultResultProducer));
         var version = WorkflowVersion(FlowchartNode("flowchart",
             [Node("start", Text("start")), new ActivityNode("producer", producer.Id, [], []), Node("consumer", read)], connections, "start"));
         var before = await CountPublishWritesAsync();
@@ -263,12 +258,10 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var read = new WorkflowArgumentState("Text", ArgumentValue.FromClr(
             JsonSerializer.SerializeToElement(new { producerNodeId = "producer", projectionKey = "$result" }), "ActivityResult"), null, null, null, null);
         var registry = TestWellKnownTypeRegistry.Create();
-        foreach (var type in new[] { typeof(DefaultResultProducer), typeof(BpmnProcess), typeof(BpmnDecision), typeof(CompensationScope) })
-            registry.RegisterType(type, TypeAliasConvention.CanonicalAlias(type));
-        var producerVersion = SecretBindingCompilerFixture.ClrActivityVersion(typeof(DefaultResultProducer));
-        var processVersion = SecretBindingCompilerFixture.ClrActivityVersion(typeof(BpmnProcess));
-        var decisionVersion = SecretBindingCompilerFixture.ClrActivityVersion(typeof(BpmnDecision));
-        var scopeVersion = SecretBindingCompilerFixture.ClrActivityVersion(typeof(CompensationScope));
+        var producerVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(DefaultResultProducer));
+        var processVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(BpmnProcess));
+        var decisionVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(BpmnDecision));
+        var scopeVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(CompensationScope));
         var producer = new ActivityNode("producer", producerVersion.Id, [], []);
         var consumer = Node("consumer", read);
         ActivityNode root;
@@ -1201,7 +1194,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var published = await Handler(
                 WorkflowVersion(root),
                 _writeLineActivity,
-                SecretBindingCompilerFixture.ClrActivityVersion(typeof(DeclaredInputsActivity)),
+                SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(DeclaredInputsActivity)),
                 _sequenceActivity)
             .Handle(new PublishWorkflow("version-1"), CancellationToken.None);
 
@@ -1711,10 +1704,9 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         IWorkflowDefinitionVersionStore versionStore,
         IExpressionDraftSemanticValidator? expressionValidator = null,
         bool configureExpressionValidator = true,
-        ILogger<PublishWorkflowRequestHandler>? logger = null,
-        IReadOnlyCollection<IActivityTriggerStimulusProvider>? triggerProviders = null)
+        ILogger<PublishWorkflowRequestHandler>? logger = null)
     {
-        var extractor = new WorkflowTriggerBindingExtractor(triggerProviders ?? []);
+        var extractor = new WorkflowTriggerBindingExtractor([]);
         return new(
             compiler,
             _store,
@@ -1969,11 +1961,11 @@ public sealed partial class PublishWorkflowRequestHandlerTests
                 ActivityTypeKey = activityTypeKey,
                 Category = "Test"
             },
-            ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+            ProviderKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+            ConsumerKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(TestActivityAliases.ForActivityVersionId(id))),
+            DescriptorPayload = TestActivityPayloads.ForActivityVersionId(id),
             Inputs = inputs,
             DesignFacets = designFacets
         };

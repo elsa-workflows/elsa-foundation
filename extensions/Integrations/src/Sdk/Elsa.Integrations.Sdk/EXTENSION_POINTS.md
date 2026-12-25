@@ -26,9 +26,9 @@ The `http` connection type (api-key, basic, bearer), `[ActivityConnection]`, `Co
 
 ---
 
-## Packaging copy
+## Activities
 
-`ConnectorManifest.FromAssembly` is a build-time packaging copy of `[Activity]` / `[ActivityInput]` / `[Version]` / `[TriggerActivity]`. It is not an `IActivityReconciliationSource` and is never a catalog. CLR reconciliation remains the source of activity metadata.
+A connector registers each activity class with `AddActivity<T>()` (`Elsa.Activities.Contracts`). The registration is the only source of the activity's metadata.
 
 ---
 

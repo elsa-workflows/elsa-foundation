@@ -80,6 +80,7 @@ public sealed class PrimitiveLeafConformanceTests
     [Theory]
     [InlineData(false, null, "event:Signed")]
     [InlineData(true, "order-7", "event-correlation:")]
+    [InlineData(false, " order-7 ", "event-correlation:")]
     public Task PublishEvent_replays_the_key_payload_and_delivery_scope(bool local, string? correlation, string keyPrefix)
     {
         var payload = JsonSerializer.SerializeToElement(new { approved = true });
@@ -99,6 +100,7 @@ public sealed class PrimitiveLeafConformanceTests
             else
                 Assert.StartsWith(keyPrefix, publication.Key);
             Assert.Equal(local, publication.LocalOnly);
+            Assert.Equal(correlation is null || local ? null : new Contract.Effect.Publication.CorrelatedStart("event:Signed", "order-7"), publication.Starts);
             Assert.True(JsonElement.DeepEquals(payload, publication.Payload!.Value));
         });
     }

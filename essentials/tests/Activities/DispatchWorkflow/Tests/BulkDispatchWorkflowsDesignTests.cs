@@ -3,18 +3,12 @@ using Elsa.Activities.DispatchWorkflow.Design.Models;
 using Elsa.Activities.DispatchWorkflow.Design.Services;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Models;
-using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Primitives.Models;
-using Elsa.Workflows.Runtime.Core.Background;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Xunit;
-using BulkDispatchWorkflowsActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows;
-using LegacyActivityChildSlotAttribute = Elsa.Activities.Runtime.Core.Attributes.ActivityChildSlotAttribute;
-using LegacyActivityInputAttribute = Elsa.Activities.Runtime.Core.Attributes.ActivityInputAttribute;
 
 namespace Elsa.Activities.DispatchWorkflow.Tests;
 
@@ -31,58 +25,9 @@ public sealed class BulkDispatchWorkflowsDesignTests
     private readonly BulkDispatchSlotValidator _validator = new(
         new DefaultActivityStructureService([new BulkDispatchWorkflowsStructureHandler()]),
         new TypeKeyActivityCatalog()
-            .Add(BulkVersion, BulkDispatchWorkflowsConstants.CatalogTypeKey)
+            .Add(BulkVersion, BulkDispatchWorkflowsConstants.ActivityType)
             .Add(DispatchVersion, DispatchWorkflowConstants.ActivityType)
             .Add(LeafVersion, "Test.Leaf"));
-
-    [Fact]
-    public void The_activity_has_its_type_key_three_single_slots_and_no_fault_handler()
-    {
-        Assert.Equal("Elsa.BulkDispatchWorkflows", ActivityTypeMetadata.GetDeclaredActivityType(typeof(BulkDispatchWorkflowsActivity)));
-        Assert.Equal(BulkDispatchWorkflowsConstants.CatalogTypeKey, BulkDispatchWorkflowsActivity.ActivityType);
-        Assert.False(typeof(IRuntimeStructuralActivity).IsAssignableFrom(typeof(BulkDispatchWorkflowsActivity)));
-        Assert.False(typeof(IRuntimeActivityChildCompletionHandler).IsAssignableFrom(typeof(BulkDispatchWorkflowsActivity)));
-        var slots = typeof(BulkDispatchWorkflowsActivity).GetCustomAttributes(typeof(LegacyActivityChildSlotAttribute), false)
-            .Cast<LegacyActivityChildSlotAttribute>()
-            .Select(slot => (slot.Name, slot.Property, slot.Cardinality))
-            .ToArray();
-        Assert.Equal(
-            [
-                ("BulkDispatchWorkflows.Dispatch", "dispatch", ActivityChildSlotCardinalities.Single),
-                ("BulkDispatchWorkflows.ChildCompleted", "childCompleted", ActivityChildSlotCardinalities.Single),
-                ("BulkDispatchWorkflows.ChildFaulted", "childFaulted", ActivityChildSlotCardinalities.Single)
-            ],
-            slots);
-
-        // FR-008: the incident strategy decides every child fault, so the activity handles none itself.
-        Assert.False(typeof(IRuntimeActivityChildFaultHandler).IsAssignableFrom(typeof(BulkDispatchWorkflowsActivity)));
-        Assert.False(typeof(IRuntimeActivityDescendantFaultHandler).IsAssignableFrom(typeof(BulkDispatchWorkflowsActivity)));
-        // It keeps waiting for a faulted child without consuming its fault, so RescheduleActivity can end the pass.
-        Assert.True(typeof(IRuntimeAcceptsRescheduledFaultedChild).IsAssignableFrom(typeof(BulkDispatchWorkflowsActivity)));
-        Assert.Equal(16, BulkDispatchWorkflowsConstants.Window);
-        Assert.Equal(1000, BulkDispatchWorkflowsConstants.ItemCap);
-        var inputs = typeof(BulkDispatchWorkflowsActivity).GetProperties()
-            .Where(property => property.IsDefined(typeof(LegacyActivityInputAttribute), false)).ToArray();
-        Assert.Equal(["Items", "RetryFailedItems"], inputs.Select(property => property.Name).Order(StringComparer.Ordinal));
-        var retry = Assert.Single(inputs, property => property.Name == nameof(BulkDispatchWorkflowsActivity.RetryFailedItems));
-        Assert.Equal(typeof(bool), retry.PropertyType);
-        Assert.Equal("false", Assert.IsType<LegacyActivityInputAttribute>(retry.GetCustomAttributes(typeof(LegacyActivityInputAttribute), false).Single()).DefaultValue);
-        Assert.False(new BulkDispatchWorkflowsActivity().RetryFailedItems);
-    }
-
-    [Fact]
-    public void Background_placement_refuses_bulk_dispatch_without_authored_children_or_structure()
-    {
-        var refusal = BackgroundEligibility.CheckPublication(new BackgroundEligibilitySubject("bulk")
-        {
-            ActivityType = typeof(BulkDispatchWorkflowsActivity),
-            Placement = ActivityExecutionPlacement.Background
-        });
-
-        Assert.NotNull(refusal);
-        Assert.Equal(BackgroundEligibilityCriterion.C1, refusal.Criterion);
-        Assert.Equal("structural activities and nodes with children are not supported", refusal.Reason);
-    }
 
     [Fact]
     public void The_handler_projects_replaces_compiles_and_remaps_the_three_slots()

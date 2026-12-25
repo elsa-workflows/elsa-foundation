@@ -8,6 +8,7 @@ using CShells.Lifecycle;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.Management;
+using Elsa.Connections.Management.Revoke;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
@@ -69,7 +70,7 @@ public sealed class ConnectionsLifecycleTests
                 var resolver = scope.ServiceProvider.GetRequiredService<IConnectionResolver>();
                 await using (var resolved = await resolver.ResolveAsync(new() { TenantId = "tenant", Name = "mail", RequiredType = ConnectionTypeNames.Http }))
                     Assert.Equal("fixture-only-token", (await resolved.GetSensitiveAsync(HttpConnectionSecretFields.Token)).Reveal());
-                await manager.RevokeAsync("tenant", "mail");
+                await scope.ServiceProvider.GetRequiredService<RevokeConnection>().HandleAsync("tenant", "mail", default);
                 await Assert.ThrowsAsync<ConnectionUnavailableException>(async () => await resolver.ResolveAsync(new() { TenantId = "tenant", Name = "mail", RequiredType = ConnectionTypeNames.Http }));
             }
         }

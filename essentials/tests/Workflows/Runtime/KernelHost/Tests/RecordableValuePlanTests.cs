@@ -1,4 +1,3 @@
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scripting;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;

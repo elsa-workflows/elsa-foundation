@@ -122,12 +122,12 @@ internal static class PostgresRootStateFamilyChecks
             .OrderBy(m => m.Seq).ToListAsync(ct);
         Check(rows is [{ ReplyTo: not null }, { ReplyTo: not null }], $"both occurrences carry their reply routes");
         var direct = (await admission.ReadPendingDirectAsync(Tenant, held.Reference, ct)).Single();
-        var command = PostgresRootAdmission.DecodeOperator(rows[1], held.Reference);
+        var command = OperatorRows.Decode(rows[1], held.Reference);
         Check(direct is { Id: "approve", Payload: "\"Ada\"" } && direct.ReplyTo == request.ReplyAddress(Node) &&
             command is { Kind: Kinds.Terminate, Operator.RootHeldReply: true } && command.ReplyTo == route,
             $"the direct request decodes with its route and the operator decodes as a held Terminate");
         Check(PostgresRootAdmission.InspectDirectHeader(rows[0].Start, held.Reference, rows[0].Id, rows[0].Kind, rows[0].Due, true).Id == "approve" &&
-            PostgresRootAdmission.InspectOperatorHeader(rows[1].Start, held.Reference, rows[1].Id, rows[1].Kind, rows[1].Due, true).Id == "stop",
+            OperatorRows.Inspect(rows[1].Start, held.Reference, rows[1].Id, rows[1].Kind, rows[1].Due, true).Id == "stop",
             $"inspection reads both held headers");
         Refused(() => PostgresRootAdmission.DecodeDirect(rows[0], held.Reference, replies: false), $"a profile without direct replies refuses the held request");
     }

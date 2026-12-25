@@ -30,12 +30,9 @@
 .ad-dependency-path h3 { margin: .2rem 0 0; overflow-wrap: anywhere; font-size: var(--studio-section-title-size); }
 .ad-dependency-path ol { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .ad-dependency-path li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .65rem; padding: .55rem; border-radius: var(--studio-radius); background: var(--studio-surface-muted); }
-.ad-dependency-path li > span { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; color: var(--studio-accent-contrast); background: var(--studio-accent); }
+.ad-dependency-path li > span { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; color: var(--studio-accent-text); background: var(--studio-accent); }
 .ad-dependency-path li div { display: grid; min-width: 0; }
 .ad-dependency-path code { overflow-wrap: anywhere; color: var(--studio-text-muted); }
-
-html[data-theme-material] .ad-dependency-controls, html[data-theme-material] .ad-dependency-table-scroll, html[data-theme-material] .ad-dependency-path { background: var(--studio-material-panel-bg); background-size: var(--studio-material-panel-bg-size); }
-html[data-theme-material] .ad-dependency-controls select { background: var(--studio-material-well-bg); background-size: var(--studio-material-well-bg-size); box-shadow: var(--studio-material-well-shadow); }
 
 @media (max-width: 980px) {
   .ad-dependency-controls, .ad-dependency-snapshot { grid-template-columns: repeat(2, minmax(0, 1fr)); }

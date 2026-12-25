@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 using System.Reflection;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Constants;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities;
 using Elsa.Integrations.Sdk;
 using Elsa.Integrations.Sdk.Testing;
 using Elsa.Integrations.Tests.Support;
@@ -16,10 +16,10 @@ public sealed class AuthenticatedHttpTests
     [Fact]
     public void Sdk_does_not_ship_a_second_http_auth_handler()
     {
-        var types = typeof(ConnectorActivity).Assembly.GetTypes();
+        var types = typeof(ConnectorActivity<>).Assembly.GetTypes();
         Assert.DoesNotContain(types, type => type.Name is "IntegrationsHttpAuthHandler" or "IntegrationsHttpAuthScope");
         Assert.DoesNotContain(types, type => typeof(DelegatingHandler).IsAssignableFrom(type));
-        Assert.Null(typeof(ConnectorActivity).GetMethod(
+        Assert.Null(typeof(ConnectorActivity<>).GetMethod(
             "PushHttpAuth",
             BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.FlattenHierarchy));
     }
@@ -27,7 +27,7 @@ public sealed class AuthenticatedHttpTests
     [Fact]
     public void Sdk_does_not_export_test_fakes()
     {
-        var names = typeof(ConnectorActivity).Assembly.GetTypes().Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
+        var names = typeof(ConnectorActivity<>).Assembly.GetTypes().Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
         Assert.DoesNotContain("ConnectorHarness", names);
         Assert.DoesNotContain("InMemorySecretValueResolver", names);
         Assert.DoesNotContain("InMemoryHttpConnectionApplicator", names);
@@ -78,7 +78,7 @@ public sealed class AuthenticatedHttpTests
             Connection = new ConnectionReference("acme", "http")
         };
 
-        await activity.ExecuteForTestsAsync(NewContext());
+        await activity.RunAsync();
 
         var applied = Assert.Single(harness.Connections.Applied);
         Assert.Equal(new ConnectionReference("acme", "http"), applied.Connection);
@@ -124,7 +124,4 @@ public sealed class AuthenticatedHttpTests
         Assert.DoesNotContain(harness.LogMessages, message => message.Contains("Authorization", StringComparison.OrdinalIgnoreCase)
             && message.Contains("tok-secret", StringComparison.Ordinal));
     }
-
-    private static ActivityExecutionContext NewContext() =>
-        new("wf", "actexec-1", "attempt-1", "node-1", CancellationToken.None);
 }

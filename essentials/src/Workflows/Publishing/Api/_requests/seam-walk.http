@@ -13,30 +13,11 @@
 
 @host = http://localhost:5095/default
 
-### 1. Add a provider-neutral CLR activity catalog row.
-POST {{host}}/design/activities/definitions
-Content-Type: application/json
-
-{
-  "activityTypeKey": "Acme.Activities.SendGreeting",
-  "sourceKind": "Json",
-  "sourceId": "example-catalog",
-  "providerKey": "elsa.clr-activity",
-  "providerSchemaVersion": "1",
-  "consumerKey": "elsa.clr-activity",
-  "consumerSchemaVersion": "1",
-  "descriptorPayload": {
-    "typeAlias": "Acme.Activities.SendGreeting"
-  },
-  "category": "Examples",
-  "displayName": "Send greeting"
-}
-
-### 2. List constructable versions and inspect their stable provider/consumer key/schema identity.
+### 1. List constructable versions and inspect their stable provider/consumer key/schema identity.
 GET {{host}}/publishing/activities
 
-### 3. Inspect the compiled contract surface for one row. Paste an ActivityVersionId from step 2.
-###    CLR rows expose canonical type aliases and stable plain-property inputs. WorkflowIdentity rows remain
+### 2. Inspect the compiled contract surface for one row. Paste an ActivityVersionId from step 1.
+###    Installed activities expose canonical type aliases and stable plain-property inputs. WorkflowIdentity rows remain
 ###    discovery metadata until the typed child-workflow execution boundary is implemented.
 GET {{host}}/publishing/activities/<paste ActivityVersionId>/construct
 

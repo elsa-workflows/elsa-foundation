@@ -1,5 +1,4 @@
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
@@ -7,6 +6,8 @@ using Elsa.Workflows.Design.Validations.Core.Models;
 using CompensationScopeActivity = Elsa.Activities.Compensation.Activities.CompensationScope;
 
 namespace Elsa.Activities.Compensation.Internal;
+
+using SideEffectProfile = Elsa.Activities.SideEffectProfile;
 
 /// <summary>
 /// Spec 250 FR-014 as spec 261 OD20 A narrows it: warns, without blocking publication, when a step that has a compensation

@@ -1,12 +1,11 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Releases.Core;
 using Elsa.Workflows.Publishing.Releases.Runtime.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Activities.Graph.Releases;
 
@@ -58,9 +57,7 @@ internal sealed class GraphReleaseOccurrenceInspector(IReleaseRuntimeSiteReader 
                 return ValueTask.FromResult(new ReleaseOccurrenceFacts(ReleaseSemanticStatus.Verified));
             }
             if (site.Input is not null || context.Node.Descriptor.ConsumerKey != WellKnownRuntimeActivityConsumers.GraphActivity || context.Node.Descriptor.SchemaVersion != "1" ||
-                context.Node.IntrinsicKind is not null || context.Node.Structure is not null || context.Node.Metadata.ContainsKey(RuntimeMetadataKeys.StructuralFaultHandling) ||
-                context.Node.Metadata.ContainsKey(RuntimeMetadataKeys.AcceptsRescheduledFaultedChild) || context.Node.Metadata.ContainsKey(RuntimeMetadataKeys.ChildControlConsumerKey) ||
-                context.Node.Metadata.ContainsKey(RuntimeMetadataKeys.ChildControlConsumerVersion)) throw Refuse("graph_activity_shape_mismatch");
+                context.Node.IntrinsicKind is not null || context.Node.Structure is not null) throw Refuse("graph_activity_shape_mismatch");
             var claims = _dependencies.GetValue(content, _ => new()).GetOrAdd(context.Member.Key,
                 _ => new(() => (context.Workflow?.Dependencies ?? []).SelectMany(dependency => dependency.DispatchNodeIds).ToHashSet(StringComparer.Ordinal), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
             if (claims.Contains(context.Node.ExecutableNodeId)) throw Refuse("graph_dependency_inventory_mismatch");

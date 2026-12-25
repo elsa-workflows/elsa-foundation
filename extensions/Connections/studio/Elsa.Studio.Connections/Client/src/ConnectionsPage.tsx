@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Cable } from "lucide-react";
-import { StudioHttpError, type StudioDialogApi, type StudioEndpointContext, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, useStudioWorkspaceRetainedEffect, type StudioDialogApi, type StudioEndpointContext, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
 import { StudioAlert, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import { connectionListLimit, deleteConnection, getConnectionDescriptors, listConnections, revokeConnection, testConnection } from "./connectionsApi";
 import type { ConnectionDescriptorsResponse, ConnectionMetadata } from "./connectionTypes";
@@ -67,9 +67,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
     }
   }, [context]);
 
-  const invalidateRequests = useCallback(() => { loadRequestRef.current++; operationRef.current = null; }, []);
-
-  useEffect(() => {
+  useStudioWorkspaceRetainedEffect(() => {
     setItems([]);
     setDescriptors(null);
     setSelected(null);
@@ -80,8 +78,8 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
     setSearch("");
     operationRef.current = null;
     void load("");
-    return invalidateRequests;
-  }, [load, invalidateRequests]);
+    return () => { loadRequestRef.current++; operationRef.current = null; };
+  }, [load], () => { if (!creating && !editing) void load(searchRef.current); });
 
   useEffect(() => {
     if (!creating && focusAfterCreate.current) {

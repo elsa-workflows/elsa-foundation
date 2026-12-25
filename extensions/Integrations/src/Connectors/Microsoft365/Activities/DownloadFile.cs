@@ -1,11 +1,10 @@
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Connectors.Microsoft365.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
-[Activity(Icon = "download")]
+[Activity("Microsoft365.DownloadFile", Icon = "download")]
 [Version("1.0.0")]
 public sealed class DownloadFile(
     IHttpClientFactory httpClientFactory,
@@ -24,7 +23,7 @@ public sealed class DownloadFile(
     [ActivityInput(Key = nameof(UserId), DisplayName = "User id", Tier = InputTier.Optional, Description = "User id or UPN when Drive id is empty. Default /me/drive.")]
     public string? UserId { get; set; }
 
-    protected override async ValueTask<ActivityTransition<GraphFileDownload>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         string relative;
         try
@@ -35,20 +34,18 @@ public sealed class DownloadFile(
                 relative = $"{Microsoft365Paths.DriveItemByPath(DriveId, UserId, ItemPath)}/content";
             else
             {
-                return ActivityTransition.Fault<GraphFileDownload>(
-                    new ActivityFault(Microsoft365ErrorCodes.InvalidInput, "Download File requires Item id or Item path."));
+                return Fault(Microsoft365ErrorCodes.InvalidInput, "Download File requires Item id or Item path.");
             }
 
             var (content, contentType, fileName) = await CreateClient()
                 .GetContentAsync(
                     relative,
                     Connection,
-                    context,
                     context.CancellationToken,
                     Microsoft365Scopes.FilesRead)
                 .ConfigureAwait(false);
 
-            return ActivityTransition.Complete(new GraphFileDownload
+            return Complete(new GraphFileDownload
             {
                 FileName = fileName ?? Microsoft365Paths.FileNameFromPath(ItemPath) ?? ItemId,
                 ContentType = contentType,

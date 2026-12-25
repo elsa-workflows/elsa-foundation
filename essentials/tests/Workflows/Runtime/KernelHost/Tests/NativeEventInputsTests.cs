@@ -60,7 +60,7 @@ public sealed class NativeEventInputsTests
         var correlated = await PublishAsync(correlationId: " order-1 ");
 
         Assert.Equal("event:paid", Assert.Single(uncorrelated.Published).Key);
-        // Trimmed, and never the name key: Event starts listen there, so a correlated publish starts no run.
+        // Trimmed, and never the name key: uncorrelated waits listen there.
         Assert.Equal(EventCorrelation.Key("paid", "order-1"), Assert.Single(correlated.Published).Key);
         Assert.False(correlated.Published.Single().Key.StartsWith("event:", StringComparison.Ordinal));
     }

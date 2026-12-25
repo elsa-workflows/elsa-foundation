@@ -1,7 +1,5 @@
-using BulkDispatch = Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows;
+using System.Text.Json;
 using CShells.Features;
-using Elsa.Activities.Runtime.Core.Models;
-using Dispatch = Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow;
 using Elsa.Activities.DispatchWorkflow.Design.Services;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -10,6 +8,8 @@ using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using BulkDispatch = Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows;
+using Dispatch = Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow;
 
 namespace Elsa.Activities.DispatchWorkflow.Design;
 
@@ -19,30 +19,24 @@ namespace Elsa.Activities.DispatchWorkflow.Design;
 [ShellFeature(
     name: "ActivitiesDispatchWorkflowDesign",
     DisplayName = "Activities Dispatch Workflow (Design)",
-    Description = "Provides live Published workflow options and exact publication pins for DispatchWorkflow, the warning for a target given by an expression, and the BulkDispatchWorkflows slots and Dispatch slot check.",
+    Description = "Registers DispatchWorkflow and BulkDispatchWorkflows, with the published workflow options, the check of literal child inputs, the warning for a target given by an expression, and the slots of BulkDispatchWorkflows.",
     DependsOn = new object[] { "WorkflowsDesignApi", "WorkflowsPublishing" })]
 public class DispatchWorkflowDesignFeature : IShellFeature
 {
     public virtual void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Dispatch),
-            Availability: capabilities => capabilities is { Children: false }
-                ? "Dispatch Workflow is unavailable on this host. Start the other workflow from an event or an HTTP endpoint."
-                : null)
+        services.AddActivity<Dispatch>(options =>
         {
-            PreserveAbsentCaptures = ["output"],
-            LegacyWorkflowReferenceMetadata = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["WorkflowDefinitionId"] = Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowConstants.PinnedTargetMetadataKey
-            }
+            // Without waiting there is no child output to store.
+            options.KeepsVariablesWithout("output");
+            options.UnavailableWithout(capabilities => capabilities.Children,
+                "Dispatch Workflow is unavailable on this host. Start the other workflow from an event or an HTTP endpoint.");
         });
-        services.AddKeyedSingleton<ObjectFactory<IStatefulActivity>>(typeof(Dispatch), static (_, _) =>
-            static (_, _) => Dispatch.ForKernel());
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(BulkDispatch)));
-        BulkDispatch.ConfigureRecoveryPosition(services);
+        services.AddActivity<BulkDispatch>();
+        services.AddKeyedSingleton<Func<int, JsonElement, ChildActivation, long?>>(typeof(BulkDispatch), BulkDispatch.RecoveryPosition);
 
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityInputOptionsProvider, WorkflowDefinitionOptionsProvider>());
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IExecutableCompilationSource, DispatchPinSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IExecutableCompilationSource, DispatchInputsCheck>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IActivityStructureHandler, BulkDispatchWorkflowsStructureHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStructuralStartEntryProvider, BulkDispatchWorkflowsStructureHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IDraftValidator, BulkDispatchSlotValidator>());

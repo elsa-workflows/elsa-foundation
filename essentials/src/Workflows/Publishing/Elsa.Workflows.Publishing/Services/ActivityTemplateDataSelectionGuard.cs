@@ -22,7 +22,7 @@ internal sealed record ActivityTemplateDataSelectionFacts(
 internal sealed record ActivityTemplateOriginalMemberRead(
     RuntimeActivityResultReference Source,
     IReadOnlyList<string> Segments,
-    Elsa.Activities.Runtime.Core.Models.ActivityResultContract? ProducerResult);
+    Elsa.Workflows.Runtime.Core.Models.ActivityResultContract? ProducerResult);
 
 /// <summary>
 /// Checks typed reads in a provider's compiled native boundary without inspecting opaque descriptor JSON.
@@ -173,7 +173,7 @@ internal static class ActivityTemplateDataSelectionGuard
 
         void Result(string producerId, string projectionKey, string path, string? consumer = null, RuntimeInputBinding? binding = null, string? parameter = null)
         {
-            Elsa.Activities.Runtime.Core.Models.ActivityResultContract? result;
+            Elsa.Workflows.Runtime.Core.Models.ActivityResultContract? result;
             // Dependency occurrence IDs and provider-local executable IDs are different namespaces.
             // A bound original read selects its exact dependency even when the two ID texts collide.
             if (consumer is not null && binding is not null && originalResultReads is not null &&

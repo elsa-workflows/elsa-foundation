@@ -1,15 +1,14 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Connectors.Slack.Models;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
-[Activity(Icon = "upload")]
+[Activity("Slack.UploadFile", Icon = "upload")]
 [Version("1.0.0")]
 [RefusesSecretBinding(nameof(Content), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(InitialComment), SecretBindingRefusalReason.EchoedToOutput)]
@@ -37,12 +36,11 @@ public sealed class UploadFile(
     [ActivityInput(Key = nameof(ThreadTs), DisplayName = "Thread ts", Tier = InputTier.Optional)]
     public string? ThreadTs { get; set; }
 
-    protected override async ValueTask<ActivityTransition<SlackFileUploadResult>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         if (Content is null)
         {
-            return ActivityTransition.Fault<SlackFileUploadResult>(
-                new ActivityFault("invalid_input", "Upload File requires Content bytes."));
+            return Fault("invalid_input", "Upload File requires Content bytes.");
         }
 
         try
@@ -54,7 +52,7 @@ public sealed class UploadFile(
                 ["length"] = Content.Length
             };
             var started = await client
-                .PostJsonAsync(SlackApi.GetUploadUrlExternal, start, Connection, context, context.CancellationToken)
+                .PostJsonAsync(SlackApi.GetUploadUrlExternal, start, Connection, context.CancellationToken)
                 .ConfigureAwait(false);
 
             var uploadUrl = started.TryGetProperty("upload_url", out var urlElement) ? urlElement.GetString() : null;
@@ -63,16 +61,14 @@ public sealed class UploadFile(
                 || !Uri.TryCreate(uploadUrl, UriKind.Absolute, out var uploadUri)
                 || !SlackApiClient.IsAllowedUploadUri(uploadUri))
             {
-                return ActivityTransition.Fault<SlackFileUploadResult>(
-                    new ActivityFault(SlackErrorCodes.InvalidResponse, "Slack did not return an upload URL and file id."));
+                return Fault(SlackErrorCodes.InvalidResponse, "Slack did not return an upload URL and file id.");
             }
 
             var uploaded = await client.PostBytesWithoutAuthAsync(uploadUri, Content, context.CancellationToken)
                 .ConfigureAwait(false);
             if ((int)uploaded is < 200 or >= 300)
             {
-                return ActivityTransition.Fault<SlackFileUploadResult>(
-                    new ActivityFault(SlackErrorCodes.HttpError, $"Slack file host returned HTTP {(int)uploaded}."));
+                return Fault(SlackErrorCodes.HttpError, $"Slack file host returned HTTP {(int)uploaded}.");
             }
 
             var files = new JsonArray
@@ -92,11 +88,11 @@ public sealed class UploadFile(
                 complete["thread_ts"] = ThreadTs;
 
             var finished = await client
-                .PostJsonAsync(SlackApi.CompleteUploadExternal, complete, Connection, context, context.CancellationToken)
+                .PostJsonAsync(SlackApi.CompleteUploadExternal, complete, Connection, context.CancellationToken)
                 .ConfigureAwait(false);
 
             var ids = ReadFileIds(finished, fileId);
-            return ActivityTransition.Complete(new SlackFileUploadResult { FileIds = ids });
+            return Complete(new SlackFileUploadResult { FileIds = ids });
         }
         catch (SlackApiException exception)
         {

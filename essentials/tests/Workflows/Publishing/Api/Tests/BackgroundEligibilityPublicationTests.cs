@@ -1,15 +1,11 @@
+using Elsa.Activities;
 using System.Text.Json;
-using Elsa.Activities.Graph.Runtime;
 using Elsa.Activities.Graph.Runtime.Activities;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 using VariableDefinition = Elsa.Expressions.Core.Models.VariableDefinition;
@@ -42,86 +38,27 @@ public sealed class BackgroundEligibilityPublicationTests
     }
 
     [Fact]
-    public async Task C1_refuses_the_registered_Complete_activity_in_the_background()
+    public async Task A_registered_leaf_that_does_not_declare_Background_is_refused()
     {
-        var activityType = RegisteredCompleteType();
+        var activityType = typeof(Complete);
         var refusal = await AssertRefusedAsync(Background(activityType), activityType);
 
         Assert.Equal(
-            $"VF-BG-001 (C1): Background execution is not eligible for activity node '{SecretBindingCompilerFixture.NodeId}': " +
-            "structural activities and nodes with children are not supported.",
+            $"VF-BG-001: Background execution is not eligible for activity node '{SecretBindingCompilerFixture.NodeId}': " +
+            "the activity does not declare [Background].",
             refusal.Message);
     }
 
-    [Fact]
-    public async Task The_registered_Complete_activity_keeps_its_inline_artifact_identity()
-    {
-        var activityType = RegisteredCompleteType();
-        var executable = await SecretBindingCompilerFixture.CompileAsync(
-            SecretBindingCompilerFixture.Node(activityType), [activityType]);
-
-        Assert.Equal("Elsa.Complete", executable.RootActivity.ActivityType);
-        Assert.Equal(ActivityExecutionPlacement.Inline, executable.RootActivity.ExecutionPlacement);
-        Assert.Equal("sha256:2a0fb48013c1ce5775fb4bb5af6920a4a377507478d5189e146da7adaa50b50d",
-            executable.Identity.ArtifactHash);
-    }
-
-    [Fact]
-    public async Task Flowchart_keeps_its_published_child_fault_handling()
-    {
-        var activityType = typeof(Elsa.Activities.Flowchart.Activities.Flowchart);
-        var executable = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(activityType), [activityType]);
-
-        Assert.Equal("Elsa.Flowchart", executable.RootActivity.ActivityType);
-        Assert.Equal(RuntimeMetadataKeys.StructuralFaultHandlingChild, executable.RootActivity.Metadata[RuntimeMetadataKeys.StructuralFaultHandling]);
-        Assert.DoesNotContain(RuntimeMetadataKeys.AcceptsRescheduledFaultedChild, executable.RootActivity.Metadata.Keys);
-    }
-
-    [Fact]
-    public async Task C2_refuses_a_stateful_activity_in_the_background()
-    {
-        var refusal = await AssertRefusedAsync(Background(typeof(BackgroundSafeStatefulActivity)), typeof(BackgroundSafeStatefulActivity));
-
-        Assert.Contains("VF-BG-001 (C2):", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("stateful activities are not supported", refusal.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task C9_refuses_a_variable_reader_in_the_background_and_admits_it_inline()
-    {
-        var refusal = await AssertRefusedAsync(Background(typeof(BackgroundSafeVariableReader)), typeof(BackgroundSafeVariableReader));
-
-        Assert.Contains(
-            $"VF-BG-001 (C9): Background execution is not eligible for activity node '{SecretBindingCompilerFixture.NodeId}': the activity reads variables by name; " +
-            "variables reach a background step only through its inputs and output captures.",
-            refusal.Message, StringComparison.Ordinal);
-
-        var inline = await SecretBindingCompilerFixture.CompileAsync(
-            SecretBindingCompilerFixture.Node(typeof(BackgroundSafeVariableReader)), [typeof(BackgroundSafeVariableReader)]);
-        Assert.Equal(ActivityExecutionPlacement.Inline, inline.RootActivity.ExecutionPlacement);
-    }
-
-    // Spec 1231 T032 (FR-030, SC-005): publication refuses each step-variable signal in the background with VF-BG-001 (C9).
     [Theory]
-    [InlineData(typeof(BackgroundSafeMarkedActivity), "[AccessesUndeclaredVariables]")]
-    [InlineData(typeof(BackgroundSafeWritableReferenceActivity), "input 'Balance' is a VariableReference")]
-    [InlineData(typeof(BackgroundSafeReadOnlyReferenceActivity), "input 'Balance' is a ReadOnlyVariableReference")]
-    public async Task C9_refuses_a_step_variable_signal_in_the_background(Type activityType, string signal)
+    [InlineData(ActivityExecutionPlacement.Background)]
+    [InlineData(ActivityExecutionPlacement.Inline)] // [Background] runs there in any authored placement
+    public async Task C9_refuses_a_script_activity_that_declares_Background(ActivityExecutionPlacement placement)
     {
-        var inputs = activityType == typeof(BackgroundSafeMarkedActivity)
-            ? []
-            : new[]
-            {
-                new WorkflowArgumentState("Balance",
-                    ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "balance", declaringScopeId = "workflow" }), "Variable"),
-                    null, null, null, null)
-            };
-
-        var refusal = await SecretBindingCompilerFixture.AssertRefusedAsync(Background(activityType, inputs), [activityType],
-            variables: [new VariableDefinition("balance", "balance", new TypeReference("Decimal"), null, null)]);
+        var node = SecretBindingCompilerFixture.Node(typeof(BackgroundScriptActivity)) with { ExecutionPlacement = placement };
+        var refusal = await AssertRefusedAsync(node, typeof(BackgroundScriptActivity));
 
         Assert.Contains($"VF-BG-001 (C9): Background execution is not eligible for activity node '{SecretBindingCompilerFixture.NodeId}': ", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains(signal, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("variables reach a background step only through its inputs and output captures.", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -176,91 +113,51 @@ public sealed class BackgroundEligibilityPublicationTests
     private static ActivityNode Background(Type activityType, params WorkflowArgumentState[] inputs) =>
         SecretBindingCompilerFixture.Node(activityType, inputs) with { ExecutionPlacement = ActivityExecutionPlacement.Background };
 
-    private static Type RegisteredCompleteType()
-    {
-        var services = new ServiceCollection();
-        new GraphActivitiesRuntimeHostingFeature().ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
-        using var scope = provider.CreateScope();
-        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<global::Elsa.Activities.IActivityRegistry>().All);
-        Assert.Same(typeof(Complete), registration.ImplementationType);
-        return registration.ImplementationType!;
-    }
-
     private static Task<Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableCompilationException> AssertRefusedAsync(ActivityNode root, Type activityType) =>
         SecretBindingCompilerFixture.AssertRefusedAsync(root, [activityType]);
 
-    [BackgroundExecutionSafe]
-    public sealed class BackgroundSafeStatefulActivity : Activity<int>, IStatefulActivity
+    [Activity("Tests.BackgroundScriptActivity"), Version("1.0.0")]
+    [Background]
+    [ActivityScriptOutcomes("script")]
+    public sealed class BackgroundScriptActivity : Activity<int>
     {
-        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(1));
+        [ActivityInput(Key = "script")]
+        public string? Script { get; set; }
 
-        public ValueTask<ActivityTransition> ResumeAsync(ActivityResumeRequest request) => throw new NotSupportedException();
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(1));
     }
 
-    [BackgroundExecutionSafe]
-    public sealed class BackgroundSafeVariableReader : Activity<int>, IRuntimeScopedVariableReader
-    {
-        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(1));
-    }
-
-    [BackgroundExecutionSafe]
-    [AccessesUndeclaredVariables]
-    public sealed class BackgroundSafeMarkedActivity : Activity<int>
-    {
-        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(1));
-    }
-
-    [BackgroundExecutionSafe]
-    public sealed class BackgroundSafeWritableReferenceActivity : Activity<int>
-    {
-        [ActivityInput]
-        public VariableReference<decimal> Balance { get; set; } = default!;
-
-        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(1));
-    }
-
-    [BackgroundExecutionSafe]
-    public sealed class BackgroundSafeReadOnlyReferenceActivity : Activity<int>
-    {
-        [ActivityInput]
-        public ReadOnlyVariableReference<decimal> Balance { get; set; } = default!;
-
-        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(1));
-    }
-
-    [BackgroundExecutionSafe]
+    [Activity("Tests.BackgroundSafeTokenActivity"), Version("1.0.0")]
+    [Background]
     public sealed class BackgroundSafeTokenActivity : Activity<int>
     {
         [ActivityInput(Key = "token")]
         public string? Token { get; set; }
 
-        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(1));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(1));
     }
 
-    [BackgroundExecutionSafe]
+    [Activity("Tests.BackgroundSafeStreamInputActivity"), Version("1.0.0")]
+    [Background]
     public sealed class BackgroundSafeStreamInputActivity : Activity<int>
     {
         [ActivityInput(Key = "content")]
         public Stream? Content { get; set; }
 
-        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(1));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(1));
     }
 
-    [BackgroundExecutionSafe]
+    [Activity("Tests.BackgroundSafeAnyInputActivity"), Version("1.0.0")]
+    [Background]
     public sealed class BackgroundSafeAnyInputActivity : Activity<int>
     {
         [ActivityInput(Key = "document")]
         public JsonElement? Document { get; set; }
 
-        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(1));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(1));
     }
 }

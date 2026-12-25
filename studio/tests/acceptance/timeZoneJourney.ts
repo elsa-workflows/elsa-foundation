@@ -203,7 +203,7 @@ export async function timeZoneJourney(page: Page, info: TestInfo, capture: Captu
   await capture(page, info, "date-filters");
 
   await page.goto("/settings/appearance");
-  await page.getByRole("button", { name: "Reset appearance", exact: true }).click();
+  await picker().selectOption("browser");
   await expect(picker()).toHaveValue("browser");
   await picker().scrollIntoViewIfNeeded();
   await expect(picker()).toBeInViewport();

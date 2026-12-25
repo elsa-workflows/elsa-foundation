@@ -26,7 +26,7 @@ npm install @elsa-workflows/studio-ui @elsa-workflows/studio-code-editor \
 The examples use the same public CSS subpaths as published consumers: `studio-ui/styles.css`,
 `studio-code-editor/style.css`, and (for the React workflow host) `studio-workflows/style.css`.
 Shared component styles are shipped by the package; there is no copied host stylesheet.
-Import your theme overrides after the public UI styles. See [module UI guidance](../docs/module-ui.md).
+See [module UI guidance](../docs/module-ui.md).
 
 ## Running
 

@@ -21,6 +21,10 @@
         "rootSubStatus": "Suspended",
         "writeHttpResponseStatus": "Running"
     },
+    "unreachedJoin": {
+        "httpStatusCode": 200,
+        "status": "Running"
+    },
     "xmlRequestBodyStatusCode": 500,
     "acceptedStatusCode": "Accepted",
     "dispatchOutputName": "Result",

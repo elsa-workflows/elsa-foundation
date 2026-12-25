@@ -81,7 +81,6 @@ public sealed partial class KernelStandalonePreparedStartTests
                 var services = operation.ServiceProvider;
                 Assert.Null(services.GetService<IWorkflowExecutionStateStore>());
                 Assert.Null(services.GetService<IWorkflowSchedulerWorkQueue>());
-                Assert.Null(services.GetService<IRuntimeCheckpointCommitStore>());
                 var directTests = Assert.IsType<KernelDirectTestRunDispatcher>(services.GetRequiredService<IWorkflowDirectTestRunDispatcher>());
                 Assert.Same(directTests, services.GetRequiredService<IWorkflowStartDispatcher>());
                 Assert.Null(services.GetService<IRuntimeIngressWaitTarget>());

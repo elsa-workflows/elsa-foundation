@@ -14,13 +14,6 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class RegisteredSwitchTests
 {
-    [Fact]
-    public void The_registered_switch_does_not_expose_the_retired_runtime_callbacks()
-    {
-        Assert.False(typeof(IRuntimeStructuralActivity).IsAssignableFrom(typeof(Switch)));
-        Assert.False(typeof(IRuntimeActivityChildCompletionHandler).IsAssignableFrom(typeof(Switch)));
-    }
-
     [Theory]
     [InlineData("first", "last")]
     [InlineData("last", "first")]

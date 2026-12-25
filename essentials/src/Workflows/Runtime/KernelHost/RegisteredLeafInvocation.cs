@@ -5,12 +5,10 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Contracts = Elsa.Activities;
@@ -19,9 +17,8 @@ using Native = Kernel.Native;
 namespace Elsa.Workflows.Runtime.KernelHost;
 
 /// <summary>
-/// The .NET activities a host or module installs, run on the kernel: each registered <see cref="IActivity"/> that runs
-/// once and finishes, such as an <c>Activity&lt;TResult&gt;</c>. Publishing refuses one this host does not run
-/// (<see cref="Refusal"/>). A run creates the activity from the scope's services, sets its inputs by their keys, runs it
+/// The .NET activities a host or module installs, run on the kernel: each registered leaf that runs once and finishes, or
+/// waits. /// (<see cref="Refusal"/>). A run creates the activity from the scope's services, sets its inputs by their keys, runs it
 /// and answers with its result as JSON. Each input is read, and the result written, with the JSON conversion its own
 /// property or type declares (<see cref="JsonConversionContract"/>), as before the kernel, so that an enum authored by
 /// its member's name sets the input and the contract's result paths read the result. A shell that registers no types
@@ -29,60 +26,13 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// </summary>
 internal sealed class RegisteredLeafInvocation
 {
+    /// <summary>The most bytes the actor foundation takes in one event. A larger one would fail the turn without a reason the user can read.</summary>
+    private const int MaxEventBytes = 16_621_568;
+
     private static readonly ConcurrentDictionary<PropertyInfo, JsonConversionContract> Conversions = new();
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> InputProperties = new();
-    private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> RegisteredInputProperties = new();
     private static readonly ConcurrentDictionary<PropertyInfo, bool> AcceptsNull = new();
     private static readonly JsonElement ExplicitJsonNull = JsonSerializer.SerializeToElement<object?>(null);
-
-    internal static string? Refusal(Type type)
-    {
-        var (gap, unloadable) = Inspect(type);
-        if (unloadable is not null)
-            return $"{type.Name} cannot be loaded on this host ({unloadable.Message.TrimEnd('.')}). Deploy what it needs, or remove the node.";
-        return gap switch
-        {
-            null => null,
-            // A class on the old runtime core has no callbacks for its children; the public contract has (spec 1265).
-            InstalledActivityGap.StructureInput => $"{type.Name} {Describe(InstalledActivityGap.StructureInput)} on the old activity contract, " +
-                "which has no callbacks for its children. Derive it from Elsa.Activities.CompositeActivity and register it with AddActivity to run it on this host.",
-            { } need => $"{type.Name} {Describe(need)}, which this host does not run for installed activities yet. " +
-                "Remove the node, or replace it with an activity this host runs."
-        };
-    }
-
-    /// <summary>What an installed activity needs that this host does not run yet, in words that fit "{Activity} …".</summary>
-    public static string Describe(InstalledActivityGap gap) => gap switch
-    {
-        InstalledActivityGap.Waits => "waits before it finishes",
-        InstalledActivityGap.StructureInput => "takes child activities (a structure input)",
-        _ => throw new ArgumentOutOfRangeException(nameof(gap), gap, "No description for this installed-activity gap."),
-    };
-
-    // A trigger waits for its stimulus; a stateful activity suspends. A structure input is read from the same attributes the
-    // CLR scanner reads to build the activity's contract. A connection input runs (#6396): its value is a reference with no
-    // secret, and the activity resolves the connection itself through the services of its run's scope. A credential input
-    // runs (spec 1263): its secret reference is resolved by this runner each time the activity runs. A type whose members cannot be reflected
-    // (a property type in an assembly that is not deployed) is left out of the toolbox scan, and refused at publish and at run.
-    private static (InstalledActivityGap? Gap, Exception? Unloadable) Inspect(Type type)
-    {
-        try { return (ReadGap(type), null); }
-        catch (Exception error) when (error is TypeLoadException or FileNotFoundException or FileLoadException or ReflectionTypeLoadException or BadImageFormatException)
-        {
-            return (null, error);
-        }
-    }
-
-    private static InstalledActivityGap? ReadGap(Type type)
-    {
-        if (typeof(IStatefulActivity).IsAssignableFrom(type) || type.IsDefined(typeof(TriggerActivityAttribute), inherit: false))
-            return InstalledActivityGap.Waits;
-        if (type.IsDefined(typeof(ActivityStructureAttribute), inherit: false) || type.IsDefined(typeof(ActivityChildSlotAttribute), inherit: false))
-            return InstalledActivityGap.StructureInput;
-        // Read here so that an input type in an assembly that is not deployed refuses the activity, not a run that sets it.
-        InputProperties.GetOrAdd(type, Discover);
-        return null;
-    }
 
     /// <summary>Runs one activation of an installed activity with services from <paramref name="services"/>.</summary>
     /// <remarks>
@@ -231,37 +181,22 @@ internal sealed class RegisteredLeafInvocation
                 ? $"Install a compatible registration for {call.Activity} at pinned version {pin}."
                 : $"{call.Activity} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
 
-        if (registration is { FactoryBindsDeclaredImplementation: false, ImplementationType: { } declaredType })
-        {
-            var modern = RegisteredInputProperties.GetOrAdd(declaredType, DiscoverRegistered);
-            var legacy = InputProperties.GetOrAdd(declaredType, Discover);
-            if (call.Inputs.Select(input => input.Key).FirstOrDefault(key =>
-                    modern.TryGetValue(key, out var member) && HasMemberConversion(member) ||
-                    legacy.TryGetValue(key, out member) && HasMemberConversion(member)) is { } unbound)
-                return UnboundInputConversion(unbound);
-        }
-
         var provider = activation ?? services;
-        var implementation = registration is null ? fixtureFactory!(provider) : registration.Create(provider);
-        var activity = implementation is LegacyActivitySource.LegacyImplementation adapter ? (object)adapter.Activity : implementation;
+        var activity = registration is null ? fixtureFactory!(provider) : registration.Create(provider);
         var type = activity.GetType();
         try
         {
-            var properties = activity is Contracts.IActivityImplementation
-                ? RegisteredInputProperties.GetOrAdd(type, DiscoverRegistered)
-                : InputProperties.GetOrAdd(type, Discover);
+            var properties = InputProperties.GetOrAdd(type, Discover);
             // Checked on the type the host created before hydration.
             // Spec 1260: the same code and message a connection applicator refuses with for a closed admission.
             if (!appliesConnections && BoundConnection(properties, call) is { } connection)
                 return NotAdmitted(type, connection);
-            if (registration is { FactoryBindsDeclaredImplementation: true, BindingImplementationType: null, ImplementationType: { } expected } &&
-                type != expected)
-                return Fault("hosted.input-conversion-unbound", $"The registration for '{call.Activity}' did not create its declared implementation.");
-            if (registration is { FactoryBindsDeclaredImplementation: false } &&
+            // A registration without a class does not disclose the member conversions its factory's activity declares.
+            if (registration is { ImplementationType: null } &&
                 call.Inputs.Select(input => input.Key).FirstOrDefault(key =>
                     properties.TryGetValue(key, out var member) && HasMemberConversion(member)) is { } unbound)
-                return UnboundInputConversion(unbound);
-            if (Hydrate(activity, properties, call, registration) is { } invalid) return invalid;
+                return Fault("hosted.input-conversion-unbound", $"Input '{unbound}' has member conversion without a class-bound factory.");
+            if (Hydrate(activity, properties, call) is { } invalid) return invalid;
             if (call.Secrets.Count > 0 &&
                 await SetSecretsAsync(activity, properties, call, services, mask, invocation, secretTenant, cancellationToken) is { } unresolved)
                 return unresolved;
@@ -269,35 +204,7 @@ internal sealed class RegisteredLeafInvocation
                 return await RunRegisteredAsync(registered, services, call, cancellationToken);
             if (activity is Contracts.IStatefulActivity waiting && call.WaitCallback is { } callback)
                 return await RunWaitingAsync(waiting, services, call, callback, cancellationToken);
-            if (activity is not IActivity legacy)
-                return Fault("hosted.unavailable", $"'{call.Activity}' did not create an activity leaf.");
-            var context = new ActivityExecutionContext(call.Instance, invocation,
-                $"{invocation}:attempt:{call.Attempt.ToString(CultureInfo.InvariantCulture)}", call.Node,
-                cancellationToken, triggerPayload: null, triggerNodeId: null, operationKey: call.EffectKey, targetOperationKey: null)
-            {
-                // Spec 1232: an activity that evaluates a script itself passes the workflow's policy on.
-                UndefinedAsNull = call.UndefinedAsNull,
-            };
-            if (state is not null) context = context.WithWorkflowState(state);
-            return await legacy.ExecuteAsync(context) switch
-            {
-                IActivityCompletionTransition done when call.UsesScripts => done.Selection.IsUnspecified
-                    ? new Native.Transition(Native.TransitionKind.Complete, Result(done))
-                    : Native.Transition.Selecting(Result(done), done.Selection.ResolveNames()),
-                // The kernel routes one outcome per completion. A selection of several, or of none (spec 1208), has no
-                // kernel form yet, so it faults here instead of quietly taking one branch.
-                IActivityCompletionTransition { Selection: var selection } done => selection.ResolveNames() is [var outcome]
-                    ? new Native.Transition(Native.TransitionKind.Complete, Result(done), outcome)
-                        { HasExplicitNullResult = done.Result is JsonElement { ValueKind: JsonValueKind.Null } }
-                    : Fault("hosted.selection-unsupported",
-                        $"{type.Name} finished with {(selection.IsEmpty ? "no outcome" : "multiple outcomes")}, and this host routes exactly one outcome per completion."),
-                IActivityFaultTransition { Fault: var fault } => new(Native.TransitionKind.Fault,
-                    Fault: new Native.ActivityFault(fault.Code, fault.Message) { Category = fault.Category, FaultType = fault.FaultType }),
-                IActivityCancellationTransition { Reason: var reason } => new Native.Transition(Native.TransitionKind.Cancel, Outcome: "Cancelled",
-                    Fault: new Native.ActivityFault("cancelled", reason)),
-                var other => Fault("hosted.suspend-unsupported",
-                    $"{type.Name} ended in {other.Kind}, which installed activities cannot do on this host yet. Let it finish when it runs."),
-            };
+            return Fault("hosted.unavailable", $"'{call.Activity}' did not create an activity leaf.");
         }
         finally
         {
@@ -382,8 +289,16 @@ internal sealed class RegisteredLeafInvocation
                 switch (effect)
                 {
                     case Contracts.Effect.Publication publication:
-                        if (Owned(publication.Key) is null) return WrongPrefix();
-                        effects.Add(new Native.PublishKeyEffect(publication.Key, ToNode(publication.Payload), publication.LocalOnly));
+                        if (Owned(publication.Key) is null || publication.Starts is not null && Owned(publication.Starts.Key) is null) return WrongPrefix();
+                        if (publication.Starts is not null && !FitsLabel(publication.Starts.CorrelationId))
+                            return Fault("workflow.label.refused", $"'{call.Activity}' publishes a correlation id that is longer than {Native.NativeLabels.MaxValueBytes} bytes or is not valid text.");
+                        var published = new Native.PublishKeyEffect(publication.Key, ToNode(publication.Payload), publication.LocalOnly)
+                        {
+                            Starts = publication.Starts is { } start ? (start.Key, start.CorrelationId) : null
+                        };
+                        if (!published.Publications().All(item => FitsEvent(item.Payload)))
+                            return Fault("event.payload-too-large", $"'{call.Activity}' publishes a payload that is too large. An event holds at most {MaxEventBytes:N0} bytes, correlation id included.");
+                        effects.Add(published);
                         break;
                     case Contracts.Effect.DetachedRun detached:
                         if (!TryReadRun(detached.Request, call, out var child))
@@ -488,20 +403,24 @@ internal sealed class RegisteredLeafInvocation
 
     private static JsonNode? ToNode(JsonElement? value) => value is { } json ? JsonNode.Parse(json.GetRawText()) : null;
 
+    private static bool FitsEvent(string? payload) =>
+        payload is null || System.Text.Encoding.UTF8.GetByteCount(payload) <= MaxEventBytes;
+
+    private static bool FitsLabel(string value) =>
+        System.Text.Encoding.UTF8.GetByteCount(value) <= Native.NativeLabels.MaxValueBytes &&
+        System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(value)) == value;
+
     private static bool TryReadRun(Contracts.RunRequest request, Native.NativeHostedCall call, out Native.ChildTrigger child)
     {
         child = null!;
-        if (string.IsNullOrWhiteSpace(request.Workflow) ||
-            request.Input?.ValueKind is not (null or JsonValueKind.Null or JsonValueKind.Object)) return false;
-        var definition = request.Workflow.Trim();
+        if (request.Input?.ValueKind is not (null or JsonValueKind.Null or JsonValueKind.Object)) return false;
+        // A blank id goes on: the engine refuses it by name, as it does every id that names no published workflow.
+        var definition = request.Workflow?.Trim() ?? "";
         var reference = call.WorkflowReferenceInputs.FirstOrDefault(key =>
             call.Inputs[key] is JsonValue value && value.TryGetValue<string>(out var supplied) && supplied?.Trim() == definition);
         if (reference is null) return false;
         var correlation = request.CorrelationId?.Trim();
-        if (correlation is { Length: > 0 } &&
-            (System.Text.Encoding.UTF8.GetByteCount(correlation) > Native.NativeLabels.MaxValueBytes ||
-             System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(correlation)) != correlation))
-            return false;
+        if (correlation is { Length: > 0 } && !FitsLabel(correlation)) return false;
         // The publishing host resolves the effective mode from the exact selected child before staging its start.
         child = new(definition, ToNode(request.Input), Native.Modes.Balanced)
         {
@@ -531,9 +450,7 @@ internal sealed class RegisteredLeafInvocation
         // Every key is checked before any secret is resolved, so a stale key costs no store call.
         foreach (var (key, _) in secrets)
             if (!properties.TryGetValue(key, out var candidate) ||
-                (activity is Contracts.IActivityImplementation
-                    ? candidate.GetCustomAttribute<Contracts.ActivityInputAttribute>()?.IsCredential != true
-                    : FindAttribute(candidate)?.IsCredential != true))
+                candidate.GetCustomAttribute<Contracts.ActivityInputAttribute>()?.IsCredential != true)
                 return Fault("hosted.input-unknown", $"{type.Name} has no credential input '{key}'. Republish the workflow against the installed activity.");
         foreach (var (key, reference) in secrets)
         {
@@ -569,8 +486,7 @@ internal sealed class RegisteredLeafInvocation
     private static string? BoundConnection(IReadOnlyDictionary<string, PropertyInfo> properties, Native.NativeHostedCall call) =>
         call.Inputs.Where(input => input.Value is not null).Select(input => input.Key)
             .FirstOrDefault(key => properties.TryGetValue(key, out var property) &&
-                (Attribute.IsDefined(property, typeof(ActivityConnectionAttribute), inherit: true) ||
-                 Attribute.IsDefined(property, typeof(Contracts.ActivityConnectionAttribute), inherit: true)));
+                Attribute.IsDefined(property, typeof(Contracts.ActivityConnectionAttribute), inherit: true));
 
     /// <summary>The fault of an installed activity whose connection input is bound in a run the host applies no connections to.</summary>
     private static Native.Transition NotAdmitted(Type type, string input) =>
@@ -601,48 +517,19 @@ internal sealed class RegisteredLeafInvocation
             ? transition with { Fault = fault with { Message = mask.Mask(invocation, fault.Message) } }
             : transition;
 
-    // A unit result serializes as {}, as it did before the kernel, so a contract that requires a result reads one.
-    private static JsonNode? Result(IActivityCompletionTransition done) =>
-        done.Result is null ? null : JsonSerializer.SerializeToNode(JsonConversionContract.For(done.ResultType).Write(done.Result, done.ResultType));
-
-    internal static string? AdapterBindingRefusal(Type declaration, Type invocationType)
-    {
-        var declared = InputProperties.GetOrAdd(declaration, Discover);
-        var bound = RegisteredInputProperties.GetOrAdd(invocationType, DiscoverRegistered);
-        foreach (var (key, member) in declared)
-        {
-            if (!HasMemberConversion(member)) continue;
-            if (!bound.TryGetValue(key, out var actual) || actual.PropertyType != member.PropertyType ||
-                !Equals(member.GetCustomAttribute<JsonConversionAttribute>(inherit: true), actual.GetCustomAttribute<JsonConversionAttribute>(inherit: true)) ||
-                !Equals(member.GetCustomAttribute<JsonConverterAttribute>(inherit: true), actual.GetCustomAttribute<JsonConverterAttribute>(inherit: true)))
-                return $"Input '{key}' has a member conversion that the declared invocation does not preserve.";
-        }
-        return null;
-    }
-
     private static bool HasMemberConversion(PropertyInfo property) =>
         property.IsDefined(typeof(JsonConversionAttribute), inherit: true) ||
         property.IsDefined(typeof(JsonConverterAttribute), inherit: true);
 
-    private static Native.Transition UnboundInputConversion(string key) =>
-        Fault("hosted.input-conversion-unbound", $"Input '{key}' has member conversion without a class-bound factory.");
-
     private static Native.Transition? Hydrate(object activity, IReadOnlyDictionary<string, PropertyInfo> properties,
-        Native.NativeHostedCall call, Contracts.ActivityRegistration? registration)
+        Native.NativeHostedCall call)
     {
         var type = activity.GetType();
         foreach (var (key, value) in call.Inputs)
         {
             if (!properties.TryGetValue(key, out var property))
                 return Fault("hosted.input-unknown", $"{type.Name} has no input '{key}'. Republish the workflow against the installed activity.");
-            PropertyInfo? conversionMember;
-            if (registration is { FactoryBindsDeclaredImplementation: false })
-                conversionMember = null;
-            else
-                conversionMember = registration?.BindingImplementationType is not null
-                    ? registration.FindInputMember(key)
-                    : property;
-            var hasMemberConverter = conversionMember?.IsDefined(typeof(JsonConverterAttribute), inherit: true) == true;
+            var hasMemberConverter = property.IsDefined(typeof(JsonConverterAttribute), inherit: true);
             var admitted = value;
             // A nullable JSON element distinguishes an unbound CLR slot from a bound JSON null.
             if (admitted is null && property.PropertyType == typeof(JsonElement?))
@@ -665,8 +552,7 @@ internal sealed class RegisteredLeafInvocation
             };
             try
             {
-                var conversion = conversionMember is null ? JsonConversionContract.For(property.PropertyType)
-                    : Conversions.GetOrAdd(conversionMember, static input => JsonConversionContract.For(input.PropertyType, input));
+                var conversion = Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input));
                 // Spec 1232 (#6794): a null for an input that does not accept null takes the type's default under DefaultOnNull,
                 // where it has one, and otherwise faults the activity before it runs.
                 if (admitted is null)
@@ -704,23 +590,8 @@ internal sealed class RegisteredLeafInvocation
         return null;
     }
 
-    // An input is a public settable property with ActivityInputAttribute, on the property or on the same-named declaration of a
-    // base class, keyed by the attribute's Key or else the property name: as the CLR scanner and type registration read it.
-    private static IReadOnlyDictionary<string, PropertyInfo> Discover(Type type)
-    {
-        var inputs = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
-        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
-        {
-            if (property.SetMethod is not { IsPublic: true } || FindAttribute(property) is not { } attribute) continue;
-            // Reading the input's type loads it, so a type in an assembly that is not deployed fails here, where the activity
-            // is refused, rather than when a run sets the input.
-            _ = property.PropertyType;
-            inputs.TryAdd(attribute.Key ?? property.Name, property);
-        }
-        return inputs;
-    }
-
-    private static IReadOnlyDictionary<string, PropertyInfo> DiscoverRegistered(Type type) =>
+    // An input is a public settable property with ActivityInputAttribute, keyed by the attribute's Key or else the property name.
+    private static IReadOnlyDictionary<string, PropertyInfo> Discover(Type type) =>
         type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(property => property.SetMethod is { IsPublic: true })
             .Select(property => (Property: property, Attribute: property.GetCustomAttribute<Contracts.ActivityInputAttribute>()))
@@ -734,7 +605,7 @@ internal sealed class RegisteredLeafInvocation
     {
         if (!descriptor.Inputs.Any(input => input.Required && !input.IsNullable))
             return Native.HostedActivityRef.NoRequiredNullRefusals;
-        var properties = RegisteredInputProperties.GetOrAdd(activity, DiscoverRegistered);
+        var properties = InputProperties.GetOrAdd(activity, Discover);
         return descriptor.Inputs.Where(input => input.Required && !input.IsNullable &&
                 properties.GetValueOrDefault(input.Key) is { } property && !AcceptsNull.GetOrAdd(property, AcceptsNullValue) &&
                 !property.IsDefined(typeof(JsonConverterAttribute), inherit: true) &&
@@ -750,8 +621,7 @@ internal sealed class RegisteredLeafInvocation
     internal static bool RefusesNull(Type activity, string key, [NotNullWhen(true)] out Type? type)
     {
         type = null;
-        if (!RegisteredInputProperties.GetOrAdd(activity, DiscoverRegistered).TryGetValue(key, out var property) &&
-            !InputProperties.GetOrAdd(activity, Discover).TryGetValue(key, out property) ||
+        if (!InputProperties.GetOrAdd(activity, Discover).TryGetValue(key, out var property) ||
             property.IsDefined(typeof(JsonConverterAttribute), inherit: true) || AcceptsNull.GetOrAdd(property, AcceptsNullValue))
             return false;
         type = property.PropertyType;
@@ -764,22 +634,6 @@ internal sealed class RegisteredLeafInvocation
         Nullable.GetUnderlyingType(property.PropertyType) is not null ||
         !property.PropertyType.IsValueType && new NullabilityInfoContext().Create(property).WriteState is not NullabilityState.NotNull;
 
-    internal static ActivityInputAttribute? FindAttribute(PropertyInfo property)
-    {
-        for (var declaring = property.DeclaringType; declaring is not null; declaring = declaring.BaseType)
-            if (declaring.GetProperty(property.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-                    ?.GetCustomAttribute<ActivityInputAttribute>(inherit: false) is { } attribute)
-                return attribute;
-        return null;
-    }
-
     private static Native.Transition Fault(string code, string message) =>
         new(Native.TransitionKind.Fault, Fault: new Native.ActivityFault(code, message));
-}
-
-/// <summary>What an installed activity needs that a kernel host does not run yet.</summary>
-internal enum InstalledActivityGap
-{
-    Waits,
-    StructureInput,
 }

@@ -1,12 +1,10 @@
 # Brand Studio and sign-in
 
-Linen is the default Studio presentation: warm surfaces, contrasting navigation, rounded geometry and
-sans-serif type. Presentation, color scheme, appearance mode and navigation are separate choices.
-Existing palettes and workspace arrangements remain available, including original full presets.
+A host gives Studio its own name, logo, brand color and links. Studio's design itself is fixed, see
+[ADR 0024](adr/0024-give-studio-one-look.md). The sign-in page is branded separately, because it belongs to the
+identity backend.
 
 ## Configure the Studio host
-
-The standard browser reads an explicit public allow-list from `/studio-runtime.js`:
 
 ```json
 {
@@ -14,60 +12,31 @@ The standard browser reads an explicit public allow-list from `/studio-runtime.j
     "Branding": {
       "ProductName": "Northstar Studio",
       "Subtitle": "Automation workspace",
+      "AccentColor": "#7a3e9d",
       "LogoUrl": "/branding/logo.svg",
       "FaviconUrl": "/branding/favicon.svg",
       "HelpUrl": "https://help.example.com",
       "PrivacyUrl": "/privacy"
     },
     "Appearance": {
-      "WorkspaceStyle": "linen",
-      "PaletteId": "linen",
-      "Mode": "system",
-      "Navigation": "left"
+      "Mode": "system"
     }
   }
 }
 ```
 
-Serve application assets through the host's static-file provider. A logo is fitted inside the existing
-mark area; supply generous internal spacing and check it against dark navigation. A failed custom
-logo falls back to the bundled Elsa mark. Empty Subtitle hides the secondary brand text. ProductName
-also sets the browser title. Help and Privacy replace the two header resource links; set either URL to an empty string to hide that link. Names are plain
-text; HTML is never interpreted. Only named public fields are serialized: keep credentials elsewhere.
+| Setting | Effect |
+|---|---|
+| `ProductName` | Name in the navigation and the browser title. Plain text. |
+| `Subtitle` | Second line under the name. Leave it empty to hide the line. |
+| `AccentColor` | Color of primary buttons, links, selection and focus, as `#rgb` or `#rrggbb`. Studio keeps the hue and picks a lightness that stays readable in light and dark. High contrast ignores it. |
+| `LogoUrl` | Logo in the navigation, which is always dark. A logo that fails to load is replaced by the Elsa logo. |
+| `FaviconUrl` | Browser tab icon. |
+| `HelpUrl`, `PrivacyUrl` | The two links in the header. Leave one empty to hide it. |
+| `Appearance:Mode` | Mode for users who haven't picked one: `system` (default), `light`, `dark` or `high-contrast`. |
 
-WorkspaceStyle accepts `linen`, `minimal`, `quiet`, `focus`, `open`, or `preset` for a theme's original presentation.
-PaletteId is an eligible theme ID from the existing [theme store](../src/essentials/Elsa.Studio.Hosting.Themes/README.md).
-Mode accepts `system`, `light`, `dark`, `dim`, `high-contrast`; Navigation accepts `theme`, `left`, `top`.
-Unsupported modes fall back through the existing palette policy. A host default only fills a missing
-user choice. Explicit browser choices win and Reset restores host defaults. Existing profiles that
-saved a full theme retain its original presentation; users can select Linen independently.
-
-### Minimal Studio presets
-
-Appearance offers four complete combinations: **Porcelain** (`builtin:porcelain`, Light), **Atelier**
-(`builtin:atelier`, Light), **Graphite** (`builtin:graphite`, Dark), and **Space** (`space`, Light). Each
-selects the Minimal workspace and its coordinated palette/mode. Space reuses the existing Space theme,
-including its subtle gradient, grid and star sidebar. Navigation remains the user's independent choice. Subsequent
-workspace, color and mode changes remain independent; selecting a color swatch alone does not
-apply a complete preset. Linen remains the fresh-profile default.
-
-For a branded Atelier default, set `WorkspaceStyle` to `minimal`, `PaletteId` to
-`builtin:atelier`, and `Mode` to `light` in the configuration above. Use `builtin:porcelain`/`light`,
-`builtin:graphite`/`dark`, or `space`/`light` for the other combinations. Existing browser choices still win. New built-in IDs use a `builtin:` namespace outside the custom kebab-case ID grammar, so existing
-custom themes such as `porcelain` or `graphite` remain intact. The earlier
-editorial theme keeps its stable ID `atelier` and appears as **Atelier Original**; saved profiles
-and integrations using that ID keep its original colors and geometry.
-
-Custom theme JSON can declare `"workspaceStyle": "minimal"` as its default surface treatment.
-The Theme Builder exposes this as **Default workspace treatment**. Leaving it absent keeps the
-theme's original treatment. Its font, radii and layout remain editable defaults; an explicit
-user workspace choice can replace those defaults. Clone, save, directory source, import and
-export preserve this metadata. See the [theme store](../src/essentials/Elsa.Studio.Hosting.Themes/README.md).
-
-Minimal uses neutral primary actions, tiny accent/selection marks, dotted secondary dividers and
-solid focus indicators. Supply a complete, readable palette for every supported mode rather than
-replacing only an accent value. Keep warning, danger and runtime state meanings intact. Logos,
-login visuals and replaceable login templates use the independent branding options below.
+Serve the logo and favicon through the host's static files. The browser receives only the settings above, through
+the public `/studio-runtime.js`; keep credentials out of them.
 
 ## Configure the actual credential page
 
@@ -206,8 +175,8 @@ PathBase. `ImageUrl` can replace the illustration, and the Field Guide layout co
 whole image rather than cropping it. The original brochure art is decorative; instructions
 and labels remain real text. A missing image leaves the form usable.
 
-This is an additional login appearance. It does not select a Studio workspace theme, change
-existing login defaults, or theme an external identity provider's own login page.
+This is an additional login appearance. It does not change Studio, existing login defaults, or an
+external identity provider's own login page.
 
 ## Replace login presentation
 
@@ -243,20 +212,11 @@ not a contribution list. Apply PostConfigure once so configuration binding has a
 
 ## Brand modules
 
-Use [shared design tokens](design-tokens.md) and the shared UI package. Modules own their layout and
-consume semantic roles for panel, canvas, text, edges, accent and navigation. Do not key module styling
-on a palette ID or copy palette literals. Keep background recipes separate from color roles, and
-preserve semantic runtime/error/selection states. The same module then works under Linen, other
-arrangements, custom palettes and all supported appearance modes.
-
-Check readable contrast, visible keyboard focus, long names, narrow layouts, missing assets, browser
-zoom, OS contrast and reduced motion. Keep form surfaces opaque over photographs and never place
-essential low-contrast text directly over an uncontrolled image.
+Modules follow the brand color by themselves when they use the shared components and
+[design tokens](design-tokens.md).
 
 A complete configuration and launch example is in [branded-host](../examples/branded-host/README.md).
 Host composition and deployment remain documented in the [hosting guide](custom-hosting.md).
 
-For a wholly custom browser shell or additional font/CSS assets, select an application-owned
-`StudioHostingOptions.IndexFile` and use the public SDK/UI contracts described in
-[custom hosting](custom-hosting.md). The theme store supplies palette definitions; host-owned assets
-and presentation do not need a fork of the authentication provider or workflow modules.
+For a wholly custom browser shell, select an application-owned `StudioHostingOptions.IndexFile` and use the public
+SDK and UI packages, as described in [custom hosting](custom-hosting.md).

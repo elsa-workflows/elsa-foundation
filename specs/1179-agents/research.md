@@ -13,7 +13,7 @@ Sources were inspected on 31 October 2026. M0 receipts remain bounded research r
 query correction rather than another catalog or a client-filtered collection.
 
 **Evidence**: `IActivityProvider` and `IActivityTemplateProviderCompiler` are exercised by the
-[M0 package witness](../../tools/agents/publication/README.md). The real reviewed publisher/EF
+[M0 package witness](https://github.com/elsa-workflows/elsa-foundation/blob/9def954497/tools/agents/publication/README.md). The real reviewed publisher/EF
 command persisted an immutable agent and its exact template. The native package consumer
 executed it without Design dependencies; the separate BPMN closure exposed existing coupling.
 
@@ -350,7 +350,7 @@ now finalizes all caught qualification exceptions as Failed. Earlier receipts re
 ## R9 — Concrete provider protocol preparation (#3592)
 
 **Status:** Executable research, not production M3 acceptance. The isolated
-[provider fixture](../../tools/agents/research/providers/README.md) runs twenty-four cases through actual
+[provider fixture](https://github.com/elsa-workflows/elsa-foundation/blob/9def954497/tools/agents/research/providers/README.md) runs twenty-four cases through actual
 MAF 1.27.0, Anthropic 12.32.0 and Azure OpenAI 2.1.0 chat-completion clients, with MEAI 10.10.1,
 OpenAI 2.14.0 and System.ClientModel 1.15.0. Normal and locked restores agree on the committed graph.
 It uses explicit fixture credentials and an injected HTTP handler; no sockets, live inference,
@@ -415,7 +415,7 @@ does not advance M3 execution past M2 or qualify a packaged/custom runtime host.
 
 ## M3 streaming signal follow-up
 
-The [pinned streaming probe](../../tools/agents/research/streaming/README.md) observes normally
+The [pinned streaming probe](https://github.com/elsa-workflows/elsa-foundation/blob/9def954497/tools/agents/research/streaming/README.md) observes normally
 returned valid JSON without terminal signals from both adapters, Anthropic `pause_turn` mapped to
 coarse Stop, and Azure refusal only on its raw streaming update. Anthropic's final delta can also
 erase its start input count. Production profiles must validate raw terminal/refusal meaning before

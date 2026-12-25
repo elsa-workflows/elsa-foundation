@@ -101,14 +101,7 @@
           "ActivitiesDesignApi": {},
           "ActivitiesDesignEntityFrameworkCore": {},
           "ActivitiesDesignReconciliation": {},
-          "ClrActivityReconciliation": {
-            "Options": {
-              "FolderPath": "/app/profile-activities",
-              "RegisteredClrVersions": {
-                "Elsa.CreateUserTask": "2.0.2"
-              }
-            }
-          },
+          "ClrActivityReconciliation": {},
           "WorkflowsDesignApi": {},
           "WorkflowsDesignEntityFrameworkCore": {},
           "WorkflowDesignValidations": {},

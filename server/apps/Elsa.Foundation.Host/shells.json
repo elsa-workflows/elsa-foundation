@@ -28,11 +28,7 @@
           "ActivitiesFlowchart": {},
           "ActivitiesDispatchWorkflowDesign": {},
           "ActivitiesDesignReconciliation": {},
-          "ClrActivityReconciliation": {
-            "Options": {
-              "FolderPath": ""
-            }
-          },
+          "ClrActivityReconciliation": {},
           "WorkflowsRuntimeKernelHosting": {
             "Provider": "SQLite",
             "SqlitePath": "elsa-kernel.db",

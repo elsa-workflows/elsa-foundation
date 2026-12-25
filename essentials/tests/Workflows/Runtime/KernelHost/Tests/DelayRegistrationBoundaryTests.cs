@@ -1,8 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Activities.Scheduling;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Activities.Scheduling;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -71,8 +70,7 @@ public sealed class DelayRegistrationBoundaryTests
         Assert.Equal(Activities.ActivityKind.Waiting, installed.Descriptor.Kind);
         Assert.True(installed.Descriptor.WaitsOnTimerOnly);
         Assert.Null(installed.KeyPrefix);
-        Assert.Equal(typeof(DelayActivity), installed.BindingImplementationType);
-        Assert.True(installed.FactoryBindsDeclaredImplementation);
+        Assert.Equal(typeof(DelayActivity), installed.ImplementationType);
         Assert.IsType<DelayActivity>(installed.Create(scope.ServiceProvider));
     }
 

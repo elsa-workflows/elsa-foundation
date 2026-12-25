@@ -11,7 +11,6 @@ import type { StudioActivityIconComponent } from "./activityIcons";
 import type { StudioNotificationApi } from "./notifications";
 
 export * from "../auth";
-export * from "./themeLayout";
 export * from "./hosts";
 export * from "./activityIcons";
 export * from "./useDialogFocus";
@@ -773,10 +772,8 @@ export interface StudioActivityDescriptor {
   isBrowsable?: boolean;
   isStart?: boolean;
   isTerminal?: boolean;
-  /** The activity type is marked `[AccessesUndeclaredVariables]` (spec 1231 FR-026): it may write any visible variable. */
+  /** A script activity (spec 1231 FR-026): it may write any visible variable. */
   accessesUndeclaredVariables?: boolean;
-  /** Explicit C# free-name access cannot be narrowed by analysis of an activity's script input. */
-  declaresAccessesUndeclaredVariables?: boolean;
   /** Independent native workflow-state capability, refined by a script body when present. */
   accessesWorkflowState?: boolean;
   declaresAccessesWorkflowState?: boolean;
@@ -2384,11 +2381,6 @@ export interface StudioWorkflowRunRelatedLinkContribution extends StudioBackendA
   id: string;
   order?: number;
   activityTypes: readonly string[];
-  /**
-   * Applies to every activity type, so the projected view kind alone decides. For a provider-owned family of user-defined
-   * activities whose type keys are not known in advance; the host then reads the state view of every selected activity.
-   */
-  anyActivityType?: boolean;
   viewKind: string;
   viewVersion: number;
   /** Pure synchronous projection of public reference data; the target route reauthorizes its reads. */

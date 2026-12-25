@@ -78,9 +78,8 @@ import type {
   ActivityDefinitionDraftView,
   ActivityDefinitionVersionView
 } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
-import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
-import { applyMaterialVariables } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import "../../ui/src/tokens.css";
+import { setAppearanceMode, startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 import "../../ui/src/forms/Field.css";
 import "../../ui/src/disclosure/disclosure.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
@@ -120,10 +119,8 @@ const activityIconsFixture = searchParams.get("mode") === "activity-icons";
 const activityDuplicateFixture = searchParams.get("mode") === "activity-duplicate";
 const activityDuplicateEditorFixture = searchParams.get("mode") === "activity-duplicate-editor";
 const navPlacementFixture = searchParams.get("mode") === "nav-placement";
-const navBeforeFixture = searchParams.get("mode") === "nav-before";
 const homeDashboardFixture = searchParams.get("mode") === "home-dashboard";
 const homeFixture = searchParams.get("mode") === "home" || searchParams.get("mode") === "home-before";
-const settingsBeforeFixture = searchParams.get("mode") === "settings-before";
 const settingsFixture = searchParams.get("mode") === "settings";
 const userMenuFixture = searchParams.get("mode") === "user-menu";
 const expressionCodeIntelligenceFixture = searchParams.get("mode") === "expression-code-intelligence";
@@ -1914,34 +1911,9 @@ function browserVersion(
   };
 }
 
-// `?theme=dark` is the second visual variant the specs cover. The fixture has no ThemeProvider, so it
-// writes the chosen theme palette onto <html> itself, the way the provider does at runtime.
-// Activity-icon shots default to Classic light — Studio 4's default theme.
-const darkVariant = searchParams.get("theme") === "dark";
-const materialVariant = searchParams.get("theme") === "material";
-const classicVariant = searchParams.get("theme") === "classic";
-const fixtureTheme = classicVariant || activityIconsFixture || activityDuplicateFixture || activityDuplicateEditorFixture || activityInspectorTabsFixture || validationLabelsFixture ? "classic" : "meridian";
-if (searchParams.get("mode") !== "activity-authoring" && !navPlacementFixture && !navBeforeFixture && !settingsBeforeFixture && !settingsFixture && !homeFixture && !homeDashboardFixture && searchParams.get("mode") !== "definition-versions" && !userMenuFixture) {
-  document.documentElement.dataset.theme = fixtureTheme;
-  document.documentElement.dataset.themeLayout = "classic";
-  document.documentElement.dataset.themeMode = darkVariant ? "dark" : "light";
-  if (darkVariant || classicVariant || searchParams.get("mode") === "compensation-scope" || scalarInputsFixture || searchParams.get("mode") === "connections" || searchParams.get("mode") === "decision-inputs" || searchParams.get("mode") === "decision-grid" || activityIconsFixture || activityDuplicateFixture || activityDuplicateEditorFixture || activityInspectorTabsFixture || validationLabelsFixture || publicationReviewFixture) {
-    const palette = getTheme(fixtureTheme)![darkVariant ? "dark" : "light"];
-    for (const token of themeTokenNames) {
-      document.documentElement.style.setProperty(`--${token.replace(/([A-Z])/g, "-$1").toLowerCase()}`, palette[token]);
-    }
-  }
-}
-if (materialVariant) {
-  document.documentElement.dataset.themeMaterial = "browser-fixture";
-  applyMaterialVariables(document.documentElement, {
-    cssVariables: {
-      "--studio-material-send-bg": "rgb(31, 87, 123)",
-      "--studio-material-send-text": "rgb(255, 255, 255)",
-      "--studio-material-edge": "rgb(16, 48, 68)"
-    }
-  });
-}
+// `?theme=dark` is the second visual variant the specs cover; without it the stored mode or the OS decides.
+if (searchParams.get("theme") === "dark") setAppearanceMode("dark");
+else startAppearance();
 if (activityIconsFixture && searchParams.get("host-override") === "1") {
   document.documentElement.style.setProperty("--studio-wf-activity-terminal", "rgb(255, 17, 0)");
   document.documentElement.style.setProperty("--studio-wf-activity-composite", "rgb(124, 58, 237)");
@@ -2034,16 +2006,6 @@ async function renderRequestedFixture() {
     root.render(<WorkflowLibraryFixture />);
     return;
   }
-  if (navBeforeFixture) {
-    const { NavBeforeFixture } = await import("./navBeforeFixture");
-    root.render(<NavBeforeFixture />);
-    return;
-  }
-  if (settingsBeforeFixture) {
-    const { SettingsBeforeFixture } = await import("./settingsBeforeFixture");
-    root.render(<SettingsBeforeFixture />);
-    return;
-  }
   if (settingsFixture) {
     const { SettingsFixture } = await import("./settingsFixture");
     root.render(<SettingsFixture />);
@@ -2092,9 +2054,6 @@ async function renderRequestedFixture() {
 
   if (activityDefinitionsFixture || activityGraphAuthoringFixture || searchParams.get("app-styles") === "1") {
     await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css");
-    await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/workspaceStyles.css");
-    await import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/workspaceAppearance.css");
-    await import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css");
   }
 
   root.render(

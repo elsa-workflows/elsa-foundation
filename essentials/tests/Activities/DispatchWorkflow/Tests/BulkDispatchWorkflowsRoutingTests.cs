@@ -3,7 +3,6 @@ extern alias ActivityKit;
 using System.Text.Json;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Models;
-using Elsa.Activities.DispatchWorkflow.Runtime.Services;
 using Xunit;
 using BulkDispatchWorkflowsActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows;
 using Contract = global::Elsa.Activities;
@@ -104,7 +103,7 @@ public sealed class BulkDispatchWorkflowsRoutingTests
     [Fact]
     public void Ending_and_routing_a_pass_are_idempotent_and_completion_needs_every_pass()
     {
-        var state = new BulkDispatchWorkflowsState(Count: 3, Next: 3, Ended: [], Routed: []);
+        var state = new BulkDispatchPasses(Count: 3, Next: 3, Ended: [], Routed: []);
 
         state = state.Route(1).Route(1);
         Assert.True(state.IsRouted(1));
@@ -112,11 +111,9 @@ public sealed class BulkDispatchWorkflowsRoutingTests
 
         state = state.End(2).End(2).End(0);
         Assert.Equal([0, 2], state.Ended);
-        Assert.Equal(1, state.Open);
         Assert.False(state.AllEnded);
 
         state = state.End(1);
         Assert.True(state.AllEnded);
-        Assert.Equal(0, state.Open);
     }
 }

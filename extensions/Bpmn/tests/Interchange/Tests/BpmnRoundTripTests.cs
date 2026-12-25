@@ -1,3 +1,4 @@
+using Elsa.Activities.Bpmn.Core;
 using System.Text.Json;
 using Elsa.Activities.Bpmn.Interchange.Services;
 using Elsa.Activities.Bpmn.Interchange.Exceptions;
@@ -6,7 +7,7 @@ using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Xunit;
-using BpmnProcessActivity = Elsa.Activities.Bpmn.Activities.BpmnProcess;
+using BpmnEventDefinitionTypes = global::Bpmn.Model.BpmnEventDefinitionTypes;
 
 namespace Elsa.Activities.Bpmn.Interchange.Tests;
 
@@ -31,7 +32,7 @@ public sealed class BpmnRoundTripTests
             }
             """);
         var node = new ActivityNode("process", "bpmn-version", [], [],
-            new(BpmnProcessActivity.StructureKind, BpmnProcessActivity.StructureSchemaVersion, document.RootElement.Clone()));
+            new(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion, document.RootElement.Clone()));
 
         var xml = _exporter.Export(node);
         var imported = _importer.Import(xml).ProcessNode.Structure!.Payload.Deserialize<BpmnAuthoredStructure>(SerializerOptions)!;
@@ -47,8 +48,8 @@ public sealed class BpmnRoundTripTests
             [],
             [],
             new ActivityNodeStructure(
-                BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion,
+                BpmnActivityIdentities.StructureKind,
+                BpmnActivityIdentities.StructureSchemaVersion,
                 JsonSerializer.SerializeToElement(structure, SerializerOptions)));
 
     [Fact]
@@ -266,8 +267,8 @@ public sealed class BpmnRoundTripTests
             [],
             [],
             new ActivityNodeStructure(
-                BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion,
+                BpmnActivityIdentities.StructureKind,
+                BpmnActivityIdentities.StructureSchemaVersion,
                 JsonSerializer.SerializeToElement(inner, SerializerOptions)));
 
         var outer = new BpmnAuthoredStructure(

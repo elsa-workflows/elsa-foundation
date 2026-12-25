@@ -1,3 +1,4 @@
+using Elsa.Activities;
 using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Publishing.Services;
 using System.Text.Json;
@@ -8,12 +9,11 @@ using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Exceptions;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Activities.Runtime.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -99,12 +99,12 @@ public sealed class SourceOwnedActivityVersionPublisherTests
 
         var commit = Assert.Single(command.Commits);
         Assert.Equal(ActivityContentAuthorityKind.ProviderSource, commit.AuthoringState.ContentAuthority.Kind);
-        Assert.Equal("elsa.clr-activity", commit.AuthoringState.ContentAuthority.AuthorityKey);
+        Assert.Equal("elsa.activity-registry", commit.AuthoringState.ContentAuthority.AuthorityKey);
         Assert.Equal("assembly-a", commit.AuthoringState.ContentAuthority.SourceId);
         Assert.Equal("version-1", commit.AuthoringState.RecommendedVersionId);
-        Assert.Equal(WellKnownRuntimeActivityConsumers.ClrActivity, commit.CatalogVersion.ConsumerKey);
+        Assert.Equal(Elsa.Activities.ActivityRegistry.CatalogConsumer, commit.CatalogVersion.ConsumerKey);
         Assert.Equal("1", commit.CatalogVersion.ConsumerSchemaVersion);
-        Assert.Equal(WellKnownRuntimeActivityConsumers.ClrActivity, commit.ExecutableTemplate.Root.Descriptor.ConsumerKey);
+        Assert.Equal(Elsa.Activities.ActivityRegistry.CatalogConsumer, commit.ExecutableTemplate.Root.Descriptor.ConsumerKey);
         Assert.Equal(commit.ExecutableTemplate.TemplateId, commit.Publication.TemplateId);
         Assert.Equal(commit.ExecutableTemplate.TemplateHash, commit.Publication.TemplateHash);
         Assert.True(Assert.Single(commit.Publication.Contract.Inputs).IsNullable);
@@ -119,7 +119,7 @@ public sealed class SourceOwnedActivityVersionPublisherTests
         var publisher = CreatePublisher(command);
 
         await publisher.PublishAsync(Definition(), Version("version-1", "1.0.0"));
-        await publisher.PublishAsync(Definition(), Version("version-2", "2.0.0"));
+        await publisher.PublishAsync(Definition(), Version("version-2", "1.0.0"));
 
         Assert.Equal(2, command.Commits.Count);
         Assert.Equal(command.Commits[0].ExecutableTemplate.TemplateHash, command.Commits[1].ExecutableTemplate.TemplateHash);
@@ -346,7 +346,7 @@ public sealed class SourceOwnedActivityVersionPublisherTests
     {
         var command = new RecordingCommand();
         var compiler = new FakeTemplateCompiler();
-        var evaluator = new ActivityPublicationCandidateEvaluator(compiler, new ActivityPublicationReadiness([new FakeActivationStrategy()],
+        var evaluator = new ActivityPublicationCandidateEvaluator(compiler, new ActivityPublicationReadiness([ProviderCapability],
             new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()])));
         var result = await CreatePublisher(command, evaluator: evaluator).PublishAsync(Definition(), ProviderVersion("version-1"));
         Assert.True(result.IsPublished);
@@ -388,7 +388,7 @@ public sealed class SourceOwnedActivityVersionPublisherTests
     {
         var command = new RecordingCommand();
 
-        var result = await CreatePublisher(command, templateCompiler: new FakeTemplateCompiler(), strategies: [])
+        var result = await CreatePublisher(command, templateCompiler: new FakeTemplateCompiler(), capabilities: [])
             .PublishAsync(Definition(), ProviderVersion("version-1"));
 
         Assert.False(result.IsPublished);
@@ -586,15 +586,7 @@ public sealed class SourceOwnedActivityVersionPublisherTests
         }
     }
 
-    private sealed class FakeActivationStrategy : IActivityActivationStrategy
-    {
-        public string ConsumerKey => ProviderConsumer;
-        public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = ["1"];
-        public bool RequiresInputHydration => false;
-
-        public ValueTask<ActivityActivationLease> ActivateAsync(ActivityActivationStrategyRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
+    private static readonly RuntimeActivityConsumerCapability ProviderCapability = new(ProviderConsumer, ["1"]);
 
     private static SourceOwnedActivityVersionPublisher CreatePublisher(
         ICommitSourceActivityPublicationCommand<ExecutableActivityTemplate, WorkflowExecutableSourceReference> command,
@@ -603,7 +595,7 @@ public sealed class SourceOwnedActivityVersionPublisherTests
         IActivityTemplateCompiler? templateCompiler = null,
         IActivityDraftValidator? validator = null,
         bool withProviderValidator = true,
-        IEnumerable<IActivityActivationStrategy>? strategies = null,
+        IEnumerable<IRuntimeActivityConsumerCapability>? capabilities = null,
         IActivityPublicationCandidateEvaluator? evaluator = null)
     {
         var types = TestWellKnownTypeRegistry.Create();
@@ -620,7 +612,7 @@ public sealed class SourceOwnedActivityVersionPublisherTests
             [new ProviderCompilerClaim()],
             templateCompiler,
             validator ?? (withProviderValidator ? new FakeValidator() : null),
-            strategies ?? [new FakeActivationStrategy()],
+            capabilities ?? [ProviderCapability],
             new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]), publicationEvaluator: evaluator);
     }
 
@@ -635,14 +627,24 @@ public sealed class SourceOwnedActivityVersionPublisherTests
         DisplayName = "Send"
     };
 
+    private static readonly JsonElement SendDescriptor =
+        SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(SendActivity)).DescriptorPayload;
+
+    [Activity("Acme.Send"), Version("1.0.0")]
+    private sealed class SendActivity : Activity<ActivityUnit>
+    {
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(ActivityUnit.Value));
+    }
+
     private static ActivityDefinitionVersion Version(string id, string version) => new(version, "definition-1")
     {
         Id = id,
-        ProviderKey = "elsa.clr-activity",
+        ProviderKey = "elsa.activity-registry",
         ProviderSchemaVersion = "1",
-        ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+        ConsumerKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
         ConsumerSchemaVersion = "1",
-        DescriptorPayload = JsonSerializer.SerializeToElement(new { typeAlias = "Acme.Send" }),
+        DescriptorPayload = SendDescriptor,
         SourceKind = "CLR",
         SourceId = "assembly-a",
         Hash = "catalog-hash",

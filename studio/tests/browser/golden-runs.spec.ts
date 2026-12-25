@@ -250,10 +250,6 @@ test("detail restores the filtered second page through Runs and browser Back", a
 });
 
 test("older hosts omit checkpoint cadence and inspection without changing the details summary", async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("elsa-studio-theme", "classic");
-    localStorage.setItem("elsa-studio-theme-mode", "light");
-  });
   await page.goto("/golden-runs.html?directRun=run-13");
   await expect(detailHeading(page)).toBeVisible();
   await page.getByRole("tab", { name: "Details" }).click();

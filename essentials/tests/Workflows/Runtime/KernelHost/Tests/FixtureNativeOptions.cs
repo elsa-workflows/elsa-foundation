@@ -1,5 +1,5 @@
 using Elsa.Activities.Primitives;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Native = Kernel.Native;
 
@@ -17,10 +17,7 @@ internal static partial class Compiled
         new ActivitiesPrimitivesFeature().ConfigureServices(declarations);
         using var provider = declarations.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var installed = scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>();
-        var legacy = new LegacyActivitySource(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>()
-            .Where(item => item.ActivityType == typeof(Elsa.Activities.Primitives.Activities.Fault)), PrimitiveServices);
-        return installed.Concat(legacy.Activities())
+        return scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>()
             .Where(item => item.Descriptor.Type is Types.WriteLine or Types.WriteLines or Types.Fault or Types.Inline or Types.Break)
             .ToDictionary(item => item.Descriptor.Type, StringComparer.Ordinal);
     }

@@ -1,14 +1,14 @@
 .wf-incident-next-step {
   display: grid;
-  gap: var(--spacing-sm);
+  gap: var(--studio-space-2);
   min-width: 0;
-  margin: 0 0 var(--spacing-lg);
+  margin: 0 0 var(--studio-space-4);
   border: 1px solid var(--wf-border);
   border-left: 3px solid var(--wf-accent);
   border-radius: var(--wf-radius);
-  background: var(--wf-panel-muted-tone);
+  background: var(--wf-panel-muted);
   color: var(--wf-text);
-  padding: var(--spacing-md) var(--spacing-lg);
+  padding: var(--studio-space-3) var(--studio-space-4);
 }
 
 .wf-incident-next-step h4 {
@@ -30,7 +30,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-xs);
+  gap: var(--studio-space-1);
 }
 
 .wf-incident-next-step-run > span {
@@ -43,10 +43,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-sm) var(--spacing-md);
+  gap: var(--studio-space-2) var(--studio-space-3);
   min-width: 0;
   border-top: 1px solid var(--wf-border);
-  padding-top: var(--spacing-sm);
+  padding-top: var(--studio-space-2);
 }
 
 .wf-incident-next-step-definition > * {
@@ -66,7 +66,7 @@
 }
 
 .wf-incident-next-step-open-definition {
-  min-height: var(--spacing-2xl, 32px);
+  min-height: var(--studio-control-height);
   border: 1px solid var(--wf-border-strong);
   border-radius: var(--wf-radius-sm);
   background: var(--wf-panel);
@@ -75,7 +75,7 @@
   font: inherit;
   font-size: var(--studio-label-size);
   font-weight: 650;
-  padding: 0 var(--spacing-md);
+  padding: 0 var(--studio-space-3);
 }
 
 .wf-incident-next-step-open-definition:hover {

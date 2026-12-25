@@ -39,7 +39,7 @@
   bottom: -1px;
   left: 0;
   height: 2px;
-  background: var(--studio-selection-mark, var(--studio-accent));
+  background: var(--studio-selection-mark);
   content: "";
 }
 
@@ -48,7 +48,7 @@
 }
 
 .studio-workspace-tab:not([data-active="true"]):hover {
-  background: var(--studio-row-hover, var(--studio-accent-soft));
+  background: var(--studio-row-hover);
   color: var(--studio-text);
 }
 
@@ -201,6 +201,8 @@
 .studio-workspace-notice {
   display: flex;
   grid-column: 1 / -1;
+  /* Keeps a long notice from widening the columns, which would squeeze out the tabs above it. */
+  contain: inline-size;
   align-items: center;
   justify-content: space-between;
   gap: 8px;

@@ -62,7 +62,7 @@ public sealed class ActivityAuthoringCatalogTierTests
         var version = new ActivityDefinitionVersion("1.0.0", definition.Id)
         {
             Id = "ver-call",
-            ConsumerKey = "elsa.clr-activity",
+            ConsumerKey = "elsa.activity-registry",
             Inputs = inputs
         };
 

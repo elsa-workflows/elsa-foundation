@@ -62,11 +62,11 @@ public sealed class ReusableActivityStartTriggerTests
     [Fact]
     public async Task A_flagged_ported_non_trigger_is_the_start_node_and_the_reusable_converts()
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(LookupRecordsActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
         var reusable = ReusableStartingAt(Activity("start", "Acme.LookupRecords"));
 
         var plan = await AnalyzeAsync(catalog, reusable);
-        var converted = await ConversionServices.ConvertAsync(catalog, reusable, isReusable: true, configure: RegisterTestActivityTypes);
+        var converted = await ConversionServices.ConvertAsync(catalog, reusable, isReusable: true);
 
         var item = Assert.Single(plan.Items);
         Assert.Empty(item.DirectStarts);
@@ -79,12 +79,12 @@ public sealed class ReusableActivityStartTriggerTests
     [Fact]
     public async Task A_flagged_unported_type_gets_its_unmapped_type_finding_and_the_other_findings()
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(LookupRecordsActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
         // A second unported type stands for the definition's other findings, which the refusal used to hide.
         var reusable = ReusableStartingAt(Activity("start", "Acme.NotPorted"), Activity("other", "Acme.AlsoNotPorted"));
 
         var plan = await AnalyzeAsync(catalog, reusable);
-        var converted = await ConversionServices.ConvertAsync(catalog, reusable, isReusable: true, configure: RegisterTestActivityTypes);
+        var converted = await ConversionServices.ConvertAsync(catalog, reusable, isReusable: true);
 
         var item = Assert.Single(plan.Items);
         Assert.Empty(item.DirectStarts);
@@ -100,7 +100,7 @@ public sealed class ReusableActivityStartTriggerTests
     [Fact]
     public async Task A_flagged_ported_trigger_is_refused_with_the_existing_guidance()
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(RecordReceivedActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
         var reusable = ReusableActivityImportFixtures.Workflow("reusable", "reusable-v1", 1, true,
             ReusableActivityImportFixtures.Leaf("received", "Acme.RecordReceived", directStart: true));
 
@@ -121,14 +121,14 @@ public sealed class ReusableActivityStartTriggerTests
     public async Task A_second_flagged_custom_activity_something_leads_into_is_a_misplaced_start_trigger_only_when_it_is_a_trigger(
         string type, string? expectedCode)
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(LookupRecordsActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
         var second = Activity("second", type);
         second.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
         var reusable = ReusableStartingAt(Activity("start", "Acme.LookupRecords"));
         reusable.Root.Activities!.Add(second);
         reusable.Root.Connections!.Add(Connect("next", "Done", "second"));
 
-        var converted = await ConversionServices.ConvertAsync(catalog, reusable, isReusable: true, configure: RegisterTestActivityTypes);
+        var converted = await ConversionServices.ConvertAsync(catalog, reusable, isReusable: true);
 
         var codes = converted.Diagnostics.Where(diagnostic => diagnostic.IsError).Select(diagnostic => diagnostic.Code).ToArray();
         if (expectedCode is null)
@@ -140,7 +140,7 @@ public sealed class ReusableActivityStartTriggerTests
     [Fact]
     public async Task A_second_flagged_call_to_a_sibling_reusable_something_leads_into_is_not_a_start_trigger()
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(LookupRecordsActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
         var call = Activity("call", "Acme.SiblingReusable");
         call.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
         var reusable = ReusableStartingAt(Activity("start", "Acme.LookupRecords"));
@@ -152,7 +152,7 @@ public sealed class ReusableActivityStartTriggerTests
             ["call"] = new("sibling-version", [], new HashSet<string>())
         };
 
-        var converted = await ConversionServices.ConvertAsync(catalog, reusable, isReusable: true, configure: RegisterTestActivityTypes,
+        var converted = await ConversionServices.ConvertAsync(catalog, reusable, isReusable: true, configure: ReplacingTestActivities.Register,
             replacements: replacements);
 
         Assert.DoesNotContain(converted.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.GraphStartTriggerMisplaced);
@@ -187,18 +187,9 @@ public sealed class ReusableActivityStartTriggerTests
     /// <summary>Analyzes with the classifier the Elsa3Mapping feature registers, in a scope over <paramref name="catalog"/>.</summary>
     private static async Task<ReusableActivityImportPlan> AnalyzeAsync(RealActivityCatalog catalog, Elsa3WorkflowDefinition reusable)
     {
-        await using var provider = ConversionServices.Create(catalog, configure: RegisterTestActivityTypes);
+        await using var provider = ConversionServices.Create(catalog);
         await using var scope = provider.CreateAsyncScope();
         var classifier = scope.ServiceProvider.GetRequiredService<IReusableActivityTriggerClassifier>();
         return await new ReusableActivityCollectionAnalyzer(classifier).AnalyzeAsync(ReusableActivityImportFixtures.Collection(reusable));
-    }
-
-    /// <summary>Registers the test activities' CLR types, as a host registers the activity assemblies it loads.</summary>
-    private static void RegisterTestActivityTypes(IServiceCollection services)
-    {
-        var registry = ConversionServices.TypeRegistry();
-        foreach (var type in new[] { typeof(LookupRecordsActivity), typeof(RecordReceivedActivity) })
-            registry.RegisterType(type, TypeAliasConvention.CanonicalAlias(type));
-        services.AddSingleton(registry);
     }
 }

@@ -5,10 +5,7 @@
         "Features": {
           "StudioApi": {},
           "BackendsStudio": {},
-          "FeatureManagement": {},
-          "ThemeManagement": {},
-          "ThemePicker": {},
-          "ThemeStoreCore": {}
+          "FeatureManagement": {}
         },
         "Configuration": {
           "WebRouting": {

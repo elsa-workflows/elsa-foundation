@@ -1,10 +1,7 @@
 using Elsa.Activities;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Primitives.Models;
-using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 
 namespace Elsa.Workflows.Runtime.Services.Executables;
 
@@ -12,12 +9,8 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 public sealed class RuntimeRequirementChecker(
     IEnumerable<IRuntimeActivityConsumerCapability> activityConsumers,
     IRuntimeDurableValueStorageDriverRegistry storageDrivers,
-    IWellKnownTypeRegistry typeRegistry,
-    IPayloadSerializer payloadSerializer,
     IActivityRegistry? activityRegistry = null) : IRuntimeRequirementChecker
 {
-    private const string ClrConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity;
-
     public RuntimeRequirementCheckResult Check(RuntimeRequirementCheckSubject subject)
     {
         ArgumentNullException.ThrowIfNull(subject);
@@ -26,7 +19,7 @@ public sealed class RuntimeRequirementChecker(
             subject.ArtifactId,
             CheckConsumers(subject.RuntimeRequirements),
             CheckStorageDrivers(subject.StorageDriverRequirements),
-            [.. CheckActivityTypes(subject.Nodes), .. CheckRegisteredActivities(subject.Nodes)]);
+            [.. CheckActivities(subject.Nodes)]);
     }
 
     private IReadOnlyList<RuntimeRequirementStatusEntry> CheckConsumers(
@@ -76,48 +69,7 @@ public sealed class RuntimeRequirementChecker(
                     : RuntimeRequirementStatus.Missing))
             .ToArray();
 
-    private IReadOnlyList<ActivityTypeStatusEntry> CheckActivityTypes(IReadOnlyCollection<ExecutableNode> nodes)
-    {
-        var nodesByAlias = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var unreadable = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var node in nodes)
-        {
-            if (node.IntrinsicKind is not null ||
-                !StringComparer.Ordinal.Equals(node.DescriptorType, ClrConsumerKey))
-                continue;
-
-            if (!TryReadTypeAlias(node.DescriptorPayload, out var alias))
-            {
-                unreadable.Add(node.ExecutableNodeId);
-                continue;
-            }
-
-            if (!nodesByAlias.TryGetValue(alias, out var nodeIds))
-                nodesByAlias[alias] = nodeIds = [];
-            nodeIds.Add(node.ExecutableNodeId);
-        }
-
-        var entries = nodesByAlias
-            .OrderBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair => new ActivityTypeStatusEntry(
-                pair.Key,
-                pair.Value.Order(StringComparer.Ordinal).ToArray(),
-                typeRegistry.TryGetTypeOrDefault(pair.Key, out _)
-                    ? RuntimeRequirementStatus.Available
-                    : RuntimeRequirementStatus.MissingActivityType))
-            .ToList();
-
-        if (unreadable.Count > 0)
-            entries.Add(new(
-                string.Empty,
-                unreadable.Order(StringComparer.Ordinal).ToArray(),
-                RuntimeRequirementStatus.MissingActivityType));
-
-        return entries;
-    }
-
-    private IEnumerable<ActivityTypeStatusEntry> CheckRegisteredActivities(IReadOnlyCollection<ExecutableNode> nodes) =>
+    private IEnumerable<ActivityTypeStatusEntry> CheckActivities(IReadOnlyCollection<ExecutableNode> nodes) =>
         nodes
             .Where(node => node.IntrinsicKind is null && node.DescriptorType == ActivityRegistry.CatalogConsumer)
             .GroupBy(node => (node.ActivityType, node.ActivityTypeVersion))
@@ -129,23 +81,4 @@ public sealed class RuntimeRequirementChecker(
                 activityRegistry?.Find(group.Key.ActivityType, group.Key.ActivityTypeVersion) is null
                     ? RuntimeRequirementStatus.MissingActivityType
                     : RuntimeRequirementStatus.Available));
-
-    private bool TryReadTypeAlias(System.Text.Json.JsonElement payload, out string alias)
-    {
-        alias = string.Empty;
-
-        try
-        {
-            var value = payloadSerializer.Deserialize<ClrActivityDescriptor>(payload).TypeAlias;
-            if (string.IsNullOrWhiteSpace(value))
-                return false;
-
-            alias = value;
-            return true;
-        }
-        catch (Exception)
-        {
-            return false;
-        }
-    }
 }

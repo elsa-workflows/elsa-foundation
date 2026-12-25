@@ -1,9 +1,6 @@
-extern alias ActivityContracts;
-
 using CShells.Features;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.Extensions.DependencyInjection;
-using Registered = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Scripting;
 
@@ -27,9 +24,7 @@ public sealed class ActivitiesScriptingFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddScoped(static _ => Activities.RunJavaScript.Register());
-        Registered.ActivityServiceCollectionExtensions.AddActivityRegistry(services);
-
         // The JavaScriptJintEngine feature supplies IJavaScriptScriptEvaluator for constructor injection.
+        services.AddActivity<Activities.RunJavaScript>();
     }
 }

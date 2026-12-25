@@ -88,13 +88,6 @@ Elsa.Primitives.Identity.SnowflakeIdentityGeneratorOptions.WorkerId.set -> void
 Elsa.Primitives.Models.ActivityExecutionPlacement
 Elsa.Primitives.Models.ActivityExecutionPlacement.Background = 1 -> Elsa.Primitives.Models.ActivityExecutionPlacement
 Elsa.Primitives.Models.ActivityExecutionPlacement.Inline = 0 -> Elsa.Primitives.Models.ActivityExecutionPlacement
-Elsa.Primitives.Models.ClrActivityDescriptor
-Elsa.Primitives.Models.ClrActivityDescriptor.<Clone>$() -> Elsa.Primitives.Models.ClrActivityDescriptor!
-Elsa.Primitives.Models.ClrActivityDescriptor.ClrActivityDescriptor(string! TypeAlias) -> void
-Elsa.Primitives.Models.ClrActivityDescriptor.Deconstruct(out string! TypeAlias) -> void
-Elsa.Primitives.Models.ClrActivityDescriptor.Equals(Elsa.Primitives.Models.ClrActivityDescriptor? other) -> bool
-Elsa.Primitives.Models.ClrActivityDescriptor.TypeAlias.get -> string!
-Elsa.Primitives.Models.ClrActivityDescriptor.TypeAlias.init -> void
 Elsa.Primitives.Models.CollectionKind
 Elsa.Primitives.Models.CollectionKind.Array = 1 -> Elsa.Primitives.Models.CollectionKind
 Elsa.Primitives.Models.CollectionKind.Dictionary = 4 -> Elsa.Primitives.Models.CollectionKind
@@ -183,9 +176,6 @@ Elsa.Primitives.Versioning.SemVer.Patch.get -> int
 Elsa.Primitives.Versioning.SemVer.Prerelease.get -> string?
 Elsa.Primitives.Versioning.SemVer.SemVer() -> void
 Elsa.Primitives.Versioning.SemVer.ToSortKey() -> string!
-override Elsa.Primitives.Models.ClrActivityDescriptor.Equals(object? obj) -> bool
-override Elsa.Primitives.Models.ClrActivityDescriptor.GetHashCode() -> int
-override Elsa.Primitives.Models.ClrActivityDescriptor.ToString() -> string!
 override Elsa.Primitives.Models.IncidentStrategyReference.Equals(object? obj) -> bool
 override Elsa.Primitives.Models.IncidentStrategyReference.GetHashCode() -> int
 override Elsa.Primitives.Models.IncidentStrategyReference.ToString() -> string!
@@ -222,8 +212,6 @@ static Elsa.Primitives.Extensions.TypeExtensions.IsNullableType(this System.Type
 static Elsa.Primitives.Extensions.TypeExtensions.IsNumericType(this System.Type! type) -> bool
 static Elsa.Primitives.Extensions.TypeExtensions.MakeCollectionType(this System.Type! type) -> System.Type!
 static Elsa.Primitives.Identity.ShortIdentityGenerator.Generate(System.DateTimeOffset utcNow) -> string!
-static Elsa.Primitives.Models.ClrActivityDescriptor.operator !=(Elsa.Primitives.Models.ClrActivityDescriptor? left, Elsa.Primitives.Models.ClrActivityDescriptor? right) -> bool
-static Elsa.Primitives.Models.ClrActivityDescriptor.operator ==(Elsa.Primitives.Models.ClrActivityDescriptor? left, Elsa.Primitives.Models.ClrActivityDescriptor? right) -> bool
 static Elsa.Primitives.Models.Result.Failure<T>(System.Exception! exception) -> Elsa.Primitives.Models.Result<T>!
 static Elsa.Primitives.Models.Result.Success<T>(T value) -> Elsa.Primitives.Models.Result<T>!
 static Elsa.Primitives.Models.DeclaredJsonShapeExtensions.CanFill(this Elsa.Primitives.Models.DeclaredJsonShape source, Elsa.Primitives.Models.DeclaredJsonShape target) -> bool

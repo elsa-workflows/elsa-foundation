@@ -30,7 +30,7 @@ public sealed class LoopValueReadPublicationTests
         };
 
         var executable = await SecretBindingCompilerFixture.CompileAsync(loop, [typeof(ForActivity)],
-            variables: [new("last", "Last", new TypeReference("Int32"), null, null)], includeDeclaredInputDefaults: true, structures: LoopStructures());
+            variables: [new("last", "Last", new TypeReference("Int32"), null, null)], structures: LoopStructures());
 
         var binding = executable.NodesById["keep"].InputBindings[WorkflowIntrinsicInputKeys.Value];
         Assert.Equal(("index", "loop"), (binding.Variable!.VariableKey, binding.Variable.DeclaringScopeId));

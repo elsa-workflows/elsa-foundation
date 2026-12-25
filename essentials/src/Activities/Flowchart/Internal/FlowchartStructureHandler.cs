@@ -5,6 +5,7 @@ using Elsa.Activities.Flowchart.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
+using Kernel.Graph.Internal.Policies;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 
 namespace Elsa.Activities.Flowchart.Internal;
@@ -63,7 +64,7 @@ internal sealed class FlowchartStructureHandler : IActivityStructureHandler
     // the running activities of the other paths (spec 266 research R-3, F-2).
     public bool? CompletesAfterItsChildren(ActivityNode activity) =>
         !ReadAuthoredStructure(activity).NodeMetadata.Values.Any(metadata =>
-            StringComparer.Ordinal.Equals(metadata?.PolicyKind, Policies.FlowchartPolicyKinds.FirstWins));
+            StringComparer.Ordinal.Equals(metadata?.PolicyKind, FlowchartPolicyKinds.FirstWins));
 
     public IReadOnlyCollection<ActivityChildContractMemberUsage> ProjectChildContractMemberUsage(ActivityNode activity) =>
         ReadAuthoredStructure(activity).Connections

@@ -18,7 +18,7 @@ The host is composed from independently enabled Studio capabilities:
 
 - `Elsa.Studio.Core` defines manifests, diagnostics, and the manifest collection event.
 - `Elsa.Studio.Api` exposes `GET /_elsa/studio/modules`.
-- `Elsa.Studio.Hosting` serves the prebuilt root-mounted browser; `Elsa.Studio.Hosting.Distribution` composes it with backend profiles, Nuplane add-ons and the Theme Store for the shipped apps.
+- `Elsa.Studio.Hosting` serves the prebuilt root-mounted browser; `Elsa.Studio.Hosting.Distribution` composes it with backend profiles and Nuplane add-ons for the shipped apps.
 - [Studio Workbench](src/apps/Elsa.Studio.Workbench.Host/Program.cs) pairs with the server Workbench for local development. [Studio Foundation](src/apps/Elsa.Studio.Foundation.Host/README.md) is the base for deployment profiles, including [Studio Essentials](docker/profiles/essentials/README.md).
 - `Elsa.Studio.Hosting` also owns Home (`/`, `/dashboard`, `/overview`) and its widget area: the frames, loading, refresh, the saved layout and the empty state. Every Studio flavor has it.
 - `Elsa.Studio.Dashboard` adds saved questions and named dashboards (`/questions`, `/dashboards`); it needs the backend's `elsa.api.studio-dashboard` capability and leaves Home to the shell.
@@ -112,27 +112,6 @@ so the host needs `Studio:BackendServerBaseUrl` (or `Studio:BackendBaseUrl`) and
 configured, and the backend must expose the Extension Builder surface. Against a backend without it, the page shows its
 explicit "backend management unavailable" state.
 
-### Theme source selection
-
-`Themes:ThemesMode` controls the theme picker and default selection:
-
-| Mode | Selectable definitions |
-|---|---|
-| `AddToBuiltIns` (default) | Built-ins, configured directory themes and managed custom themes |
-| `BuiltInsOnly` | Built-ins |
-| `DirectoryOnly` | Themes currently supplied by `Themes:ThemesDirectory` |
-
-`ThemesDirectory` accepts a JSON collection file or a directory of JSON collection files, relative
-to the host content root or absolute. Directory definitions win over managed definitions with the
-same ID; built-in IDs remain reserved. Definitions must also be enabled and published to be selectable.
-An unavailable configured or saved default falls back to the first selectable theme in the browser.
-If none is selectable, the picker is empty and Studio renders with its safe Classic palette.
-
-The Theme Builder retains the full inventory in every mode. Changing modes does not remove managed
-themes or change directory files. Managed state stays in `studio-theme-store.json`; source policy and
-directory provenance come from configuration, not that file. Mode names are case-insensitive; invalid
-values fail host startup with a `Themes:ThemesMode` configuration error.
-
 ## Build
 
 > **Source setup status:** The central `ConsoleLogStreaming.AspNetCore` pin now uses `1.1.0`.
@@ -197,15 +176,14 @@ and `@xyflow/react` (`^12`) additionally for `@elsa-workflows/studio-workflows`.
 **Styles:** the same public CSS imports work in the workspace and in a consuming application.
 
 ```ts
-import "@elsa-workflows/studio-ui/styles.css";     // tokens, defaults and shared component rules
+import "@elsa-workflows/studio-ui/styles.css";     // design tokens and shared component rules
 import "@elsa-workflows/studio-code-editor/style.css"; // only if using the editor
-import "./theme.css";                            // optional theme overrides
 import "@xyflow/react/dist/style.css";             // only if using studio-workflows
 import "@elsa-workflows/studio-workflows/style.css";
 ```
 
 The Studio host loads shared UI styles once. A module installed in Studio imports components from
-the public package and inherits the active theme. A standalone host imports `styles.css` once;
+the public package and inherits its look. A standalone host imports `styles.css` once;
 `tokens.css` remains available for consumers that need only the token layer. No copied component
 CSS is required. See [building module UIs](docs/module-ui.md) for composition and examples.
 

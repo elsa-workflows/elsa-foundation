@@ -78,13 +78,3 @@ public sealed class DiagnosticSnapshotResolution
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Reason { get; init; }
 }
-
-public sealed record DiagnosticSnapshotLimits(
-    int MaxDepth = 6,
-    int MaxObjectProperties = 32,
-    int MaxArrayItems = 32,
-    int MaxStringLength = 256,
-    int MaxTotalBytes = 16 * 1024)
-{
-    public static DiagnosticSnapshotLimits Default { get; } = new();
-}

@@ -116,7 +116,7 @@ public sealed class CredentialLiteralValidatorTests
                 new InputDefinition(
                     "Connection",
                     "Connection",
-                    new TypeReference("Elsa.Activities.Runtime.Core.Models.ConnectionReference"),
+                    new TypeReference("Elsa.Activities.ConnectionReference"),
                     null,
                     "Connection",
                     null,

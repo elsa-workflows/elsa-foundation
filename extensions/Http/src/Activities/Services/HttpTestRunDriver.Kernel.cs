@@ -1,8 +1,5 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using ActivityContracts::Elsa.Activities;
 using Elsa.Activities.Http.Kernel;
 using Elsa.Activities.Http.Models;
 using Elsa.Http.Core;

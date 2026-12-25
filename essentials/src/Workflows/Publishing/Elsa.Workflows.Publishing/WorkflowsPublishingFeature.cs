@@ -1,8 +1,6 @@
-extern alias ActivityContracts;
-
 using Elsa.Workflows.Publishing.Core.Models;
 using CShells.Features;
-using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Events.Core.Extensions;
 using Elsa.Mediator.Core.Extensions;
@@ -19,7 +17,6 @@ using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Events;
 using Elsa.Workflows.Publishing.Core.Services;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
@@ -126,7 +123,7 @@ public class WorkflowsPublishingFeature : IShellFeature
         services.TryAddScoped(provider =>
         {
             var compiler = ActivatorUtilities.CreateInstance<RuntimeInputBindingCompiler>(provider);
-            compiler.InstalledRegistry = provider.GetService<ActivityContracts::Elsa.Activities.IActivityRegistry>();
+            compiler.InstalledRegistry = provider.GetService<Elsa.Activities.IActivityRegistry>();
             return compiler;
         });
         services.TryAddScoped<IActivityTemplateInputBindingCompiler>(sp => sp.GetRequiredService<RuntimeInputBindingCompiler>());
@@ -137,17 +134,12 @@ public class WorkflowsPublishingFeature : IShellFeature
         services.TryAddScoped(provider =>
         {
             var compiler = ActivatorUtilities.CreateInstance<ExecutableNodeCompiler>(provider);
-            compiler.InstalledRegistry = provider.GetService<ActivityContracts::Elsa.Activities.IActivityRegistry>();
+            compiler.InstalledRegistry = provider.GetService<Elsa.Activities.IActivityRegistry>();
             return compiler;
         });
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IExecutableCompilationSource, WorkflowReferencePinSource>());
         // Spec 261 FR-513: the side-effect profile the compiler would compile, for design-time validators.
-        services.TryAddScoped<IActivitySideEffectProfileReader>(provider =>
-        {
-            var reader = ActivatorUtilities.CreateInstance<ActivitySideEffectProfileReader>(provider);
-            reader.InstalledRegistry = provider.GetService<ActivityContracts::Elsa.Activities.IActivityRegistry>();
-            return reader;
-        });
+        services.TryAddScoped<IActivitySideEffectProfileReader, ActivitySideEffectProfileReader>();
         services.TryAddScoped<WorkflowExecutablePlacementSidecarContext>();
         services.TryAddScoped<IActivityTemplateProviderCompilerRegistry, ActivityTemplateProviderCompilerRegistry>();
         services.TryAddScoped<IActivityTemplateDependencyDiscovererRegistry, ActivityTemplateDependencyDiscovererRegistry>();
@@ -172,7 +164,6 @@ public class WorkflowsPublishingFeature : IShellFeature
         // transport features contribute one or more IWorkflowArtifactExportTarget implementations.
         services.TryAddScoped<IWorkflowArtifactClosureFactory, WorkflowArtifactClosureFactory>();
         services.AddEventHandler<ExecutableCompilationCollecting, CollectExecutableCompilation>();
-        services.AddEventHandler<ExecutableNodeMetadataCollecting, CollectExecutableNodeMetadata>();
         // Publish-on-reconcile: independent subscriber on the Design-side reconcile completion
         // event. Only acts on claims whose source opted in (PublishOnReconcile); never throws.
         services.AddEventHandler<WorkflowVersionsReconciled, PublishReconciledWorkflowVersions>();

@@ -1,13 +1,12 @@
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using DesignContract = Elsa.Activities.Design.Core.Models.ActivityContract;
 
@@ -73,7 +72,7 @@ public sealed partial class ActivityTemplateDataSelectionTests
         var resultContract = new ActivityResultContract(new("String"), false, ActivityValuePolicy.Default,
             [new ActivityResultProjectionContract("Result", "Result", new("String"), false, ActivityValuePolicy.Default),
              new ActivityResultProjectionContract("Other", "Other", new("String"), false, ActivityValuePolicy.Default)]);
-        var contract = new Elsa.Activities.Runtime.Core.Models.ActivityContract("producer", "1", "native", JsonSerializer.SerializeToElement(new { }), [],
+        var contract = new Elsa.Workflows.Runtime.Core.Models.ActivityContract("producer", "1", "native", JsonSerializer.SerializeToElement(new { }), [],
             resultContract, ["done"], new("native", "producer"));
         var producerRoot = new ExecutableNode("template-root", "template-authored", "native", "1", new("native", "1", JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), activityContract: contract);

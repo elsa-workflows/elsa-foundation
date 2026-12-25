@@ -7,9 +7,7 @@
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <InternalsVisibleTo Include="Elsa.Agent.Design" />
-    <InternalsVisibleTo Include="Elsa.Agent" />
     <InternalsVisibleTo Include="Elsa.Agent.Tests" />
-    <InternalsVisibleTo Include="Elsa.Agent.Persistence.EntityFrameworkCore" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../../essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj" />

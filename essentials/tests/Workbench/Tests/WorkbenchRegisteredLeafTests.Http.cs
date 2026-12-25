@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -122,36 +123,48 @@ public sealed partial class WorkbenchRegisteredLeafTests
         }
     }
 
-    [Theory]
-    [InlineData("1.00:00:00", true)]
-    [InlineData("1.00:00:00.001", false)]
-    [InlineData("00:00:00", false)]
-    public async Task Published_registered_http_enforces_the_timeout_bound(string timeout, bool valid)
+    [Fact]
+    public async Task Published_registered_http_accepts_the_longest_timeout()
     {
         using var receiver = StartReceiver(out var address);
         await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Development);
         using var client = await SignInAsync(host);
         var accepted = receiver.GetContextAsync();
-        var runId = await StartHttpAsync(client, "Done", [Binding("Url", address), Binding("Timeout", timeout)]);
-        if (valid)
-        {
-            var request = await accepted.WaitAsync(TimeSpan.FromSeconds(20));
-            request.Response.Close();
-        }
+        var runId = await StartHttpAsync(client, "Done", [Binding("Url", address), Binding("Timeout", "1.00:00:00")]);
+        (await accepted.WaitAsync(TimeSpan.FromSeconds(20))).Response.Close();
 
         var result = await WaitForTerminalAsync(client, runId);
-        Assert.Equal(valid ? "Completed" : "Faulted", (string?)result["instance"]?["status"]);
-        if (valid)
-            Assert.Equal(200, (int?)result["outputs"]?["httpResponse"]?["value"]?["statusCode"]);
-        else
-        {
-            Assert.Equal("http.request.invalid", (string?)result["instance"]?["subStatus"]);
-            Assert.False(accepted.IsCompleted);
-            Assert.Null(result["outputs"]?["httpResponse"]);
-        }
+        Assert.Equal("Completed", (string?)result["instance"]?["status"]);
+        Assert.Equal(200, (int?)result["outputs"]?["httpResponse"]?["value"]?["statusCode"]);
+    }
+
+    [Theory]
+    [InlineData("1.00:00:00.001")]
+    [InlineData("00:00:00")]
+    public async Task A_timeout_out_of_bounds_cannot_be_published(string timeout)
+    {
+        await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Development);
+        using var client = await SignInAsync(host);
+        var versionId = await SubmitHttpAsync(client, "Done", [Binding("Url", "http://127.0.0.1/"), Binding("Timeout", timeout)]);
+
+        using var response = await client.PostAsJsonAsync($"/publishing/workflows/{versionId}/publish", new { });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var refusal = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+        Assert.Equal("VF-COER-001", (string?)refusal["errorCode"]);
+        Assert.Equal("Timeout", (string?)refusal["diagnostics"]?[0]?["location"]?["referenceKey"]);
     }
 
     private static async Task<string> StartHttpAsync(HttpClient client, string outcome, object[] inputs)
+    {
+        var versionId = await SubmitHttpAsync(client, outcome, inputs);
+        var publication = await SendAsync(client, HttpMethod.Post, $"/publishing/workflows/{versionId}/publish", new { });
+        var start = await SendAsync(client, HttpMethod.Post, $"/runtime/workflows/executables/{(string)publication["artifactId"]!}/execute",
+            new { sourceReferenceId = (string)publication["sourceReferenceId"]!, inputs = new { } });
+        return (string)start["workflowExecutionId"]!;
+    }
+
+    private static async Task<string> SubmitHttpAsync(HttpClient client, string outcome, object[] inputs)
     {
         const string output = "httpResponse";
         var http = new
@@ -191,11 +204,7 @@ public sealed partial class WorkbenchRegisteredLeafTests
                 }
             }
         });
-        var publication = await SendAsync(client, HttpMethod.Post,
-            $"/publishing/workflows/{(string)definition["version"]!["id"]!}/publish", new { });
-        var start = await SendAsync(client, HttpMethod.Post, $"/runtime/workflows/executables/{(string)publication["artifactId"]!}/execute",
-            new { sourceReferenceId = (string)publication["sourceReferenceId"]!, inputs = new { } });
-        return (string)start["workflowExecutionId"]!;
+        return (string)definition["version"]!["id"]!;
     }
 
     private static HttpListener StartReceiver(out string address)

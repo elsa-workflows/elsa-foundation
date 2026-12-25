@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Activities.Bpmn.Design;
 
-/// <summary>Authored BPMN projection and lowering without an interpreter dependency.</summary>
+/// <summary>Authored BPMN structures and their lowering, without an interpreter dependency.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestFeatureCategory("Activities")]
 [ManifestFeatureCategory("Design")]

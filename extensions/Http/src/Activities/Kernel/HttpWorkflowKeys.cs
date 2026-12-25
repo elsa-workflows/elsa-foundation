@@ -1,8 +1,6 @@
-extern alias ActivityContracts;
-
 using System.Security.Cryptography;
 using System.Text;
-using ActivityContracts::Elsa.Activities;
+using Elsa.Activities;
 
 namespace Elsa.Activities.Http.Kernel;
 

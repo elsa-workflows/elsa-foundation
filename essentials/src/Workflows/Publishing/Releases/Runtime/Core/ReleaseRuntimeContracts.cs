@@ -136,7 +136,6 @@ public static class ReleaseRuntimeSiteKinds
     public const string ModelProtocol = "runtime.model-protocol";
     public const string Compatibility = "runtime.compatibility";
     public const string InputMetadata = "runtime.input-metadata";
-    public const string ChildControlConsumer = "runtime.child-control-consumer";
 }
 
 /// <summary>Stable value-free owner-codec refusal; retained bytes and source identifiers are never included in exception text.</summary>

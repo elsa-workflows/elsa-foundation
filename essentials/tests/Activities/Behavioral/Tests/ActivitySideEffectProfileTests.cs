@@ -40,8 +40,7 @@ public sealed class ActivitySideEffectProfileTests
     {
         // Resolved the way the publish compiler pins it: the inherited attribute, or External when there is none.
         var replaySafe = ActivityContractInventory.Activities
-            .Where(type => type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile == SideEffectProfile.ReplaySafe ||
-                type.GetCustomAttribute<Runtime.Core.Attributes.ActivitySideEffectProfileAttribute>(inherit: true)?.Profile == Runtime.Core.Models.SideEffectProfile.ReplaySafe)
+            .Where(type => type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile == SideEffectProfile.ReplaySafe)
             .Select(type => type.FullName!)
             .Order(StringComparer.Ordinal);
 

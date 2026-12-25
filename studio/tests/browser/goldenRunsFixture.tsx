@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { StudioAiContributionApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { WorkflowInstanceDetailsWorkbench, WorkflowInstances } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
 import type { IncidentStateSummary, WorkflowInstanceSummary } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+
+startAppearance();
 
 type FixtureRoute = { workflowExecutionId: string | null; returnTo: string | null };
 
@@ -237,7 +239,7 @@ function Fixture() {
   };
 
   const ai = { promptActions: { list: () => [] } } as unknown as StudioAiContributionApi;
-  const page = <ThemeProvider><main className={`studio-page wf-page${route.workflowExecutionId ? " wf-page--run-workbench" : ""} golden-runs-page`}>
+  const page = <main className={`studio-page wf-page${route.workflowExecutionId ? " wf-page--run-workbench" : ""} golden-runs-page`}>
     {route.workflowExecutionId ? <WorkflowInstanceDetailsWorkbench
       context={context}
       ai={ai}
@@ -245,7 +247,7 @@ function Fixture() {
       initialReturnTo={route.returnTo}
       navigate={navigate}
     /> : <WorkflowInstances context={context} navigate={navigate} />}
-  </main></ThemeProvider>;
+  </main>;
 
   return <div className={new URLSearchParams(window.location.search).get("workbench-shell") === "1" ? "content" : undefined}
     style={{ height: "100dvh" }}>{page}</div>;

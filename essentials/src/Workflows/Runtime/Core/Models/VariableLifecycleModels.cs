@@ -229,23 +229,6 @@ public sealed record VariableWriteRecord
     }
 }
 
-/// <summary>Resolves a node's pinned lost-update mode (spec 1221 FR-012).</summary>
-public static class LostUpdateModes
-{
-    /// <summary>
-    /// The node's mode as the publish compiler pinned it in <see cref="RuntimeMetadataKeys.LostUpdateMode"/> from the
-    /// activity type's declaration or the node's own setting. Absent means <see cref="LostUpdateMode.Default"/>.
-    /// </summary>
-    public static LostUpdateMode Of(ExecutableNode node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return node.Metadata.TryGetValue(RuntimeMetadataKeys.LostUpdateMode, out var value) &&
-               StringComparer.Ordinal.Equals(value, RuntimeMetadataKeys.LostUpdateModeFault)
-            ? LostUpdateMode.Fault
-            : LostUpdateMode.Default;
-    }
-}
-
 /// <summary>
 /// One actual, instrumented read of a variable (spec 1221 FR-002–FR-004): which variable, the version seen and, only
 /// for a node whose lost-update mode is <see cref="LostUpdateMode.Fault"/>, the stored digest seen.

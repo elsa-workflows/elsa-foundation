@@ -126,37 +126,4 @@ public sealed class DurableTimerHistoryContractTests
         Assert.Equal("completed-checkpoint", JsonSerializer.Deserialize<DurableTimerHistoryResponsibility>(JsonSerializer.Serialize(receipt))!.NoRecordCompletion!.CheckpointId);
     }
 
-    [Theory]
-    [InlineData("fence")] [InlineData("retained-work")] [InlineData("checkpoint")] [InlineData("running")]
-    [InlineData("completion-time")] [InlineData("policy")] [InlineData("mode")]
-    public void Completion_shape_alone_requires_a_fenced_captured_ephemeral_completion(string invalid)
-    {
-        var state = CompletionState();
-        state = invalid switch
-        {
-            "running" => state with { Status = WorkflowExecutionStatus.Running },
-            "completion-time" => state with { CompletedAt = null },
-            "policy" => state with { HistoryCapturePolicy = null },
-            "mode" => state with { SystemMetadata = new Dictionary<string, string>() }, _ => state
-        };
-        var completion = Completion(state, invalid == "checkpoint" ? "ActivityCompleted" : RuntimeCheckpointNames.WorkflowCompleted) with
-        { ExpectedFence = invalid == "fence" ? null : new("lease", "owner", 1), RetainSchedulerWork = invalid == "retained-work" };
-        Assert.Throws<InvalidOperationException>(() => RuntimeHistoryNoRecordCompletion.Validate(completion));
-    }
-
-    [Fact]
-    public void A_valid_completion_shape_is_only_input_to_the_providers_separate_native_absence_proof()
-    {
-        var state = CompletionState();
-        var completion = Completion(state, RuntimeCheckpointNames.WorkflowCompleted) with { ExpectedFence = new("lease", "owner", 1) };
-        Assert.Same(state, RuntimeHistoryNoRecordCompletion.Validate(completion));
-    }
-
-    private static WorkflowExecutionState CompletionState() => new("run", new("artifact", "definition", "version", "1", "hash"),
-        WorkflowExecutionStatus.Completed, null, At, At, At, At, null, null, "tenant",
-        new Dictionary<string, string> { [RuntimeMetadataKeys.PersistenceMode] = nameof(PersistenceMode.Ephemeral) }) { HistoryCapturePolicy = Policy };
-    private static RuntimeCheckpointCommit Completion(WorkflowExecutionState state, string name) => new("commit",
-        new("checkpoint", name, "run", At, [], new Dictionary<string, string>()),
-        new(new("run", RuntimeStateChangeOperation.Upsert, state, new Dictionary<string, string>()), null, [], [], [], [], []),
-        [], new Dictionary<string, string>());
 }

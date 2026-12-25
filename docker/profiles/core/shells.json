@@ -23,11 +23,7 @@
           "ActivitiesDesignApi": {},
           "ActivitiesDesignEntityFrameworkCore": {},
           "ActivitiesDesignReconciliation": {},
-          "ClrActivityReconciliation": {
-            "Options": {
-              "FolderPath": "/app/profile-activities"
-            }
-          },
+          "ClrActivityReconciliation": {},
           "WorkflowsDesignApi": {},
           "WorkflowsDesignEntityFrameworkCore": {
             "WorkflowTemplatesEnabled": false

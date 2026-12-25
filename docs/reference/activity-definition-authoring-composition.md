@@ -63,7 +63,7 @@ of the workflow that calls it:
 | Another body node's result | an `ActivityResult` reference to the body node id | that node's result in the same invocation |
 | A declared public output | a Set Output node targeting the declaration by name | writes the value for this invocation and returns it when the activity completes |
 | An output captured into a variable | a node output bound to a `workflow`-scope `Variable` | writes the activity's own variable |
-| A variable changed by a step | a script assignment, a `VariableReference<T>` input bound to a `workflow`-scope `Variable`, or a type marked `[AccessesUndeclaredVariables]` | writes the activity's own variable with the step ([spec 1241](../../specs/1241-closed-scope-step-writes/spec.md)) |
+| A variable changed by a step | a script assignment | writes the activity's own variable with the step ([spec 1241](../../specs/1241-closed-scope-step-writes/spec.md)) |
 
 Inside a body, the `workflow` scope means the activity, because the body is authored like a workflow whose root is
 the activity. When a workflow that uses the activity is published, placement rewrites these template-local references

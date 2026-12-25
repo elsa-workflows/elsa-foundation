@@ -66,7 +66,7 @@ public sealed class NullPolicyKernelTests
     {
         var turn = await RunAsync(Sequence("root",
                 Set("count", "retry-count", Literal("Value", 3, "Int32")),
-                Node("lookup", Types.RunJavaScript, [Literal("Script", "return null;", "String")], captures: [Capture("result", "RetryCount")]),
+                Node("lookup", Types.RunJavaScript, [Literal("script", "return null;", "String")], captures: [Capture("result", "RetryCount")]),
                 SetOutput("out", "retries", VariableRead("Value", "retry-count"))),
             defaultOnNull: false);
 

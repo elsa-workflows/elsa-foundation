@@ -1,17 +1,8 @@
-extern alias ActivityContracts;
-
-using System.Text.Json.Serialization;
 using System.ComponentModel;
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Scripting.Services;
-using Elsa.Activities.Runtime.Core.Models;
+using System.Text.Json.Serialization;
+using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Contracts;
-using Elsa.Expressions.JavaScript.Core.Exceptions;
-using Elsa.Primitives.Models;
-using Microsoft.Extensions.DependencyInjection;
-using Registered = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Scripting.Activities;
 
@@ -56,18 +47,15 @@ namespace Elsa.Activities.Scripting.Activities;
 /// completes successfully; a fault discards it.
 /// </para>
 /// </remarks>
-// Deliberately not [BackgroundExecutionSafe] (ADR 0093 C9, spec 1230): a script reads variables by name (ADR 0089) and
-// writes them (ADR 0090 decision 3), and a background worker has no access to variables. Marking it needs that access first.
+// Deliberately not [Background] (ADR 0093 C9, spec 1230): a script reads variables by name (ADR 0089) and writes them
+// (ADR 0090 decision 3), and a background worker has no access to variables. Marking it needs that access first.
 [DisplayName("Run JavaScript")]
 [ActivityValueOutcomes(RunJavaScript.PossibleOutcomesInputKey, UnmatchedOutcome = null, SelectsOnEveryCompletion = false)]
 [ActivityScriptOutcomes("script")]
 [Activity(ActivityType)]
-public sealed class RunJavaScript : Activity<RunJavaScriptResult>, IStepVariableSessionConsumer, IStepWorkflowStateConsumer
+public sealed class RunJavaScript(IJavaScriptScriptEvaluator evaluator, IActivityExecutionSettings settings,
+    IExecutionWarningSink warnings, IActivityVariables? variables = null, IActivityWorkflowState? workflowState = null) : Activity<RunJavaScriptResult>
 {
-    private readonly IJavaScriptScriptEvaluator _evaluator;
-
-    public RunJavaScript(IJavaScriptScriptEvaluator evaluator) => _evaluator = evaluator;
-
     /// <summary>
     /// The contract key of <see cref="PossibleOutcomes"/>. <c>ActivityValueOutcomes</c> resolves its source by
     /// contract key (that is how the publish compiler looks up the authored binding), not by property name, so the
@@ -75,204 +63,155 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>, IStepVariable
     /// </summary>
     public const string PossibleOutcomesInputKey = "possibleOutcomes";
 
-    /// <summary>The stable activity type key, resolved by the runtime's CLR activity constructor.</summary>
+    /// <summary>The stable activity type key.</summary>
     public const string ActivityType = "Elsa.RunJavaScript";
+
+    private const string VariableRefusedCode = "javascript.variable.refused";
 
     /// <summary>The JavaScript program to execute.</summary>
     [ActivityInput(Key = "script")]
-    [JsonConverter(typeof(RegisteredScriptTextConverter))]
-    public required string Script { get; set; }
+    [JsonConverter(typeof(ScriptTextConverter))]
+    [Required]
+    public string Script { get; set; } = "";
 
     /// <summary>The complete explicit argument object exposed to the program as read-only <c>args</c>.</summary>
     [ActivityInput(Key = "arguments", DefaultValue = "{}")]
-    [JsonConverter(typeof(RegisteredScriptArgumentsConverter))]
-    public JsonElement Arguments { get; set; } = JsonSerializer.SerializeToElement(new { });
+    [JsonConverter(typeof(ScriptArgumentsConverter))]
+    public JsonElement Arguments { get; set; }
 
     /// <summary>
     /// The outcome names the script may select with <c>complete(result, outcomes)</c>. Each authored name becomes an
     /// outcome port on this node, next to <c>Done</c>.
     /// </summary>
     [ActivityInput(Key = PossibleOutcomesInputKey)]
-    [JsonConverter(typeof(RegisteredScriptOutcomesConverter))]
+    [JsonConverter(typeof(ScriptOutcomesConverter))]
     public ICollection<string>? PossibleOutcomes { get; set; }
 
-    internal static Registered.ActivityRegistration Register()
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
-        var type = typeof(RunJavaScript);
-        var text = TypeReferenceFactory.FromClrType(typeof(string), TypeAliasConvention.CanonicalAlias);
-        var arguments = TypeReferenceFactory.FromClrType(typeof(JsonElement), TypeAliasConvention.CanonicalAlias);
-        var outcomes = TypeReferenceFactory.FromClrType(typeof(ICollection<string>), TypeAliasConvention.CanonicalAlias);
-        var output = TypeReferenceFactory.FromClrType(typeof(JsonElement?), TypeAliasConvention.CanonicalAlias);
-        var result = TypeReferenceFactory.FromClrType(typeof(RunJavaScriptResult), TypeAliasConvention.CanonicalAlias);
-        var descriptor = new Registered.ActivityDescriptor(ActivityType, ActivityTypeMetadata.GetRegisteredVersion(type),
-            Registered.ActivityKind.Leaf,
-            [
-                new("script", text.Alias, Required: true)
-                {
-                    CollectionKind = text.CollectionKind.ToString(),
-                    DisplayName = nameof(Script)
-                },
-                new("arguments", arguments.Alias, Required: false)
-                {
-                    CollectionKind = arguments.CollectionKind.ToString(),
-                    DisplayName = nameof(Arguments),
-                    DefaultValue = JsonSerializer.Deserialize<JsonElement>("{}")
-                },
-                new(PossibleOutcomesInputKey, outcomes.Alias, Required: false)
-                {
-                    CollectionKind = outcomes.CollectionKind.ToString(),
-                    DisplayName = nameof(PossibleOutcomes),
-                    IsNullable = true
-                }
-            ],
-            [
-                new("result", output.Alias, "value", IsRequired: false)
-                {
-                    CollectionKind = output.CollectionKind.ToString(),
-                    DisplayName = nameof(RunJavaScriptResult.Value),
-                    IsNullable = true
-                }
-            ], [], [], Structure: null, IsTrigger: false, Registered.SideEffectProfile.External,
-            EffectFree: false, WaitsOnTimerOnly: false, Background: null, new Registered.ActivityPresentation(nameof(RunJavaScript)))
-        {
-            Result = new(result.Alias, result.CollectionKind.ToString()),
-            ValueOutcomes = new(PossibleOutcomesInputKey)
-        };
-        return new(type, descriptor, RegisteredScriptInvocation.Create, invocationType: typeof(RegisteredScriptInvocation))
-        {
-            UsesInvocationVariables = true
-        };
-    }
+        if (string.IsNullOrWhiteSpace(Script)) return Completed(null);
+        if (Arguments.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.Object))
+            return Fault("javascript.arguments.invalid", "RunJavaScript's arguments must be an object.");
 
-    protected override async ValueTask<ActivityTransition<RunJavaScriptResult>> ExecuteAsync(ActivityExecutionContext context)
-    {
-        if (string.IsNullOrWhiteSpace(Script))
-            return ActivityTransition.Complete(new RunJavaScriptResult(null));
-
-        // A step body has a variable session; a context built by hand (outside a step) has none, and the script then has
-        // no `variables` root.
-        IStepVariableSession? session;
+        var session = variables is null ? null : new InvocationScriptVariables(variables);
+        var state = workflowState is null && variables is null ? null : new InvocationScriptWorkflowState(workflowState);
+        JavaScriptScriptEvaluationResult evaluated;
         try
         {
-            session = context.Variables as IStepVariableSession;
-        }
-        catch (InvalidOperationException)
-        {
-            session = null;
-        }
-
-        var variables = session is null ? null : new StepScriptVariables(session, context.HasProtectedInputs);
-        StepScriptWorkflowState? workflowState = null;
-        try
-        {
-            workflowState = new StepScriptWorkflowState(context.WorkflowState, () => context.HasProtectedInputs || session?.HasReadProtectedValue == true);
-        }
-        catch (InvalidOperationException) { }
-        JavaScriptScriptEvaluationResult evaluation;
-        try
-        {
-            evaluation = await _evaluator.EvaluateAsync(new JavaScriptScriptEvaluationRequest(
-                Script,
-                Arguments,
-                context.CancellationToken)
+            var arguments = Arguments.ValueKind == JsonValueKind.Object ? Arguments : JsonSerializer.SerializeToElement(new { });
+            evaluated = await evaluator.EvaluateAsync(new(Script, arguments, context.CancellationToken)
             {
-                Warnings = context.Warnings,
-                UndefinedAsNull = context.UndefinedAsNull,
-                Variables = variables,
-                WorkflowState = workflowState
+                Warnings = warnings,
+                UndefinedAsNull = settings.UndefinedAsNull,
+                Variables = session,
+                WorkflowState = state
             });
         }
-        catch (JavaScriptCompletionException exception)
+        catch (Exception) when (context.CancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception) when (session?.Refusal is { } refusal) { return Fault(VariableRefusedCode, refusal); }
+        catch (JavaScriptCompletionException invalid) { return Fault(invalid.Code, invalid.Message); }
+        catch (InvocationStateRefusal refusal) { return Fault(refusal.Code, refusal.Message); }
+        catch (Exception error)
         {
-            workflowState?.ThrowIfRefused();
-            ThrowIfRefused(variables);
-            return ActivityTransition.Fault<RunJavaScriptResult>(new ActivityFault(exception.Code, exception.Message));
+            var message = error.GetType().Name + ": " + error.Message;
+            return Fault("javascript.failed", message[..Math.Min(message.Length, 2048)]);
         }
-        catch (JavaScriptPrecisionException exception)
+
+        if (session?.Refusal is { } refused) return Fault(VariableRefusedCode, refused);
+        if (evaluated.SelectionState == JavaScriptOutcomeSelectionState.Unspecified) return Completed(evaluated.Value);
+        if (evaluated.SelectionState == JavaScriptOutcomeSelectionState.Empty) return Completed(evaluated.Value, []);
+        foreach (var name in evaluated.OutcomeNames)
+            if (!(name == "Done" || PossibleOutcomes?.Contains(name) == true))
+                return Fault(JavaScriptCompletionException.FaultCode, $"The script selected outcome '{name}', which is not Done or one of this node's possible outcomes.");
+        if (evaluated.OutcomeNames.Count > 1 && evaluated.OutcomeNames.Contains("Done"))
+            return Fault(JavaScriptCompletionException.FaultCode, $"The script selected Done together with other outcomes ({string.Join(", ", evaluated.OutcomeNames)}); Done stands alone.");
+        return Completed(evaluated.Value, evaluated.OutcomeNames);
+    }
+
+    private static ActivityTransition Completed(JsonElement? value, IReadOnlyList<string>? outcomes = null) =>
+        Complete(new RunJavaScriptResult(value)) with { Outcomes = outcomes };
+
+    private sealed class InvocationScriptVariables(IActivityVariables variables) : IScriptVariableSession
+    {
+        private static readonly JsonElement Null = JsonSerializer.SerializeToElement<object?>(null);
+
+        public IReadOnlyList<string> CandidateNames => variables.Names;
+        public string? Refusal { get; private set; }
+        public bool HasReadProtectedValue => false;
+
+        public ExpressionVariableRead Read(string name)
         {
-            workflowState?.ThrowIfRefused();
-            ThrowIfRefused(variables);
-            // Spec 1228 FR-013: the precision policy refused the result; the step faults and nothing of it is written. With
-            // a protected input the fault names no number and no path from it (spec 1229 FR-006).
-            return ActivityTransition.Fault<RunJavaScriptResult>(new ActivityFault(exception.Code,
-                context.HasProtectedInputs || session?.HasReadProtectedValue == true || workflowState?.HasReadProtectedValue == true ? exception.ValueFreeMessage : exception.Message));
-        }
-        catch (ScriptVariableWriteRefusedException)
-        {
-            workflowState?.ThrowIfRefused();
-            ThrowIfRefused(variables);
-            throw;
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            // A read the session refused is the cause, even when the script caught the error and failed otherwise
-            // (FR-017a); its message is the session's own and names no value.
-            workflowState?.ThrowIfRefused();
-            ThrowIfRefused(variables);
-            // Spec 1229 FR-006: a script error's text can quote what the script read (`throw new Error(variables.ssn)`,
-            // a JSON.parse error). With a protected input or read it is not recorded; the type still says what failed. A
-            // script that does not parse (Jint's ScriptPreparationException) has read nothing, but its text can quote the
-            // script, which a protected input can supply, so it keeps its text only when no input is protected.
-            var isParseError = exception.GetType().Name is "ScriptPreparationException" or "ParseErrorException";
-            if (context.HasProtectedInputs || ((session?.HasReadProtectedValue == true || workflowState?.HasReadProtectedValue == true) && !isParseError))
+            var read = variables.Read(name);
+            if (read.Refusal is { } refusal)
             {
-                if (exception is Elsa.Expressions.Core.Contracts.IValueFreeExpressionFailure valueFree)
-                    throw new RedactedScriptFailureException(valueFree.ValueFreeMessage);
-                throw new InvalidOperationException($"The script failed ({exception.GetType().Name}). Its message is withheld because a value it read is protected.");
+                Refusal ??= refusal;
+                return ExpressionVariableRead.Refused(refusal);
             }
-            throw;
+            return read.Found ? ExpressionVariableRead.Present(read.Value) : ExpressionVariableRead.Missing;
         }
 
-        workflowState?.ThrowIfRefused();
+        public void Write(string name, JsonElement? value) => variables.Write(name, value ?? Null);
+        public bool IsReadOnly(string name) => variables.IsReadOnly(name);
+    }
 
-        // Spec 1222 FR-011: a name no visible variable has read undefined; the warning names it unless a value the script
-        // read is protected, since a computed name can come from that value.
-        if (variables is not null)
+    private sealed class InvocationScriptWorkflowState(IActivityWorkflowState? state) : IScriptWorkflowState
+    {
+        private Exception? _refusal;
+        private IActivityWorkflowState Current => state ??
+            throw new InvocationStateRefusal(VariableRefusedCode, "This script's node does not declare workflow state access.");
+
+        public bool TryGetOutput(string name, out JsonElement value)
         {
-            foreach (var warning in variables.MissingNameWarnings())
-                context.Warnings?.Report(session!.HasReadProtectedValue ? warning.ProtectedForm ?? warning : warning);
+            try { return Current.TryGetOutput(name, out value); }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            { _refusal ??= exception; throw; }
         }
 
-        // The selection travels next to the result; whether its names are in this node's pinned outcome set is checked
-        // when the completion is projected, as for every other activity, and, under protection, first here (below).
-        var selection = evaluation.SelectionState switch
+        public void SetOutput(string name, JsonElement value) => Run(() => Current.SetOutput(name, value));
+
+        public string? CorrelationId
         {
-            JavaScriptOutcomeSelectionState.Named => OutcomeSelection.Named(evaluation.OutcomeNames),
-            JavaScriptOutcomeSelectionState.Empty => OutcomeSelection.Empty,
-            _ => OutcomeSelection.Unspecified
-        };
+            get => Get(() => Current.CorrelationId);
+            set => Run(() => Current.CorrelationId = value);
+        }
 
-        // Spec 1229 FR-006: an outcome name can come from a protected value the script read or received
-        // (`complete(x, variables.customer.tier)`). The projection's refusal of a name outside the outcome set quotes it, so
-        // under protection the selection is checked here, against the same set (Done plus PossibleOutcomes), and refused
-        // without naming it.
-        if ((context.HasProtectedInputs || session?.HasReadProtectedValue == true || workflowState?.HasReadProtectedValue == true) && !IsValidSelection(evaluation))
-            return ActivityTransition.Fault<RunJavaScriptResult>(new ActivityFault(JavaScriptCompletionException.FaultCode,
-                "The script selected an outcome that is not in this node's outcome set, or Done together with another outcome. " +
-                "The names are withheld because a value it read is protected."));
-        return ActivityTransition.Complete(new RunJavaScriptResult(evaluation.Value), selection);
+        public string? InstanceName
+        {
+            get => Get(() => Current.InstanceName);
+            set => Run(() => Current.InstanceName = value);
+        }
+
+        public bool HasReadProtectedValue => false;
+
+        public void Refuse(string code, string reason)
+        {
+            _refusal ??= new InvocationStateRefusal(code, $"{code}: {reason}");
+            throw _refusal;
+        }
+
+        public void ThrowIfRefused()
+        {
+            if (_refusal is { } refusal) throw refusal;
+        }
+
+        private string? Get(Func<string?> read)
+        {
+            try { return read(); }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            { _refusal ??= exception; throw; }
+        }
+
+        private void Run(Action action)
+        {
+            try { action(); }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            { _refusal ??= exception; throw; }
+        }
     }
 
-    // The projection's outcome-selection rules (ActivityOutcomeSelectionRules.Validate) over this node's outcome set:
-    // Done plus PossibleOutcomes, the set pinned at publication.
-    private bool IsValidSelection(JavaScriptScriptEvaluationResult evaluation)
+    private sealed class InvocationStateRefusal(string code, string message) : InvalidOperationException(message)
     {
-        if (evaluation.SelectionState != JavaScriptOutcomeSelectionState.Named)
-            return true;
-        var names = evaluation.OutcomeNames;
-        if (names.Count > 1 && names.Contains(OutcomeSelection.DefaultOutcome, StringComparer.Ordinal))
-            return false;
-        return names.All(name => StringComparer.Ordinal.Equals(name, OutcomeSelection.DefaultOutcome) ||
-                                 PossibleOutcomes?.Contains(name, StringComparer.Ordinal) == true);
-    }
-
-    // A read the session refused is the cause of a failed step, even when the script caught the error and failed
-    // otherwise (spec 1222 FR-017a). Its message is the session's own and names no value; nothing the script threw is
-    // attached, since that could quote a protected value it read.
-    private static void ThrowIfRefused(StepScriptVariables? variables)
-    {
-        if (variables?.Refusal is { } refusal)
-            throw new InvalidOperationException(refusal);
+        public string Code { get; } = code;
     }
 }
 
@@ -284,9 +223,4 @@ public sealed record RunJavaScriptResult
     [Output(Key = "result", Path = "value", IsRequired = false)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? Value { get; }
-}
-
-internal sealed class RedactedScriptFailureException(string message) : InvalidOperationException(message), Elsa.Expressions.Core.Contracts.IValueFreeExpressionFailure
-{
-    public string ValueFreeMessage => Message;
 }

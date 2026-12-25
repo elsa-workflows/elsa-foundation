@@ -1,19 +1,14 @@
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Sdk;
 
 namespace Company.Connector.Activities;
 
-[Activity(Icon = "plug")]
+[Activity("Company.Connector.Ping", Icon = "plug")]
 [Version("1.0.0")]
-public sealed class Ping : ConnectorActivity<string>
+public sealed class Ping(IHttpClientFactory httpClientFactory, IHttpConnectionApplicator connectionApplicator)
+    : ConnectorActivity<string>(httpClientFactory, connectionApplicator)
 {
-    public Ping(IHttpClientFactory httpClientFactory, IHttpConnectionApplicator connectionApplicator)
-        : base(httpClientFactory, connectionApplicator)
-    {
-    }
-
     [ActivityInput(Key = nameof(Connection), DisplayName = "Connection", Tier = InputTier.Essential)]
     [ActivityConnection(ConnectionType = "http")]
     public ConnectionReference? Connection { get; set; }
@@ -21,12 +16,11 @@ public sealed class Ping : ConnectorActivity<string>
     [ActivityInput(Tier = InputTier.Essential)]
     public string Url { get; set; } = "https://example.com/health";
 
-    protected override async ValueTask<ActivityTransition<string>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, Url);
-        await ApplyConnectionAsync(request, Connection, context, context.CancellationToken);
+        await ApplyConnectionAsync(request, Connection, context.CancellationToken);
         using var response = await CreateHttpClient().SendAsync(request, context.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(context.CancellationToken);
-        return ActivityTransition.Complete(body);
+        return Complete(await response.Content.ReadAsStringAsync(context.CancellationToken));
     }
 }
