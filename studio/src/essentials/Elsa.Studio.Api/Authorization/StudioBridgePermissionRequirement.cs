@@ -12,7 +12,7 @@ namespace Elsa.Studio.Api.Authorization;
 /// </summary>
 public sealed class StudioBridgePermissionRequirement : IAuthorizationRequirement
 {
-    /// <summary>Throws when <paramref name="permission"/> is not one <c>{resource}:{verb}</c>, because such a requirement would quietly refuse everyone.</summary>
+    /// <summary>Refuses a malformed permission here, when the endpoint is mapped, instead of on its first request.</summary>
     public StudioBridgePermissionRequirement(string permission)
     {
         PermissionKey.NormalizeRequirement(permission);

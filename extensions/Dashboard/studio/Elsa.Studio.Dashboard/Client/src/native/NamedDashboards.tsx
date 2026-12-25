@@ -51,7 +51,7 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
   collectionRef.current = { ownership, search: submittedSearch.current };
   const deletingRef = useRef<string | undefined>(undefined);
   const [deletingId, setDeletingId] = useState<string>();
-  const canCreate = permissions.has("*") || permissions.has(`studio/${kind}s:create`);
+  const canCreate = permissions.has(`studio/${kind}s:create`);
   const title = kind === "question" ? "Questions" : "Dashboards";
   const load = useCallback(async (query: string, next?: string | null) => {
     request.current?.abort(); const controller = new AbortController(); request.current = controller;
@@ -138,7 +138,7 @@ function ResourceRoute({ api, native, kind, id, initialQuestionId, navigate, aut
     }
     return () => controller.abort();
   }, [native, kind, id, initialQuestionId, attempt]);
-  if (!id && kind === "dashboard" && view === "create" && !permissions.has("*") && !permissions.has("studio/dashboards:create")) return <StudioPage className="named-workspace"><StudioPageHeader headingLevel={2} title="Dashboard creation unavailable" /><StudioResultState tone="danger" title="You cannot create dashboards" description="Ask an administrator for dashboard creation access." actions={<StudioButton onClick={() => navigate(resourcePath(kind))}>Back to dashboards</StudioButton>} /></StudioPage>;
+  if (!id && kind === "dashboard" && view === "create" && !permissions.has("studio/dashboards:create")) return <StudioPage className="named-workspace"><StudioPageHeader headingLevel={2} title="Dashboard creation unavailable" /><StudioResultState tone="danger" title="You cannot create dashboards" description="Ask an administrator for dashboard creation access." actions={<StudioButton onClick={() => navigate(resourcePath(kind))}>Back to dashboards</StudioButton>} /></StudioPage>;
   if (!resource && review.message) return <StudioPage className="named-workspace"><StudioPageHeader headingLevel={2} title={kind === "question" ? "Question unavailable" : "Dashboard unavailable"} /><StudioResultState tone="danger" title="Definition could not be opened" description={review.message} actions={<><StudioButton onClick={() => setAttempt(value => value + 1)}>Retry</StudioButton><StudioButton onClick={() => navigate(resourcePath(kind))}>Back to collection</StudioButton></>} /></StudioPage>;
   if (!resource) return <StudioPage className="named-workspace"><SkeletonRows label="Loading definition" /></StudioPage>;
   if (view === "create" && !newMetadata) return <>
@@ -150,8 +150,8 @@ function ResourceRoute({ api, native, kind, id, initialQuestionId, navigate, aut
 
 function ResourceEditor({ api, native, initial, newMetadata, review, datasets, sourceError, onReload, onRetryAccess, navigate, authoring, view }: { api: ElsaStudioModuleApi; native: DashboardApi; initial: DashboardResource; newMetadata?: StudioResourceMetadata; review: AccessReview; authoring?: DashboardAuthoringController; datasets: DatasetDeclaration[]; sourceError?: string; onReload(): void; onRetryAccess(): void; navigate(path: string): void; view: RouteProps["view"] }) {
   const permissions = usePermissions();
-  const canCreateQuestion = permissions.has("*") || permissions.has("studio/questions:create");
-  const canCreateDashboard = permissions.has("*") || permissions.has("studio/dashboards:create");
+  const canCreateQuestion = permissions.has("studio/questions:create");
+  const canCreateDashboard = permissions.has("studio/dashboards:create");
   const [saved, setSaved] = useState(initial);
   const [draft, replaceDraft] = useState(() => newMetadata ? { ...initial, ...newMetadata } : initial);
   const draftRef = useRef(draft);

@@ -52,6 +52,11 @@ describe("useHostControlAccess", () => {
     expect(access.canManageModuleManagement).toBe(true);
   });
 
+  it("follows a wildcard for what it covers", () => {
+    expect(readAccess(session("authenticated", ["*"]))).toEqual({ canReadModuleManagement: true, canManageModuleManagement: true });
+    expect(readAccess(session("authenticated", ["*:read"]))).toEqual({ canReadModuleManagement: true, canManageModuleManagement: false });
+  });
+
   it("holds an authenticated user to the host-control permission family only", () => {
     // A permission from another feature's family (e.g. an optional module's own keys) grants nothing here.
     const otherFamily = readAccess(session("authenticated", ["other-feature:read", "other-feature:manage"]));

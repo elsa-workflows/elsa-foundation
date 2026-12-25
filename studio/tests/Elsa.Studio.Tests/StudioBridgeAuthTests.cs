@@ -194,6 +194,15 @@ public sealed class StudioBridgeAuthTests : IAsyncLifetime
     };
 
     [Theory]
+    [InlineData("")]
+    [InlineData("tool.read")]
+    [InlineData("tool:*")]
+    public void AMalformedPermissionIsRefusedWhenTheEndpointIsMapped(string permission)
+    {
+        Assert.Throws<ArgumentException>(() => StudioBridgeAuthorization.BuildPermissionPolicy(permission));
+    }
+
+    [Theory]
     [InlineData("GET", ReadRoute)]
     [InlineData("POST", ManageRoute)]
     [InlineData("GET", ToolReadRoute)]

@@ -418,7 +418,7 @@ function authenticatedSession(): AuthSession {
     subject: "alice",
     displayName: "Alice",
     roles: ["operator"],
-    permissions: ["workflows:read"],
+    permissions: ["*:read"],
     provider: { id: "entra", kind: "external-oidc" }
   };
 }
