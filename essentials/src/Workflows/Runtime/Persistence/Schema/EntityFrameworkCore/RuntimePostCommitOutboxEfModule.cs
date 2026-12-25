@@ -13,9 +13,4 @@ public static class RuntimePostCommitOutboxEfModule
     /// upcasts through.</summary>
     public static readonly EfSchemaChain Chain = EfSchemaChain.Of(typeof(RuntimePostCommitOutboxEfModule).Assembly, SchemaFamily);
     public const int PhysicalIdentityMaximumLength = RuntimePostCommitOutboxIdentity.MaximumProjectionLength;
-    // Workflow-execution auxiliary projection only; the unbounded logical OutboxItemId uses its full ordinal
-    // text key and is deliberately absent from narrow-provider composite indexes.
-    public const int PhysicalIdentityOrderPrefixMaximumLength = 32;
-    public const int PhysicalIdentityOrderKeyMaximumLength =
-        (PhysicalIdentityOrderPrefixMaximumLength + 1) * sizeof(char) * 2 + 64;
 }

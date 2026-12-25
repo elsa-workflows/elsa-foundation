@@ -47,6 +47,14 @@ public sealed partial class EfWorkflowActivationSwitch
         EfRuntimeKernelExecutableProtections.Touch(_context, row);
     }
 
+    /// <summary>Records in the staged slot row which artifact was unpublished from it, so that a restore still finds it.</summary>
+    private async ValueTask StageUnpublishedAsync(string scope, string activationId, string slotId, CancellationToken cancellationToken)
+    {
+        if (await StageArtifactOfAsync(scope, activationId, cancellationToken) is not { } artifactId) return;
+        var slotHash = Hash(slotId);
+        _context.WorkflowActivationSlots.Local.Single(row => row.SlotIdHash == slotHash).UnpublishedArtifactIdHash = Hash(artifactId);
+    }
+
     /// <summary>The artifact of the activation's own published source reference, read in the transaction.</summary>
     private async ValueTask<string?> StageArtifactOfAsync(string scope, string activationId, CancellationToken cancellationToken)
     {
