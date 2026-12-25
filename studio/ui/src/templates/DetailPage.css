@@ -37,7 +37,8 @@
 /* Stays in view, so a change far up a long page can be saved from anywhere. */
 .studio-save-bar {
   position: sticky;
-  inset-block-end: 0;
+  /* Down to the edge of Studio's content area, whose padding would let the page show below the bar. */
+  inset-block-end: calc(-1 * var(--studio-content-padding-block, 0px));
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
@@ -45,6 +46,7 @@
   gap: var(--studio-space-2);
   max-width: 52rem;
   padding-block: var(--studio-space-3);
+  border-block-start: 1px solid var(--studio-border);
   background: var(--studio-bg);
 }
 .studio-save-bar > .studio-alert { flex: 1 0 100%; }
