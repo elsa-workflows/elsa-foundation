@@ -387,9 +387,6 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.RunAsynchronouslyNotCarried,
             // Spec 1246: the Switch rewrite raises it for a JavaScript mode.
             Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime,
-            // Retired by #6339: an Authorization is refused, not folded into the request headers. Kept, never raised.
-            Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection,
-            Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated,
             // Spec 1250: the member pass raises the first for a ParsedContent capture into an Object variable and the
             // second for one into a String variable.
             Elsa3ActivityDiagnosticCodes.HttpParsedContentJson,

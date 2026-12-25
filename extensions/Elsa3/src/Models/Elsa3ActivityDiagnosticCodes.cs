@@ -51,7 +51,7 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>A value does not provably fit the narrower Elsa 4 contract.</summary>
     public const string ValueOutsideContract = "ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT";
 
-    /// <summary>SendHttpRequest.Authorization, or an Authorization entry in a fixed RequestHeaders map, holds a literal credential, which is not carried forward (spec 1250 FR-006).</summary>
+    /// <summary>SendHttpRequest.Authorization, or an Authorization entry in a fixed RequestHeaders map, holds a literal credential, which is not carried forward (spec 1250 FR-005).</summary>
     public const string HttpAuthorizationLiteral = "ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL";
 
     /// <summary>SendHttpRequest: the Elsa 3 host's HTTP time-out is not given, and Elsa 4's shorter one can change the outcome (#6341).</summary>
@@ -186,12 +186,6 @@ public static class Elsa3ActivityDiagnosticCodes
     /// because the conversion cannot read the inputs the chosen workflow declares (spec 1255 FR-021).
     /// </summary>
     public const string BulkDispatchTargetComputed = "ELS3-BEHAVIOUR-BULK-DISPATCH-TARGET-COMPUTED";
-
-    /// <summary>Retired 2026-12-24 (#6339), never raised: an Authorization is refused, not folded into RequestHeaders. Kept, never reused.</summary>
-    public const string AuthHeaderUnvalidated = "ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED";
-
-    /// <summary>Retired 2026-12-24 (#6339), never raised: a computed SendHttpRequest.Authorization is refused, not folded into RequestHeaders. Kept, never reused.</summary>
-    public const string HttpAuthorizationUseConnection = "ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION";
 
     /// <summary>
     /// SendHttpRequest.ParsedContent captured into an Object variable as ResponseBody parsed as JSON: an empty or non-JSON
