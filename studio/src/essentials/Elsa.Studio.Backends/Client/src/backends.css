@@ -1,4 +1,3 @@
-.backend-create-fields { display:grid; gap:var(--studio-space-4); min-width:0; margin:0; padding:0; border:0; }
 .backend-note { margin:0; color:var(--studio-text-muted); }
 .backend-capability { font-family:var(--studio-font-mono); font-size:12px; overflow-wrap:anywhere; }
 .backend-capability small { display:block; color:var(--studio-text-muted); font-family:var(--studio-font-ui); }

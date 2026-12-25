@@ -18,8 +18,14 @@ function BackendBreadcrumbs({ current, navigate }: { current: string; navigate: 
   }} />;
 }
 
-export function UnavailableBackendPage({ navigate }: { navigate: Navigate }) {
-  return <StudioDetailPage title="Backend" subject="backend" error="It was deleted, or it belongs to someone else."
+export function UnavailableBackendPage({ navigate, error, loading, onRefresh }: {
+  navigate: Navigate;
+  /** Set when the user's backends could not be loaded, so this one may well exist. */
+  error: string | null;
+  loading: boolean;
+  onRefresh(): Promise<void>;
+}) {
+  return <StudioDetailPage title="Backend" subject="backend" error={error ?? "It was deleted, or it belongs to someone else."} loading={loading} onRefresh={onRefresh}
     breadcrumbs={<BackendBreadcrumbs current="Unavailable backend" navigate={navigate} />} />;
 }
 
@@ -62,7 +68,7 @@ export function BackendDetailPage({ connections, profile, navigate, notification
       discard();
       setTestedCapabilities(null);
       notifications?.notify({ level: "success", title: "Backend saved." });
-    } catch (cause) { setSaveError(connectionError(cause)); }
+    } catch (cause) { setSaveError(`The backend could not be saved. ${(cause as Error).message}`); }
     finally { setBusy(null); }
   }
 
@@ -70,6 +76,11 @@ export function BackendDetailPage({ connections, profile, navigate, notification
     setEdits({});
     setSaveError(null);
     setShowInvalid(false);
+  }
+
+  async function connect() {
+    setFailure(null);
+    await connections.connect(profile.id);
   }
 
   async function test() {
@@ -96,17 +107,19 @@ export function BackendDetailPage({ connections, profile, navigate, notification
       await connections.remove(profile.id);
       notifications?.notify({ level: "success", title: `Backend “${profile.name}” deleted.` });
       onDeleted();
-    } catch (cause) { setFailure(`The backend could not be deleted. ${connectionError(cause)}`); }
+    } catch (cause) { setFailure(`The backend could not be deleted. ${(cause as Error).message}`); }
     finally { setBusy(null); }
   }
 
   const blocked = busy !== null || snapshot.busy;
+  /** Keeps a button focusable while it can't be used, so that the focus isn't lost once the action ends. */
+  const action = (run: () => Promise<void>, unavailable = blocked) => ({ "aria-disabled": unavailable, onClick: () => { if (!unavailable) void run(); } });
   return <StudioDetailPage title={profile.name} subject="backend" status={<StatusChip tone={status.tone}>{status.label}</StatusChip>}
     breadcrumbs={<BackendBreadcrumbs current={profile.name} navigate={navigate} />}
     actions={<>
-      {editable && !active ? <StudioButton variant="danger" disabled={blocked} onClick={() => void remove()}>Delete</StudioButton> : null}
-      <StudioButton disabled={blocked || dirty} onClick={() => void test()}>{busy === "test" ? "Testing…" : "Test connection"}</StudioButton>
-      {status.connected ? null : <StudioButton variant="primary" disabled={blocked} onClick={() => void connections.connect(profile.id)}>Connect</StudioButton>}
+      {editable && !active ? <StudioButton variant="danger" {...action(remove)}>Delete</StudioButton> : null}
+      <StudioButton {...action(test, blocked || dirty)}>{busy === "test" ? "Testing…" : "Test connection"}</StudioButton>
+      {status.connected ? null : <StudioButton variant="primary" {...action(connect)}>Connect</StudioButton>}
     </>}
     notice={failure ? <StudioAlert tone="danger">{failure}</StudioAlert> : null}
     save={editable ? {

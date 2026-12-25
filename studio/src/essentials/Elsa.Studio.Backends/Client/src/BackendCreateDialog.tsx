@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { StudioAlert, StudioDialog, StudioDialogFooter } from "@elsa-workflows/studio-ui";
 import { useStudioUnsavedChanges, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
 import { BackendFields, isValidBackend, type BackendValues } from "./BackendFields";
-import { backendConnectionNonce, connectionError, type BackendConnections } from "./connections";
+import { backendConnectionNonce, type BackendConnections } from "./connections";
 
 const emptyValues: BackendValues = { name: "", baseUrl: "", environment: "Development", authenticationProfile: "" };
 
@@ -22,6 +22,7 @@ export function BackendCreateDialog({ connections, notifications, onClose }: {
 
   async function create(event: React.FormEvent) {
     event.preventDefault();
+    if (saving) return;
     if (!isValidBackend(values)) { setShowInvalid(true); return; }
     setSaving(true);
     setError(null);
@@ -30,16 +31,14 @@ export function BackendCreateDialog({ connections, notifications, onClose }: {
       notifications?.notify({ level: "success", title: `Backend “${values.name.trim()}” created.` });
       endProtection();
       onClose();
-    } catch (cause) { setError(connectionError(cause)); }
+    } catch (cause) { setError(`The backend could not be created. ${(cause as Error).message}`); }
     finally { setSaving(false); }
   }
 
   return <StudioDialog open title="New backend" noValidate description="Only you see this backend. Studio asks you to sign in when you connect to it."
     initialFocusRef={nameRef} dismissDisabled={saving} dismissOnOutsideClick={false} onClose={onClose} onSubmit={event => void create(event)}
-    footer={<StudioDialogFooter onCancel={onClose} cancelDisabled={saving} confirmLabel={saving ? "Creating…" : "Create"} confirmDisabled={saving} />}>
-    <fieldset className="backend-create-fields" disabled={saving}>
-      <BackendFields values={values} onChange={setValues} nameRef={nameRef} showInvalid={showInvalid} authenticationProfiles={connections.authenticationProfiles} />
-    </fieldset>
+    footer={<StudioDialogFooter onCancel={onClose} cancelDisabled={saving} confirmLabel={saving ? "Creating…" : "Create"} />}>
+    <BackendFields values={values} onChange={setValues} nameRef={nameRef} showInvalid={showInvalid} authenticationProfiles={connections.authenticationProfiles} />
     {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
   </StudioDialog>;
 }

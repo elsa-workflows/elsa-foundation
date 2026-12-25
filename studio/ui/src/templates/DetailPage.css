@@ -45,6 +45,7 @@
   gap: var(--studio-space-2);
   max-width: 52rem;
   padding-block: var(--studio-space-3);
+  border-block-start: 1px solid var(--studio-border);
   background: var(--studio-bg);
 }
 .studio-save-bar > .studio-alert { flex: 1 0 100%; }

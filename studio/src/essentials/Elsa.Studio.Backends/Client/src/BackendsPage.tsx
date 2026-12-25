@@ -42,8 +42,11 @@ export function BackendSwitcher({connections,onNavigate}:{connections:BackendCon
 
 export function BackendConnectionNotice({connections}:{connections:BackendConnections}) {
   const snapshot = useSyncExternalStore(connections.subscribe,connections.getSnapshot);
+  const notice = useRef<HTMLDivElement>(null);
+  // Connect sits further down the page than this notice, which a phone then doesn't show.
+  useEffect(() => { if (snapshot.error) notice.current?.scrollIntoView({ block: "nearest" }); }, [snapshot.error]);
   if (!snapshot.error && !snapshot.busy && !snapshot.signInProfile) return null;
-  return <div className="backend-connection-notice" role="status" aria-live="polite">
+  return <div ref={notice} className="backend-connection-notice" role="status" aria-live="polite">
     {snapshot.error ? <StudioAlert tone="warning">{snapshot.error}</StudioAlert> : null}
     {snapshot.busy ? <span>Checking backend connection… <StudioButton type="button" onClick={() => connections.cancelConnection()}>Cancel</StudioButton></span> : null}
     {snapshot.signInProfile ? <StudioButton type="button" disabled={snapshot.busy} onClick={() => {void connections.signIn();}}>Sign in to {snapshot.profiles.find(profile => profile.id === snapshot.signInProfile)?.name}</StudioButton> : null}
@@ -68,6 +71,12 @@ export function BackendsPage({ connections, navigate, notifications, path: expli
   }, [path]);
   const snapshot = useSyncExternalStore(connections.subscribe, connections.getSnapshot);
   const [refreshing, setRefreshing] = useState(false);
+  async function refresh() {
+    setRefreshing(true);
+    try { await connections.reloadProfiles(); }
+    finally { setRefreshing(false); }
+  }
+
   // Shown at any address while no backend is connected, so only its own addresses name a backend.
   const id = path.startsWith(`${backendsPath}/`) ? path.slice(backendsPath.length + 1) : "";
   const creating = id === "new" && connections.allowPersonal;
@@ -75,13 +84,7 @@ export function BackendsPage({ connections, navigate, notifications, path: expli
 
   if (profile) return <BackendDetailPage key={profile.id} {...{ connections, profile, navigate, notifications, featureManagementAvailable }}
     onDeleted={() => { if (currentPath.current === path && workspaceTab?.isActive() !== false) navigate(backendsPath); }} />;
-  if (id && !creating) return <UnavailableBackendPage navigate={navigate} />;
-
-  async function refresh() {
-    setRefreshing(true);
-    try { await connections.reloadProfiles(); }
-    finally { setRefreshing(false); }
-  }
+  if (id && !creating) return <UnavailableBackendPage navigate={navigate} error={snapshot.profileError} loading={refreshing} onRefresh={refresh} />;
 
   return <>
     <StudioCollectionPage title="Backends" description="Choose where you design and run workflows."

@@ -8,7 +8,8 @@ const manifest=(id:string):StudioModuleManifest=>({id,displayName:id,entry:`/${i
 const options={hostVersion:"1",sdkVersion:"1"};
 afterEach(()=>{vi.unstubAllGlobals();window.history.replaceState({},"","/");});
 it("says in words why a backend could not be reached",()=>{
- expect(studioConnectionError(new StudioHttpError(404,"Request failed with 404."))).toBe("There is no Elsa server at this address.");
+ for (const status of [200,404]) expect(studioConnectionError(new StudioHttpError(status,"<!doctype html>"))).toBe("There is no Elsa server at this address.");
+ expect(studioConnectionError(new StudioHttpError(500,"System.NullReferenceException"))).toContain("The server answered with an error.");
  expect(studioConnectionError(new TypeError("Failed to fetch"))).toContain("The server did not answer.");
 });
 describe("document-owned connection providers",()=>{

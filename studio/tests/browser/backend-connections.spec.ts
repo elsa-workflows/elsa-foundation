@@ -60,6 +60,33 @@ test("refreshing the list shows a backend that another browser tab added", async
   await expect(page.getByRole("row", { name: /^From another tab/ })).toBeVisible();
 });
 
+test("a change keeps what another browser tab changed meanwhile", async ({ page }) => {
+  const create = async (tab: Page, name: string) => {
+    await tab.getByRole("button", { name: "New backend", exact: true }).click();
+    const dialog = tab.getByRole("dialog", { name: "New backend" });
+    await dialog.getByLabel("Name (required)").fill(name);
+    await dialog.getByLabel("Address (required)").fill("https://personal.example/");
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  const other = await page.context().newPage();
+  await other.goto("/backendConnections.html");
+  await create(other, "From another tab");
+  await create(page, "From this tab");
+  await expect(page.getByRole("row", { name: /^From another tab/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /^From this tab/ })).toBeVisible();
+});
+
+test("an address that is not an Elsa server is named as such, once", async ({ page }) => {
+  await page.getByRole("row", { name: /^Runtime / }).click();
+  await page.route("**/runtime/capabilities", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Shop</title>" }));
+  await page.getByRole("button", { name: "Test connection", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("The connection test failed. There is no Elsa server at this address.");
+  await expect(page.getByRole("button", { name: "Test connection", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByText("There is no Elsa server at this address.")).toHaveCount(1);
+});
+
 test("a backend that no longer exists leads back to the list", async ({ page }) => {
   await page.goto("/backendConnections.html?path=%2Fsettings%2Fbackends%2Fmissing-profile");
   await expect(heading(page, "The backend could not be loaded")).toBeVisible();

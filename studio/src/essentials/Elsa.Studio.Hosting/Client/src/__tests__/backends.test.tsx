@@ -175,6 +175,28 @@ describe("backend profile selection",()=>{
   });
 });
 
+describe("personal backends of a signed-in user",()=>{
+  const mine = (id:string):StudioBackendProfile => ({id,name:id,baseUrl:`https://${id}.example/`,environment:"Test",source:"personal"});
+  const stored = ({source:_source,...profile}:StudioBackendProfile) => profile;
+  it("changes what is stored now rather than what was loaded earlier",async()=>{
+    const {connections} = controller();
+    const http = connections.hostContext.http;
+    await connections.reloadProfiles();
+    http.getJson = vi.fn().mockResolvedValue({revision:"2",value:{profiles:[stored(mine("other-tab"))]}});
+    http.putJson = vi.fn().mockResolvedValue({revision:"3"});
+    await connections.save(mine("this-tab"));
+    expect(http.putJson).toHaveBeenCalledWith("/_elsa/studio/backends/profiles",
+      {schemaVersion:1,value:{profiles:[stored(mine("other-tab")),stored(mine("this-tab"))]}},expect.objectContaining({headers:{"If-Match":'"2"'}}));
+    expect(connections.getSnapshot().profiles.map(profile=>profile.id)).toEqual(["a","b","other-tab","this-tab"]);
+  });
+  it.each([[403,"You don't have permission"],[409,"at the same moment"],[500,"The Studio server answered with an error."]])("says why a change failed with %i, without the server's words",async(status,reason)=>{
+    const {connections} = controller();
+    connections.hostContext.http.putJson = vi.fn().mockRejectedValue(new StudioHttpError(status,"System.NullReferenceException"));
+    await expect(connections.save(mine("new"))).rejects.toThrow(reason);
+    expect(connections.getSnapshot().profiles).toHaveLength(2);
+  });
+});
+
 describe("backend isolation regressions",() => {
   it("preserves resource links and explicit targets, accepting query paths",() => {
     const current="https://studio.example/workflows/definitions?backend=b";
