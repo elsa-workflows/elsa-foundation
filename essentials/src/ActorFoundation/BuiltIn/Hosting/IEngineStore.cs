@@ -2,6 +2,7 @@ using JobWorkerSettings = Kernel.Durable.JobWorkerSettings;
 using Kernel.Foundation.Contracts;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Kernel.Foundation.Hosting;
 
@@ -9,6 +10,7 @@ namespace Kernel.Foundation.Hosting;
 /// A place where the engine can keep its state. A host selects one by <see cref="Name"/>. A provider brings its own settings,
 /// such as a connection string, when it is registered.
 /// </summary>
+/// <remarks>The store that a provider creates is experimental in Elsa 4.0 (<see cref="IEngineStore"/>).</remarks>
 public interface IEngineStoreProvider
 {
     /// <summary>The name that selects this provider. Case and surrounding spaces are ignored.</summary>
@@ -28,6 +30,11 @@ public sealed record EngineStoreHost(string Node, string ActorType, string Sched
 /// <summary>
 /// One engine store as a host uses it. Call <see cref="InstallAsync"/> before every other operation except <see cref="PrepareAsync"/>.
 /// </summary>
+/// <remarks>
+/// Experimental in Elsa 4.0: it may change in a minor release, together with the storage contract behind it
+/// (<see cref="Kernel.Durable.IKernelStore"/>).
+/// </remarks>
+[Experimental("ELSAEXP001")]
 public interface IEngineStore
 {
     /// <summary>Whether several hosts can use this store at the same time.</summary>
@@ -71,6 +78,11 @@ public interface IEngineStore
 }
 
 /// <summary>An engine store that can write in the Runtime store's transaction when both use the same connection.</summary>
+/// <remarks>
+/// Experimental in Elsa 4.0: it may change in a minor release. A store in another database than the Runtime store cannot share
+/// its transaction.
+/// </remarks>
+[Experimental("ELSAEXP001")]
 public interface ITransactionSharingEngineStore : IEngineStore
 {
     /// <summary>The connection string of this store, or null until <see cref="UseConnection"/> gives it one.</summary>
