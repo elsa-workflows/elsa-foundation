@@ -369,7 +369,7 @@ describe("the form editor", () => {
     expect(selected()).toBe("Select Alpha");
     await click("Remove Alpha");
     await click("Remove Charlie");
-    await vi.waitFor(() => expect(document.activeElement!.textContent).toContain("Your form is empty."));
+    await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector(".user-task-designer__empty")));
   });
 
   it("stops at 100 fields", async () => {

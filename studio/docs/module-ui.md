@@ -274,7 +274,7 @@ export function ChecklistEditor({ name, savedSteps, onPublish }: { name: string;
 | `subject` | What is being edited, in lower case. The page words its messages with it. |
 | `save` | What happened to the last edits: `saving`, `saved`, `unsaved`, `failed` or `conflict`. The page shows the text and the button that helps. Save edits by yourself after a short pause, and pass `save` to `useStudioUnsavedChanges` too, so that leaving saves the last one. |
 | `status`, `live` | The state of the draft as a `StatusChip`, and which version is in use. |
-| `primaryAction` | Publishing. `disabledReason` says why there is nothing to do. `options` turn it into a split button with other ways to do the same. While there are errors in `issues`, the button and its options open the list of issues instead. |
+| `primaryAction` | Publishing. `disabledReason` says why there is nothing to do. `options` turn it into a split button with other ways to do the same. While there are errors in `issues`, the button and its options open the list of issues instead. A `disabledReason` stops only the button: set `disabled` on options that can't run either. |
 | `secondaryAction` | Trying the item out, such as a test run. It has the same fields as the primary action, but errors don't stop it. |
 | `history` | Undo and Redo. |
 | `issues`, `checking` | Everything that is wrong now. `onSelect` brings the user to the problem, also when it is in another view. Pass an empty list when all is well: without it there is no status bar. An issue with `tone: "warning"` doesn't stop the primary action. Set `checking` while the server still looks; the primary action stays available, so the server has to check again. |
