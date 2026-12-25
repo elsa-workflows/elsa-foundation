@@ -186,6 +186,15 @@ public sealed class RecordableValuePlanTests
     }
 
     [Fact]
+    public void An_activity_that_can_read_a_sensitive_output_can_copy_it_to_every_other_output()
+    {
+        var values = Plan(Sequence("root", SetOutput("leak", "Leak", VariableRead("value", "v-token")), Publish("copies", Literal("Value", "x", "String"))),
+            new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive));
+
+        Assert.True(values.IsOutputSensitive("Copy"));
+    }
+
+    [Fact]
     public void An_activity_that_can_set_the_correlation_id_supplies_the_protected_input_that_reads_it()
     {
         var correlation = new Dictionary<string, ExpressionParameterBinding> { ["id"] = new WorkflowInstanceExpressionParameterBinding(WorkflowInstanceExpressionParameterBinding.Members.CorrelationId) };
