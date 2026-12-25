@@ -48,6 +48,15 @@ public sealed class Secret
         Status = SecretStatus.Revoked;
     }
 
+    /// <summary>A copy that shares nothing changeable with this secret.</summary>
+    public Secret Copy()
+    {
+        var copy = (Secret)MemberwiseClone();
+        copy.Tags = new HashSet<string>(Tags, Tags.Comparer);
+        copy.Versions = [.. Versions.Select(version => version.Copy())];
+        return copy;
+    }
+
     private void SetActiveVersions(SecretStatus status)
     {
         foreach (var version in Versions.Where(x => x.Status == SecretStatus.Active))

@@ -70,22 +70,21 @@ public sealed class SqlServerEfSecretRepositoryTests(SqlServerContainerFixture f
                 "tenant-a",
                 new SecretRepositoryListRequest(scope: "FINANCE"))).Items).Name);
 
-        var revisions = Assert.IsAssignableFrom<IRevisionAwareSecretRepository>(repository);
         Assert.True(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "alpha")));
         Assert.False(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
         Assert.True(await repository.TryAddAsync(Secret("TENANT-A", "payments.api", "other-tenant")));
         Assert.Equal("alpha", (await repository.FindAsync("tenant-a", "payments.api"))!.LatestActiveVersion!.Payload.Value);
         Assert.Equal("other-tenant", (await repository.FindAsync("TENANT-A", "payments.api"))!.LatestActiveVersion!.Payload.Value);
 
-        var current = await revisions.FindWithRevisionAsync("tenant-a", "payments.api");
+        var current = await repository.FindWithRevisionAsync("tenant-a", "payments.api");
         current!.Secret.DisplayName = "updated";
-        var saved = await revisions.SaveWithRevisionAsync(current.Secret, current.Revision);
+        var saved = await repository.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
-        var stale = await revisions.SaveWithRevisionAsync(current.Secret, current.Revision);
+        var stale = await repository.SaveAsync(current.Secret, current.Revision);
         Assert.Equal(SecretRevisionSaveStatus.Conflict, stale.Status);
 
         var longScope = new string('s', 100) + "München";
-        await repository.SaveAsync(Secret("tenant-a", "long.lookup", "long", scope: longScope));
+        await repository.TryAddAsync(Secret("tenant-a", "long.lookup", "long", scope: longScope));
         Assert.Contains(
             (await repository.ListPageAsync(
                 "tenant-a",
@@ -142,15 +141,14 @@ public sealed class SqlServerEfSecretRepositoryTests(SqlServerContainerFixture f
         await using var context = CreateContext(connectionString);
         await EfDatabaseMigrator.ApplyAsync(context, SecretsSqlServerDbContext.ExpectedProviderName);
         var repository = new EfSecretRepository(context);
-        var revisions = (IRevisionAwareSecretRepository)repository;
         var tenantId = SecretKeyLimit.TenantId;
         var atLimit = Secret(tenantId, new string('a', SecretKeyLimit.NameLength), "value");
         SecretKeyLimit.AssertFillsKey(atLimit.Name, atLimit.Id);
 
         Assert.True(await repository.TryAddAsync(atLimit));
-        var loaded = (await revisions.FindWithRevisionAsync(tenantId, atLimit.Name))!;
+        var loaded = (await repository.FindWithRevisionAsync(tenantId, atLimit.Name))!;
         loaded.Secret.Status = SecretStatus.Deleted;
-        Assert.Equal(SecretRevisionSaveStatus.Saved, (await revisions.SaveWithRevisionAsync(loaded.Secret, loaded.Revision)).Status);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await repository.SaveAsync(loaded.Secret, loaded.Revision)).Status);
         Assert.Equal(atLimit.Id, (await context.Secrets.AsNoTracking().SingleAsync()).Tombstone);
 
         var pastLimit = Secret(tenantId, atLimit.Name + "a", "value");

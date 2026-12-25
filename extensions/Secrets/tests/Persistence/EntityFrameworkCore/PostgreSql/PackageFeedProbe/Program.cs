@@ -221,18 +221,17 @@ internal static class Program
         Assert.True(resolved.Succeeded);
         Assert.Equal(SecretValue, resolved.Value);
 
-        var revisions = Assert.IsAssignableFrom<IRevisionAwareSecretRepository>(repository);
-        var current = await revisions.FindWithRevisionAsync(TenantId, SecretName)
+        var current = await repository.FindWithRevisionAsync(TenantId, SecretName)
                       ?? throw new InvalidOperationException("The created secret was not found for the OCC proof.");
         current.Secret.Description = "OCC winner";
         Assert.Equal(SecretRevisionSaveStatus.Saved,
-            (await revisions.SaveWithRevisionAsync(current.Secret, current.Revision)).Status);
+            (await repository.SaveAsync(current.Secret, current.Revision)).Status);
         current.Secret.Description = "stale overwrite";
         Assert.Equal(SecretRevisionSaveStatus.Conflict,
-            (await revisions.SaveWithRevisionAsync(current.Secret, current.Revision)).Status);
+            (await repository.SaveAsync(current.Secret, current.Revision)).Status);
 
         var identity = LongNonAsciiIdentity();
-        await repository.SaveAsync(new Secret
+        await repository.TryAddAsync(new Secret
         {
             TenantId = TenantId,
             Name = "identity.package-feed",
