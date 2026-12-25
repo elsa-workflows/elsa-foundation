@@ -24,7 +24,7 @@ public interface ITurn
     string Send(ActorRef target, string kind, object? payload = null, long? dueAt = null);
     void Recall(string id);
     ActorRef Start(WorkflowStart spec, Placement placement = Placement.WithParent, bool detached = false);
-    /// <param name="pool">The worker pool that runs the job, or null for the default pool.</param>
+    /// <param name="pool">The worker pool that runs the job, spelled exactly as its hosts do, or null for the default pool.</param>
     void StartJob(string key, object? arguments = null, TimeSpan? timeout = null, string? pool = null);
     void CancelJob(string key);
     void Hold(Message message);

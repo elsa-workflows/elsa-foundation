@@ -32,7 +32,7 @@ public static class JobPool
     /// <summary>The pool of every job and every host without a pool of its own.</summary>
     public const string Default = "default";
 
-    /// <summary>Whether a name has 1 to 64 letters, digits, dashes and underscores. Upper case counts as lower case.</summary>
+    /// <summary>Whether a name has 1 to 64 letters, digits, dashes and underscores. The engine compares names exactly, so a host passes all of them in lower case.</summary>
     public static bool IsName(string name) => name.Length is > 0 and <= 64 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 }
 
