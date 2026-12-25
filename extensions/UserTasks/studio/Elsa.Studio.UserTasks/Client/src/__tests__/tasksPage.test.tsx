@@ -16,8 +16,10 @@ const navigate = vi.fn();
 beforeEach(() => { window.history.replaceState(null, "", "/user-tasks"); host = document.body.appendChild(document.createElement("div")); root = createRoot(host); });
 afterEach(() => { flushSync(() => root.unmount()); host.remove(); navigate.mockClear(); });
 
+type TaskPart = { items: TaskItem[]; next?: string };
+
 /** Renders the page on a backend that answers a list request with what `list` returns for its query. Returns the queries. */
-function render(list: (query: URLSearchParams) => { items: TaskItem[]; next?: string }, user = alice, client = new QueryClient()) {
+function render(list: (query: URLSearchParams) => TaskPart | Promise<TaskPart>, user = alice, client = new QueryClient()) {
   const queries: URLSearchParams[] = [];
   const getJson = async (path: string) => {
     if (path.endsWith("identity")) return user;
@@ -155,6 +157,18 @@ it("doesn't bring back denied tasks when the user returns while the server fails
   render(list, alice, client);
   expect(host.textContent).not.toContain("Purchase");
   await shows("Temporarily offline");
+  expect(host.textContent).not.toContain("Purchase");
+});
+
+it("doesn't show earlier tasks while another view loads, once the server denies one view", async () => {
+  let answer = async (): Promise<TaskPart> => ({ items: [task()] });
+  render(() => answer());
+  await shows("Purchase");
+  answer = async () => { throw new StudioHttpError(403, "Forbidden"); };
+  click("Group queue");
+  await shows("You don't have permission to view this list.");
+  answer = () => new Promise(() => {});
+  click("History");
   expect(host.textContent).not.toContain("Purchase");
 });
 

@@ -11,6 +11,8 @@ export function useStudioListError(queryKey: QueryKey, error: Error | null) {
   const denied = error instanceof StudioHttpError && (error.status === 401 || error.status === 403);
   useEffect(() => {
     if (!denied) return;
+    // Reset as well as removed: a mounted list can still hold the query of the view before, to show it while the next one loads.
+    for (const query of client.getQueryCache().findAll({ type: "inactive" })) query.reset();
     client.removeQueries({ type: "inactive" });
     client.getQueryCache().find({ queryKey })?.setState({ data: undefined, dataUpdatedAt: 0 });
   }, [error]);
