@@ -197,7 +197,7 @@ th > .studio-collection-select {
 }
 
 /* On a narrow phone a status beside the name would leave no room for the name. */
-@container (max-width: 340px) {
+@container (max-width: 440px) {
   .studio-collection-results tbody tr:has(> [data-kind="status"]) { padding-inline-end: var(--studio-space-3); }
   .studio-collection-results tbody tr:has(> [data-kind="status"]):has(> [data-kind="actions"]) { padding-inline-end: 3.5rem; }
   .studio-collection-results td[data-kind="status"] {

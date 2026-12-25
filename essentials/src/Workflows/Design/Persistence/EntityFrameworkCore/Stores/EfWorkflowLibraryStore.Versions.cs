@@ -32,7 +32,7 @@ internal sealed partial class EfWorkflowLibraryStore
     /// <summary>The versions that hold the same workflow as the current draft. The database compares them, so that no workflow is loaded.</summary>
     private async Task<IReadOnlySet<string>> EqualToDraftAsync(IQueryable<WorkflowDefinitionVersion> versions, CancellationToken cancellationToken)
     {
-        var drafts = Scoped(db.Drafts).AsNoTracking();
+        var drafts = CurrentDraftsFirst;
         // By default SQL Server and MySQL ignore a difference in case. A query takes a collation only as a constant.
         Expression<Func<VersionAndDraft, bool>> equal = db.Database.ProviderName switch
         {
@@ -45,11 +45,16 @@ internal sealed partial class EfWorkflowLibraryStore
             VersionId = version.Id,
             VersionContent = version.StateSource,
             DraftContent = drafts.Where(draft => draft.WorkflowDefinitionIdLookupHash == version.DefinitionIdLookupHash)
-                .OrderByDescending(draft => EF.Property<long>(draft, "LibraryModifiedTicks")).ThenByDescending(draft => EF.Property<long>(draft, "LibraryCreatedTicks"))
-                .ThenByDescending(draft => EF.Property<string>(draft, "LibraryIdentitySortKey")).Select(draft => draft.Source!.Content).FirstOrDefault()
-        }).Where(equal).Select(row => row.VersionId).ToArrayAsync(cancellationToken);
+                .Select(draft => draft.Source!.Content).FirstOrDefault()
+        }).Where(row => row.DraftContent != null).Where(equal).Select(row => row.VersionId).ToArrayAsync(cancellationToken);
         return ids.ToHashSet(StringComparer.Ordinal);
     }
+
+    /// <summary>The first draft of a definition in this order is its current one.</summary>
+    private IQueryable<WorkflowDefinitionDraft> CurrentDraftsFirst => Scoped(db.Drafts).AsNoTracking()
+        .OrderByDescending(draft => EF.Property<long>(draft, "LibraryModifiedTicks"))
+        .ThenByDescending(draft => EF.Property<long>(draft, "LibraryCreatedTicks"))
+        .ThenByDescending(draft => EF.Property<string>(draft, "LibraryIdentitySortKey"));
 
     private sealed class VersionAndDraft
     {

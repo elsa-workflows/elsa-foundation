@@ -18,7 +18,9 @@ for (const theme of ["light", "dark"]) for (const width of [320, 390, 1440]) {
 
     await folders.getByRole("treeitem", { name: "All workflows" }).click();
     const payment = row(page, "Collect overdue payment");
-    await expect(payment.getByRole("link", { name: "Collect overdue payment" })).toBeVisible();
+    const name = payment.getByRole("link", { name: "Collect overdue payment" });
+    await expect(name).toBeVisible();
+    expect((await name.boundingBox())!.height, "the name fits on one line").toBeLessThan(30);
     await expect(payment.getByText("Published", { exact: true })).toBeVisible();
     await expect.poll(() => overflow(page)).toBe(false);
     if (width < 1440) await expect(folders.getByRole("tree")).toBeHidden();
