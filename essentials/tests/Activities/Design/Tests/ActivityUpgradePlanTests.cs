@@ -510,7 +510,7 @@ public sealed class ActivityUpgradePlanTests
             predecessor.Binding.AccessProfileFingerprint));
 
         Assert.Equal(predecessor.PlanId, successor.PredecessorPlanId);
-        Assert.Equal(new ActivityVersionReplacement("child-v1", "child-v2"), Assert.Single(successor.Replacements));
+        Assert.Equal([new ActivityVersionReplacement("child-v1", "child-v2"), new("old", "new")], successor.Replacements);
         var linked = await store.FindAsync(predecessor.PlanId);
         Assert.Equal(ActivityUpgradePlanStatus.Superseded, linked!.Status);
         Assert.Equal(successor.PlanId, linked.SuccessorPlanId);
@@ -547,9 +547,36 @@ public sealed class ActivityUpgradePlanTests
 
         Assert.Equal(first.PlanId, advanced.PredecessorPlanId);
         Assert.Equal(
-            [new ActivityVersionReplacement("a-v1", "a-v2"), new("b-v1", "b-v2")],
+            [new ActivityVersionReplacement("a-v1", "a-v2"), new("b-v1", "b-v2"), new("old", "new")],
             advanced.Replacements);
         Assert.Equal(advanced.PlanId, (await store.FindAsync(first.PlanId))!.SuccessorPlanId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Refresh_plans_an_upgraded_root_again_only_when_the_publication_affects_it(bool affected)
+    {
+        var plan = ReadyPlan() with { AppliedDrafts = [new("WorkflowDraft", "draft-w", "workflow", 6, false, null)] };
+        var receipt = PublicationReceipt(plan, "receipt", "draft-b", "activity-b", "b-v1", "stage-b");
+        var root = Owner("WorkflowDraft", "workflow", "draft-w", 6, Path(
+            Reference("WorkflowDraft", "workflow", draft: "draft-w"),
+            Reference("ActivityVersion", "activity-b", version: "b-v1")));
+        var planner = Planner(
+            affected
+                ? new([root], [])
+                : new([], [new("activity.upgrade.root-not-affected", ActivityDiagnosticSeverity.Error, "", new("WorkflowDraft", "draft-w"))]),
+            new PlanStore(plan),
+            receipts: new ReceiptStore(receipt),
+            resolver: new PublishedDraftResolver(new ActivityUpgradePublishedDraft("ActivityVersion", "draft-b", "activity-b", "b-v2")));
+
+        var refreshed = await planner.RefreshAsync(new(
+            plan.PlanId, [new(receipt.ReceiptId, [new("draft-b", "b-v2")])], null, plan.Binding!.AccessProfileFingerprint));
+
+        if (affected)
+            Assert.Equal("draft-w", Assert.Single(refreshed.Steps).Target.DraftId);
+        else
+            Assert.Same(plan, refreshed);
     }
 
     [Fact]

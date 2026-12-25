@@ -285,7 +285,8 @@ public sealed class EfActivityUpgradePlanStore(
                     offset,
                     DiscoveryPageSize), cancellationToken);
                 watermark ??= page.Watermark;
-                candidateItems.AddRange(page.Items);
+                // What uses a version that is itself replaced gets that version's replacement instead.
+                candidateItems.AddRange(page.Items.Where(x => !x.Path.SkipLast(1).Any(y => y.VersionId is { } id && replacements.ContainsKey(id))));
                 if (page.NextOffset is null)
                     break;
                 offset = page.NextOffset.Value;
@@ -323,7 +324,8 @@ public sealed class EfActivityUpgradePlanStore(
                     if (owner is null)
                         diagnostics.Add(Diagnostic("activity.upgrade.owner-unavailable", "The affected owner could not be read or is not mutable under this plan.", item.Owner.Kind, item.Owner.DraftId ?? item.Owner.VersionId ?? item.Owner.DefinitionId));
                     else
-                        owners.Add(owner);
+                        // The usage index only follows some edits of a draft, so its path can have an old revision of the owner.
+                        owners.Add(owner with { DependencyPaths = [[owner.Owner, .. item.Path.Skip(1)]] });
                 }
                 catch (ActivityUpgradeApplyException exception)
                 {
@@ -748,28 +750,20 @@ public sealed class EfActivityUpgradePlanStore(
             plan.TenantId,
             plan.Binding.AccessProfileFingerprint,
             plan.PredecessorPlanId), cancellationToken);
-        var appliedDraftKeys = (plan.AppliedDrafts ?? [])
-            .Select(x => $"{x.Kind}{x.DraftId}")
-            .ToHashSet(StringComparer.Ordinal);
+        // An applied stage takes its owner out of discovery, and with it everything that reached a replaced version
+        // only through that owner. The loop above has checked those, so only a reference that is new or that moved counts.
+        var hasAppliedStages = plan.AppliedDrafts is { Count: > 0 };
         if (discovery.Diagnostics.Any(x =>
                 x.Severity == ActivityDiagnosticSeverity.Error &&
-                !(x.Code == "activity.upgrade.root-not-affected" &&
-                  appliedDraftKeys.Contains($"{x.Subject.Kind}{x.Subject.Id}"))))
+                !(hasAppliedStages && x.Code == "activity.upgrade.root-not-affected")))
             throw Stale("The bound root closure can no longer be discovered without errors.");
+        var expectedClosure = plan.Binding.SelectedClosure.ToDictionary(ReferenceKey, StringComparer.Ordinal);
         var currentClosure = discovery.Owners
             .SelectMany(owner => owner.DependencyPaths.SelectMany(path => path.Append(owner.Owner)))
-            .Concat(plan.Binding.SelectedClosure.Where(reference =>
-                reference.DraftId is not null &&
-                appliedDraftKeys.Contains($"{reference.Kind}{reference.DraftId}")))
-            .GroupBy(ReferenceKey, StringComparer.Ordinal)
-            .Select(group => group.First())
-            .OrderBy(ReferenceKey, StringComparer.Ordinal)
+            .DistinctBy(ReferenceKey, StringComparer.Ordinal)
             .ToArray();
-        var expectedClosure = plan.Binding.SelectedClosure
-            .OrderBy(ReferenceKey, StringComparer.Ordinal)
-            .ToArray();
-        if (currentClosure.Length != expectedClosure.Length ||
-            !currentClosure.Zip(expectedClosure).All(pair => SameReferenceSnapshot(pair.First, pair.Second)))
+        if (!hasAppliedStages && currentClosure.Length != expectedClosure.Count ||
+            currentClosure.Any(current => !expectedClosure.TryGetValue(ReferenceKey(current), out var expected) || !SameReferenceSnapshot(current, expected)))
             throw Stale("The selected dependency closure changed before apply.");
     }
 

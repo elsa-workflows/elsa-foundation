@@ -286,7 +286,8 @@ public sealed class ActivitiesDesignApiContractCompatibilityTests
         // It moved for Result as an additive body init property on ActivityAuthoringDescriptorView (#6707): the type publication
         // pins for a CLR activity's whole result ($result), reusing ActivityTypeReferenceView; no new contract type.
         // #6466 removes SupportsNull from ActivityContractTypeCapabilityView: an authored member accepts null whatever its type.
-        Assert.Equal("86a0082e6bc5d51f30f0630dff0367e2c8dbfd89e5f6bd5c5515ba34113d4444", PublicShapeHash(ContractTypes));
+        // #7163 types the statuses of the upgrade plan, apply result and receipt views, so that they have the casing of every other status.
+        Assert.Equal("84f24c7f3923e0a551ffed62f9ef4524c448ac0a681510dca4d44860840ef976", PublicShapeHash(ContractTypes));
     }
 
     [Fact]

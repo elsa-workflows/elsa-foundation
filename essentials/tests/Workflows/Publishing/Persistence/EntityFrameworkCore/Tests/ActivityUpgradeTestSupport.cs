@@ -200,7 +200,8 @@ internal static class ActivityUpgradeFixtures
         string version,
         ActivityDefinitionVersionLifecycle lifecycle,
         string? tenantId = Tenant,
-        string definitionId = DependencyDefinitionId) => new()
+        string definitionId = DependencyDefinitionId,
+        string? sourceDraftId = null) => new()
     {
         Id = versionId,
         TenantId = tenantId,
@@ -209,7 +210,7 @@ internal static class ActivityUpgradeFixtures
         Version = version,
         ActivityTypeKey = definitionId,
         ResolutionKind = ActivityDefinitionVersionResolutionKind.ReusableTemplateBoundary,
-        SourceDraftId = $"source-draft-{versionId}",
+        SourceDraftId = sourceDraftId ?? $"source-draft-{versionId}",
         Contract = Contract(),
         Provider = Provider(),
         TemplateId = $"template-{versionId}",
