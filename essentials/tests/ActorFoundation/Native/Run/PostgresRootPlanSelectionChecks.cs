@@ -32,7 +32,7 @@ internal static class PostgresRootPlanSelectionChecks
 
         var store = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var blue = ContractScopes.Bind("plan-blue");
         var red = ContractScopes.Bind("plan-red");
         var ingress = new PostgresRootIngress(admission, PublicActor.ActorType);

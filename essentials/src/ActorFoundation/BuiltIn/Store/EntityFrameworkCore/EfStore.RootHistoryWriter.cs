@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 
 namespace Kernel.EntityFramework;
@@ -192,33 +191,6 @@ public sealed partial class EfStore
                 ROW_NUMBER() OVER (PARTITION BY m."Partition", m."Actor", m."Scope" ORDER BY m."Sequence")
         FROM member m
         """;
-
-    /// <summary>
-    /// Appends one journal row of a run and its Playback rows through EF's connection (inline promotion, and fixtures that
-    /// append raw rows). Each statement reads its rows from one JSON parameter, so its text does not depend on the row count
-    /// and a null parent needs no provider type.
-    /// </summary>
-    internal static async Task AppendRunJournalAsync(KernelDb db, int partition, long position, string actor, long revision, string entries,
-        CancellationToken token)
-    {
-        var statements = JournalStatements.For(db);
-        await db.Database.ExecuteSqlRawAsync(JournalRows(statements.JsonRows("r", [("vPartition", "integer"), ("vPosition", "bigint"),
-            ("vActor", "text"), ("vRevision", "bigint"), ("vEntries", "text"), ("vCount", "bigint"), ("vBytes", "bigint")]), statements.Clock),
-            [JsonSerializer.Serialize(new object[] { new object[] { partition, position, actor, revision, entries,
-                SequencedJournalEntryCount(entries), JournalBytes(entries) } })], token);
-        var (candidates, invalid) = ClassifyPlayback(partition, position, entries);
-        if (candidates.Count != 0)
-        {
-            var rows = JsonSerializer.Serialize(candidates.Select(row => new object?[] { row.Partition, row.Position, row.Slot, row.Activity, row.Observation, row.Parent }));
-            (string, string)[] columns = [("vPartition", "integer"), ("vPosition", "bigint"), ("vSlot", "integer"), ("vActivity", "text"),
-                ("vObservation", "text"), ("vParent", "text")];
-            await db.Database.ExecuteSqlRawAsync(PlaybackRows(statements.JsonRows("f", columns)), [rows], token);
-            await db.Database.ExecuteSqlRawAsync(PlaybackScopeRowsFromWriter(statements.JsonRows("f", columns)), [rows], token);
-        }
-        if (invalid is not null)
-            await db.Database.ExecuteSqlRawAsync(PlaybackInvalidMarks(statements.JsonRows("i", [("vPartition", "integer"), ("vPosition", "bigint"), ("vSlot", "integer")])),
-                [JsonSerializer.Serialize(new object[] { new object[] { invalid.Partition, invalid.Position, invalid.Slot } })], token);
-    }
 
     /// <summary>
     /// Appends the journal rows of <paramref name="rows"/>, a derived table <c>r</c> with "vPartition", "vPosition",

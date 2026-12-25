@@ -87,8 +87,7 @@ internal sealed class ChildBirthProtectionChecks(Func<KernelDb> open, Contract.B
 
     private async Task<string> ParentReferenceAsync(PendingChildBirth child, KernelDb db, CancellationToken token)
     {
-        var key = db.Database.IsSqlite() ? await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token)
-            : await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
+        var key = (await StoreIssuer.ReadAsync(db, token)).Key;
         var issue = FoundationChildIssuance.Verify(key, scope.Tenant, child.Actor, child.Issuance)
             ?? throw new InvalidOperationException("The prepared child issuance cannot be authenticated in its physical store.");
         return Kernel.Durable.FoundationRootCreator.ReferenceFor(key, scope.Tenant, new(issue.Parent, 1));

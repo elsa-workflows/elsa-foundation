@@ -91,7 +91,7 @@ describe("private draft recovery", () => {
     });
     api.backend.http.postJson = post as typeof api.backend.http.postJson;
     const session = { status: "authenticated" as const, subject: "viewer", tenantId: "tenant", roles: [], permissions: ["studio/questions:create"] };
-    const manager = { getSession: () => session, initialize: async () => session, getCapabilities: async () => ({ ownershipMode: "foundation-owned" as const, providers: [] }), login: async () => undefined, logout: async () => undefined, handleCallback: async () => session, getAccessToken: async () => null, refresh: async () => session };
+    const manager = { getSession: () => session, subscribe: () => () => undefined, initialize: async () => session, getCapabilities: async () => ({ ownershipMode: "foundation-owned" as const, providers: [] }), login: async () => undefined, logout: async () => undefined, handleCallback: async () => session, getAccessToken: async () => null, refresh: async () => session };
     const { container } = render(<AuthProvider manager={manager}><NamedDashboardsRoute api={api} kind="question" view="detail" navigate={navigate} /></AuthProvider>);
     await waitUntil(() => [...container.querySelectorAll("button")].some(item => item.textContent?.trim() === "Properties"));
     button(container, "Properties");

@@ -34,8 +34,8 @@ internal static partial class SqliteHostLifetimeChecks
             var partitions = recovery ? 2 : 1;
             await ProductStore.PrepareAsync(db, token, partitions);
             var scope = EmbeddedTenant.Bind(fixture);
-            var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1));
-            var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
+            var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
+            var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var store = new EfStore(Open, postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
             await store.PrepareOwnerAsync(token);
             var reads = new RootReads(store, cursor, 8);
@@ -50,7 +50,7 @@ internal static partial class SqliteHostLifetimeChecks
             var actor = (await admission.StartAsync(scope.Tenant, "start", new(fixture, "{}"), null, null, token)).Actor!.Value;
             var requests = new Requests();
             HeldRootRequest Request(string id) => new(scope.Tenant, "caller",
-                requests.OpenBound(id, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000, scope.Tenant, null), false, null);
+                requests.OpenBound(id, HostClock.Now + 60_000, scope.Tenant, null), false, null);
             var pending = Request("held-before-park");
             EfStore.RootImage parked;
             long epoch;
@@ -407,10 +407,10 @@ internal static partial class SqliteHostLifetimeChecks
                     var otherSelection = (await reads.GetAsync(scope, other, token))!.Selection!;
                     for (var index = 0; index < 8; index++)
                         Require(await admission.OperateAsync(scope.Tenant, other, $"observed-{index}", Kinds.Terminate, otherSelection,
-                            kept.AsOf + 120_000, null, token) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                            HostClock.Now + 120_000, null, token) is { Outcome: Contract.AdmissionOutcome.Accepted },
                             "an earlier scheduled control was admitted on another root in the partition");
                     Require(await admission.OperateAsync(scope.Tenant, root, "withheld-stale", Kinds.Terminate, selection,
-                            kept.AsOf + 120_000, null, token) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
+                            HostClock.Now + 120_000, null, token) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
                         await admission.OperateAsync(scope.Tenant, root, "withheld-recover", Kinds.Recover, selection, null, null, token) is
                             { Outcome: Contract.AdmissionOutcome.Accepted },
                         "both the future selected control and immediate Recover have stored receipts");
@@ -472,7 +472,7 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 var root = (await admission.StartAsync(scope.Tenant, "park-inbox-catch-up", new(fixture, "{}"), null, null, token)).Actor!.Value;
                 var running = await DriveAsync(owner, root, row => row is { Revision: 1, Status: InstanceStatus.Running });
-                Require(await admission.SendAsync(scope.Tenant, root, "delayed", "delayed", null, running.AsOf + 120_000, null, token) is
+                Require(await admission.SendAsync(scope.Tenant, root, "delayed", "delayed", null, HostClock.Now + 120_000, null, token) is
                     { Outcome: Contract.AdmissionOutcome.Accepted } &&
                     await admission.SendAsync(scope.Tenant, root, "fault", "fail", null, null, null, token) is
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "the paging fixture admits a delayed delivery before parking");
@@ -501,7 +501,7 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 var root = (await admission.StartAsync(scope.Tenant, "repark", new(fixture, "{}"), null, null, token)).Actor!.Value;
                 var running = await DriveAsync(owner, root, row => row is { Revision: 1, Status: InstanceStatus.Running });
-                var due = running.AsOf + 120_000;
+                var due = HostClock.Now + 120_000;
                 Require(await admission.SendAsync(scope.Tenant, root, "older-future", "older-future", null, due, null, token) is
                     { Outcome: Contract.AdmissionOutcome.Accepted } &&
                     await admission.SendAsync(scope.Tenant, root, "first-fault", "fail", null, null, null, token) is

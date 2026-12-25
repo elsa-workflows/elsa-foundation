@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { editorViews, inspectorOpener } from "../workflowEditor";
 
 for (const mode of ["light", "dark"] as const) {
   for (const width of [1440, 390]) {
@@ -8,7 +9,7 @@ for (const mode of ["light", "dark"] as const) {
         localStorage.setItem("elsa-studio-theme-mode", mode);
       }, mode);
       await page.goto("/studio-shell.html?composition=sequence&bottom-panel");
-      if (width < 600) await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeVisible();
+      if (width < 600) await expect(inspectorOpener(page)).toBeVisible();
       await page.getByRole("button", { name: "Expand bottom panel", exact: true }).click();
       await page.getByRole("tab", { name: "Properties", exact: true }).click();
 
@@ -16,11 +17,13 @@ for (const mode of ["light", "dark"] as const) {
       const bottomPanel = page.locator(".bottom-panel");
       await expect.poll(() => properties.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
       const before = (await properties.boundingBox())!;
-      expect(before.y + before.height).toBeLessThanOrEqual((await bottomPanel.boundingBox())!.y + 1);
+      // In the little room that a phone leaves, the whole page scrolls instead of squeezing this pane.
+      if (width >= 600) expect(before.y + before.height).toBeLessThanOrEqual((await bottomPanel.boundingBox())!.y + 1);
 
       await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
       await page.mouse.wheel(0, 10000);
       await expect.poll(() => properties.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+      if (width < 600) await page.mouse.wheel(0, 10000);
       const lastSection = properties.locator(".wf-properties-section").last();
       await expect(lastSection).toBeInViewport();
       const lastSectionBox = (await lastSection.boundingBox())!;
@@ -34,7 +37,7 @@ for (const mode of ["light", "dark"] as const) {
       await expect(name).toBeInViewport();
       await expect.poll(() => properties.evaluate(element => element.scrollTop)).toBeLessThan(scrolledTop);
       await expect(bottomPanel).toBeVisible();
-      await page.getByRole("tablist", { name: "Editor view tabs" }).getByRole("tab", { name: "Versions", exact: true }).click();
+      await editorViews(page).getByRole("tab", { name: "Versions", exact: true }).click();
       await expect(page.getByText("No published versions yet.", { exact: true })).toBeInViewport({ ratio: 1 });
       await expect(bottomPanel).toBeInViewport({ ratio: 1 });
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
@@ -47,8 +50,8 @@ for (const mode of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 360, height: 900 });
     await page.addInitScript(mode => localStorage.setItem("elsa-studio-theme-mode", mode), mode);
     await page.goto("/studio-shell.html?composition=sequence");
-    await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Expand activities panel", exact: true })).toBeVisible();
+    await expect(inspectorOpener(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Activities", exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Properties", exact: true }).click();
     for (const label of ["Workflow name", "Workflow description"]) {
       const field = page.getByRole("textbox", { name: label, exact: true });

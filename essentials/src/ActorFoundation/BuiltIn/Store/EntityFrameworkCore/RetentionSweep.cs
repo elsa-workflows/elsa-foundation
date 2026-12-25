@@ -65,7 +65,7 @@ internal sealed class RetentionSweep(KernelDb db, ActorFoundationDbContext engin
 
     private async ValueTask<bool> IsProtectedAsync(StoredActor row, long now, CancellationToken token)
     {
-        var run = EfStore.DecodeRoot(row, now);
+        var run = EfStore.DecodeRoot(row);
         if (run.Model != actorType) return true;
         var header = new ActorHeader(new(row.Reference!), run.Model, tenant, (ActorStatus)run.Status, run.Fault, null, run.TerminalAt, run.TypeData, run.Labels);
         var state = run.State ?? "null";

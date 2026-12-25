@@ -16,7 +16,8 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 /// <summary>
 /// A kernel shell's workflow-instance list (Studio's Runs page): the runs in the host's bound tenant that the caller may
 /// inspect, newest first by their end or, while they run, their start. The foundation filters by status, definition,
-/// correlation id and time. An artifact, a suspended run and the caller's authorization are tested here, on the runs it returns.
+/// correlation id, time and the need for attention. An artifact, a suspended run and the caller's authorization are
+/// tested here, on the runs it returns.
 /// </summary>
 internal sealed class KernelWorkflowInstanceListService(
     KernelRuns runs,
@@ -34,15 +35,13 @@ internal sealed class KernelWorkflowInstanceListService(
     public async Task<WorkflowInstanceListView> ListAsync(ListWorkflowInstances request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!string.IsNullOrWhiteSpace(request.IncidentHealth))
-            throw new ArgumentException("Incident health filtering is not available from this host.", nameof(request));
         var knownStatus = TryParse<WorkflowExecutionStatus>(request.Status, out var status);
         if (!TryParse<WorkflowRunKind>(request.RunKind, out var kind))
             throw new ArgumentException($"The workflow run kind '{request.RunKind}' is invalid.", nameof(request));
         var query = new WorkflowExecutionStatePageQuery(request.PageSize, DefinitionId: EmptyToNull(request.DefinitionId), Status: status,
             RunKind: kind, From: request.From, To: request.To, CorrelationId: EmptyToNull(request.CorrelationId),
             WorkflowExecutionId: EmptyToNull(request.WorkflowExecutionId), ArtifactId: EmptyToNull(request.ArtifactId),
-            Cursor: EmptyToNull(request.Cursor));
+            NeedsAttention: request.NeedsAttention ?? false, Cursor: EmptyToNull(request.Cursor));
         query.Validate();
         if (!knownStatus || !KernelRunStates.CanReadTenant(access.Current, runs.Tenant)) return new([], null, false, 0);
 
@@ -50,7 +49,7 @@ internal sealed class KernelWorkflowInstanceListService(
         var (states, next) = query.WorkflowExecutionId is { } id
             ? (await FindAsync(new(id), query, identities, cancellationToken), null)
             : await ReadAsync(query, request.IsLegacyArray ? int.MaxValue : MaxReads, identities, cancellationToken);
-        return new(await SummarizeAsync(states, cancellationToken), next is { } token ? HostFilters(query) + token.Value : null, next is not null, states.Count);
+        return new(await SummarizeAsync(states, cancellationToken), next is { } position ? HostFilters(query) + position : null, next is not null, states.Count);
     }
 
     private async ValueTask<IReadOnlyList<WorkflowExecutionState>> FindAsync(ActorRef actor, WorkflowExecutionStatePageQuery query,
@@ -58,45 +57,53 @@ internal sealed class KernelWorkflowInstanceListService(
         (await runs.GetAsync(actor, cancellationToken)).Run is { Run.TestStart: null } found &&
         await SelectAsync(found.View, found.Run, query, identities, cancellationToken) is { } state ? [state] : [];
 
-    private async ValueTask<(IReadOnlyList<WorkflowExecutionState> States, PageToken? Next)> ReadAsync(WorkflowExecutionStatePageQuery query, int maxReads,
+    private async ValueTask<(IReadOnlyList<WorkflowExecutionState> States, string? Next)> ReadAsync(WorkflowExecutionStatePageQuery query, int maxReads,
         Dictionary<string, WorkflowExecutableIdentity?> identities, CancellationToken cancellationToken)
     {
-        var filter = new ActorQuery(Status: ActorStatusOf(query.Status), Labels: Labels(query),
-            From: query.From?.ToUnixTimeMilliseconds(), To: query.To?.ToUnixTimeMilliseconds(), Order: ActorListOrder.NewestFirst);
+        var lists = KernelRunLists.Open(runs, Filters(query), ContinueFrom(query));
         // The foundation tested the time, on the moment it listed the run. That is slightly after the start a run records.
         var rest = query with { From = null, To = null };
         var states = new List<WorkflowExecutionState>(query.PageSize);
-        var next = ContinueFrom(query);
-        for (var read = 0; read < maxReads; read++)
-        {
-            var page = await runs.ReadPageAsync(filter, next, cancellationToken);
-            for (var index = 0; index < page.Items.Count; index++)
-            {
-                if (page.Items[index] is not { } candidate ||
-                    await SelectAsync(candidate.View, candidate.Run, rest, identities, cancellationToken) is not { } state)
-                    continue;
+        while (states.Count < query.PageSize && await lists.TakeNewestAsync(maxReads, cancellationToken) is { } candidate)
+            if (await SelectAsync(candidate.View, candidate.Run, rest, identities, cancellationToken) is { } state)
                 states.Add(state);
-                if (states.Count == query.PageSize)
-                    return (states, index + 1 < page.Items.Count ? candidate.View.Continuation : page.Next);
+        return (states, lists.Position);
+    }
+
+    /// <summary>
+    /// The foundation's lists that together hold the runs. A list tests one status, and the label is only quick to find among
+    /// the few runs that have not ended, so the runs that need attention are two lists.
+    /// </summary>
+    private static IReadOnlyList<ActorQuery> Filters(WorkflowExecutionStatePageQuery query)
+    {
+        var filter = new ActorQuery(Status: ActorStatusOf(query.Status), Labels: Labels(query),
+            From: query.From?.ToUnixTimeMilliseconds(), To: query.To?.ToUnixTimeMilliseconds(), Order: ActorListOrder.NewestFirst);
+        if (!query.NeedsAttention) return [filter];
+        ActorQuery[] attention =
+        [
+            filter with { Status = ActorStatus.Faulted },
+            filter with
+            {
+                Status = ActorStatus.Running,
+                Labels = new Dictionary<string, string>(filter.Labels ?? new Dictionary<string, string>())
+                    { [Kernel.Native.NativeLabels.AwaitsRetry] = Kernel.Native.NativeLabels.Yes }
             }
-            next = page.Next;
-            if (next is null) break;
-        }
-        return (states, next);
+        ];
+        return [.. attention.Where(list => filter.Status is null || filter.Status == list.Status)];
     }
 
     /// <summary>The foundation refuses a cursor of another query, but it does not know the filters the host tests itself.</summary>
-    private static PageToken? ContinueFrom(WorkflowExecutionStatePageQuery query)
+    private static string? ContinueFrom(WorkflowExecutionStatePageQuery query)
     {
         if (query.Cursor is not { } cursor) return null;
         var filters = HostFilters(query);
         return cursor.StartsWith(filters, StringComparison.Ordinal)
-            ? new(cursor[filters.Length..])
+            ? cursor[filters.Length..]
             : throw new ArgumentException("The cursor does not match this list of workflow instances.", nameof(query));
     }
 
     private static string HostFilters(WorkflowExecutionStatePageQuery query) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{query.Status}|{query.RunKind}|{query.ArtifactId}")))[..16] + ".";
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{query.Status}|{query.RunKind}|{query.ArtifactId}|{query.NeedsAttention}")))[..16] + ".";
 
     /// <summary>The run's state when it matches the query and the caller may see it there.</summary>
     private async ValueTask<WorkflowExecutionState?> SelectAsync(ActorView view, WorkflowRunHeader run, WorkflowExecutionStatePageQuery query,

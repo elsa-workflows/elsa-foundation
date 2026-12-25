@@ -113,7 +113,7 @@ COPY essentials/src/Serialization/Core/ essentials/src/Serialization/Core/
 COPY essentials/src/Tasks/Core/ essentials/src/Tasks/Core/
 COPY essentials/build/Analyzers/ essentials/build/Analyzers/
 
-# Package versions (ADR 0067, spec 150, #2084, #2126). The Docker Images workflow passes
+# Package versions (ADR 0067, spec 150, #2084, #2126). Release images passes
 # ELSA_PACKAGE_VERSIONS: the pack-properties file the version calculator writes for this
 # commit, gzipped and base64-encoded onto one line, because the builder takes build args
 # one per line. Both commands below read it through -p:CustomBeforeDirectoryBuildProps,

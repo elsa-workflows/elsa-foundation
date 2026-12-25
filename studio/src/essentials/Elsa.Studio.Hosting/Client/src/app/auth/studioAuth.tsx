@@ -12,6 +12,7 @@ import {
   type StudioEndpointContext
 } from "@elsa-workflows/studio-sdk";
 import { getStudioBranding, isStudioAuthEnabled, type StudioRuntimeConfig } from "../runtime";
+import { SessionEndedNotice } from "./SessionEndedNotice";
 import elsaLogo from "../../assets/images/icon.png";
 
 /**
@@ -55,6 +56,7 @@ export function StudioAuthBoundary({
         fallback={<StudioSignInStatus />}
         errorFallback={({ retry }) => <StudioSignInStatus failed onRetry={retry} />}
       >
+        <SessionEndedNotice manager={manager} />
         {children}
       </RequireAuth>
     </AuthProvider>

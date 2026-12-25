@@ -26,6 +26,7 @@ import { templateToastJourney } from "./templateToastJourney";
 import { executableActivityBindingsJourney, executableDesignerJourney } from "./executableDesignerJourney";
 import { workflowFoldersJourney } from "./workflowFoldersJourney";
 import { runCancellationJourney } from "./runCancellationJourney";
+import { runsNeedingAttentionJourney } from "./runsNeedingAttentionJourney";
 import { activityPlaybackJourney } from "./activityPlaybackJourney";
 import { writeFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
@@ -58,6 +59,7 @@ import { stepWorkflowStateJourney } from "./stepWorkflowStateJourney";
 import { logStepJourney } from "./logStepJourney";
 import { runErrorStepNamesJourney } from "./runErrorStepNamesJourney";
 import { switchMatchAnyJourney } from "./switchMatchAnyJourney";
+import { editorViews, reviewPublication, saveStatus, saveWorkflow, setAutosave } from "../workflowEditor";
 
 async function capture(page: Page, info: TestInfo, name: string) {
   await assertToastPlacementHolds(page);
@@ -111,6 +113,7 @@ const ownedCleanups = new WeakMap<Page, Array<() => Promise<void>>>();
 const designerDefinitions = new WeakMap<Page, string[]>();
 
 test("cancel waiting runs from the run header and the Runs list", async ({ page }, info) => runCancellationJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
+test("runs that need attention", async ({ page }, info) => runsNeedingAttentionJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
 
 test("recorded activity playback", async ({ page }, info) => activityPlaybackJourney(page, info, capture, id => designerDefinitions.get(page)!.push(id)));
 
@@ -816,12 +819,12 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
     authorization: definition.request().headers().authorization
   }]);
 
-  const toolbar = page.locator(".wf-workflow-toolbar");
-  const workingDraft = toolbar.getByText("Working draft", { exact: true });
-  const active = toolbar.locator(".wf-workflow-publication-status");
-  await expect(workingDraft).toBeVisible({ timeout: 30_000 });
-  await expect(active).toHaveText("No active published version");
-  await toolbar.getByRole("button", { name: "Review & publish", exact: true }).click();
+  const header = page.locator(".studio-editor-header");
+  const draft = header.getByText("Draft", { exact: true });
+  const live = header.locator(".studio-editor-state");
+  await expect(draft).toBeVisible({ timeout: 30_000 });
+  await expect(live).toContainText("Not published");
+  await reviewPublication(page);
   const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
   const publish = review.getByRole("button", { name: "Publish", exact: true });
   await expect(publish).toBeEnabled({ timeout: 60_000 });
@@ -835,43 +838,31 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   await confirmation.getByRole("button", { name: "Close", exact: true }).click();
   await expect(confirmation).toBeHidden();
 
-  async function checkToolbar() {
-    await expect(workingDraft).toBeInViewport({ ratio: 1 });
-    await expect(active).toHaveAttribute("role", "status");
-    await expect(active).toHaveText(`Version ${version} active in default`);
-    await expect(active).toBeInViewport({ ratio: 1 });
-    await expect.poll(() => active.evaluate(element => {
-      const toolbarBounds = element.closest("header")!.getBoundingClientRect();
-      const bounds = element.getBoundingClientRect();
-      return element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight
-        && bounds.left >= toolbarBounds.left && bounds.right <= toolbarBounds.right;
-    })).toBe(true);
+  async function checkHeader() {
+    await expect(draft).toBeInViewport({ ratio: 1 });
+    await expect(live).toContainText(`${version} is live`);
+    await expect.poll(() => live.evaluate(element => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight)).toBe(true);
   }
 
-  await checkToolbar();
+  await checkHeader();
   await capture(page, info, "after-close");
   await page.reload();
-  await checkToolbar();
+  await checkHeader();
   await capture(page, info, "reopened");
 
-  await toolbar.getByRole("button", { name: "More workflow actions", exact: true }).click();
-  const autosave = page.getByRole("menuitemcheckbox", { name: /^Autosave/ });
-  await expect(autosave).toHaveAttribute("aria-checked", "true");
-  await autosave.click();
-  await page.keyboard.press("Escape");
-  const views = page.getByRole("tablist", { name: "Editor view tabs" });
+  await setAutosave(page, false);
+  const views = editorViews(page);
   await views.getByRole("tab", { name: "Inputs", exact: true }).click();
   await page.getByRole("button", { name: "Add input", exact: true }).click();
   await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Order");
   // Return to the Designer surface from the original publication audit with the draft still dirty.
   await views.getByRole("tab", { name: "Designer", exact: true }).click();
-  const unsaved = toolbar.getByRole("status").filter({ hasText: /^Unsaved changes$/ });
-  await expect(unsaved).toBeInViewport({ ratio: 1 });
-  await checkToolbar();
+  await expect(saveStatus(page)).toHaveText("Unsaved changes");
+  await expect(saveStatus(page)).toBeInViewport({ ratio: 1 });
+  await checkHeader();
   await capture(page, info, "unsaved-draft");
-  await toolbar.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(unsaved).toBeHidden();
-  await checkToolbar();
+  await saveWorkflow(page);
+  await checkHeader();
 });
 
 test("workflow template metadata defaults", async ({ page }, info) => {
@@ -909,16 +900,7 @@ test("workflow template metadata defaults", async ({ page }, info) => {
     await page.reload();
     const properties = page.getByRole("tab", { name: "Properties", exact: true });
     await expect(properties).toBeVisible();
-    // Narrow layouts retain the user's inspector state; collapse it only when it is still open.
-    const collapseInspector = page.getByRole("button", { name: "Collapse inspector panel", exact: true });
-    if ((page.viewportSize()?.width ?? 1440) < 700 && await collapseInspector.isVisible()) {
-      await collapseInspector.click();
-    }
     await properties.click();
-    if ((page.viewportSize()?.width ?? 1440) < 700) {
-      const collapseActivities = page.getByRole("button", { name: "Collapse activities panel", exact: true });
-      if (await collapseActivities.isVisible()) await collapseActivities.click();
-    }
     const savedName = page.getByRole("textbox", { name: "Workflow name", exact: true });
     const savedDescription = page.getByRole("textbox", { name: "Workflow description", exact: true });
     await expect(savedName).toHaveValue(expectedName);

@@ -7,7 +7,7 @@ variables. You can also mount a `shells.json` file.
 | Studio host or profile | Dockerfile | Published image | Pairs with |
 | --- | --- | --- | --- |
 | [Essentials profile](../docker/profiles/essentials/README.md) | `studio/docker/profiles/essentials/Dockerfile` | `elsaworkflows/elsa-studio` | `elsaworkflows/elsa-essentials-host` |
-| `Elsa.Studio.Workbench.Host` | `studio/src/apps/Elsa.Studio.Workbench.Host/Dockerfile` | `elsaworkflows/elsa-studio-workbench` | `elsaworkflows/elsa-workbench` |
+| `Elsa.Studio.Workbench.Host` | `studio/src/apps/Elsa.Studio.Workbench.Host/Dockerfile` | None, build it from source | `Elsa.Workbench.Host` |
 | [`Elsa.Studio.Foundation.Host`](../src/apps/Elsa.Studio.Foundation.Host/README.md) | `studio/src/apps/Elsa.Studio.Foundation.Host/Dockerfile` | `elsaworkflows/elsa-studio-foundation` | The bare `Elsa.Foundation.Host` |
 
 Before [#5768](https://github.com/elsa-workflows/elsa-foundation/issues/5768), `elsaworkflows/elsa-studio` ran the Workbench
@@ -19,19 +19,17 @@ uses a prepared context with the pinned packages and shell configuration.
 
 > The React/Vite frontend assets are generated into each project's `wwwroot` by
 > `pnpm build` before building host images. The Docker build stages consume those
-> assets and build the .NET host. The Docker workflow performs the frontend build,
-> and each host Dockerfile checks that the shell asset exists. The host builds use
+> assets and build the .NET host. Each host Dockerfile checks that the shell asset exists. The host builds use
 > public NuGet feeds.
 
-All three images serve installed add-on browser files from verified package archives. See
+All Studio images serve installed add-on browser files from verified package archives. See
 [upgrading older installs](../src/essentials/Elsa.Studio.Hosting.Nuplane/README.md) if you reuse an existing package store.
 
 ## Quick start — prebuilt image (no clone or build)
 
-`.github/workflows/studio-docker.yml` publishes the three images above to Docker Hub. Each gets `latest`,
-`4.0.0-preview.<n>` and `sha-<commit>` tags from `main`, and the version tags (`4`, `4.0`, `4.0.0`) from a release tag. The
-flavors build in parallel and publish independently: one image failing to push does not stop the others. The examples below
-use `elsaworkflows/elsa-studio`; the other two images take the same settings.
+The Essentials and Foundation images are published to Docker Hub with each
+[release and preview](../../docs/contributing/releasing.md). A preview gets its version as the only tag, and a stable release also gets `latest`. The examples below use
+`elsaworkflows/elsa-studio`; the Foundation image takes the same settings.
 
 ### With Docker Compose
 
@@ -119,7 +117,7 @@ double-underscore (`__`) separator.
 | `Studio__BackendModuleManagementApiKey` | `local-dev-module-management-key` | **Server-side-only** key the Studio management bridge uses for Studio→backend host-control calls. It is **never emitted to the browser** (ADR 0037); the SPA carries no host management key. **Override in any real deployment.** |
 | `Studio__Workflows__AutosaveEnabledByDefault` | `true` | Whether the workflow editor opens with Autosave enabled. Users can still toggle it per editing session. |
 | `Studio__ActivityDefinitions__LocalRecovery__Enabled` | `false` | Opts the host into expiring device-local recovery snapshots for unsaved Activity Definition provider state. Keep disabled unless the deployment's data-handling policy allows browser storage. |
-| `Studio__ActivityDefinitions__LocalRecovery__TtlMinutes` | `1440` | Maximum retention for an enabled Activity Definition recovery snapshot. Snapshots are also scoped to tenant/user/draft/provider/schema and cleared after save, discard, or logout. |
+| `Studio__ActivityDefinitions__LocalRecovery__TtlMinutes` | `1440` | Maximum retention for an enabled Activity Definition recovery snapshot. Snapshots are also scoped to tenant/user/draft/provider/schema and cleared after save, discard, or sign-out. They stay when the server ends the session, so the same user can restore them after signing in again. Studio deletes expired snapshots of every user when it starts. |
 | `ASPNETCORE_URLS` | `http://+:8080` | Kestrel bind address/port. Change the port here if you don't want 8080. |
 | `ASPNETCORE_ENVIRONMENT` | `Production` | Standard ASP.NET Core environment name. |
 | `Logging__LogLevel__Default` | `Information` | Default log level. e.g. set to `Warning` to quieten logs. |

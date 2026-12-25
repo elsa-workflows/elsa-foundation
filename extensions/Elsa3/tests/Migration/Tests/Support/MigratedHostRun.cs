@@ -38,7 +38,7 @@ internal sealed class MigratedHostRun : IAsyncDisposable
         var root = Path.Combine(Path.GetTempPath(), "elsa3-migration-tests", "host-" + Guid.NewGuid().ToString("N"));
         var content = Path.Combine(root, "content");
         Directory.CreateDirectory(content);
-        var hostFolder = CliHostWiring.Create().HostProjectFolder;
+        var hostFolder = CliHostWiring.Create().SettingsFolder;
         foreach (var file in new[] { "appsettings.json", "appsettings.Development.json", "shells.json" })
             File.Copy(Path.Combine(hostFolder, file), Path.Combine(content, file));
 

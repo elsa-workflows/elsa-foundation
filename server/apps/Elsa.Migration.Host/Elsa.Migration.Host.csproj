@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <Description>Temporary Elsa 3 migration host: a local tool that runs the migration CLI's migrated/ folder on Elsa 4. Not a product or deployment host. Removed by the cleanup on #5800.</Description>
-    <!-- Run from source only: not packed, not published as an image. -->
+    <Description>Elsa 3 migration host: a local tool that runs the migration CLI's migrated/ folder on Elsa 4. Not a product or deployment host.</Description>
+    <!-- Run from source, and carried by the Elsa3.Migration.Cli tool package. Not a package or an image of its own. -->
     <IsPackable>false</IsPackable>
     <UserSecretsId>ff27eab3-4ac5-4be5-b2b9-ca36791dce84</UserSecretsId>
     <!-- dotnet run uses the project folder as working directory wherever it starts, so the relative sample paths resolve. -->
@@ -100,7 +100,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Update="shells.json;composition-reasons.json">
+    <Content Update="shells.json;shells.Development.json;composition-reasons.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <!-- Local, git-ignored sources and the local store are never build output. -->

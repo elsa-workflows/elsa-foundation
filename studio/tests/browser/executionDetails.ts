@@ -20,8 +20,8 @@ export async function openExecutionInputs(scope: Page | Locator) {
 
 /** The editor inspector keeps run data on its Run data tab (#4903). */
 export async function openRunData(page: Page) {
-  const inspector = page.getByRole("tab", { name: "Inspector", exact: true });
-  if (await inspector.count() && await inspector.getAttribute("aria-selected") !== "true") await inspector.click();
+  const activity = page.getByRole("tab", { name: "Activity", exact: true });
+  if (await activity.count() && await activity.getAttribute("aria-selected") !== "true") await activity.click();
   const runData = page.getByRole("tab", { name: "Run data", exact: true });
   if (await runData.count() && await runData.getAttribute("aria-selected") !== "true") await runData.click();
 }

@@ -45,8 +45,8 @@ describe("workflow publication operations", () => {
     await fixture.current().preparePublication();
     await flushUpdates();
     expect(fixture.onPublicationPlacementRefused).toHaveBeenCalledWith(fixture.currentDraft(), [expect.objectContaining({ path: "timer", severity: "Error", message: "Move the trigger to the beginning of the sequence." })]);
-    expect(fixture.setError).toHaveBeenLastCalledWith("Review the trigger placement in Workflow validation. No version was promoted or published.");
-    expect(fixture.setActiveRightPanelId).not.toHaveBeenCalled();
+    expect(fixture.setError).toHaveBeenLastCalledWith("Review the trigger placement in the list of issues. No version was promoted or published.");
+    expect(fixture.showPanel).not.toHaveBeenCalled();
     expect(fixture.saveDraft).not.toHaveBeenCalled();
     expect(fixture.mutationOrder).toEqual([]);
   });
@@ -65,7 +65,7 @@ describe("workflow publication operations", () => {
     await preparation;
     await flushUpdates();
     expect(fixture.onPublicationPlacementRefused).not.toHaveBeenCalled();
-    expect(fixture.setActiveRightPanelId).not.toHaveBeenCalled();
+    expect(fixture.showPanel).not.toHaveBeenCalled();
     expect(fixture.setError.mock.calls.some(([value]) => typeof value === "string" && value.includes("refused"))).toBe(false);
     expect(fixture.setAutosavePaused).toHaveBeenLastCalledWith(false);
   });
@@ -79,7 +79,7 @@ describe("workflow publication operations", () => {
     await flushUpdates();
     expect(fixture.onPublicationPlacementRefused).toHaveBeenCalledTimes(1);
     expect(fixture.current().publicationReview).toBeNull();
-    expect(fixture.setError).toHaveBeenLastCalledWith("Review the trigger placement in Workflow validation. No version was promoted or published.");
+    expect(fixture.setError).toHaveBeenLastCalledWith("Review the trigger placement in the list of issues. No version was promoted or published.");
   });
 
   it("pins a direct publication refusal and preserves truthful information about the retained version", async () => {
@@ -262,7 +262,7 @@ describe("workflow publication operations", () => {
     await publish(fixture);
 
     expect(fixture.saveDraft).toHaveBeenCalledTimes(1);
-    expect(fixture.saveDraft.mock.calls[0][2]).toEqual({ lineage: ["batch-1"] });
+    expect(fixture.saveDraft.mock.calls[0][1]).toEqual({ lineage: ["batch-1"] });
   });
 
   it("Save writes this render's draft with the line its caller captured at the click, or leaves the line to saveDraft", async () => {
@@ -271,10 +271,10 @@ describe("workflow publication operations", () => {
 
     // Without a captured line, saveDraft compares this draft with the live one, so a stale render is never credited.
     await fixture.current().save();
-    expect(fixture.saveDraft).toHaveBeenLastCalledWith(expect.objectContaining({ id: "draft-1" }), "Saved", { lineage: undefined });
+    expect(fixture.saveDraft).toHaveBeenLastCalledWith(expect.objectContaining({ id: "draft-1" }), { lineage: undefined });
 
     await fixture.current().save({ lineage: ["captured-at-click"] });
-    expect(fixture.saveDraft).toHaveBeenLastCalledWith(expect.objectContaining({ id: "draft-1" }), "Saved", { lineage: ["captured-at-click"] });
+    expect(fixture.saveDraft).toHaveBeenLastCalledWith(expect.objectContaining({ id: "draft-1" }), { lineage: ["captured-at-click"] });
   });
 
   it("publishes the immutable authoritative review through save, promote, and token-bound publish", async () => {
@@ -1356,7 +1356,7 @@ function renderOperations(options: {
     baseUrl: `test://publication-${Math.random()}`,
     http: { getJson, postJson }
   } as unknown as StudioEndpointContext;
-  const saveDraft = vi.fn(async (snapshot: WorkflowDraft, _status?: string, _options?: { lineage?: Iterable<string> }) => {
+  const saveDraft = vi.fn(async (snapshot: WorkflowDraft, _options?: { lineage?: Iterable<string> }) => {
     mutationOrder.push("save");
     if (options.saveDelayMs) await new Promise(resolve => setTimeout(resolve, options.saveDelayMs));
     const saved = structuredClone(snapshot);
@@ -1374,8 +1374,7 @@ function renderOperations(options: {
     setOperation: vi.fn(),
     setStatus: vi.fn(),
     setError: vi.fn(),
-    setActiveRightPanelId: vi.fn(),
-    setInspectorCollapsed: vi.fn(),
+    showPanel: vi.fn(),
     setAutosavePaused: vi.fn(),
     onPublicationPlacementRefused: vi.fn()
   };

@@ -15,7 +15,7 @@ public sealed partial class EfStore
                 { OpensPark = true, Header = header, FoundationKept = kept, FoundationRootChildSends = turn.FoundationRootChildSends })
             throw RootShape();
 
-        if (await ReadWorkerPendingCreatorAsync(root.Tenant, root.Reference, token) is not { } creator) return null;
+        if (await ReadPendingCreatorAsync(root, open: null, token) is not { } creator) return null;
         var start = creator.Start!;
         var initial = new InstanceRow(root.Actor, start.Model, start.Definition, InstanceStatus.Faulted, "null", 1, start.Parent,
             Fault: fault, History: start.History, Creation: 1, StartIntent: root.Fingerprint,
@@ -31,9 +31,21 @@ public sealed partial class EfStore
             effects = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends) ?? throw RootShape();
         }
         else if (turn.FoundationRootChildSends is not null) throw RootShape();
-        var jobs = postgres ? new RootJobState(null, 0) : null;
         var prepared = PrepareFirstRoot(root.Tenant, root.Reference, creator, fence, null, row.StateVersion, header.TypeData,
-            header.Labels, turn.Journal, jobState: jobs, status: row.Status, creatorFault: fault);
+            header.Labels, turn.Journal, new(null, 0), status: row.Status, creatorFault: fault);
         return WithRootChildEffects(prepared, effects, row.Parent);
+    }
+
+    /// <summary>The first message of a workflow that has not taken its first turn, or null.</summary>
+    /// <param name="open">Where to read it, or null to read it on its own.</param>
+    private async Task<Message?> ReadPendingCreatorAsync(WorkerRoot root, KernelDb? open, CancellationToken token)
+    {
+        if (open is not null)
+        {
+            await using var engine = EngineDialect.For(open).Open(open);
+            return await CreatorRows.ReadPendingAsync(engine, root.Tenant, root.Reference, token);
+        }
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        return await CreatorRows.ReadPendingAsync(snapshot.Engine, root.Tenant, root.Reference, token);
     }
 }

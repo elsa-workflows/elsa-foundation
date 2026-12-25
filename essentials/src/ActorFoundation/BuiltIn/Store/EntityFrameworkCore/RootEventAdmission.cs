@@ -83,8 +83,7 @@ internal static partial class RootEventAdmission
     }
 
     /// <summary>
-    /// Sends the messages in no particular order, because they bring the same event to different waits. Saves everything else that changed in
-    /// <paramref name="engine"/> too.
+    /// Sends messages that bring one event to the workflows that wait for it. Saves everything else that changed in <paramref name="engine"/> too.
     /// </summary>
     internal static async Task SendAsync(KernelDb db, ActorFoundationDbContext engine, IReadOnlyList<StoredMessage> messages, CancellationToken token)
     {

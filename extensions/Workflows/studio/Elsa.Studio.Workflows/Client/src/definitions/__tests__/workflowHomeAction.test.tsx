@@ -73,7 +73,7 @@ describe("Home workflow actions", () => {
     expect(window.location.hash).toBe("#selected");
   });
 
-  it("keeps the exact selected definition and a recoverable error after Retry also fails", async () => {
+  it("keeps a recoverable error after Try again also fails", async () => {
     let reads = 0;
     let finishRetry!: () => void;
     const retryReturned = new Promise<void>(resolve => { finishRetry = resolve; });
@@ -96,19 +96,18 @@ describe("Home workflow actions", () => {
     );
 
     await waitForCondition(() => expect(reads).toBe(1));
-    await waitForCondition(() => expect(button(rendered.container, "Retry loading this workflow")).not.toBeNull());
-    const retry = button(rendered.container, "Retry loading this workflow");
+    await waitForCondition(() => expect(button(rendered.container, "Try again")).not.toBeNull());
+    const retry = button(rendered.container, "Try again");
     await click(retry);
     await retryReturned;
     await new Promise(resolve => setTimeout(resolve, 0));
 
     expect(reads).toBe(2);
-    expect(rendered.container.textContent).toContain("selected");
-    expect(rendered.container.querySelector("[role='alert']")?.textContent).not.toContain("Loading workflow editor");
-    expect(button(rendered.container, "Retry loading this workflow")).not.toBeNull();
+    expect(rendered.container.textContent).toContain("Selected definition is temporarily unavailable.");
+    expect(button(rendered.container, "Try again")).not.toBeNull();
   });
 
-  it("shows the exact selected definition and retains a failed Reload outcome when it has no draft", async () => {
+  it("names the selected definition and shows a failed reload when it has no draft", async () => {
     let reads = 0;
     let finishReload!: () => void;
     const reloadReturned = new Promise<void>(resolve => { finishReload = resolve; });
@@ -133,16 +132,15 @@ describe("Home workflow actions", () => {
       { followNavigation: true }
     );
 
-    await waitForText(rendered.container, "no current draft");
-    await click(button(rendered.container, "Reload this workflow"));
+    await waitForText(rendered.container, "This workflow has no draft to edit.");
+    await click(button(rendered.container, "Try again"));
     await reloadReturned;
     await new Promise(resolve => setTimeout(resolve, 0));
 
     expect(reads).toBe(2);
-    expect(rendered.container.textContent).toContain("no current draft");
-    expect(rendered.container.textContent).toContain("selected");
-    expect(rendered.container.querySelector("[role='alert']")).not.toBeNull();
-    expect(button(rendered.container, "Reload this workflow")).not.toBeNull();
+    expect(rendered.container.textContent).toContain("Selected workflow");
+    expect(rendered.container.textContent).toContain("Selected definition is temporarily unavailable.");
+    expect(button(rendered.container, "Try again")).not.toBeNull();
   });
 
   it("does not let an older definition response replace the newly selected workflow", async () => {
@@ -173,8 +171,7 @@ describe("Home workflow actions", () => {
     await alphaRequest;
     window.history.pushState({}, "", "/workflows/definitions?definition=beta&keep=one");
     window.dispatchEvent(new PopStateEvent("popstate"));
-    await waitForText(rendered.container, "Selected workflow definition:");
-    await waitForCondition(() => expect(rendered.container.textContent).toContain("beta"));
+    await waitForText(rendered.container, "Beta workflow");
     resolveAlpha(response({
       definition: definition({ id: "alpha", name: "Alpha workflow" }),
       draft: { id: "draft-alpha", definitionId: "alpha", state: { variables: [], rootActivity: null, inputs: [], outputs: [] }, layout: [], validationErrors: [] },
@@ -183,9 +180,8 @@ describe("Home workflow actions", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
 
     expect(window.location.search).toBe("?definition=beta&keep=one");
-    expect(rendered.container.textContent).toContain("Selected workflow definition:");
-    expect(rendered.container.textContent).toContain("beta");
+    expect(rendered.container.textContent).toContain("Beta workflow");
     expect(rendered.container.textContent).not.toContain("Alpha workflow");
-    expect(rendered.container.textContent).toContain("no current draft");
+    expect(rendered.container.textContent).toContain("This workflow has no draft to edit.");
   });
 });

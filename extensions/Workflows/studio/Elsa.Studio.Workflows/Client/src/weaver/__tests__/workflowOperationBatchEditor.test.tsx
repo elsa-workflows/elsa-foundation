@@ -37,7 +37,7 @@ function Probe() {
   doc = useWorkflowDocument();
   const current = doc;
   history = useDraftHistory({ draft: doc.state.draft, restoreDraft: snapshot => current.editDraft(() => snapshot) });
-  persistence = useWorkflowPersistence({ context, draft: doc.state.draft, editDraft: doc.editDraft, onSaveReconciled: history.acceptSavedDraft, setStatus: noop, setError: noop, lineageHold: history.lineageHold });
+  persistence = useWorkflowPersistence({ context, draft: doc.state.draft, editDraft: doc.editDraft, onSaveReconciled: history.acceptSavedDraft, lineageHold: history.lineageHold });
   const document = deferDispatch ? { ...doc, compareAndReplaceDraftByBatch: (...args: Parameters<WorkflowDocumentApi["compareAndReplaceDraftByBatch"]>) => {
     deferred = () => current.compareAndReplaceDraftByBatch(...args);
   } } : doc;
@@ -225,7 +225,7 @@ describe("reviewed Operation Batch in the editor", () => {
     const result = await run(request(fiveKinds()));
     expect(controller.batch!.state(token(result)).persisted).toBe(false);
 
-    await persistence.saveDraft(doc.state.draft!, "Saved");
+    await persistence.saveDraft(doc.state.draft!);
     await vi.advanceTimersByTimeAsync(0);
     flushSync(noop);
 
@@ -254,7 +254,7 @@ describe("reviewed Operation Batch in the editor", () => {
 
   it("after an explicit save and an editor remount, the card says the save state is not known here, never \"Not saved\"", async () => {
     const result = await run(request(fiveKinds()));
-    await persistence.saveDraft(doc.state.draft!, "Saved");
+    await persistence.saveDraft(doc.state.draft!);
     await vi.advanceTimersByTimeAsync(0);
     flushSync(noop);
     let card = mountCard(token(result));
@@ -339,7 +339,7 @@ describe("reviewed Operation Batch in the editor", () => {
     const result = await run(request(fiveKinds()));
     await explicitSave();
     const snapshot = { ...structuredClone(doc.state.draft!), layout: [...doc.state.draft!.layout, { nodeId: "a", x: 7, y: 7 }] };
-    const saved = await persistence.saveDraft(snapshot, "Publication snapshot saved");
+    const saved = await persistence.saveDraft(snapshot);
     flushSync(() => doc.loadDraft(saved));
     await vi.advanceTimersByTimeAsync(0);
     flushSync(noop);
@@ -359,7 +359,7 @@ describe("reviewed Operation Batch in the editor", () => {
     expect(JSON.stringify(snapshot)).not.toContain("greet");
     // Meanwhile the author redoes to the saved batch state S1.
     flushSync(() => history.redo());
-    const saved = await persistence.saveDraft(snapshot, "Snapshot saved", { lineage });
+    const saved = await persistence.saveDraft(snapshot, { lineage });
     await vi.advanceTimersByTimeAsync(0);
     flushSync(noop);
     expect(JSON.stringify(saved)).not.toContain("greet");
@@ -380,7 +380,7 @@ describe("reviewed Operation Batch in the editor", () => {
     expect(history.lineageHold.isHeld()).toBe(true);
     const snapshot = structuredClone(doc.state.draft!);
     const lineage = [...history.lineageHold.lineage()];
-    const saved = await persistence.saveDraft(snapshot, "Snapshot saved", { lineage });
+    const saved = await persistence.saveDraft(snapshot, { lineage });
     flushSync(() => doc.loadDraft(saved));
     await vi.advanceTimersByTimeAsync(0);
     flushSync(noop);
@@ -395,7 +395,7 @@ describe("reviewed Operation Batch in the editor", () => {
     expect(history.lineageHold.isHeld()).toBe(true);
     // As WorkflowEditor's version change: save `next` (derived from the live draft) with the live line, then load it.
     const next = { ...structuredClone(doc.state.draft!), layout: [...doc.state.draft!.layout, { nodeId: "b", x: 9, y: 9 }] };
-    const saved = await persistence.saveDraft(next, "Activity version changed", { lineage: history.lineageHold.lineage() });
+    const saved = await persistence.saveDraft(next, { lineage: history.lineageHold.lineage() });
     flushSync(() => doc.loadDraft(saved));
     await vi.advanceTimersByTimeAsync(0);
     flushSync(noop);
@@ -409,7 +409,7 @@ describe("reviewed Operation Batch in the editor", () => {
     const result = await run(request(fiveKinds()));
     let release!: () => void;
     vi.mocked(updateDraft).mockImplementationOnce((_context, snapshot) => new Promise(resolve => { release = () => resolve(snapshot); }));
-    const pendingSave = persistence.saveDraft(doc.state.draft!, "Saved");
+    const pendingSave = persistence.saveDraft(doc.state.draft!);
     await vi.advanceTimersByTimeAsync(0);
     // The later edit E, made while the save of B's line is in flight.
     flushSync(() => doc.editDraft(({ draft }) => ({ ...draft!, layout: [...draft!.layout.filter(row => row.nodeId !== "a"), { nodeId: "a", x: 610, y: 610 }] })));
@@ -542,7 +542,7 @@ async function expectHandEditAutosaves() {
 }
 
 async function explicitSave() {
-  await persistence.saveDraft(doc.state.draft!, "Saved");
+  await persistence.saveDraft(doc.state.draft!);
   await vi.advanceTimersByTimeAsync(0);
   flushSync(noop);
 }

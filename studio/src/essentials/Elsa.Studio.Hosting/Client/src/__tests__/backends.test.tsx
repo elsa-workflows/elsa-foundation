@@ -9,13 +9,13 @@ import {
 import { createStudioRegistry } from "../app/registry";
 import { reloadConnectionOnPageRestore as reloadBackendOnPageRestore } from "../app/connection";
 
-const user:AuthSession = {status:"authenticated",subject:"alice",tenantId:"tenant-a",roles:[],permissions:[]};
+const user:AuthSession = {status:"authenticated",subject:"alice",tenantId:"tenant-a",roles:[],permissions:["studio/preferences:read","studio/preferences:write"]};
 const a:StudioBackendProfile = {id:"a",name:"Backend A",baseUrl:"https://backend.example/shell-a/",environment:"Development",source:"configuration"};
 const b:StudioBackendProfile = {id:"b",name:"Backend B",baseUrl:"https://other.example/shell-b/",environment:"Test",source:"configuration"};
 const document = {capabilities:[{id:"elsa.api.runtime",contractVersion:"1",links:[{rel:"workflow-instances",href:"runtime/workflows/instances"}]}]};
 const response = (value:unknown,status=200) => new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json"}});
 function manager(token="token-a"):AuthProviderManager {
-  return {getSession:()=>user,getAccessToken:async()=>token,refresh:async()=>user,initialize:async()=>user,getCapabilities:async()=>({ownershipMode:"foundation-owned",providers:[]}),login:async()=>undefined,logout:async()=>undefined,handleCallback:async()=>user};
+  return {getSession:()=>user,subscribe:()=>()=>undefined,getAccessToken:async()=>token,refresh:async()=>user,initialize:async()=>user,getCapabilities:async()=>({ownershipMode:"foundation-owned",providers:[]}),login:async()=>undefined,logout:async()=>undefined,handleCallback:async()=>user};
 }
 function controller(commit=vi.fn(),identity=user,confirm=vi.fn(async () => false)) {
   const host = {...createEndpointContext("https://studio.example/"),http:{...createEndpointContext("https://studio.example/").http,getJson:vi.fn().mockRejectedValue(new StudioHttpError(404,"Not found"))}};
@@ -188,6 +188,15 @@ describe("personal backends of a signed-in user",()=>{
     expect(http.putJson).toHaveBeenCalledWith("/_elsa/studio/backends/profiles",
       {schemaVersion:1,value:{profiles:[stored(mine("other-tab")),stored(mine("this-tab"))]}},expect.objectContaining({headers:{"If-Match":'"2"'}}));
     expect(connections.getSnapshot().profiles.map(profile=>profile.id)).toEqual(["a","b","other-tab","this-tab"]);
+  });
+  it("shows them without a way to change them to a user who may only read, and asks for none without permission",async()=>{
+    for (const [permissions,names] of [[["studio/preferences:read"],["a","b","mine"]],[["studio/*:*"],["a","b"]],[[],["a","b"]]]) {
+      const {connections} = controller(undefined,{...user,permissions});
+      connections.hostContext.http.getJson = vi.fn().mockResolvedValue({revision:"1",value:{profiles:[stored(mine("mine"))]}});
+      await connections.reloadProfiles();
+      expect(connections.getSnapshot()).toMatchObject({profiles:names.map(id=>({id})),profileError:null});
+      expect(connections.canChangePersonal).toBe(false);
+    }
   });
   it("drops an earlier connection error once a backend is saved",async()=>{
     const {connections} = controller();

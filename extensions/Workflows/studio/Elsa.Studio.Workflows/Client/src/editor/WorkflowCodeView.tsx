@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import { jsonLanguageAdapter, StudioCodeEditor, type StudioCodeDiagnostic } from "@elsa-workflows/studio-code-editor";
+import { useStudioUnsavedChanges } from "@elsa-workflows/studio-sdk";
+import { getDialogs } from "../shared/dialogs";
 import { serializeDraftToJson } from "../workflow-model/workflowSerialization";
 import type { WorkflowDraft } from "../workflow-model/workflowTypes";
 
@@ -22,21 +24,22 @@ export function WorkflowCodeView({ draft, onApply, inspectionSnapshot }: {
   }, [serialized]);
 
   const dirty = text !== baseline;
+  useStudioUnsavedChanges({ dirty, dialogs: getDialogs(), subject: "JSON" });
   const readOnly = Boolean(inspectionSnapshot);
   const displayedText = inspectionSnapshot ? serializeDraftToJson(inspectionSnapshot) : text;
   const diagnostics: StudioCodeDiagnostic[] = error ? [{ severity: "error", message: error }] : [];
 
-  const apply = () => { if (!readOnly) setError(onApply(text)); };
+  const apply = () => setError(onApply(text));
 
   return (
     <div className="wf-code-view">
-      <div className="wf-code-view-toolbar">
-        <span className="wf-muted">{readOnly ? "Captured Test Run snapshot. Return to editing to change the draft." : "Edit the workflow definition as JSON. Changes apply to the draft when you click Apply."}</span>
+      {readOnly ? null : <div className="wf-code-view-toolbar">
+        <span className="wf-muted">Edit the workflow definition as JSON. Changes apply to the draft when you click Apply.</span>
         <span className="wf-code-view-actions">
-          <button type="button" disabled={readOnly || !dirty} onClick={() => { setText(baseline); setError(null); }}>Reset</button>
-          <button type="button" disabled={readOnly || !dirty} onClick={apply}><Check size={14} /> Apply</button>
+          <button type="button" disabled={!dirty} onClick={() => { setText(baseline); setError(null); }}>Reset</button>
+          <button type="button" disabled={!dirty} onClick={apply}><Check size={14} /> Apply</button>
         </span>
-      </div>
+      </div>}
       <div className="wf-code-view-editor">
         <StudioCodeEditor
           ariaLabel="Workflow JSON"

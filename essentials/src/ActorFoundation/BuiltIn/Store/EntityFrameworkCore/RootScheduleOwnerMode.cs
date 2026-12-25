@@ -1,3 +1,5 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -20,17 +22,18 @@ internal static class RootScheduleOwnerMode
         });
     }
 
-    internal static async Task BindAsync(KernelDb db, string? auxiliaryActor, CancellationToken token)
+    internal static async Task BindAsync(ActorFoundationDbContext engine, string? auxiliaryActor, CancellationToken token)
     {
         // Null is unbound; an empty actor type is a bound standalone owner. A contender never overwrites the winner.
         var expected = auxiliaryActor ?? "";
-        await RootScheduleStatements.BindOwnerModeAsync(db, expected, token);
-        await RequireAsync(db, expected, token);
+        await engine.Set<ScheduleOwnerModeEntity>().Where(mode => mode.ScheduleActor == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(mode => mode.ScheduleActor, expected), token);
+        await RequireAsync(engine, expected, token);
     }
 
-    internal static async Task RequireAsync(KernelDb db, string expected, CancellationToken token)
+    internal static async Task RequireAsync(ActorFoundationDbContext engine, string expected, CancellationToken token)
     {
-        var saved = await RootScheduleStatements.ReadOwnerModeAsync(db, token);
+        var saved = await engine.Set<ScheduleOwnerModeEntity>().AsNoTracking().SingleOrDefaultAsync(token);
         if (saved is null)
             throw new StoreFormatException("The schedule owner mode is missing from the installed root store.");
         if (saved.ScheduleActor is null)

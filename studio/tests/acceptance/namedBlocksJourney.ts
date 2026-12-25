@@ -3,6 +3,7 @@ import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { blocksMenu, chooseBlockCommand, expectBlockCommandsDisabled } from "./blockCommands";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { closeSidePanels, inspectorCloser, openInspector, saveWorkflow } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
@@ -97,20 +98,16 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
     return runWorkflow(caller.draftId);
   }
   async function canvas() {
-    if ((page.viewportSize()?.width ?? 1000) <= 600) for (const name of ["Collapse inspector panel", "Collapse activities panel"]) {
-      const button = page.getByRole("button", { name, exact: true });
-      if (await button.isVisible()) await button.click();
-    }
+    if ((page.viewportSize()?.width ?? 1000) <= 600) await closeSidePanels(page);
   }
   const row = (id: string) => page.locator(`.wf-sequence-step[data-id="${id}"], .react-flow__node[data-id="${id}"]`).first();
   async function collapseInspector() {
-    const button = page.getByRole("button", { name: "Collapse inspector panel", exact: true });
+    const button = inspectorCloser(page);
     if (await button.isVisible()) await button.click();
   }
   async function showInspector() {
-    const button = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-    if (await button.isVisible()) await button.click();
-    const tab = page.getByRole("tab", { name: "Inspector", exact: true });
+    await openInspector(page);
+    const tab = page.getByRole("tab", { name: "Activity", exact: true });
     if (await tab.isVisible()) await tab.click();
     const configuration = page.getByRole("tab", { name: "Configuration", exact: true });
     if (await configuration.isVisible()) await configuration.click();
@@ -177,8 +174,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       if (host === "workflow") {
         // Loading expands wire inputs. A normal save acknowledges their canonical form before the
         // preview freezes the source, including Object literals imported as raw JSON numbers.
-        await page.getByRole("button", { name: "Save", exact: true }).click();
-        await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+        await saveWorkflow(page);
       }
       await expect(row("one")).toBeVisible();
       if (host === "activity" && kind === "flowchart") await terminalAffordance();
@@ -401,9 +397,8 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       let currentDraftName: string | undefined;
       if (host === "workflow") {
         // The supported read-only editor is a captured Test Run snapshot, not a version URL.
-        await page.getByRole("button", { name: "Save", exact: true }).click();
-        await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
-        await page.getByRole("button", { name: "Test Run", exact: true }).click();
+        await saveWorkflow(page);
+        await page.getByRole("button", { name: "Test run", exact: true }).click();
         const update = page.getByRole("button", { name: "Update test", exact: true });
         if (await update.isVisible()) await update.click();
         await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
@@ -423,7 +418,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         await expect.poll(async () => (await saved()).activityPresentation.find(value => value.nodeId === blockId)?.displayName).toBe(currentDraftName);
         await page.getByRole("tab", { name: "Runtime", exact: true }).click();
         await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
-        await expect(page.getByRole("group", { name: "Execution controls", exact: true })).toContainText("Captured snapshot · read only");
+        await expect(page.getByRole("status").filter({ hasText: "This is the workflow as it was tested." })).toBeVisible();
       } else await page.goto(studioBackendLink(page, `/workflows/activity-definitions?definition=${definitionId}&section=editor&draft=${draftId}`));
       await canvas(); await expect(row(blockId)).toBeVisible();
       await expectBlockCommandsDisabled(page, ["Create Sequence block", "Create Flowchart block", "Extract block…", "Ungroup…"]);

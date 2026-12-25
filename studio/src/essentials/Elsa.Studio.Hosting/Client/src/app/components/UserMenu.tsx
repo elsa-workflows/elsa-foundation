@@ -1,11 +1,21 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { LogOut } from "lucide-react";
 import { useAuthContext } from "@elsa-workflows/studio-sdk";
+import { dialogs } from "../dialogs";
 import "./UserMenu.css";
 
 function initials(name: string) {
   return name.split(/[\s._@-]+/).filter(Boolean).slice(0, 2).map(part => Array.from(part)[0].toUpperCase()).join("");
+}
+
+/**
+ * Asks every screen, also those in background workspace tabs, whether closing the browser would lose work. The browser
+ * itself doesn't ask on sign-out: Studio removes the screens before it opens the login page.
+ */
+function hasUnsavedWork() {
+  return !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
 }
 
 /**
@@ -15,6 +25,8 @@ function initials(name: string) {
  */
 export function UserMenu() {
   const auth = useAuthContext();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [failed, setFailed] = useState(false);
   if (auth?.session.status !== "authenticated") return null;
@@ -22,6 +34,16 @@ export function UserMenu() {
   const name = auth.session.displayName || auth.session.subject || "Signed-in user";
 
   const signOut = async () => {
+    if (hasUnsavedWork()) {
+      // The open menu would block the question, and the question returns the focus to where it was when it opened.
+      flushSync(() => setOpen(false));
+      trigger.current?.focus();
+      if (!await dialogs.confirm({
+        title: "Discard unsaved changes?", message: "Your unsaved changes will be lost when you sign out.",
+        confirmLabel: "Discard changes", cancelLabel: "Keep editing", tone: "danger"
+      })) return;
+      setOpen(true);
+    }
     setSigningOut(true);
     setFailed(false);
     try {
@@ -35,9 +57,9 @@ export function UserMenu() {
 
   return (
     <div className="user-menu">
-      <DropdownMenu.Root>
+      <DropdownMenu.Root open={open} onOpenChange={setOpen}>
         <DropdownMenu.Trigger asChild>
-          <button type="button" className="user-menu-button" aria-label={`Account: ${name}`} title={name}>
+          <button ref={trigger} type="button" className="user-menu-button" aria-label={`Account: ${name}`} title={name}>
             <span aria-hidden="true">{initials(name)}</span>
           </button>
         </DropdownMenu.Trigger>

@@ -10,7 +10,7 @@ namespace Kernel.Testing;
 internal static class NativeTerminalFixture
 {
     internal const long Envelope = 16_457_728;
-    internal const int PublicHeaderReserve = 16_384 + 10_240;
+    internal const int PublicHeaderReserve = HeaderLimits.VariableHeaderReserve;
 
     internal static int Bytes(string? text) => text is null ? 0 : Encoding.UTF8.GetByteCount(text);
 

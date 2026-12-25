@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import { autosaveDelayMs } from "../../editor/constants";
 import { useWorkflowPersistence } from "../../editor/useWorkflowPersistence";
 
 type Persistence = ReturnType<typeof useWorkflowPersistence>;
+const editDraft = vi.fn();
 
 let root: ReturnType<typeof createRoot> | null = null;
 let container: HTMLDivElement | null = null;
@@ -56,13 +57,8 @@ describe("publication review autosave pause", () => {
 });
 
 function Harness({ context, onRender }: { context: StudioEndpointContext; onRender(value: Persistence): void }) {
-  onRender(useWorkflowPersistence({
-    context,
-    draft: draft(),
-    editDraft: vi.fn(),
-    setStatus: vi.fn(),
-    setError: vi.fn()
-  }));
+  const [current] = useState(draft);
+  onRender(useWorkflowPersistence({ context, draft: current, editDraft }));
   return null;
 }
 

@@ -61,7 +61,7 @@ internal static class PostgresHeldStartChecks
             : PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type);
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, edge, cancellationToken: stop);
         var requests = foundation.Requests ?? throw new InvalidOperationException("A reply node opens held requests.");
-        var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var clock = new RootAdmission(Open, TimeSpan.FromHours(1));
         var witness = protectedStarts ? null : new CommitWitness(Open, requests);
         var escalated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         await RequireArgumentRefusedAsync(() => PostgresPreviewHosting.StartAsync(Open, "another-node", actor, _ => { },
@@ -156,7 +156,7 @@ internal static class PostgresHeldStartChecks
                 "a held start whose workflow does not answer by the deadline ends with a timeout (504) while its root runs");
             // The root goes on: a held direct request to it is answered when it ends.
             var approved = await foundation.RequestAsync(scope, new Contract.Target.Ref(slow.Actor!.Value), "approve-1", NativeKinds.Resume,
-                Gate.Open("approve", "Ada"), null, new(null, await clock.ReadReplyTimeAsync(stop) + RequestTimeout), stop);
+                Gate.Open("approve", "Ada"), null, new(null, await clock.ReadTimeAsync(stop) + RequestTimeout), stop);
             Require(approved is { Error: null, Channel: "response", Item: JsonNode } &&
                 Values.To<HttpResponse>((JsonNode)approved.Item!) is { StatusCode: 200 },
                 "the timed-out start's root runs on, and a held direct request to it is answered with its response");
@@ -167,10 +167,10 @@ internal static class PostgresHeldStartChecks
 
             // A start this edge does not run is answered "missing", and admits nothing.
             var foreignType = await foundation.RequestAsync(scope, new Contract.Target.Start(new("another-type", "data")), "foreign-1",
-                Contract.Kinds.Start, null, null, new(null, await clock.ReadReplyTimeAsync(stop) + RequestTimeout), stop);
+                Contract.Kinds.Start, null, null, new(null, await clock.ReadTimeAsync(stop) + RequestTimeout), stop);
             var ephemeral = await foundation.RequestAsync(scope,
                 new Contract.Target.Start(Start(routes, "POST", "/orders", new JsonObject()) with { Ephemeral = true }), "ephemeral-1",
-                Contract.Kinds.Start, null, null, new(null, await clock.ReadReplyTimeAsync(stop) + RequestTimeout), stop);
+                Contract.Kinds.Start, null, null, new(null, await clock.ReadTimeAsync(stop) + RequestTimeout), stop);
             Require(foreignType is { Error: "missing" } && ephemeral is { Error: "missing" } && await BirthsAsync(Open, stop) == births + 1,
                 "a held start of another actor type, or an ephemeral one, is answered missing and admits nothing");
 
@@ -239,7 +239,7 @@ internal static class PostgresHeldStartChecks
 
             async Task<Contract.Reply> RequestOnlyAsync(string id, long timeout)
             {
-                var now = await clock.ReadReplyTimeAsync(stop);
+                var now = await clock.ReadTimeAsync(stop);
                 return await foundation.RequestAsync(scope, new Contract.Target.Start(Start(routes, "POST", "/orders", new() { ["name"] = "Late" })),
                     id, Contract.Kinds.Start, null, null, new(null, now + timeout, false), stop);
             }
@@ -295,12 +295,12 @@ internal static class PostgresHeldStartChecks
 
     // The edge: the route's start, held until the response or the deadline; the root it started, read back by its operation.
     private static async Task<(Contract.Reply Reply, Contract.ActorRef? Actor)> SendAsync(PostgresPreviewFoundation foundation,
-        PostgresRootAdmission clock, HttpRoutes routes, Contract.BoundScope scope, string method, string path, JsonObject body, string id,
+        RootAdmission clock, HttpRoutes routes, Contract.BoundScope scope, string method, string path, JsonObject body, string id,
         long timeout, CancellationToken stop)
     {
         var route = HttpRouteMatcher.Match(routes, method, path).Route!;
         // Reply deadlines are in database milliseconds.
-        var now = await clock.ReadReplyTimeAsync(stop);
+        var now = await clock.ReadTimeAsync(stop);
         var reply = await foundation.RequestAsync(scope, new Contract.Target.Start(Start(routes, method, path, body)), id,
             Contract.Kinds.Start, null, null, new(null, now + timeout, route.RespondBeforeCommit), stop);
         // A start's repeat returns its root: the plain send of the same operation names it.
@@ -347,13 +347,13 @@ internal static class PostgresHeldStartChecks
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the reply-order check uses an empty PostgreSQL database");
         await ProductStore.PrepareAsync(Open, stop);
-        var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var clock = new RootAdmission(Open, TimeSpan.FromHours(1));
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, WorkflowActor.WorkflowActor.ActorType,
             PostgresPreviewHosting.CreateRequests(Open, Node, WorkflowActor.WorkflowActor.ActorType), cancellationToken: stop);
         var requests = foundation.Requests!;
         IReplyTransport transport = requests;
 
-        var now = await clock.ReadReplyTimeAsync(stop);
+        var now = await clock.ReadTimeAsync(stop);
         var lost = 0;
         await Task.WhenAll(Enumerable.Range(0, callers).Select(i => Task.Run(async () =>
         {
@@ -414,7 +414,7 @@ internal static class PostgresHeldStartChecks
                 try
                 {
                     var reply = await foundation.RequestAsync(scope, new Contract.Target.Start(Start(routes, "POST", "/orders", new JsonObject { ["name"] = "n" + i })),
-                        "order-" + i, Contract.Kinds.Start, null, null, new(null, await clock.ReadReplyTimeAsync(stop) + 30_000), stop);
+                        "order-" + i, Contract.Kinds.Start, null, null, new(null, await clock.ReadTimeAsync(stop) + 30_000), stop);
                     if (reply is { Error: null, Channel: "response", Item: JsonNode item } && Values.To<HttpResponse>(item)?.Body?.GetValue<string>() == "n" + i)
                         Interlocked.Increment(ref answered);
                     else Interlocked.Increment(ref unanswered);

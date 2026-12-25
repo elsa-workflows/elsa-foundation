@@ -56,14 +56,14 @@ public sealed class StepTests(StepTests.App app) : IClassFixture<StepTests.App>
     [Fact]
     public async Task An_activity_in_a_loop_takes_the_item_and_returns_a_value()
     {
-        var result = await app.Runner.RunAsync<TotalWorkflow, Basket, decimal>(Basket, CancellationToken.None);
+        var result = await app.Runner.RunAsync<TotalWorkflow, Basket, decimal>(Basket);
         Assert.Equal(30m, result.Output);
     }
 
     [Fact]
     public async Task A_workflow_can_have_no_result()
     {
-        var result = await app.Runner.RunAsync<NoResultWorkflow, Basket>(Basket, CancellationToken.None);
+        var result = await app.Runner.RunAsync<NoResultWorkflow, Basket>(Basket);
         Assert.Equal(WorkflowRunStatus.Completed, result.Status);
     }
 
@@ -71,13 +71,13 @@ public sealed class StepTests(StepTests.App app) : IClassFixture<StepTests.App>
     public async Task Classes_need_no_namespace()
     {
         var parcel = new Parcel(ParcelSize.Small, new ParcelAddress("Ghent"));
-        var result = await app.Runner.RunAsync<ParcelWorkflow, Parcel, ParcelAddress>(parcel, CancellationToken.None);
+        var result = await app.Runner.RunAsync<ParcelWorkflow, Parcel, ParcelAddress>(parcel);
         Assert.Equal(parcel.To, result.Output);
     }
 
     private async Task ReturnsAsync<TWorkflow>(string expected, Basket? basket = null) where TWorkflow : WorkflowDefinition<Basket, string>
     {
-        var result = await app.Runner.RunAsync<TWorkflow, Basket, string>(basket ?? Basket, CancellationToken.None);
+        var result = await app.Runner.RunAsync<TWorkflow, Basket, string>(basket ?? Basket);
         Assert.Null(result.Fault);
         Assert.Equal(expected, result.Output);
     }

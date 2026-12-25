@@ -246,7 +246,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
     private async Task<Target> SelectTargetAsync(PostgresPreviewFoundation foundation, Contract.BoundScope scope, Partition[] split)
     {
         var workflow = new WorkflowRuntime(foundation, foundation);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         for (var i = 0; i < 32; i++)
         {
             var receipt = await workflow.StartAsync(scope, $"k12-{i}", NativeExecutionModel.Start(DirectApprovalWorkflow.Definition, Modes.Durable),

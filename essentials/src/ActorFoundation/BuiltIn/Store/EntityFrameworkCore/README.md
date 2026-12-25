@@ -7,8 +7,8 @@ Relational stores for the Built-in Actor Foundation, using Entity Framework Core
 The writer that appends a journal row numbers its entries (`FirstSequence` to `LastSequence`) and writes its history rows in
 the same transaction: its first structural outcomes in `elsa_engine_playback_activity`, the first malformed entry in
 `elsa_engine_playback_gap`, and the scope memberships in `elsa_engine_playback_scope`. The host classifies the
-entries; the schema has no triggers. History is readable as soon as the run's commit lands. The owned commit, the typed
-first turn and inline promotion are the three writers.
+entries; the schema has no triggers. History is readable as soon as the run's commit lands. The owned
+commit is the only writer.
 
 A scope row says that an activity is inside a composite activity, at any depth. The composite activity itself has no row: it
 is always the first of its scope. The scope `''` lists the activities whose path to the root is unknown.

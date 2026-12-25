@@ -37,7 +37,6 @@
 .home-record-id { color: var(--studio-text-muted); font-family: var(--studio-font-mono); font-size: var(--studio-label-size); line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-record-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; color: var(--studio-text-muted); font-size: var(--studio-label-size); line-height: 1.5; }
 .home-record-meta:empty { display: none; }
-.home-incident-count { color: var(--studio-danger-fg); }
 .home-record-trailing { display: flex; align-items: center; gap: .625rem; flex: 0 0 auto; }
 .home-browse-link { display: flex; align-items: center; gap: .5rem; justify-self: start; color: var(--studio-accent); text-decoration: none; font-weight: 600; padding: .25rem .375rem; }
 .home-action:hover, .home-record:hover { background: color-mix(in srgb, var(--studio-accent) 8%, var(--studio-surface)); }

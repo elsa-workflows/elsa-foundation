@@ -754,9 +754,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     {
         try
         {
-            var statements = RootAdmissionStatements.For(db);
-            if (sharedInline) db.SharedInlineIssuerKey = (await statements.LockFormatAndReadIssuerAsync(db, cancellationToken)).Key;
-            else await statements.LockFormatAsync(db, cancellationToken);
+            var store = await EngineDialect.For(db).HoldFormatAsync(db, cancellationToken);
+            if (sharedInline) db.SharedInlineIssuerKey = (store.Issuer ?? throw StoreIssuer.Missing()).Key;
         }
         catch (Exception error) when (error is not OperationCanceledException &&
             Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)
@@ -811,21 +810,16 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
 
     public async ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
     {
-        await using var db = create();
-        if (db.Database.IsSqlite() && _ordinaryRoots is { Discover: true } sqliteRoots)
-            return await LoadSqliteWorkerRootsAsync(db, sqliteRoots, ids, cancellationToken);
-        await RequireSqliteOperationalFormatAsync(db, cancellationToken);
-        if (_ordinaryRoots is { } root)
+        if (_ordinaryRoots is { } roots)
         {
-            if (postgres && root.Discover)
-                return await LoadPostgresWorkerRootsAsync(db, root, ids, cancellationToken);
-            root = await ResolveWorkerRootsAsync(root, ids, [], cancellationToken);
-            var found = new List<InstanceRow>();
-            foreach (var binding in ids.Distinct().Select(root.ForActor))
-                if (await ReadFirstRootAsync(binding.Tenant, binding.Reference, cancellationToken) is { } image)
-                    found.Add(WorkerRow(binding, image));
-            return found;
+            if (!roots.Discover)
+                foreach (var id in ids) roots.ForActor(id);
+            if (ids.Count == 0) return [];
+            await using var snapshot = await StoreSnapshot.OpenAsync(create, cancellationToken, keepPlans: true);
+            return await LoadWorkerRootsAsync(snapshot.Engine, roots, ids, cancellationToken);
         }
+        await using var db = create();
+        await RequireSqliteOperationalFormatAsync(db, cancellationToken);
         var rows = await db.Instances.AsNoTracking().Where(i => ids.Contains(i.Id)).ToListAsync(cancellationToken);
         return rows.Select(Snapshot).ToList();
     }
@@ -1075,11 +1069,9 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
 
         async Task<int> DeleteRetiredRowsAsync()
         {
-            var engineDialect = EngineDialect.For(db);
-            await using var transaction = await engineDialect.BeginWriteAsync(db, cancellationToken);
-            await using var engine = engineDialect.Open(db);
-            var rows = await new RetiredRowSweep(db, engine).DeleteAsync(ExpiredRowSweep.Batch, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await using var store = await StoreTransaction.OpenAsync(create, cancellationToken);
+            var rows = await new RetiredRowSweep(store.Db, store.Engine).DeleteAsync(ExpiredRowSweep.Batch, cancellationToken);
+            await store.CommitAsync(cancellationToken);
             return rows;
         }
 

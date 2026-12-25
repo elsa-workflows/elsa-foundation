@@ -20,7 +20,7 @@ import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 const WorkflowEditor = lazy(() => import("../editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
 const CreateWorkflowDialog = lazy(() => import("../definitions/create/CreateWorkflowDialog").then(module => ({ default: module.CreateWorkflowDialog })));
 type EditorProps = ComponentProps<typeof import("../editor/WorkflowEditor")["WorkflowEditor"]>;
-type Props = Pick<EditorProps, "context" | "ai" | "weaver" | "propertyEditors" | "expressionEditors" | "runInputEditors" | "testStimulusEditors" | "workflowDesignerPanels" | "clipboardScope"> & { navigate(path: string): void };
+type Props = Pick<EditorProps, "context" | "ai" | "weaver" | "propertyEditors" | "expressionEditors" | "runInputEditors" | "testStimulusEditors" | "workflowDesignerPanels" | "storageScope"> & { navigate(path: string): void };
 
 function TemplateDesigner({ id, onBack, ...props }: Props & { id: string; onBack(): void }) {
   const adapter = useMemo(createTemplateDocumentAdapter, []);
@@ -121,7 +121,7 @@ export function WorkflowTemplatesPage(props: Props) {
       resource={{ singular: "template", plural: "templates" }} items={filteredTemplates} getKey={template => template.id}
       loading={library.isFetching} error={loadError} onRefresh={async () => { await library.refetch(); }}
       create={{ onCreate: () => begin("template"), disabled: !loaded }}
-      search={{ value: search, onChange: setSearch, inputRef: searchInput }}
+      search={{ value: search, onChange: next => { setSearch(next); setError(""); }, inputRef: searchInput }}
       onOpen={template => open(template.id)}
       rowActions={{ getLabel: template => template.name, getItems: template => {
         const reason = templateAvailabilityReason(template, catalog);
@@ -152,8 +152,8 @@ export function WorkflowTemplatesPage(props: Props) {
   </>;
 }
 
-export function WorkflowTemplatesRoute({ api, navigate, weaver, clipboardScope }: { api: ElsaStudioModuleApi; navigate(path: string): void; weaver?: Props["weaver"]; clipboardScope?: Props["clipboardScope"] }) {
+export function WorkflowTemplatesRoute({ api, navigate, weaver, storageScope }: { api: ElsaStudioModuleApi; navigate(path: string): void; weaver?: Props["weaver"]; storageScope?: Props["storageScope"] }) {
   return <WorkflowTemplatesPage key={`${api.backend.baseUrl}:${api.runtime.identity?.tenantId}:${api.runtime.identity?.subject}`} context={api.backend} ai={api.weaver} weaver={weaver} propertyEditors={api.propertyEditors.list()} expressionEditors={api.expressionEditors.list()}
     runInputEditors={api.workflowRunInputEditors?.list() ?? []} testStimulusEditors={api.workflowTestStimulusEditors?.list() ?? []}
-    workflowDesignerPanels={api.workflowDesigner.panels.list()} navigate={navigate} clipboardScope={clipboardScope} />;
+    workflowDesignerPanels={api.workflowDesigner.panels.list()} navigate={navigate} storageScope={storageScope} />;
 }

@@ -2,7 +2,7 @@
 
 This is a client interaction contract using existing APIs, not a new backend contract.
 
-- Needs attention applies `incidentHealth=active`; Running applies `status=Running`. Both compose. Preserve narrower blocking and other supported choices under More filters.
+- Needs attention applies `needsAttention=true`; Running applies `status=Running`. Both compose. Preserve the other supported choices under More filters.
 - Definition search uses existing `listDefinitions` and exact identity lookup; choosing a result applies `definitionId`. Typing never sends a runtime name predicate. The chooser replaces the separate definition-ID field; URL-provided identities remain supported and exact IDs stay visible/copyable. Search covers the server result set, with truthful paging/continuation if more matches exist.
 - Primary choices apply immediately. Advanced fields apply together. Applied chips are removable individually, Clear all clears draft and applied criteria, and every filter change resets cursor/selection while retaining page size.
 - `AdvancedSection.allowCollapseWhenSet` is optional/default false. When true, a nonzero set count alone does not force open. Errors and explicit force-open still take priority; the real badge and external chips remain visible.

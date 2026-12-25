@@ -64,12 +64,11 @@ describe("editor save commands capture the history line with their snapshot", ()
     const applying = commands.applyVersionChange(request());
     // The author undoes while the save is in flight; the written snapshot still carries the line of the click.
     line = [];
-    const [written, status, options] = calls.saveDraft.mock.calls[0];
+    const [written, options] = calls.saveDraft.mock.calls[0];
     expect(findActivityOccurrence((written as WorkflowDraft).state.rootActivity, "first")?.activityVersionId).toBe("version-2");
     save.resolve(written as WorkflowDraft);
     await applying;
 
-    expect(status).toBe("Activity version changed");
     expect(options).toEqual({ lineage: ["batch-1"] });
     expect(calls.loadDraft).toHaveBeenCalledWith(written);
   });
@@ -95,7 +94,7 @@ describe("editor save commands capture the history line with their snapshot", ()
     meta.resolve(true);
     await flush();
 
-    expect(calls.saveDraft).toHaveBeenCalledWith(snapshot, "Saved", { lineage: ["batch-1"] });
+    expect(calls.saveDraft).toHaveBeenCalledWith(snapshot, { lineage: ["batch-1"] });
     expect(calls.onBack).toHaveBeenCalledTimes(1);
     expect(calls.setNavigationPending.mock.calls).toEqual([[true], [false]]);
   });

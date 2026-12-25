@@ -53,7 +53,7 @@ public sealed partial class EfStore
         }
 
         private Message Decode(KernelDb db, MessageEntity row) => Refused.InboxKey.Scope == 0
-            ? PostgresRootAdmission.DecodeCreator(row, children: true) with { FoundationRootBinding = (Root.Actor, Root.Tenant, Root.Reference) }
+            ? CreatorRows.Decode(row, children: true) with { FoundationRootBinding = (Root.Actor, Root.Tenant, Root.Reference) }
             : DecodeRootInput(db, row, Root.Reference, issue: null);
     }
 }

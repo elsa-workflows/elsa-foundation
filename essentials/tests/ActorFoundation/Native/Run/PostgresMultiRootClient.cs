@@ -57,7 +57,7 @@ internal static class PostgresMultiRootClient
         var scope = EmbeddedTenant.Bind(Secondary);
         var open = Database();
         var store = new EfStore(open, postgres: true);
-        var ingress = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
+        var ingress = new RootAdmission(open, TimeSpan.FromHours(1));
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = limit.Token;
         var foundation = new PostgresPreviewFoundation(ingress, new(store, await ingress.OpenJournalCursorAsync(token), 64), WorkflowActor.WorkflowActor.ActorType);

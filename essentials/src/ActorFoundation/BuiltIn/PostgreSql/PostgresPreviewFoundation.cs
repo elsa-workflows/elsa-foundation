@@ -15,7 +15,7 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
     Contract.IActorRetentionPolicies, Contract.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
     Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
 {
-    private readonly PostgresRootAdmission admission;
+    private readonly RootAdmission admission;
     private readonly RootReads reads;
     private readonly Func<Contract.BoundScope, string, bool>? authorizeOperator;
     private readonly Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeExactOperator;
@@ -26,7 +26,7 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
     /// <summary>The held requests of this Foundation, and the transport its owner answers through: null without held replies.</summary>
     public PostgresDirectRequests? Requests => directRequests;
 
-    internal PostgresPreviewFoundation(PostgresRootAdmission admission, RootReads reads, string actorType,
+    internal PostgresPreviewFoundation(RootAdmission admission, RootReads reads, string actorType,
         Func<Contract.BoundScope, string, bool>? authorizeOperator = null, PostgresDirectRequests? directRequests = null,
         Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeExactOperator = null)
     {

@@ -180,6 +180,22 @@ test.describe("shell user menu", () => {
     await expect(account(page)).toBeFocused();
   });
 
+  test("asks before signing out with unsaved work, and returns to the shell when the user keeps editing", async ({ page }) => {
+    const state = await openShell(page);
+    // Stands in for a screen with unsaved changes.
+    await page.evaluate(() => window.addEventListener("beforeunload", event => event.preventDefault()));
+    await account(page).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+
+    const question = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+    await expect(question.getByRole("button", { name: "Keep editing" })).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    await expect(question).toHaveCount(0);
+    await expect(account(page)).toBeFocused();
+    expect(state.logoutCalls).toEqual([]);
+  });
+
   for (const width of [320, 360]) {
     test(`account action fits and preserves shell position at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });

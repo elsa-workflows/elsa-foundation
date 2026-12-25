@@ -1,8 +1,7 @@
 namespace Kernel.EntityFramework;
 
 // Group commit of the shared first-turn steps of the local owners of one database (#6350 item 3, CommitGroup.cs). The
-// first-turn writer already takes each start's epoch, position and lease as its own row, so the steps of several owners
-// merge into one set of statements under one Runtime protection of the publications their starts name.
+// steps of several owners become one commit under one Runtime protection of the publications their starts name.
 public sealed partial class EfStore
 {
     private ValueTask<Committed?> CommitSharedInlineGroupedAsync(CommitGroup group, CommitBatch batch, RootCheckpoints checkpoints,
@@ -44,8 +43,7 @@ public sealed partial class EfStore
         var checkpoints = group[0].Checkpoints with
         {
             Commands = [.. group.SelectMany(step => step.Checkpoints.Commands)],
-            Revisions = group.SelectMany(step => step.Checkpoints.Revisions).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
-            DeferredJournal = group.SelectMany(step => step.Checkpoints.DeferredJournal).ToHashSet(StringComparer.Ordinal)
+            Revisions = group.SelectMany(step => step.Checkpoints.Revisions).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
         };
         StoreBatchRules.Validate(batch, deferUpdateAliases: true, deferInsertAliases: HasActorAliases, ownedSets: OwnedSetsAvailable,
             supportsJobTrialClear: SupportsJobTrialClear, supportsDueBacklog: SupportsDueBacklog);

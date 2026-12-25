@@ -9,7 +9,7 @@ namespace Elsa.Architecture.Tests;
 /// <summary>
 /// Every build file <c>Directory.Build.props</c> imports must reach a Docker build before <c>dotnet restore</c>
 /// runs, or restore silently resolves the wrong graph and only the later <c>--no-restore publish</c> fails, with
-/// MSB4019 - and only in CI's Docker Images workflow, on main. It has happened twice: #2087 added a root
+/// MSB4019 - and only where CI builds the images. It has happened twice: #2087 added a root
 /// <c>VersionLines.props</c> and #2114 a root <c>PackageRanges.targets</c>, each missing from both Dockerfiles'
 /// restore-layer <c>COPY</c>, and NuGet restore treats a missing <c>&lt;Import&gt;</c> as a no-op rather than a
 /// failure, so nothing local caught either one.

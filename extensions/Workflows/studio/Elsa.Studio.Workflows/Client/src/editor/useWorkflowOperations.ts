@@ -49,7 +49,7 @@ import {
   type PublicationVersionSelection
 } from "../publishing/publicationReview";
 
-const triggerPlacementReviewFailure = "Review the trigger placement in Workflow validation. No version was promoted or published.";
+const triggerPlacementReviewFailure = "Review the trigger placement in the list of issues. No version was promoted or published.";
 
 interface WorkflowOperationsParams {
   context: StudioEndpointContext;
@@ -63,7 +63,7 @@ interface WorkflowOperationsParams {
    * workflow has no published version or the server does not advertise the export relation.
    */
   publishedExecutable?: PublishedExecutableTarget | null;
-  saveDraft(draft: WorkflowDraft, savedStatus: string, options?: { lineage?: Iterable<string> }): Promise<WorkflowDraft>;
+  saveDraft(draft: WorkflowDraft, options?: { lineage?: Iterable<string> }): Promise<WorkflowDraft>;
   /** The live history line, captured together with the publication review snapshot (spec 1193 FR-010). */
   lineage?(): Iterable<string>;
   flushPendingSave(): Promise<void>;
@@ -74,8 +74,8 @@ interface WorkflowOperationsParams {
   setOperation(operation: SetStateAction<WorkflowEditorOperation>): void;
   setStatus(value: SetStateAction<string>): void;
   setError(value: WorkflowErrorInput): void;
-  setActiveRightPanelId(id: string): void;
-  setInspectorCollapsed(collapsed: boolean): void;
+  /** Opens the panel beside the canvas on one of its tabs. */
+  showPanel(id: string): void;
   setAutosavePaused(paused: boolean): void;
   onPublicationPlacementRefused?(snapshot: WorkflowDraft, errors: ValidationError[]): void;
   collectLocalValidation?(draft: WorkflowDraft): Promise<ValidationError[]>;
@@ -101,8 +101,7 @@ export function useWorkflowOperations({
   setOperation,
   setStatus,
   setError,
-  setActiveRightPanelId,
-  setInspectorCollapsed,
+  showPanel,
   setAutosavePaused,
   onPublicationPlacementRefused,
   collectLocalValidation
@@ -182,15 +181,14 @@ export function useWorkflowOperations({
     // by comparing this draft with the live one, so a stale render's draft is never credited with the live line.
     const line = options?.lineage ? [...options.lineage] : undefined;
     setOperation("saving");
-    setStatus("Saving...");
     try {
-      await saveDraft(draft, "Saved", { lineage: line });
+      await saveDraft(draft, { lineage: line });
     } catch {
-      // saveDraft surfaces the error in the editor alert.
+      // The save state tells the user.
     } finally {
       setOperation("idle");
     }
-  }, [draft, busy, saveDraft, setOperation, setStatus]);
+  }, [draft, busy, saveDraft, setOperation]);
 
   const reviewPublication = useCallback(async (
     review: PublicationReviewState,
@@ -309,8 +307,7 @@ export function useWorkflowOperations({
       if (!promotedVersionId) {
         if (!savedDraft) {
           setPublicationReview(current => current ? { ...current, phase: "publishing", progressStep: "saving", intent } : current);
-          setStatus("Saving publication snapshot...");
-          const justSaved = await saveDraft(publicationReview.draftSnapshot, "Publication snapshot saved", { lineage: publicationReview.draftLineage });
+          const justSaved = await saveDraft(publicationReview.draftSnapshot, { lineage: publicationReview.draftLineage });
           savedDraft = justSaved;
           setPublicationReview(current => current ? { ...current, savedDraft: justSaved, draftSnapshot: justSaved, intent } : current);
         }
@@ -336,7 +333,6 @@ export function useWorkflowOperations({
         }
 
         setPublicationReview(current => current ? { ...current, phase: "publishing", progressStep: "promoting", savedDraft: persistedDraft, draftSnapshot: persistedDraft, intent } : current);
-        setStatus("Promoting publication version...");
         const promoted = await promoteDraft(
           context,
           persistedDraft.id,
@@ -346,7 +342,6 @@ export function useWorkflowOperations({
       }
 
       setPublicationReview(current => current ? { ...current, progressStep: "publishing", preflight: reviewedPreflight, intent } : current);
-      setStatus("Publishing executable reference...");
       const published = await publishVersion(context, promotedVersionId, {
         ...intent,
         action: reviewedPreflight.resolvedAction,
@@ -393,7 +388,7 @@ export function useWorkflowOperations({
         setPublicationReview(null);
         setAutosavePaused(false);
         setStatus("");
-        if (placement === "current") setError(`Review the trigger placement in Workflow validation. ${promotedVersionId
+        if (placement === "current") setError(`Review the trigger placement in the list of issues. ${promotedVersionId
           ? `Promoted version '${promotedVersionId}' was retained; no publication was activated.`
           : savedDraft ? "The draft was saved; no version was promoted or published." : "No version was promoted or published."}`);
         return;
@@ -471,10 +466,10 @@ export function useWorkflowOperations({
     publicationPreparationInFlight.current = true;
     setAutosavePaused(true);
     setOperation("publicationPreflight");
+    setStatus("");
     setError("");
     // Settle any in-flight or pending autosave before capturing the review snapshot. Previously a save
-    // racing the review left "Review & publish" appearing to do nothing; now it awaits (with feedback).
-    setStatus(mode === "publish" ? "Saving before publication..." : "Saving before review...");
+    // racing the review left "Review & publish" appearing to do nothing; now it awaits.
     // The snapshot is this render's draft; its history line is captured now with it, before any await, since the author
     // may Undo or Redo while the save settles or the review is open.
     const draftLineage = lineage ? [...lineage()] : undefined;
@@ -482,7 +477,6 @@ export function useWorkflowOperations({
     try {
       await flushPendingSave();
       draftSnapshot = structuredClone(draft);
-      setStatus(mode === "publish" ? "Preparing publication..." : "Preparing publication review...");
       // Policy and preflight reads never promote a version. Both actions use the same snapshot
       // and authoritative evidence; only direct Publish proceeds without an author review dialog.
       const [policy, slotsView, versionCapabilities] = await Promise.all([
@@ -589,9 +583,8 @@ export function useWorkflowOperations({
 
   const openPublishedExecutable = useCallback(() => {
     dismissPublicationReview();
-    setActiveRightPanelId("artifacts");
-    setInspectorCollapsed(false);
-  }, [dismissPublicationReview, setActiveRightPanelId, setInspectorCollapsed]);
+    showPanel("artifacts");
+  }, [dismissPublicationReview, showPanel]);
 
   const dispatchTestRun = useCallback(async (
     draftSnapshot: WorkflowDraft,
@@ -605,14 +598,12 @@ export function useWorkflowOperations({
     const canNotify = captureOperationFeedback();
     draftSnapshot = structuredClone(draftSnapshot);
     const draftSignature = getDraftSignature(draftSnapshot);
-    setStatus("Preparing test run...");
+    setStatus("");
     try {
       setOperation("testRunPreparing");
-      setStatus("Preparing test run...");
       const snapshotId = createDraftSnapshotId(draftSnapshot);
 
       setOperation("testRunStarting");
-      setStatus("Starting test run...");
       const nextTestRun = await startWorkflowDraftTestRun(context, {
         definitionId: draftSnapshot.definitionId,
         snapshotId,
@@ -629,19 +620,17 @@ export function useWorkflowOperations({
         return null;
       }
       startTestRun({ draftSignature, startedHere: true, snapshot: draftSnapshot, endpointContext: context, view: nextTestRun, startLabel, workflowInputNames });
-      setActiveRightPanelId("runtime");
-      setInspectorCollapsed(false);
+      showPanel("runtime");
       const rejected = isRejectedTestRun(nextTestRun);
       const runtimeIssue = nextTestRun.commandDispatchStatus === "AcceptedButFaulted" || (nextTestRun.incidentCount ?? 0) > 0;
       const prepared = nextTestRun.status === "Prepared" && !nextTestRun.workflowExecutionId;
       const deferred = nextTestRun.status === "DispatchDeferred";
       const duplicate = nextTestRun.status === "DispatchDuplicate";
-      setStatus(rejected ? "Test run rejected" : "");
       // Runtime and the attached-run status retain progress and problems after this confirmation fades.
       if (canNotify() && !rejected && !runtimeIssue) getNotifications().notify({
         level: deferred || duplicate ? "info" : "success",
         title: prepared ? "Test trigger prepared" : deferred ? "Test run dispatch deferred" : duplicate ? "Test run already dispatched" : "Test run started",
-        message: prepared ? "Waiting for a test event. Follow progress in the Runtime panel." : undefined
+        message: prepared ? "Waiting for a test event." : undefined
       });
       if (onStarted && !isRejectedTestRun(nextTestRun)) await onStarted(nextTestRun);
       return nextTestRun;
@@ -652,13 +641,12 @@ export function useWorkflowOperations({
     } finally {
       setOperation("idle");
     }
-  }, [captureOperationFeedback, context, startTestRun, setActiveRightPanelId, setInspectorCollapsed, setOperation, setStatus, setError]);
+  }, [captureOperationFeedback, context, startTestRun, showPanel, setOperation, setStatus, setError]);
 
   const run = useCallback(() => {
     if (!draft?.state.rootActivity || busy) return;
-    setActiveRightPanelId("test-drive");
-    setInspectorCollapsed(false);
-  }, [draft?.state.rootActivity, busy, setActiveRightPanelId, setInspectorCollapsed]);
+    showPanel("test-drive");
+  }, [draft?.state.rootActivity, busy, showPanel]);
 
   const runTestDrive = useCallback(async (
     draftSnapshot: WorkflowDraft,

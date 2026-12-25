@@ -1,5 +1,5 @@
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { studioNavigationRequestedEvent, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { WorkflowDefinitionDetails } from "../workflow-model/workflowTypes";
 import { updateDefinitionMetadata } from "../workflow-model/workflowDesignApi";
@@ -9,13 +9,13 @@ interface DefinitionMetadataParams {
   documentAdapter?: WorkflowEditorDocumentAdapter;
   details: WorkflowDefinitionDetails | null;
   setDetails: React.Dispatch<React.SetStateAction<WorkflowDefinitionDetails | null>>;
-  setStatus(value: string): void;
 }
 
 // Name/description live on the definition, not on draft state, so they persist through a dedicated
 // (debounced) metadata call rather than the draft autosave. The edit is reflected optimistically; a
-// failed save keeps the typed value and surfaces a status (the backend endpoint may not be live yet).
-export function useDefinitionMetadata({ context, documentAdapter, details, setDetails, setStatus }: DefinitionMetadataParams) {
+// failed save keeps the typed value and is reported as `metadataFailed` until a later one succeeds.
+export function useDefinitionMetadata({ context, documentAdapter, details, setDetails }: DefinitionMetadataParams) {
+  const [metadataFailed, setMetadataFailed] = useState(false);
   const detailsRef = useRef<WorkflowDefinitionDetails | null>(null);
   const metaSaveTimeoutRef = useRef<number | null>(null);
   const pendingMetaRef = useRef<{ name?: string; description?: string }>({});
@@ -54,13 +54,14 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
       if (pendingMetaRef.current === body) pendingMetaRef.current = {};
       setDetails(prev => prev && prev.definition.id === saved.definition.id
         ? { ...prev, definition: { ...saved.definition, ...pendingMetaRef.current } } : prev);
+      setMetadataFailed(false);
       return true;
-    }).catch(() => { setStatus("Couldn't save name/description."); return false; });
+    }).catch(() => { setMetadataFailed(true); return false; });
     inFlightRef.current = request;
     const saved = await request;
     if (inFlightRef.current === request) inFlightRef.current = null;
     return saved;
-  }, [context, documentAdapter, setDetails, setStatus]);
+  }, [context, documentAdapter, setDetails]);
 
   const updateDefinitionMeta = useCallback((patch: { name?: string; description?: string }) => {
     setDetails(current => current ? { ...current, definition: { ...current.definition, ...patch } } : current);
@@ -73,5 +74,5 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
   // edit isn't discarded when the properties panel closes within the debounce window.
   useEffect(() => () => { void flushDefinitionMeta(); }, [flushDefinitionMeta]);
 
-  return { updateDefinitionMeta, flushDefinitionMeta };
+  return { updateDefinitionMeta, flushDefinitionMeta, metadataFailed };
 }

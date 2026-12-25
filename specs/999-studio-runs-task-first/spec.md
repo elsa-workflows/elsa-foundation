@@ -7,6 +7,8 @@
 **Program**: Epic #3057 · Program #2559 · Phase 2
 **Input**: User description from #3062: “Make Runs a task-first triage list with progressive filters.”
 
+**Note (2026-12-25)**: the runtime now answers `needsAttention=true` instead of `incidentHealth=active`: runs that faulted, and running runs with a failed activity that waits for a retry. Every host supports it. Where this spec says active-incident view or filter, read this one.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Find runs that need attention or are running (Priority: P1)

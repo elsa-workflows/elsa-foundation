@@ -29,8 +29,8 @@ const context = { baseUrl: "https://owned-persistence.example/", http: { getJson
 function Probe() {
   const lifetime = React.useRef({}); probeLifetime = lifetime.current;
   doc = useWorkflowDocument();
-  persistence = useWorkflowPersistence({ context, draft: doc.state.draft, editDraft: doc.editDraft, setStatus: noop, setError: noop });
-  operations = useWorkflowOperations({ context, draft: doc.state.draft, details, catalog: [writeLine], busy: false, saveDraft: persistence.saveDraft, flushPendingSave: persistence.flushPendingSave, reload: async () => {}, startTestRun: noop, setPublishedArtifact: noop, setOperation: noop, setStatus: noop, setError: publicationError, setActiveRightPanelId: noop, setInspectorCollapsed: noop, setAutosavePaused: persistence.setAutosavePaused });
+  persistence = useWorkflowPersistence({ context, draft: doc.state.draft, editDraft: doc.editDraft });
+  operations = useWorkflowOperations({ context, draft: doc.state.draft, details, catalog: [writeLine], busy: false, saveDraft: persistence.saveDraft, flushPendingSave: persistence.flushPendingSave, reload: async () => {}, startTestRun: noop, setPublishedArtifact: noop, setOperation: noop, setStatus: noop, setError: publicationError, showPanel: noop, setAutosavePaused: persistence.setAutosavePaused });
   useWorkflowGraphOperationBatch({ draft: doc.state.draft, details, catalog: [writeLine], document: doc, controller, holdForReview: persistence.holdForReview, reviewHeld: persistence.reviewHeld, canEdit: () => editingAllowed, setStatus: noop, setError: noop });
   useWorkflowContextBridge({ controller, clientId: weaverRegistry.clientId, details, draft: doc.state.draft, selectedNode: null, selectedNodeId: doc.state.selectedNodeId, selectedDescriptor: null, inspectedNode: null, inspectedDescriptor: null, inspectedIsScopeOwner: false, catalogByVersion: new Map([[writeLine.activityVersionId, writeLine]]) });
   return <><output>{JSON.stringify(doc.state.draft?.layout)}</output>{layoutResult ? <WorkflowLayoutResult controller={controller} proposal={null} result={layoutResult.payload?.data} toolResult={layoutResult} /> : null}</>;
@@ -264,7 +264,7 @@ describe("native reviewed workflow effect", () => {
     let completion!: ReturnType<NonNullable<typeof controller.execute>>;
     flushSync(() => { completion = controller.execute!(request()); }); await completion;
     if (action === "publish") await persistence.flushPendingSave();
-    else await persistence.saveDraft(doc.state.draft!, "Saved");
+    else await persistence.saveDraft(doc.state.draft!);
     await vi.advanceTimersByTimeAsync(0);
     flushSync(noop);
     expect(updateDraft).toHaveBeenCalledTimes(1);
@@ -277,13 +277,13 @@ describe("native reviewed workflow effect", () => {
     const snapshotA = structuredClone(doc.state.draft!);
     let resolveA!: (value: WorkflowDraft) => void;
     vi.mocked(updateDraft).mockImplementationOnce(() => new Promise(resolve => { resolveA = resolve; }));
-    const saveA = persistence.saveDraft(snapshotA, "Saved");
-    const queuedA = kind === "queued" ? persistence.saveDraft(snapshotA, "Saved") : null;
+    const saveA = persistence.saveDraft(snapshotA);
+    const queuedA = kind === "queued" ? persistence.saveDraft(snapshotA) : null;
     await Promise.resolve(); flushSync(noop);
     let completion!: ReturnType<NonNullable<typeof controller.execute>>;
     flushSync(() => { completion = controller.execute!(request()); });
     const applied = await completion;
-    const staleA = kind === "stale-callback" ? persistence.saveDraft(snapshotA, "Saved") : null;
+    const staleA = kind === "stale-callback" ? persistence.saveDraft(snapshotA) : null;
     resolveA(snapshotA); await saveA; if (queuedA) await queuedA; if (staleA) await staleA;
     flushSync(noop); await vi.advanceTimersByTimeAsync(10000); flushSync(noop);
     expect.soft(updateDraft).toHaveBeenCalledTimes(kind === "in-flight" ? 1 : 2);
@@ -299,7 +299,7 @@ describe("native reviewed workflow effect", () => {
     let completion!: ReturnType<NonNullable<typeof controller.execute>>;
     flushSync(() => { completion = controller.execute!(request()); }); const applied = await completion;
     vi.mocked(updateDraft).mockRejectedValueOnce(new Error("Owning store rejected the save."));
-    await expect(action === "publish" ? persistence.flushPendingSave() : persistence.saveDraft(doc.state.draft!, "Saved")).rejects.toThrow("Owning store rejected");
+    await expect(action === "publish" ? persistence.flushPendingSave() : persistence.saveDraft(doc.state.draft!)).rejects.toThrow("Owning store rejected");
     flushSync(noop); await vi.advanceTimersByTimeAsync(10000); flushSync(noop);
     expect(updateDraft).toHaveBeenCalledTimes(1); expect(persistence.reviewHeld).toBe(true); expect(persistence.autosaveEnabled).toBe(true);
     let undone!: Promise<string>; flushSync(() => { undone = controller.undo!((applied.result!.data as { undoToken: string }).undoToken); });
@@ -312,10 +312,10 @@ describe("native reviewed workflow effect", () => {
     let resolveA!: (value: WorkflowDraft) => void, resolveB!: (value: WorkflowDraft) => void;
     vi.mocked(updateDraft).mockImplementationOnce(() => new Promise(resolve => { resolveA = resolve; }))
       .mockImplementationOnce(() => new Promise(resolve => { resolveB = resolve; }));
-    const saveA = persistence.saveDraft(snapshotA, "Saved"); await Promise.resolve(); flushSync(noop);
+    const saveA = persistence.saveDraft(snapshotA); await Promise.resolve(); flushSync(noop);
     let completion!: ReturnType<NonNullable<typeof controller.execute>>;
     flushSync(() => { completion = controller.execute!(request()); }); const applied = await completion;
-    const snapshotB = structuredClone(doc.state.draft!); const saveB = persistence.saveDraft(snapshotB, "Saved");
+    const snapshotB = structuredClone(doc.state.draft!); const saveB = persistence.saveDraft(snapshotB);
     resolveA(snapshotA); await saveA; await Promise.resolve(); flushSync(noop);
     expect(persistence.reviewHeld).toBe(true);
     await vi.advanceTimersByTimeAsync(10000); flushSync(noop); expect(updateDraft).toHaveBeenCalledTimes(2);

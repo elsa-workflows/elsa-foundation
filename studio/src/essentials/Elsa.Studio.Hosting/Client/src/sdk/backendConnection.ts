@@ -27,7 +27,7 @@ export class StudioBackendConnection implements StudioManagedBackendSession {
       ...createEndpointContext(profile.baseUrl),
       http:createHttpClient(profile.baseUrl,{fetch:(input,init) => fetch(input,{...init,credentials:"omit"})})
     };
-    if (manager) raw.http = createAuthenticatedHttpClient(profile.baseUrl,boundAuth!,{requireAuthorization:true,notifySessionLoss:false});
+    if (manager) raw.http = createAuthenticatedHttpClient(profile.baseUrl,boundAuth!,{requireAuthorization:true});
     const run = async <T>(url: string, init: StudioRequestInit | undefined, write: boolean, action: (url:string,init:StudioRequestInit) => Promise<T>, hostAction=false): Promise<T> => {
       this.assertActive();
       if (write) this.writes++;
@@ -65,14 +65,15 @@ export class StudioBackendConnection implements StudioManagedBackendSession {
   }
   get disposed() { return this.ended || !this.identityMatches(); }
   private assertActive() {
-    if (this.ended) throw new DOMException("The previous backend connection has ended.","AbortError");
-    if (this.manager) {
-      const current = this.manager.getSession();
-      if (current.status !== this.identity.status || current.subject !== this.identity.subject || current.tenantId !== this.identity.tenantId) {
-        this.ended = true;this.abort.abort();invalidateBackendCapabilities(this.context);
-        throw new DOMException("The backend identity has changed. Reconnect before continuing.","AbortError");
-      }
-    }
+    if (!this.disposed) return;
+    if (!this.ended) this.retire();
+    throw new DOMException(this.endedReason(),"AbortError");
+  }
+  /** Screens show this as the reason why a request failed. */
+  private endedReason() {
+    if (this.identityMatches()) return "The previous backend connection has ended.";
+    if (this.manager?.getSession().status === "anonymous") return "Your session has ended. Sign in again to continue.";
+    return "The backend identity has changed. Reconnect before continuing.";
   }
   async refreshCapabilities() {
     this.assertActive();

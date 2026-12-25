@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { AnonymousAuthProvider, AuthProvider, useAuthContext, type AuthProviderManager, type AuthSession } from "@elsa-workflows/studio-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hasEffectivePermission, HomeTaskGroup } from "../HomeTaskGroup";
+import { HomeTaskGroup } from "../HomeTaskGroup";
 import { stubApi, waitUntil } from "./testSupport";
 
 const definitionsPath = "/design/workflows/definitions?take=8";
@@ -17,21 +17,6 @@ afterEach(() => {
 });
 
 describe("Home workflow task group", () => {
-  it("mirrors the server permission wildcard, subtree, normalization, and manage-to-read rules", () => {
-    const allowsRead = (grant: string) => hasEffectivePermission([grant], "workflows/design:read");
-    expect(allowsRead("*")).toBe(true);
-    expect(allowsRead("*:read")).toBe(true);
-    expect(allowsRead("workflows/*:manage")).toBe(true);
-    expect(allowsRead("WORKFLOWS/DESIGN:MANAGE")).toBe(true);
-    expect(allowsRead("workflows/design:*")).toBe(true);
-    expect(allowsRead("workflows/design:read")).toBe(true);
-    expect(allowsRead("workflows/design:manage:create")).toBe(false);
-    expect(allowsRead(" workflows/design:read")).toBe(false);
-    expect(allowsRead("workflows//design:read")).toBe(false);
-    expect(allowsRead("workflows/design/*/read:manage")).toBe(false);
-    expect(allowsRead("workflows/design:re*ad")).toBe(false);
-  });
-
   it("opens the sole current draft by exact definition id, including beyond the eight-item preview", async () => {
     const api = stubApi();
     const records = Array.from({ length: 9 }, (_, index) => ({ id: `definition-${index + 1}`, name: `Workflow ${index + 1}` }));
@@ -175,24 +160,24 @@ describe("Home workflow task group", () => {
   });
 
   it.each(["workflows/runtime:read", "WORKFLOWS/RUNTIME:MANAGE", "workflows/*:read", "*:read", "*"])(
-    "allows the exact failed-runs destination for effective runtime grant %s", async grant => {
+    "allows the exact needs-attention destination for effective runtime grant %s", async grant => {
       const api = stubApi();
       window.history.replaceState({}, "", "/dashboard?keep=one&definition=old&homeAction=create&status=Running#home");
       const view = mount(<AuthProvider manager={authenticatedManager({ permissions: [grant] })}><HomeTaskGroup api={api} /></AuthProvider>);
       await waitUntil(() => view.container.querySelector("button.home-task-card") !== null);
       const link = view.container.querySelector<HTMLAnchorElement>("a[href^='/workflows/instances']");
-      expect(link?.getAttribute("href")).toBe("/workflows/instances?keep=one&status=Faulted#home");
+      expect(link?.getAttribute("href")).toBe("/workflows/instances?keep=one&needsAttention=true#home");
       click(link);
       expect(window.location.pathname).toBe("/workflows/instances");
-      expect(window.location.search).toBe("?keep=one&status=Faulted");
+      expect(window.location.search).toBe("?keep=one&needsAttention=true");
       expect(window.location.hash).toBe("#home");
     }
   );
 
-  it("retains the failed-runs destination when authentication is disabled", () => {
+  it("retains the needs-attention destination when authentication is disabled", () => {
     const view = mount(<AnonymousAuthProvider><HomeTaskGroup api={stubApi()} /></AnonymousAuthProvider>);
     const link = view.container.querySelector<HTMLAnchorElement>("a[href^='/workflows/instances']");
-    expect(link?.getAttribute("href")).toBe("/workflows/instances?status=Faulted");
+    expect(link?.getAttribute("href")).toBe("/workflows/instances?needsAttention=true");
     click(link);
     expect(window.location.pathname).toBe("/workflows/instances");
   });
@@ -459,6 +444,7 @@ function authenticatedManager(overrides: Partial<AuthSession> = {}): AuthProvide
   const session: AuthSession = { status: "authenticated", subject: "alice", tenantId: "tenant-a", roles: [], permissions: [], ...overrides };
   return {
     getSession: () => session,
+    subscribe: () => () => undefined,
     getCapabilities: async () => ({ ownershipMode: "foundation-owned", providers: [] }),
     initialize: async () => session,
     login: async () => undefined,

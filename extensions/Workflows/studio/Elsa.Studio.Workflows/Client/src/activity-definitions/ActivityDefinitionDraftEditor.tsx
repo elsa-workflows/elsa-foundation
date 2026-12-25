@@ -146,13 +146,21 @@ export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context,
       setStarted(current => current && current.draft.draftId === draftId ? { ...current, pendingFromDraftId: undefined } : current);
     }
   }, [draftId, started]);
-  const version = ownClone?.version ?? (!draftId ? versionQuery.data : undefined);
-  const initialDraft = ownClone?.draft ?? (draftId ? query.data : version ? publishedEditorDocument(version) : undefined);
-  const loading = !ownClone && (draftId ? query.isPending || query.isFetching && !query.isFetchedAfterMount : versionQuery.isPending || versionQuery.isFetching && !versionQuery.isFetchedAfterMount);
-  const failed = !ownClone && (draftId ? query.isError : versionQuery.isError);
+  // An editor that opened stays open: it can hold unsaved edits. Without this, returning to its workspace tab would close
+  // it when the new read fails, or when the query cache dropped the document in the meantime.
+  const documentKey = JSON.stringify([scope, definitionId, draftId, versionId]);
+  const [opened, setOpened] = useState<{ documentKey: string; draft: ActivityDefinitionDraftView; version?: ActivityDefinitionVersionView } | null>(null);
+  const shown = ownClone ?? (opened?.documentKey === documentKey ? opened : null);
+  if (opened && shown !== opened) setOpened(null);
+  const version = shown?.version ?? (!draftId ? versionQuery.data : undefined);
+  const initialDraft = shown?.draft ?? (draftId ? query.data : version ? publishedEditorDocument(version) : undefined);
+  const loading = !shown && (draftId ? query.isPending || query.isFetching && !query.isFetchedAfterMount : versionQuery.isPending || versionQuery.isFetching && !versionQuery.isFetchedAfterMount);
+  const failed = !shown && (draftId ? query.isError : versionQuery.isError);
 
   if (loading) return <main className="ad-page ad-draft-editor" aria-busy="true"><div className="ad-skeleton" role="status">Loading the exact Activity Definition {draftId ? "draft" : "version"}…</div></main>;
-  if (failed || !initialDraft || initialDraft.definitionId !== definitionId || version && version.versionId !== (ownClone?.version?.versionId ?? versionId)) return <main className="ad-page ad-draft-editor"><button type="button" className="ad-back" onClick={() => onBack()}><ArrowLeft size={16} /> {onManage ? "Activity Definitions" : "Activity Definition"}</button><StudioResultState tone="danger" headingLevel={1} icon={<AlertTriangle size={22} aria-hidden />} title={<>Activity {draftId ? "draft" : "version"} unavailable</>} description={<>Studio could not confirm the exact authorized {draftId ? "draft" : "version"}. No provider state is shown.</>} actions={<><StudioButton type="button" onClick={() => void (draftId ? query.refetch() : versionQuery.refetch())}>Retry</StudioButton></>} /></main>;
+  if (failed || !initialDraft || initialDraft.definitionId !== definitionId || version && version.versionId !== (shown?.version?.versionId ?? versionId)) return <main className="ad-page ad-draft-editor"><button type="button" className="ad-back" onClick={() => onBack()}><ArrowLeft size={16} /> {onManage ? "Activity Definitions" : "Activity Definition"}</button><StudioResultState tone="danger" headingLevel={1} icon={<AlertTriangle size={22} aria-hidden />} title={<>Activity {draftId ? "draft" : "version"} unavailable</>} description={<>Studio could not confirm the exact authorized {draftId ? "draft" : "version"}. No provider state is shown.</>} actions={<><StudioButton type="button" onClick={() => void (draftId ? query.refetch() : versionQuery.refetch())}>Retry</StudioButton></>} /></main>;
+
+  if (!shown) setOpened({ documentKey, draft: initialDraft, version });
 
   const designAuthoringAllowed = !definitionQuery.isError && definitionQuery.data?.definition.contentAuthority.kind.toLowerCase() === "design" && definitionQuery.data?.actions.some(action => action.action === "create-draft" && action.allowed) === true;
   const mountKey = ownClone?.mountKey ?? (!draftId ? `version:${version?.versionId}` : `draft:${draftId}`);
@@ -726,8 +734,13 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       await waitForAuthoringView();
       if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
       const index = /^\/variables\/(0|[1-9][0-9]{0,3})(?:\/|$)/.exec(location.jsonPointer)?.[1];
-      const target = await waitForSettingTarget(() => index === undefined ? variablesEditorRef.current : variablesEditorRef.current?.querySelector<HTMLElement>(`[data-variable-index="${index}"] [data-variable-default]`) ?? null,
-        () => request === diagnosticFocusRequestRef.current);
+      const findCell = () => index === undefined ? variablesEditorRef.current
+        : variablesEditorRef.current?.querySelector<HTMLElement>(`[data-variable-index="${index}"] [data-variable-default]`) ?? null;
+      // The field stays disabled until the data types are loaded.
+      const target = await waitForSettingTarget(() => {
+        const cell = findCell();
+        return index === undefined || cell?.querySelector(":is(input, textarea, button):not(:disabled)") ? cell : null;
+      }, () => request === diagnosticFocusRequestRef.current) ?? findCell();
       if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
       result = focusSettingControl(target, "variable initial value");
     } else if (

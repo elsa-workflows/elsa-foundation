@@ -2,8 +2,7 @@
 
 The Full profile ran the classic workflow engine with a broader module selection. Its last
 published release, `full-4.0.0-preview.3034.1`, stays available under its original tag.
-Current profile releases publish the Native and Flowchart Actor Foundation paths through
-[Essentials and Elsa 3 import](README.md). The original [Full package roots and default shell](https://github.com/elsa-workflows/elsa-foundation/tree/e758c2cc86ccdb4294be0aa63bdfe933060db75e/docker/profiles/full)
+Current releases publish the Native and Flowchart Actor Foundation paths through [Essentials](README.md). The original [Full package roots and default shell](https://github.com/elsa-workflows/elsa-foundation/tree/e758c2cc86ccdb4294be0aa63bdfe933060db75e/docker/profiles/full)
 show exactly which classic modules the published image contains.
 
 ```sh

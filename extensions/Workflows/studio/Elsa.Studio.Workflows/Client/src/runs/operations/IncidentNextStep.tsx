@@ -72,12 +72,15 @@ export function IncidentNextStep({
   context,
   summary,
   incident,
+  waitsForRetry,
   onOpenDefinition,
   definitionAccess: suppliedDefinitionAccess
 }: {
   context?: StudioEndpointContext;
   summary?: WorkflowInstanceSummary | null;
   incident: IncidentStateSummary;
+  /** The run goes on without the failed activity, which somebody can retry from the run's header. */
+  waitsForRetry?: boolean;
   onOpenDefinition?(definitionId: string): void;
   definitionAccess?: DefinitionAccessObservation;
 }) {
@@ -104,6 +107,8 @@ export function IncidentNextStep({
     nextStep = "This incident is historical. Review its recorded outcome and the current run status before taking any action.";
   } else if (runHasEnded && summary) {
     nextStep = `This run has ended (${summary.status}). Review its recorded outcome; do not start another action from this incident.`;
+  } else if (waitsForRetry) {
+    nextStep = "The activity failed and waits for a retry. Fix the cause, then retry it at the top of this run.";
   } else if (!incident.isBlocking) {
     nextStep = "This incident is active but does not block the run. Review its exact activity data or recorded inputs before changing the workflow.";
   } else {

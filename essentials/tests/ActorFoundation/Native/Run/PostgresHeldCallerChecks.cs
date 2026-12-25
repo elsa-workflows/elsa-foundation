@@ -89,7 +89,7 @@ internal static class PostgresHeldCallerChecks
             new NativeOptions { SelfSends = false, Http = new NativeHttpOptions { Client = new HttpClient(partner) } })]);
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, WorkflowActor.WorkflowActor.ActorType,
             PostgresPreviewHosting.CreateRequests(Open, Node, WorkflowActor.WorkflowActor.ActorType), cancellationToken: stop);
-        var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var clock = new RootAdmission(Open, TimeSpan.FromHours(1));
         var scope = EmbeddedTenant.Bind("held-callers");
         var escalated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var service = new PostgresPreviewHostedService(Open, Node, actor, message => escalated.TrySetResult(message),
@@ -248,7 +248,7 @@ internal static class PostgresHeldCallerChecks
 
         async Task<Contract.Reply> RequestAsync(Contract.Target target, string id, string kind, string? payload, long timeout) =>
             await foundation.RequestAsync(scope, target, id, kind, payload, null,
-                new(null, await clock.ReadReplyTimeAsync(stop) + timeout), stop);
+                new(null, await clock.ReadTimeAsync(stop) + timeout), stop);
 
         // A start's repeat names the root its operation started.
         async Task<Contract.ActorRef> RootOfAsync(string workflow, string id, NativeHttpRouteMatch? route = null)

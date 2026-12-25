@@ -2,6 +2,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { attachActivityDataJson, type Capture } from "./activityDataJourneySupport";
 import { runStatus } from "./runStatus";
 import { studioBackendLink } from "./studioBackendLink";
+import { reviewPublication, runLiveVersion } from "../workflowEditor";
 
 type LogEntry = { level: string; category: string; message: string; scopes: unknown[] };
 
@@ -45,7 +46,7 @@ export async function logStepJourney(page: Page, info: TestInfo, capture: Captur
   ].map(input => expect.objectContaining({ referenceKey: input.referenceKey, value: expect.objectContaining(input.value) }))));
   await capture(page, info, "log-step-authored");
 
-  await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+  await reviewPublication(page);
   const publish = page.getByRole("dialog", { name: "Publish workflow", exact: true }).getByRole("button", { name: "Publish", exact: true });
   await expect(publish).toBeEnabled({ timeout: 60_000 });
   await publish.click();
@@ -54,7 +55,7 @@ export async function logStepJourney(page: Page, info: TestInfo, capture: Captur
   await published.getByRole("button", { name: "Close", exact: true }).click();
 
   const starting = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/execute"));
-  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await runLiveVersion(page);
   const { workflowExecutionId } = await (await starting).json() as { workflowExecutionId: string };
   proof.workflowExecutionId = workflowExecutionId;
   await expect.poll(() => runStatus(path => page.request.fetch(base + path), workflowExecutionId), { timeout: 60_000 }).toBe("Completed");

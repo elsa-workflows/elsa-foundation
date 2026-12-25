@@ -1,0 +1,19 @@
+.wf-action-message {
+  position: absolute;
+  inset-block-end: var(--studio-space-4);
+  inset-inline: 0;
+  z-index: 10;
+  width: fit-content;
+  max-width: min(32rem, calc(100% - 2 * var(--studio-space-4)));
+  margin: 0 auto;
+  padding: var(--studio-space-2) var(--studio-space-3);
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface);
+  box-shadow: var(--studio-shadow-md);
+  color: var(--studio-text);
+  font-size: var(--studio-label-size);
+  pointer-events: none;
+}
+/* The live region stays in the page, so that a screen reader announces the next message. */
+.wf-action-message:empty { padding: 0; border: 0; }

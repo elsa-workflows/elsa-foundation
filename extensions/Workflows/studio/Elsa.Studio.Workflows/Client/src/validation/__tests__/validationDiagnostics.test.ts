@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  UNRESOLVED_VARIABLE_TYPE,
-  collectVariableRepairItems,
   errorType,
-  isUnresolvedVariableError,
   parseValidationErrorPath
 } from "../validationDiagnostics";
 
@@ -62,30 +59,5 @@ describe("unresolved-variable classification", () => {
     expect(errorType({ type: "X" })).toBe("X");
     expect(errorType({ code: "Y" })).toBe("Y");
     expect(errorType({})).toBe("");
-  });
-
-  it("matches only the unresolved-variable type", () => {
-    expect(isUnresolvedVariableError({ type: UNRESOLVED_VARIABLE_TYPE })).toBe(true);
-    expect(isUnresolvedVariableError({ type: "Graph/OrphanActivity" })).toBe(false);
-  });
-});
-
-describe("collectVariableRepairItems", () => {
-  it("selects only unresolved-variable errors and parses navigable paths (copy/import repair surface)", () => {
-    const errors = [
-      { path: "node-7/inputs/Text", type: UNRESOLVED_VARIABLE_TYPE, message: "...is not visible from this activity's scope." },
-      { path: "node-7", type: "Graph/StartActivity", message: "no start activity" }
-    ];
-
-    const items = collectVariableRepairItems(errors);
-
-    expect(items).toHaveLength(1);
-    expect(items[0].path.nodeId).toBe("node-7");
-    expect(items[0].path.referenceKey).toBe("Text");
-    expect(items[0].message).toContain("not visible");
-  });
-
-  it("returns an empty list when there are no errors", () => {
-    expect(collectVariableRepairItems(null)).toEqual([]);
   });
 });

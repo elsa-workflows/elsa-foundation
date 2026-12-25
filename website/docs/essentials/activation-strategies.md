@@ -22,6 +22,16 @@ In a workflow definition:
 }
 ```
 
+In a [workflow written in C#](https://github.com/elsa-workflows/elsa-foundation/blob/main/extensions/Hosting/src/Elsa.Hosting/README.md), set it in `Build`:
+
+```csharp
+protected override void Build(IWorkflowBuilder<OrderRequest> workflow)
+{
+    workflow.ActivationStrategy = ActivationStrategyBuiltIns.Singleton;
+    // ...
+}
+```
+
 The choice is part of the published workflow: changing it takes a new published version.
 
 ## Which runs count
@@ -37,6 +47,7 @@ A strategy that uses the correlation id looks at the one that a run started with
 | Start | Answer |
 |---|---|
 | Execute API | `409` with `reason: "AlreadyRunning"` and the active run in `activeWorkflowExecutionId` |
+| `IWorkflowRunner` in C# | A result with status `AlreadyRunning` and the active run in `RunId` |
 | Request to an HTTP Endpoint | `409` |
 | Request to a standalone HTTP trigger that answers with the workflow's response | `409` with `code: "AlreadyRunning"` |
 | Any other standalone trigger | The trigger's delivery shows the start as `Refused` |
@@ -52,7 +63,9 @@ Pass the correlation id in the body of the Execute request. A strategy that need
 { "inputs": { "orderId": 42 }, "correlationId": "order-42" }
 ```
 
-**Run** in Studio has no field for it, so start such a workflow through the API or with an event.
+In C#, pass it to `RunAsync`, which throws when it is missing.
+
+Studio asks for it when you run such a workflow.
 
 An event passes on the correlation id that it was published with. One without a correlation id does not start a workflow whose strategy needs one. A dispatched workflow has the correlation id set on **Dispatch Workflow**, or else that of its parent. Without either, its run ends as faulted.
 
@@ -89,7 +102,9 @@ Register it on every host:
 services.AddSingleton<IWorkflowActivationStrategy, CustomerStrategy>();
 ```
 
-A host without it does not serve the workflows that use it, and logs which ones. A Timer or Cron that is already set keeps its strategy, whichever host runs it.
+In an app that embeds Elsa, call `AddActivationStrategy<CustomerStrategy>()` in `AddElsa` instead. Without it, an app with a workflow that uses the strategy does not start. A workflow in C# sets the alias: `workflow.ActivationStrategy = "Acme.Customer";`.
+
+A server without the strategy does not serve the workflows that use it, and logs which ones. A Timer or Cron that is already set keeps its strategy, whichever host runs it.
 
 Workflows store the alias. Do not rename it while runs are active, or those runs no longer block new ones.
 

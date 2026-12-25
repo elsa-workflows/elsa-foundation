@@ -181,7 +181,8 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
         var page = await store.ReadRootActorListAsync(scope.Tenant, query, after, _pageSize + 1, cancellationToken);
         var items = page.Items.Take(_pageSize).Select(row => View(scope, row, page.AsOf) with
         {
-            Continuation = new(cursor.SealActorList(context, new(row.SortAt, row.Reference)))
+            Continuation = new(cursor.SealActorList(context, new(row.SortAt, row.Reference))),
+            ListedAt = row.SortAt
         }).ToArray();
         return new(items, page.Items.Count > _pageSize ? items[^1].Continuation : null, page.AsOf);
     }

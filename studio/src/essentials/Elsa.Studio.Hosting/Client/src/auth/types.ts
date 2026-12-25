@@ -82,6 +82,10 @@ export interface AuthProviderAdapter {
 
 export interface AuthProviderManager {
   getSession(): AuthSession;
+  /**
+   * Calls the listener after every update of the session, also when a request found that the server ended it.
+   */
+  subscribe(listener: () => void): () => void;
   getCapabilities(): Promise<AuthCapabilities>;
   initialize(): Promise<AuthSession>;
   login(options?: LoginOptions): Promise<void>;
@@ -104,6 +108,10 @@ export interface AuthProviderProps {
   children: ReactNode;
 }
 
+/**
+ * The user signed out: forget what belongs to that user. A session that the server ended doesn't raise this, because
+ * the screens stay and can hold unsaved work; `AuthProviderManager.subscribe` reports that.
+ */
 export const authSessionEndedEvent = "elsa:auth-session-ended";
 export const authSessionStartedEvent = "elsa:auth-session-started";
 

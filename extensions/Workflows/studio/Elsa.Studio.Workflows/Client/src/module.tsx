@@ -11,7 +11,7 @@ import { registerInputReferenceContribution } from "./expressions/inputReference
 import { registerActivityDataMemberReferenceContribution, registerActivityResultReferenceContribution } from "./expressions/activityResultReferenceContribution";
 import { WorkflowLazyBoundary } from "./shared/WorkflowLazyBoundary";
 import { activityGraphImplementationEditorContribution, activityGraphSchema2ImplementationEditorContribution } from "./activity-definitions/graph/activityGraphContribution";
-import { clearActivityDefinitionRecoveryForIdentity } from "./activity-definitions/activityDefinitionRecovery";
+import { clearActivityDefinitionRecoveryForIdentity, deleteExpiredActivityDefinitionRecovery } from "./activity-definitions/activityDefinitionRecovery";
 import {
   eventWorkflowTestStimulusEditor,
   httpWorkflowTestStimulusEditor,
@@ -113,6 +113,7 @@ export function register(api: ElsaStudioModuleApi) {
   api.activityEditors.add({...activityGraphImplementationEditorContribution, requiresBackend:[{id:"elsa.api.activity-design",contractVersion:"1"}]});
   api.activityEditors.add({...activityGraphSchema2ImplementationEditorContribution, requiresBackend:[{id:"elsa.api.activity-design",contractVersion:"1"}]});
   latestModuleApi = api;
+  deleteExpiredActivityDefinitionRecovery();
   if (typeof window !== "undefined") {
     window.addEventListener(authSessionEndedEvent, clearActivityDefinitionRecoveryOnAuthSessionEnded);
     // Any Studio page answers a duplicated tab's claim on its clipboard tab ID, not only one with the editor open. Only
@@ -124,7 +125,7 @@ export function register(api: ElsaStudioModuleApi) {
   const deferred = (label: string, content: ReactNode) =>
     <WorkflowLazyBoundary label={label}>{content}</WorkflowLazyBoundary>;
   api.workflowDesigner.panels.add({
-    id: "workflows.standalone-triggers", title: "Triggers", side: "right", order: 15,
+    id: "workflows.standalone-triggers", title: "Triggers", order: 15,
     supportedResourceKinds: ["workflow-definition"],
     component: ({ context }) => deferred("workflow triggers", <StandaloneWorkflowTriggersPanel api={api} context={context as WorkflowDesignerPanelContext} />)
   });
@@ -174,7 +175,7 @@ export function register(api: ElsaStudioModuleApi) {
       },
       { id: "workflows-templates", requiresBackend: [{id:"elsa.api.workflow-design",contractVersion:"1",relations:["workflow-templates"]}], path: "/workflows/templates", label: "Workflow templates",
         workspace: workspaceResource("workflow-template", "template"),
-        component: ({ navigate }) => deferred("workflow templates", <WorkflowTemplatesPage api={api} navigate={navigate} weaver={weaver} clipboardScope={expressionToolingIdentity} />) },
+        component: ({ navigate }) => deferred("workflow templates", <WorkflowTemplatesPage api={api} navigate={navigate} weaver={weaver} storageScope={expressionToolingIdentity} />) },
       {
         id: "workflows-activity-upgrades", requiresBackend: [{id:"elsa.api.activity-design",contractVersion:"1"}],
         path: "/workflows/activity-definitions/upgrades",

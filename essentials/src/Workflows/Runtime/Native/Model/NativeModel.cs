@@ -314,6 +314,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         try
         {
             await RunTurnAsync();
+            LabelAwaitedRetry();
             await DeliverCancellationNoticesAsync();
             PruneVariableVersions();
             if (!KeepOnlyFault()) await KeepStoredValuesAsync();

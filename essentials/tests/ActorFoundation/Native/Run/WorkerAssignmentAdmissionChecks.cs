@@ -61,8 +61,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
                 await ProductStore.PrepareAsync(db, token, partitions);
             }
-            var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));
-            var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1));
+            var ingress = new RootAdmission(Open, TimeSpan.FromMinutes(1));
             var bound = EmbeddedTenant.Bind(Tenant);
             if (hostMode is not null)
             {
@@ -298,9 +297,9 @@ internal static class WorkerAssignmentAdmissionChecks
                     try
                     {
                         var admitted = postgres
-                            ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(primary),
+                            ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(primary),
                                 HoldResultStop, HoldResultStop, cancellationToken: token)
-                            : await sqlite.SendAsync(Tenant, primary, HoldResultStop, HoldResultStop, null, null, null, token);
+                            : await ingress.SendAsync(Tenant, primary, HoldResultStop, HoldResultStop, null, null, null, token);
                         Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the running root admits the authored turn used to hold Withholds");
                         await runtime.WakeAsync(new InstanceRef(main.Job.Actor), token);
                         await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
@@ -848,12 +847,12 @@ internal static class WorkerAssignmentAdmissionChecks
                         "the exact next occurrence keeps the logical job and deadline while the spent attempt stays refused");
                     var target = new Contract.ActorRef(await PhysicalReferenceAsync(replacement));
                     await using var cursorDb = Open();
-                    var cursor = postgres ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(cursorDb, token);
+                    var cursor = await ingress.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
-                    var terminate = postgres ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound,
+                    var terminate = postgres ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound,
                         new Contract.Target.Ref(target), "terminate-staged", Contract.Kinds.Terminate,
                         Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
-                        : await sqlite.OperateAsync(Tenant, target, "terminate-staged", Contract.Kinds.Terminate, selection, null, null, token);
+                        : await ingress.OperateAsync(Tenant, target, "terminate-staged", Contract.Kinds.Terminate, selection, null, null, token);
                     Check(terminate.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary Terminate is admitted for the exact staged actor");
                     await DriveAsync(successor, async () => await successorStore.ReadFirstRootAsync(Tenant, target.Id, token) is { TerminalRevision: 2 });
                     Check(await successorStore.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Cancelled, Revision: 2 } &&
@@ -993,9 +992,9 @@ internal static class WorkerAssignmentAdmissionChecks
                         await reached.WaitAsync(TimeSpan.FromSeconds(4), token);
                         var payload = Json.Write(label);
                         var admitted = postgres
-                            ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                            ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
                                 label, change, payload, cancellationToken: token)
-                            : await sqlite.SendAsync(Tenant, target, label, change, payload, null, null, token);
+                            : await ingress.SendAsync(Tenant, target, label, change, payload, null, null, token);
                         Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "a running carrier accepts a header change during eligibility");
                         await DriveAsync(first, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is
                             { Status: InstanceStatus.Running } current && current.Revision == revision);
@@ -1144,11 +1143,11 @@ internal static class WorkerAssignmentAdmissionChecks
                     admitted = await SendAsync(operation, "author-end", null);
                 else
                 {
-                    var cursor = postgres ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(read, token);
+                    var cursor = await ingress.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
-                    admitted = postgres ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                    admitted = postgres ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
                         operation, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
-                        : await sqlite.OperateAsync(Tenant, target, operation, Contract.Kinds.Terminate, selection, null, null, token);
+                        : await ingress.OperateAsync(Tenant, target, operation, Contract.Kinds.Terminate, selection, null, null, token);
                 }
                 Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "selected end input was admitted");
                 var acknowledged = new JobFinished(jobs[^1].Key, Json.Write("terminal-receipt"), null);
@@ -1364,12 +1363,12 @@ internal static class WorkerAssignmentAdmissionChecks
                     var parkRevision = await read.Database.SqlQuery<long>($"""
                         SELECT "ParkRevision" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {parent.Actor.Id}
                         """).SingleAsync(token);
-                    var cursor = postgres ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(read, token);
+                    var cursor = await ingress.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealPark(cursor, Tenant, target.Id, parkRevision, parked.ParkAt!.Value);
                     var request = postgres
-                        ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                        ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
                             operation, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
-                        : await sqlite.OperateAsync(Tenant, target, operation, Contract.Kinds.Terminate, selection, null, null, token);
+                        : await ingress.OperateAsync(Tenant, target, operation, Contract.Kinds.Terminate, selection, null, null, token);
                     Check(request.Outcome == Contract.AdmissionOutcome.Accepted, "selected parked Terminate was ordinarily admitted");
 
                     var firstJobs = Math.Min(count, CascadeProtocol.PageLimit);
@@ -1528,8 +1527,8 @@ internal static class WorkerAssignmentAdmissionChecks
                     .OrderBy(row => row.Generation).ToArray();
 
                 Task<Contract.Admission> SendAsync(string id, string kind, string? payload) => postgres
-                    ? new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target), id, kind, payload, cancellationToken: token).AsTask()
-                    : sqlite.SendAsync(Tenant, target, id, kind, payload, null, null, token);
+                    ? new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target), id, kind, payload, cancellationToken: token).AsTask()
+                    : ingress.SendAsync(Tenant, target, id, kind, payload, null, null, token);
 
                 async Task<bool> FinishedAsync()
                 {
@@ -1724,13 +1723,12 @@ internal static class WorkerAssignmentAdmissionChecks
                     "the entered sibling keeps one slot and the third job stays queued at the cap");
                 var target = new Contract.ActorRef(await PhysicalReferenceAsync(ended));
                 await using var cursorDb = Open();
-                var cursor = postgres ? await pg.OpenJournalCursorAsync(token)
-                    : await SqliteRootAdmission.ReadSelectionCursorAsync(cursorDb, token);
+                var cursor = await ingress.OpenJournalCursorAsync(token);
                 var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
                 var admitted = postgres
-                    ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                    ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
                         "terminate-" + name, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
-                    : await sqlite.OperateAsync(Tenant, target, "terminate-" + name, Contract.Kinds.Terminate, selection, null, null, token);
+                    : await ingress.OperateAsync(Tenant, target, "terminate-" + name, Contract.Kinds.Terminate, selection, null, null, token);
                 Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the operator admits Terminate for this exact actor");
                 abortRetirement = (ended, target);
                 await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: not InstanceStatus.Running });
@@ -2449,8 +2447,8 @@ internal static class WorkerAssignmentAdmissionChecks
             async Task<Contract.ActorRef> StartAsync(string operation, string data)
             {
                 var spec = new StartSpec(Kind, data);
-                return postgres ? new((await pg.AdmitAsync(Tenant, operation, spec, cancellationToken: token)).Reference)
-                    : (await sqlite.StartAsync(Tenant, operation, spec, null, null, token)).Actor!.Value;
+                return postgres ? new((await ingress.AdmitAsync(Tenant, operation, spec, cancellationToken: token)).Reference)
+                    : (await ingress.StartAsync(Tenant, operation, spec, null, null, token)).Actor!.Value;
             }
 
             async Task<AdmissionRow[]> CreateRetiredOriginAsync(Worker owner, string operation)
@@ -2472,13 +2470,12 @@ internal static class WorkerAssignmentAdmissionChecks
             {
                 var ended = (await backing.ReadFirstRootAsync(Tenant, actor.Id, token))!;
                 await using var cursorDb = Open();
-                var cursor = postgres ? await pg.OpenJournalCursorAsync(token)
-                    : await SqliteRootAdmission.ReadSelectionCursorAsync(cursorDb, token);
+                var cursor = await ingress.OpenJournalCursorAsync(token);
                 var selection = RootSelection.SealTerminal(cursor, Tenant, actor.Id, ended.TerminalRevision!.Value, ended.TerminalAt!.Value);
                 var deletion = postgres
-                    ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(actor),
+                    ? await new PostgresRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(actor),
                         operation, Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
-                    : await sqlite.OperateAsync(Tenant, actor, operation, Contract.Kinds.Delete, selection, null, null, token);
+                    : await ingress.OperateAsync(Tenant, actor, operation, Contract.Kinds.Delete, selection, null, null, token);
                 Check(deletion.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary operator admission accepts retirement of the exact actor");
                 await DriveAsync(owner, async () => await backing.ReadFirstRootAsync(Tenant, actor.Id, token) is null);
             }
@@ -2683,15 +2680,18 @@ internal static class WorkerAssignmentAdmissionChecks
         internal void Reset() => (GrantWritten, ReleaseGrant) = (NewSignal(), NewSignal());
         private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!AbortAdmission || !command.AddsWorkerJob()) return ValueTask.FromResult(result);
+            Check(command.Transaction is not null, "the queued record is written inside the real checkpoint transaction");
+            AbortAdmission = false;
+            throw new InvalidOperationException(Injected);
+        }
+
         public override async ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result,
             CancellationToken cancellationToken = default)
         {
-            if (AbortAdmission && command.CommandText.StartsWith("INSERT INTO \"elsa_engine_worker_assignment\"", StringComparison.Ordinal))
-            {
-                Check(command.Transaction is not null && result == 1, "the queued record is written inside the real checkpoint transaction");
-                AbortAdmission = false;
-                throw new InvalidOperationException(Injected);
-            }
             if (AbortRemoval && command.CommandText.StartsWith("DELETE FROM", StringComparison.Ordinal) &&
                 command.CommandText.Contains("elsa_engine_worker_assignment", StringComparison.Ordinal))
             {

@@ -33,7 +33,7 @@ public sealed partial class EfStore
                 DecodeChildCascadeControl(row, reference),
             _ => OperatorEnvelope.IsOccurrence(new(row.Id, row.InboxScope))
                 ? OperatorRows.Decode(row, reference)
-                : PostgresRootAdmission.DecodeDirect(row, reference, true, true, true,
+                : DirectRows.Decode(row, reference, true, true, true,
                     authoredEvents: true, publicEvents: true)
         };
 

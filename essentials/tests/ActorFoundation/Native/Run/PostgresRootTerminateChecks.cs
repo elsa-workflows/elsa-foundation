@@ -36,7 +36,7 @@ internal static class PostgresRootTerminateChecks
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the qualification uses an empty PostgreSQL database");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = new RootReads(cold, cursor, 12);
         var tenant = EmbeddedTenant.Bind("operators");
@@ -147,18 +147,18 @@ internal static class PostgresRootTerminateChecks
                   await admission.ReadDueRootOperatorAsync(tenant.Tenant, other.Id, stop) is null,
                 "missing, mismatched and unsupported selections leave both command queues untouched");
 
-            latePause = new CommandPause("""SELECT i."Status", i."Suspended" """.TrimEnd());
+            latePause = new CommandPause("\"ParkClearing\" IS NOT NULL");
             var delayed = await SelectedRuntime(connection, latePause);
             lateReceipt = contenders.Start(token => delayed.TerminateAsync(tenant, operation, selected, cancellationToken: token));
             await latePause.WaitUntilPausedAsync(lateReceipt, stop);
 
             await using var db = Open();
-            var firstPause = new CommandPause("""INSERT INTO "elsa_engine_message" """.TrimEnd());
+            var firstPause = new CommandPause("""INSERT INTO elsa_engine_message """.TrimEnd());
             var first = await SelectedRuntime(connection, firstPause);
             var original = contenders.Start(token => first.TerminateAsync(tenant, operation, selected, cancellationToken: token));
             await firstPause.WaitUntilPausedAsync(original, stop);
 
-            var otherPause = new CommandPause("""INSERT INTO "elsa_engine_operator_receipt" """.TrimEnd());
+            var otherPause = new CommandPause("""INSERT INTO elsa_engine_operator_receipt """.TrimEnd());
             var competingRuntime = await SelectedRuntime(connection, otherPause);
             authorized = other;
             var competingOperation = contenders.Start(token => competingRuntime.TerminateAsync(tenant, operation, competing!, cancellationToken: token));

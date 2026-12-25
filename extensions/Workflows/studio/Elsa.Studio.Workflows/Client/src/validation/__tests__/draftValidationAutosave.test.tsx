@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { DraftValidationError, WorkflowDraft } from "../../workflow-model/workflowTypes";
 import { combineValidationErrors } from "../draftValidation";
-import { ValidationPanel } from "../../editor/editorPanels";
 import { useWorkflowDocument } from "../../editor/workflowDocument";
 import { useWorkflowPersistence } from "../../editor/useWorkflowPersistence";
 import { useDraftValidations } from "../useDraftValidations";
@@ -26,23 +25,16 @@ let root: Root, container: HTMLDivElement;
 let document: ReturnType<typeof useWorkflowDocument>;
 let persistence: ReturnType<typeof useWorkflowPersistence>;
 let saved: WorkflowDraft;
-const noop = () => {};
 
 function Probe() {
   document = useWorkflowDocument();
-  persistence = useWorkflowPersistence({ context, draft: document.state.draft, editDraft: document.editDraft, setError: noop, setStatus: noop });
+  persistence = useWorkflowPersistence({ context, draft: document.state.draft, editDraft: document.editDraft });
   const { markSaved } = persistence;
   const { loadDraft } = document;
   useEffect(() => { markSaved(initial); loadDraft(initial); }, [loadDraft, markSaved]);
   const validations = useDraftValidations({ context, draft: document.state.draft, persistedDraft: persistence.persistedDraft });
   const draft = document.state.draft;
-  return draft ? <ValidationPanel
-    draft={draft}
-    errors={combineValidationErrors({ draftErrors: draft.validationErrors, serverErrors: validations.errors })}
-    onRepair={noop}
-    pending={validations.status === "loading"}
-    unavailable={validations.status === "unavailable" || validations.status === "error"}
-  /> : null;
+  return <>{combineValidationErrors({ draftErrors: draft?.validationErrors, serverErrors: validations.errors }).map(error => <p key={error.path}>{error.message}</p>)}</>;
 }
 
 async function settle() { await vi.advanceTimersByTimeAsync(0); flushSync(() => root.render(<Probe />)); }
@@ -62,8 +54,6 @@ beforeEach(async () => {
   api.save.mockImplementation(async (_context, draft: WorkflowDraft) => (saved = { ...draft, validationErrors: [] }));
   container = window.document.createElement("div"); window.document.body.append(container); root = createRoot(container);
   flushSync(() => root.render(<Probe />)); await settle(); await advance(600); await settle();
-  expect(container.querySelector<HTMLButtonElement>(".wf-validation-toggle")?.getAttribute("aria-expanded")).toBe("false");
-  flushSync(() => container.querySelector<HTMLButtonElement>(".wf-validation-toggle")!.click());
   expect(container.textContent).toContain(missingRecipient.message);
   api.validations.mockClear();
 });
@@ -78,7 +68,6 @@ it("revalidates after autosave, never reading the old persisted activity during 
   expect(api.save).toHaveBeenCalledTimes(1);
   expect(api.validations).toHaveBeenCalledTimes(1);
   expect(container.textContent).not.toContain(missingRecipient.message);
-  expect(container.textContent).toContain("No validation issues found");
 });
 
 it("waits for a slow save to complete before validating the removed activity", async () => {
@@ -102,7 +91,6 @@ it("removes the deleted activity diagnostic once autosave and validation settle"
   await advance(600); await settle();
   expect(api.save).toHaveBeenCalledTimes(1);
   expect(container.textContent).not.toContain(missingRecipient.message);
-  expect(container.textContent).toContain("No validation issues found");
 });
 
 it("revalidates a manual save when autosave is disabled", async () => {
@@ -110,7 +98,7 @@ it("revalidates a manual save when autosave is disabled", async () => {
   removeSendInvoice(); await advance(2000);
   expect(api.validations).not.toHaveBeenCalled();
   expect(api.save).not.toHaveBeenCalled();
-  await persistence.saveDraft(document.state.draft!, "Saved"); await settle();
+  await persistence.saveDraft(document.state.draft!); await settle();
   await advance(600);
   expect(api.validations).toHaveBeenCalledTimes(1);
   expect(container.textContent).not.toContain(missingRecipient.message);

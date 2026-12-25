@@ -1,3 +1,4 @@
+import { editorViews } from "../workflowEditor";
 import { expect, test, type Page } from "@playwright/test";
 
 for (const theme of ["light", "dark"]) {
@@ -274,7 +275,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
 for (const theme of ["light", "dark"]) {
   test(`workflow Variables tab uses the same add-variable button (${theme})`, async ({ page }) => {
     await page.goto(`/?mode=activity-duplicate-editor&theme=${theme}`);
-    await page.getByRole("tablist", { name: "Editor view tabs" }).getByRole("tab", { name: "Variables", exact: true }).click();
+    await editorViews(page).getByRole("tab", { name: "Variables", exact: true }).click();
     const variables = page.locator(".wf-properties-section").filter({ has: page.getByRole("heading", { name: "Variables", exact: true }) });
     const add = variables.getByRole("button", { name: "Add variable", exact: true });
     await expect(add).toBeVisible();
@@ -324,57 +325,17 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 360]) {
 }
 
 for (const theme of ["light", "dark"]) for (const width of [1440, 360]) {
-  test(`Activity Definition and workflow views share compact tabs (${theme}, ${width})`, async ({ page }) => {
+  test(`activity views use compact tabs (${theme}, ${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/?mode=activity-authoring&theme=${theme}`);
     await expectActivityGraphReady(page);
     const activityTabs = page.getByRole("tablist", { name: "Activity Definition authoring views" });
-    const activityGeometry = await activityTabs.evaluate(element => {
-      const style = getComputedStyle(element);
-      const selected = element.querySelector<HTMLElement>('[aria-selected="true"]')!;
-      const selectedStyle = getComputedStyle(selected);
-      return {
-        list: { gap: style.gap, flexWrap: style.flexWrap, overflowX: style.overflowX },
-        tab: { height: selected.getBoundingClientRect().height, gap: selectedStyle.gap, padding: selectedStyle.padding, whiteSpace: selectedStyle.whiteSpace, borderBottomWidth: selectedStyle.borderBottomWidth }
-      };
-    });
     await expect(activityTabs.locator(".studio-tab-icon[aria-hidden='true']")).toHaveCount(5);
     await expect(activityTabs).toHaveClass(/studio-tabs--compact/);
     if (width < 600) {
       expect(await activityTabs.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
       await activityTabs.getByRole("tab", { name: "Variables", exact: true }).click();
       await expect(activityTabs.getByRole("tab", { name: "Variables", exact: true })).toBeFocused();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    }
-
-    await page.goto(`/?mode=activity-duplicate-editor&theme=${theme}`);
-    const workflowTabs = page.getByRole("tablist", { name: "Editor view tabs" });
-    const workflowGeometry = await workflowTabs.evaluate(element => {
-      const style = getComputedStyle(element);
-      const selected = element.querySelector<HTMLElement>('[aria-selected="true"]')!;
-      const selectedStyle = getComputedStyle(selected);
-      return {
-        list: { gap: style.gap, flexWrap: style.flexWrap, overflowX: style.overflowX },
-        tab: { height: selected.getBoundingClientRect().height, gap: selectedStyle.gap, padding: selectedStyle.padding, whiteSpace: selectedStyle.whiteSpace, borderBottomWidth: selectedStyle.borderBottomWidth }
-      };
-    });
-    expect(workflowGeometry).toEqual(activityGeometry);
-    await expect(workflowTabs.locator(".studio-tab-icon[aria-hidden='true']")).toHaveCount(7);
-    await expect(workflowTabs).toHaveClass(/studio-tabs--compact/);
-    expect(await workflowTabs.locator("[role='tab'][aria-controls]").count()).toBe(0);
-
-    const designer = workflowTabs.getByRole("tab", { name: "Designer", exact: true });
-    await designer.focus();
-    await designer.press("ArrowRight");
-    const code = workflowTabs.getByRole("tab", { name: "Code", exact: true });
-    await expect(code).toBeFocused();
-    await expect(code).toHaveAttribute("aria-selected", "true");
-
-    if (width < 600) {
-      expect(await workflowTabs.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
-      const versions = workflowTabs.getByRole("tab", { name: "Versions", exact: true });
-      await versions.click();
-      await expect(versions).toBeInViewport();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
   });

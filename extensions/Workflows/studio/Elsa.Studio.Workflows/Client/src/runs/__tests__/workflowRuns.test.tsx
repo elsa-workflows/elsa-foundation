@@ -21,7 +21,7 @@ let root: Root;
 
 beforeEach(() => {
   setDialogs({ confirm, prompt: async () => null, alert: async () => {} });
-  links = [pageLink, healthLink, deleteLink, cancelLink];
+  links = [pageLink, deleteLink, cancelLink];
   answer = () => page([run("run-1")]);
   getJson.mockImplementation(async url => {
     if (url === "/capabilities") return { capabilities: [
@@ -56,15 +56,22 @@ describe("Runs", () => {
   });
 
   it("reads its filters from the address, sends them to the server and keeps the address in step", async () => {
-    show("?status=Faulted&incidentHealth=blocking&correlationId=order-7");
+    show("?status=Faulted&correlationId=order-7");
     await settled("run-1");
-    expect(lastRequest()).toMatchObject({ status: "Faulted", incidentHealth: "blocking", correlationId: "order-7" });
+    expect(lastRequest()).toMatchObject({ status: "Faulted", correlationId: "order-7" });
 
     choose("Status", "Running");
     button("Needs attention").click();
 
-    await vi.waitFor(() => expect(lastRequest()).toMatchObject({ status: "Running", incidentHealth: "active", correlationId: "order-7" }));
-    expect(window.location.search).toBe("?incidentHealth=active&status=Running&correlationId=order-7");
+    await vi.waitFor(() => expect(lastRequest()).toMatchObject({ status: "Running", needsAttention: "true", correlationId: "order-7" }));
+    expect(window.location.search).toBe("?needsAttention=true&status=Running&correlationId=order-7");
+  });
+
+  it("shows every run for an address that does not ask for the ones that need attention", async () => {
+    show("?needsAttention=false");
+    await settled("run-1");
+    expect(lastRequest()).toEqual({ take: "50" });
+    expect(button("All").getAttribute("aria-selected")).toBe("true");
   });
 
   it("clears every filter at once", async () => {
@@ -91,23 +98,10 @@ describe("Runs", () => {
     await settled("late-match");
   });
 
-  it("tells current incidents apart from healthy runs and from numbers the server left out", async () => {
-    answer = () => page([
-      run("blocked", { activeIncidentCount: 2, blockingIncidentCount: 1 }), run("active", { activeIncidentCount: 2, blockingIncidentCount: 0 }),
-      run("healthy", { activeIncidentCount: 0, blockingIncidentCount: 0 }), run("untold", { incidentCount: 3 })
-    ]);
-    show();
-    await settled("untold");
-    expect(["blocked", "active", "healthy", "untold"].map(id => row(id).children[3].textContent)).toEqual(["Needs intervention", "2 active", "Healthy", "Unknown"]);
-  });
-
-  it("offers no health on a host that does not count incidents", async () => {
-    links = [pageLink];
-    show("?incidentHealth=active");
-    await vi.waitFor(() => expect(lastRequest()).toEqual({ take: "50" }));
-    await settled("run-1");
-    expect(host.querySelector("[role=tablist]")).toBeNull();
-    expect([...host.querySelectorAll("th")].map(header => header.textContent)).not.toContain("Health");
+  it("says of a running run that somebody can retry a failed activity", async () => {
+    answer = () => page([run("waiting", { status: "Running", needsAttention: true }), run("busy", { status: "Running", needsAttention: false }), run("failed", { status: "Faulted", needsAttention: true })]);
+    show("?needsAttention=true");
+    await vi.waitFor(() => expect(["waiting", "busy", "failed"].map(id => row(id).children[2].textContent)).toEqual(["Running Retry needed", "Running", "Faulted"]));
   });
 
   it("hides what it loaded once the server denies access", async () => {
@@ -159,6 +153,9 @@ describe("Runs", () => {
     expect(row("first")).toBeUndefined();
     expect(checkbox("second")!.checked).toBe(true);
     expect(checkbox("third")!.checked).toBe(false);
+
+    button("Needs attention").click();
+    await vi.waitFor(() => expect(host.textContent).not.toContain("could not be deleted"));
   });
 
   it("drops the selection when the list changes", async () => {
@@ -224,7 +221,6 @@ describe("Runs", () => {
 });
 
 const pageLink = { rel: "workflow-instances-page", href: "runtime/workflows/instances/page" };
-const healthLink = { rel: "workflow-instances-health-filter", href: "runtime/workflows/instances/page" };
 const deleteLink = { rel: "workflow-instance-delete", href: "runtime/workflows/instances/{workflowExecutionId}", templated: true };
 const cancelLink = { rel: "workflow-instance-cancel", href: "runtime/workflows/instances/{workflowExecutionId}/cancel", templated: true };
 
