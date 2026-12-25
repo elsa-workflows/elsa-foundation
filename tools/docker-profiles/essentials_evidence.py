@@ -234,7 +234,6 @@ def running_compose(server, studio):
             compose("up", "--detach", "--wait")
             container = docker("ps", "--quiet", "--filter", f"label=com.docker.compose.project={project}",
                                "--filter", "label=com.docker.compose.service=server")
-            wait_ready(container, started, 300)
             wait_for_studio(modules, started)
             yield container, settings["ADMIN_PASSWORD"]
         except Exception:
