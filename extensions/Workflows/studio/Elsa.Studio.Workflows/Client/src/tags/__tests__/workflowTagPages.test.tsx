@@ -15,13 +15,13 @@ function capabilities() {
   caps.capabilities[0].links.push({ rel: "workflow-tags", href: "tags" }, { rel: "workflow-tag", href: "tags/{tagId}", templated: true });
   return caps;
 }
-function fixture(options: { denied?: boolean; fail?: boolean; deferred?: Promise<Response> } = {}) {
+function fixture(options: { denied?: boolean; fail?: boolean; deferred?: Promise<Response>; searchResult?: WorkflowTag[] } = {}) {
   const reads: string[] = [];
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input)); reads.push(url.pathname + url.search);
     if (options.fail) throw new Error("Catalog offline");
     if (url.pathname === "/tags/region") return options.deferred ?? response(tag);
-    if (url.pathname === "/tags") return response({ items: url.searchParams.has("search") ? [] : url.searchParams.has("continuationToken") ? [retired] : [tag], permissions: { canManageTags: !options.denied }, nextContinuationToken: url.searchParams.has("search") || url.searchParams.has("continuationToken") ? null : "next-page" });
+    if (url.pathname === "/tags") return response({ items: url.searchParams.has("search") ? options.searchResult ?? [] : url.searchParams.has("continuationToken") ? [retired] : [tag], permissions: { canManageTags: !options.denied }, nextContinuationToken: url.searchParams.has("search") || url.searchParams.has("continuationToken") ? null : "next-page" });
     throw new Error(`Unexpected request ${url}`);
   });
   return { fetcher, reads };
@@ -66,6 +66,29 @@ describe("workflow tag pages", () => {
     await waitForText(container, "No tags match your search");
     expect(container.querySelectorAll("tbody tr")).toHaveLength(0);
     expect(reads).toContain("/tags?pageSize=100&search=missing");
+  });
+
+  it("keeps the search on the way to a tag and back, until the menu opens the whole list", async () => {
+    const { fetcher } = fixture({ searchResult: [tag] });
+    const { container } = await renderWorkflowRoute("/workflows/tags", fetcher, capabilities(), { followNavigation: true });
+    const search = () => container.querySelector<HTMLInputElement>('[aria-label="Search tags"]')!;
+    const breadcrumb = () => container.querySelector('nav[aria-label="Breadcrumb"] a[href^="/workflows/tags"]');
+    await waitForText(container, "1 tag loaded");
+    await fill(search(), "R & D");
+    await click(container.querySelector('a[href="/workflows/tags/region"]'));
+    await waitForText(container, "Details");
+    await click(breadcrumb());
+    await waitForText(container, "Region");
+    expect(search().value).toBe("R & D");
+    await click(button(container, "New tag"));
+    await waitForText(container, "Details");
+    await click(breadcrumb());
+    await waitForText(container, "Region");
+    expect(search().value).toBe("R & D");
+
+    window.history.pushState({}, "", "/workflows/tags");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await vi.waitFor(() => expect(search().value).toBe(""));
   });
 
   for (const path of ["/workflows/tags/new", "/workflows/tags/region"]) it(`denies direct mutation navigation to ${path}`, async () => {

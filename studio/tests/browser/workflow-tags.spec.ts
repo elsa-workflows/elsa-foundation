@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { isFieldUnobscured } from "../visibleContent";
 
 test("a tag with values is created, then retired under the same identity", async ({ page }) => {
   await page.goto("/workflows/tags?mode=workflow-library");
@@ -53,5 +54,41 @@ for (const theme of ["light", "dark"]) for (const width of [320, 1440]) {
     await definitionsLink.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Workflow definitions", exact: true })).toBeVisible();
+  });
+}
+
+for (const [width, height] of [[390, 844], [1440, 700]]) {
+  test(`the error of an invalid value stays clear of the save bar (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/workflows/tags?mode=workflow-library");
+    await page.getByRole("button", { name: "New tag", exact: true }).click();
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill("Region");
+    await page.getByRole("combobox", { name: "Kind" }).selectOption("controlled");
+    for (let value = 1; value <= 12; value++) {
+      await page.getByRole("button", { name: "Add value" }).click();
+      if (value !== 8) await page.getByRole("textbox", { name: `Value ${value}`, exact: true }).fill("Europe");
+    }
+    const invalid = page.getByRole("textbox", { name: "Value 8", exact: true });
+    // In view, right above the bar: the browser then sees no reason to scroll when the field gets the focus.
+    const placeAboveSaveBar = () => invalid.evaluate(element => {
+      const gap = document.querySelector(".studio-save-bar")!.getBoundingClientRect().top - element.getBoundingClientRect().bottom;
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        const top = parent.scrollTop;
+        parent.scrollTop -= gap - 4;
+        if (parent.scrollTop !== top) return;
+      }
+    });
+
+    await placeAboveSaveBar();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(invalid).toBeFocused();
+    await expect(page.getByText("Enter a name.", { exact: true })).toBeVisible();
+    await expect.poll(() => invalid.evaluate(isFieldUnobscured)).toBe(true);
+
+    await page.getByRole("button", { name: "Remove value 7", exact: true }).focus();
+    await placeAboveSaveBar();
+    await page.keyboard.press("Tab");
+    await expect(invalid).toBeFocused();
+    await expect.poll(() => invalid.evaluate(isFieldUnobscured)).toBe(true);
   });
 }

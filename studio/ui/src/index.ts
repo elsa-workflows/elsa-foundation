@@ -36,6 +36,7 @@ export * from "./overlay/StudioDialog";
 export * from "./stat/StatTile";
 export * from "./disclosure";
 export * from "./templates/CollectionPage";
+export { useStudioListSearch } from "./templates/useStudioListSearch";
 export * from "./templates/DetailPage";
 export * from "./templates/EditorPage";
 export * from "./templates/EditorWorkspace";
