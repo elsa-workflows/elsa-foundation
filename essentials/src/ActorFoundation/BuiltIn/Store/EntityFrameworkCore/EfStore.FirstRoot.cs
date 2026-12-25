@@ -32,7 +32,7 @@ public sealed partial class EfStore
     internal sealed record RootHeader(string Model, string Definition, string TypeData, KeyValuePair<string, string>[] Labels, bool EscapedState);
 
     // DurableKeyJson writes JSON escapes of up to six bytes per admitted UTF-8 byte.
-    // A tagged UTF-16 wire is smaller than that bound. Charge all five label wrappers
+    // A tagged UTF-16 wire is smaller than that bound. Charge every label wrapper
     // as well as the two bounded label strings in each wrapper.
     private static readonly int RootVariableHeaderBytes = 6 * HeaderLimits.VariableHeaderReserve +
         DurableKeyJson.Write(Enumerable.Repeat(new KeyValuePair<string, string>("", ""), HeaderLimits.MaxLabels).ToArray()).Length - 2;
@@ -110,7 +110,7 @@ public sealed partial class EfStore
         {
             if (captured.Count == HeaderLimits.MaxLabels || key is null || value is null || Encoding.UTF8.GetByteCount(key) > 1024 ||
                 Encoding.UTF8.GetByteCount(value) > 1024 || !captured.TryAdd(key, value))
-                throw new ArgumentException("A root checkpoint accepts five ordinally distinct labels of at most 1,024 UTF-8 bytes per key and value.", nameof(labels));
+                throw new ArgumentException($"A root checkpoint accepts {HeaderLimits.MaxLabels} ordinally distinct labels of at most 1,024 UTF-8 bytes per key and value.", nameof(labels));
         }
 
         if (journal is not null)

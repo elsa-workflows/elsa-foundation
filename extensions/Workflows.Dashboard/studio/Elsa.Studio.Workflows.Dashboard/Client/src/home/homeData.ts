@@ -22,8 +22,6 @@ export interface HomeRunSummary {
   startedAt?: string;
   updatedAt?: string;
   completedAt?: string;
-  activeIncidentCount?: number;
-  blockingIncidentCount?: number;
 }
 
 function asArray(value: unknown): unknown[] {
@@ -54,10 +52,6 @@ function optionalIdentifier(value: unknown) {
   return typeof value === "string" && value.trim().length > 0 ? value : undefined;
 }
 
-function optionalNumber(value: unknown) {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
 function toWorkflowSummary(record: Record<string, unknown>): HomeWorkflowSummary {
   return {
     id: String(record.id ?? record.definitionId ?? ""),
@@ -85,9 +79,7 @@ function toRunSummary(
     createdAt: optionalString(record.createdAt),
     startedAt: optionalString(record.startedAt),
     updatedAt: optionalString(record.updatedAt),
-    completedAt: optionalString(record.completedAt),
-    activeIncidentCount: optionalNumber(record.activeIncidentCount),
-    blockingIncidentCount: optionalNumber(record.blockingIncidentCount)
+    completedAt: optionalString(record.completedAt)
   };
 }
 
@@ -118,7 +110,7 @@ export async function loadRecentRuns(api: ElsaStudioModuleApi, signal: AbortSign
 }
 
 export async function loadNeedsAttention(api: ElsaStudioModuleApi, signal: AbortSignal): Promise<HomeRunSummary[]> {
-  return loadRuns(api, signal, "/runtime/workflows/instances/page?status=Faulted&take=8");
+  return loadRuns(api, signal, "/runtime/workflows/instances/page?needsAttention=true&take=8");
 }
 
 async function loadRuns(

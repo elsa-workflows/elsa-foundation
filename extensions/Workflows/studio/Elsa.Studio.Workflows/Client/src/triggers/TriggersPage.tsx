@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Zap } from "lucide-react";
 import { useStudioPagedCollection, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { StatusChip, StudioAlert, StudioButton, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
+import { StatusChip, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import { StudioLink } from "../shared/StudioLink";
 import type { TriggerClient } from "./api";
 import { CreateTriggerDialog } from "./CreateTriggerDialog";
@@ -39,9 +39,7 @@ export function TriggersPage({ api, client, initialCreateOpen, navigate }: {
         id: "edit", label: "Edit configuration", disabled: !allowed(trigger.actions, "SaveConfiguration"), title: actionReason(trigger.actions, "SaveConfiguration"),
         onSelect: () => navigate(`${triggerPath(trigger.id)}?edit=configuration`)
       }] }}
-      notice={actor.state === "error" && !triggers.error ? <StudioAlert tone="danger">
-        What you may do here could not be checked. {errorMessage(actor.error)} <StudioButton onClick={reloadActor}>Try again</StudioButton>
-      </StudioAlert> : undefined}
+      incomplete={actor.state === "error" && !triggers.error ? { message: `What you may do here could not be checked. ${errorMessage(actor.error)}`, onRetry: reloadActor } : undefined}
       empty={{ icon: <Zap size={20} />, description: "This page lists triggers that are set up here, not the HTTP, event or schedule activities inside your workflows. Create one to start several workflows from the same trigger." }}
       columns={[
         { id: "name", header: "Name", render: trigger => <>

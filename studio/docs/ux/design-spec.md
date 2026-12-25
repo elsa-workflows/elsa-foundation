@@ -193,7 +193,7 @@ and token contract while keeping each resource's domain columns and operations:
   Select the created item only if its exact name is returned. Test describes local readiness;
   Revoke describes Elsa-side status.
 - **Home destination:** Only Needs attention requires effective `workflows/runtime:read` for
-  authenticated sessions. Preserve its active-incident Runs URL, authentication-disabled
+  authenticated sessions. Preserve its Runs URL, authentication-disabled
   behavior and the complete authorized Continue catalog.
 
 ## Components
@@ -254,6 +254,8 @@ time zone.
   challenge: the backend-owned login page. Studio renders no login page of its own.
 - A failed sign-out keeps the menu open and says so in place.
 - When no auth provider is configured, the menu is omitted.
+- When the server ends the session while Studio is open, the screens stay and `SessionEndedNotice` above them offers
+  **Sign in**. After signing in, the user is back on the same screen. The browser asks first when there are unsaved changes.
 
 ## Toasts vs banners
 
@@ -294,7 +296,7 @@ title / description / CTA empty states. **Tasks** is in the default layout and t
 registry, and only renders when `user-tasks` is enabled (`Elsa.Studio.UserTasks` matches).
 `requiresFeature: "workflows"` matches `Elsa.Studio.Workflows` only (not `Contoso.Workflows` or `Elsa.Studio.WorkflowsX`). A missing `enabledFeatures` list hides gated widgets.
 
-`exists`: a durable **Workflow tasks** group sits before the configurable grid and is not a widget. **Create workflow** consumes a one-use request to open the existing Workflows create dialog; **Browse workflows** still opens the definition collection. **Continue editing** reads the complete authorized definition list and uses actual current `draftId` values: one candidate opens that exact definition, while multiple candidates show a chooser with names and stable IDs. Empty results, request failures and missing current drafts remain distinct; a failed or stale selected definition keeps its ID and offers retry/browse recovery without silently choosing another workflow or creating a draft. **Needs attention** links to Runs' active-incident view. When Workflows is not composed the task group is absent; known permission denials are explained at Home while the existing server endpoints remain authoritative. None of these entries alter saved widget order, options or Get started behavior.
+`exists`: a durable **Workflow tasks** group sits before the configurable grid and is not a widget. **Create workflow** consumes a one-use request to open the existing Workflows create dialog; **Browse workflows** still opens the definition collection. **Continue editing** reads the complete authorized definition list and uses actual current `draftId` values: one candidate opens that exact definition, while multiple candidates show a chooser with names and stable IDs. Empty results, request failures and missing current drafts remain distinct; a failed or stale selected definition keeps its ID and offers retry/browse recovery without silently choosing another workflow or creating a draft. **Needs attention** links to the Needs attention view of Runs. When Workflows is not composed the task group is absent; known permission denials are explained at Home while the existing server endpoints remain authoritative. None of these entries alter saved widget order, options or Get started behavior.
 
 **Edit home** is a tinted mode with add, remove, reorder, Add widget, Reset to default, and
 (for `studio/preferences/defaults:manage`) Save as server default. Normal view collapses

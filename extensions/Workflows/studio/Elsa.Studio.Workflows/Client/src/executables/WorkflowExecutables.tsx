@@ -74,6 +74,7 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
     return executable ? nameExecutable(executable) : artifactId;
   };
   const clearFeedback = () => { setError(""); setLastRun(null); setStatus(""); };
+  const changeBrowse = (change: Partial<ExecutableBrowseLocation>) => { onBrowseChange({ ...browse, ...change }); setShown(partSize); clearFeedback(); };
   const captureNotificationGuard = useNotificationGuard(context);
   const run = useExecutableWorkflowRun({ context, ...createExecutableWorkflowRunFeedback({
     setStatus, setLastRun, nameOf: nameArtifact,
@@ -112,8 +113,8 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
       resource={{ singular: "executable", plural: "executables" }} items={matches.slice(0, shown)} getKey={executable => executable.artifactId}
       loading={list.isFetching || (term !== "" && matches.length === 0 && definitionNames.isFetching)} error={loadError}
       onRefresh={async () => { await Promise.all([list.refetch(), definitionIds.length > 0 ? definitionNames.refetch() : undefined]); }}
-      views={{ value: browse.view, options: views, onChange: id => { onBrowseChange({ ...browse, view: id as WorkflowExecutableListScope }); setShown(partSize); } }}
-      search={{ value: browse.search, onChange: search => { onBrowseChange({ ...browse, search }); setShown(partSize); } }}
+      views={{ value: browse.view, options: views, onChange: id => changeBrowse({ view: id as WorkflowExecutableListScope }) }}
+      search={{ value: browse.search, onChange: search => changeBrowse({ search }) }}
       paging={{ totalCount: matches.length, onLoadMore: shown < matches.length ? () => setShown(shown + partSize) : undefined }}
       onOpen={executable => openExecutableInspector(executable.artifactId)}
       rowActions={{ getLabel: nameExecutable, getItems: getActions }}
@@ -133,8 +134,8 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
         await list.refetch();
         if (canNotify()) getNotifications().notify({ level: "success", title: `Unpublished ${nameOf(definitionId)} · ${slot.slotName}` });
       }} /> : null}
-    {run.pending ? <WorkflowRunInputDialog inputs={run.pending.inputs} returnFocusTo={run.pending.opener} editors={runInputEditors}
-      onSubmit={values => { void run.confirm(values); }} onCancel={run.cancel} /> : null}
+    {run.pending ? <WorkflowRunInputDialog inputs={run.pending.inputs} requiresCorrelationId={run.pending.requiresCorrelationId} returnFocusTo={run.pending.opener} editors={runInputEditors}
+      onSubmit={(values, correlationId) => { void run.confirm(values, correlationId); }} onCancel={run.cancel} /> : null}
   </>;
 }
 

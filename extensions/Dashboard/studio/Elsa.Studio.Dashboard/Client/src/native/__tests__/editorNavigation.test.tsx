@@ -48,6 +48,7 @@ function authenticatedManager(permissions: string[]): AuthProviderManager {
   const session: AuthSession = { status: "authenticated", subject: "owner", tenantId: "tenant", roles: [], permissions };
   return {
     getSession: () => session,
+    subscribe: () => () => undefined,
     getCapabilities: async () => ({ ownershipMode: "foundation-owned", providers: [] }),
     initialize: async () => session,
     login: async () => undefined,

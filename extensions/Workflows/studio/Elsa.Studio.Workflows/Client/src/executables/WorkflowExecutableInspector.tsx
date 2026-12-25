@@ -291,9 +291,10 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
       {executableRun.pending ? (
         <WorkflowRunInputDialog
           inputs={executableRun.pending.inputs}
+          requiresCorrelationId={executableRun.pending.requiresCorrelationId}
           returnFocusTo={executableRun.pending.opener}
           editors={runInputEditors}
-          onSubmit={values => { void executableRun.confirm(values); }}
+          onSubmit={(values, correlationId) => { void executableRun.confirm(values, correlationId); }}
           onCancel={executableRun.cancel}
         />
       ) : null}

@@ -50,6 +50,7 @@ const dashboardSession: AuthSession = {
 const dashboardCapabilities: AuthCapabilities = { ownershipMode: "foundation-owned", providers: [] };
 const dashboardAuthManager: AuthProviderManager = {
   getSession: () => dashboardSession,
+  subscribe: () => () => undefined,
   getCapabilities: async () => dashboardCapabilities,
   initialize: async () => dashboardSession,
   login: async () => undefined,

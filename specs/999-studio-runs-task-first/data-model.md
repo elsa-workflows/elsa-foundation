@@ -4,7 +4,7 @@ No new persisted entity or runtime API. Existing incident meanings remain in [Sp
 
 | State | Owner and invariant |
 | --- | --- |
-| Applied Runs filters | Existing URL-backed RunHistoryFilters; status, incidentHealth, definitionId and detailed criteria remain independent. Chips describe only this state. |
+| Applied Runs filters | Existing URL-backed RunHistoryFilters; status, needsAttention, definitionId and detailed criteria remain independent. Chips describe only this state. |
 | Advanced draft | Local form state; typing does not change applied query. Apply commits the supported criteria together. A primary change updates only its matching field so unrelated drafts survive. |
 | Workflow choice | Stable definitionId with hydrated display name; the search text is not a runtime predicate. Duplicate names retain ID/version disambiguation; lookup failure keeps the selected raw ID. |
 | Paging | Existing pageSize and opaque cursor. A filter change clears cursor/selection and retains pageSize. Page changes clear selection. |

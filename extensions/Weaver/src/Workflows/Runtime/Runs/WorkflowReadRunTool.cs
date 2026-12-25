@@ -226,8 +226,8 @@ internal sealed class WorkflowReadRunTool(
                 definitionId = instance.DefinitionId, definitionVersionId = instance.DefinitionVersionId, artifactVersion = instance.ArtifactVersion,
                 status = instance.Status, subStatus = instance.SubStatus, runKind = instance.RunKind, createdAt = instance.CreatedAt, startedAt = instance.StartedAt,
                 updatedAt = instance.UpdatedAt, completedAt = instance.CompletedAt, parentWorkflowExecutionId = instance.ParentWorkflowExecutionId,
-                activityCount = instance.ActivityCount, incidentCount = instance.IncidentCount, activeIncidentCount = instance.ActiveIncidentCount,
-                blockingIncidentCount = instance.BlockingIncidentCount, sourceReferenceId = instance.SourceReferenceId, publicationId = instance.PublicationId
+                activityCount = instance.ActivityCount, incidentCount = instance.IncidentCount, needsAttention = instance.NeedsAttention,
+                sourceReferenceId = instance.SourceReferenceId, publicationId = instance.PublicationId
             },
             canInspectValues = run.CanInspectValues, canResolveValues = run.CanResolveValues,
             persistenceMode = run.PersistenceMode, inspectionGranularity = run.InspectionGranularity,

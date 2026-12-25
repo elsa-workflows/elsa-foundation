@@ -15,7 +15,7 @@ import { loadDefinitionDisplayNames } from "./definitionDisplayNames";
 import { isCancellableWorkflowStatus } from "./operations/runCancellationApi";
 import { useRunCancellation } from "./operations/useRunCancellation";
 import { readRunListLocation, replaceRunListLocation, runListPath, type RunListLocation } from "./runListLocation";
-import { deleteWorkflowInstance, listWorkflowInstances, supportsWorkflowInstanceDeletion, supportsWorkflowInstanceHealthFilter } from "./runtimeApi";
+import { deleteWorkflowInstance, listWorkflowInstances, supportsWorkflowInstanceDeletion } from "./runtimeApi";
 import { hasUnattributedChildDefinition } from "./workflowInstanceInspection";
 
 type Run = WorkflowInstanceSummary & { id: string };
@@ -25,7 +25,7 @@ const partSize = 50;
 const namedRuns = 5;
 const noNames: ReadonlyMap<string, string> = new Map();
 const statuses = ["Pending", "Running", "Suspended", "Completed", "Faulted", "Cancelled"].map(value => ({ value, label: value }));
-const views = [{ id: "all", label: "All" }, { id: "active", label: "Needs attention" }, { id: "blocking", label: "Needs intervention" }];
+const views = [{ id: "all", label: "All" }, { id: "attention", label: "Needs attention", empty: "No runs need your attention right now." }];
 
 export function WorkflowRuns({ context, navigate }: { context: StudioEndpointContext; navigate(path: string): void }) {
   const timeZone = useStudioTimeZone();
@@ -38,7 +38,7 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
   const cancellation = useRunCancellation(context);
 
   useEffect(() => {
-    const update = () => { setLocation(readRunListLocation(window.location.search)); setSelected(new Set()); };
+    const update = () => { setLocation(readRunListLocation(window.location.search)); setSelected(new Set()); clearFeedback(); };
     window.addEventListener("popstate", update);
     return () => window.removeEventListener("popstate", update);
   }, []);
@@ -47,15 +47,13 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
     const next = { ...readRunListLocation(window.location.search), ...change };
     setLocation(next);
     setSelected(new Set());
+    clearFeedback();
     replaceRunListLocation(next);
   };
 
   const deletable = useQuery({ queryKey: ["workflow-run-deletion", context.baseUrl], retry: false, queryFn: () => supportsWorkflowInstanceDeletion(context) }).data ?? false;
-  const countsIncidents = useQuery({ queryKey: ["workflow-run-health", context.baseUrl], retry: false, queryFn: () => supportsWorkflowInstanceHealthFilter(context) }).data;
-  // A host that does not count incidents can neither show nor filter by them, also when a link asks for it.
-  const applied = countsIncidents === false ? { ...location, incidentHealth: "" } : location;
-  const list = useStudioPagedCollection(["workflow-runs", context.baseUrl, applied.incidentHealth, resolveStudioTimeZone(timeZone), runListPath(applied)], async (cursor, signal) => {
-    const request = { ...applied, from: toUtc(location.from), to: toUtc(location.to), take: partSize };
+  const list = useStudioPagedCollection(["workflow-runs", context.baseUrl, location.needsAttention, resolveStudioTimeZone(timeZone), runListPath(location)], async (cursor, signal) => {
+    const request = { ...location, from: toUtc(location.from), to: toUtc(location.to), take: partSize };
     let page = await listWorkflowInstances(context, { ...request, cursor }, signal);
     // The server searches a limited number of runs at a time, which can leave a whole part empty.
     while (!page.items.length && page.nextCursor) page = await listWorkflowInstances(context, { ...request, cursor: page.nextCursor }, signal);
@@ -112,9 +110,11 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
   ];
 
   const filter = (name: keyof RunListLocation, label: string) => ({ label, value: location[name], onChange: (value: string) => show({ [name]: value }) });
-  return <StudioCollectionPage title="Runs" description="Runs of published workflows. A test run opens from the editor that started it."
+  return <StudioCollectionPage title="Runs" description={location.needsAttention
+    ? "Runs that failed, and runs with a failed activity that somebody can retry. A run that completed despite an incident is not listed."
+    : "Runs of published workflows. A test run opens from the editor that started it."}
     resource={{ singular: "run", plural: "runs" }} {...list} items={runs} getKey={run => run.id} onOpen={open}
-    views={countsIncidents ? { value: location.incidentHealth || "all", options: views, onChange: id => show({ incidentHealth: id === "all" ? "" : id }) } : undefined}
+    views={{ value: location.needsAttention ? "attention" : "all", options: views, onChange: id => show({ needsAttention: id === "attention" ? "true" : "" }) }}
     filters={[
       { ...filter("definitionId", "Workflow"), control: <RunWorkflowPicker context={context} definitionId={location.definitionId} onChange={definitionId => show({ definitionId })} /> },
       { ...filter("status", "Status"), options: statuses },
@@ -137,8 +137,10 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
     columns={[
       { id: "workflow", header: "Workflow", render: run => <StudioLink className="studio-row-link" href={pathOf(run)} navigateToStudioPath={() => open(run)}>{nameOf(run)}</StudioLink> },
       { id: "started", header: "Started", render: run => <StudioTimestamp value={run.startedAt ?? run.createdAt} format="date-time" /> },
-      { id: "status", header: "Status", kind: "status", render: run => <WorkflowStatusBadge status={run.status} subStatus={run.subStatus} /> },
-      ...(countsIncidents ? [{ id: "health", header: "Health", render: (run: Run) => <RunHealth run={run} /> }] : []),
+      { id: "status", header: "Status", kind: "status", render: run => <>
+        <WorkflowStatusBadge status={run.status} subStatus={run.subStatus} />
+        {run.needsAttention && run.status !== "Faulted" ? <> <StatusChip tone="warning">Retry needed</StatusChip></> : null}
+      </> },
       { id: "duration", header: "Duration", priority: "low", render: run => formatDuration(run.startedAt ?? run.createdAt, run.completedAt ?? run.updatedAt) },
       { id: "id", header: "Run ID", priority: "low", render: run => <CopyableIdentifier label="Run ID" labelPlacement="external" value={run.id} /> }
     ]} />;
@@ -150,13 +152,6 @@ function DeletionResult({ count, failures }: { count: number; failures: { name: 
     {count > 0 ? `${runs(count)} deleted. ` : null}{failures.length > 0 ? `${runs(failures.length)} could not be deleted.` : null}
     {failures.length > 0 ? <ul>{failures.map(failure => <li key={failure.name}>{failure.name}: {failure.reason}</li>)}</ul> : null}
   </StudioAlert>;
-}
-
-/** The server can leave the numbers out, which must not read as healthy. */
-function RunHealth({ run: { activeIncidentCount: active, blockingIncidentCount: blocking } }: { run: Run }) {
-  if (typeof active !== "number" || typeof blocking !== "number") return <>Unknown</>;
-  if (blocking > 0) return <StatusChip tone="danger">Needs intervention</StatusChip>;
-  return active > 0 ? <StatusChip tone="warning">{`${active} active`}</StatusChip> : <>Healthy</>;
 }
 
 function toUtc(value: string) {

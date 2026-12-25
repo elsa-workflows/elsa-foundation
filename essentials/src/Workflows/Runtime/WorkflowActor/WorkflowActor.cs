@@ -268,9 +268,9 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
     /// <summary>The executable label, which the Foundation also records with a root's birth.</summary>
     internal const string ExecutableLabel = "executable";
 
-    /// <summary>The most labels a model holds: the foundation's header holds five, and the actor's own are at most three.</summary>
+    /// <summary>The most labels a model holds: the foundation's header holds six, and the actor's own are at most three.</summary>
     /// <remarks>The actor's own three are the definition, the executable and an answered migration plan.</remarks>
-    internal const int MaxModelLabels = 2;
+    internal const int MaxModelLabels = 3;
 
     /// <summary>
     /// A published root start, with the labels its header carries from birth: the definition and the executable. The

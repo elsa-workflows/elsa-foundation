@@ -144,7 +144,7 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
       resource={{ singular: "connection", plural: "connections" }} items={visibleItems} getKey={item => item.name}
       loading={loading || !contextIsLoaded} error={contextIsLoaded ? loadError : null} onRefresh={() => load(searchRef.current)}
       create={{ onCreate: openCreate, disabled: !visibleDescriptors }}
-      search={{ value: search, onChange: value => { setSearch(value); void load(value, visibleDescriptors); } }}
+      search={{ value: search, onChange: value => { setSearch(value); setNotice(null); void load(value, visibleDescriptors); } }}
       onOpen={item => { setNotice(null); setSelected(item); }}
       empty={{ icon: <Cable size={20} />, description: "Connect a service to use it in your workflows." }}
       truncated={visibleItems.length === connectionListLimit}

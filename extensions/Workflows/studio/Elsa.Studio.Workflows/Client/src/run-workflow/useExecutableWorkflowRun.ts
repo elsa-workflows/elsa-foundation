@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { qualifyStudioBackendPath, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { getWorkflowDefinitionVersion } from "../workflow-model/workflowDesignApi";
+import { listActivationStrategies } from "../editor/activationStrategiesApi";
 import { listExecutables, runExecutable } from "../runs/runtimeApi";
+import { readActivationStrategy } from "../workflow-model/workflowProperties";
 import type {
+  WorkflowDefinitionState,
   WorkflowExecutableReference,
   WorkflowExecutableRunResponse,
   WorkflowExecutableSummary,
@@ -110,6 +113,7 @@ export function findPublishedRunReference(
 interface PendingExecutableRun {
   target: ExecutableWorkflowRunTarget;
   inputs: WorkflowInput[];
+  requiresCorrelationId: boolean;
   opener: HTMLElement | null;
 }
 
@@ -143,6 +147,13 @@ export function createExecutableWorkflowRunFeedback({ setStatus, setLastRun, set
   };
 }
 
+async function activationRequiresCorrelationId(context: StudioEndpointContext, state: WorkflowDefinitionState | undefined): Promise<boolean> {
+  const alias = readActivationStrategy(state?.strategyOptions);
+  if (!alias) return false;
+  const strategies = await listActivationStrategies(context);
+  return strategies.some(strategy => strategy.alias === alias && strategy.requiresCorrelationId);
+}
+
 export function useExecutableWorkflowRun({ context, onDispatchStart, onStarted, onError }: {
   context: StudioEndpointContext;
   onDispatchStart(): void;
@@ -152,11 +163,11 @@ export function useExecutableWorkflowRun({ context, onDispatchStart, onStarted, 
   const [pending, setPending] = useState<PendingExecutableRun | null>(null);
   const [runningArtifactId, setRunningArtifactId] = useState<string | null>(null);
 
-  const dispatch = async (target: ExecutableWorkflowRunTarget, inputs: WorkflowExecutionInputs) => {
+  const dispatch = async (target: ExecutableWorkflowRunTarget, inputs: WorkflowExecutionInputs, correlationId?: string) => {
     setRunningArtifactId(target.artifactId);
     onDispatchStart();
     try {
-      const result = await runExecutable(context, target.artifactId, inputs, target.sourceReferenceId);
+      const result = await runExecutable(context, target.artifactId, inputs, target.sourceReferenceId, correlationId);
       const workflowExecutionId = readExecutableRunWorkflowExecutionId(result);
       if (workflowExecutionId) rememberAcceptedPublishedRun(context, workflowExecutionId);
       onStarted(target, result);
@@ -176,8 +187,9 @@ export function useExecutableWorkflowRun({ context, onDispatchStart, onStarted, 
     try {
       const version = await getWorkflowDefinitionVersion(context, target.definitionVersionId);
       const inputs = readWorkflowInputs(version.state?.inputs);
+      const requiresCorrelationId = await activationRequiresCorrelationId(context, version.state);
       setRunningArtifactId(null);
-      if (inputs.length > 0) setPending({ target, inputs, opener });
+      if (inputs.length > 0 || requiresCorrelationId) setPending({ target, inputs, requiresCorrelationId, opener });
       else await dispatch(target, {});
     } catch (error) {
       setRunningArtifactId(null);
@@ -185,11 +197,11 @@ export function useExecutableWorkflowRun({ context, onDispatchStart, onStarted, 
     }
   };
 
-  const confirm = async (inputs: WorkflowExecutionInputs) => {
+  const confirm = async (inputs: WorkflowExecutionInputs, correlationId?: string) => {
     const run = pending;
     if (!run) return;
     setPending(null);
-    await dispatch(run.target, inputs);
+    await dispatch(run.target, inputs, correlationId);
   };
 
   return {

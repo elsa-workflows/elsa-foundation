@@ -430,7 +430,7 @@ select option:disabled {
 
 .bottom-panel.maximized {
   grid-row: 1 / -1;
-  height: 100vh;
+  height: auto;
   min-height: 0;
   grid-template-rows: var(--bottom-panel-bar-height) minmax(0, 1fr);
   z-index: 10;

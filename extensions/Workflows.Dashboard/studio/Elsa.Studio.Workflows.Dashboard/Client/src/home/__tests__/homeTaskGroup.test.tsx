@@ -175,24 +175,24 @@ describe("Home workflow task group", () => {
   });
 
   it.each(["workflows/runtime:read", "WORKFLOWS/RUNTIME:MANAGE", "workflows/*:read", "*:read", "*"])(
-    "allows the exact failed-runs destination for effective runtime grant %s", async grant => {
+    "allows the exact needs-attention destination for effective runtime grant %s", async grant => {
       const api = stubApi();
       window.history.replaceState({}, "", "/dashboard?keep=one&definition=old&homeAction=create&status=Running#home");
       const view = mount(<AuthProvider manager={authenticatedManager({ permissions: [grant] })}><HomeTaskGroup api={api} /></AuthProvider>);
       await waitUntil(() => view.container.querySelector("button.home-task-card") !== null);
       const link = view.container.querySelector<HTMLAnchorElement>("a[href^='/workflows/instances']");
-      expect(link?.getAttribute("href")).toBe("/workflows/instances?keep=one&status=Faulted#home");
+      expect(link?.getAttribute("href")).toBe("/workflows/instances?keep=one&needsAttention=true#home");
       click(link);
       expect(window.location.pathname).toBe("/workflows/instances");
-      expect(window.location.search).toBe("?keep=one&status=Faulted");
+      expect(window.location.search).toBe("?keep=one&needsAttention=true");
       expect(window.location.hash).toBe("#home");
     }
   );
 
-  it("retains the failed-runs destination when authentication is disabled", () => {
+  it("retains the needs-attention destination when authentication is disabled", () => {
     const view = mount(<AnonymousAuthProvider><HomeTaskGroup api={stubApi()} /></AnonymousAuthProvider>);
     const link = view.container.querySelector<HTMLAnchorElement>("a[href^='/workflows/instances']");
-    expect(link?.getAttribute("href")).toBe("/workflows/instances?status=Faulted");
+    expect(link?.getAttribute("href")).toBe("/workflows/instances?needsAttention=true");
     click(link);
     expect(window.location.pathname).toBe("/workflows/instances");
   });
@@ -459,6 +459,7 @@ function authenticatedManager(overrides: Partial<AuthSession> = {}): AuthProvide
   const session: AuthSession = { status: "authenticated", subject: "alice", tenantId: "tenant-a", roles: [], permissions: [], ...overrides };
   return {
     getSession: () => session,
+    subscribe: () => () => undefined,
     getCapabilities: async () => ({ ownershipMode: "foundation-owned", providers: [] }),
     initialize: async () => session,
     login: async () => undefined,

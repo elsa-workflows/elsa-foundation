@@ -31,6 +31,7 @@ describe("shell user menu", () => {
     session = alice;
     manager = {
       getSession: vi.fn(() => session),
+      subscribe: () => () => undefined,
       getCapabilities: vi.fn(async () => ({ ownershipMode: "foundation-owned" as const, providers: [] })),
       initialize: vi.fn(async () => session),
       login: vi.fn(async () => undefined),
