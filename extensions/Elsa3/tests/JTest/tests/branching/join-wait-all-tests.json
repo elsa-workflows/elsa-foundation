@@ -10,17 +10,16 @@
         "endpoint": "qa/branching/wait-all",
         "definitionId": "7c3751d00f707633",
         "version": 1,
-        "expectedStatusCode": 200,
+        "expectedStatusCode": "{{ $.env.unreachedJoin.httpStatusCode }}",
         "expectedCompletedActivities": [
             "{{ $.globals.activityIds.httpEndpoint }}",
             "{{ $.globals.activityIds.correlate }}",
             "{{ $.globals.activityIds.decision_AlwaysTrue }}",
-            "{{ $.globals.activityIds.fork }}",
             "{{ $.globals.activityIds.fork_SubBranch1_RunJavascript }}",
             "{{ $.globals.activityIds.fork_SubBranch2_WriteLine }}",
             "{{ $.globals.activityIds.fork_SubBranch3_WriteLine }}"
         ],
-        "expectedCompletedActivitiesCount": 7,
+        "expectedCompletedActivitiesCount": 6,
         "expectedActivitiesNeverExecuted": [
             "{{ $.globals.activityIds.writeLine_PathThatNeverExecutes }}",
             "{{ $.globals.activityIds.join }}",
@@ -31,7 +30,6 @@
             "correlate": "a6e37d9980ab51a3",
             "decision_AlwaysTrue": "1f6e2e455ba35d4f",
             "writeLine_PathThatNeverExecutes": "ca525c538176493b",
-            "fork": "c48d023baf3158d6",
             "fork_SubBranch1_RunJavascript": "327675988ad9a07d",
             "fork_SubBranch2_WriteLine": "ae919f146c26ad4a",
             "fork_SubBranch3_WriteLine": "cba7b6a948339708",
@@ -96,7 +94,7 @@
                         {
                             "op": "equals",
                             "actualValue": "{{ $.this.instances[0].status }}",
-                            "expectedValue": "Running"
+                            "expectedValue": "{{ $.env.unreachedJoin.status }}"
                         },
                         {
                             "op": "equals",

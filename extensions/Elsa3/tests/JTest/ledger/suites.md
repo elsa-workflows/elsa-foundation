@@ -4,49 +4,49 @@ One row per suite file under `tests/` (spec 1235, data-model.md). Results: see d
 
 | Suite | Definitions | Elsa 3 result | Elsa 4 result | Last run |
 |---|---|---|---|---|
-| `branching/fork-parallel-tests.json` | branching-fork-parallel.json | pass (run 66) | fails (run 67, 0/3): converts, but the host skips the definition, so every call answers 404: a Write Line without text is reported as published and then refused (`InputOutput/MissingRequired`) | 66, 67 |
-| `branching/if-then-else-tests.json` | branching-flows.json | pass (run 66) | fails (run 67, 1/3): converts, but the host skips the definition, so every call answers 404: a Write Line without text is reported as published and then refused (`InputOutput/MissingRequired`) | 66, 67 |
+| `branching/fork-parallel-tests.json` | branching-fork-parallel.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `branching/if-then-else-tests.json` | branching-flows.json | pass (run 66) | pass (run 69) | 66, 69 |
 | `branching/implicit-tests.json` | branching-implicit.json | excluded (coordinator, 2026-11-24: re-evaluate on Elsa 4) | excluded (re-evaluation: #6292) | 4 |
 | `branching/join-wait-all-active-tests.json` | branching-wait-all-active.json | excluded (coordinator, 2026-11-24: re-evaluate on Elsa 4) | excluded (re-evaluation: #6292) | 4 |
-| `branching/join-wait-all-tests.json` | branching-wait-all.json | pass (run 66) | refused: `ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED` (#4193) (run 67, 0/4) | 66, 67 |
-| `branching/join-wait-any-tests.json` | branching-wait-any.json | pass (run 66) | refused: `ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED` (#4193) (run 67, 0/5) | 66, 67 |
-| `branching/switch-match-any-mode-tests.json` | branching-flows.json | pass (run 66) | fails (run 67, 1/2): converts, but the host skips the definition, so every call answers 404: a Write Line without text is reported as published and then refused (`InputOutput/MissingRequired`) | 66, 67 |
-| `branching/switch-match-first-mode-tests.json` | branching-flows.json | pass (run 66) | fails (run 67, 1/4): converts, but the host skips the definition, so every call answers 404: a Write Line without text is reported as published and then refused (`InputOutput/MissingRequired`) | 66, 67 |
-| `branching/switchflow-case-default-tests.json` | branching-flows.json | pass (run 66) | fails (run 67, 0/2): converts, but the host skips the definition, so every call answers 404: a Write Line without text is reported as published and then refused (`InputOutput/MissingRequired`) | 66, 67 |
-| `branching/switchflow-case-fail-tests.json` | branching-flows.json | pass (run 66) | fails (run 67, 0/2): converts, but the host skips the definition, so every call answers 404: a Write Line without text is reported as published and then refused (`InputOutput/MissingRequired`) | 66, 67 |
-| `composition/bulk-dispatch-workflow-channels-tests.json` | composition-bulk-dispatch-root-workflow.json, composition-bulk-dispatch-sub-workflow.json | pass (run 66) | fails (run 67, 1/5): converts, but the host skips the definition, so every call answers 404: a Write Line without text is reported as published and then refused (`InputOutput/MissingRequired`) | 66, 67 |
-| `composition/bulk-dispatch-workflow-handling-handling-await-completion-tests.json` | composition-bulk-dispatch-root-workflow.json, composition-bulk-dispatch-sub-workflow.json | pass (run 66) | fails (run 67, 1/3): converts, but the host skips the definition, so every call answers 404: a Write Line without text is reported as published and then refused (`InputOutput/MissingRequired`) | 66, 67 |
-| `composition/bulk-dispatch-workflow-handling-handling-correlation-id-function-tests.json` | composition-bulk-dispatch-root-workflow.json, composition-bulk-dispatch-sub-workflow.json | pass (run 66) | fails (run 67, 1/2): converts, but the host skips the definition, so every call answers 404: a Write Line without text is reported as published and then refused (`InputOutput/MissingRequired`) | 66, 67 |
-| `composition/bulk-dispatch-workflow-handling-handling-input-tests.json` | composition-bulk-dispatch-root-workflow.json, composition-bulk-dispatch-sub-workflow.json | pass (run 66) | fails (run 67, 1/2): converts, but the host skips the definition, so every call answers 404: a Write Line without text is reported as published and then refused (`InputOutput/MissingRequired`); it also needs a read of an instance's input (#6286) | 66, 67 |
-| `composition/bulk-dispatch-workflow-handling-handling-on-completed-callbacks-tests.json` | composition-bulk-dispatch-root-workflow.json, composition-bulk-dispatch-sub-workflow.json | pass on rerun (run 66: a callback was read too early) | fails (run 67, 1/3): converts, but the host skips the definition, so every call answers 404: a Write Line without text is reported as published and then refused (`InputOutput/MissingRequired`) | 66, 67 |
-| `composition/dispatch-workflow-awaitCompletion-tests.json` | composition-dispatch-root-workflow.json, composition-dispatch-sub-workflow.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `composition/dispatch-workflow-channels-tests.json` | composition-dispatch-root-workflow.json, composition-dispatch-sub-workflow.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `composition/dispatch-workflow-handling-input-output-tests.json` | composition-dispatch-root-workflow.json, composition-dispatch-sub-workflow.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `composition/execute-workflow-tests.json` | composition-execute-workflow-root.json, composition-execute-workflow-sub-workflow.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `composition/workflow-as-activity-tests.json` | composition-workflow-as-activity-root.json, composition-workflow-as-activity-sub.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `correlate/correlate-guid-tests.json` | correlate-guid.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `events/basic-event-tests.json` | events-listener.json, events-publisher.json | pass (run 66) | fails (run 67, 1/2): an Event with a correlation id does not start its workflow (#3052) | 66, 67 |
-| `http/form-files-tests.json` | http-endpoints.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `http/headers-tests.json` | http-endpoints.json | pass (run 66) | pass (run 68) | 66, 68 |
-| `http/multiple-supported-methods-tests.json` | http-endpoints.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `http/query-parameter-tests.json` | http-endpoints.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `http/request-body-tests.json` | http-endpoints.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `http/route-parameter-tests.json` | http-endpoints.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `javascript/array-methods-tests.json` | javascript-array-methods.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `javascript/date-methods-tests.json` | javascript-date-methods.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `javascript/elsa-functions-tests.json` | javascript-elsa-functions.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `javascript/json-methods-tests.json` | javascript-json-methods.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `javascript/object-methods-tests.json` | javascript-object-methods.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `javascript/variable-changes-tests.json` | javascript-variable-changes.json (S-15 addition, W3) | pass (run 66) | pass (run 67) | 66, 67 |
-| `javascript/script-handler-functions-tests.json` | javascript-script-handler-functions.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `javascript/specialized-methods-tests.json` | javascript-specialized-methods-workflow.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `logging/logging-tests.json` | logging-workflow.json | pass (run 66) | fails (run 68, 4/7): the log persistence settings are not converted (#1155), and Set Variable does not record which variable it sets (#6305) | 66, 68 |
+| `branching/join-wait-all-tests.json` | branching-wait-all.json | pass (run 69) | pass (run 69) | 69 |
+| `branching/join-wait-any-tests.json` | branching-wait-any.json | pass (run 69) | pass (run 69) | 69 |
+| `branching/switch-match-any-mode-tests.json` | branching-flows.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `branching/switch-match-first-mode-tests.json` | branching-flows.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `branching/switchflow-case-default-tests.json` | branching-flows.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `branching/switchflow-case-fail-tests.json` | branching-flows.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `composition/bulk-dispatch-workflow-channels-tests.json` | composition-bulk-dispatch-root-workflow.json, composition-bulk-dispatch-sub-workflow.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `composition/bulk-dispatch-workflow-handling-handling-await-completion-tests.json` | composition-bulk-dispatch-root-workflow.json, composition-bulk-dispatch-sub-workflow.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `composition/bulk-dispatch-workflow-handling-handling-correlation-id-function-tests.json` | composition-bulk-dispatch-root-workflow.json, composition-bulk-dispatch-sub-workflow.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `composition/bulk-dispatch-workflow-handling-handling-input-tests.json` | composition-bulk-dispatch-root-workflow.json, composition-bulk-dispatch-sub-workflow.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `composition/bulk-dispatch-workflow-handling-handling-on-completed-callbacks-tests.json` | composition-bulk-dispatch-root-workflow.json, composition-bulk-dispatch-sub-workflow.json | pass on rerun (run 66: a callback was read too early) | pass (run 69) | 66, 69 |
+| `composition/dispatch-workflow-awaitCompletion-tests.json` | composition-dispatch-root-workflow.json, composition-dispatch-sub-workflow.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `composition/dispatch-workflow-channels-tests.json` | composition-dispatch-root-workflow.json, composition-dispatch-sub-workflow.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `composition/dispatch-workflow-handling-input-output-tests.json` | composition-dispatch-root-workflow.json, composition-dispatch-sub-workflow.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `composition/execute-workflow-tests.json` | composition-execute-workflow-root.json, composition-execute-workflow-sub-workflow.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `composition/workflow-as-activity-tests.json` | composition-workflow-as-activity-root.json, composition-workflow-as-activity-sub.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `correlate/correlate-guid-tests.json` | correlate-guid.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `events/basic-event-tests.json` | events-listener.json, events-publisher.json | pass (run 66) | fails (run 69, 1/2): an Event with a correlation id does not start its workflow (#3052) | 66, 69 |
+| `http/form-files-tests.json` | http-endpoints.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `http/headers-tests.json` | http-endpoints.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `http/multiple-supported-methods-tests.json` | http-endpoints.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `http/query-parameter-tests.json` | http-endpoints.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `http/request-body-tests.json` | http-endpoints.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `http/route-parameter-tests.json` | http-endpoints.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `javascript/array-methods-tests.json` | javascript-array-methods.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `javascript/date-methods-tests.json` | javascript-date-methods.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `javascript/elsa-functions-tests.json` | javascript-elsa-functions.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `javascript/json-methods-tests.json` | javascript-json-methods.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `javascript/object-methods-tests.json` | javascript-object-methods.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `javascript/variable-changes-tests.json` | javascript-variable-changes.json (S-15 addition, W3) | pass (run 66) | pass (run 69) | 66, 69 |
+| `javascript/script-handler-functions-tests.json` | javascript-script-handler-functions.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `javascript/specialized-methods-tests.json` | javascript-specialized-methods-workflow.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `logging/logging-tests.json` | logging-workflow.json | pass (run 66) | fails (run 69, 4/7): the log persistence settings are not converted (#1155), and Set Variable does not record which variable it sets (#6305) | 66, 69 |
 | `performance/baseline-dispatch-tests.json` | performance-baseline-dispatch-sub.json, performance-baseline-dispatch.json | excluded | excluded | - |
-| `performance/big-data-tests.json` | performance-bigdata.json | pass (run 66) | fails (run 67, 1/2): the run exceeds the 16 MiB record limit and shows as faulted | 66, 67 |
-| `performance/commit-after-every-activity-tests.json` | performance-commit-after-every-activity.json | pass (run 66) | fails (run 67, 1/2): the For loop's last value is not kept after the loop (`ELS3-BEHAVIOUR-LOOP-VALUE-NOT-KEPT`) | 66, 67 |
-| `performance/concurrency-tests.json` | performance-concurrency.json, simple-write-hello-world.json | pass (run 66) | pass (run 67) | 66, 67 |
-| `single-outcome/single-outcome-tests.json` | single-outcome-activities.json | pass (run 66) | refused: ParallelForEach (#5832) and a number set from JavaScript (`ELS3-SET-VARIABLE-TYPED-FROM-EXPRESSION`) (run 67, 1/11) | 66, 67 |
-| `storage-drivers/variables-tests.json` | storage-drivers-variables-root-workflow.json, storage-drivers-variables-sub-workflow.json | pass (run 66) | refused: the Memory storage driver (`ELS3-MEMORY-STORAGE-UNSUPPORTED`, #7141) (run 67, 1/3) | 66, 67 |
+| `performance/big-data-tests.json` | performance-bigdata.json | pass (run 66) | fails (run 69, 1/2): the run exceeds the 16 MiB record limit and shows as faulted | 66, 69 |
+| `performance/commit-after-every-activity-tests.json` | performance-commit-after-every-activity.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `performance/concurrency-tests.json` | performance-concurrency.json, simple-write-hello-world.json | pass (run 66) | pass (run 69) | 66, 69 |
+| `single-outcome/single-outcome-tests.json` | single-outcome-activities.json | pass (run 66) | refused: ParallelForEach (#5832) (run 69, 1/11) | 66, 69 |
+| `storage-drivers/variables-tests.json` | storage-drivers-variables-root-workflow.json, storage-drivers-variables-sub-workflow.json | pass (run 66) | refused: the Memory storage driver (`ELS3-MEMORY-STORAGE-UNSUPPORTED`, #7141) (run 69, 1/3) | 66, 69 |
 
 ## Notes
 
