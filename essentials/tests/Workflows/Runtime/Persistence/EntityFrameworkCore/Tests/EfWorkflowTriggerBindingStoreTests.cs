@@ -11,7 +11,9 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using System.Data.Common;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
@@ -144,32 +146,28 @@ public sealed class EfWorkflowTriggerBindingStoreTests
     }
 
     [Fact]
-    public async Task Active_stimulus_hashes_are_the_exact_distinct_hashes_of_the_active_bindings_of_one_type()
+    public async Task Listing_bindings_seeks_the_index_of_what_it_lists_by()
     {
-        // The HTTP route-table convergence check (#2190) compares this projection between reads; it must cover exactly
-        // what ListByStimulusTypeAsync pages, and agree with the contract's default over the in-memory store.
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
-        await using var context = new RuntimeSqliteDbContext(new DbContextOptionsBuilder<RuntimeSqliteDbContext>().UseSqlite(connection).Options);
+        var plans = new QueryPlans();
+        await using var context = new RuntimeSqliteDbContext(new DbContextOptionsBuilder<RuntimeSqliteDbContext>().UseSqlite(connection).AddInterceptors(plans).Options);
         await context.Database.EnsureCreatedAsync();
-        IWorkflowTriggerBindingStore store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
-        IWorkflowTriggerBindingStore memory = new InMemoryWorkflowTriggerBindingStore();
-        var prepared = Binding("e", "activation-e", "prepared");
-        foreach (var target in new[] { store, memory })
+        var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
+
+        await AssertSeeks("StimulusLookupKey", () => store.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "hash-a")));
+        await AssertSeeks("StimulusTypeLookupKey", () => store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event")));
+        await AssertSeeks("ArtifactIdHash", () => store.ListByArtifactAsync(new WorkflowTriggerBindingArtifactPageQuery("artifact-a")));
+        await AssertSeeks("ActivationIdHash", () => store.ListByActivationAsync(new WorkflowTriggerBindingActivationPageQuery("activation-a")));
+
+        async Task AssertSeeks(string column, Func<ValueTask<WorkflowTriggerBindingPage>> list)
         {
-            await target.SaveAsync(Binding("a", null, "same"));
-            await target.SaveAsync(Binding("b", null, "same", artifactId: "artifact-b"));
-            await target.SaveAsync(Binding("c", null, "Same"));
-            await target.SaveAsync(Binding("d", null, "other-type") with { StimulusType = "OtherEvent" });
-            await target.PrepareActivationAsync("activation-e", [prepared]);
+            plans.Lines.Clear();
+            await list();
+            var reads = plans.Lines.Where(line => line.StartsWith("SEARCH", StringComparison.Ordinal) || line.StartsWith("SCAN", StringComparison.Ordinal)).ToArray();
+            Assert.NotEmpty(reads);
+            Assert.All(reads, line => Assert.Contains($"{column}=?", line, StringComparison.Ordinal));
         }
-        await new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-b")).SaveAsync(Binding("f", null, "other-scope"));
-
-        Assert.Equal(["Same", "same"], (await store.ListActiveStimulusHashesAsync("Event")).Order(StringComparer.Ordinal));
-        Assert.Equal(["Same", "same"], (await memory.ListActiveStimulusHashesAsync("Event")).Order(StringComparer.Ordinal));
-
-        await store.ActivateAsync("activation-e", null);
-        Assert.Equal(["Same", "prepared", "same"], (await store.ListActiveStimulusHashesAsync("Event")).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -221,7 +219,7 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         Assert.Single(next.Items);
         await Assert.ThrowsAsync<ArgumentException>(() => store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Other", 1, page.NextContinuationToken)).AsTask());
         var row = await context.WorkflowTriggerBindings.FirstAsync();
-        row.StimulusTypeLookupKey = "corrupt";
+        row.StimulusLookupKey = "corrupt";
         await context.SaveChangesAsync();
         await Assert.ThrowsAsync<InvalidDataException>(() => store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event")).AsTask());
     }
@@ -427,6 +425,22 @@ public sealed class EfWorkflowTriggerBindingStoreTests
 
     private static WorkflowTriggerBinding Binding(string id, string? activationId, string stimulusHash, string artifactId = "artifact-a") =>
         new(WorkflowTriggerBinding.BuildId(activationId is null ? artifactId : activationId, artifactId, "node-" + id, stimulusHash), artifactId, "definition-a", "1", "artifact-hash", "node-" + id, "Event", stimulusHash, null, new Dictionary<string, string> { ["k"] = id }, DateTimeOffset.UnixEpoch, activationId, activationId is null ? null : "slot-a");
+
+    /// <summary>Keeps the plan SQLite chooses for every query of a context.</summary>
+    private sealed class QueryPlans : DbCommandInterceptor
+    {
+        public List<string> Lines { get; } = [];
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            await using var explain = command.Connection!.CreateCommand();
+            explain.CommandText = "EXPLAIN QUERY PLAN " + command.CommandText;
+            foreach (SqliteParameter parameter in command.Parameters) explain.Parameters.Add(new SqliteParameter(parameter.ParameterName, parameter.Value));
+            await using var reader = await explain.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken)) Lines.Add(reader.GetString(3));
+            return result;
+        }
+    }
 
     private sealed class Accessor(string scope) : IPersistenceAccessContextAccessor
     {

@@ -9,7 +9,6 @@ public sealed class RuntimeSqliteDbContext(DbContextOptions<RuntimeSqliteDbConte
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         RuntimeProviderModel.ConfigureText(modelBuilder, "TEXT");
-        RuntimeProviderModel.ConfigureRouteConvergenceIndex(modelBuilder, includeAnnotation: null);
     }
 }
 
@@ -19,7 +18,6 @@ public sealed class RuntimeSqlServerDbContext(DbContextOptions<RuntimeSqlServerD
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         RuntimeProviderModel.ConfigureText(modelBuilder, "nvarchar(max)");
-        RuntimeProviderModel.ConfigureRouteConvergenceIndex(modelBuilder, includeAnnotation: "SqlServer:Include");
     }
 }
 
@@ -29,7 +27,6 @@ public sealed class RuntimePostgreSqlDbContext(DbContextOptions<RuntimePostgreSq
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         RuntimeProviderModel.ConfigureText(modelBuilder, "text");
-        RuntimeProviderModel.ConfigureRouteConvergenceIndex(modelBuilder, includeAnnotation: "Npgsql:IndexInclude");
     }
 }
 
@@ -39,30 +36,11 @@ public sealed class RuntimeMySqlDbContext(DbContextOptions<RuntimeMySqlDbContext
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         RuntimeProviderModel.ConfigureText(modelBuilder, "longtext");
-        // No route convergence index: the binding identity columns are declared at 344 characters, and scope hash, type
-        // lookup key, activity, lookup key and hash come to more than InnoDB's 3072-byte key limit in utf8mb4, while MySQL
-        // has no INCLUDE. Its check keeps one row lookup per active binding of the type, a publish-time count.
     }
 }
 
 file static class RuntimeProviderModel
 {
-    /// <summary>
-    /// The covering index of the HTTP route-table convergence check (#2190), which every node runs on an interval: the
-    /// projection is answered from the index alone, so a check reads index entries, never rows. A provider with an
-    /// INCLUDE annotation carries the projected columns there; elsewhere they join the key.
-    /// </summary>
-    public static void ConfigureRouteConvergenceIndex(ModelBuilder modelBuilder, string? includeAnnotation)
-    {
-        var entity = modelBuilder.Entity<WorkflowTriggerBindingEntity>();
-        string[] keys = [nameof(WorkflowTriggerBindingEntity.ScopeKeyHash), nameof(WorkflowTriggerBindingEntity.StimulusTypeLookupKey), nameof(WorkflowTriggerBindingEntity.IsActive)];
-        string[] projection = [nameof(WorkflowTriggerBindingEntity.StimulusLookupKey), nameof(WorkflowTriggerBindingEntity.StimulusHash)];
-        var index = includeAnnotation is null
-            ? entity.HasIndex([.. keys, .. projection])
-            : entity.HasIndex(keys).HasAnnotation(includeAnnotation, projection);
-        index.HasDatabaseName(RuntimeTriggerBindingEfModule.RouteConvergenceIndexName);
-    }
-
     public static void ConfigureText(ModelBuilder modelBuilder, string type)
     {
         modelBuilder.Entity<UserTaskEntity>().Property(row => row.ContentJson).HasColumnType(type);

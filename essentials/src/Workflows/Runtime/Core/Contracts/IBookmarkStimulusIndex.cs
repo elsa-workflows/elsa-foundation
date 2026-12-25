@@ -30,7 +30,7 @@ public interface IBookmarkStimulusIndex
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Returns the distinct stimulus hashes (<see cref="StimulusHashes.DistinctOrdinal"/>) of the bookmarks of one
+    /// Returns the distinct stimulus hashes, compared ordinally, of the bookmarks of one
     /// stimulus type that are still waiting at <paramref name="evaluatedAt"/>: those with no
     /// <see cref="BookmarkState.ExpiresAt"/>, or one after it. Unlike the page scans this read applies expiry itself,
     /// because it returns hashes rather than rows and so leaves the caller nothing to filter. A per-node projection (the HTTP route table) compares the result between reads, so a

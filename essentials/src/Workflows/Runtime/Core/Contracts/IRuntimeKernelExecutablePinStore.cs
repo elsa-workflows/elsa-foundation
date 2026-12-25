@@ -32,7 +32,7 @@ public interface IRuntimeKernelExecutablePinStore
 {
     /// <summary>
     /// Protects all births in one Runtime transaction. Replays require the same immutable identity and issuance.
-    /// False means an exact pin has already been released and the caller must refuse the entire birth batch.
+    /// False means the caller must refuse the entire birth batch.
     /// </summary>
     ValueTask<bool> TryPinAsync(IReadOnlyCollection<RuntimeKernelExecutablePin> pins, CancellationToken cancellationToken = default);
 
@@ -70,6 +70,8 @@ public interface IRuntimeKernelExecutablePinStore
     /// <summary>
     /// Releases the exact pin after its issuing provider proves retirement or fenced absence. The callback must
     /// verify the stored issuance, tenant and birth. A lookup miss, expired lease or unreachable provider is unresolved.
+    /// Returns whether this call removed the pin. An attempt that pins the same issuance again after its release cannot
+    /// lead to a birth, and the next cleanup pass removes that pin too.
     /// </summary>
     ValueTask<bool> TryReleaseAsync(RuntimeKernelExecutablePin pin,
         Func<RuntimeKernelExecutablePin, CancellationToken, ValueTask<RuntimeKernelExecutablePinProof>> confirmAsync,

@@ -216,8 +216,7 @@ internal sealed partial class EfRuntimeKernelScheduleOccurrenceStore(
         RuntimeKernelScheduleOccurrenceCursor? after, RuntimeKernelScheduleOccurrenceCursor? through, int limit, bool materialized,
         CancellationToken token)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 100);
+        RequirePageLimit(limit);
         var query = ScopedOccurrences(scope, materialized);
         if (after is not null)
         {
@@ -234,14 +233,24 @@ internal sealed partial class EfRuntimeKernelScheduleOccurrenceStore(
         return await query.OrderBy(row => row.AcceptedAtUtcTicks).ThenBy(row => row.Id).Take(limit).ToArrayAsync(token);
     }
 
+    private static void RequirePageLimit(int limit)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 100);
+    }
+
     private IQueryable<RuntimeKernelScheduleOccurrenceEntity> ScopedOccurrences(TriggerScope scope, bool materialized)
+    {
+        var query = TenantOccurrences(scope).Where(row => row.RetiredAtUtcTicks == null);
+        return materialized ? query.Where(row => row.ActorReference != null) : query.Where(row => row.ActorReference == null);
+    }
+
+    private IQueryable<RuntimeKernelScheduleOccurrenceEntity> TenantOccurrences(TriggerScope scope)
     {
         var scopeKey = Bind(scope);
         var scopeHash = Hash(scopeKey);
         var tenantHash = Hash(JsonSerializer.Serialize(scope.TenantId));
-        var query = context.KernelScheduleOccurrences.AsNoTracking().Where(row =>
-            row.ScopeKeyHash == scopeHash && row.TenantKeyHash == tenantHash && row.RetiredAtUtcTicks == null);
-        return materialized ? query.Where(row => row.ActorReference != null) : query.Where(row => row.ActorReference == null);
+        return context.KernelScheduleOccurrences.AsNoTracking().Where(row => row.ScopeKeyHash == scopeHash && row.TenantKeyHash == tenantHash);
     }
 
     private static void RequireCursor(RuntimeKernelScheduleOccurrenceCursor cursor, string parameter)

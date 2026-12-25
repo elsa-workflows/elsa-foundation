@@ -282,6 +282,15 @@ internal static partial class KernelScheduleOccurrenceContract
             recoveryDeadline, _ => ValueTask.FromResult(recoveredAt)).AsTask());
         Assert.Equal(4, await context.KernelScheduleOccurrences.CountAsync());
 
+        var firstRetiredAt = new DateTimeOffset(retired.RetiredAtUtcTicks!.Value, TimeSpan.Zero);
+        Assert.Equal(0, await relay.DeleteRetiredAsync(scope, firstRetiredAt, 10));
+        Assert.Equal(1, await relay.DeleteRetiredAsync(scope, clock.GetUtcNow().AddTicks(1), 1));
+        Assert.False(await context.KernelScheduleOccurrences.AnyAsync(row => row.ActorReference == actorReference));
+        Assert.Equal(1, await relay.DeleteRetiredAsync(scope, clock.GetUtcNow().AddTicks(1), 10));
+        Assert.Equal(0, await relay.DeleteRetiredAsync(scope, clock.GetUtcNow().AddTicks(1), 10));
+        Assert.All(await context.KernelScheduleOccurrences.AsNoTracking().ToListAsync(), row => Assert.Null(row.RetiredAtUtcTicks));
+        Assert.Equal(2, await context.KernelScheduleOccurrences.CountAsync());
+
         await CheckDefaultAliasHandoffAsync(open);
         await CheckScheduleAdoptionAsync(open);
         await CheckControlScanAsync(open, intercepted);

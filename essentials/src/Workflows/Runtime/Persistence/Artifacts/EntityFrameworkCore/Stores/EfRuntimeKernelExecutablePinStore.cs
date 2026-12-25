@@ -164,32 +164,30 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             if (ProtectedArtifact() is { } artifact && await TryProtectedAsync(artifact) is { } covered) return covered;
             // An unshared pin keeps its first read outside the reconciliation below: a read that fails there
             // goes to the retry policy as it is, with no second read.
-            var first = shared is null ? await ReadBatchAsync(desired, cancellationToken) : default;
+            var first = shared is null ? await ReadMissingAsync(desired, cancellationToken) : [];
             try
             {
                 if (shared is not null && await TrySharedMaterialLockAsync() is { } sharedResult) return sharedResult;
-                var initial = shared is null ? first : await ReadBatchAsync(desired, cancellationToken);
-                if (initial.Released) return false;
-                if (initial.Missing.Count == 0 && test is null) return true;
+                var initial = shared is null ? first : await ReadMissingAsync(desired, cancellationToken);
+                if (initial.Count == 0 && test is null) return true;
                 var accepted = false;
                 // Acquire all immutable material dependencies before starting the Runtime transaction. Foundation
                 // can commit the actor birth only after this transaction makes the pins visible to Runtime GC.
-                await leases.ExecuteFencedAsync(Roots(initial.Missing),
+                await leases.ExecuteFencedAsync(Roots(initial),
                     $"kernel-executable-pin:{Guid.NewGuid():N}", async (grants, token) =>
                     {
                         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
                         try
                         {
-                            var current = await ReadBatchAsync(desired, token);
-                            if (current.Released) return;
-                            if (current.Missing.Count == 0 && test is null)
+                            var current = await ReadMissingAsync(desired, token);
+                            if (current.Count == 0 && test is null)
                             {
                                 accepted = true;
                                 return;
                             }
-                            var roots = Roots(current.Missing);
+                            var roots = Roots(current);
                             var deadlines = await material.FenceRootWriteLeasesAsync(grants, clock, token, expectedRoots: roots);
-                            accepted = await StageAndCommitAsync(transaction, current.Missing, deadlines, false, token);
+                            accepted = await StageAndCommitAsync(transaction, current, deadlines, false, token);
                         }
                         finally { context.ChangeTracker.Clear(); }
                     }, cancellationToken);
@@ -199,9 +197,8 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             catch
             {
                 // Reconcile an identical concurrent insert or a commit whose acknowledgement was lost.
-                var current = await ReadBatchAsync(desired, shared?.Caller ?? cancellationToken);
-                if (current.Released) return false;
-                if (test is not null || current.Missing.Count != 0) throw;
+                var current = await ReadMissingAsync(desired, shared?.Caller ?? cancellationToken);
+                if (test is not null || current.Count != 0) throw;
                 return true;
             }
         }
@@ -213,14 +210,13 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
             await using var transaction = await context.Database.BeginTransactionAsync(AdmissionRowLock.For(context).Isolation, cancellationToken);
             try
             {
-                var current = await ReadBatchAsync(desired, cancellationToken);
-                if (current.Released) return false;
+                var current = await ReadMissingAsync(desired, cancellationToken);
                 // The pins exist, so an earlier attempt committed them together with its write. The publication may
                 // have been replaced since. That does not undo the admission, and the caller's write is not asked again.
-                if (current.Missing.Count == 0) return true;
-                if (Roots(current.Missing) is not [var root] ||
+                if (current.Count == 0) return true;
+                if (Roots(current) is not [var root] ||
                     !await material.TryShareLockDependencyFreeRootAsync(root, rootProof, cancellationToken)) return null;
-                return await StageAndCommitAsync(transaction, current.Missing, [], true, cancellationToken);
+                return await StageAndCommitAsync(transaction, current, [], true, cancellationToken);
             }
             finally { context.ChangeTracker.Clear(); }
         }
@@ -376,7 +372,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         var query = OpenPins(context, scope).Where(row => string.Compare(row.Id, through) <= 0);
         if (after is not null) query = query.Where(row => string.Compare(row.Id, after) > 0);
         var rows = await query.OrderBy(row => row.Id).Take(limit + 1).ToArrayAsync(cancellationToken);
-        return new(rows.Take(limit).Select(row => ReadOpen(row, scope)).ToArray(), rows.Length > limit ? rows[limit - 1].Id : null);
+        return new(rows.Take(limit).Select(row => Read(row, scope)).ToArray(), rows.Length > limit ? rows[limit - 1].Id : null);
     }
 
     bool IRuntimeMaterialRetentionRootSource.IsCoveredBy(IWorkflowExecutableStore material) =>
@@ -393,9 +389,9 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         var scopeHash = Hash(scope.Value);
         // Read a single rowset and check both scope-key fields when validating each result.
         var query = context.KernelExecutablePins.AsNoTracking().Where(row =>
-            (row.ScopeKeyHash == scopeHash || row.ScopeKey == scopeKey) && row.ReleasedAtUtcTicks == null);
+            row.ScopeKeyHash == scopeHash || row.ScopeKey == scopeKey);
         await foreach (var row in query.AsAsyncEnumerable().WithCancellation(cancellationToken))
-            roots.Add(ReadOpen(row, scope).Executable.ArtifactId);
+            roots.Add(Read(row, scope).Executable.ArtifactId);
         return roots;
     }
 
@@ -411,7 +407,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         var id = Identity(pin);
         var row = await FindAsync(id, cancellationToken);
         if (row is null) return false;
-        if (CheckReplay(row, pin)) return true;
+        RequireSame(row, pin);
 
         RuntimeKernelExecutablePinProof proof;
         try { proof = await confirmAsync(pin, cancellationToken); }
@@ -423,38 +419,30 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         cancellationToken.ThrowIfCancellationRequested();
         if (proof is not (RuntimeKernelExecutablePinProof.BirthRetired or RuntimeKernelExecutablePinProof.IssuanceFencedAbsent)) return false;
 
-        var target = context.KernelExecutablePins.Where(item => item.Id == id && item.Revision == row.Revision &&
-            item.ScopeKey == row.ScopeKey && item.ScopeKeyHash == row.ScopeKeyHash && item.Fingerprint == row.Fingerprint &&
-            item.ArtifactId == row.ArtifactId && item.ContentJson == row.ContentJson && item.SchemaVersion == row.SchemaVersion && item.ReleasedAtUtcTicks == null);
-        var schemaVersion = RuntimeSchemaWriteVersion.For(context, RuntimeKernelExecutablePinEfModule.SchemaFamily,
-            RuntimeKernelExecutablePinEfModule.SchemaVersion, row.SchemaVersion);
-        var now = clock.GetUtcNow().UtcTicks;
-        if (await target.ExecuteUpdateAsync(update => update.SetProperty(item => item.ReleasedAtUtcTicks, now)
-            .SetProperty(item => item.ArtifactId, (string?)null).SetProperty(item => item.ContentJson, (string?)null)
-            .SetProperty(item => item.SchemaVersion, schemaVersion).SetProperty(item => item.Revision, 2), cancellationToken) == 1)
-            return true;
-        return await FindAsync(id, cancellationToken) is { } current && CheckReplay(current, pin);
+        // A pin never changes, so its identity and fingerprint name the row that was read.
+        return await context.KernelExecutablePins.Where(item => item.Id == id && item.Fingerprint == row.Fingerprint)
+            .ExecuteDeleteAsync(cancellationToken) == 1;
     }
 
-    private async ValueTask<(bool Released, List<RuntimeKernelExecutablePin> Missing)> ReadBatchAsync(
+    /// <summary>The pins of <paramref name="desired"/> that are not stored yet.</summary>
+    private async ValueTask<List<RuntimeKernelExecutablePin>> ReadMissingAsync(
         Dictionary<string, RuntimeKernelExecutablePin> desired, CancellationToken token)
     {
         var ids = desired.Keys.ToArray();
         var rows = await context.KernelExecutablePins.AsNoTracking().Where(row => ids.Contains(row.Id)).ToDictionaryAsync(row => row.Id, token);
         var missing = new List<RuntimeKernelExecutablePin>();
-        var released = false;
         foreach (var (id, pin) in desired)
         {
-            if (rows.TryGetValue(id, out var row)) released |= CheckReplay(row, pin);
+            if (rows.TryGetValue(id, out var row)) RequireSame(row, pin);
             else missing.Add(pin);
         }
-        return (released, missing);
+        return missing;
     }
 
     private static IQueryable<RuntimeKernelExecutablePinEntity> OpenPins(RuntimeDbContext context, PersistenceScope scope)
     {
         var scopeHash = Hash(scope.Value);
-        return context.KernelExecutablePins.AsNoTracking().Where(row => row.ScopeKeyHash == scopeHash && row.ReleasedAtUtcTicks == null);
+        return context.KernelExecutablePins.AsNoTracking().Where(row => row.ScopeKeyHash == scopeHash);
     }
 
     private Task<RuntimeKernelExecutablePinEntity?> FindAsync(string id, CancellationToken token) =>
@@ -465,30 +453,23 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         Id = Identity(pin), ScopeKey = Encode(pin.Scope.Value), ScopeKeyHash = Hash(pin.Scope.Value),
         Fingerprint = Fingerprint(pin), ArtifactId = Encode(pin.Executable.ArtifactId), ContentJson = RuntimeArtifactJson.Serialize(pin),
         SchemaVersion = RuntimeSchemaWriteVersion.For(context, RuntimeKernelExecutablePinEfModule.SchemaFamily,
-            RuntimeKernelExecutablePinEfModule.SchemaVersion), Revision = 1
+            RuntimeKernelExecutablePinEfModule.SchemaVersion)
     };
 
-    private static bool CheckReplay(RuntimeKernelExecutablePinEntity row, RuntimeKernelExecutablePin expected)
+    private static void RequireSame(RuntimeKernelExecutablePinEntity row, RuntimeKernelExecutablePin expected)
     {
         CheckEnvelope(row, expected.Scope);
         if (row.Id != Identity(expected) || row.Fingerprint != Fingerprint(expected))
             throw new InvalidDataException("The actor birth is already bound to a different executable pin or issuance.");
-        if (row.ReleasedAtUtcTicks is null)
-        {
-            if (ReadOpen(row, expected.Scope) != expected) throw InvalidPin();
-            return false;
-        }
-        if (row is not { Revision: 2, ReleasedAtUtcTicks: > 0, ArtifactId: null, ContentJson: null }) throw InvalidPin();
-        return true;
+        if (Read(row, expected.Scope) != expected) throw InvalidPin();
     }
 
-    private static RuntimeKernelExecutablePin ReadOpen(RuntimeKernelExecutablePinEntity row, PersistenceScope scope)
+    private static RuntimeKernelExecutablePin Read(RuntimeKernelExecutablePinEntity row, PersistenceScope scope)
     {
         CheckEnvelope(row, scope);
-        if (row is not { Revision: 1, ReleasedAtUtcTicks: null, ContentJson: { } json, ArtifactId: { } artifactId }) throw InvalidPin();
-        var pin = RuntimeArtifactJson.Deserialize<RuntimeKernelExecutablePin>(json);
+        var pin = RuntimeArtifactJson.Deserialize<RuntimeKernelExecutablePin>(row.ContentJson);
         Validate(pin, scope);
-        if (row.Id != Identity(pin) || row.Fingerprint != Fingerprint(pin) || artifactId != Encode(pin.Executable.ArtifactId)) throw InvalidPin();
+        if (row.Id != Identity(pin) || row.Fingerprint != Fingerprint(pin) || row.ArtifactId != Encode(pin.Executable.ArtifactId)) throw InvalidPin();
         return pin;
     }
 

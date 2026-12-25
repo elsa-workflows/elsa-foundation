@@ -147,8 +147,9 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
             if ((await FindRootAsync(transaction, tenant, occurrence.Schedule, token))?.Reference != occurrence.ScheduleReference)
                 return false;
             var creation = RootCreation.ForOccurrence(tenant, occurrence, workflow, await transaction.ReadIssuerAsync(token));
+            // Only a birth that was acknowledged is asked about here, so one without rows was deleted.
             return creation.Reference == reference &&
-                await FindBirthAsync(transaction, tenant, creation, true, token) is { Retired: true };
+                await FindBirthAsync(transaction, tenant, creation, true, token) is null or { Retired: true };
         }, cancellationToken);
     }
 
@@ -175,7 +176,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
         return actor.StartsWith(prefix, StringComparison.Ordinal) && Guid.TryParseExact(actor.AsSpan(prefix.Length), "N", out _);
     }
 
-    // The birth outlives the workflow, so an occurrence that was admitted once is never started again.
+    // The birth outlives the workflow by a week, so an occurrence that is delivered again in that time is not started again.
     private static async Task<StoredWorkflowBirth?> FindBirthAsync(IRootScheduleTransaction transaction, string tenant, RootCreation expected,
         bool confirmRetirement, CancellationToken token)
     {

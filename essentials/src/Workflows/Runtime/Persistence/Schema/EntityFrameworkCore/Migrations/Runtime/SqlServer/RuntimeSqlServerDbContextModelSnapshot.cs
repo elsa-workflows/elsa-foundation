@@ -668,9 +668,11 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .HasColumnType("nvarchar(64)");
 
                     b.Property<string>("ArtifactId")
+                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("ContentJson")
+                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Fingerprint")
@@ -679,13 +681,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .HasColumnType("nvarchar(64)");
 
                     b.Property<long>("InsertionOrdinal")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("ReleasedAtUtcTicks")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("Revision")
-                        .IsConcurrencyToken()
                         .HasColumnType("bigint");
 
                     b.Property<string>("SchemaVersion")
@@ -706,10 +701,10 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("SchemaVersion");
 
-                    b.HasIndex("ScopeKeyHash", "ReleasedAtUtcTicks", "Id")
+                    b.HasIndex("ScopeKeyHash", "Id")
                         .HasDatabaseName("IX_KernelExecutablePin_Open");
 
-                    b.HasIndex("ScopeKeyHash", "ReleasedAtUtcTicks", "InsertionOrdinal", "Id")
+                    b.HasIndex("ScopeKeyHash", "InsertionOrdinal")
                         .HasDatabaseName("IX_KernelExecutablePin_Scan");
 
                     b.ToTable("RuntimeKernelExecutablePins", (string)null);
@@ -718,10 +713,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
             modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeKernelExecutablePinScanEntity", b =>
                 {
                     b.Property<string>("ScopeKeyHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
-                    b.Property<string>("AfterId")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
@@ -2094,11 +2085,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     b.HasIndex("ScopeKeyHash", "ActivationIdHash", "TriggerBindingIdHash");
 
                     b.HasIndex("ScopeKeyHash", "ArtifactIdHash", "TriggerBindingIdHash");
-
-                    b.HasIndex("ScopeKeyHash", "StimulusTypeLookupKey", "IsActive")
-                        .HasDatabaseName("IX_elsa_runtime_trigger_binding_route_convergence");
-
-                    b.HasIndex("ScopeKeyHash", "StimulusTypeLookupKey", "IsActive").HasAnnotation("SqlServer:Include", new[] { "StimulusLookupKey", "StimulusHash" });
 
                     b.HasIndex("ScopeKeyHash", "TriggerBindingIdHash", "TriggerBindingId")
                         .IsUnique();

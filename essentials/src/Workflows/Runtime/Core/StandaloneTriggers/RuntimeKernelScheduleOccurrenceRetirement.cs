@@ -28,4 +28,10 @@ public interface IRuntimeKernelScheduleOccurrenceRetirementStore
     ValueTask<bool> TryRetireAsync(RuntimeKernelScheduleOccurrence occurrence, string actorReference,
         Func<RuntimeKernelScheduleOccurrence, string, CancellationToken, ValueTask<bool>> confirmRetired,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes up to <paramref name="limit"/> receipts that <see cref="TryRetireAsync"/> wrote before <paramref name="retiredBefore"/>, oldest first,
+    /// and returns how many. A receipt answers a repeated delivery of its occurrence, so keep it for longer than a delivery can repeat.
+    /// </summary>
+    ValueTask<int> DeleteRetiredAsync(TriggerScope scope, DateTimeOffset retiredBefore, int limit, CancellationToken cancellationToken = default);
 }

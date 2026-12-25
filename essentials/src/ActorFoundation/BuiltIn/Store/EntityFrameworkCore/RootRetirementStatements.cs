@@ -45,9 +45,9 @@ internal abstract class RootRetirementStatements
     }
 
     /// <summary>
-    /// Deletes up to <paramref name="count"/> retired runs whose <c>KeepUntil</c> has passed, with their birth, stored response and
-    /// deletion marker. A run that still has to delete its children, or that a child still names as its parent, is kept for another
-    /// <see cref="NeededRunDelay"/>, so that such runs don't slow every sweep. Several nodes may run it at once.
+    /// Deletes up to <paramref name="count"/> retired runs whose <c>KeepUntil</c> has passed, with their birth, stored response,
+    /// schedule lineage and deletion marker. A run that something still needs is kept for another <see cref="NeededRunDelay"/>, so
+    /// that such runs don't slow every sweep. Several nodes may run it at once.
     /// </summary>
     internal abstract string DeleteExpiredRuns(int count);
 
@@ -57,10 +57,16 @@ internal abstract class RootRetirementStatements
         FROM "elsa_engine_actor" i WHERE i."KeepUntil" < (SELECT {clock}) ORDER BY i."KeepUntil" LIMIT {count}
         """;
 
-    /// <summary>Whether something still needs the last rows of a run <c>i</c>.</summary>
+    /// <summary>
+    /// Whether something still needs the last rows of a run <c>i</c>: it still has to delete its children, a child names it as its
+    /// parent, a run that descends from it still holds its schedule occurrence, or it is a schedule itself.
+    /// </summary>
     private protected const string Needed = """
         EXISTS (SELECT 1 FROM "elsa_engine_child_cascade" c WHERE c."Reference" = i."Reference")
             OR EXISTS (SELECT 1 FROM "elsa_engine_actor" child WHERE child."Parent" = i."Id")
+            OR EXISTS (SELECT 1 FROM "elsa_engine_schedule_lineage" member
+                WHERE member."Tenant" = i."Tenant" AND member."RootReference" = i."Reference" AND NOT member."Retired")
+            OR EXISTS (SELECT 1 FROM "elsa_engine_schedule" schedule WHERE schedule."Reference" = i."Reference")
         """;
 
     /// <summary>The clause that holds the live compound root's row until the transaction ends, on engines that lock rows.</summary>
@@ -215,6 +221,8 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
             DELETE FROM "elsa_engine_journal" j USING gone WHERE j."Partition" = gone."Partition" AND j."Actor" = gone."Id"
         ), response AS (
             DELETE FROM "elsa_engine_root_response" r USING gone WHERE r."Reference" = gone."Reference"
+        ), lineage AS (
+            DELETE FROM "elsa_engine_schedule_lineage" l USING gone WHERE l."Reference" = gone."Reference"
         )
         DELETE FROM "elsa_engine_root" b USING gone WHERE b."Reference" = gone."Reference"
         """;
@@ -243,9 +251,12 @@ internal sealed class SqliteRootRetirementStatements : RootRetirementStatements
             DELETE FROM "elsa_engine_journal" WHERE ("Partition", "Actor") IN (SELECT i."Partition", i."Id" {gone});
             DELETE FROM "elsa_engine_root_response" WHERE "Reference" IN (SELECT i."Reference" {gone});
             DELETE FROM "elsa_engine_root" WHERE "Reference" IN (SELECT i."Reference" {gone});
+            DELETE FROM "elsa_engine_schedule_lineage" WHERE "Reference" IN (SELECT i."Reference" {gone})
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_root" b WHERE b."Reference" = "elsa_engine_schedule_lineage"."Reference");
             DELETE FROM "elsa_engine_actor" AS a WHERE a."Id" IN (SELECT i."Id" {gone})
                 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_root" b WHERE b."Reference" = a."Reference")
                 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_root_response" r WHERE r."Reference" = a."Reference")
+                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_schedule_lineage" l WHERE l."Reference" = a."Reference")
                 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_journal" j WHERE j."Partition" = a."Partition" AND j."Actor" = a."Id")
             """;
     }
