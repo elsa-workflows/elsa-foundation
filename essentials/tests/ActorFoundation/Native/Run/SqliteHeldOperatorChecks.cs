@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Elsa.ActorFoundation.Hosting;
 using Kernel.Durable;
 using Kernel.EntityFramework;
@@ -120,9 +121,9 @@ internal static partial class SqliteHostLifetimeChecks
             Require(jobInput.Outcome == Contract.AdmissionOutcome.Accepted, "the live-job refusal follows an earlier ordinary input");
 
             using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token);
-            var many = new List<Task<Contract.Reply>>(PostgresRootAdmission.HeldReplyLimit);
+            var many = new List<Task<Contract.Reply>>(OperatorAdmission.HeldCallerLimit);
             // Admit each row before submitting the next so the edge's admission limit cannot cap this fixture.
-            for (var index = 0; index < PostgresRootAdmission.HeldReplyLimit; index++)
+            for (var index = 0; index < OperatorAdmission.HeldCallerLimit; index++)
             {
                 many.Add(CallAsync(capacity, $"hold-{index}", window: 40_000, caller: waiting.Token));
                 await PendingAsync(capacity, index + 1);
