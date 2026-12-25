@@ -163,6 +163,7 @@ internal sealed class NativeTurn : Models.ITurn
     {
         public string AttemptId => "attempt-1";
         public int AttemptNumber => 1;
+        public int FailedAttempts => 0;
         public long? Deadline => null;
     }
     public void CancelJob(string key) { }

@@ -49,6 +49,9 @@ public sealed record ActivityFault(string Code, string Message)
 
     /// <summary>The family an authored <c>Fault</c> names for the fault, as the old core records it; null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FaultType { get; init; }
+
+    // Decided before the workflow sees the fault, so it is not stored.
+    [JsonIgnore] internal bool IsRetryable { get; init; }
 }
 
 /// <summary>What a suspended activity waits for. The model turns each into a kernel registration.</summary>

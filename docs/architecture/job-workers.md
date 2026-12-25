@@ -45,6 +45,8 @@ Every host runs background jobs, for all workflows of the cluster
 |---|---|---|
 | `JobsPerHost` | 64 | Jobs that one host runs at once. |
 | `JobsPerWorkflow` | 2 | Jobs of one workflow that run at once, over all hosts. |
+| `JobAttempts` | unset | How often any job runs at most when it [reports a failure](#a-job-that-fails). 1 turns retries off. |
+| `Jobs` | empty | `MaxAttempts` and `FirstDelay` of single jobs, by job name. |
 
 The defaults suit jobs that wait for other systems. On 4 cores shared with PostgreSQL, one host made 300 web calls of
 2 seconds each in 82 seconds with 8 jobs per host, 28 with 32, 18 with 64 and 19 with 128. Jobs that only compute finish no
@@ -71,6 +73,46 @@ than once, so its code needs the effect key below. Its result is applied once.
 
 When a workflow cannot apply the result of a job, it is parked and its other jobs go on. Recovering the workflow drops only
 that result.
+
+### A job that fails
+
+A failed job does not run again by default: its workflow gets the failure. The module that owns the job can allow retries. For
+a background activity that takes two declarations:
+
+```csharp
+[Background(MaxAttempts = 3, FirstRetryDelayMilliseconds = 10_000)]
+public sealed class ChargeCard(IPaymentService payments) : Activity<Receipt>
+{
+    // ...
+    return Fault("payment.busy", "The payment service is busy.", isRetryable: true);
+}
+```
+
+Only a fault that the activity reports as retryable counts. An exception, or a time limit that passes, ends the job.
+
+A host tunes this in its settings. It can lower or raise the attempts and change the delay, but it cannot turn retries on for a
+job whose module leaves them off:
+
+```json
+"JobAttempts": 5,
+"Jobs": {
+  "Acme.ChargeCard": { "MaxAttempts": 2, "FirstDelay": "00:01:00" }
+}
+```
+
+The delay doubles with every attempt, up to 5 minutes or the first delay when that is longer. During the delay the job holds
+no slot, and any host can run its next attempt. That attempt keeps the arguments, the effect key and the deadline of the job.
+When the deadline comes before the next attempt, the workflow gets the failure at once. A background activity has no deadline,
+only the time limit above, which starts again with every attempt. A waiting retry counts as a waiting job for the full queue
+above.
+
+Cancelling the workflow also cancels a job that waits for its next attempt. When the workflow runs on and only cancels the
+activity, the job is not stopped: its attempts go on, and the result is dropped.
+
+The host logs every retry. An attempt that is lost with its host is not a failure and does not count towards the limit
+([KernelJobRetries.cs](../../essentials/src/Workflows/Runtime/KernelInProcessHosting/KernelJobRetries.cs)).
+
+### The parts
 
 - **Background jobs inside an instance.** `StartJob` writes a ticket (`Kinds.Job` in
   [Messages.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Messages.cs); `JobTicket(Model, Key, Arguments)` in
@@ -169,7 +211,7 @@ written it does not, and this page claims no bound for it:
 |---|---|---|
 | Who owns an attempt | The partition owner, under its node lease (19 November; formerly the partition lease) | In process: unchanged. Remote: the job actor grants an attempt with its own lease and a grant token. |
 | Timeouts | None in the kernel; the model decides | An attempt deadline (hard), an attempt lease (renewed by heartbeat) and an optional invocation deadline. Each is a timer message in the job actor's commit, recalled when the attempt ends. In process, the deadline cancels the job's token. |
-| Retries | The model receives `job-finished` with an error and decides | The worker classifies a failure: retryable with an optional backoff, or terminal (Zeebe's fail-job command). The job actor keeps the count, enforces the attempt limit and applies the backoff as a due time. An expired lease or a passed deadline is a failed attempt that the job actor records itself. |
+| Retries | [A job that fails](#a-job-that-fails): the module declares what is safe to retry, the host sets limits, and the job's row keeps the count and the time of the next attempt | The worker classifies a failure: retryable with an optional backoff, or terminal (Zeebe's fail-job command). The job actor keeps the count, enforces the attempt limit and applies the backoff as a due time. An expired lease or a passed deadline is a failed attempt that the job actor records itself. |
 | What the code receives | Key, arguments, creation (`JobContext`) | Also the effect key, the attempt number, the attempt id, the deadline and a cancellation signal. |
 | Completion | Published in memory, applied in the owner's next commit | In process: unchanged. Remote: a message from the gateway; the job actor's turn validates it and sends the result in its commit. |
 | What a worker reports | Not applicable | Evidence. A stale worker's report is recorded and never replaces the selected result (an Elsa.Jobs idea the sketch keeps). |

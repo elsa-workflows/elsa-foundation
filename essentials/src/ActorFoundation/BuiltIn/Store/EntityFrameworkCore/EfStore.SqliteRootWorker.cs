@@ -89,7 +89,7 @@ public sealed partial class EfStore
         var actors = ids.Distinct(StringComparer.Ordinal).ToArray();
         if (actors.Length == 0) return [];
         // One bounded lookup ties each requested birth to that life's checkpoint. A pending or retired life
-        // still has its birth and returns no checkpoint. A missing birth is a malformed worker request.
+        // still has its birth and returns no checkpoint.
         var rows = await db.Database.SqlQuery<WorkerRootLoad>(UseSqliteRootClock($"""
             SELECT b."Tenant", b."Reference", b."Actor", b."Partition", b."Fingerprint",
                 i."Id", b."Creation", i."State", i."StateWire" AS "Wire", i."StateVersion", i."Revision",
@@ -103,7 +103,7 @@ public sealed partial class EfStore
                 AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant" AND NOT i."Retired"
             ORDER BY request.key
             """)).ToListAsync(token);
-        return MaterializeWorkerRoots(scope, rows, actors.Length);
+        return MaterializeWorkerRoots(scope, rows);
     }
 
     // The worker's pending creator read, on a context of its own (RootWorkerStatements).
@@ -194,80 +194,6 @@ public sealed partial class EfStore
             RETURNING *
             """)).AsNoTracking().ToListAsync(token);
         return rows is [var message] ? message : null;
-    }
-
-    internal static async Task<bool> BindSqliteRootTurnAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
-    {
-        var timedFault = turn.Status == InstanceStatus.Faulted;
-        // A Cancelled end comes from a Terminate, a parent's child input, or the model's own step Cancel on ordinary inputs (#6739).
-        var terminated = turn.Status == InstanceStatus.Cancelled &&
-            (turn.OperatorTermination || turn.Inputs is [{ FoundationRootChildInput: true }] ||
-                turn.Inputs.All(input => input.Operator is null));
-        if (turn.Status is not (InstanceStatus.Running or InstanceStatus.Finished) && !timedFault && !terminated ||
-            turn.Current.Suspended && !terminated || turn.OperatorSuspension is not null ||
-            !turn.TimedJob && turn.JobCompletion is not null)
-            throw new NotSupportedException("The staged SQLite root worker supports ordinary and timed job checkpoints.");
-
-        var family = RootState.Prefix;
-        var ended = turn.Status != InstanceStatus.Running;
-        var terminalHeader = ended ? 0 : RootTerminalHeaderBytes(turn.Current.Model, turn.Current.Definition);
-        var reserve = Math.Max(0, terminalHeader - Encoding.UTF8.GetByteCount(turn.Header));
-        var jobs = turn.JobState is null ? turn.Current.Jobs : turn.JobState.Jobs;
-        var nextGeneration = turn.JobState is null ? turn.Current.NextJobGeneration : turn.JobState.NextGeneration;
-        if (StableContentBytes(family, turn.State, turn.Header, turn.Wire, jobs, reserve, ended ? 0 : turn.Growth) > RootContentBytes)
-            throw new StoreException(Failure.Definite, "The encoded SQLite root checkpoint exceeds its storage budget.");
-
-        var actor = turn.Current.Actor;
-        var home = new InstanceRef(actor.Id).Partition;
-        var prior = await db.Database.SqlQuery<string>($"""
-            SELECT i."Header" AS "Value" FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
-                ON b."Reference" = i."Reference" AND b."Tenant" = i."Tenant"
-                AND b."Actor" = i."Id" AND b."Partition" = i."Partition"
-            WHERE b."Reference" = {turn.Reference} AND b."Tenant" = {turn.Tenant} AND b."Creation" = {actor.Creation}
-                AND i."Id" = {actor.Id} AND i."Partition" = {home} AND i."Revision" = {turn.Current.Revision}
-                AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."Suspended" = {turn.Current.Suspended}
-                AND i."ParkAt" IS NULL AND i."TerminalAt" IS NULL AND i."TerminalRevision" IS NULL
-                AND i."Jobs" IS NOT DISTINCT FROM {turn.Current.Jobs}
-                AND i."NextJobGeneration" IS NOT DISTINCT FROM {turn.Current.NextJobGeneration}
-            """).SingleOrDefaultAsync(token);
-        if (prior is null) return false;
-        var header = DurableKeyJson.Read<RootHeader>(prior);
-        if (header.Model != turn.Current.Model || header.Definition != turn.Current.Definition) return false;
-
-        var settled = turn.TimedJob
-            ? await ConsumeRootTimedInputsAsync(db, actor, turn.Inputs, turn.JobCompletion, token)
-            : await SettleSqliteRootInputsAsync(db, turn.Reference, actor,
-                turn.Inputs.Select(input => input.InboxKey).ToArray(), turn.Inputs, turn.Current.Suspended || turn.WithheldInputs,
-                token, issue: turn.Issue);
-        if (!settled) return false;
-        if (turn.Recalls is { Length: > 0 } recalls)
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "elsa_engine_message" WHERE "InboxScope" = {RootSelfScope}
-                    AND "Id" IN (SELECT value FROM json_each({Json.Write(recalls)}))
-                    AND "Target" = {actor.Id} AND "Sender" = {actor.Id} AND "Partition" = {home}
-                        AND "Kind" IN ({RootSelfWire}, {RootSelfTimerWire})
-                        AND "EventMatch" IS NULL AND "KeepUntil" IS NULL AND NOT "Done"
-                """, token);
-        if (turn.SettledJobs is { Length: > 0 } jobIds && !await DeleteRootTimedRowsAsync(db, actor, jobIds, token)) return false;
-
-        if (ended && !await ClearTerminalRootSelfAsync(db, actor, home, turn.Current.Revision, turn.Issue, includeImmediate: false, token))
-            return false;
-        var revision = turn.JournalRevision;
-        FormattableString update = $"""
-            UPDATE "elsa_engine_actor" SET "State" = {family + turn.State}, "Header" = {turn.Header},
-                "StateWire" = {turn.Wire}, "StateVersion" = {turn.StateVersion}, "Status" = {(int)turn.Status},
-                "Revision" = {revision}, "WriteRevision" = {revision},
-                "Jobs" = {jobs}, "NextJobGeneration" = {nextGeneration},
-                "Children" = CASE WHEN {turn.ChildEffects is not null} THEN {turn.ChildEffects?.Children} ELSE "Children" END,
-                "TerminalRevision" = CASE WHEN {ended} THEN {revision} END,
-                "TerminalAt" = CASE WHEN {ended} THEN /*sqlite-root-clock*/ END
-            WHERE "Id" = {actor.Id} AND "Partition" = {home} AND "Revision" = {turn.Current.Revision}
-                AND "Tenant" = {turn.Tenant} AND "Reference" = {turn.Reference}
-                AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = {actor.Id}))
-            """;
-        if (await db.Database.ExecuteSqlInterpolatedAsync(UseSqliteRootClock(update), token) != 1) return false;
-        await WriteRootListAsync(db, actor.Id, turn.Header, token);
-        return turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, turn.Tenant, token);
     }
 
     internal static async Task<bool> SettleSqliteRootInputsAsync(KernelDb db, string reference, CreationAddress actor,

@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
+using static Kernel.EntityFramework.EfStore;
 
 namespace Kernel.EntityFramework;
 
@@ -40,6 +41,7 @@ internal abstract class EngineDialect
         var context = Create(db.HostOptions);
         context.Database.SetDbConnection(db.Database.GetDbConnection());
         context.Database.SetCommandTimeout(db.Database.GetCommandTimeout());
+        context.Database.AutoSavepointsEnabled = false;
         if (db.Database.CurrentTransaction is { } transaction)
             context.Database.UseTransaction(transaction.GetDbTransaction());
         return context;
@@ -51,6 +53,16 @@ internal abstract class EngineDialect
     /// </summary>
     internal IQueryable<T> HoldShared<T>(ActorFoundationDbContext context, string where, params object[] values) where T : class =>
         context.Set<T>().FromSqlRaw($"SELECT * FROM \"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\" WHERE {where} {ForShare}", values);
+
+    /// <summary>The rows of <typeparamref name="T"/> that <paramref name="where"/> finds. Nobody else holds or changes them until the transaction ends.</summary>
+    internal IQueryable<T> Hold<T>(ActorFoundationDbContext context, string where, params object[] values) where T : class
+    {
+        var table = $"\"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\"";
+        return context.Set<T>().FromSqlRaw($"SELECT * FROM {table} WHERE {where} {ForUpdate(table)}", values);
+    }
+
+    /// <summary>What the list keeps of a workflow's header.</summary>
+    internal abstract RootListHeader ReadListHeader(string header);
 
     protected abstract ActorFoundationDbContext Create(DbContextOptions<KernelDb> host);
 
@@ -80,6 +92,8 @@ internal abstract class EngineDialect
 
         internal override string ForUpdate(params string[] tables) => "FOR UPDATE OF " + string.Join(", ", tables);
 
+        internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header).ForJsonb();
+
         protected override string ForShare => "FOR SHARE";
 
         internal override bool IsDuplicateKey(DbException error) => error.SqlState == PostgresErrorCodes.UniqueViolation;
@@ -108,6 +122,8 @@ internal abstract class EngineDialect
         private readonly SharedOptions<ActorFoundationSqliteDbContext> _options = new(options => options.UseSqlite());
 
         internal override string ForUpdate(params string[] tables) => "";
+
+        internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header);
 
         protected override string ForShare => "";
 

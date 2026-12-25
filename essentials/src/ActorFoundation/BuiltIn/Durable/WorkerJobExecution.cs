@@ -2,11 +2,16 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Durable;
 
+/// <summary>How one attempt at a job ended.</summary>
+/// <param name="Finished">What the job reports to its workflow when it does not run again.</param>
+/// <param name="RetryAfter">How long the failed job waits for its next attempt, or null when this attempt ends the job.</param>
+internal sealed record JobOutcome(JobFinished Finished, TimeSpan? RetryAfter);
+
 internal static class WorkerJobExecution
 {
     // The calling worker already holds a grant. Only its first committed entry can invoke the callback.
     // Staging and workflow acceptance are separate operations.
-    internal static async Task<JobFinished?> TryExecuteQualifiedWorkerJobAsync(
+    internal static async Task<JobOutcome?> TryExecuteQualifiedWorkerJobAsync(
         this IWorkerJobStore store, WorkerJobGrant grant, string worker, ActorAdapter adapter, CancellationToken token, string? expectedPayload = null,
         WorkerCallbackBinding? binding = null, Contract.IActorType? approvedHost = null)
     {
@@ -40,7 +45,7 @@ internal static class WorkerJobExecution
         return null;
     }
 
-    internal static async Task<JobFinished> InvokeAsync(WorkerJobGrant grant, ActorAdapter adapter, WorkerEntry entry, CancellationToken token,
+    private static async Task<JobOutcome> InvokeAsync(WorkerJobGrant grant, ActorAdapter adapter, WorkerEntry entry, CancellationToken token,
         Contract.IActorType? approvedHost = null)
     {
         var job = grant.Job;
@@ -49,15 +54,25 @@ internal static class WorkerJobExecution
         var context = new JobContext(entry.Target, ticket.Key, ticket.Arguments, job.Creation, grant.AttemptNumber, ticket.Deadline)
         {
             FoundationRoot = new(job.Tenant, binding.Reference, new(binding.TypeData, binding.Labels.ToDictionary(StringComparer.Ordinal))),
-            QualifiedAttemptId = grant.Attempt
+            QualifiedAttemptId = grant.Attempt, FailedAttempts = entry.FailedAttempts
         };
         token.ThrowIfCancellationRequested();
         string? value = null, error = null;
+        TimeSpan? retryAfter = null;
         // A result that arrives despite the cancellation still counts. A failure may be caused by it.
-        try { value = JobResultEncoding.Value(await adapter.ExecuteJobAsync(binding.Model, context, token, approvedHost)); }
+        try
+        {
+            var result = await adapter.ExecuteJobAsync(binding.Model, context, token, approvedHost);
+            if (result is Contract.RetryableJobFailure retryable)
+            {
+                retryAfter = retryable.RetryAfter;
+                result = retryable.Result;
+            }
+            value = JobResultEncoding.Value(result);
+        }
         catch (Exception) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
         catch (JobResultEncoding.LimitExceeded) { error = JobResultEncoding.Error; }
         catch (Exception failure) { error = JobResultEncoding.HandlerFailure(failure); }
-        return new(job.Key, value, error);
+        return new(new(job.Key, value, error), retryAfter);
     }
 }

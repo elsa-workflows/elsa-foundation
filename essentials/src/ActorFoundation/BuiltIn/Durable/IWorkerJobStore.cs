@@ -26,7 +26,12 @@ internal interface IWorkerJobStore
     Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token);
     /// <summary>Gives a job back before its lease ends. Only its worker may call this, after the job's code has returned without a result.</summary>
     Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token);
+    /// <summary>Gives a failed job back, and keeps every worker from it for <paramref name="delay"/>.</summary>
+    Task<RetryWorkerJob> TryRetryWorkerJobAsync(WorkerJobGrant grant, TimeSpan delay, CancellationToken token);
 }
+
+/// <summary>Whether a failed job runs again. <c>TooLate</c> means that its deadline comes before the next attempt.</summary>
+internal enum RetryWorkerJob { Refused, Retried, TooLate }
 
 internal enum WorkerScan { Queued, Staged, Assigned }
 
@@ -48,7 +53,7 @@ internal sealed record WorkerGeneratedChild(string BirthFingerprint, WorkerAttac
 // Only a change to the same live job's header permits another eligibility check.
 internal readonly record struct WorkerEntryResult(WorkerEntry? Entered = null, WorkerCallbackBinding? Changed = null);
 
-internal sealed record WorkerEntry(WorkerCallbackBinding Binding, Kernel.Runtime.InstanceRef Target, JobTicket Ticket);
+internal sealed record WorkerEntry(WorkerCallbackBinding Binding, Kernel.Runtime.InstanceRef Target, JobTicket Ticket, int FailedAttempts);
 
 internal sealed record WorkerJobIdentity(string Tenant, int Partition, string Actor, long Creation, string Key, long Generation);
 internal sealed record WorkerJobOrigin(string Tenant, int Partition, string Actor, long Creation);

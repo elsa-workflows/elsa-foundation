@@ -18,7 +18,6 @@
 .dashboard-widget-empty strong { color: var(--studio-text); }
 .dashboard-widget > footer { padding: .5rem 1rem; color: var(--studio-text-muted); border-top: 1px solid var(--studio-border); }
 .dashboard-widget button:focus-visible, .dashboard-widget select:focus-visible, .dashboard-page button:focus-visible, .dashboard-page select:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: 2px; }
-.studio-dialog.dashboard-widget-settings-dialog { width: min(32rem, calc(100vw - 32px)); }
 .dashboard-widget-settings-fields { min-height: 0; overflow: auto; }
 .dashboard-widget-settings-fields label { margin-block: 1rem; }
 .dashboard-widget-settings-error { margin-block: 1rem; color: var(--studio-danger-fg); }

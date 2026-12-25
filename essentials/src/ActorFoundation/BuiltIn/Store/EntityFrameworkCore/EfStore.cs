@@ -142,6 +142,9 @@ public class KernelDb : DbContext
     /// <summary>The root issuer's key, read for a commit that shares the transaction of the caller of its starts.</summary>
     internal byte[]? SharedInlineIssuerKey { get; set; }
 
+    /// <summary>The database's time at which the open commit's fence held.</summary>
+    internal long FencedAt { get; set; }
+
     internal List<RetiredReply>? RetiredReplies { get; set; }
 
     /// <summary>The partitions whose inbox the open transaction wrote where their owner cannot see it. Whoever commits
@@ -366,7 +369,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     }
 
     // Database time in milliseconds.
-    private string Now => Engine is not null ? Engine.Now : postgres ? "(extract(epoch from clock_timestamp()) * 1000)::bigint" : SqliteCommitDialect.MillisecondClock;
+    private string Now => Engine is not null ? Engine.Now : postgres ? RootClockMilliseconds : SqliteCommitDialect.MillisecondClock;
     private string False => postgres && Engine is null ? "false" : "0";
     private string Q(string sql) => Engine?.Sql(sql) ?? sql;
 
@@ -457,9 +460,9 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     {
         if (postgres && Engine is null && (batch.Seen.Concat(batch.Trial).Concat(batch.ClearJobTrials)
             .Concat(batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done).Concat(turn.Held ?? [])))
-            .Any(key => key.Match is null && (key.Scope is InboxKey.FoundationOccurrenceScope or RootSelfScope or RootJobScope or RootTimedJobScope)) ||
+            .Any(key => key.Match is null && (key.Scope is InboxKey.FoundationOccurrenceScope or RootSelfScope or RootTimedJobScope)) ||
             batch.Turns.Any(turn => turn.Sent.Any(message => message.InboxKey is { Match: null } key &&
-                (key.Scope == InboxKey.FoundationOccurrenceScope || root is null && (key.Scope is RootSelfScope or RootJobScope or RootTimedJobScope))))))
+                (key.Scope == InboxKey.FoundationOccurrenceScope || root is null && (key.Scope is RootSelfScope or RootTimedJobScope))))))
             throw new StoreException(Failure.Definite, "Qualified PostgreSQL inputs require their root checkpoint writer.");
         if (batch.Turns.Any(turn => turn.FoundationRootPublications is not null))
             throw new StoreException(Failure.Definite, "Generated-root event publication requires its qualified writer.");
@@ -1011,7 +1014,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                     JobGeneration = r.JobGeneration!.Value, Start = r.Start, Payload = r.Payload, Sender = r.Sender, Due = r.Due!.Value, ReplyTo = r.ReplyTo, KeepUntil = r.KeepUntil };
                 var message = key.Scope == 0 ? (db!.Database.IsSqlite() ? DecodeSqliteCreator(entity, true) : PostgresRootAdmission.DecodeCreator(entity, db?.HoldsRoots == true))
                     with { FoundationRootBinding = (root.Actor, root.Tenant, root.Reference) }
-                    : DecodeRootInput(db!, entity, root.Reference, RootSelfIssuer, true, true);
+                    : DecodeRootInput(db!, entity, root.Reference, RootSelfIssuer, timed: true);
                 if (root != bindings.ForInput(message.InboxKey)) throw RootShape();
                 return new Stored(message, r.Seq!.Value, r.Seen!.Value, r.Attempts!.Value, r.Trial!.Value)
                 {
@@ -1024,7 +1027,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             }
             if (key.Match is null &&
                 (PostgresRootAdmission.IsStoredCreator(r.Start) || PostgresRootAdmission.IsStoredDirect(r.Start) ||
-                    OperatorEnvelope.IsStored(r.Start) || IsStoredRootChildNotice(r.Start) || IsStoredRootChildInput(r.Start) || r.Start == RootChildCascadeWire || key.Scope is RootSelfScope or RootJobScope or RootTimedJobScope))
+                    OperatorEnvelope.IsStored(r.Start) || IsStoredRootChildNotice(r.Start) || IsStoredRootChildInput(r.Start) || r.Start == RootChildCascadeWire || key.Scope is RootSelfScope or RootTimedJobScope))
                 throw new StoreException(Failure.Definite, "PostgreSQL public inputs require a qualified foundation owner.");
             return new Stored(new Message(key.Id, new InstanceRef(r.Target!), r.Kind!, r.Payload, r.Sender, r.Start is null ? null : Json.Read<StartSpec>(r.Start), r.Due == 0 ? null : r.Due, r.KeepUntil, r.ReplyTo) { JobGeneration = r.JobGeneration!.Value }.WithInboxScope(key.Scope, key.Match),
                 r.Seq!.Value, r.Seen!.Value, r.Attempts!.Value, r.Trial!.Value);
@@ -1315,17 +1318,22 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     public async ValueTask<int> SweepAsync(CancellationToken cancellationToken = default)
     {
         await using var db = create();
-        await using var pinned = db.HoldsRoots ? await BeginPinnedRootOperationAsync(db, cancellationToken) : null;
-        if (pinned is null) await RequireStoreVersionsAsync(db, cancellationToken);
         var dialect = RequireDialect();
         var consumed = $""" AND "Done" = {dialect.True}""";
-        string[] deletes = db.HoldsRoots
-            ? [Delete("elsa_engine_message", "KeepUntil", consumed + """ AND "KeptBy" IS NULL"""), Delete("elsa_engine_start_receipt", "Until"),
-                Delete("elsa_engine_direct_receipt", "Until"), Delete("elsa_engine_operator_receipt", "Until")]
-            : [Delete("elsa_engine_message", "KeepUntil", consumed), Delete("Events", "KeepUntil")];
-        var removed = await db.Database.ExecuteSqlRawAsync(Q(string.Join(";\n", deletes)), cancellationToken);
-        if (pinned is not null) await pinned.CommitAsync(cancellationToken);
-        return removed;
+        if (!db.HoldsRoots)
+            return await DeleteAsync(Delete("elsa_engine_message", "KeepUntil", consumed), Delete("Events", "KeepUntil"));
+        var removed = await DeleteAsync(Delete("elsa_engine_message", "KeepUntil", consumed + """ AND "KeptBy" IS NULL"""),
+            Delete("elsa_engine_start_receipt", "Until"), Delete("elsa_engine_direct_receipt", "Until"), Delete("elsa_engine_operator_receipt", "Until"));
+        return removed + await DeleteAsync(RootRetirementStatements.For(db).DeleteExpiredRuns(ExpiredRowSweep.Batch));
+
+        async Task<int> DeleteAsync(params string[] statements)
+        {
+            await using var pinned = db.HoldsRoots ? await BeginPinnedRootOperationAsync(db, cancellationToken) : null;
+            if (pinned is null) await RequireStoreVersionsAsync(db, cancellationToken);
+            var rows = await db.Database.ExecuteSqlRawAsync(Q(string.Join(";\n", statements)), cancellationToken);
+            if (pinned is not null) await pinned.CommitAsync(cancellationToken);
+            return rows;
+        }
 
         string Delete(string table, string until, string and = "") => dialect.DeleteExpired(table, until, ExpiredRowSweep.Batch, and);
     }

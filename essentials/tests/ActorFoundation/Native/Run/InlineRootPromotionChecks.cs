@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.TestSupport;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
+using Kernel.Native.Preview;
 using Kernel.Runtime;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -164,8 +166,8 @@ internal static class InlineRootPromotionChecks
                     TestWf.Sequence("right", TestWf.Delay("right-timer", 90), TestWf.WriteLine("right-output", "right after recovery")),
                     TestWf.Sequence("later", TestWf.Delay("later-timer", 1_200), TestWf.WriteLine("later-output", "later after recovery"))))
                     { ExecutableSelection = "private-125-ordered-park" };
-                var shortJob = TestWf.AsBackground(new Node("short-job", typeof(PostgresRootTimedJobSettlement.ControlledJob)) { JobTimeout = TimeSpan.FromMilliseconds(900) });
-                var catchTimeout = Wf.Node<PostgresRootTimedJobSettlement.CatchTimeout>("catch-timeout").With(shortJob);
+                var shortJob = TestWf.AsBackground(new Node("short-job", typeof(ControlledJob)) { JobTimeout = TimeSpan.FromMilliseconds(900) });
+                var catchTimeout = Wf.Node<DirectApprovalWorkflow.CatchTimeout>("catch-timeout").With(shortJob);
                 var shortJobWorkflow = new Workflow("inline-short-job", TestWf.Sequence("run", catchTimeout,
                     Wf.SetOutput("job-result", "result", Binding.Result("catch-timeout")))) { ExecutableSelection = "private-125-short-job" };
                 var mixedJob = TestWf.AsBackground(new Node("mixed-job", typeof(CallService)) { JobTimeout = TimeSpan.FromMilliseconds(900) });
@@ -688,7 +690,7 @@ internal static class InlineRootPromotionChecks
                         "a job with a short timeout commits with its run, because any host may run it");
                     await using (CheckJobWorkers.Run(physical, owner, ownerAdapter, scope.Tenant, actor))
                         await WaitForFinishAsync(owner, physical, queued.Reference.Id);
-                    PostgresRootTimedJobSettlement.ControlledJob.Attempts.Clear();
+                    ControlledJob.Attempts.Clear();
                     Check(await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token) is { Status: InstanceStatus.Finished, TerminalAt: { } ended } &&
                         await physical.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
                         System.Text.Encoding.UTF8.GetString(output.Values).Contains("timeout", StringComparison.OrdinalIgnoreCase),
@@ -1151,6 +1153,17 @@ internal static class InlineRootPromotionChecks
 
         protected override void OnChildCompleted(CompositeContext context, ChildCompleted child) =>
             throw new InvalidOperationException("This activity does not start any children.");
+    }
+
+    public sealed class ControlledJob : Activity<string>
+    {
+        internal static readonly ConcurrentQueue<(string Actor, TaskCompletionSource<string> Exit)> Attempts = new();
+        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        {
+            var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Attempts.Enqueue((context.Instance.Id, gate));
+            return Complete(await gate.Task.WaitAsync(context.CancellationToken));
+        }
     }
 
     public sealed class FailOrderedTurn : CompositeActivity

@@ -3,9 +3,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
-/// <summary>How many background jobs run at once in this host, and of one workflow over all hosts.</summary>
-internal sealed record KernelJobLimits(int PerHost, int PerWorkflow);
-
 /// <summary>Reports a full job queue, and pauses the workflows of this host while it is full.</summary>
 internal sealed class KernelJobQueue(ILogger<KernelJobQueue> logger)
 {

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Elsa.Activities.Http.Kernel;
 using Elsa.Activities.Http.Models;
 using Elsa.Http.Core;
+using Elsa.Http.Core.Routing;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;

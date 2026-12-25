@@ -17,8 +17,6 @@
 .ad-designed-collection .ad-status-copy { color: var(--studio-text-muted); font-size: var(--studio-label-size); }
 .ad-designed-collection .ad-collection-empty > div { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .4rem; }
 
-.studio-dialog.ad-create-dialog { width: min(46rem, calc(100vw - 32px)); }
-
 @media (max-width: 600px) {
   .ad-designed-collection .ad-collection-filters > .studio-search { flex-basis: 100%; }
   .ad-designed-collection .ad-advanced-filter-fields { grid-template-columns: 1fr; }

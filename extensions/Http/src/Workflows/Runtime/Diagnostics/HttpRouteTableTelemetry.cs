@@ -14,7 +14,6 @@ public static class HttpRouteTableTelemetry
 
     public const string SuccessOutcome = "success";
     public const string FailedOutcome = "failed";
-    public const string CancelledOutcome = "cancelled";
 
     private static readonly Lazy<ActivitySource> ActivitySource = new(
         () => new(ActivitySourceName),

@@ -28,13 +28,6 @@ internal abstract class RootSelfStatements
     /// <summary>The database clock in Unix milliseconds that publishes a timed job's result.</summary>
     internal abstract Task<long> ReadTimedJobClockAsync(KernelDb db, CancellationToken token);
 
-    /// <summary>Whether the database clock has reached <paramref name="deadline"/>.</summary>
-    internal abstract Task<bool> IsDueAsync(KernelDb db, long deadline, CancellationToken token);
-
-    /// <summary>The actor's pending timed job inputs <paramref name="ids"/> in sequence order, held until the transaction ends.</summary>
-    internal abstract Task<List<MessageEntity>> ReadTimedInputsAsync(KernelDb db, CreationAddress actor, string[] ids,
-        CancellationToken token);
-
     /// <summary>Deletes the actor's pending timed job inputs <paramref name="ids"/>. Returns how many it deleted.</summary>
     internal abstract Task<int> DeleteTimedInputsAsync(KernelDb db, CreationAddress actor, string[] ids, CancellationToken token);
 

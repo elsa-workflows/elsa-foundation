@@ -1,40 +1,19 @@
 using System.Diagnostics;
-using Elsa.Http.Core.Contracts;
+using Elsa.Http.Core.Routing;
 using Elsa.Primitives.Diagnostics;
 using Elsa.Workflows.Runtime.Http.Contracts;
 using Elsa.Workflows.Runtime.Http.Diagnostics;
-using Elsa.Workflows.Runtime.Http.Models;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Workflows.Runtime.Http.Services;
 
 /// <inheritdoc />
-/// <remarks>
-/// The fingerprint kept for <see cref="ConvergeAsync"/> describes the rows that were loaded. A failed refresh forgets
-/// it, so the next check rebuilds rather than trust a table in an unknown state.
-/// </remarks>
-public sealed class HttpEndpointRouteTableSynchronizer(IServiceScopeFactory scopeFactory) : IHttpEndpointRouteTableSynchronizer, IDisposable
+public sealed class HttpEndpointRouteTableSynchronizer(IRouteTable routeTable, IServiceScopeFactory scopeFactory) : IHttpEndpointRouteTableSynchronizer, IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    // Null until a refresh succeeds. Read and written only under _gate.
-    private string? _refreshedFingerprint;
-
-    public ValueTask RefreshAsync(CancellationToken cancellationToken = default) =>
-        ObserveRefreshAsync(async () =>
-        {
-            await _gate.WaitAsync(cancellationToken);
-            try
-            {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                _refreshedFingerprint = null;
-                return await LoadAsync(scope.ServiceProvider, await ResolveAsync(scope.ServiceProvider, cancellationToken));
-            }
-            finally
-            {
-                _gate.Release();
-            }
-        });
+    // Null until the first load. Read and written only under _gate.
+    private IReadOnlyList<HttpRoute>? _loaded;
 
     public async ValueTask<bool> ConvergeAsync(CancellationToken cancellationToken = default)
     {
@@ -42,12 +21,12 @@ public sealed class HttpEndpointRouteTableSynchronizer(IServiceScopeFactory scop
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var routeSet = await ResolveAsync(scope.ServiceProvider, cancellationToken);
-            if (routeSet.Fingerprint == _refreshedFingerprint)
+            var routes = await scope.ServiceProvider.GetRequiredService<IHttpEndpointRoutesResolver>().ResolveAsync(cancellationToken);
+            if (_loaded is not null && routes.SequenceEqual(_loaded))
                 return false;
 
-            _refreshedFingerprint = null;
-            await ObserveRefreshAsync(() => LoadAsync(scope.ServiceProvider, routeSet));
+            Load(routes);
+            _loaded = routes;
             return true;
         }
         finally
@@ -58,50 +37,26 @@ public sealed class HttpEndpointRouteTableSynchronizer(IServiceScopeFactory scop
 
     public void Dispose() => _gate.Dispose();
 
-    private static ValueTask<HttpEndpointRouteSet> ResolveAsync(IServiceProvider services, CancellationToken cancellationToken) =>
-        services.GetRequiredService<IHttpEndpointRoutesResolver>().ResolveRouteSetAsync(cancellationToken);
-
-    private async Task<int> LoadAsync(IServiceProvider services, HttpEndpointRouteSet routeSet)
-    {
-        await services.GetRequiredService<IRouteTable>().Refresh(routeSet.Routes);
-        _refreshedFingerprint = routeSet.Fingerprint;
-        return routeSet.Routes.Count;
-    }
-
-    private static async ValueTask ObserveRefreshAsync(Func<Task<int>> refresh)
+    private void Load(IReadOnlyList<HttpRoute> routes)
     {
         var started = Stopwatch.GetTimestamp();
-        var outcome = HttpRouteTableTelemetry.SuccessOutcome;
-        int? routeCount = null;
-        using var activity = ObservationalTelemetryScope.Start(
-            HttpRouteTableTelemetry.GetActivitySource,
-            HttpRouteTableTelemetry.ActivityName);
-
+        var outcome = HttpRouteTableTelemetry.FailedOutcome;
+        using var activity = ObservationalTelemetryScope.Start(HttpRouteTableTelemetry.GetActivitySource, HttpRouteTableTelemetry.ActivityName);
+        activity.SetTag(HttpRouteTableTelemetry.RouteCountTag, routes.Count);
         try
         {
-            routeCount = await refresh();
+            routeTable.Replace(routes);
+            outcome = HttpRouteTableTelemetry.SuccessOutcome;
         }
-        catch (OperationCanceledException)
+        catch
         {
-            outcome = HttpRouteTableTelemetry.CancelledOutcome;
-            activity.SetStatus(ActivityStatusCode.Error);
-            throw;
-        }
-        catch (Exception)
-        {
-            outcome = HttpRouteTableTelemetry.FailedOutcome;
             activity.SetStatus(ActivityStatusCode.Error);
             throw;
         }
         finally
         {
-            var tags = new TagList { { HttpRouteTableTelemetry.OutcomeTag, outcome } };
             activity.SetTag(HttpRouteTableTelemetry.OutcomeTag, outcome);
-            if (routeCount is not null)
-            {
-                activity.SetTag(HttpRouteTableTelemetry.RouteCountTag, routeCount.Value);
-            }
-
+            var tags = new TagList { { HttpRouteTableTelemetry.OutcomeTag, outcome } };
             activity.Observe(
                 HttpRouteTableTelemetry.GetDuration,
                 histogram => histogram.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, tags));

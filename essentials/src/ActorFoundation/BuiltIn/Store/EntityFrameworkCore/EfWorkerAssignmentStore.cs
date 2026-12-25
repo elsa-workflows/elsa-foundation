@@ -94,8 +94,8 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
         var rows = await _engine.Database.SqlQueryRaw<JobRow>($$"""
             SELECT i."Status", i."Retired", i."Suspended", i."ParkAt", i."ParkClearing", i."ParkLiveJob", i."ParkJobResult", i."Header", i."Parent",
                 i."Fault", i."Jobs", b."Reference", b."Fingerprint", b."Creator", b."Executable",
-                a."OriginPartition", a."OriginActor", a."OriginCreation", a."Deadline", a."AttemptNumber", a."Slot", a."Worker", a."Attempt",
-                a."LeaseUntil", a."EnteredAt", a."PendingResult" IS NOT NULL AS "HasPendingResult", a."ReceiptUntil", a."ReceiptResult"
+                a."OriginPartition", a."OriginActor", a."OriginCreation", a."Deadline", a."AttemptNumber", a."FailedAttempts", a."AvailableAt",
+                a."Slot", a."Worker", a."Attempt", a."LeaseUntil", a."EnteredAt", a."PendingResult" IS NOT NULL AS "HasPendingResult", a."ReceiptUntil", a."ReceiptResult"
             FROM "elsa_engine_actor" i
             JOIN "elsa_engine_root" b ON b."Tenant" = i."Tenant" AND b."Reference" = i."Reference" AND b."Partition" = i."Partition" AND b."Actor" = i."Id"
             JOIN "elsa_engine_worker_assignment" a ON a."Tenant" = b."Tenant" AND a."Partition" = b."Partition" AND a."Actor" = b."Actor"
@@ -111,7 +111,7 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
     {
         var row = await Find(job).Where(row => row.ReceiptUntil != null).AsNoTracking().SingleOrDefaultAsync(token);
         return row is null ? null : new(new(row.Tenant, row.OriginPartition, row.OriginActor, row.OriginCreation), row.Deadline, row.AttemptNumber,
-            row.Slot, row.Worker, row.Attempt, row.LeaseUntil, row.EnteredAt, row.PendingResult is not null, new(row.ReceiptUntil!.Value, row.ReceiptResult!));
+            row.FailedAttempts, row.AvailableAt, row.Slot, row.Worker, row.Attempt, row.LeaseUntil, row.EnteredAt, row.PendingResult is not null, new(row.ReceiptUntil!.Value, row.ReceiptResult!));
     }
 
     public async Task<Message?> ReadTicketAsync(WorkerJobIdentity job, CancellationToken token)
@@ -145,7 +145,8 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
         {
             await WriteAsync(Find(grant.Job).ExecuteUpdateAsync(row => row
                 .SetProperty(x => x.Slot, grant.Slot).SetProperty(x => x.Worker, grant.Worker).SetProperty(x => x.Attempt, grant.Attempt)
-                .SetProperty(x => x.LeaseUntil, grant.LeaseUntil).SetProperty(x => x.AttemptNumber, grant.AttemptNumber), token));
+                .SetProperty(x => x.LeaseUntil, grant.LeaseUntil).SetProperty(x => x.AttemptNumber, grant.AttemptNumber)
+                .SetProperty(x => x.AvailableAt, (long?)null), token));
             return true;
         }
         // The slot is the only unique key that this changes.
@@ -158,11 +159,12 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
     public Task RenewLeaseAsync(WorkerJobIdentity job, long until, CancellationToken token) =>
         WriteAsync(Find(job).ExecuteUpdateAsync(row => row.SetProperty(x => x.LeaseUntil, until), token));
 
-    public Task ReleaseAsync(WorkerJobIdentity job, CancellationToken token) =>
+    public Task ReleaseAsync(WorkerJobIdentity job, int failedAttempts, long? availableAt, CancellationToken token) =>
         WriteAsync(Find(job).ExecuteUpdateAsync(row => row
             .SetProperty(x => x.Slot, (int?)null).SetProperty(x => x.Worker, (string?)null).SetProperty(x => x.Attempt, (string?)null)
             .SetProperty(x => x.LeaseUntil, (long?)null).SetProperty(x => x.EnteredAt, (long?)null)
-            .SetProperty(x => x.PendingResult, (string?)null), token));
+            .SetProperty(x => x.PendingResult, (string?)null).SetProperty(x => x.FailedAttempts, failedAttempts)
+            .SetProperty(x => x.AvailableAt, availableAt), token));
 
     public Task SavePendingResultAsync(WorkerJobIdentity job, string payload, CancellationToken token) =>
         WriteAsync(Find(job).ExecuteUpdateAsync(row => row.SetProperty(x => x.PendingResult, payload), token));
@@ -192,7 +194,7 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
         var rows = Jobs.Where(row => row.Tenant == tenant);
         var partitions = await (scan switch
         {
-            WorkerScan.Queued => rows.Where(row => row.Slot == null && row.ReceiptUntil == null).OrderBy(row => row.Partition).Select(row => (int?)row.Partition),
+            WorkerScan.Queued => Waiting(tenant).OrderBy(row => row.Partition).Select(row => (int?)row.Partition),
             // A saved result keeps its slot, and the index of saved results starts with the partition. So this counts every slot.
             WorkerScan.Staged => rows.Where(row => row.Slot != null).OrderBy(row => row.OriginPartition)
                 .Select(row => row.PendingResult != null ? (int?)row.Partition : null),
@@ -206,12 +208,13 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
     public Task<int[]> FindPartitionsAsync(string tenant, int[] partitions, WorkerScan scan, CancellationToken token)
     {
         var rows = Jobs.Where(row => row.Tenant == tenant);
+        var waiting = Waiting(tenant);
         var known = _engine.Set<StoredPartition>()
             .Where(partition => partitions.Contains(partition.Id));
         return (scan switch
         {
-            WorkerScan.Queued => known.Where(partition => rows
-                .Where(row => row.Partition == partition.Id && row.Slot == null && row.ReceiptUntil == null).Select(row => (int?)row.Partition).FirstOrDefault() != null),
+            WorkerScan.Queued => known.Where(partition => waiting
+                .Where(row => row.Partition == partition.Id).Select(row => (int?)row.Partition).FirstOrDefault() != null),
             WorkerScan.Staged => known.Where(partition => rows
                 .Where(row => row.Partition == partition.Id && row.PendingResult != null).Select(row => (int?)row.Partition).FirstOrDefault() != null),
             WorkerScan.Assigned => known.Where(partition => rows
@@ -222,25 +225,24 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
 
     public async Task<WorkerJobCount> CountAsync(string tenant, int limit, CancellationToken token)
     {
-        var rows = Jobs.Where(row => row.Tenant == tenant);
         return new(
-            await rows.Where(row => row.Slot == null && row.ReceiptUntil == null).OrderBy(row => row.Partition).Take(limit).CountAsync(token),
-            await rows.Where(row => row.Slot != null).OrderBy(row => row.OriginPartition).Take(limit).CountAsync(token));
+            await Waiting(tenant).OrderBy(row => row.Partition).Take(limit).CountAsync(token),
+            await Jobs.Where(row => row.Tenant == tenant && row.Slot != null).OrderBy(row => row.OriginPartition).Take(limit).CountAsync(token));
     }
 
     public async Task<WaitingWorkerJob[]> ReadWaitingAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token)
     {
-        var rows = await After(Jobs.Where(row => row.Tenant == tenant && row.Partition == partition && row.Slot == null && row.ReceiptUntil == null), after)
+        var rows = await After(Waiting(tenant).Where(row => row.Partition == partition), after)
             .OrderBy(row => row.Actor).ThenBy(row => row.Creation).ThenBy(row => row.Generation).Take(limit)
             .Select(row => new
             {
-                row.Actor, row.Creation, row.JobKey, row.Generation, row.AttemptNumber, row.Deadline,
+                row.Actor, row.Creation, row.JobKey, row.Generation, row.AttemptNumber, row.Deadline, row.AvailableAt,
                 TakenSlots = Jobs.Count(other => other.Slot != null && other.Tenant == row.Tenant && other.OriginPartition == row.OriginPartition &&
                     other.OriginActor == row.OriginActor && other.OriginCreation == row.OriginCreation)
             }).ToArrayAsync(token);
         return Array.ConvertAll(rows, row => new WaitingWorkerJob(
             new(tenant, partition, row.Actor, row.Creation, DurableKeyJson.Read<string>(row.JobKey), row.Generation),
-            row.AttemptNumber, row.Deadline, row.TakenSlots));
+            row.AttemptNumber, row.Deadline, row.AvailableAt, row.TakenSlots));
     }
 
     public async Task<PendingWorkerResult[]> ReadPendingAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token)
@@ -277,6 +279,10 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
             .Select(GrantRow.Read).ToArrayAsync(token);
         return Array.ConvertAll(page, row => new AssignedWorkerJob(row.Decode(), row.HasPendingResult));
     }
+
+    // The index of the waiting jobs starts with the tenant and the pool. Every job is in the default pool.
+    private IQueryable<WorkerAssignmentEntity> Waiting(string tenant) =>
+        Jobs.Where(row => row.Tenant == tenant && row.Pool == WorkerAssignmentEntity.DefaultPool && row.Slot == null && row.ReceiptUntil == null);
 
     private IQueryable<WorkerAssignmentEntity> Find(WorkerJobIdentity job)
     {
@@ -318,6 +324,8 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
         public required long OriginCreation { get; init; }
         public required long Deadline { get; init; }
         public required int AttemptNumber { get; init; }
+        public required int FailedAttempts { get; init; }
+        public required long? AvailableAt { get; init; }
         public required int? Slot { get; init; }
         public required string? Worker { get; init; }
         public required string? Attempt { get; init; }
@@ -335,8 +343,8 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
                 new(new((InstanceStatus)Status, Retired, Suspended, parked, KeepsParkedJobs: parked && ParkLiveJob is not null && ParkClearing is null),
                     Reference, Fingerprint, Generated: Executable is null && Creator == "root:" + job.Actor, header.Model, header.TypeData, header.Labels,
                     Parent, Fault, Jobs, ParkLiveJob, ParkJobResult),
-                new(new(job.Tenant, OriginPartition, OriginActor, OriginCreation), Deadline, AttemptNumber, Slot, Worker, Attempt, LeaseUntil,
-                    EnteredAt, HasPendingResult, ReceiptUntil is { } until ? new(until, ReceiptResult!) : null));
+                new(new(job.Tenant, OriginPartition, OriginActor, OriginCreation), Deadline, AttemptNumber, FailedAttempts, AvailableAt, Slot, Worker, Attempt,
+                    LeaseUntil, EnteredAt, HasPendingResult, ReceiptUntil is { } until ? new(until, ReceiptResult!) : null));
         }
     }
 

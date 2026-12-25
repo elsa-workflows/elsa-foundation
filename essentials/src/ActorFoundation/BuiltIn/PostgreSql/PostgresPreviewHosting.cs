@@ -284,7 +284,7 @@ public static partial class PostgresPreviewHosting
             {
                 List<Task> loops =
                 [
-                    watchdog.RunAsync(stop, RecordLoopError),
+                    watchdog.RunAsync(RecordLoopError, stop),
                     ExpiredRowSweep.RunAsync(store, RecordLoopError, stop),
                     RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop)
                 ];

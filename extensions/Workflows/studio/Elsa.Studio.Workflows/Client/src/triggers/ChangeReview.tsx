@@ -118,7 +118,7 @@ export function ChangeReviewDialog({
       open
       title={`Review ${label(command.kind).toLowerCase()}`}
       description="Inspect the projected impact on this shared trigger before applying the change."
-      className="wf-trigger-review-dialog"
+      size="wide"
       dismissOnOutsideClick={false}
       onClose={() => onCancel()}
     >

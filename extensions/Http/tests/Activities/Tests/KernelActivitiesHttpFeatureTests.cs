@@ -3,7 +3,7 @@ using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Constants;
 using Elsa.Activities.Http.Middleware;
 using Elsa.Api.AspNetCore;
-using Elsa.Http.Core.Options;
+using Elsa.Http.Core.Routing;
 using Elsa.Activities.Http.Options;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;

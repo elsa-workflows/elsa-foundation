@@ -12,8 +12,19 @@ public interface IJob
     string? Arguments { get; }
     string AttemptId { get; }
     int AttemptNumber { get; }
+
+    /// <summary>How many earlier attempts ended in a <see cref="RetryableJobFailure"/>. Attempts lost with their host don't count.</summary>
+    int FailedAttempts { get; }
     long? Deadline { get; }
 }
+
+/// <summary>
+/// What <see cref="IActorType.ExecuteJobAsync"/> returns when the job failed and may run again. The foundation runs it again after
+/// <paramref name="RetryAfter"/>, as a new attempt with the same arguments and deadline. The failure ends the job when the deadline comes first.
+/// </summary>
+/// <param name="RetryAfter">The least time until the next attempt.</param>
+/// <param name="Result">The job's result when it does not run again.</param>
+public sealed record RetryableJobFailure(TimeSpan RetryAfter, object? Result);
 
 /// <summary>The durable actor's code. The foundation owns admission, delivery, persistence and recovery.</summary>
 public interface IActorType

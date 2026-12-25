@@ -9,7 +9,7 @@ public static class WatchdogChecks
 {
     private static readonly TimeSpan Lease = TimeSpan.FromMilliseconds(300);
 
-    public static async Task<int> RunAsync() => Report(Contract()) | Report(await OwnerPathAsync()) | Report(await BesideAsync());
+    public static async Task<int> RunAsync() => Report(Contract()) | Report(await OwnerPathAsync()) | Report(await FailingPolicyAsync()) | Report(await BesideAsync());
     private static int Report((bool Ok, string What) r) { Console.WriteLine($"{(r.Ok ? "ok" : "FAIL")} {r.What}"); return r.Ok ? 0 : 1; }
     // B1 of #4922: every member of the store contract is the watched store's own, so no interface default stands in for the
     // inner store's (the 5a wrapper bug); the owner-path table below holds the watched ones to the watchdog.
@@ -45,6 +45,26 @@ public static class WatchdogChecks
         return (unwatched.Count == 0, $"every owner-path call of the watched store is closed at twice the lease: unwatched [{string.Join(", ", unwatched)}]");
     }
 
+    // An end-process policy that throws is reported while the loop runs, and the loop still closes a later stuck call.
+    private static async Task<(bool, string)> FailingPolicyAsync()
+    {
+        var failure = new InvalidOperationException("the end-process policy failed");
+        var reported = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var watchdog = new Watchdog(Lease, _ => throw failure);
+        using var end = new CancellationTokenSource();
+        var loop = watchdog.RunAsync(error => reported.TrySetResult(error), end.Token);
+        var store = DispatchProxy.Create<IKernelStore, HangingStore>();
+        ((HangingStore)(object)store).IgnoresClose = true;
+        _ = watchdog.Watch(store).LoadAsync([]).AsTask();
+        await Until(() => reported.Task.IsCompleted);
+        var atOnce = reported.Task.IsCompletedSuccessfully && reported.Task.Result == failure && !loop.IsCompleted;
+        var later = watchdog.Watch(DispatchProxy.Create<IKernelStore, HangingStore>()).LoadAsync([]).AsTask();
+        var closed = await Task.WhenAny(later, Task.Delay(TimeSpan.FromSeconds(5))) == later;
+        await end.CancelAsync();
+        await loop;
+        return (atOnce && closed, $"an end-process policy that throws is reported at once {atOnce}, and a later stuck call is still closed {closed}");
+    }
+
     // L2 and A1: the loop runs off the node's scheduler, guards a graceful stop whose last pass is stuck in a commit (it
     // closes it, and the stop ends), and ends after that stop; it ends on a kill; and an error of its own is recorded.
     private static async Task<(bool, string)> BesideAsync()
@@ -53,7 +73,7 @@ public static class WatchdogChecks
         var watchdog = new Watchdog(Lease, ended.Add);
         var host = new StuckHost(watchdog.Watch(DispatchProxy.Create<IKernelStore, HangingStore>()));
         bool offNode = false, besideEnded = false, killEnded = false;
-        var node = Node(host, async t => { offNode = TaskScheduler.Current == TaskScheduler.Default; await watchdog.RunAsync(t); besideEnded = true; });
+        var node = Node(host, async t => { offNode = TaskScheduler.Current == TaskScheduler.Default; await watchdog.RunAsync(_ => { }, t); besideEnded = true; });
         await node.StartAsync(host);
         await Until(() => host.Stuck);
         var stop = node.StopAsync().AsTask();
@@ -76,9 +96,12 @@ public static class WatchdogChecks
     /// <summary>A store whose every call hangs until its token is cancelled, as a call on a stuck connection that aborts on a close.</summary>
     public class HangingStore : DispatchProxy
     {
+        /// <summary>The connection cannot be closed: the call outlives its token too.</summary>
+        public bool IgnoresClose { get; set; }
+
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
-            var hang = Task.Delay(Timeout.Infinite, args?.OfType<CancellationToken>().FirstOrDefault() ?? default);
+            var hang = Task.Delay(Timeout.Infinite, IgnoresClose ? default : args?.OfType<CancellationToken>().FirstOrDefault() ?? default);
             if (method!.ReturnType == typeof(ValueTask)) return new ValueTask(hang);
             return typeof(HangingStore).GetMethod(nameof(Hang), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(method.ReturnType.GetGenericArguments()[0]).Invoke(null, [hang]);
         }

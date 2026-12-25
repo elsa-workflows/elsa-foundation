@@ -100,6 +100,18 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         Category = "Performance", DefaultValue = "2")]
     public int JobsPerWorkflow { get; set; } = 2;
 
+    /// <summary>Unset: the module that declares a job decides. One turns retries off.</summary>
+    [ManifestSetting(DisplayName = "Job attempts",
+        Description = "How often any background job runs at most when it reports a failure that is safe to retry. Unset leaves the number to each job; 1 turns retries off.",
+        Category = "Runtime")]
+    public int? JobAttempts { get; set; }
+
+    /// <summary>The settings of single jobs, by the name of the job. A background activity's job has the name of its activity type.</summary>
+    [ManifestSetting(DisplayName = "Jobs",
+        Description = "Settings of single background jobs, by job name or activity type: MaxAttempts and FirstDelay. They cannot turn retries on for a job whose module leaves them off.",
+        Category = "Runtime")]
+    public IDictionary<string, JobSettings>? Jobs { get; set; }
+
     [ManifestSetting(DisplayName = "Tenant", Description = "The tenant bound to this shell's kernel ingress and reads.", Category = "Runtime", DefaultValue = "default")]
     public string Tenant { get; set; } = "default";
 
@@ -235,7 +247,9 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         var valueRecording = ValueRecordingLimits();
         if (JobsPerHost < 1 || JobsPerWorkflow < 1)
             throw new InvalidOperationException("Set JobsPerHost and JobsPerWorkflow to 1 or more.");
-        var jobs = new KernelJobLimits(JobsPerHost, JobsPerWorkflow);
+        if (JobAttempts < 1 || Jobs?.Values.Any(job => job.MaxAttempts < 1 || job.FirstDelay < TimeSpan.Zero) == true)
+            throw new InvalidOperationException("Set JobAttempts, and MaxAttempts under Jobs, to 1 or more, and FirstDelay to zero or longer.");
+        var jobs = new KernelJobSettings(JobsPerHost, JobsPerWorkflow, JobAttempts, new Dictionary<string, JobSettings>(Jobs ?? new Dictionary<string, JobSettings>(), StringComparer.OrdinalIgnoreCase));
         services.AddSingleton(storage);
         services.AddSingleton(persistenceScope);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, IntrinsicCapability>());

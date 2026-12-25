@@ -1,4 +1,3 @@
-using Elsa.Http.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Http.Services;
 using Xunit;
@@ -20,43 +19,13 @@ public sealed class HttpEndpointRoutesResolverTests
         _reserved.Reserve("published", ownerKind: RuntimeIngressReservation.PublicationSlotOwner);
         _reserved.Reserve("products", "DELETE");
 
-        var routes = (await _resolver.ResolveRouteSetAsync()).Routes;
+        var routes = await _resolver.ResolveAsync();
 
         Assert.Equal(["DELETE products", "GET orders/{id}", "POST orders/{id}"],
-            routes.Select(route => $"{Assert.Single(route.Methods)} {route.Route}").Order(StringComparer.Ordinal));
-    }
-
-    [Theory]
-    [InlineData("False", HttpRouteSecurityDispositionKind.Public)]
-    [InlineData("True", HttpRouteSecurityDispositionKind.HostPolicy)]
-    [InlineData("unreadable", HttpRouteSecurityDispositionKind.HostPolicy)]
-    public async Task Only_an_explicitly_anonymous_trigger_is_listed_as_public(string sourceAccess, HttpRouteSecurityDispositionKind expected)
-    {
-        _reserved.Reserve("orders", sourceAccess: sourceAccess);
-
-        var route = Assert.Single((await _resolver.ResolveRouteSetAsync()).Routes);
-
-        Assert.Equal(expected, Assert.IsType<HttpRouteSecurityDispositionMetadata>(Assert.Single(route.Metadata)).Kind);
-    }
-
-    [Fact]
-    public async Task The_fingerprint_moves_with_a_new_revision_and_returns_with_the_same_rows()
-    {
-        var empty = await Fingerprint();
-        _reserved.Reserve("orders");
-        var first = await Fingerprint();
-        Assert.Equal(first, await Fingerprint());
-
-        _reserved.Reserve("orders", revision: 2);
-        Assert.NotEqual(first, await Fingerprint());
-
-        _reserved.Release("orders");
-        Assert.Equal(empty, await Fingerprint());
+            routes.Select(route => $"{route.Method} {route.Template}").Order(StringComparer.Ordinal));
     }
 
     [Fact]
     public async Task A_shell_without_a_reservation_store_has_no_routes() =>
-        Assert.Empty((await new HttpEndpointRoutesResolver().ResolveRouteSetAsync()).Routes);
-
-    private async Task<string> Fingerprint() => (await _resolver.ResolveRouteSetAsync()).Fingerprint;
+        Assert.Empty(await new HttpEndpointRoutesResolver().ResolveAsync());
 }

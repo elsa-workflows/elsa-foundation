@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 using Elsa.Activities.Http.Models;
 using Elsa.Activities.Http.Services;
 using Elsa.Http.Core.Contracts;

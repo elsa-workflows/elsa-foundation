@@ -6,10 +6,9 @@ using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Models;
 using Elsa.Activities.Http.Options;
 using Elsa.Activities.Http.Services;
-using Elsa.Http.Core;
 using Elsa.Http.Core.Contracts;
 using Elsa.Http.Core.Exceptions;
-using Elsa.Http.Core.Models;
+using Elsa.Http.Core.Routing;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -22,7 +21,7 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Activities.Http.StandaloneTriggers;
 
 /// <summary>Request-owned HTTP transport over a checked resource reservation and the common durable Runtime ingress port.</summary>
-internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes, IRouteMatcher matcher,
+internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
     IPersistenceAccessContextAccessor access, IOptions<HttpEndpointOptions> options, HttpTriggerSourceContext sourceContext,
     ILogger<StandaloneHttpTriggerMiddleware> logger, IRuntimeIngressReservationReader? reservations = null,
     IStandaloneTriggerIngress<StandaloneHttpTriggerSource>? ingress = null, IRuntimeIngressTransportObserver? observations = null,
@@ -47,14 +46,12 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes, IRoute
         var writeCompleted = false;
         try
         {
-            using var lease = (routes as IRouteTableSnapshotProvider)?.AcquireSnapshot();
             var relativePath = path[mount.Length..].Trim('/');
-            var match = lease?.SupportsRouteResolution == true ? lease.ResolveRoute(relativePath, context.Request.Method, matcher) :
-                HttpRouteResolution.Resolve(lease?.Snapshot.Routes ?? routes.ToArray(), relativePath, context.Request.Method, matcher);
+            var match = routes.Match(context.Request.Method, relativePath);
             if (match is null) { await next(context); return; }
             if (access.Current.Scope is not { } persistenceScope || access.Current.AcrossScopes)
                 throw new TriggerOperationException("unavailable", "HTTP source routing requires one trusted persistence scope.");
-            var hash = HttpEndpointStimulus.Hash(match.Template, context.Request.Method);
+            var hash = HttpEndpointStimulus.Hash(match.Route.Template, context.Request.Method);
             var claims = await reservations.ListInScopeAsync(persistenceScope, new(HttpEndpointRouting.StimulusType, 2, StimulusHash: hash), context.RequestAborted);
             var standalone = claims.Items.Where(claim => claim.OwnerKind == RuntimeIngressReservation.StandaloneTriggerOwner).ToArray();
             if (standalone.Length == 0) { await next(context); return; }
@@ -75,7 +72,7 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes, IRoute
             if (standalone.Length != 1 || claims.Next is not null || claims.Items.Any(claim => claim.OwnerKind != RuntimeIngressReservation.StandaloneTriggerOwner))
                 throw new TriggerOperationException("conflict", "This HTTP endpoint has conflicting owners.");
             if (owner.Scope.Persistence != persistenceScope || owner.StimulusHash != hash ||
-                owner.Metadata.GetValueOrDefault(HttpEndpointRouting.TemplateMetadataKey) != match.Template ||
+                owner.Metadata.GetValueOrDefault(HttpEndpointRouting.TemplateMetadataKey) != match.Route.Template ||
                 !StringComparer.OrdinalIgnoreCase.Equals(owner.Metadata.GetValueOrDefault(HttpEndpointRouting.MethodMetadataKey), context.Request.Method))
                 throw new TriggerOperationException("conflict", "The HTTP route generation changed; retry against the current endpoint.");
             if (ingress is null || observations?.SupportsObservations != true || bodyParser is null || deliveryStore is null)

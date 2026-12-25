@@ -1,7 +1,6 @@
 using CShells.Features;
 using Elsa.Http.Core.Contracts;
 using Elsa.Tasks.Core;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Http.Contracts;
 using Elsa.Workflows.Runtime.Http.Options;
 using Elsa.Workflows.Runtime.Http.Tasks;

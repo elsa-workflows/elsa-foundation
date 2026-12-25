@@ -3,8 +3,7 @@ using CShells.DependencyInjection;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Http;
-using Elsa.Http.Core;
-using Elsa.Http.Core.Contracts;
+using Elsa.Http.Core.Routing;
 using Elsa.Locking.Core;
 using Elsa.Tasks;
 using Elsa.Persistence.Core.Contracts;
@@ -48,13 +47,13 @@ public sealed class WorkflowsRuntimeStandaloneHttpShellCompositionTests : IAsync
         var shell = await _root.GetRequiredService<IShellRegistry>().GetOrActivateAsync(ShellName);
         await using var scope = shell.BeginScope();
         var routeTable = scope.ServiceProvider.GetRequiredService<IRouteTable>();
-        Assert.Empty(routeTable);
+        Assert.Empty(routeTable.Routes);
 
         // Write directly to the shared state, as a peer would, after startup and without a local notification.
         scope.ServiceProvider.GetRequiredService<ReservationProjectionStandInFeature.Reservations>().AddOrders();
 
         var elapsed = Stopwatch.StartNew();
-        while (!routeTable.Any(route => route.Route == "orders"))
+        while (!routeTable.Routes.Any(route => route.Template == "orders"))
         {
             Assert.True(elapsed.Elapsed < Bound, $"No convergence tick routed the endpoint within {Bound}.");
             await Task.Delay(TimeSpan.FromMilliseconds(20));

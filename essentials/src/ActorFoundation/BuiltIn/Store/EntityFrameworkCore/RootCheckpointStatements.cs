@@ -7,7 +7,7 @@ namespace Kernel.EntityFramework;
 /// <summary>
 /// The database operations a root checkpoint adds after its turn for one engine (#6350 step 3): the workflow terminal output
 /// and the retained root response with their reads; the key locks and clock of a public event publication page;
-/// the first root and root turn binders; the shared inline commit; the settlement of a
+/// the first root binder; the shared inline commit; the settlement of a
 /// turn's due inputs; the first root image and physical root reads; the root content measure; and the terminal output and
 /// value table checks.
 /// A member owns one operation's statements, parameters and result reading.
@@ -62,12 +62,6 @@ internal abstract class RootCheckpointStatements
     /// Instances row. False rolls the turn back.
     /// </summary>
     internal abstract Task<bool> BindFirstRootAsync(KernelDb db, EfStore.FirstRootCheckpoint first, CancellationToken token);
-
-    /// <summary>
-    /// Binds a running root's turn checkpoint in the turn's transaction: settles the turn's inputs at the exact locked revision
-    /// and writes the Instances row. False rolls the turn back.
-    /// </summary>
-    internal abstract Task<bool> BindRootTurnAsync(KernelDb db, EfStore.RootTurnCheckpoint turn, CancellationToken token);
 
     /// <summary>
     /// Binds the first turns of one shared inline commit, the atomic inline path: admits each start, appends its first journal

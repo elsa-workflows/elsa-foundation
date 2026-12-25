@@ -138,25 +138,22 @@ and the actions. The page supplies the layout, the button and state texts, the l
 no-match and error states, and the phone layout, so every module's list looks and behaves the same.
 
 ```tsx
+import { useState } from "react";
 import { Server } from "lucide-react";
+import { useStudioPagedCollection, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioCollectionPage } from "@elsa-workflows/studio-ui";
 
 type Service = { id: string; name: string; endpoint: string; healthy: boolean };
 
-export function ServicesPage({ services, loading, error, search, onSearch, onRefresh, onCreate, onOpen }: {
-  services: Service[];
-  loading: boolean;
-  error: string | null;
-  search: string;
-  onSearch(value: string): void;
-  onRefresh(): Promise<void>;
-  onCreate(): void;
-  onOpen(service: Service): void;
-}) {
+export function ServicesPage({ context, navigate }: { context: StudioEndpointContext; navigate(path: string): void }) {
+  const [search, setSearch] = useState("");
+  const services = useStudioPagedCollection(["services", context.baseUrl, search], (cursor, signal) =>
+    context.http.getJson<{ items: Service[]; next?: string }>(`/services?${new URLSearchParams({ search, after: cursor ?? "" })}`, { signal }));
+
   return <StudioCollectionPage title="Services" description="The services your workflows call."
-    resource={{ singular: "service", plural: "services" }}
-    items={services} getKey={service => service.id} loading={loading} error={error}
-    onRefresh={onRefresh} create={{ onCreate }} search={{ value: search, onChange: onSearch }} onOpen={onOpen}
+    resource={{ singular: "service", plural: "services" }} getKey={service => service.id} {...services}
+    search={{ value: search, onChange: setSearch }}
+    create={{ onCreate: () => navigate("/services/new") }} onOpen={service => navigate(`/services/${service.id}`)}
     empty={{ icon: <Server size={20} />, description: "Add a service to call it from a workflow." }}
     columns={[
       { id: "name", header: "Name", render: service => service.name },
@@ -167,20 +164,11 @@ export function ServicesPage({ services, loading, error, search, onSearch, onRef
 }
 ```
 
-The component that owns the data loads it once and again on every search or refresh:
-
-```tsx
-const load = useCallback(async (query: string) => {
-  setLoading(true);
-  setError(null);
-  try { setServices(await listServices(context, query)); }
-  catch (cause) { setError(cause instanceof Error ? cause.message : "The server is not reachable."); }
-  finally { setLoading(false); }
-}, [context]);
-useEffect(() => { void load(""); }, [load]);
-```
-
-A real page also ignores the answer to an earlier request when a newer one has started, as Connections does.
+`useStudioPagedCollection` loads the list, also when the server returns it in one part. It supplies `items`, `loading`,
+`error`, `onRefresh` and `paging`, ignores the answer to an earlier request, and hides the items once the user lost
+access to them. A user who opens an item and comes back sees every part they had loaded. Put everything that selects
+items, such as the search, in its key. The page itself doesn't depend on the hook: a module that loads its data in
+another way passes the same props.
 
 | Prop | Use it for |
 |---|---|
@@ -196,8 +184,8 @@ A real page also ignores the answer to an earlier request when a newer one has s
 | `create.disabled` | Creating is allowed, but can't start yet. |
 | `search.inputRef` | Moving the focus to the search, for example after a dialog closes. |
 
-Keep the last good items while a refresh fails: the page then reports the error above them.
-Clear the items when the user lost access to them: the error is then a `StudioHttpError` with status 401 or 403.
+Without the hook, keep the last good items while a refresh fails: the page then reports the error above them.
+Clear the items when the user lost access to them: `useStudioListError` tells for a React Query result, and forgets what was loaded before.
 Apply a successful action to the local items before refreshing, so that a failed refresh can't show the old state. Omit `create` when the user may not create.
 The [Weather sample](../../extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/module.tsx)
 is the smallest complete module, and Connections adds search, creation and details.
@@ -299,7 +287,7 @@ destination can keep their existing controls.
 - Label the action that repeats a failed request “Try again”.
 - Add “(required)” to each required field label. Leave optional field labels unmarked.
 - Use `StudioButton` with `variant="danger"` for destructive actions: “Delete” destroys a record; “Remove” detaches an item from a list or parent.
-- Use `StudioDialog` for module-owned modal forms. Give it a title, optional description and a `StudioDialogFooter` with Cancel first and one primary confirm at the default button size. Pass `onSubmit` to make the body and footer part of the same form.
+- Use `StudioDialog` for module-owned modal forms. Give it a title, optional description and a `StudioDialogFooter` with Cancel first and one primary confirm at the default button size. Pass `onSubmit` to make the body and footer part of the same form. The default width fits a question or a short form. Use `size="wide"` for a form in columns, a table or a review. Do not set another width.
 - Use `StudioIconButton` for an icon-only action. Pass one decorative 16px lucide icon and a sentence-case `aria-label`; the label also supplies the default tooltip. Use `variant="danger"` for a destructive icon action.
 - Keep embedded editors, diagnostic streams, dashboards and graph workspaces shaped
   for their task. Use the same typography, controls, semantic colors and feedback.

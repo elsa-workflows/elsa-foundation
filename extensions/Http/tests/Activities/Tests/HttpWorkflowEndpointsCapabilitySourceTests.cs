@@ -1,4 +1,3 @@
-using Elsa.Activities.Http;
 using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities.Extensions;
 using Elsa.Api.Capabilities.Models;

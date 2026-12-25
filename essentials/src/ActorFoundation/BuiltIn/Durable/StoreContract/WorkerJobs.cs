@@ -44,7 +44,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         {
             var now = await jobs.ReadTimeAsync(ct);
             var page = await jobs.ReadWaitingAsync(tenant, partition, after, limit, ct);
-            return new QueuedWorkerJobPage(page.Where(row => row.Deadline > now && row.AttemptNumber < int.MaxValue)
+            return new QueuedWorkerJobPage(page.Where(row => row.Deadline > now && !(row.AvailableAt > now) && row.AttemptNumber < int.MaxValue)
                 .Select(row => new QueuedWorkerJob(row.Job, row.AttemptNumber, row.TakenSlots)).ToArray(),
                 page.Length == limit ? page[^1].Job : null);
         }, token);
@@ -55,7 +55,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         {
             var job = candidate.Job;
             if (job.Creation != 1 || await jobs.ReadJobAsync(job, ct) is not var (actor, stored) || !actor.State.StartsJobs ||
-                !Waits(stored, candidate.PriorAttempt) || stored.Deadline <= await jobs.ReadTimeAsync(ct)) return null;
+                !Waits(stored, candidate.PriorAttempt) || !IsDue(stored, await jobs.ReadTimeAsync(ct))) return null;
 
             // A workflow created this actor from its own checkpoint. Its birth, and its parent while attached, must still be the same at entry.
             var generatedBirth = actor.Generated && new InstanceRef(job.Actor).ChildAddress && CreationProtocol.IsPhysicalAddress(job.Actor);
@@ -102,7 +102,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
             var taken = await jobs.ReadTakenSlotsAsync(stored.Origin, limit, ct);
             if (taken.Length == limit) return null;
             var now = await jobs.ReadTimeAsync(ct);
-            if (now >= stored.Deadline) return null;
+            if (!IsDue(stored, now)) return null;
             var grant = new WorkerJobGrant(job, stored.Origin, worker, Guid.NewGuid().ToString("N"), FirstFreeSlot(taken),
                 stored.AttemptNumber + 1, Math.Min(checked(now + leaseMs), stored.Deadline), stored.Deadline);
             return await jobs.TryAssignAsync(grant, ct) ? grant : null;
@@ -113,7 +113,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         WorkerCallbackBinding? deniedBinding = null, string? expectedPayload = null) =>
         store.WriteAsync(async (jobs, ct) =>
         {
-            if (await ReadEntryAsync(jobs, grant, expectedPayload, deniedBinding?.Generated, ct) is not { Binding: var binding }) return null;
+            if (await ReadEntryAsync(jobs, grant, expectedPayload, deniedBinding?.Generated, ct) is not { Entry.Binding: var binding }) return null;
             if (deniedBinding is null) return binding;
             // A denied predicate cannot spend the grant. Return fresh facts only for the same live route.
             return binding.Generated is null && binding.MatchesRoute(deniedBinding) && !binding.Matches(deniedBinding) ? binding : null;
@@ -124,11 +124,12 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         CancellationToken token) =>
         store.WriteAsync(async (jobs, ct) =>
         {
-            if (await ReadEntryAsync(jobs, grant, expectedPayload, expected.Generated, ct) is not var (binding, target, ticket, now)) return default;
+            if (await ReadEntryAsync(jobs, grant, expectedPayload, expected.Generated, ct) is not var (entry, now)) return default;
+            var binding = entry.Binding;
             if (!binding.Matches(expected))
                 return binding.Generated is null && binding.MatchesRoute(expected) ? new(Changed: binding) : default;
             await jobs.EnterAsync(grant.Job, now, ct);
-            return new WorkerEntryResult(Entered: new(binding, target, ticket));
+            return new WorkerEntryResult(Entered: entry);
         }, token);
 
     // The returned horizon is the worker's next expected value. A replay of an older acknowledgement
@@ -166,9 +167,26 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
             if (await HoldAsync(jobs, grant.Job, ct) is not var (actor, stored) || !actor.State.KeepsJobs || !Matches(stored, grant) ||
                 !mayRelease(await jobs.ReadTimeAsync(ct), stored) ||
                 actor.State.Parked && await jobs.HoldTicketAsync(grant.Job, actor, stored.Deadline, ct) is null) return false;
-            await jobs.ReleaseAsync(grant.Job, ct);
+            await jobs.ReleaseAsync(grant.Job, stored.FailedAttempts, availableAt: null, ct);
             return true;
         }, token);
+
+    // The next attempt has a number of its own, so a repeated or late report of this failure changes nothing.
+    public Task<RetryWorkerJob> TryRetryWorkerJobAsync(WorkerJobGrant grant, TimeSpan delay, CancellationToken token)
+    {
+        var delayMs = (long)Math.Ceiling(delay.TotalMilliseconds);
+        return store.WriteAsync(async (jobs, ct) =>
+        {
+            if (await HoldAsync(jobs, grant.Job, ct) is not var (actor, stored) || !actor.State.KeepsJobs || !Matches(stored, grant) ||
+                stored.EnteredAt is null || stored.HasPendingResult ||
+                await jobs.HoldTicketAsync(grant.Job, actor, stored.Deadline, ct) is null) return RetryWorkerJob.Refused;
+            var now = await jobs.ReadTimeAsync(ct);
+            if (now >= stored.LeaseUntil || now >= stored.Deadline) return RetryWorkerJob.Refused;
+            if (delayMs >= stored.Deadline - now) return RetryWorkerJob.TooLate;
+            await jobs.ReleaseAsync(grant.Job, stored.FailedAttempts + 1, now + delayMs, ct);
+            return RetryWorkerJob.Retried;
+        }, token);
+    }
 
     // The grant authorizes a worker to save its result. Only the owner of the partition can accept it.
     public Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token)
@@ -269,7 +287,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
     internal static bool IsOutcomeOf(WorkerJobGrant grant, JobFinished outcome) =>
         outcome.Key == grant.Job.Key && (outcome.Result is null) != (outcome.Error is null);
 
-    private static async Task<(WorkerCallbackBinding Binding, InstanceRef Target, JobTicket Ticket, long Now)?> ReadEntryAsync(
+    private static async Task<(WorkerEntry Entry, long Now)?> ReadEntryAsync(
         IWorkerAssignmentTransaction jobs, WorkerJobGrant grant, string? expectedPayload, WorkerGeneratedChild? generated, CancellationToken token)
     {
         var job = grant.Job;
@@ -280,7 +298,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
             expectedPayload is not null && message.Payload != expectedPayload ||
             RootJobTicket.Read(message, job.Actor, actor.Model, timed: true) is not { } ticket) return null;
         var now = await jobs.ReadTimeAsync(token);
-        return now < stored.LeaseUntil && now < stored.Deadline ? (Binding(actor, generated), message.Target, ticket, now) : null;
+        return now < stored.LeaseUntil && now < stored.Deadline ? (new(Binding(actor, generated), message.Target, ticket, stored.FailedAttempts), now) : null;
     }
 
     private static async Task<bool> HoldsParentAsync(IWorkerAssignmentTransaction jobs, WorkerJobIdentity job, WorkerGeneratedChild? generated,
@@ -299,6 +317,8 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
 
     private static bool Waits(StoredWorkerJob stored, int priorAttempt) =>
         stored is { Slot: null, Receipt: null } && stored.AttemptNumber == priorAttempt;
+
+    private static bool IsDue(StoredWorkerJob stored, long now) => now < stored.Deadline && !(stored.AvailableAt > now);
 
     private static bool Matches(StoredWorkerJob stored, WorkerJobGrant grant) =>
         stored.Slot == grant.Slot && MatchesAttempt(stored, grant);

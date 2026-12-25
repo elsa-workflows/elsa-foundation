@@ -96,7 +96,8 @@ export function StudioCollectionPage<T>({
     for (const filter of filters) filter.onChange("");
   };
   const summary = truncated ? `First ${items.length} ${plural}.${search ? " Search to find others." : ""}`
-    : paging?.onLoadMore ? paging.totalCount === undefined ? `${count(items.length)} loaded` : `${items.length.toLocaleString()} of ${count(paging.totalCount)}`
+    : paging?.totalCount !== undefined && paging.totalCount > items.length ? `${items.length.toLocaleString()} of ${count(paging.totalCount)}`
+    : paging?.onLoadMore ? `${count(items.length)} loaded`
     : count(items.length);
 
   return <StudioPage aria-labelledby={titleId}>

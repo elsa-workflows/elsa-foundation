@@ -79,15 +79,8 @@ internal static class PostgresShippedFormatChecks
         var waitingActor = (await clock.ResolveAsync(scope.Tenant, waiting.Id, stop))!.Id;
         Require((await store.LoadAsync([waitingActor, waitingActor], stop)).Count == 0,
             "a batched PostgreSQL worker load recognizes a pending life without a checkpoint");
-        try
-        {
-            await store.LoadAsync([waitingActor, InstanceRef.In(0, "unadmitted").Id], stop);
-            throw new InvalidOperationException("A batched PostgreSQL worker load accepted an actor without a birth.");
-        }
-        catch (NotSupportedException)
-        {
-            Require(true, "a batched PostgreSQL worker load refuses an actor without a birth");
-        }
+        Require((await store.LoadAsync([waitingActor, InstanceRef.In(0, "unadmitted").Id], stop)).Count == 0,
+            "a batched PostgreSQL worker load reads an actor without a birth as absent");
         var neighbor = await StartAsync("waits", "seen-neighbor");
         var neighborActor = (await clock.ResolveAsync(scope.Tenant, neighbor.Id, stop))!.Id;
         await CheckCreatorWitnessRollbackAsync(Open, store, scope.Tenant, waiting.Id, waitingActor, stop);
@@ -528,10 +521,11 @@ internal static class PostgresShippedFormatChecks
         var projected = await ownerRead.PollLookupsAsync([lease.For(partition)], TimeSpan.Zero, 8, _ => [actor], token);
         Require(projected.Lookups is [{ Row: null } lookup] && lookup.Requested == actor && lookup.Canonical == actor,
             "the pinned owner poll projects exact absence for a pending birth");
-        var failed = await ownerRead.PollLookupsAsync([lease.For(partition)], TimeSpan.Zero, 8,
-            _ => [actor, InstanceRef.In(partition, "unadmitted").Id], token);
-        Require(failed.Lookups is null && failed.Poll.Messages.Select(row => (row.Seq, row.Message)).SequenceEqual(projected.Poll.Messages.Select(row => (row.Seq, row.Message))),
-            "an unknown speculative lookup discards its projection and preserves the inbox page");
+        var unknown = InstanceRef.In(partition, "unadmitted").Id;
+        var both = await ownerRead.PollLookupsAsync([lease.For(partition)], TimeSpan.Zero, 8, _ => [actor, unknown], token);
+        Require(both.Lookups is [{ Row: null }, { Row: null } absent] && absent.Requested == unknown &&
+            both.Poll.Messages.Select(row => (row.Seq, row.Message)).SequenceEqual(projected.Poll.Messages.Select(row => (row.Seq, row.Message))),
+            "the pinned owner poll projects an actor without a birth as absent and preserves the inbox page");
         var admitted = projected.Poll.Messages.Single(item => item.Message.Target.Id == actor);
         var creator = admitted.Message;
         Require(admitted.RootCreator is { } witness && ReferenceEquals(witness.Envelope, creator),

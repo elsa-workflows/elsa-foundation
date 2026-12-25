@@ -2,7 +2,6 @@ using System.Net;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Constants;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Elsa.Activities.Http.Tests;
 

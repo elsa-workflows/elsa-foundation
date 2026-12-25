@@ -98,15 +98,15 @@ public sealed class Watchdog
     }
 
     /// <summary>
-    /// The watchdog's loop: a look every third of the lease, until the token ends it. With <paramref name="onError"/> an
-    /// end-process policy that throws is reported there and the loop goes on; without it the error ends the loop.
+    /// The watchdog's loop: a look every third of the lease, until the token ends it. An end-process policy that throws
+    /// is reported at once, and the watchdog goes on guarding the other calls.
     /// </summary>
-    public async Task RunAsync(CancellationToken cancellationToken, Action<Exception>? onError = null)
+    public async Task RunAsync(Action<Exception> onError, CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
             try { Check(); }
-            catch (Exception error) when (onError is not null) { onError(error); }
+            catch (Exception error) { onError(error); }
             try { await Task.Delay(_lease / 3, cancellationToken); }
             catch (OperationCanceledException) { break; }
         }
