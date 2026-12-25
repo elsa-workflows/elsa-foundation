@@ -397,7 +397,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
                 new Sha256ActivityPlacementHasher(),
                 new DefaultActivityStructureService([]),
                 new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create()),
-                new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]))),
+                new RuntimeOutputCaptureCompiler()),
             new WorkflowExecutableHasher(),
             artifacts,
             publishedRuntime is null ? dispatcher : new RejectIfDispatched(),

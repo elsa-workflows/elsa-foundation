@@ -109,12 +109,3 @@
 .wf-timeline-pill {
   flex: 0 0 auto;
 }
-
-html[data-theme-material] .wf-timeline-entry:hover,
-html[data-theme-material] .wf-timeline-entry:focus-visible {
-  background: var(--studio-material-hover-bg);
-}
-
-html[data-theme-material] .wf-timeline-entry[data-selected="true"] {
-  background: var(--studio-material-active-bg);
-}

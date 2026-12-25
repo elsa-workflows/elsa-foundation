@@ -107,7 +107,7 @@ internal sealed partial class Burst
             var (location, scope) = Locate(frame, name);
             var current = VersionAt(location);
             if (frame.VariableReads?.TryGetValue(location, out var seen) != true || seen == current.Version ||
-                !readValues.TryGetValue(location, out var read) || JsonNode.DeepEquals(read, scope.GetValueOrDefault(name)))
+                readValues.TryGetValue(location, out var read) && JsonNode.DeepEquals(read, scope.GetValueOrDefault(name)))
                 continue;
             Fail(frame, new ActivityFault(LostUpdateCode,
                 $"Variable '{Shown(location, name)}' was read on version {seen}, which {Replacer(current)} replaced with version {current.Version} before this step wrote it. " +

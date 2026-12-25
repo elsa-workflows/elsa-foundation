@@ -70,8 +70,8 @@ function mapState(
   // nullability flag. Outputs are minimal (produced, not consumed).
   // The normalizer is deliberately shape-loose (it repairs legacy/wire records), so its unknown[]
   // result is asserted back to the declared variables type rather than validated per-field.
-  if (Array.isArray(state.variables)) next.variables = mapArgumentRecords(state.variables, normalizeStoredArgument) as VariableDefinition[];
-  if (Array.isArray(state.inputs)) next.inputs = mapArgumentRecords(state.inputs, record => normalizeArgumentDefinition(record, true, true));
+  if (Array.isArray(state.variables)) next.variables = mapArgumentRecords(state.variables, normalizeArgumentRecord) as VariableDefinition[];
+  if (Array.isArray(state.inputs)) next.inputs = mapArgumentRecords(state.inputs, record => normalizeArgumentDefinition(record, true));
   if (Array.isArray(state.outputs)) next.outputs = mapArgumentRecords(state.outputs, record => normalizeArgumentDefinition(record, false));
   return next;
 }
@@ -105,7 +105,7 @@ function mapActivityTree(node: ActivityNode, transform: (node: ActivityNode) => 
   // Container-scoped variable declarations live on `structure.payload.variables` in the same shape as
   // workflow-scoped ones, so normalize them here too (both directions).
   if (Array.isArray(structure.payload.variables) && structure.payload.variables.length > 0) {
-    nextPayload.variables = mapArgumentRecords(structure.payload.variables, normalizeStoredArgument);
+    nextPayload.variables = mapArgumentRecords(structure.payload.variables, normalizeArgumentRecord);
     changed = true;
   }
 
@@ -132,13 +132,8 @@ function mapArgumentRecords(
   return value.map(item => (isRecord(item) && !Array.isArray(item) ? transform(item) : item));
 }
 
-// Variables and inputs share one normalizer (both keep a storage driver); outputs pass keepStorage=false.
-function normalizeStoredArgument(record: Record<string, unknown>): Record<string, unknown> {
-  return normalizeArgumentRecord(record, true);
-}
-
-function normalizeArgumentDefinition(record: Record<string, unknown>, keepStorage: boolean, keepInputDefaults = false): Record<string, unknown> {
-  const next = normalizeArgumentRecord(record, keepStorage);
+function normalizeArgumentDefinition(record: Record<string, unknown>, keepInputDefaults: boolean): Record<string, unknown> {
+  const next = normalizeArgumentRecord(record);
   delete next.IsNullable;
   delete next.isNullable;
   delete next.IsNullable;
@@ -153,7 +148,7 @@ function normalizeArgumentDefinition(record: Record<string, unknown>, keepStorag
 }
 
 // Emits the canonical argument shape: a stable `referenceKey`, `type: { alias, collectionKind }` (via
-// the shared {@link readArgumentType}), plus a bare-alias `storageDriverType` for variables/inputs.
+// the shared {@link readArgumentType}), plus a bare-alias `storageDriverType`.
 // Legacy `typeInformation`/`isArray`/casing variants and assembly metadata are dropped, as are unsupported
 // Elsa-3 fields. Workflow input defaults are re-added in canonical casing by normalizeArgumentDefinition;
 // outputs and variables continue to discard those fields. Idempotent on wire and in-memory records.
@@ -163,7 +158,7 @@ const droppedArgumentKeys = [
   "defaultValue", "DefaultValue", "defaultSyntax", "DefaultSyntax", "isReadOnly", "IsReadOnly"
 ];
 
-function normalizeArgumentRecord(record: Record<string, unknown>, keepStorage: boolean): Record<string, unknown> {
+function normalizeArgumentRecord(record: Record<string, unknown>): Record<string, unknown> {
   const next = omitKeys(record, droppedArgumentKeys);
   // Backfill a stable referenceKey when a legacy/foreign record lacks one (inputs/outputs authored before
   // the typed-argument-model didn't carry it). Only-when-missing keeps this idempotent and lossless.
@@ -171,7 +166,7 @@ function normalizeArgumentRecord(record: Record<string, unknown>, keepStorage: b
     next.referenceKey = generateId();
   }
   next.type = readArgumentType(record);
-  if (keepStorage) next.storageDriverType = readWireStorageDriver(record.storageDriverType ?? record.StorageDriverType);
+  next.storageDriverType = readWireStorageDriver(record.storageDriverType ?? record.StorageDriverType);
   return next;
 }
 

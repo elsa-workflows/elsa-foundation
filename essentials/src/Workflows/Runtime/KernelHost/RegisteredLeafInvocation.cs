@@ -26,6 +26,9 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// </summary>
 internal sealed class RegisteredLeafInvocation
 {
+    /// <summary>The most bytes the actor foundation takes in one event. A larger one would fail the turn without a reason the user can read.</summary>
+    private const int MaxEventBytes = 16_621_568;
+
     private static readonly ConcurrentDictionary<PropertyInfo, JsonConversionContract> Conversions = new();
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> InputProperties = new();
     private static readonly ConcurrentDictionary<PropertyInfo, bool> AcceptsNull = new();
@@ -286,8 +289,16 @@ internal sealed class RegisteredLeafInvocation
                 switch (effect)
                 {
                     case Contracts.Effect.Publication publication:
-                        if (Owned(publication.Key) is null) return WrongPrefix();
-                        effects.Add(new Native.PublishKeyEffect(publication.Key, ToNode(publication.Payload), publication.LocalOnly));
+                        if (Owned(publication.Key) is null || publication.Starts is not null && Owned(publication.Starts.Key) is null) return WrongPrefix();
+                        if (publication.Starts is not null && !FitsLabel(publication.Starts.CorrelationId))
+                            return Fault("workflow.label.refused", $"'{call.Activity}' publishes a correlation id that is longer than {Native.NativeLabels.MaxValueBytes} bytes or is not valid text.");
+                        var published = new Native.PublishKeyEffect(publication.Key, ToNode(publication.Payload), publication.LocalOnly)
+                        {
+                            Starts = publication.Starts is { } start ? (start.Key, start.CorrelationId) : null
+                        };
+                        if (!published.Publications().All(item => FitsEvent(item.Payload)))
+                            return Fault("event.payload-too-large", $"'{call.Activity}' publishes a payload that is too large. An event holds at most {MaxEventBytes:N0} bytes, correlation id included.");
+                        effects.Add(published);
                         break;
                     case Contracts.Effect.DetachedRun detached:
                         if (!TryReadRun(detached.Request, call, out var child))
@@ -392,6 +403,13 @@ internal sealed class RegisteredLeafInvocation
 
     private static JsonNode? ToNode(JsonElement? value) => value is { } json ? JsonNode.Parse(json.GetRawText()) : null;
 
+    private static bool FitsEvent(string? payload) =>
+        payload is null || System.Text.Encoding.UTF8.GetByteCount(payload) <= MaxEventBytes;
+
+    private static bool FitsLabel(string value) =>
+        System.Text.Encoding.UTF8.GetByteCount(value) <= Native.NativeLabels.MaxValueBytes &&
+        System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(value)) == value;
+
     private static bool TryReadRun(Contracts.RunRequest request, Native.NativeHostedCall call, out Native.ChildTrigger child)
     {
         child = null!;
@@ -402,10 +420,7 @@ internal sealed class RegisteredLeafInvocation
             call.Inputs[key] is JsonValue value && value.TryGetValue<string>(out var supplied) && supplied?.Trim() == definition);
         if (reference is null) return false;
         var correlation = request.CorrelationId?.Trim();
-        if (correlation is { Length: > 0 } &&
-            (System.Text.Encoding.UTF8.GetByteCount(correlation) > Native.NativeLabels.MaxValueBytes ||
-             System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(correlation)) != correlation))
-            return false;
+        if (correlation is { Length: > 0 } && !FitsLabel(correlation)) return false;
         // The publishing host resolves the effective mode from the exact selected child before staging its start.
         child = new(definition, ToNode(request.Input), Native.Modes.Balanced)
         {

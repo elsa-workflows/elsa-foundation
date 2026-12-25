@@ -25,7 +25,7 @@ from journeys import require_package_update
 
 
 REQUIRED_REFERENCE_WEB_DLLS = {
-    "Elsa.Studio.Hosting", "Elsa.Studio.Api", "Elsa.Studio.Core", "Elsa.Studio.Hosting.Themes",
+    "Elsa.Studio.Hosting", "Elsa.Studio.Api", "Elsa.Studio.Core",
     "Elsa.Studio.Hosting.Nuplane", "Elsa.Studio.ConsoleStream", "Elsa.Modularity.Core", "Elsa.Modularity.Nuplane",
 }
 
@@ -293,7 +293,7 @@ class Qualification:
         data = self.record("composition", 0, child)
         result_gate(0, data, sha(COMPOSITION / "artifacts.py"))
         self.bound_packages(data)
-        check(set(data["profiles"]) == {"minimal", "themes", "administration", "reference"} and all(p["status"] == "qualified" and p["frontendInvocations"] == 0 for p in data["profiles"].values()), "Incomplete composition profiles")
+        check(set(data["profiles"]) == {"minimal", "administration", "reference"} and all(p["status"] == "qualified" and p["frontendInvocations"] == 0 for p in data["profiles"].values()), "Incomplete composition profiles")
         for profile in data["profiles"]: audit(child, profile + "-denied")
         for name, value in data["qualificationInputHashes"].items():
             check(value == sha(COMPOSITION / name), "Composition tool/fixture differs: " + name)
@@ -422,7 +422,7 @@ class Qualification:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="New owned qualification directory")
-    parser.add_argument("--packages", type=Path, help="Actual22Studio candidate archives; otherwise produce a committed snapshot")
+    parser.add_argument("--packages", type=Path, help="Actual21Studio candidate archives; otherwise produce a committed snapshot")
     parser.add_argument("--modularity-packages", type=Path, help="Matching actual mandatory support archives from the Studio inventory")
     parser.add_argument("--reference-web", type=Path, help="Matching actual published reference distribution")
     parser.add_argument("--expected-producer-commit", help="CI producer/tool commit required by all supplied archive metadata")

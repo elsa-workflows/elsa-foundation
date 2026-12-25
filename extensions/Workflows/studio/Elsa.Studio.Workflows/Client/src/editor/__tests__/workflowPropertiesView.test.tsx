@@ -93,7 +93,7 @@ describe("argument row editor", () => {
     expect(onChange.mock.calls.at(-1)![0][0].default).toEqual({ value: json, expressionType: "Object" });
   });
 
-  it("offers activated storage compatible with each variable type and preserves an unavailable selection", async () => {
+  it("offers activated storage compatible with each variable type, preserves an unavailable selection and leaves a new variable to the default", async () => {
     const getJson = vi.fn(async (url: string) => {
       if (url === "/capabilities") return { capabilities: [{
         id: "elsa.api.activity-design", contractVersion: "1",
@@ -125,7 +125,7 @@ describe("argument row editor", () => {
     setSelectValue(textStorage, "elsa.json");
     expect(onChange.mock.calls[0][0][0]).toMatchObject({ referenceKey: "v1", storageDriverType: "elsa.json" });
     click(container.querySelector<HTMLButtonElement>(".wf-properties-add")!);
-    expect(onChange.mock.calls.at(-1)![0].at(-1)).toMatchObject({ type: { alias: "String" }, storageDriverType: "elsa.json" });
+    expect(onChange.mock.calls.at(-1)![0].at(-1)).toMatchObject({ type: { alias: "String" }, storageDriverType: null });
   });
 
   it("keeps storage read-only and preserves its value when the capability list is unavailable", async () => {
@@ -246,10 +246,22 @@ describe("properties view", () => {
     versions: []
   });
 
-  it.each(["inputs", "outputs"] as const)("shows collection kinds in the %s tab", section => {
+  it.each([
+    ["variables", "Not saved. After the workflow waits, the value starts from its default again."],
+    ["outputs", "Not saved. The value is lost when the workflow waits."]
+  ] as const)("says what memory-only storage does to %s", (section, note) => {
+    const state = draft();
+    state.state[section] = [{ referenceKey: "scratch", name: "Scratch", type: { alias: "String", collectionKind: "Single" }, storageDriverType: "elsa.memory" }] as never[];
+    const container = render(<WorkflowDataView section={section} draft={state} context={rejectingContext} onStateChange={vi.fn()} />);
+    const storage = container.querySelector(`[aria-label='${section === "outputs" ? "Output" : "Variable"} storage driver']`)!;
+    expect(container.querySelector(`[id="${storage.getAttribute("aria-describedby")}"]`)?.textContent).toBe(note);
+  });
+
+  it.each(["inputs", "outputs"] as const)("shows collection kinds and storage in the %s tab", section => {
     const container = render(<WorkflowDataView section={section} draft={draft()} context={rejectingContext} onStateChange={vi.fn()} />);
-    expect(container.querySelector(`select[aria-label='${section === "inputs" ? "Input" : "Output"} collection kind']`)).not.toBeNull();
-    expect(container.querySelector("select[aria-label='Output storage driver']")).toBeNull();
+    const name = section === "inputs" ? "Input" : "Output";
+    expect(container.querySelector(`select[aria-label='${name} collection kind']`)).not.toBeNull();
+    expect(container.querySelector(`select[aria-label='${name} storage driver']`)).not.toBeNull();
   });
 
   it("authors and clears a literal workflow input default, including an explicit empty string", () => {

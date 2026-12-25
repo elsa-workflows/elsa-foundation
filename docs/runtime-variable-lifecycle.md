@@ -215,9 +215,9 @@ To change a copy only, copy the value explicitly: `const draft = deepClone(varia
 shares nothing with the variable ([value adapters](reference/value-adapters.md#copying-a-value-deepclone)).
 `{ ...variables.order }` is a shallow copy: nested objects and arrays are still the variable's.
 
-- **Publish.** Every name a script writes literally must resolve to a declared, durable, writable variable visible
-  from the node. A refusal names the script position and the target: an undeclared name (`VF-WRITE-002`), a transient
-  variable (`VF-WRITE-003`), or a loop's item or index, which is read-only (`VF-WRITE-004`). Draft validation reports the
+- **Publish.** Every name a script writes literally must resolve to a declared, writable variable visible
+  from the node. A refusal names the script position and the target: an undeclared name (`VF-WRITE-002`), or a loop's
+  item or index, which is read-only (`VF-WRITE-004`). Draft validation reports the
   same, and warns about a computed or opaque write (`VF-WRITE-005`).
 - **The may-write set.** Publish pins the variables a script may write as `runtime.mayWriteVariables`: each variable it
   writes literally, and each variable whose value it lets escape (into a local, an argument, a closure, or a method call

@@ -14,7 +14,7 @@ export function ValueRecordingSection({ strategyOptions, onChange }: {
       <div className="wf-properties-strategy-field">
         <StudioField
           label="Record step values in published runs"
-          description="Keeps the inputs and outputs of every step and every variable change, so that you can see them in run details. Secrets and sensitive values are left out, other personal data is not. Test runs always record. A change applies to runs of the next published version."
+          description="Keeps the inputs and outputs of every step and every variable change, so that you can see them in run details. Secrets, sensitive values and values kept outside the database are left out, other personal data is not. Test runs always record. A change applies to runs of the next published version."
         >
           <input type="checkbox" checked={recording !== null} onChange={event => onChange(event.target.checked ? {} : null)} />
         </StudioField>

@@ -255,6 +255,83 @@ public sealed class RecordableValuePlanTests
 
     private static VariableReadFallback Reads(string name, string variableKey) => new([new(name, WorkflowScope, variableKey)]);
 
+    [Theory]
+    [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Memory)]
+    [InlineData(RememberingStorageDriver.Key)]
+    public void A_value_kept_outside_the_database_is_withheld_where_a_step_writes_or_reads_it_and_what_is_made_of_it_is_not(string storage)
+    {
+        var values = Plan(Sequence("root",
+                Set("fill", "v-card", VariableRead("value", "v-source")),
+                Set("copy", "v-copy", VariableRead("value", "v-card")),
+                WriteLine("reads", Expression("text", "JavaScript", "variables.Card.length", "String", fallback: Reads("Card", "v-card"))),
+                WriteLine("after", VariableRead("text", "v-copy"))),
+            Variable("v-source", "Source"), StoredVariable(storage, "v-card", "Card"), Variable("v-copy", "Copy"));
+
+        Assert.Equal(["v-card"], Withheld(values.Variables.Values));
+        foreach (var step in new[] { "fill", "copy" }) Assert.Equal(["value"], Withheld(values.Steps[step].Inputs));
+        Assert.Equal(["text"], Withheld(values.Steps["reads"].Inputs));
+        Assert.Empty(Withheld(values.Steps["after"].Inputs));
+    }
+
+    [Fact]
+    public void A_result_that_a_memory_only_variable_takes_is_withheld()
+    {
+        var values = Plan(Sequence("root",
+                Node("produce", Types.Inline, [Literal("Expression", "card", "String")], captures: [Capture("$result", "Card")]),
+                WriteLine("reads", Result("text", "produce", "$result"))),
+            StoredVariable(WellKnownRuntimeDurableValueStorageDrivers.Memory, "v-card", "Card"));
+
+        Assert.Equal(["result"], Withheld(values.Steps["produce"].Outputs));
+        Assert.Equal(["text"], Withheld(values.Steps["reads"].Inputs));
+    }
+
+    [Fact]
+    public void A_memory_only_workflow_input_and_output_are_withheld()
+    {
+        const string memory = WellKnownRuntimeDurableValueStorageDrivers.Memory;
+        var model = Executable(Sequence("root",
+            WriteLine("reads", Request("text", "Card")), WriteLine("other", Request("text", "Name")),
+            SetOutput("receipt", "Receipt", Literal("value", "r", "String")), SetOutput("total", "Total", Literal("value", 1, "Int32"))));
+        var values = Plan(new WorkflowExecutable(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata,
+            new(WorkflowExecutableInputContract.CurrentVersion, [new("Card", new("String"), isRequired: false) { StorageDriverKey = memory }, new("Name", new("String"), isRequired: false)]),
+            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
+            model.WorkflowVariables, model.ValuePolicies, new Dictionary<string, string> { ["Receipt"] = memory }));
+
+        Assert.Equal(["text"], Withheld(values.Steps["reads"].Inputs));
+        Assert.Empty(Withheld(values.Steps["other"].Inputs));
+        Assert.Equal(["value"], Withheld(values.Steps["receipt"].Inputs));
+        Assert.Empty(Withheld(values.Steps["total"].Inputs));
+    }
+
+    [Fact]
+    public void A_reusable_activitys_memory_only_members_are_withheld_on_both_sides_of_its_boundary()
+    {
+        const string memory = WellKnownRuntimeDurableValueStorageDrivers.Memory;
+        var values = Plan(Sequence("root",
+                MappingStructureTests.Graph("approve", out _, amount: VariableRead("amount", "v-in"), inputDriver: memory, variableDriver: memory, outputDriver: memory)),
+            Variable("v-in", "in"), Variable("v-out", "out"));
+
+        Assert.Equal(["amount"], Withheld(values.Steps["approve"].Inputs));
+        Assert.Contains("result", Withheld(values.Steps["approve"].Outputs));
+        Assert.Equal(["value"], Withheld(values.Steps["body-set"].Inputs));
+        Assert.Empty(Withheld(values.Variables.Values));
+    }
+
+    [Fact]
+    public void A_containers_memory_only_variable_is_withheld()
+    {
+        var structure = Structure("elsa.sequence.structure", new { activities = new[] { "assign", "reads" } }) with
+        {
+            ScopeDeclarations = [StoredVariable(WellKnownRuntimeDurableValueStorageDrivers.Memory, "local", "Local", null, "String")]
+        };
+        var values = Plan(Node("scope", Types.Sequence, structure: structure, slots: [Slot("Sequence.Activities",
+            Intrinsic("assign", WorkflowIntrinsicKind.Set, new RuntimeVariableReference("local", "scope"), Literal(WorkflowIntrinsicInputKeys.Value, "card", "String")),
+            WriteLine("reads", VariableRead("text", "local", "scope")))]));
+
+        Assert.Equal([WorkflowIntrinsicInputKeys.Value], Withheld(values.Steps["assign"].Inputs));
+        Assert.Equal(["text"], Withheld(values.Steps["reads"].Inputs));
+    }
+
     private static string[] Withheld(IEnumerable<Native.RecordableValue> values) =>
         [.. values.Where(value => value.Withheld).Select(value => value.Key).Order(StringComparer.Ordinal)];
 
@@ -269,7 +346,8 @@ public sealed class RecordableValuePlanTests
             Declared.ActivityServiceCollectionExtensions.AddActivity<EchoActivity>(collection);
         });
         var registry = services.GetRequiredService<Declared.IActivityRegistry>();
-        return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry).Recordable!.Value;
+        return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All with { StorageDrivers = new HashSet<string> { RememberingStorageDriver.Key } },
+            definition: null, activityRegistry: registry).Recordable!.Value;
     }
 
     // Publication pins these for a script that names no variable, because its text cannot say which ones it uses.

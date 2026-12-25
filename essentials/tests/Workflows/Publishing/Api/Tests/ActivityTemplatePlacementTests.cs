@@ -415,7 +415,7 @@ public sealed partial class ActivityTemplatePlacementTests
 
         var inputCompiler = new RuntimeInputBindingCompiler(aliases) { InstalledRegistry = registry };
         var structureService = new SequenceOccurrenceStructureService();
-        var outputCompiler = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
+        var outputCompiler = new RuntimeOutputCaptureCompiler();
         var nodeCompiler = new ExecutableNodeCompiler(structureService, aliases, inputCompiler, outputCompiler) { InstalledRegistry = registry };
         var write = Template("template-write", "hash-write", nodeCompiler.CompileSourceOwnedRoot(version));
         var overlay = new ExecutableActivityTemplateOccurrenceOverlay("1", inputs, null);
@@ -1011,7 +1011,7 @@ public sealed partial class ActivityTemplatePlacementTests
         hasher,
         new SequenceOccurrenceStructureService(),
         new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create()),
-        new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()])),
+        new RuntimeOutputCaptureCompiler(),
         readResolver);
 
     private static readonly JsonElement BackgroundLeafPayload =

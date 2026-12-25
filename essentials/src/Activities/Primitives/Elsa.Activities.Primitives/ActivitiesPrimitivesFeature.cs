@@ -47,6 +47,8 @@ public class ActivitiesPrimitivesFeature : IShellFeature
             AllowsTestDelivery: true, TracksResumption: false));
         services.AddSingleton(new ActivityKeyNamespace(EventTriggerIndex.CorrelationNamespace,
             AllowsTestDelivery: false, TracksResumption: false) { OwnerPrefix = EventTriggerIndex.Namespace });
+        services.AddSingleton(new ActivityKeyNamespace(EventTriggerIndex.CorrelatedStartNamespace,
+            AllowsTestDelivery: false, TracksResumption: false) { OwnerPrefix = EventTriggerIndex.Namespace });
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ITriggerIndex, EventTriggerIndex>());
         services.TryAddEnumerable(ServiceDescriptor.KeyedSingleton<ITriggerIndex, EventTriggerIndex>(
             TriggerReach.Publish));

@@ -182,7 +182,7 @@ public sealed class EfActivityDraftTestRunServiceTests : IAsyncLifetime
                 new Compiler(), new Authorization(), Templates, Sources,
                 new ActivityTemplatePlacer((IActivityDefinitionVersionPublicationStore)definitions, Templates, Sources, new Sha256ActivityPlacementHasher(),
                     new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(SerializationServices.TypeRegistry()),
-                    new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]))),
+                    new RuntimeOutputCaptureCompiler()),
                 new Elsa.Workflows.Publishing.Services.WorkflowExecutableHasher(), Artifacts, Dispatcher,
                 WorkflowTestScopeStoreFactory.CreateInMemory(), new Partition(), Receipts, new UnobservedTestRunStore(),
                 null!, new DefaultActivityDraftTestRunCancellationPolicy(), null!, null!, clock,

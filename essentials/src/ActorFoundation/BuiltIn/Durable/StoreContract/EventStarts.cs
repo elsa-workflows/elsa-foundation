@@ -17,18 +17,18 @@ public sealed record EventStartRegistration(string Node, string Key, string Acti
     public static void ValidatePublication(string slot, IReadOnlyList<EventStartRegistration> registrations) =>
         Encode(slot, registrations);
 
-    /// <summary>Checks one publication's registrations and returns each with the exact text a provider stores for it, in node order.</summary>
+    /// <summary>Checks one publication's registrations and returns each with the exact text a provider stores for it, in node and key order.</summary>
     internal static List<(EventStartRegistration Registration, string Authority)> Encode(string slot, IReadOnlyList<EventStartRegistration> registrations)
     {
         RequireName(slot);
         if (registrations.Count > FoundationMetadataLimits.MaxTurnSends) throw new ArgumentException("Too many event starts for one publication.");
         var encoded = new List<(EventStartRegistration, string)>(registrations.Count);
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var starts = new HashSet<(string Node, string Key)>();
         long bytes = 0;
-        foreach (var registration in registrations.OrderBy(item => item.Node, StringComparer.Ordinal))
+        foreach (var registration in registrations.OrderBy(item => item.Node, StringComparer.Ordinal).ThenBy(item => item.Key, StringComparer.Ordinal))
         {
             registration.Validate();
-            if (!names.Add(registration.Node)) throw new ArgumentException("A publication has more than one event start on the same node.");
+            if (!starts.Add((registration.Node, registration.Key))) throw new ArgumentException("A publication starts the same node twice on one event key.");
             var authority = DurableKeyJson.Write(registration);
             bytes += Encoding.UTF8.GetByteCount(authority);
             if (bytes > FoundationMetadataLimits.MessageContentBytes)

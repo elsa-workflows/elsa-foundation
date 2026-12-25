@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Studio hosting, backend profiles, Nuplane add-ons and the Theme Store, as every shipped Studio app composes them. -->
+    <!-- Studio hosting, backend profiles and Nuplane add-ons, as every shipped Studio app composes them. -->
     <ProjectReference Include="../../essentials/Elsa.Studio.Hosting.Distribution/Elsa.Studio.Hosting.Distribution.csproj" />
     <!-- The module admin UI that installs add-ons from the feed. Every other module arrives from the feed. -->
     <ProjectReference Include="../../../../extensions/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Elsa.Studio.FeatureManagement.csproj" />
