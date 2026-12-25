@@ -43,6 +43,17 @@ describe("New activity upgrade", () => {
     } }]);
   });
 
+  it("says what gets upgraded too when a user also uses the activity directly", async () => {
+    const draft = { kind: "WorkflowDraft", definitionId: "workflow", draftId: "workflow-draft" };
+    const { container } = open(`${upgrades}?definition=dependency`, {
+      "GET /versions/dependency-v1/dependencies": () => ({ nextCursor: null, items: [
+        { owner: draft, path: [], isDirect: true }, { owner: child, path: [], isDirect: true }, { owner: draft, path: [child], isDirect: false }
+      ] })
+    });
+    await waitForText(container, "Gets upgraded too, because something you chose uses it.");
+    expect(container.textContent).not.toContain("through Send invoice");
+  });
+
   it("keeps the chosen activity and versions in the address", async () => {
     const { container } = open(upgrades, {});
     await waitForText(container, "Choose an activity");

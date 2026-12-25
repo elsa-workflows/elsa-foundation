@@ -150,7 +150,7 @@ function UsageSection({ context, fromVersionId, toVersionId, navigate }: {
         <StudioListContainer role="list">
           {users.map(user => {
             const name = names.get(user.owner.definitionId);
-            const needed = !selected.includes(user) && selected.some(item => item.path.some(between => (between.draftId ?? between.versionId) === user.root.id));
+            const needed = !selected.includes(user) && selected.some(item => item.uses.has(user.root.id));
             const through = user.path.map(item => names.get(item.definitionId)?.name).filter(Boolean).join(", ");
             return <StudioListRow key={user.key} className="activity-upgrade-user"
               title={<StudioCheckboxField label={name?.name ?? user.owner.definitionId} disabled={name?.readOnly} checked={selected.includes(user)}
@@ -175,8 +175,10 @@ interface ActivityUser {
   key: string;
   root: ActivityUpgradeRoot;
   owner: ActivityDefinitionDependencyItem["owner"];
-  /** The activities between this user and the activity to upgrade. */
+  /** The activities between this user and the activity to upgrade, by the shortest way. */
   path: ActivityDefinitionDependencyItem["path"];
+  /** The ids of the activities between them by any way: these are upgraded together with this user. */
+  uses: Set<string>;
 }
 
 function describeUser({ owner }: ActivityUser) {
@@ -206,8 +208,10 @@ async function listUsers(context: StudioEndpointContext, versionId: string, sign
       const id = owner.draftId ?? owner.versionId;
       const key = `${owner.kind}:${id}`;
       const between = path.filter(item => item.versionId !== versionId && (item.draftId ?? item.versionId) !== id);
+      if (!id) continue;
       const known = users.get(key);
-      if (id && (!known || between.length < known.path.length)) users.set(key, { key, root: { kind: owner.kind as ActivityUpgradeRootKind, id }, owner, path: between });
+      const uses = new Set([...known?.uses ?? [], ...between.map(item => item.draftId ?? item.versionId ?? "")]);
+      users.set(key, { key, root: { kind: owner.kind as ActivityUpgradeRootKind, id }, owner, path: known && known.path.length <= between.length ? known.path : between, uses });
     }
     cursor = page.nextCursor;
   } while (cursor);
