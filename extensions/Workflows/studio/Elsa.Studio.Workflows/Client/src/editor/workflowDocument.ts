@@ -27,7 +27,7 @@ export function forgetRemovedNodes(draft: WorkflowDraft, removedNodeIds: Iterabl
 }
 
 // The workflow editor's document state — the interdependent cluster that used to cascade through many
-// separate setDraft/setFrames/setSelectedNodeId/setTestRun/setPublishedArtifactId calls scattered across
+// separate setDraft/setFrames/setSelectedNodeId/setTestRun calls scattered across
 // WorkflowEditor. Modelling it as one reducer makes the transitions (and, crucially, *what resets when*)
 // explicit and unit-testable, instead of implied by the ordering of setState calls in each handler.
 export interface OrdinaryWorkflowEditHistory {
@@ -63,15 +63,13 @@ export interface WorkflowDocumentState {
   // Last transient test run; rendered only while its signature still matches the live draft.
   testRun: WorkflowTestRunState | null;
   // Artifact id of the most recent promote/publish, surfaced by the Artifacts panel.
-  publishedArtifactId: string | null;
 }
 
 export const initialWorkflowDocumentState: WorkflowDocumentState = {
   draft: null,
   frames: [],
   selectedNodeId: null,
-  testRun: null,
-  publishedArtifactId: null
+  testRun: null
 };
 
 // An edit recipe receives the *current* document state and returns the next draft (or null to leave the
@@ -87,7 +85,7 @@ export type WorkflowDocumentAction =
   | { type: "draftComparedAndReplacedByBatch"; transactionId: string; definitionId: string; expectedRevision: string; expectedSelection: string | null; draft: WorkflowDraft; selectedNodeId: string | null; expectedFrames: ScopeFrame[]; frames: ScopeFrame[] }
 
   // Wholesale draft load: initial load, post-promote reload and JSON apply. Resets
-  // scope + selection but leaves testRun/publishedArtifact (they self-invalidate against the new draft).
+  // scope + selection but leaves testRun (it self-invalidates against the new draft).
   | { type: "draftLoaded"; draft: WorkflowDraft | null }
   // Weaver batch apply/undo replaces the whole design, so scope, selection, the pending test run and the
   // last published artifact are all invalidated together.
@@ -107,8 +105,7 @@ export type WorkflowDocumentAction =
   | { type: "testRunResultUpdated"; testRun: WorkflowTestRunState }
   | { type: "testRunViewUpdated"; view: WorkflowTestRunState["view"] }
   | { type: "testRunWaitDraftUpdated"; waitId: string; state: WorkflowTestRunWaitDraftState }
-  | { type: "testRunCleared" }
-  | { type: "publishedArtifactChanged"; publishedArtifactId: string | null };
+  | { type: "testRunCleared" };
 
 export function workflowDocumentReducer(state: WorkflowDocumentState, action: WorkflowDocumentAction): WorkflowDocumentState {
   switch (action.type) {
@@ -124,9 +121,8 @@ export function workflowDocumentReducer(state: WorkflowDocumentState, action: Wo
       const applied = !!state.draft && state.draft.definitionId === action.definitionId
         && getDraftContentRevision(state.draft) === action.expectedRevision && state.selectedNodeId === action.expectedSelection
         && JSON.stringify(state.frames) === JSON.stringify(action.expectedFrames);
-      // The last test run and the published-artifact association describe the replaced document, so they are cleared;
-      // designer-history Undo restores the draft, not them.
-      return applied ? { ...state, ...(state.historyTransitions ? { historyTransitions: [] } : {}), draft: action.draft, selectedNodeId: action.selectedNodeId, frames: action.frames, testRun: null, publishedArtifactId: null,
+      // The last test run describes the replaced document, so it is cleared; designer-history Undo doesn't restore it.
+      return applied ? { ...state, ...(state.historyTransitions ? { historyTransitions: [] } : {}), draft: action.draft, selectedNodeId: action.selectedNodeId, frames: action.frames, testRun: null,
         batchTransaction: { id: action.transactionId, applied: true } }
         : { ...state, batchTransaction: { id: action.transactionId, applied: false } };
     }
@@ -139,8 +135,7 @@ export function workflowDocumentReducer(state: WorkflowDocumentState, action: Wo
         draft: action.draft,
         frames: [],
         selectedNodeId: action.selectedNodeId,
-        testRun: null,
-        publishedArtifactId: null
+        testRun: null
       };
     case "draftEdited": {
       const before = action.history && state.draft ? cloneWorkflowDraftForUndo(state.draft) : null;
@@ -177,8 +172,6 @@ export function workflowDocumentReducer(state: WorkflowDocumentState, action: Wo
       } : state;
     case "testRunCleared":
       return state.testRun === null ? state : { ...state, testRun: null };
-    case "publishedArtifactChanged":
-      return { ...state, publishedArtifactId: action.publishedArtifactId };
     default:
       return state;
   }
@@ -241,9 +234,6 @@ export function useWorkflowDocument() {
     },
     clearTestRun() {
       dispatch({ type: "testRunCleared" });
-    },
-    setPublishedArtifact(publishedArtifactId: string | null) {
-      dispatch({ type: "publishedArtifactChanged", publishedArtifactId });
     }
   }), []);
 

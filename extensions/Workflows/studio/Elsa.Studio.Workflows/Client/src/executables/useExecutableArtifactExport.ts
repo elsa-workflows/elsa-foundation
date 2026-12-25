@@ -47,16 +47,13 @@ const unavailable: ExecutableArtifactExportState = {
 export function useExecutableArtifactExport({
   context,
   definitionId,
-  publishedArtifactId,
   enabled = true
 }: {
   context: StudioEndpointContext;
   definitionId: string;
-  /** Re-probes after a publish so a freshly published workflow becomes exportable without a reload. */
-  publishedArtifactId?: string | null;
   enabled?: boolean;
 }): ExecutableArtifactExportState & {
-  /** Looks again at what is published, after something else than a publish changed it. */
+  /** Looks again at what is published. Publishing and unpublishing change it. */
   reload(): void;
 } {
   const [reloads, setReloads] = useState(0);
@@ -103,7 +100,7 @@ export function useExecutableArtifactExport({
     })();
 
     return () => { active = false; };
-  }, [baseUrl, definitionId, publishedArtifactId, enabled, reloads]);
+  }, [baseUrl, definitionId, enabled, reloads]);
 
   return { ...state, reload };
 }

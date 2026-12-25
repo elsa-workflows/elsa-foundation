@@ -311,7 +311,7 @@ describe("execution attached to the editor canvas", () => {
     api.start.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
     function OperationsProbe() {
       operations = useWorkflowOperations({ context, draft, details: null, catalog, busy: false, saveDraft,
-        flushPendingSave: vi.fn(), reload: vi.fn(), startTestRun, setPublishedArtifact: vi.fn(), setOperation: vi.fn(),
+        flushPendingSave: vi.fn(), reload: vi.fn(), startTestRun, onPublished: vi.fn(), setOperation: vi.fn(),
         setStatus: vi.fn(), setError: vi.fn(), showTestRun: vi.fn(), showVersions: vi.fn(), setAutosavePaused: vi.fn() });
       return null;
     }

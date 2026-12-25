@@ -329,6 +329,7 @@ describe("workflow publication operations", () => {
     expect(fixture.current().publicationReview).toBeNull();
     expect(fixture.reviewStates.every(review => review === null)).toBe(true);
     expect(fixture.reload).toHaveBeenCalledTimes(1);
+    expect(fixture.onPublished).toHaveBeenCalledOnce();
   });
 
   // Spec 261 FR-515: the server's validation warnings are listed in the review, and never block publication.
@@ -1372,7 +1373,7 @@ function renderOperations(options: {
     }),
     startTestRun: vi.fn(),
     clearTestRun: vi.fn(),
-    setPublishedArtifact: vi.fn(),
+    onPublished: vi.fn(),
     setOperation: vi.fn(),
     setStatus: vi.fn(),
     setError: vi.fn(),

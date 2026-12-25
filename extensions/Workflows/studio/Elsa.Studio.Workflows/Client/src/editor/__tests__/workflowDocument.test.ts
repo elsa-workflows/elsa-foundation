@@ -32,8 +32,7 @@ function dirtyState(): WorkflowDocumentState {
     draft: makeDraft("draft-a"),
     frames: [{ ownerNodeId: "owner", slotId: "body", label: "Owner / Body" }],
     selectedNodeId: "node-1",
-    testRun,
-    publishedArtifactId: "artifact-1"
+    testRun
   };
 }
 
@@ -43,12 +42,11 @@ describe("workflowDocumentReducer", () => {
       draft: null,
       frames: [],
       selectedNodeId: null,
-      testRun: null,
-      publishedArtifactId: null
+      testRun: null
     });
   });
 
-  it("draftLoaded resets scope + selection but preserves testRun and publishedArtifact", () => {
+  it("draftLoaded resets scope + selection but preserves testRun", () => {
     const draft = makeDraft("draft-b");
     const next = workflowDocumentReducer(dirtyState(), { type: "draftLoaded", draft });
     expect(next.draft).toBe(draft);
@@ -56,7 +54,6 @@ describe("workflowDocumentReducer", () => {
     expect(next.selectedNodeId).toBeNull();
     // Preserved so a post-promote reload keeps the just-published artifact and a stale run self-invalidates.
     expect(next.testRun).toBe(testRun);
-    expect(next.publishedArtifactId).toBe("artifact-1");
   });
 
   it("draftLoaded can clear the draft", () => {
@@ -64,14 +61,13 @@ describe("workflowDocumentReducer", () => {
     expect(next.draft).toBeNull();
   });
 
-  it("draftReplacedByBatch resets scope, selection, testRun and publishedArtifact", () => {
+  it("draftReplacedByBatch resets scope, selection and testRun", () => {
     const draft = makeDraft("draft-c");
     const next = workflowDocumentReducer(dirtyState(), { type: "draftReplacedByBatch", draft, selectedNodeId: "last-node" });
     expect(next.draft).toBe(draft);
     expect(next.frames).toEqual([]);
     expect(next.selectedNodeId).toBe("last-node");
     expect(next.testRun).toBeNull();
-    expect(next.publishedArtifactId).toBeNull();
   });
 
   it("draftEdited applies the recipe and preserves scope, selection, testRun and artifact", () => {
@@ -82,7 +78,6 @@ describe("workflowDocumentReducer", () => {
     expect(next.frames).toBe(start.frames);
     expect(next.selectedNodeId).toBe("node-1");
     expect(next.testRun).toBe(testRun);
-    expect(next.publishedArtifactId).toBe("artifact-1");
   });
 
   it("draftEdited leaves state untouched when the recipe returns null", () => {
@@ -199,14 +194,6 @@ describe("workflowDocumentReducer", () => {
 
     expect(next.testRun?.waitDrafts?.["wait-1"]).toEqual(waitDraft);
     expect(start.testRun?.waitDrafts).toBeUndefined();
-  });
-
-  it("publishedArtifactChanged sets and clears the artifact id", () => {
-    const set = workflowDocumentReducer(dirtyState(), { type: "publishedArtifactChanged", publishedArtifactId: "artifact-2" });
-    expect(set.publishedArtifactId).toBe("artifact-2");
-
-    const cleared = workflowDocumentReducer(set, { type: "publishedArtifactChanged", publishedArtifactId: null });
-    expect(cleared.publishedArtifactId).toBeNull();
   });
 
   it("does not mutate the input state", () => {

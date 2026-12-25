@@ -637,7 +637,7 @@ function renderOperations(options: {
     reload: vi.fn(async () => undefined),
     startTestRun: vi.fn(),
     clearTestRun: vi.fn(),
-    setPublishedArtifact: vi.fn(),
+    onPublished: vi.fn(),
     setOperation: vi.fn(),
     setStatus: vi.fn(),
     setError: vi.fn(),

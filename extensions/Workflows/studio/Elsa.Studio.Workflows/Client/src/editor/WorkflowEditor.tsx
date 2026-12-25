@@ -257,7 +257,7 @@ export function WorkflowEditor({
   // The interdependent draft/scope/selection/test-run/artifact cluster now lives in an explicit reducer,
   // so each mutation (below) declares the transition it makes instead of cascading loose setState calls.
   const editableDoc = useWorkflowDocument();
-  const { draft: editableDraft, testRun, publishedArtifactId } = editableDoc.state;
+  const { draft: editableDraft, testRun } = editableDoc.state;
   const observation = useTestRunObservation({ context, testRun, onRunViewUpdated: editableDoc.updateTestRunView });
   const restoration = useTestRunRestoration({ context, storageScope, definitionId, draft: editableDraft, testRun, onRestore: editableDoc.startTestRun });
   const testRunExpired = useTestRunExpired(testRun?.view, observation.status);
@@ -337,7 +337,7 @@ export function WorkflowEditor({
   const editorDoc = usePinnedEditorDocument({ document: editableDoc, context, definitionId, catalog });
   const { draft, frames, selectedNodeId } = editorDoc.state;
   const commitNativeBlock = useWorkflowNativeBlockCommit(editorDoc, { prepareEdit, recordEdit, cancelPreparedEdit });
-  const { loadDraft, editDraft, editDraftAndSelect, select, navigateToScope, resetToRoot, startTestRun, setPublishedArtifact } = editorDoc;
+  const { loadDraft, editDraft, editDraftAndSelect, select, navigateToScope, resetToRoot, startTestRun } = editorDoc;
   // Debounced metadata saves still belong to the editable definition.
   const { updateDefinitionMeta: updateEditableDefinitionMeta, flushDefinitionMeta, metadataFailed } = useDefinitionMetadata({ context, documentAdapter, details, setDetails });
   useStudioWorkspaceTitle(details?.definition?.name, documentAdapter ? "Template" : undefined);
@@ -449,7 +449,7 @@ export function WorkflowEditor({
   // Executable-artifact export (#493, foundation #1304): available only when the workflow has a
   // published version and the server advertises the export relation, so a runtime-less or older server
   // simply renders no button.
-  const executableArtifactExport = useExecutableArtifactExport({ context, definitionId, publishedArtifactId });
+  const executableArtifactExport = useExecutableArtifactExport({ context, definitionId });
   const publishedExecutable = executableArtifactExport.target;
   // Live HTTP requests need only the published runtime artifact; they do not depend on export support.
   const publishedRuntimeExecutable = executableArtifactExport.publishedTarget;
@@ -830,7 +830,7 @@ export function WorkflowEditor({
     reload,
     startTestRun,
     updateTestRunResult: editorDoc.updateTestRunResult,
-    setPublishedArtifact,
+    onPublished: executableArtifactExport.reload,
     setOperation,
     setStatus,
     setError,

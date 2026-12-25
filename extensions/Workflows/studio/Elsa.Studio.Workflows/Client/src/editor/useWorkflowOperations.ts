@@ -70,7 +70,7 @@ interface WorkflowOperationsParams {
   reload(options?: { shouldLoadDraft(): boolean }): Promise<void>;
   startTestRun(testRun: WorkflowTestRunState): void;
   updateTestRunResult?(testRun: WorkflowTestRunState): void;
-  setPublishedArtifact(id: string | null): void;
+  onPublished(): void;
   setOperation(operation: SetStateAction<WorkflowEditorOperation>): void;
   setStatus(value: SetStateAction<string>): void;
   setError(value: WorkflowErrorInput): void;
@@ -98,7 +98,7 @@ export function useWorkflowOperations({
   reload,
   startTestRun,
   updateTestRunResult,
-  setPublishedArtifact,
+  onPublished,
   setOperation,
   setStatus,
   setError,
@@ -350,7 +350,7 @@ export function useWorkflowOperations({
         slotName: reviewedPreflight.slotName,
         preflightToken: reviewedPreflight.preflightToken
       });
-      setPublishedArtifact(published.artifactId);
+      onPublished();
       setPublicationReview(current => direct ? null : current ? {
         ...current,
         phase: "success",
@@ -454,7 +454,7 @@ export function useWorkflowOperations({
       publicationMutationInFlight.current = false;
       setOperation("idle");
     }
-  }, [captureOperationFeedback, context, reload, reportPlacementRefusal, reviewPublication, saveDraft, setAutosavePaused, setError, setOperation, setPublishedArtifact, setStatus]);
+  }, [captureOperationFeedback, context, reload, reportPlacementRefusal, reviewPublication, saveDraft, setAutosavePaused, setError, setOperation, onPublished, setStatus]);
 
   const confirmPublication = useCallback(async (
     intent: PublicationIntent,

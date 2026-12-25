@@ -178,7 +178,7 @@ export function useWorkflowGraphOperationBatch({ draft, details, catalog, docume
         after: { ...target, revision: afterRevision },
         result: { typeId: workflowBatchResultType, schemaVersion: "1", data: {
           observed: true, revision: afterRevision, baseRevision: target.revision, appliedCount: applied.appliedCount, addedNodeIds: applied.addedNodeIds,
-          historyEntry: true, undoToken, selection: { before: state.selectedNodeId, after: selection }, clears: ["testRunResult", "publishedArtifactAssociation"]
+          historyEntry: true, undoToken, selection: { before: state.selectedNodeId, after: selection }, clears: ["testRunResult"]
         } }
       };
       // The receipt answers the originating binding: it is computed now, before the selection change rotates the binding.
