@@ -60,6 +60,8 @@ internal sealed class CreateConnection(
             ?? throw new ArgumentException($"Unknown authentication scheme '{request.AuthScheme}'.", nameof(request));
         ConnectionSettingsValidator.Validate(type, scheme, request.Settings);
         CredentialSources.ValidateShape(request.SecretFields);
+        if (request.Tags is null)
+            throw new ArgumentException("Connection tags cannot be null.", nameof(request));
         await permissionGate.EnsureManageAsync(tenantId, cancellationToken);
         await scheme.ValidateAsync(tenantId, cancellationToken);
         await credentialSources.EnsureMayBindAsync(tenantId, request.SecretFields, cancellationToken);

@@ -14,6 +14,9 @@ internal static class ConnectionSettingsValidator
     /// </summary>
     public static void Validate(IConnectionTypeProvider type, IAuthenticationSchemeProvider scheme, IDictionary<string, string> settings)
     {
+        if (settings is null)
+            throw new ArgumentException("Connection settings cannot be null.", nameof(settings));
+
         var declared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         declared.UnionWith(type.Descriptor.Settings.Select(field => field.Name));
         declared.UnionWith(scheme.Descriptor.Fields.Where(field => !field.Sensitive).Select(field => field.Name));

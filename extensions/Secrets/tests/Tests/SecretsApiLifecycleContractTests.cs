@@ -2,11 +2,10 @@ using System.Net;
 using System.Text.Json;
 using Elsa.Secrets.Tests.Support;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Elsa.Secrets.Tests;
 
-public sealed class SecretsApiLifecycleContractTests(ITestOutputHelper output)
+public sealed class SecretsApiLifecycleContractTests
 {
     private static readonly IReadOnlySet<string> LifecycleEndpoints = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -21,7 +20,7 @@ public sealed class SecretsApiLifecycleContractTests(ITestOutputHelper output)
     [Fact]
     public async Task Create_supports_encrypted_and_configuration_inputs_but_returns_metadata_only()
     {
-        await using var host = await SecretsCanaryHost.StartMigratedAsync(output);
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string valueMarker = "lifecycle-value-marker";
         const string configurationMarker = "lifecycle:configuration:marker";
 
@@ -47,7 +46,7 @@ public sealed class SecretsApiLifecycleContractTests(ITestOutputHelper output)
     [Fact]
     public async Task Update_uses_route_name_as_authority_and_changes_metadata_only()
     {
-        await using var host = await SecretsCanaryHost.StartMigratedAsync(output);
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string routeName = "lifecycle-route-authority";
 
         using (var create = await host.Client.SendAsync(JsonRequest(
@@ -76,7 +75,7 @@ public sealed class SecretsApiLifecycleContractTests(ITestOutputHelper output)
     [Fact]
     public async Task Duplicate_create_is_rejected_without_overwriting_existing_metadata()
     {
-        await using var host = await SecretsCanaryHost.StartMigratedAsync(output);
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string name = "Lifecycle-Duplicate";
 
         using (var create = await host.Client.SendAsync(JsonRequest(
@@ -98,7 +97,7 @@ public sealed class SecretsApiLifecycleContractTests(ITestOutputHelper output)
         Assert.Equal("nosniff", Assert.Single(duplicate.Headers.GetValues("X-Content-Type-Options")));
         await AssertSafeAsync(duplicate, "duplicate-marker");
         using var conflict = JsonDocument.Parse(await duplicate.Content.ReadAsStringAsync());
-        Assert.Equal("A secret with the same name already exists.", conflict.RootElement.GetProperty("detail").GetString());
+        Assert.Equal("A secret with the same name already exists.", ErrorOf(conflict));
         Assert.DoesNotContain("SecretNameInUseException", await duplicate.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
         using var read = await host.Client.SendAsync(Request(HttpMethod.Get, $"/secrets/{name}", "read"));
@@ -109,7 +108,7 @@ public sealed class SecretsApiLifecycleContractTests(ITestOutputHelper output)
     [Fact]
     public async Task Create_takes_a_name_a_deleted_secret_freed_but_not_one_a_revoked_secret_holds()
     {
-        await using var host = await SecretsCanaryHost.StartMigratedAsync(output);
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string name = "lifecycle-recreated";
 
         string originalId;
@@ -154,7 +153,7 @@ public sealed class SecretsApiLifecycleContractTests(ITestOutputHelper output)
     [Fact]
     public async Task Rotate_revoke_delete_and_test_preserve_lifecycle_semantics()
     {
-        await using var host = await SecretsCanaryHost.StartMigratedAsync(output);
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string name = "lifecycle-transitions";
 
         using (var create = await host.Client.SendAsync(JsonRequest(
@@ -194,7 +193,7 @@ public sealed class SecretsApiLifecycleContractTests(ITestOutputHelper output)
     [Fact]
     public async Task Malformed_or_empty_lifecycle_bodies_fail_without_mutation()
     {
-        await using var host = await SecretsCanaryHost.StartMigratedAsync(output);
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string name = "lifecycle-malformed";
 
         using var malformed = await host.Client.SendAsync(JsonRequest(HttpMethod.Post, "/secrets", "write", "{not-json"));
@@ -206,6 +205,53 @@ public sealed class SecretsApiLifecycleContractTests(ITestOutputHelper output)
         using var missing = await host.Client.SendAsync(Request(HttpMethod.Get, $"/secrets/{name}", "read"));
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
+
+    [Theory]
+    [InlineData("POST", "/secrets", "write", """{"name":"not a name","value":"v"}""", HttpStatusCode.BadRequest)]
+    [InlineData("POST", "/secrets", "write", """{"name":"no-value"}""", HttpStatusCode.BadRequest, "Encrypted secrets require a value.")]
+    [InlineData("POST", "/secrets", "write", """{"name":"no-store","value":"v","storeName":"nowhere"}""", HttpStatusCode.BadRequest, "Secret store not found.")]
+    [InlineData("PUT", "/secrets/absent", "write", "{}", HttpStatusCode.NotFound, "Secret not found.")]
+    [InlineData("POST", "/secrets/absent/rotate", "update-value", """{"value":"v"}""", HttpStatusCode.NotFound, "Secret not found.")]
+    [InlineData("POST", "/secrets/absent/revoke", "delete", null, HttpStatusCode.NotFound, "Secret not found.")]
+    [InlineData("GET", "/secrets/absent", "read", null, HttpStatusCode.NotFound, "Secret not found.")]
+    [InlineData("GET", "/secrets?page=first", "read", null, HttpStatusCode.BadRequest)]
+    [InlineData("GET", "/secrets/not%20a%20name", "read", null, HttpStatusCode.BadRequest)]
+    [InlineData("DELETE", "/secrets/not%20a%20name", "delete", null, HttpStatusCode.BadRequest)]
+    [InlineData("GET", "/secrets?typeNames=", "read", null, HttpStatusCode.BadRequest)]
+    [InlineData("POST", "/secrets", "write", """{"name":"null-tags","value":"v","tags":null}""", HttpStatusCode.BadRequest, "Secret tags cannot be null.")]
+    [InlineData("POST", "/secrets", "write", """{"name":"null-metadata","value":"v","metadata":null}""", HttpStatusCode.BadRequest, "Secret metadata cannot be null.")]
+    [InlineData("DELETE", "/secrets/absent", "delete", "{}", HttpStatusCode.NotFound, "Secret not found.")]
+    public async Task A_mistake_of_the_caller_is_answered_with_what_is_wrong(
+        string method, string path, string identity, string? body, HttpStatusCode status, string? message = null)
+    {
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
+
+        using var response = await host.Client.SendAsync(body is null
+            ? Request(new HttpMethod(method), path, identity)
+            : JsonRequest(new HttpMethod(method), path, identity, body));
+
+        Assert.Equal(status, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.NotEmpty(ErrorOf(problem));
+        if (message is not null)
+            Assert.Equal(message, ErrorOf(problem));
+    }
+
+    [Theory]
+    [InlineData("/secrets?value=from-the-url", "write")]
+    [InlineData("/secrets/active.secret/rotate?value=from-the-url", "update-value")]
+    public async Task A_secret_value_in_the_url_is_refused(string path, string identity)
+    {
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
+
+        using var response = await host.Client.SendAsync(JsonRequest(HttpMethod.Post, path, identity, """{"name":"value-in-url"}"""));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await AssertSafeAsync(response, "from-the-url");
+    }
+
+    private static string ErrorOf(JsonDocument problem) =>
+        Assert.Single(Assert.Single(problem.RootElement.GetProperty("errors").EnumerateObject()).Value.EnumerateArray()).GetString()!;
 
     private static HttpRequestMessage Request(HttpMethod method, string path, string? identity)
     {

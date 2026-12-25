@@ -2,6 +2,7 @@ using System.Data.Common;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.Tests;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
@@ -583,7 +584,7 @@ public sealed class SqliteEfSecretRepositoryTests
         ];
         foreach (var write in writes)
         {
-            var refused = await Assert.ThrowsAsync<ArgumentException>(write);
+            var refused = await Assert.ThrowsAsync<InvalidSecretException>(write);
             Assert.Contains($"cannot exceed {atLimit.Name.Length} characters", refused.Message, StringComparison.Ordinal);
         }
 

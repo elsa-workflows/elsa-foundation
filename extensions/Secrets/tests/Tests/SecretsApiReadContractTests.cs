@@ -10,11 +10,10 @@ using Elsa.Secrets.Persistence;
 using Elsa.Secrets.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Elsa.Secrets.Tests;
 
-public sealed class SecretsApiReadContractTests(ITestOutputHelper output)
+public sealed class SecretsApiReadContractTests
 {
     private static readonly IReadOnlySet<string> ReadEndpoints = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -27,7 +26,7 @@ public sealed class SecretsApiReadContractTests(ITestOutputHelper output)
     [Fact]
     public async Task List_preserves_filters_paging_tenant_isolation_and_safe_metadata()
     {
-        await using var host = await SecretsCanaryHost.StartMigratedAsync(output);
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string marker = "read-contract-sensitive-value";
 
         using (var create = await host.Client.SendAsync(JsonRequest(
@@ -57,7 +56,7 @@ public sealed class SecretsApiReadContractTests(ITestOutputHelper output)
     [Fact]
     public async Task Get_and_picker_are_tenant_scoped_and_deleted_records_are_not_discoverable()
     {
-        await using var host = await SecretsCanaryHost.StartMigratedAsync(output);
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string name = "same-name-read-contract";
 
         using (var createA = await host.Client.SendAsync(JsonRequest(
@@ -108,7 +107,7 @@ public sealed class SecretsApiReadContractTests(ITestOutputHelper output)
     [Fact]
     public async Task Descriptors_are_read_authorized_but_do_not_require_a_tenant_claim()
     {
-        await using var host = await SecretsCanaryHost.StartMigratedAsync(output);
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
 
         using var response = await host.Client.SendAsync(Request(HttpMethod.Get, "/secrets/descriptors", "read|no-tenant"));
 
@@ -125,7 +124,7 @@ public sealed class SecretsApiReadContractTests(ITestOutputHelper output)
     [Fact]
     public async Task Descriptors_include_sorted_module_scope_suggestions_and_contributor_context()
     {
-        await using var host = await SecretsCanaryHost.StartMigratedAsync(output, services =>
+        await using var host = await SecretsCanaryHost.StartMigratedAsync(services =>
         {
             services.AddSingleton<ISecretScopeProvider, WorkflowScopeProvider>();
             services.AddSingleton<ISecretScopeProvider, ConnectionsScopeProvider>();
@@ -146,7 +145,7 @@ public sealed class SecretsApiReadContractTests(ITestOutputHelper output)
     [Fact]
     public async Task Create_preserves_an_unregistered_custom_scope_when_the_catalog_is_empty()
     {
-        await using var host = await SecretsCanaryHost.StartMigratedAsync(output);
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string scope = "My.CustomScope";
 
         using var create = await host.Client.SendAsync(JsonRequest(
@@ -165,7 +164,7 @@ public sealed class SecretsApiReadContractTests(ITestOutputHelper output)
     {
         var repository = new InMemorySecretRepository();
 
-        await using (var contributedHost = await SecretsCanaryHost.StartMigratedAsync(output, services =>
+        await using (var contributedHost = await SecretsCanaryHost.StartMigratedAsync(services =>
                      {
                          services.AddSingleton<ISecretRepository>(repository);
                          services.AddSingleton<ISecretScopeProvider, ConnectionsScopeProvider>();
@@ -184,9 +183,7 @@ public sealed class SecretsApiReadContractTests(ITestOutputHelper output)
             Assert.Equal(SecretResolutionFailureCode.ScopeMismatch, mismatch.FailureCode);
         }
 
-        await using var providerRemovedHost = await SecretsCanaryHost.StartMigratedAsync(
-            output,
-            services => services.AddSingleton<ISecretRepository>(repository));
+        await using var providerRemovedHost = await SecretsCanaryHost.StartMigratedAsync(services => services.AddSingleton<ISecretRepository>(repository));
 
         Assert.Empty(providerRemovedHost.Services.GetRequiredService<ISecretScopeRegistry>().List());
 
@@ -206,7 +203,7 @@ public sealed class SecretsApiReadContractTests(ITestOutputHelper output)
     [Fact]
     public async Task List_and_get_preserve_singular_filters_and_lifecycle_visibility()
     {
-        await using var host = await SecretsCanaryHost.StartMigratedAsync(output);
+        await using var host = await SecretsCanaryHost.StartMigratedAsync();
 
         using var revokedList = await host.Client.SendAsync(Request(
             HttpMethod.Get,

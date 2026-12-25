@@ -1,3 +1,5 @@
+using Elsa.Secrets.Core.Management;
+
 namespace Elsa.Secrets.Core;
 
 /// <summary>Portable persistence bounds for case-preserving secret names and their normalized identities.</summary>
@@ -15,13 +17,10 @@ public static class SecretNameConstraints
 
     public static void Validate(string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (string.IsNullOrWhiteSpace(name))
+            throw new InvalidSecretException("A secret name is required.");
         if (name.Length > MaximumLength)
-        {
-            throw new ArgumentException(
-                $"A secret name cannot exceed {MaximumLength} characters.",
-                nameof(name));
-        }
+            throw new InvalidSecretException($"A secret name cannot exceed {MaximumLength} characters.");
 
         if (name.Any(character => character is not (
                 >= 'a' and <= 'z' or
@@ -29,9 +28,8 @@ public static class SecretNameConstraints
                 >= '0' and <= '9' or
                 '.' or '-' or '_' or ':')))
         {
-            throw new ArgumentException(
-                "A persisted secret name must be trimmed and contain only letters, numbers, dot, dash, underscore, and colon.",
-                nameof(name));
+            throw new InvalidSecretException(
+                "A secret name must be trimmed and contain only letters, numbers, dot, dash, underscore, and colon.");
         }
     }
 
@@ -46,9 +44,8 @@ public static class SecretNameConstraints
         if (name.Length <= available)
             return;
 
-        throw new ArgumentException(
+        throw new InvalidSecretException(
             $"Secret name cannot exceed {Math.Max(available, 0)} characters in this tenant: a secret's tenant id, name " +
-            $"and id together cannot exceed {MaximumKeyLength} characters, or the secret could not be deleted.",
-            nameof(name));
+            $"and id together cannot exceed {MaximumKeyLength} characters, or the secret could not be deleted.");
     }
 }

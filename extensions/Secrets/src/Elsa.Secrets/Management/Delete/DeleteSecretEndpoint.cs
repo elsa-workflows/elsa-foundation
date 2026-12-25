@@ -1,33 +1,24 @@
-using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Core;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
+using Elsa.Secrets.Core.Management;
 using MinimalEndpoints;
-using static Elsa.Secrets.SecretsHttp;
 
 namespace Elsa.Secrets.Management.Delete;
 
-internal static class DeleteSecretEndpoint
+[Delete("/secrets/{name}")]
+[RequirePermission(SecretsPermissions.Delete)]
+[RequireTenant]
+internal sealed class DeleteSecretEndpoint(DeleteSecret delete) : ApiEndpoint<SecretByName>
 {
-    public static void Map(EndpointGroup api)
+    public override void Configure(ApiEndpointOptions options)
     {
-        api.MapUnboundOperation("DELETE", SecretRoute, "SecretsDelete",
-                null, StatusCodes.Status204NoContent, null, HandleAsync, containFailures: false)
-            .RequireAnyPermission(PermissionKey.Wildcard, SecretsPermissions.Delete)
-            .AddOpenApiOperationTransformer((operation, context, cancellationToken) =>
-                ConfigureLegacyOpenApiAsync(operation, context, typeof(DeleteSecretRequest), ["*/*", "application/json"], cancellationToken));
+        options.Operation = "SecretsDelete";
+        options.BodyMode = EndpointBodyMode.None;
     }
 
-    private static async Task HandleAsync(HttpContext context)
+    public override async Task HandleAsync(SecretByName request, CancellationToken cancellationToken)
     {
-        var tenantId = await RequireTenantAsync(context);
-        if (tenantId is null)
-            return;
-
-        var deleted = await context.RequestServices.GetRequiredService<DeleteSecret>().HandleAsync(tenantId, RouteName(context), context.RequestAborted);
-        await (deleted ? Results.NoContent() : Results.NotFound()).ExecuteAsync(context);
+        if (!await delete.HandleAsync(HttpContext.User.RequireTenantId(), request.Name, cancellationToken))
+            throw new SecretNotFoundException();
     }
 }
