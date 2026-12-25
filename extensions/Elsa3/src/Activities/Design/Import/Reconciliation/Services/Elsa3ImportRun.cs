@@ -19,6 +19,9 @@ namespace Elsa3.Activities.Design.Import.Reconciliation.Services;
 /// <param name="Inputs">The Elsa 3 definitions read, in input order.</param>
 internal sealed record Elsa3ImportRunRequest(string SourceId, IReadOnlyList<Elsa3InputItem> Inputs)
 {
+    /// <summary>See <see cref="ReusableActivityImportCollection.AlsoAsWorkflow"/>.</summary>
+    public IReadOnlyList<string> AlsoAsWorkflow { get; init; } = [];
+
     /// <summary>
     /// Called inside the persistence scope with the skips so far, at each point the sequence may stop before it
     /// commits: after input selection, after the analysis, and after each apply round that left items out. An exception
@@ -163,7 +166,9 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
         var inputsById = inputs.ToDictionary(input => input.Definition.Id, StringComparer.Ordinal);
         var collection = new ReusableActivityImportCollection(
             $"elsa3-reconcile:{request.SourceId}",
-            inputs.Select(input => input.Definition).ToArray());
+            inputs.Select(input => input.Definition).ToArray(),
+            // An id whose versions the input selection skipped is reported by that skip.
+            request.AlsoAsWorkflow.Where(id => inputs.Any(input => input.Definition.DefinitionId == id) || request.Inputs.All(input => input.Definition.DefinitionId != id)).ToArray());
 
         var plan = await importer.AnalyzeAsync(collection, cancellationToken);
         // The plan repeats its items' errors, which the selection skips per item; an error that names no item cannot be
@@ -205,7 +210,7 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
 
         var publishableIds = publishable.ToHashSet(StringComparer.Ordinal);
         var workflows = (result.Workflows ?? []).Where(workflow => publishableIds.Contains(workflow.SourceVersionId)).ToArray();
-        // A regular version older than the definition's newest version, when that one is usable as an activity, is
+        // A regular version older than the definition's newest version, when that one is a reusable without a workflow, is
         // superseded by it: the definition is an activity now, so its older workflow must not become the live one (#6325).
         // The rule follows the plan, as the dispatch refusal does, whatever became of the reusable version.
         var publisher = services.GetRequiredService<ImportedWorkflowPublisher>();
@@ -215,7 +220,7 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
         // A start never takes back a slot: a superseded version the slot still serves stays published, and is reported as
         // such, with a warning to retire it if it should no longer run. Once retired, it is reported superseded.
         var logger = services.GetService<ILogger<Elsa3ImportRun>>();
-        foreach (var kept in await KeptLiveAsync(publisher, NewestReusableByDefinition(plan), workflows, supersededByReusable, logger, cancellationToken))
+        foreach (var kept in await KeptLiveAsync(publisher, NewestReusableWithoutWorkflow(plan, workflows), workflows, supersededByReusable, logger, cancellationToken))
         {
             supersededByReusable.Remove(kept.SourceVersionId);
             outcomes[kept.SourceVersionId] = new(WorkflowPublicationStatus.AlreadyPublished);
@@ -381,8 +386,8 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
     }
 
     /// <summary>
-    /// Each imported workflow version of an Elsa 3 definition whose newest plan version is usable as an activity, with
-    /// that version. A reusable imports as an activity only, so the definition has no newer workflow.
+    /// Each imported workflow version of an Elsa 3 definition whose newest plan version is a reusable without a workflow in
+    /// this import, with that version.
     /// </summary>
     private static Dictionary<string, string> SupersededByReusable(
         ReusableActivityImportPlan plan,
@@ -390,7 +395,7 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
     {
         var itemsById = plan.Items.GroupBy(item => item.SourceVersionId, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var newestReusable = NewestReusableByDefinition(plan);
+        var newestReusable = NewestReusableWithoutWorkflow(plan, workflows);
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var workflow in workflows)
         {
@@ -403,16 +408,20 @@ internal sealed class Elsa3ImportRun(Elsa3ImportSelection selection, IPersistenc
         return result;
     }
 
-    /// <summary>Each Elsa 3 definition whose newest plan version is usable as an activity, with that version.</summary>
-    private static Dictionary<string, ReusableActivityImportItem> NewestReusableByDefinition(ReusableActivityImportPlan plan) =>
+    /// <summary>
+    /// Each Elsa 3 definition whose newest plan version is a reusable without a workflow in this import, with that version:
+    /// none was asked for, or the version was refused.
+    /// </summary>
+    private static Dictionary<string, ReusableActivityImportItem> NewestReusableWithoutWorkflow(
+        ReusableActivityImportPlan plan, IReadOnlyCollection<ReusableActivityImportedWorkflowVersion> workflows) =>
         plan.Items
             .GroupBy(item => item.SourceDefinitionId, StringComparer.Ordinal)
             .Select(group => group.OrderByDescending(item => item.SourceVersion).ThenByDescending(item => item.SourceVersionId, StringComparer.Ordinal).First())
-            .Where(item => item.IsReusable)
+            .Where(item => item.IsReusable && workflows.All(workflow => workflow.SourceVersionId != item.SourceVersionId))
             .ToDictionary(item => item.SourceDefinitionId, StringComparer.Ordinal);
 
     /// <summary>
-    /// Per definition whose newest plan version is usable as an activity, the superseded version of this start its slot
+    /// Per definition whose newest plan version is a reusable without a workflow, the superseded version of this start its slot
     /// serves now, if any. When the slot serves a version this start did not import (an earlier converter revision, a
     /// version left out this start, or an operator's own), it warns here, since no version of this start stands for it.
     /// Only the slot the default publication policy names is read; a side-by-side or explicit slot is not checked.

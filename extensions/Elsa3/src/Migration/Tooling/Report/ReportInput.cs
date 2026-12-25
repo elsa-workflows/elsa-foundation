@@ -74,4 +74,7 @@ internal sealed record ReportInput(
 
     /// <summary><c>--source-http-timeout</c>, or null.</summary>
     public TimeSpan? SourceHttpTimeout { get; init; }
+
+    /// <summary><c>--also-as-workflow</c>, one per definition id.</summary>
+    public IReadOnlyList<string> AlsoAsWorkflow { get; init; } = [];
 }

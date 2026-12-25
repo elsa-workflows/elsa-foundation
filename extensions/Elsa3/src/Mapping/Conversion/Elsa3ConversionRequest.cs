@@ -29,6 +29,12 @@ public sealed record Elsa3ConversionRequest
     /// <summary>Whether the definition is a reusable workflow (workflow-as-activity), which changes SetOutput, Complete and End.</summary>
     public bool IsReusable { get; }
 
+    /// <summary>
+    /// Whether a reusable workflow is also imported as a workflow that callers start. The options Elsa 3 applied to a
+    /// started run then convert or are reported too.
+    /// </summary>
+    public bool AlsoAsWorkflow { get; init; }
+
     /// <summary>Nodes the collection plan rewrites to an exact reusable activity version, keyed by node id.</summary>
     public IReadOnlyDictionary<string, Elsa3ActivityExactReplacement> Replacements { get; }
 

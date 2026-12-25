@@ -1,4 +1,5 @@
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa3.Models;
 
@@ -19,6 +20,12 @@ public sealed record Elsa3ConvertedDefinition(
     IReadOnlyList<Elsa3GraphOutcomeMapping> OutcomeMappings)
 {
     public IReadOnlyList<Elsa3ConvertedNodePosition> Layout { get; init; } = [];
+
+    /// <summary>
+    /// The incident strategy of a run that started a reusable workflow by its id, when the request asks for it
+    /// (<see cref="Elsa3ConversionRequest.AlsoAsWorkflow"/>). The activity itself has none.
+    /// </summary>
+    public IncidentStrategyReference? StartedIncidentStrategy { get; init; }
 }
 
 /// <summary>A graph outcome mapping: when the entry completes with the source outcome, the boundary completes with the target.</summary>

@@ -42,13 +42,15 @@ public sealed class ReportRenderingTests
     public void The_source_servers_settings_are_recorded_in_the_options_only_when_given()
     {
         var without = JsonNode.Parse(ReportJson.Serialize(ReportBuilder.Build(ReportBuilderTests.Input([]))))!;
-        var input = ReportBuilderTests.Input([]) with { SourceTimeZone = "Europe/Amsterdam", SourceHttpTimeout = TimeSpan.FromSeconds(100) };
+        var input = ReportBuilderTests.Input([]) with { SourceTimeZone = "Europe/Amsterdam", SourceHttpTimeout = TimeSpan.FromSeconds(100), AlsoAsWorkflow = ["acme-enrich"] };
         var with = JsonNode.Parse(ReportJson.Serialize(ReportBuilder.Build(input)))!;
 
         Assert.False(without["options"]!.AsObject().ContainsKey("sourceTimeZone"));
         Assert.False(without["options"]!.AsObject().ContainsKey("sourceHttpTimeout"));
+        Assert.False(without["options"]!.AsObject().ContainsKey("alsoAsWorkflow"));
         Assert.Equal("Europe/Amsterdam", (string?)with["options"]!["sourceTimeZone"]);
         Assert.Equal("00:01:40", (string?)with["options"]!["sourceHttpTimeout"]);
+        Assert.Equal("acme-enrich", (string?)with["options"]!["alsoAsWorkflow"]![0]);
         AssertValid(ReportJson.Serialize(ReportBuilder.Build(input)));
     }
 

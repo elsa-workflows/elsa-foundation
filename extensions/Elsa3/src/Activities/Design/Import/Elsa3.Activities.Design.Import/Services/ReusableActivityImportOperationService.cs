@@ -56,6 +56,7 @@ public sealed class ReusableActivityImportOperationService(
         Stream json,
         long? contentLength,
         ReusableActivityImportAccessScope accessScope,
+        IReadOnlyList<string>? alsoAsWorkflow = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -125,23 +126,23 @@ public sealed class ReusableActivityImportOperationService(
         if (definitions.Any(x => x is null))
             throw new ReusableActivityImportPayloadException("The upload holds an empty entry (null) where a workflow definition belongs. Remove that entry and upload again.");
 
-        return await StoreCollectionAsync(definitions, bounded.Length, accessScope, cancellationToken);
+        return await StoreCollectionAsync(definitions, bounded.Length, accessScope, alsoAsWorkflow, cancellationToken);
     }
 
     /// <inheritdoc />
     public async ValueTask<ReusableActivityImportUploadResult> UploadExportFilesAsync(
         Stream body, string boundary, long? contentLength, ReusableActivityImportAccessScope accessScope,
-        CancellationToken cancellationToken = default)
+        IReadOnlyList<string>? alsoAsWorkflow = null, CancellationToken cancellationToken = default)
     {
         ValidateAccessScope(accessScope);
         var batch = new Elsa3ExportFileReader(_options);
         await batch.ReadAsync(body, boundary, contentLength, cancellationToken);
-        return await StoreCollectionAsync(batch.Definitions, batch.UploadedBytes, accessScope, cancellationToken);
+        return await StoreCollectionAsync(batch.Definitions, batch.UploadedBytes, accessScope, alsoAsWorkflow, cancellationToken);
     }
 
     private async ValueTask<ReusableActivityImportUploadResult> StoreCollectionAsync(
         IReadOnlyList<Elsa3WorkflowDefinition> definitions, long contentLength,
-        ReusableActivityImportAccessScope accessScope, CancellationToken cancellationToken)
+        ReusableActivityImportAccessScope accessScope, IReadOnlyList<string>? alsoAsWorkflow, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         for (var attempt = 0; attempt < 5; attempt++)
@@ -158,7 +159,7 @@ public sealed class ReusableActivityImportOperationService(
                 now,
                 now.Add(_options.CollectionLifetime),
                 contentLength,
-                new(handle, definitions));
+                new(handle, definitions, alsoAsWorkflow));
             if (await store.TryCreateCollectionAsync(persisted, cancellationToken))
                 return new(handle, persisted.CreatedAt, persisted.ExpiresAt, definitions.Count, persisted.ContentLength);
         }
@@ -217,7 +218,7 @@ public sealed class ReusableActivityImportOperationService(
 
         var requested = selectedSourceVersionIds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         var byId = plan.Items.ToDictionary(x => x.SourceVersionId, StringComparer.Ordinal);
-        var diagnostics = new List<Elsa3MigrationDiagnostic>();
+        var diagnostics = plan.AlsoAsWorkflowDiagnostics.ToList();
         foreach (var unknown in requested.Where(x => !byId.ContainsKey(x)))
             diagnostics.Add(SelectionDiagnostic(
                 ReusableActivityImportDiagnosticCodes.SelectionInvalid,

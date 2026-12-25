@@ -75,7 +75,7 @@ internal static class ReportBuilder
             input.Command,
             byCategory.MustFix + byCategory.Reconsider > 0 ? 1 : 0,
             Redacted: true,
-            new ReportOptions(input.AllVersions, input.SourceTimeZone, input.SourceHttpTimeout),
+            new ReportOptions(input.AllVersions, input.SourceTimeZone, input.SourceHttpTimeout, input.AlsoAsWorkflow is { Count: > 0 } ids ? ids : null),
             summary,
             BuildComponents(definitions),
             definitions,

@@ -94,7 +94,7 @@ public static class ReusableActivityImportCommitRules
             : null;
         var sources = mutation.SourceVersionIds.Order(StringComparer.Ordinal).Select(sourceVersionId =>
         {
-            // A reusable imports as its activity only; any other source version as its workflow only.
+            // A reusable imports as its activity, and as a workflow when the import asks for it; any other source version as its workflow only.
             var workflow = mutation.Workflows.SingleOrDefault(x => StringComparer.Ordinal.Equals(x.SourceVersionId, sourceVersionId));
             var activity = mutation.Activities.SingleOrDefault(x => StringComparer.Ordinal.Equals(x.Version.SourceVersionId, sourceVersionId));
             var sourceDefinitionId = workflow?.SourceDefinitionId ?? activity?.SourceDefinitionId
@@ -115,7 +115,7 @@ public static class ReusableActivityImportCommitRules
             {
                 ActivityDraftId = mutation.PublishImportedActivities.HasValue ? activity?.Version.DraftId : null,
                 Name = mutation.PublishImportedActivities.HasValue ? activity?.Definition.DisplayName ?? workflow?.Definition.Name : null,
-                // A reusable has no workflow of its own, so no workflow draft stands for it.
+                // Without a workflow of its own, no workflow draft stands for a reusable.
                 WorkflowDraftSourceVersionId = workflow is null ? null : current?.GetValueOrDefault(workflow.Definition.Id)
             };
         }).ToArray();

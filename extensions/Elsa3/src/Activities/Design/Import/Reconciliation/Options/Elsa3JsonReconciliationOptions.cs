@@ -27,6 +27,13 @@ public sealed class Elsa3JsonReconciliationOptions
     public string SourceId { get; set; } = string.Empty;
 
     /// <summary>
+    /// The Elsa 3 definition ids of the reusable workflows that callers also start by that id. Each one imports as its
+    /// activity and as a workflow of the same id that runs the activity. An id the input holds no reusable workflow for is
+    /// logged as a warning.
+    /// </summary>
+    public IReadOnlyList<string> AlsoAsWorkflow { get; set; } = [];
+
+    /// <summary>
     /// When <see langword="true"/>, a skipped item fails the start instead of being logged. Defaults to
     /// <see langword="false"/>.
     /// </summary>
