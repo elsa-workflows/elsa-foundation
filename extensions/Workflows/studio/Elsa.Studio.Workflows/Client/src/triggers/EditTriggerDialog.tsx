@@ -42,7 +42,7 @@ export function EditTriggerDialog({
       open
       title="Edit trigger configuration"
       description="Update this live trigger's settings and inspect the projected impact before applying."
-      className="wf-trigger-create-dialog"
+      size="wide" className="wf-trigger-create-dialog"
       dismissOnOutsideClick={false}
       onClose={onClose}
     >

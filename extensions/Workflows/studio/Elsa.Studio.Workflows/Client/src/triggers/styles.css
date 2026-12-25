@@ -379,19 +379,6 @@
   border-block-start: 1px solid var(--studio-border);
 }
 
-/* Modal dialog sizing & shared header bar */
-.studio-dialog.wf-trigger-create-dialog {
-  width: min(46rem, calc(100vw - 32px));
-}
-.studio-dialog.wf-trigger-subscription-dialog {
-  width: min(50rem, calc(100vw - 32px));
-}
-.studio-dialog.wf-trigger-review-dialog {
-  width: min(46rem, calc(100vw - 32px));
-}
-.studio-dialog.wf-trigger-picker-dialog {
-  width: min(42rem, calc(100vw - 32px));
-}
 .wf-trigger-create-dialog .wf-trigger-form,
 .wf-trigger-subscription-dialog .wf-trigger-form,
 .wf-trigger-subscription-body {

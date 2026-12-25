@@ -84,7 +84,7 @@
 .home-task-group-footer { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .home-task-group-footer a, .home-task-group-footer span[aria-disabled="true"] { display: inline-flex; align-items: center; gap: .375rem; color: var(--studio-accent); font-weight: 600; text-decoration: none; }
 .home-task-group-footer a:hover { text-decoration: underline; text-underline-offset: .2em; }
-.home-continue-dialog { display: grid; gap: .75rem; width: min(38rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; }
+.home-continue-dialog { display: grid; gap: .75rem; overflow: auto; }
 .home-continue-dialog > h4, .home-continue-dialog p { margin: 0; }
 .home-continue-dialog [role="status"] { display: flex; align-items: center; gap: .5rem; color: var(--studio-text-muted); }
 .home-continue-dialog > div { display: grid; gap: .75rem; }

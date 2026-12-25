@@ -238,7 +238,7 @@ export function NativeBlockDialog({ title, onClose, dismissDisabled, initialFocu
   onCloseAutoFocus?: (event: Event) => void;
   footer: ReactNode; children: ReactNode;
 }) {
-  return <StudioDialog open title={title} closeLabel={`Close ${title}`} className="wf-block-dialog"
+  return <StudioDialog open title={title} closeLabel={`Close ${title}`} size="wide" className="wf-block-dialog"
     dismissOnOutsideClick={false} dismissDisabled={dismissDisabled} initialFocusRef={initialFocusRef} onClose={onClose}
     onCloseAutoFocus={onCloseAutoFocus} footer={footer}>
     <div className="wf-block-dialog-body">{children}</div>

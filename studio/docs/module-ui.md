@@ -299,7 +299,7 @@ destination can keep their existing controls.
 - Label the action that repeats a failed request “Try again”.
 - Add “(required)” to each required field label. Leave optional field labels unmarked.
 - Use `StudioButton` with `variant="danger"` for destructive actions: “Delete” destroys a record; “Remove” detaches an item from a list or parent.
-- Use `StudioDialog` for module-owned modal forms. Give it a title, optional description and a `StudioDialogFooter` with Cancel first and one primary confirm at the default button size. Pass `onSubmit` to make the body and footer part of the same form.
+- Use `StudioDialog` for module-owned modal forms. Give it a title, optional description and a `StudioDialogFooter` with Cancel first and one primary confirm at the default button size. Pass `onSubmit` to make the body and footer part of the same form. The default width fits a question or a short form. Use `size="wide"` for a form in columns, a table or a review. Do not set another width.
 - Use `StudioIconButton` for an icon-only action. Pass one decorative 16px lucide icon and a sentence-case `aria-label`; the label also supplies the default tooltip. Use `variant="danger"` for a destructive icon action.
 - Keep embedded editors, diagnostic streams, dashboards and graph workspaces shaped
   for their task. Use the same typography, controls, semantic colors and feedback.

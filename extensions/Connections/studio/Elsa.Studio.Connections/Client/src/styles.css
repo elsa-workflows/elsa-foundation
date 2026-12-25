@@ -162,7 +162,6 @@
   .connections-create-content, .connections-dialog-body { padding: var(--studio-space-4); }
 }
 
-.studio-dialog:is(.connections-create-shell, .connections-detail-shell) { width: min(44rem, calc(100vw - 2rem)); }
 .connections-detail-shell .connections-dialog-body { padding: 0; }
 .studio-dialog.connections-create-shell { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 .connections-create-shell > form { display: flex; flex-direction: column; min-height: 0; }

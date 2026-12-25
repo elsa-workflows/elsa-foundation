@@ -1,7 +1,3 @@
-.studio-dialog.wf-http-test-dialog {
-  width: min(60rem, calc(100vw - 2rem));
-}
-
 .wf-http-test-body,
 .wf-http-test-request-line,
 .wf-http-test-result header {

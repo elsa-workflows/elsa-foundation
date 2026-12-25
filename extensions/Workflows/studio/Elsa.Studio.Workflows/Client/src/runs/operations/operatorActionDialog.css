@@ -1,6 +1,5 @@
 /* Spec 260: the confirmation dialog for operator actions on a waiting recovery. */
 .studio-dialog.wf-operator-dialog {
-  width: min(37.5rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
   overflow-wrap: anywhere;
