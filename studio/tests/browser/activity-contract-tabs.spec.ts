@@ -37,6 +37,8 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
       if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
       const pane = contractEditor.locator(`.ad-contract-workbench-member[data-contract-kind="${kind}"][data-contract-reference-key="${referenceKey}"]`);
       await expect(pane).toBeVisible();
+      // Collapsed table borders suppress the detail cell's rounded corners on desktop.
+      await expect(contractEditor.locator(".wf-properties-table")).toHaveCSS("border-collapse", "separate");
       expect(await contractEditor.locator(".ad-contract-detail-row[hidden]").evaluateAll(rows => rows.every(row => getComputedStyle(row).display === "none"))).toBe(true);
       await pane.getByRole("textbox", { name: /^Description/ }).fill(`Saved ${kind} description.`);
       await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
