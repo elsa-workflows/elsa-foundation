@@ -47,6 +47,11 @@ async function until(read, matches, description) {
   throw new Error(`Timed out waiting for ${description}`);
 }
 
+/** Names the failed stage and its cause. The password is the only secret an error can carry. */
+function reportFailure(error) {
+  process.stderr.write(`Tasks and Forms evidence failed at ${stage}: ${String(error).replaceAll(password, "***")}\n`);
+}
+
 function safeValue(value, allowed) {
   return value == null ? "missing" : allowed.includes(value) ? value : "different";
 }
@@ -161,6 +166,10 @@ try {
   const button = name => page.getByRole("button", { name, exact: true });
   const label = name => page.getByLabel(name, { exact: true });
   const visible = locator => locator.waitFor({ state: "visible" });
+  const openOperatePage = async name => {
+    await page.getByRole("navigation", { name: "Areas", exact: true }).getByText("Operate", { exact: true }).click();
+    await page.getByRole("navigation", { name: "Operate", exact: true }).getByRole("link", { name, exact: true }).click();
+  };
 
   stage = "fixture sign-in";
   await page.goto(studio + definitionPath);
@@ -176,8 +185,7 @@ try {
   stage = "author and publish form";
   const actor = await get("/runtime/user-task-identity");
   assert.ok(actor.userId, "the fixture actor was not available to the assignment picker");
-  await page.getByRole("navigation", { name: "Areas", exact: true }).getByText("Operate", { exact: true }).click();
-  await page.getByRole("navigation", { name: "Operate", exact: true }).getByRole("link", { name: "Task forms", exact: true }).click();
+  await openOperatePage("Task forms");
   await button("New form").first().click();
   const createForm = page.getByRole("dialog", { name: "New form", exact: true });
   await createForm.getByRole("textbox", { name: "Name", exact: true }).fill(title);
@@ -297,7 +305,7 @@ try {
   assert.equal(openedTask.form.id, formId);
   assert.equal(openedTask.form.version, version);
   assert.deepEqual(openedTask.form.fields.map(field => [field.key, field.label, field.required]), [["Note", "Review note", true]]);
-  await operate.getByRole("link", { name: "User tasks", exact: true }).click();
+  await openOperatePage("User tasks");
   const taskRow = page.getByRole("row").filter({ hasText: title });
   await visible(taskRow);
   await capture("tasks-04-open-task-inbox.png");
@@ -353,10 +361,10 @@ try {
     try {
       await verify();
       diagnostics.studio[check] = "passed";
-    } catch {
+    } catch (error) {
       diagnostics.studio[check] = "failed";
       diagnostics.studioFailedStage[check] = stage;
-      process.stderr.write(`Tasks and Forms evidence failed at ${stage}\n`);
+      reportFailure(error);
     }
     await writeDiagnostics();
   };
@@ -453,9 +461,8 @@ try {
     output: { [outputName]: { Note: note }, captureMode: completed.outputs[outputName].captureMode },
     screenshots
   }, null, 2)}\n`);
-} catch {
-  // A raw assertion or Playwright error can include response values or sign-in input.
-  process.stderr.write(`Tasks and Forms evidence failed at ${stage}\n`);
+} catch (error) {
+  reportFailure(error);
   process.exitCode = 1;
 } finally {
   try { await browser?.close(); }

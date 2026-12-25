@@ -227,6 +227,10 @@ internal static class PostgresChildWorkflowChecks
                 cancellationToken: token);
             var bulkParent = bulkAdmitted.Actor!.Value;
             await WaitForAsync(bulkParent, image => image.Status == InstanceStatus.Running, successor);
+            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(bulkParent), "spawn-and-terminate", ChildFixtureActor.SpawnAndTerminate,
+                cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "a parent starts a child and ends it in the same turn");
+            await WaitForAsync(bulkParent, image => image is { Revision: > 2, Children: null }, successor);
+            await CheckOnlyChildEndedAsync(db, bulkParent, token);
             Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(bulkParent), "bulk-spawn", ChildFixtureActor.Spawn,
                 cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the bounded cascade fixture starts one registry larger than a page");
             var registry = await WaitForAsync(bulkParent, image => ChildRegistry.Read(image.Children).Count > CascadeProtocol.PageLimit, successor);
@@ -413,11 +417,22 @@ internal static class PostgresChildWorkflowChecks
         return 0;
     }
 
+    /// <summary>The child that <paramref name="parent"/> started and ended in one turn got both messages.</summary>
+    internal static async Task CheckOnlyChildEndedAsync(KernelDb db, Contract.ActorRef parent, CancellationToken token)
+    {
+        var children = await db.Database.SqlQuery<int>($"""
+            SELECT child."Status" AS "Value" FROM "elsa_engine_actor" child JOIN "elsa_engine_actor" parent ON parent."Id" = child."Parent"
+            WHERE parent."Reference" = {parent.Id}
+            """).ToListAsync(token);
+        Check(children is [(int)InstanceStatus.Cancelled], "a child gets the message that its parent sends in the turn that starts it");
+    }
+
     internal sealed class ChildFixtureActor(Contract.IActorType workflow, string? parkOnStart = null) : Contract.IActorType
     {
         internal const string ArmFault = "arm-child-fault";
         internal const string Fault = "fault-child";
         internal const string Spawn = "bulk-spawn";
+        internal const string SpawnAndTerminate = "spawn-and-terminate";
         internal const string TerminateChild = "terminate-child";
         internal const string Finish = "finish-parent";
         public string Type => workflow.Type;
@@ -445,6 +460,11 @@ internal static class PostgresChildWorkflowChecks
             if (turn.Inbox.FirstOrDefault(message => message.Kind == TerminateChild) is { Payload: { } child })
             {
                 turn.Send(new(child), Contract.Kinds.Terminate);
+                return ValueTask.CompletedTask;
+            }
+            if (turn.Inbox.Any(message => message.Kind == SpawnAndTerminate))
+            {
+                turn.Send(turn.Start(WorkflowActor.WorkflowActor.Start(NativeExecutionModel.Start("child"))), Contract.Kinds.Terminate);
                 return ValueTask.CompletedTask;
             }
             if (!turn.Inbox.Any(message => message.Kind == Spawn)) return workflow.TurnAsync(turn, token);

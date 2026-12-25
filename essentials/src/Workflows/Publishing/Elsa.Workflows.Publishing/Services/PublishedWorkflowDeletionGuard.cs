@@ -1,4 +1,5 @@
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
+using Elsa.Workflows.Design.Persistence.Core.Exceptions;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -28,9 +29,7 @@ public sealed class PublishedWorkflowDeletionGuard(
             .Select(slot => slot.SlotName)
             .ToArray();
         if (activeSlotNames.Length > 0)
-            throw new InvalidOperationException(
-                $"Workflow definition '{definitionId}' still has an active publication in slot(s) " +
-                $"{string.Join(", ", activeSlotNames.Select(name => $"'{name}'"))}; unpublish it before deleting it permanently.");
+            throw new WorkflowDefinitionStillPublishedException(definitionId, activeSlotNames);
 
         var liveReferences = await sourceReferenceReader.ListAllAsync(
             WorkflowExecutableReferenceScope.Published,
@@ -38,8 +37,6 @@ public sealed class PublishedWorkflowDeletionGuard(
             now: timeProvider.GetUtcNow(),
             cancellationToken: cancellationToken);
         if (liveReferences.Any(reference => StringComparer.Ordinal.Equals(reference.DefinitionId, definitionId)))
-            throw new InvalidOperationException(
-                $"Workflow definition '{definitionId}' still has a live published executable source reference; " +
-                "unpublish it before deleting it permanently.");
+            throw new WorkflowDefinitionStillPublishedException(definitionId, []);
     }
 }

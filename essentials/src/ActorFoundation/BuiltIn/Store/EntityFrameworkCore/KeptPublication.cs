@@ -15,7 +15,7 @@ internal static class KeptPublication
         // A database that numbers the rows itself gives a number only to a new one.
         await Find(engine, workflow).ExecuteDeleteAsync(token);
         (row.Seq, row.Done, row.KeptBy, row.Seen, row.Trial, row.Attempts) = (0, false, null, 0, 0, 0);
-        await EngineDialect.For(db).NumberAsync(engine, row, token);
+        await EngineDialect.For(db).NumberAsync(engine, [row], token);
         engine.Add(row);
     }
 

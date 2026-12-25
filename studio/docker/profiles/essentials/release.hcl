@@ -1,5 +1,3 @@
-variable "STUDIO_ROOT" { default = "studio" }
-
 variable "STUDIO_VERSION" {
   default = ""
 }
@@ -18,7 +16,7 @@ variable "STUDIO_PROFILE_PLATFORMS" {
 
 target "studio-foundation" {
   context    = "."
-  dockerfile = "${STUDIO_ROOT}/src/apps/Elsa.Studio.Foundation.Host/Dockerfile"
+  dockerfile = "studio/src/apps/Elsa.Studio.Foundation.Host/Dockerfile"
   args       = { STUDIO_VERSION = STUDIO_VERSION }
   platforms  = split(",", STUDIO_PROFILE_PLATFORMS)
 }

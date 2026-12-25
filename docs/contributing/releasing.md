@@ -59,5 +59,7 @@ publishes, tags or approves a candidate. The product is `4.0.0`; its packages ke
     order: NuGet.org, the signed archives copied to Feedz, the versions on `publish-state`, npm, the images, and `latest`
     last. It first refuses the whole release if any destination holds other content. If it stops part way, run the
     failed job again: what is already published is skipped.
-14. Keep the `release` artifact, tag the commit `v4.0.0` and announce it with the manifest attached.
-15. Resume previews. Main's next preview follows the released versions.
+14. Point `docker/compose` and the quickstart docs at the published `elsa-essentials-host` and `elsa-studio` instead of the
+    Workbench server, with the Elsa 3 import override, and follow the quickstart on a clean machine.
+15. Keep the `release` artifact, tag the commit `v4.0.0` and announce it with the manifest attached.
+16. Resume previews. Main's next preview follows the released versions.

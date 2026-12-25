@@ -65,14 +65,39 @@ internal abstract class EngineDialect
         return context.Set<T>().FromSqlRaw($"SELECT * FROM {table} WHERE {where} {ForUpdate(table)}", values);
     }
 
+    /// <summary>
+    /// Begins a transaction for reading that holds the format of the store. On a database with one writer at a time, it does not keep a
+    /// writer out.
+    /// </summary>
+    internal async Task<IDbContextTransaction> BeginReadAsync(KernelDb db, CancellationToken token)
+    {
+        await db.Database.OpenConnectionAsync(token);
+        var transaction = await StartReadAsync(db, token);
+        try
+        {
+            await HoldFormatAsync(db, token);
+            return transaction;
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
+    }
+
+    protected virtual Task<IDbContextTransaction> StartReadAsync(KernelDb db, CancellationToken token) => db.Database.BeginTransactionAsync(token);
+
+    /// <summary>Refuses a store of another format, and keeps the format from changing until the transaction ends.</summary>
+    protected abstract Task HoldFormatAsync(KernelDb db, CancellationToken token);
+
     /// <summary>The time of the database, in Unix milliseconds.</summary>
     internal Task<long> ReadTimeAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<long>($"SELECT {Clock} AS \"Value\"").SingleAsync(token);
 
     /// <summary>
-    /// Gives a message that is about to be added its place behind all others, on a database that does not number them itself.
+    /// Gives messages that are about to be added their place behind all others, on a database that does not number them itself.
     /// </summary>
-    internal virtual Task NumberAsync(ActorFoundationDbContext context, StoredMessage message, CancellationToken token) => Task.CompletedTask;
+    internal virtual Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token) => Task.CompletedTask;
 
     /// <summary>What the list keeps of a workflow's header.</summary>
     internal abstract RootListHeader ReadListHeader(string header);
@@ -111,6 +136,8 @@ internal abstract class EngineDialect
 
         protected override string ForShare => "FOR SHARE";
 
+        protected override Task HoldFormatAsync(KernelDb db, CancellationToken token) => RootAdmissionStatements.For(db).LockFormatAsync(db, token);
+
         internal override bool IsDuplicateKey(DbException error) => error.SqlState == PostgresErrorCodes.UniqueViolation;
 
         internal override string DeleteJobReceipts => """
@@ -138,11 +165,13 @@ internal abstract class EngineDialect
 
         internal override string ForUpdate(params string[] tables) => "";
 
-        internal override async Task NumberAsync(ActorFoundationDbContext context, StoredMessage message, CancellationToken token)
+        internal override async Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
         {
+            if (messages.Count == 0) return;
             var stored = await context.Set<StoredMessage>().MaxAsync(row => (long?)row.Seq, token) ?? 0;
             var added = context.ChangeTracker.Entries<StoredMessage>().Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity.Seq);
-            message.Seq = added.Append(stored).Max() + 1;
+            var last = added.Append(stored).Max();
+            foreach (var message in messages) message.Seq = ++last;
         }
 
         internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header);
@@ -150,6 +179,14 @@ internal abstract class EngineDialect
         protected override string Clock => SqliteCommitDialect.MillisecondClock;
 
         protected override string ForShare => "";
+
+        protected override async Task<IDbContextTransaction> StartReadAsync(KernelDb db, CancellationToken token)
+        {
+            var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
+            return new ReadTransaction((await db.Database.UseTransactionAsync(transaction, token))!, transaction);
+        }
+
+        protected override Task HoldFormatAsync(KernelDb db, CancellationToken token) => RequireSqliteOperationalFormatAsync(db, token);
 
         internal override bool IsDuplicateKey(DbException error) => error is SqliteException { SqliteExtendedErrorCode: UniqueViolation };
 
@@ -161,5 +198,34 @@ internal abstract class EngineDialect
             """;
 
         protected override ActorFoundationDbContext Create(DbContextOptions<KernelDb> host) => new ActorFoundationSqliteDbContext(_options.For(host));
+
+        /// <summary>
+        /// A deferred transaction, which reads one snapshot and never waits for the writer. EF cannot begin one, and it does not end a
+        /// transaction that it did not begin.
+        /// </summary>
+        private sealed class ReadTransaction(IDbContextTransaction transaction, SqliteTransaction owned) : IDbContextTransaction
+        {
+            public Guid TransactionId => transaction.TransactionId;
+
+            public void Commit() => transaction.Commit();
+
+            public Task CommitAsync(CancellationToken cancellationToken = default) => transaction.CommitAsync(cancellationToken);
+
+            public void Rollback() => transaction.Rollback();
+
+            public Task RollbackAsync(CancellationToken cancellationToken = default) => transaction.RollbackAsync(cancellationToken);
+
+            public void Dispose()
+            {
+                transaction.Dispose();
+                owned.Dispose();
+            }
+
+            public async ValueTask DisposeAsync()
+            {
+                await transaction.DisposeAsync();
+                await owned.DisposeAsync();
+            }
+        }
     }
 }

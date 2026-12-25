@@ -25,7 +25,7 @@ internal static class EndedWorkflowWriter
                 commandsOnly: false, token) is not { } messages) return false;
         ForgetEndedChildren(row, messages);
         return await workflow.TrySaveAsync(token) &&
-            await DrainRootChildCascadeAsync(db, root, inputs.Keys, inputs.ChildReference, inputs.ChildHandle, row.TerminalRevision!.Value, token);
+            await ChildWriter.TryContinueCascadeAsync(db, engine, inputs, token);
     }
 
     private static void ForgetEndedChildren(StoredActor row, Message[] messages)

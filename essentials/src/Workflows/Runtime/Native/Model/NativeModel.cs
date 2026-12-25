@@ -130,7 +130,6 @@ public class NativeExecutionOptions
     /// </summary>
     internal TimeProvider? StepClock { get; init; }
 
-    public AdmissionFlaw AdmissionFlaws { get; init; }
     public TimeSpan EventWindow { get; init; } = TimeSpan.FromHours(1);
     internal object? PrototypeBackgroundServices { get; set; }
     /// <summary>The console stream for WriteLine and WriteLines in this model.</summary>
@@ -220,8 +219,6 @@ public sealed partial class NativeState
     public JsonNode? Trigger { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool EmptyEventStartPending { get; set; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, InvocationInbox>? Inboxes { get; set; }
 }
 
 /// <summary>Owned activity state: running/waiting, or a retained fault awaiting intervention.</summary>
@@ -306,18 +303,25 @@ public sealed record WaitEntry(string Frame, string Kind, string Key, long Creat
 
 /// <summary>One turn: take the inbox, then run the scheduled work until everything waits, ends or meets a boundary.</summary>
 internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOptions options, INativeTurn turn, CancellationToken cancellationToken,
-    Contract.ActorStatus? ended = null, Workflow? executable = null)
+    Workflow? executable = null)
 {
-    internal bool HasExactIdentity => turn.HasExactIdentity;
     private readonly NativeState _s = turn.State;
-    private Workflow _wf => executable ?? registry.Get(turn.Workflow); // metadata-only turns never resolve authored definitions
+    private Workflow _wf => executable ?? registry.Get(turn.Workflow);
     private Contract.ActorStatus _status = Contract.ActorStatus.Running;
     private int _executed;
     private long? _burstStart;
 
-    internal static bool HandlesMetadata(string kind) => kind is InvocationInput.Kind or ReceiptQuery.Kind;
-
     private bool Has(NativeFlaw flaw) => (options.Flaws & flaw) != 0;
+
+    private ActivityBase RestoreActivity(Frame frame, Node node)
+    {
+        // A standalone composite may pin its starting inputs into committed state. Other callbacks rebind normally.
+        return typeof(IPrototypeEntryOnlyInputs).IsAssignableFrom(node.Type)
+            ? (ActivityBase)Activator.CreateInstance(node.Type)!
+            : Hydrator.Create(node, b => Evaluate(b, new FrameScope(this, frame)), _wf.DefaultOnNull,
+                target => Warn(frame, NullDefaulted(target)));
+    }
+
     internal bool Flawed(NativeFlaw flaw) => Has(flaw);
     private bool Durable => _s.Mode == Modes.Durable;
     private string NewId(string prefix) => prefix + ++_s.Next;
@@ -345,10 +349,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         LexicalScopes.Validate(_s);
         NativeInterventions.Validate(_s);
-        if (AdmitPrefix()) return;
         // A saved instance its workflow can no longer run ends faulted before anything runs (SavedStateMismatch). The turn's
-        // other messages still get their answers: metadata is held as always, a retry is answered (nothing is left to
-        // retry), and the rest find the run ended.
+        // other messages still get their answers: a retry is answered (nothing is left to retry), and the rest find the run
+        // ended.
         var mismatchEnded = false;
         if (_s.Started && SavedStateMismatch() is { } mismatched)
         {
@@ -357,20 +360,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         else await RestoreStoredValuesAsync();
         foreach (var message in turn.Items)
-            if (HandlesMetadata(message.Kind)) turn.Hold(message);
-            else if (!mismatchEnded) Accept(message);
-            else if (message.Kind == NativeRetry.Kind) Accept(message);
-        if (mismatchEnded)
-        {
-            if (turn.Items.Any(message => HandlesMetadata(message.Kind))) turn.SendToSelf(NativeKinds.Continue);
-            return;
-        }
+            if (!mismatchEnded || message.Kind == NativeRetry.Kind) Accept(message);
+        if (mismatchEnded) return;
         FaultNotStartedOver();
         if (_retryAccepted) ContinueBurst();
-        else { await DrainAsync(); if (!_checkpointRequested) DrainInputs(); }
-        if (_checkpointRequested) ContinueBurst();
+        else await DrainAsync();
         FinishSignals();
-        if (turn.Items.Any(message => HandlesMetadata(message.Kind))) turn.SendToSelf(NativeKinds.Continue);
     }
 
     // ---- messages in -------------------------------------------------------------------------------------------------
@@ -497,7 +492,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private async ValueTask DrainAsync()
     {
         _s.Agenda.RemoveAll(w => w.Gone);      // only under NativeFlaw.InFlightInMemory: memory forgets now what the row still has
-        while (!_checkpointRequested && _status == Contract.ActorStatus.Running)
+        while (_status == Contract.ActorStatus.Running)
         {
             if (!_s.Agenda.Exists(w => !w.Gone)) break;
             // Durable: a boundary after every activity. Balanced and Ephemeral: one turn until all waits or ends (capped).
@@ -534,7 +529,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 Fail(frame, ExpressionFault(frame, failed));
             }
         }
-        if (!_checkpointRequested && _status == Contract.ActorStatus.Running) ScheduleJobQueueWait();
+        if (_status == Contract.ActorStatus.Running) ScheduleJobQueueWait();
         EndOnPendingFault();
     }
 
@@ -758,7 +753,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         var fault = new ActivityFault(MaterialChangedFaultCode, kind + " material is unavailable." + MaterialChanged);
         // The step that met the changed material is journaled faulted with the run's fault; every other frame is cancelled.
-        CloseInbox(frame.Id, "faulted");
         foreach (var (id, wait) in _s.Waits.Where(w => w.Value.Frame == frame.Id).ToList())
         {
             _s.Waits.Remove(id);
@@ -1024,7 +1018,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (t.Kind == TransitionKind.Cancel)
         {
             // A leaf's frame is not in Frames while its transition applies, so the run's cancel would not record it.
-            CloseInbox(frame.Id, "cancelled");
             _s.Frames.Remove(frame.Id);
             turn.RecordFrameOutcome(NativeJournalKind.Cancelled, frame);
             CancelWorkflow();
@@ -1287,7 +1280,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Fail(frame, new ActivityFault(GraphActivity.CompleteOutsideFaultCode, $"Complete node '{frame.Node}' has no enclosing GraphActivity."));
             return;
         }
-        CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
         // This step exits its boundary without selecting a local branch. The boundary records its resolved names.
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame);
@@ -1306,7 +1298,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             // A composite that ends faulted (a loop whose body faulted, ADR 0101 decision 3) produced nothing: no capture is
             // converted, checked or written, and it is journaled as faulted, as its parent hears it. Its incident is on the
             // step that faulted, not on it.
-            CloseInbox(frame.Id, "faulted");
             _s.Frames.Remove(frame.Id);
             CancelChildren(frame.Id);
             DisposeLexicalScopes(frame.Id);
@@ -1347,7 +1338,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         // Under Fault, a lost update refuses the whole step before any of its writes applies (spec 1221 FR-012, #6796).
         if (RefusesLostUpdate(frame, captured.Select(write => write.Variable).Concat(script?.Writes.Select(write => write.Variable) ?? []))) return;
         if (script is not null && !ApplyScriptState(frame, script)) return;
-        CloseInbox(frame.Id, "completed");
         _s.Frames.Remove(frame.Id);
         CancelChildren(frame.Id);
         DisposeLexicalScopes(frame.Id);
@@ -1455,7 +1445,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         RecordStarting();
         TakeStepState(frame);
         if (CaptureIntervention(frame, fault) || RaiseIncident(frame, fault)) return;
-        CloseInbox(frame.Id, "faulted");
         _s.Frames.Remove(frame.Id);
         CancelChildren(frame.Id);
         DisposeLexicalScopes(frame.Id);
@@ -1516,7 +1505,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         if (_s.Frames.Remove(frame, out var f))
         {
-            CloseInbox(frame, "cancelled");
             foreach (var (id, wait) in _s.Waits.Where(w => w.Value.Frame == frame).ToList())
             {
                 _s.Waits.Remove(id);
@@ -1727,7 +1715,6 @@ public sealed partial class CompositeContext
 
     public Node Node { get; }
     public string FrameId => _frame.Id;
-    public bool HasExactIdentity => _burst.HasExactIdentity;
     public IReadOnlyList<Node> Children => Node.Children;
     public IReadOnlyList<string> Running => _burst.Running(_frame.Id);
     internal bool Flawed(NativeFlaw flaw) => _burst.Flawed(flaw);

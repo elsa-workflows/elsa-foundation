@@ -95,6 +95,7 @@ public sealed class DefinitionDomainFakes(IHttpContextAccessor contextAccessor)
             case "trusted-delete-404": throw new EntityNotFoundException("definition sample was not found");
             case "trusted-delete-501": throw new PermanentDeletionUnavailableException("sample");
             case "trusted-delete-409": throw new WorkflowDefinitionNotSoftDeletedException("sample");
+            case "trusted-delete-published": throw new WorkflowDefinitionStillPublishedException("sample", ["default"]);
             case "trusted-delete-500": throw new InvalidOperationException("deterministic command failure");
         }
     }

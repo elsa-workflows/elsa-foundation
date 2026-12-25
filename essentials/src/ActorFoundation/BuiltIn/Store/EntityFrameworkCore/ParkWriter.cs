@@ -36,7 +36,7 @@ internal sealed class ParkWriter(KernelDb db, ActorFoundationDbContext engine, R
         await inbox.ReadAgainAfterParkAsync(token);
         if (park.Reason == ParkKeepReason.Consumed)
             await engine.Set<StoredWait>().Where(wait => wait.Actor == row.Id).ExecuteDeleteAsync(token);
-        return park.ChildEffects is null || await park.ChildEffects.BindAsync(db, park.Root.Tenant, token);
+        return await ChildWriter.TrySaveAsync(db, engine, park.Root.Tenant, park.ChildEffects, token);
     }
 
     private bool IsWhatFailed(StoredActor row) =>

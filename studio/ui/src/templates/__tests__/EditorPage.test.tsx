@@ -58,6 +58,66 @@ describe("StudioEditorPage", () => {
     expect(button(host, "The control is missing.")).toBeTruthy();
   });
 
+  it("lists a warning without stopping the primary action", () => {
+    const onAction = vi.fn();
+    const warning = { id: "slow", message: "This step has no timeout.", tone: "warning" as const, onSelect() {} };
+    const { host, update } = mount(page({ primaryAction: { label: "Publish", busyLabel: "Publishing…", busy: false, onAction }, issues: [warning] }));
+    button(host, "Publish").click();
+    expect(onAction).toHaveBeenCalledOnce();
+    expect(button(host, "1 warning")).toBeTruthy();
+    update(page({ issues: [], checking: true }));
+    expect(host.querySelector("footer")!.textContent).toBe("Checking…");
+  });
+
+  it("keeps an action that can't run focusable, and its options available", () => {
+    const onAction = vi.fn(), onUndo = vi.fn();
+    const { host } = mount(page({
+      history: { canUndo: false, canRedo: true, onUndo, onRedo() {} },
+      secondaryAction: { label: "Test run", busyLabel: "Starting…", busy: false, disabledReason: "Save the form first.", onAction, options: [{ id: "last", label: "Repeat the last run", onSelect() {} }] }
+    }));
+    button(host, "Undo").click();
+    button(host, "Test run").click();
+    expect(onUndo).not.toHaveBeenCalled();
+    expect(onAction).not.toHaveBeenCalled();
+    expect(button(host, "Test run").disabled).toBe(false);
+    expect(button(host, "Test run").getAttribute("aria-description")).toBe("Save the form first.");
+    expect(button(host, "Test run options").disabled).toBe(false);
+  });
+
+  it("lists errors first and leads the options of the primary action to them", async () => {
+    const onAction = vi.fn(), onSelect = vi.fn();
+    const primaryAction = { label: "Publish", busyLabel: "Publishing…", busy: false, onAction, options: [{ id: "run", label: "Publish and run", onSelect }] };
+    const { host, update } = mount(page({ primaryAction, issues: [
+      { id: "slow", message: "This step has no timeout.", tone: "warning", onSelect() {} }, { id: "name", message: "The form needs a name.", onSelect() {} }
+    ] }));
+    const choose = () => {
+      flushSync(() => button(host, "Publish options").click());
+      flushSync(() => button(document.body, "Publish and run").click());
+    };
+    choose();
+    await frame();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(button(host, "The form needs a name."));
+    update(page({ primaryAction, issues: [] }));
+    choose();
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it.each(["Publish", "Publish options"])("keeps the focus on %s while the action runs", name => {
+    const onAction = vi.fn();
+    const editor = (busy: boolean) => page({ primaryAction: { label: "Publish", busyLabel: "Publishing…", busy, onAction, options: [{ id: "run", label: "Publish and run", onSelect() {} }] } });
+    const { host, update } = mount(editor(false));
+    const pressed = button(host, name);
+    pressed.focus();
+    update(editor(true));
+    flushSync(() => pressed.click());
+    expect(document.activeElement).toBe(pressed);
+    expect(onAction).not.toHaveBeenCalled();
+    expect(document.querySelector("[role=menu]")).toBeNull();
+    update(editor(false));
+    expect(document.activeElement).toBe(pressed);
+  });
+
   it("mounts a view when it is first opened and keeps its state after that", () => {
     const { host, update } = mount(page({}));
     expect(host.textContent).not.toContain("Source text");
@@ -89,9 +149,10 @@ describe("StudioEditorPage", () => {
 });
 
 describe("StudioEditorWorkspace (#6383)", () => {
-  function Workspace() {
+  function Workspace({ readOnly = false }: { readOnly?: boolean }) {
     const workspace = useRef<StudioEditorWorkspaceHandle>(null);
-    return <StudioEditorWorkspace ref={workspace} storageId="test" canvasLabel="Canvas" palette={{ title: "Controls", content: null }} inspector={{ title: "Properties", content: <input aria-label="Label" /> }}>
+    return <StudioEditorWorkspace ref={workspace} storageId="test" canvasLabel="Canvas" palette={readOnly ? undefined : { title: "Controls", content: <button onClick={() => { workspace.current!.focusInspector(); workspace.current!.showCanvas(); }}>Add field</button> }}
+      inspector={{ title: "Properties", content: <input aria-label="Label" /> }}>
       <button onClick={() => workspace.current!.revealInspector()}>Field</button>
     </StudioEditorWorkspace>;
   }
@@ -102,10 +163,10 @@ describe("StudioEditorWorkspace (#6383)", () => {
       observe() {}
       disconnect() {}
     });
-    const { host } = mount(<Workspace />);
+    const { host, update } = mount(<Workspace />);
     flushSync(() => resize(initialWidth));
     const press = (name: string) => { button(host, name).focus(); flushSync(() => button(host, name).click()); };
-    return { host, press, resize: (width: number) => flushSync(() => resize(width)), workspace: host.querySelector<HTMLElement>(".studio-editor-workspace")! };
+    return { host, press, update, resize: (width: number) => flushSync(() => resize(width)), workspace: host.querySelector<HTMLElement>(".studio-editor-workspace")! };
   }
 
   it("opens a panel from the bar and returns the focus to its button", () => {
@@ -117,6 +178,26 @@ describe("StudioEditorWorkspace (#6383)", () => {
     press("Close controls");
     expect(workspace.dataset.sheet).toBeUndefined();
     expect(document.activeElement).toBe(button(host, "Controls"));
+  });
+
+  it("closes the sheet when the user may no longer add anything", () => {
+    const { host, press, update, workspace } = open(360);
+    press("Controls");
+    update(<Workspace readOnly />);
+    expect(workspace.dataset.sheet).toBeUndefined();
+    expect(document.activeElement).toBe(button(host, "Properties"));
+  });
+
+  it("shows the canvas after the user added something", () => {
+    const { press, resize, workspace } = open(360);
+    press("Controls");
+    press("Add field");
+    expect(workspace.dataset.sheet).toBeUndefined();
+    resize(1200);
+    press("Maximize controls panel");
+    expect(workspace.dataset.maximized).toBe("palette");
+    press("Add field");
+    expect(workspace.dataset.maximized).toBeUndefined();
   });
 
   it("shows the properties of what the user selects, and Escape leads back to it", () => {
@@ -141,6 +222,25 @@ describe("StudioEditorWorkspace (#6383)", () => {
     expect(document.activeElement).toBe(key);
     key.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(document.activeElement).toBe(button(host, "Field"));
+  });
+
+  it("keeps the other tabs of the panel, and works without a palette", async () => {
+    const handle = createRef<StudioEditorWorkspaceHandle>();
+    const onSelectTab = vi.fn();
+    const workspace = (activeTab: string) => <StudioEditorWorkspace ref={handle} storageId="test" canvasLabel="Canvas" inspector={{ title: "Greet", activeTab, onSelectTab, tabs: [
+      { id: "inputs", label: "Inputs", content: <input aria-label="Message" /> }, { id: "run", label: "Run", content: <input aria-label="Filter" /> }
+    ] }}>Canvas</StudioEditorWorkspace>;
+    const { host, update } = mount(workspace("inputs"));
+    expect(host.querySelectorAll("aside")).toHaveLength(1);
+    expect(host.querySelector("[aria-label=Filter]")).toBeNull();
+    host.querySelector<HTMLInputElement>("[aria-label=Message]")!.value = "typed";
+    button(host, "Run").click();
+    expect(onSelectTab).toHaveBeenCalledWith("run");
+    update(workspace("run"));
+    flushSync(() => handle.current!.focusInspector());
+    await frame();
+    expect(document.activeElement).toBe(host.querySelector("[aria-label=Filter]"));
+    expect(host.querySelector<HTMLInputElement>("[aria-label=Message]")!.value).toBe("typed");
   });
 
   it("keeps the panel open in which the user is working when the window becomes narrow", () => {

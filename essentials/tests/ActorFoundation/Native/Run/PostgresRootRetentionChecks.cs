@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Contract = Kernel.Foundation.Contracts;
 using PublicActor = Kernel.WorkflowActor.WorkflowActor;
+using static Kernel.Testing.NativeTerminalFixture;
 
 namespace Kernel.Native.Run;
 
@@ -39,9 +40,9 @@ internal static class PostgresRootRetentionChecks
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow(Done, TestWf.Sequence("done")))
-            .Add(Wf.Workflow(Wait, Wf.Node<PostgresRootTerminateChecks.InvocationWait>("receive")));
+            .Add(Wf.Workflow(Wait, Wf.Node<Idle>("receive")));
         Contract.ActorRef? protectedRun = null;
-        var actor = new PublicActor([new PostgresRootThenDeleteChecks.SeededReceipt(new NativeExecutionModel(registry), run => run == protectedRun)]);
+        var actor = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry), run => run.Ref == protectedRun)]);
         var policies = (Contract.IActorRetentionPolicies)new PostgresPreviewFoundation(
             new PostgresRootAdmission(Open, TimeSpan.FromHours(1)), reads, PublicActor.ActorType);
         var sweeps = new RetentionSweepChecks(policies, actor, blue, Open, stop);

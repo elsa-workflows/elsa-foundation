@@ -260,9 +260,6 @@ if (args is ["pg-root-held-direct", var replyFence and ("checked" or "in-batch")
     return await PostgresHeldDirectChecks.RunAsync(replyFence == "in-batch", afterDeadline: false);
 if (args is ["pg-root-held-direct", var delayedReplyFence and ("checked" or "in-batch"), "after-deadline"])
     return await PostgresHeldDirectChecks.RunAsync(delayedReplyFence == "in-batch", afterDeadline: true);
-if (args is [var chartMode and ("pg-cluster-statechart" or "pg-cluster-statechart-peer"), var chartSize] &&
-    int.TryParse(chartSize, out var chartPartitions))
-    return await PostgresClusterChecks.RunAsync(chartPartitions, chartMode == "pg-cluster-statechart-peer", statechart: true);
 if (args is [var flowClusterMode and ("pg-cluster-flowchart" or "pg-cluster-flowchart-peer"), var flowSize] && int.TryParse(flowSize, out var flowPartitions))
     return await PostgresClusterChecks.RunAsync(flowPartitions, flowClusterMode == "pg-cluster-flowchart-peer", flowchart: true);
 if (args is ["pg-preview-host-lifetime"]) return await PostgresPreviewLifetimeChecks.RunAsync();
@@ -328,11 +325,6 @@ if (args is ["pg-root-list", "owned", var listFence and ("checked" or "in-batch"
     if (listArgs is ["birth"]) return await PostgresRootListChecks.RunAsync(listFence == "in-batch", null);
     if (listArgs is ["restart", var token]) return await PostgresRootListChecks.RunAsync(listFence == "in-batch", new(token));
 }
-if (args is ["pg-statechart-preview", "birth"]) return await PostgresStatechartPreview.RunAsync(null);
-if (args is ["pg-statechart-preview", "restart", var orderRef, var orderBookmark, var orderEpoch, var orderRevision, var orderHash, var orderOccurrence] &&
-    long.TryParse(orderEpoch, out var previousOrderEpoch) && previousOrderEpoch > 0 &&
-    long.TryParse(orderRevision, out var savedOrderRevision) && savedOrderRevision > 0)
-    return await PostgresStatechartPreview.RunAsync(new(orderRef, orderBookmark, previousOrderEpoch, savedOrderRevision, orderHash, orderOccurrence));
 if (args is ["pg-root-inbox", "owned", var inboxFence and ("in-batch" or "checked")])
     return await PostgresRootInboxChecks.RunAsync(inboxFence == "in-batch");
 if (args is ["pg-held-operator", "owned", var heldOperatorFence and ("in-batch" or "checked")])

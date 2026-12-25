@@ -36,11 +36,10 @@ Built, in `prototypes/kernel-model` at main `433c79341`, with the rows K1 change
 | A node holds its fair share of partitions, by node count, moving the fewest | `PartitionRuntime.BalanceAsync`, `Balancer.Plan` | Balances partitions, not load. A node's set may be scattered. |
 | A poison trial stops every other turn in the process | `TrialGate`, FINDINGS F11 | A deliberate, rare fairness cost. Under one worker per node it holds back every partition of the set (K1 slice 5b). |
 | The ETL spike keeps at most 8 children outstanding per coordinator | `models/Etl/EtlModel.cs`, [ETL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Etl/ETL.md) | The one credit protocol on the kernel; measured locally, below. |
-| A Native invocation inbox with a capacity: input above `Capacity` or `ReceiptCapacity` is answered `Full` or `ReceiptFull` | [InvocationInbox.cs](../../essentials/src/Workflows/Runtime/Native/Model/InvocationInbox.cs), `models/Admission.Run` (its `IgnoreCapacity` control) | A bounded inbox inside one instance's state, in layer 3, that refuses by reply. M0 research, not the production contract. |
 
 Not built in the prototype's layers 1 and 2: a tenant field (the prototype's `InstanceRow` and `Message` have none),
 admission at ingress, a bound on a virtual partition's inbox, a pass budget, a pressure signal or a cap on sends per
-turn. The one bounded inbox is the layer 3 invocation inbox above. No fairness measurement exists. Everything
+turn. No inbox is bounded. No fairness measurement exists. Everything
 in the sections below is **proposed and unverified** unless it cites a run.
 
 ## Where the delay comes from

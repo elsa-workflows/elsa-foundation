@@ -14,7 +14,6 @@ internal sealed class LegacyTurn : INativeTurn
     {
         _turn = turn;
         _options = options;
-        Clock = new LegacyReceiptClock(turn.Clock);
         var items = new List<Contract.Message>();
         foreach (var original in turn.Inbox)
         {
@@ -37,7 +36,6 @@ internal sealed class LegacyTurn : INativeTurn
     public NativeState State { get => (NativeState)_turn.State; set => _turn.State = value; }
     public object? Memory { get; set; }
     public object? Ambient => _turn.Ambient;
-    public IReceiptClock Clock { get; }
     public IReadOnlyList<Contract.Message> Items { get; }
     public bool MayHaveRun() => _turn.Inbox.Any(_turn.Redelivered);
 
@@ -98,14 +96,4 @@ internal sealed class LegacyTurn : INativeTurn
         var notice = _source[message].Read<ChildFinished>();
         return new(new(notice.Child), (Contract.ActorStatus)notice.Status, notice.Output, Final: true);
     }
-}
-
-internal sealed class LegacyReceiptClock(ICommitClock clock) : IReceiptClock
-{
-    public string Terminal => WorkflowCommitClock.Terminal;
-    public void Require() => clock.Require();
-    public string Capture() => clock.Capture();
-    public long? Resolve(string reference) => clock.Resolve(reference);
-    public void Release(string reference) => clock.Release(reference);
-    public bool IsModelReference(string reference) => reference.StartsWith(CommitClockFacts.ModelPrefix, StringComparison.Ordinal);
 }

@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Contract = Kernel.Foundation.Contracts;
 using PublicActor = Kernel.WorkflowActor.WorkflowActor;
+using static Kernel.Testing.NativeTerminalFixture;
 
 namespace Kernel.Native.Run;
 
@@ -45,7 +46,7 @@ internal static class PostgresHeldOperatorChecks
             (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => allowDelete && ReferenceEquals(scope, tenant),
             (requests, receiver, Clock));
         var runtime = new WorkflowRuntime(ingress, reads);
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("wait", Wf.Node<PostgresRootTerminateChecks.InvocationWait>("receive")));
+        var registry = new WorkflowRegistry().Add(Wf.Workflow("wait", Wf.Node<Idle>("receive")));
         var remove = await Start("remove");
         var keep = await Start("keep");
         var expire = await Start("expire");
@@ -56,8 +57,8 @@ internal static class PostgresHeldOperatorChecks
         var stalled = await Start("stalled");
         var limited = await Start("limited");
         var crossing = await Start("crossing");
-        var actorType = new PublicActor([new PostgresRootThenDeleteChecks.SeededReceipt(new NativeExecutionModel(registry),
-            reference => reference == keep)]);
+        var actorType = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry),
+            run => run.Ref == keep)]);
         long oldEpoch;
         Task<Contract.Reply> removal;
         Task<Contract.Reply> kept;

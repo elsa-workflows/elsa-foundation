@@ -10,7 +10,7 @@ node --test specs/1210-state-machine/selection-model/selection.test.mjs
 node specs/1210-state-machine/selection-model/negative-controls.mjs
 ```
 
-The [.NET runner](../../../essentials/tests/Workflows/Runtime/Statecharts/Run/README.md) can export common
+The [.NET runner](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/essentials/tests/Workflows/Runtime/Statecharts/Run/README.md) can export common
 logical fixtures for an independent comparison, after its focused build:
 
 ```sh

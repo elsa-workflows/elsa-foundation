@@ -37,7 +37,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.studio-editor-panel-content {
+.studio-editor-panel-content:not([hidden]) {
   display: grid;
   align-content: start;
   gap: var(--studio-space-3);
@@ -47,13 +47,18 @@
   overflow: auto;
 }
 
+.studio-editor-workspace > aside > .studio-tabs { flex: 0 0 auto; border-block-end: 1px solid var(--studio-border); }
+.studio-editor-workspace > aside > [role="tabpanel"] { flex: 1 1 0; padding-block-start: var(--studio-space-3); }
+
+.studio-editor-workspace[data-palette="none"] { grid-template-columns: minmax(0, 1fr) 10px var(--inspector-width); }
+
 /* A collapsed panel is a rail that holds only the button to open it. */
 .studio-editor-workspace[data-palette="collapsed"] > aside:first-child > header,
 .studio-editor-workspace[data-inspector="collapsed"] > aside:last-child > header { justify-content: center; padding-inline: 0; }
 .studio-editor-workspace[data-palette="collapsed"] > aside:first-child > header > h3,
-.studio-editor-workspace[data-palette="collapsed"] > aside:first-child > .studio-editor-panel-content,
+.studio-editor-workspace[data-palette="collapsed"] > aside:first-child > :not(header),
 .studio-editor-workspace[data-inspector="collapsed"] > aside:last-child > header > h3,
-.studio-editor-workspace[data-inspector="collapsed"] > aside:last-child > .studio-editor-panel-content { display: none; }
+.studio-editor-workspace[data-inspector="collapsed"] > aside:last-child > :not(header) { display: none; }
 
 /* A maximized panel fills the workspace. */
 .studio-editor-workspace[data-maximized] { grid-template-columns: minmax(0, 1fr); }
