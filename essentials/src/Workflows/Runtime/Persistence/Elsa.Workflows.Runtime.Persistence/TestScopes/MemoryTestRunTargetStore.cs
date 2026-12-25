@@ -155,7 +155,7 @@ internal sealed class MemoryTestRunTargetStore(TimeProvider timeProvider) : ITes
 
     private TestRunTargetDispatchResult RetainReply(TestRunTarget target, TestRunTargetDispatchResult result, DateTimeOffset now)
     {
-        if (target.SourceReferenceId != target.Scope.ScopeId || result.Dispatch.TestRunHeldReply is not { } reply) return result;
+        if (result.Dispatch.TestRunHeldReply is not { } reply) return result;
         var size = SizeOf(reply);
         if (target.ExpiresAt <= now || size > _replyLimit) return WithReply(result, null);
         if (_replyBytes + size > _replyLimit)
@@ -178,7 +178,7 @@ internal sealed class MemoryTestRunTargetStore(TimeProvider timeProvider) : ITes
     }
 
     private static WorkflowTestRunHeldReply? HeldReply(TestRunTarget target) =>
-        target.SourceReferenceId == target.Scope.ScopeId ? target.DispatchResult?.Dispatch.TestRunHeldReply : null;
+        target.DispatchResult?.Dispatch.TestRunHeldReply;
 
     private static long SizeOf(WorkflowTestRunHeldReply reply) => reply.RetainedBytes;
 

@@ -1895,7 +1895,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                         dispatcher.RequestStopAsync(test, actor.Id, token).AsTask());
                     await scopeStore.CloseAsync(new(test.ScopeId, WorkflowTestScopeCloseReason.ExplicitTeardown, DateTimeOffset.UtcNow), token);
                     await dispatcher.RequestStopAsync(test, actor.Id, token);
-                    Assert.True(await dispatcher.IsStoppedAsync(test, actor.Id, token));
                     Assert.Equal(Contract.ActorStatus.Cancelled, (await privateRuns.GetAsync(actor, token)).Run?.View.Header.Status);
                     Assert.True((await real.GetAsync(actor, token)).Missing);
                     return;

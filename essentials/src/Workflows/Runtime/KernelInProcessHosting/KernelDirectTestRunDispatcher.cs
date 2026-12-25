@@ -313,18 +313,6 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         }
     }
 
-    public async ValueTask<bool> IsStoppedAsync(WorkflowTestScope scope, string workflowExecutionId,
-        CancellationToken cancellationToken = default)
-    {
-        var actor = new ActorRef(workflowExecutionId);
-        var view = await FindActorAsync(scope, actor, cancellationToken);
-        if (view is not null) return IsStopped(view);
-        await using var bound = await scopes.CreateAsyncScopeAsync(persistence);
-        var current = await bound.ServiceProvider.GetRequiredService<IWorkflowTestScopeStore>().FindAsync(scope.ScopeId, cancellationToken);
-        return current is not null && WorkflowTestScope.ContextEquals(current.Scope, scope) &&
-            await IsRetiredAsync(actor, current.IsolatedActor, cancellationToken);
-    }
-
     private async ValueTask<ActorView?> FindActorAsync(WorkflowTestScope scope, ActorRef actor, CancellationToken token)
     {
         var run = await testRuns.Reads.GetAsync(actor, token);

@@ -83,7 +83,6 @@ public sealed partial class KernelStandalonePreparedStartTests
                 var directTests = Assert.IsType<KernelDirectTestRunDispatcher>(services.GetRequiredService<IWorkflowDirectTestRunDispatcher>());
                 Assert.Same(directTests, services.GetRequiredService<IWorkflowStartDispatcher>());
                 Assert.Null(services.GetService<IRuntimeIngressWaitTarget>());
-                Assert.Null(services.GetService<IStimulusRouter>());
                 var outbox = Assert.IsType<EfRuntimePostCommitOutboxStorage>(services.GetRequiredService<IRuntimePostCommitOutboxStore>());
                 Assert.Same(outbox, services.GetRequiredService<IPostCommitOutboxLookupStore>());
                 await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);

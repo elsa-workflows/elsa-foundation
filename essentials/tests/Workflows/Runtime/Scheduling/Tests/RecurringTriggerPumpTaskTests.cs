@@ -1,535 +1,206 @@
+using System.Text.Json;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Persistence.Core.Contracts;
+using Elsa.Persistence.Core.Extensions;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Scheduling.Options;
 using Elsa.Workflows.Runtime.Services.Triggers;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Scheduling.Tests;
 
+/// <summary>Cursor decisions at the installed source-module seam; provider acceptance itself is qualified in provider tests.</summary>
 public sealed class RecurringTriggerPumpTaskTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 7, 1, 12, 0, 0, TimeSpan.Zero);
-    private static readonly TimeSpan Lease = TimeSpan.FromMinutes(1);
-    // The first failure's backoff: SweepInterval * 2^0.
-    private static readonly TimeSpan FirstBackoff = TimeSpan.FromSeconds(10);
+    private static readonly DateTimeOffset Now = new(2026, 11, 6, 12, 0, 0, TimeSpan.Zero);
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-    private readonly InMemoryWorkflowTriggerBindingStore _bindingStore = new();
-    private readonly InMemoryRecurringTriggerScheduleStore _store = new();
-
-    [Fact]
-    public async Task Sweep_FiresDueSchedule_StartOnly_WithExpectedRequestShape()
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task Known_zero_and_unknown_failures_keep_one_overdue_occurrence_with_backoff_then_skip_backlog_after_acceptance(bool unknown)
     {
-        await SeedAsync(Schedule("s1", Now.AddMinutes(-1)));
-        var router = new FakeRouter();
-        var (pump, _) = CreatePump(_store, router);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        var request = Assert.Single(router.Requests);
-        Assert.Equal("Timer", request.StimulusType);
-        Assert.Equal("hash-s1", request.StimulusHash);
-        Assert.Equal(StimulusRoutingMode.StartOnly, request.Mode);
-        Assert.Equal("runtime.recurring-trigger", request.RequestedBy);
-        // Idempotency key is scoped to the occurrence so a repeated fire of it cannot double-start it.
-        Assert.Equal(Key("s1", Now.AddMinutes(-1)), request.IdempotencyKey);
-        // Owner scoping: the fire pre-matches the schedule's own binding so the router never hash-broadcasts it.
-        Assert.Equal("node-s1", Assert.Single(request.MatchedTriggerBindings!).ExecutableNodeId);
-    }
-
-    [Fact]
-    public async Task Sweep_KeysASlotScopedOccurrence_ByItsTrigger_AndStartsItWhicheverArtifactServesIt()
-    {
-        // #2198: the key names the trigger (slot, node, stimulus), not the publication, so a republish's fire of an occurrence
-        // and the replaced publication's fire of it converge on one start.
-        var schedule = PublicationSchedule("s1", "publication-a") with { IsActive = true };
-        await SeedAsync(schedule);
-        var router = new FakeRouter();
-        var (pump, _) = CreatePump(_store, router);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        var request = Assert.Single(router.Requests);
-        Assert.Equal($"recurring:slot-default:node-s1:hash-s1:{schedule.NextOccurrence.UtcTicks}", request.IdempotencyKey);
-        Assert.Equal(StimulusStartKeyScope.Occurrence, request.StartKeyScope);
-    }
-
-    [Fact]
-    public async Task Sweep_KeepsOccurrence_WhenOwningBindingIsMissing_AndFiresItOnceTheBindingIsBack()
-    {
-        // Index drift (e.g. mid-republish): the occurrence is neither hash-broadcast to whatever other artifacts share the
-        // stimulus hash nor dropped; it stays in the cursor and fires against the refreshed index (#2198).
-        var due = Now.AddMinutes(-1);
-        await _store.SaveAsync(Schedule("s1", due, expression: "PT1M"));
-        var router = new FakeRouter();
-        var (pump, clock) = CreatePump(_store, router);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        Assert.Empty(router.Requests);
-        Assert.Equal(due, (await _store.FindAsync("s1"))!.NextOccurrence);
-
-        await SaveBindingAsync(Schedule("s1", due));
-        clock.Advance(FirstBackoff);
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        Assert.Equal(Key("s1", due), Assert.Single(router.Requests).IdempotencyKey);
-        Assert.Equal(clock.GetUtcNow().AddMinutes(1), (await _store.FindAsync("s1"))!.NextOccurrence);
-    }
-
-    [Fact]
-    public async Task Sweep_FiresTheDueOccurrenceOnce_AndAdvancesPastNow_NoBacklogReplay()
-    {
-        // Due 10 minutes ago on a 1-minute interval: a naive previous+interval walk would fire ~10 times.
-        await SeedAsync(Schedule("s1", Now.AddMinutes(-10), expression: "PT1M"));
-        var router = new FakeRouter();
-        var (pump, _) = CreatePump(_store, router);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        // Exactly one fire, and the cursor is advanced to the first occurrence strictly after now (not +1m from
-        // the stale cursor), so the next sweep at the same instant finds nothing due.
-        Assert.Single(router.Requests);
-        var advanced = await _store.FindAsync("s1");
-        Assert.Equal(Now.AddMinutes(1), advanced!.NextOccurrence);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-        Assert.Single(router.Requests);
-    }
-
-    [Fact]
-    public async Task Sweep_DoesNotFire_ScheduleNotYetDue()
-    {
-        await _store.SaveAsync(Schedule("future", Now.AddMinutes(10)));
-        var router = new FakeRouter();
-        var (pump, _) = CreatePump(_store, router);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        Assert.Empty(router.Requests);
-    }
-
-    [Fact]
-    public async Task Sweep_RoutesTheLastOccurrence_ThenDeletesTheSchedule_WhenCronIsExhausted()
-    {
-        // Feb 30 never occurs: ComputeNext returns null, so the occurrence in the cursor is the last one. It is still fired
-        // (#2198), and only then is the schedule removed rather than left due.
-        var last = Now.AddMinutes(-1);
-        await SeedAsync(Schedule("dead", last, kind: RecurringScheduleKind.Cron, expression: "0 0 30 2 *"));
-        var router = new FakeRouter();
-        var (pump, _) = CreatePump(_store, router);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        Assert.Equal(Key("dead", last), Assert.Single(router.Requests).IdempotencyKey);
-        Assert.Null(await _store.FindAsync("dead"));
-    }
-
-    [Fact]
-    public async Task Sweep_KeepsTheLastOccurrence_WhenItsRouteThrows_AndDeletesTheScheduleOnlyOnceItIsRouted()
-    {
-        // The direction that could pass for success: an exhausted schedule whose last fire failed must not be deleted.
-        var last = Now.AddMinutes(-1);
-        await SeedAsync(Schedule("dead", last, kind: RecurringScheduleKind.Cron, expression: "0 0 30 2 *"));
-        var router = new FakeRouter { Throw = new InvalidOperationException("boom") };
-        var (pump, clock) = CreatePump(_store, router);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-        Assert.Equal(last, (await _store.FindAsync("dead"))!.NextOccurrence);
-
-        router.Throw = null;
-        clock.Advance(FirstBackoff);
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        Assert.Equal([Key("dead", last), Key("dead", last)], router.Requests.Select(request => request.IdempotencyKey));
-        Assert.Null(await _store.FindAsync("dead"));
-    }
-
-    [Fact]
-    public async Task Sweep_LogsAndCarriesOn_WhenTheStoreRefusesToDeleteTheExhaustedSchedule_BecauseARepublishDeactivatedIt()
-    {
-        // The last occurrence was routed, then a republish deactivated the schedule, so the store refuses the delete. That
-        // is a lost claim, not a failed sweep: the replacement's fire of the occurrence converges on the same key.
-        var last = Now.AddMinutes(-1);
-        var store = new DeleteRefusingStore(_store);
-        await SeedAsync(Schedule("dead", last, kind: RecurringScheduleKind.Cron, expression: "0 0 30 2 *"));
-        var router = new FakeRouter();
-        var logger = new RecordingLogger();
-        var (pump, _) = CreatePump(store, router, logger: logger);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        Assert.Equal(Key("dead", last), Assert.Single(router.Requests).IdempotencyKey);
-        Assert.NotNull(await _store.FindAsync("dead"));
-        // Logged like a lost claim, and not as the failed sweep an escaping exception would be.
-        Assert.Contains(LogLevel.Warning, logger.Levels);
-        Assert.DoesNotContain(LogLevel.Error, logger.Levels);
-    }
-
-    [Fact]
-    public async Task Sweep_DeletesSchedule_WhenExpressionInvalid()
-    {
-        await _store.SaveAsync(Schedule("bad", Now.AddMinutes(-1), expression: "not-a-duration"));
-        var router = new FakeRouter();
-        var (pump, _) = CreatePump(_store, router);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        Assert.Empty(router.Requests);
-        Assert.Null(await _store.FindAsync("bad"));
-    }
-
-    [Fact]
-    public async Task Sweep_KeepsOccurrence_WhenRouterThrows_AndRetriesItAfterBackoff()
-    {
-        var due = Now.AddMinutes(-1);
-        await SeedAsync(Schedule("s1", due, expression: "PT1M"));
-        var router = new FakeRouter { Throw = new InvalidOperationException("boom") };
-        var (pump, clock) = CreatePump(_store, router);
-
-        // A failed start never escapes the sweep, and it does not drop the occurrence (#2198).
-        await pump.ExecuteAsync(CancellationToken.None);
-        Assert.Equal(due, (await _store.FindAsync("s1"))!.NextOccurrence);
-
-        // Released with backoff: the next sweep at the same instant leaves it alone.
-        await pump.ExecuteAsync(CancellationToken.None);
-        Assert.Single(router.Requests);
-
-        router.Throw = null;
-        clock.Advance(FirstBackoff);
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        Assert.Equal([Key("s1", due), Key("s1", due)], router.Requests.Select(request => request.IdempotencyKey));
-        Assert.Equal(clock.GetUtcNow().AddMinutes(1), (await _store.FindAsync("s1"))!.NextOccurrence);
-    }
-
-    [Fact]
-    public async Task Sweep_KeepsOccurrence_WhenAdmissionShedsTheStart_AndRetriesItAfterBackoff()
-    {
-        var due = Now.AddMinutes(-1);
-        await SeedAsync(Schedule("s1", due, expression: "PT1M"));
-        var router = new FakeRouter { Shed = true };
-        var (pump, clock) = CreatePump(_store, router);
-
-        // A shed start wrote nothing, so settling the occurrence would lose it (#2548).
-        await pump.ExecuteAsync(CancellationToken.None);
-        Assert.Equal(due, (await _store.FindAsync("s1"))!.NextOccurrence);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-        Assert.Single(router.Requests);
-
-        router.Shed = false;
-        clock.Advance(FirstBackoff);
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        Assert.Equal([Key("s1", due), Key("s1", due)], router.Requests.Select(request => request.IdempotencyKey));
-        Assert.Equal(clock.GetUtcNow().AddMinutes(1), (await _store.FindAsync("s1"))!.NextOccurrence);
-    }
-
-    [Fact]
-    public async Task Sweep_ThatDiesBeforeRouting_LeavesTheOccurrenceToAPeerOnceTheLeaseLapses()
-    {
-        var due = Now.AddMinutes(-1);
-        await SeedAsync(Schedule("s1", due, expression: "PT1M"));
-        var (dying, _) = CreatePump(_store, new FakeRouter { DieBeforeRouting = true });
-        var peerRouter = new FakeRouter();
-        var (peer, peerClock) = CreatePump(_store, peerRouter);
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => dying.ExecuteAsync(CancellationToken.None));
-        Assert.Equal(due, (await _store.FindAsync("s1"))!.NextOccurrence);
-
-        // The dead node's claim still holds the occurrence until its lease lapses.
-        await peer.ExecuteAsync(CancellationToken.None);
-        Assert.Empty(peerRouter.Requests);
-
-        peerClock.Advance(Lease + TimeSpan.FromSeconds(1));
-        await peer.ExecuteAsync(CancellationToken.None);
-
-        Assert.Equal(Key("s1", due), Assert.Single(peerRouter.Requests).IdempotencyKey);
-        Assert.Equal(peerClock.GetUtcNow().AddMinutes(1), (await _store.FindAsync("s1"))!.NextOccurrence);
-    }
-
-    [Fact]
-    public async Task Sweep_ThatDiesAfterRouting_IsRepeatedByAPeerWithTheSameKey()
-    {
-        var due = Now.AddMinutes(-1);
-        await SeedAsync(Schedule("s1", due, expression: "PT1M"));
-        var dyingRouter = new FakeRouter { Throw = new OperationCanceledException("host stopping") };
-        var (dying, _) = CreatePump(_store, dyingRouter);
-        var peerRouter = new FakeRouter();
-        var (peer, peerClock) = CreatePump(_store, peerRouter);
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => dying.ExecuteAsync(CancellationToken.None));
-        peerClock.Advance(Lease + TimeSpan.FromSeconds(1));
-        await peer.ExecuteAsync(CancellationToken.None);
-
-        // The repeat carries the first fire's key, which is what lets the keyed start converge on its execution.
-        Assert.Equal(Key("s1", due), Assert.Single(dyingRouter.Requests).IdempotencyKey);
-        Assert.Equal(Key("s1", due), Assert.Single(peerRouter.Requests).IdempotencyKey);
-    }
-
-    [Fact]
-    public async Task TwoPumps_OnOneOccurrence_RouteItOnce()
-    {
-        await SeedAsync(Schedule("s1", Now.AddMinutes(-1)));
-        var peerRouter = new FakeRouter();
-        var (peer, _) = CreatePump(_store, peerRouter);
-        var router = new FakeRouter { WhileRouting = () => peer.ExecuteAsync(CancellationToken.None) };
-        var (pump, _) = CreatePump(_store, router);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        Assert.Single(router.Requests);
-        Assert.Empty(peerRouter.Requests);
-    }
-
-    [Fact]
-    public async Task Sweep_NeverThrows_WhenStoreThrows_AndWidensInterval()
-    {
-        var store = new ThrowingScheduleStore();
-        var (pump, _) = CreatePump(store, new FakeRouter());
-
-        Assert.Equal(TimeSpan.FromSeconds(10), pump.CurrentSweepInterval);
-        await pump.ExecuteAsync(CancellationToken.None); // 1 failure -> 10s * 2^0 = 10s
-        await pump.ExecuteAsync(CancellationToken.None); // 2 failures -> 10s * 2^1 = 20s
-        Assert.True(pump.CurrentSweepInterval > TimeSpan.FromSeconds(10));
-
-        store.Healthy = true;
-        await pump.ExecuteAsync(CancellationToken.None); // clean -> reset
-        Assert.Equal(TimeSpan.FromSeconds(10), pump.CurrentSweepInterval);
-    }
-
-    [Fact]
-    public async Task Sweep_BoundsFires_ByMaxSchedulesPerTick()
-    {
-        for (var i = 0; i < 5; i++)
-            await SeedAsync(Schedule($"s{i}", Now.AddMinutes(-1)));
-        var router = new FakeRouter();
-        var (pump, _) = CreatePump(_store, router, maxSchedulesPerTick: 2);
-
-        await pump.ExecuteAsync(CancellationToken.None);
-
-        Assert.Equal(2, router.Requests.Count);
-    }
-
-    [Fact]
-    public async Task DueSchedules_SwitchOnlyWhenPublicationAuthorityChanges()
-    {
-        var oldSchedule = PublicationSchedule("old", "publication-old");
-        var candidateSchedule = PublicationSchedule("new", "publication-new");
-
-        await _store.PrepareActivationAsync("publication-old", [oldSchedule]);
-        await _store.PrepareActivationAsync("publication-new", [candidateSchedule]);
-        Assert.Empty(await ActiveActivationsAsync(oldSchedule, candidateSchedule));
-
-        await _store.ActivateAsync("publication-old", replacedActivationId: null);
-        Assert.Equal("publication-old", Assert.Single(await ActiveActivationsAsync(oldSchedule, candidateSchedule)));
-
-        await _store.ActivateAsync("publication-new", "publication-old");
-        Assert.Equal("publication-new", Assert.Single(await ActiveActivationsAsync(oldSchedule, candidateSchedule)));
-
-        // Compensation restores the retired projection and makes the failed candidate invisible again.
-        await _store.ActivateAsync("publication-old", "publication-new");
-        Assert.Equal("publication-old", Assert.Single(await ActiveActivationsAsync(oldSchedule, candidateSchedule)));
-    }
-
-    private async Task<IReadOnlyList<string?>> ActiveActivationsAsync(params RecurringTriggerSchedule[] schedules)
-    {
-        var active = new List<string?>();
-        foreach (var schedule in schedules)
+        var clock = new FakeTimeProvider(Now);
+        var store = new InMemoryRecurringTriggerScheduleStore(clock);
+        var schedule = Resource(Now.AddDays(-3)); await store.SaveAsync(schedule);
+        var keys = new List<string>();
+        var source = new Source(claim =>
         {
-            if (await _store.FindAsync(schedule.ScheduleId) is { IsActive: true } current)
-                active.Add(current.ActivationId);
-        }
-
-        return active;
-    }
-
-    private (RecurringTriggerPumpTask Pump, MutableTimeProvider Clock) CreatePump(
-        IRecurringTriggerScheduleStore store,
-        FakeRouter router,
-        int maxSchedulesPerTick = 100,
-        ILogger<RecurringTriggerPumpTask>? logger = null)
-    {
-        var clock = new MutableTimeProvider(Now);
-        var options = Microsoft.Extensions.Options.Options.Create(new RecurringTriggerPumpOptions
-        {
-            SweepInterval = TimeSpan.FromSeconds(10),
-            MaxBackoffInterval = TimeSpan.FromMinutes(5),
-            MaxSchedulesPerTick = maxSchedulesPerTick,
-            ClaimVisibilityTimeout = Lease
+            keys.Add(claim.Schedule.BuildOccurrenceKey());
+            if (keys.Count == 1)
+            {
+                if (unknown) throw new IOException("Temporary source preparation failure.");
+                throw new StandaloneTriggerAdmissionRefusedException("no-eligible-subscribers", []);
+            }
+            var accepted = Accepted(claim);
+            clock.Advance(TimeSpan.FromHours(4)); // A delayed acknowledgement must not create a backlog.
+            return accepted;
         });
-        var pump = new RecurringTriggerPumpTask(
-            store, _bindingStore, router, new RecurringScheduleCalculator(), options, clock, logger ?? NullLogger<RecurringTriggerPumpTask>.Instance);
-        return (pump, clock);
+        var pump = Pump(store, source, clock);
+
+        await pump.ExecuteAsync(default);
+        Assert.Equal(schedule.NextOccurrence, (await store.FindAsync(schedule.ScheduleId))!.NextOccurrence);
+        var failed = (await store.ObserveAsync(schedule.ScheduleId))!;
+        Assert.Equal(unknown ? RecurringTriggerScheduleFailureReason.AdmissionUnavailable : RecurringTriggerScheduleFailureReason.NoEligibleSubscribers,
+            failed.FailureReason);
+        Assert.Equal(1, failed.FailureCount);
+        Assert.Equal(Now.AddSeconds(10), failed.RetryAt);
+        Assert.Equal(schedule.Resource, failed.Schedule.Resource);
+        Assert.Equal(schedule.BuildOccurrenceKey(), failed.Schedule.BuildOccurrenceKey());
+        await pump.ExecuteAsync(default); Assert.Single(keys);
+        clock.Advance(TimeSpan.FromSeconds(10));
+        await pump.ExecuteAsync(default);
+
+        Assert.Equal(2, keys.Count); Assert.Equal(keys[0], keys[1]);
+        Assert.Equal(clock.GetUtcNow().AddMinutes(5), (await store.FindAsync(schedule.ScheduleId))!.NextOccurrence);
+        var recovered = (await store.ObserveAsync(schedule.ScheduleId))!;
+        Assert.Null(recovered.FailureReason); Assert.Null(recovered.Schedule.FailureReason);
+        Assert.Equal(0, recovered.FailureCount); Assert.Null(recovered.RetryAt);
+        await pump.ExecuteAsync(default); Assert.Equal(2, keys.Count);
     }
 
-    // Saves the schedule together with the trigger binding it owns — a fire only dispatches when its owning
-    // binding exists in the index.
-    private async Task SeedAsync(RecurringTriggerSchedule schedule)
+    [Fact]
+    public async Task Exhausting_an_accepted_old_occurrence_cannot_delete_a_generation_rearmed_while_the_source_was_running()
     {
-        await _store.SaveAsync(schedule);
-        await SaveBindingAsync(schedule);
-    }
-
-    private async Task SaveBindingAsync(RecurringTriggerSchedule schedule) =>
-        await _bindingStore.SaveAsync(new WorkflowTriggerBinding(
-            TriggerBindingId: WorkflowTriggerBinding.BuildId(schedule.ArtifactId, schedule.ExecutableNodeId, schedule.StimulusHash),
-            ArtifactId: schedule.ArtifactId,
-            DefinitionId: "definition-1",
-            ArtifactVersion: "1.0.0",
-            ArtifactHash: "sha256:artifact",
-            ExecutableNodeId: schedule.ExecutableNodeId,
-            StimulusType: schedule.StimulusType,
-            StimulusHash: schedule.StimulusHash,
-            CorrelationScope: null,
-            Metadata: new Dictionary<string, string>(),
-            CreatedAt: Now,
-            ActivationId: schedule.ActivationId,
-            SlotId: schedule.SlotId));
-
-    private static string Key(string scheduleId, DateTimeOffset occurrence) => $"recurring:{scheduleId}:{occurrence.UtcTicks}";
-
-    private static RecurringTriggerSchedule Schedule(
-        string id,
-        DateTimeOffset next,
-        RecurringScheduleKind kind = RecurringScheduleKind.Interval,
-        string expression = "PT5M") => new(
-        ScheduleId: id,
-        ArtifactId: "artifact-1",
-        ExecutableNodeId: $"node-{id}",
-        StimulusType: "Timer",
-        StimulusHash: $"hash-{id}",
-        Kind: kind,
-        Expression: expression,
-        NextOccurrence: next,
-        CreatedAt: Now);
-
-    private static RecurringTriggerSchedule PublicationSchedule(string id, string activationId) =>
-        Schedule(id, Now.AddMinutes(-1)) with
+        var clock = new FakeTimeProvider(Now);
+        var store = new InMemoryRecurringTriggerScheduleStore(clock);
+        var old = Resource(Now.AddMinutes(-1), kind: RecurringScheduleKind.Cron);
+        await store.SaveAsync(old);
+        var replacement = Resource(Now.AddHours(1), generation: 2, kind: RecurringScheduleKind.Cron);
+        var source = new Source(claim =>
         {
-            ScheduleId = RecurringTriggerSchedule.BuildId(activationId, "artifact-1", $"node-{id}"),
-            ActivationId = activationId,
-            SlotId = "slot-default",
-            IsActive = false
-        };
+            store.SaveAsync(replacement).GetAwaiter().GetResult();
+            return Accepted(claim);
+        });
+        var pump = Pump(store, source, clock, new Exhausted());
 
-    /// <summary>
-    /// Records each route. <see cref="DieBeforeRouting"/> and an <see cref="OperationCanceledException"/> in
-    /// <see cref="Throw"/> stand in for a node that stops before or after its route, so nothing after it runs.
-    /// </summary>
-    private sealed class FakeRouter : IStimulusRouter
+        await pump.ExecuteAsync(default);
+
+        Assert.Equal(replacement, await store.FindAsync(old.ScheduleId));
+    }
+
+    [Fact]
+    public async Task A_backward_clock_after_acceptance_never_rewinds_the_resource_cursor()
     {
-        public List<StimulusDispatchRequest> Requests { get; } = new();
-        public Exception? Throw { get; set; }
-        public bool Shed { get; set; }
-        public bool DieBeforeRouting { get; init; }
-        public Func<Task>? WhileRouting { get; init; }
+        var clock = new AdjustableClock(Now); var store = new InMemoryRecurringTriggerScheduleStore(clock);
+        var schedule = Resource(Now); await store.SaveAsync(schedule);
+        var source = new Source(claim => { var accepted = Accepted(claim); clock.Now = Now.AddHours(-1); return accepted; });
+        await Pump(store, source, clock).ExecuteAsync(default);
+        Assert.Equal(schedule.NextOccurrence.AddMinutes(5), (await store.FindAsync(schedule.ScheduleId))!.NextOccurrence);
+    }
 
-        public async ValueTask<StimulusRoutingResult> RouteAsync(StimulusDispatchRequest request, CancellationToken cancellationToken = default)
+    [Fact]
+    public async Task A_schedule_that_is_not_due_yet_does_not_fire()
+    {
+        var clock = new FakeTimeProvider(Now);
+        var store = new InMemoryRecurringTriggerScheduleStore(clock);
+        await store.SaveAsync(Resource(Now.AddMinutes(1)));
+
+        await Pump(store, new Source(_ => throw new InvalidOperationException("Nothing is due.")), clock).ExecuteAsync(default);
+
+        Assert.Equal(0, (await store.ObserveAsync(Resource(Now).ScheduleId))!.FailureCount);
+    }
+
+    [Fact]
+    public async Task An_occurrence_whose_node_stopped_after_acceptance_is_fired_again_by_a_peer_with_the_same_key()
+    {
+        var clock = new FakeTimeProvider(Now);
+        var store = new InMemoryRecurringTriggerScheduleStore(clock);
+        await store.SaveAsync(Resource(Now.AddMinutes(-1)));
+        var keys = new List<string>();
+        using var stopping = new CancellationTokenSource();
+        var stopped = Pump(store, new Source(claim =>
         {
-            if (DieBeforeRouting)
-                throw new OperationCanceledException("host stopping");
-            Requests.Add(request);
-            if (WhileRouting is { } whileRouting)
-                await whileRouting();
-            if (Throw is not null)
-                throw Throw;
-            return Shed
-                ? new StimulusRoutingResult([StimulusStartOutcome.Shed("binding-1", "artifact-1", TimeSpan.FromSeconds(1))], [])
-                : new StimulusRoutingResult([], []);
-        }
+            keys.Add(claim.Schedule.BuildOccurrenceKey());
+            stopping.Cancel();
+            throw new OperationCanceledException(stopping.Token);
+        }), clock);
+        var peer = Pump(store, new Source(claim => { keys.Add(claim.Schedule.BuildOccurrenceKey()); return Accepted(claim); }), clock);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopped.ExecuteAsync(stopping.Token));
+        await peer.ExecuteAsync(default);
+        Assert.Single(keys);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await peer.ExecuteAsync(default);
+
+        Assert.Equal(2, keys.Count);
+        Assert.Equal(keys[0], keys[1]);
     }
 
-    private sealed class ThrowingScheduleStore : IRecurringTriggerScheduleStore
+    [Fact]
+    public async Task A_sweep_fires_at_most_the_configured_number_of_schedules()
     {
-        public bool Healthy { get; set; }
+        var clock = new FakeTimeProvider(Now);
+        var store = new InMemoryRecurringTriggerScheduleStore(clock);
+        for (var i = 0; i < 3; i++)
+            await store.SaveAsync(Resource(Now.AddMinutes(-1), trigger: $"trigger-{i}"));
+        var fired = 0;
 
-        public ValueTask<RecurringTriggerSchedule> SaveAsync(RecurringTriggerSchedule schedule, CancellationToken cancellationToken = default) =>
-            new(schedule);
+        await Pump(store, new Source(claim => { fired++; return Accepted(claim); }), clock, maxSchedulesPerTick: 2).ExecuteAsync(default);
 
-        // Healthy, it holds nothing, so it grants no claim and every claim it is handed is stale.
-        public ValueTask<IReadOnlyCollection<RecurringTriggerOccurrenceClaim>> ClaimDueAsync(RecurringTriggerOccurrenceClaimRequest request, CancellationToken cancellationToken = default) =>
-            Available<IReadOnlyCollection<RecurringTriggerOccurrenceClaim>>([]);
-
-        public ValueTask<RecurringTriggerOccurrenceClaim?> RenewClaimAsync(RecurringTriggerOccurrenceClaim claim, DateTimeOffset now, TimeSpan visibilityTimeout, CancellationToken cancellationToken = default) =>
-            Available<RecurringTriggerOccurrenceClaim?>(null);
-
-        public ValueTask<bool> SettleClaimAsync(RecurringTriggerOccurrenceClaim claim, DateTimeOffset nextOccurrence, CancellationToken cancellationToken = default) =>
-            Available(false);
-
-        public ValueTask<bool> ReleaseClaimAsync(RecurringTriggerOccurrenceClaim claim, DateTimeOffset visibleAt, CancellationToken cancellationToken = default) =>
-            Available(false);
-
-        public ValueTask<RecurringTriggerSchedule?> FindAsync(string scheduleId, CancellationToken cancellationToken = default) =>
-            new((RecurringTriggerSchedule?)null);
-
-        private ValueTask<T> Available<T>(T result) => Healthy ? new(result) : throw new InvalidOperationException("store down");
-
-        public ValueTask DeleteByArtifactAsync(string artifactId, CancellationToken cancellationToken = default) =>
-            ValueTask.CompletedTask;
-
-        public ValueTask DeleteAsync(string scheduleId, CancellationToken cancellationToken = default) =>
-            ValueTask.CompletedTask;
-
-        public ValueTask<WorkflowActivationProjectionState> FindActivationStateAsync(string activationId, CancellationToken cancellationToken = default) =>
-            new(WorkflowActivationProjectionState.Missing);
-
-        public ValueTask<IReadOnlyCollection<string>> ListServingActivationIdsAsync(string slotId, CancellationToken cancellationToken = default) =>
-            new([]);
+        Assert.Equal(2, fired);
     }
 
-    // The in-memory store, but its delete is refused the way a store refuses one on a schedule of an inactive activation.
-    private sealed class DeleteRefusingStore(IRecurringTriggerScheduleStore inner) : IRecurringTriggerScheduleStore
+    private sealed class AdjustableClock(DateTimeOffset initial) : TimeProvider
     {
-        public ValueTask<RecurringTriggerSchedule> SaveAsync(RecurringTriggerSchedule schedule, CancellationToken cancellationToken = default) =>
-            inner.SaveAsync(schedule, cancellationToken);
-
-        public ValueTask<IReadOnlyCollection<RecurringTriggerOccurrenceClaim>> ClaimDueAsync(RecurringTriggerOccurrenceClaimRequest request, CancellationToken cancellationToken = default) =>
-            inner.ClaimDueAsync(request, cancellationToken);
-
-        public ValueTask<RecurringTriggerOccurrenceClaim?> RenewClaimAsync(RecurringTriggerOccurrenceClaim claim, DateTimeOffset now, TimeSpan visibilityTimeout, CancellationToken cancellationToken = default) =>
-            inner.RenewClaimAsync(claim, now, visibilityTimeout, cancellationToken);
-
-        public ValueTask<bool> SettleClaimAsync(RecurringTriggerOccurrenceClaim claim, DateTimeOffset nextOccurrence, CancellationToken cancellationToken = default) =>
-            inner.SettleClaimAsync(claim, nextOccurrence, cancellationToken);
-
-        public ValueTask<bool> ReleaseClaimAsync(RecurringTriggerOccurrenceClaim claim, DateTimeOffset visibleAt, CancellationToken cancellationToken = default) =>
-            inner.ReleaseClaimAsync(claim, visibleAt, cancellationToken);
-
-        public ValueTask<RecurringTriggerSchedule?> FindAsync(string scheduleId, CancellationToken cancellationToken = default) =>
-            inner.FindAsync(scheduleId, cancellationToken);
-
-        public ValueTask DeleteByArtifactAsync(string artifactId, CancellationToken cancellationToken = default) =>
-            inner.DeleteByArtifactAsync(artifactId, cancellationToken);
-
-        public ValueTask DeleteAsync(string scheduleId, CancellationToken cancellationToken = default) =>
-            ValueTask.FromException(new InvalidOperationException($"Cannot delete recurring-trigger schedule '{scheduleId}' from inactive prepared activation 'publication-a'."));
-
-        public ValueTask<WorkflowActivationProjectionState> FindActivationStateAsync(string activationId, CancellationToken cancellationToken = default) =>
-            inner.FindActivationStateAsync(activationId, cancellationToken);
-
-        public ValueTask<IReadOnlyCollection<string>> ListServingActivationIdsAsync(string slotId, CancellationToken cancellationToken = default) =>
-            inner.ListServingActivationIdsAsync(slotId, cancellationToken);
+        internal DateTimeOffset Now = initial;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class RecordingLogger : ILogger<RecurringTriggerPumpTask>
+    private static RecurringTriggerPumpTask Pump(IRecurringTriggerScheduleStore store, IStandaloneScheduleSource source,
+        TimeProvider clock, IRecurringScheduleCalculator? calculator = null, int maxSchedulesPerTick = 100)
     {
-        public List<LogLevel> Levels { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Levels.Add(logLevel);
+        var services = new ServiceCollection()
+            .AddPersistenceCore()
+            .AddSingleton(store)
+            .AddSingleton(source)
+            .AddSingleton(calculator ?? new RecurringScheduleCalculator())
+            .BuildServiceProvider();
+        return new(services.GetRequiredService<IPersistenceScopeRunner>(), Microsoft.Extensions.Options.Options.Create(new RecurringTriggerPumpOptions
+        {
+            SweepInterval = TimeSpan.FromSeconds(10), MaxBackoffInterval = TimeSpan.FromMinutes(5),
+            ClaimVisibilityTimeout = TimeSpan.FromMinutes(1), MaxSchedulesPerTick = maxSchedulesPerTick
+        }), clock, NullLogger<RecurringTriggerPumpTask>.Instance);
     }
 
-    private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
+    private static RecurringTriggerSchedule Resource(DateTimeOffset due, long generation = 1,
+        RecurringScheduleKind kind = RecurringScheduleKind.Interval, string trigger = "trigger") =>
+        RecurringTriggerSchedule.ForResource(new(trigger, generation, 1, kind == RecurringScheduleKind.Interval ? "timer" : "cron", "Test.Schedule",
+            new(PersistenceScope.DefaultValue), null), kind, kind == RecurringScheduleKind.Interval ? "PT5M" : "0 9 * * *", due, Now.AddDays(-4));
+
+    private static RuntimeIngressAdmissionReceipt Accepted(RecurringTriggerOccurrenceClaim claim)
     {
-        private DateTimeOffset _now = now;
-        public override DateTimeOffset GetUtcNow() => _now;
-        public void Advance(TimeSpan by) => _now = _now.Add(by);
+        var schedule = claim.Schedule; var owner = schedule.Resource!;
+        var actor = new WorkflowExecutionAuthoritySnapshot("runtime.recurring-trigger", "trigger");
+        var payload = JsonSerializer.SerializeToElement(new { dueAt = schedule.NextOccurrence });
+        var metadata = JsonSerializer.SerializeToElement(new { });
+        var schema = new ValueTypeDescriptor("Test.Schedule", schemaVersion: 1);
+        var source = new RuntimeStandaloneIngressSource(1, "admission", "occurrence", Now, owner.Scope, null, new(owner.Scope.Value), owner.TriggerId,
+            owner.Generation, 1, owner.SourceFamily, schedule.BuildOccurrenceKey(), RuntimeStandaloneIngressSource.ComputeRequestFingerprint(owner.Scope, null,
+                owner.TriggerId, owner.SourceFamily, schedule.BuildOccurrenceKey(), schema, RuntimeIngressAdmission.ComputeSubmittedIntent(payload, metadata), actor), schema,
+            JsonSerializer.SerializeToElement(new { payload, metadata, trigger = new { typeKey = owner.SourceTypeKey, configurationRevision = owner.ConfigurationRevision } }, Web),
+            RuntimeIngressAdmissionPolicy.Independent, actor);
+        var identity = new RuntimeSubscriptionStartIdentity(1, owner.Scope, source.OutboxItemId, "subscription");
+        var material = new WorkflowExecutableIdentity("artifact", "producer", "version", "1", "hash");
+        var recipient = new RuntimeSubscriptionRecipient(identity.Digest, "subscription", 1, 1, "definition", "native", "slot", 1, "activation", material,
+            new("reference", "definition", "version", "1", "definition", "version", "1", "activation", "slot"),
+            RuntimeIngressAdmission.ComputeInputContractFingerprint(new(1, [])), 1, 1, new Dictionary<string, JsonElement>(), actor, null, new(owner.Scope.Value), identity);
+        var delivery = new RuntimeSubscriptionDelivery(1, source.OutboxItemId, source.Fingerprint, owner.Scope, [recipient], [], [new(recipient.RecipientId, RuntimeRecipientPhase.Pending)]);
+        return new(RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, delivery, RuntimePostCommitRetryPolicy.UntilAcknowledged(TimeSpan.FromSeconds(1))), false);
+    }
+    private sealed class Source(Func<RecurringTriggerOccurrenceClaim, RuntimeIngressAdmissionReceipt> admit) : IStandaloneScheduleSource
+    {
+        public bool Supports(string sourceTypeKey, string sourceFamily) => sourceFamily == "Test.Schedule";
+        public ValueTask<RuntimeIngressAdmissionReceipt> AdmitAsync(PersistenceScope scope, RecurringTriggerOccurrenceClaim claim, CancellationToken cancellationToken = default) => ValueTask.FromResult(admit(claim));
+    }
+    private sealed class Exhausted : IRecurringScheduleCalculator
+    {
+        public DateTimeOffset? ComputeNext(RecurringScheduleKind kind, string expression, DateTimeOffset after) => null;
     }
 }

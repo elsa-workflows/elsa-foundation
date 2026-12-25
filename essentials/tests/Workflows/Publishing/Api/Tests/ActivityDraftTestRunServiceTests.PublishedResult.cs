@@ -179,8 +179,5 @@ public sealed partial class ActivityDraftTestRunServiceTests
 
         public ValueTask RequestStopAsync(WorkflowTestScope scope, string workflowExecutionId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
-
-        public ValueTask<bool> IsStoppedAsync(WorkflowTestScope scope, string workflowExecutionId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
     }
 }

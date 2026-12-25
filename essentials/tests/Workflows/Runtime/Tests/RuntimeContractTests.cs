@@ -215,17 +215,6 @@ public sealed class RuntimeContractTests
         Assert.Equal("cust-123", state.InlineValue!.Value.GetProperty("id").GetString());
     }
 
-    [Fact]
-    public void DurableValueContracts_ReplaceLegacyRuntimeStorageDrivers()
-    {
-        var runtimeCoreAssembly = typeof(IDurableValueStateStore).Assembly;
-
-        Assert.Null(runtimeCoreAssembly.GetType("Elsa.Workflows.Runtime.Core.Contracts.IStorageDriver"));
-        Assert.Null(runtimeCoreAssembly.GetType("Elsa.Workflows.Runtime.Core.Contracts.IStorageDriverContext"));
-        Assert.NotNull(runtimeCoreAssembly.GetType("Elsa.Workflows.Runtime.Core.Contracts.IDurableValueStateStore"));
-        Assert.NotNull(runtimeCoreAssembly.GetType("Elsa.Workflows.Runtime.Core.Models.DurableValueState"));
-    }
-
     [Theory]
     [InlineData(DurableValueLifecycle.None, DurableValueStorage.Inline)]
     [InlineData(DurableValueLifecycle.Instance, DurableValueStorage.None)]

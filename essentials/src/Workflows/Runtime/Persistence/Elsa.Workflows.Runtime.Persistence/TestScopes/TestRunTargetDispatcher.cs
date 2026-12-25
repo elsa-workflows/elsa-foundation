@@ -11,12 +11,11 @@ namespace Elsa.Workflows.Runtime.Services.Triggers;
 internal sealed class TestRunTargetDispatcher(
     ITestRunTargetStore targets,
     IWorkflowTestScopeStore scopes,
-    IWorkflowStartDispatcher startDispatcher,
+    IWorkflowDirectTestRunDispatcher runDispatcher,
     TimeProvider timeProvider,
     TestRunHeldDispatches heldDispatches,
     IPersistenceAccessContextAccessor? accessContextAccessor = null,
     IWorkflowExecutionPartitionAccessor? partitionAccessor = null,
-    IWorkflowDirectTestRunDispatcher? kernel = null,
     IEnumerable<ITestRunTriggerDriver>? triggerDrivers = null) : ITestRunTargetDispatcher
 {
     public ValueTask<TestRunTargetDispatchResult> DispatchAsync(
@@ -45,7 +44,6 @@ internal sealed class TestRunTargetDispatcher(
         var digest = Digest(stimulusInput);
         var admission = await targets.BeginDispatchAsync(testRunId, digest, cancellationToken);
         if (admission is not { Disposition: TestRunTargetDisposition.Ready, Target: { } selected } ||
-            selected.SourceReferenceId != selected.Scope.ScopeId ||
             (triggerDrivers ?? []).OfType<ITestRunRequestDriver>().SingleOrDefault(driver => driver.DriverId == selected.DriverId)
                 ?.HoldsReply(selected.Binding.Metadata) != true)
             return await DispatchTargetAsync(admission, testRunId, stimulusInput, dispatchOptions, held: false, cancellationToken);
@@ -114,12 +112,9 @@ internal sealed class TestRunTargetDispatcher(
             testScope: target.Scope,
             triggerMetadata: target.Binding.Metadata);
 
-        var dispatcher = target.SourceReferenceId == target.Scope.ScopeId
-            ? kernel is not null && kernel.SupportsTrigger(target.DriverId)
-                ? kernel
-                : throw new TestScopeAdmissionException("The selected Test Run trigger driver is unavailable in this host.")
-            : startDispatcher;
-        var dispatched = await dispatcher.DispatchAsync(
+        if (!runDispatcher.SupportsTrigger(target.DriverId))
+            throw new TestScopeAdmissionException("The selected Test Run trigger driver is unavailable in this host.");
+        var dispatched = await runDispatcher.DispatchAsync(
             request,
             WorkflowExecutableReferenceScope.TestRun,
             dispatchOptions,
@@ -135,8 +130,7 @@ internal sealed class TestRunTargetDispatcher(
                 (dispatched.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Accepted || reply.OwnerAccepted))
                 await targets.CompleteDispatchAsync(testRunId, result, CancellationToken.None);
         }
-        else if (target.SourceReferenceId != target.Scope.ScopeId ||
-            !dispatched.CommandDispatch.IsShed && dispatched is not { CommandDispatch.Status: WorkflowExecutionCommandDispatchStatus.Rejected,
+        else if (!dispatched.CommandDispatch.IsShed && dispatched is not { CommandDispatch.Status: WorkflowExecutionCommandDispatchStatus.Rejected,
                 TestRunHeldReply.TimedOut: true })
             await targets.CompleteDispatchAsync(testRunId, result, cancellationToken);
         return result;

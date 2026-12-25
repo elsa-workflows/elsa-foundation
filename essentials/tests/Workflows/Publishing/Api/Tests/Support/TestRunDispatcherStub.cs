@@ -20,7 +20,4 @@ internal abstract class TestRunDispatcherStub : IWorkflowDirectTestRunDispatcher
 
     public ValueTask RequestStopAsync(WorkflowTestScope scope, string workflowExecutionId, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
-
-    public ValueTask<bool> IsStoppedAsync(WorkflowTestScope scope, string workflowExecutionId, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
 }

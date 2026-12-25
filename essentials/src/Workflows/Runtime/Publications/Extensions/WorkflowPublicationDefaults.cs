@@ -17,9 +17,7 @@ public static class WorkflowPublicationDefaults
         ArgumentNullException.ThrowIfNull(services);
 
         AddSharedServices(services);
-        services.TryAddSingleton(provider =>
-            provider.GetService<IInMemoryPublicationReservationStateSource>()?.PublicationReservations ??
-            new InMemoryPublicationReservationState());
+        services.TryAddSingleton<InMemoryPublicationReservationState>();
         AddActivationServices<PublicationActivationSwitch>(services);
     }
 
