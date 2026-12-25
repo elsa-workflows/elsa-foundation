@@ -1,4 +1,4 @@
-.wf-block-commands{display:flex;flex-wrap:wrap;align-items:center;gap:var(--wf-space-2,.5rem);padding:.25rem .5rem}
+.wf-block-commands{display:flex;flex-wrap:wrap;align-items:center;gap:var(--studio-space-2);padding:.25rem .5rem}
 .wf-canvas-tools-slot{display:contents}
 .wf-canvas-tools .wf-block-commands{flex-wrap:nowrap;padding:0;margin-left:4px;padding-left:6px;border-left:1px solid var(--studio-border)}
 .wf-canvas-tools .wf-block-commands button{border-color:transparent;background:transparent}

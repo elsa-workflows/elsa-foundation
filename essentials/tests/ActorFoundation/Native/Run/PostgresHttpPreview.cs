@@ -199,14 +199,14 @@ internal static class PostgresHttpPreview
             await using var locking = Open();
             await using var gate = await locking.Database.BeginTransactionAsync(stop);
             await locking.Database.SqlQuery<string>($"""
-                SELECT "Id" AS "Value" FROM "Instances" WHERE "Id" = {id} FOR UPDATE
+                SELECT "Id" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {id} FOR UPDATE
                 """).SingleAsync(stop);
             var blocked = PostAsync("/approval", "Ada", 1_500);
             while (!await db.Database.SqlQueryRaw<bool>("""
                 SELECT EXISTS (
                     SELECT 1 FROM pg_stat_activity
                     WHERE datname = current_database() AND wait_event_type = 'Lock'
-                        AND query LIKE '%FoundationReference%' AND query LIKE '%FOR SHARE%') AS "Value"
+                        AND query LIKE '%Reference%' AND query LIKE '%FOR SHARE%') AS "Value"
                 """).SingleAsync(stop))
             {
                 Require(!blocked.IsCompleted, "The request must reach PostgreSQL and wait for the held row.");

@@ -51,8 +51,12 @@ test("built-in and contributed scalar controls use one full-width outline in can
       const text = preview.locator('input[type="text"]');
       const outline = text.locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' studio-field ')]").locator(":scope > .studio-form-control");
       const expectedFocus = await outline.evaluate(element => {
-        const styles = getComputedStyle(element);
-        return styles.getPropertyValue("--studio-focus-ring-solid").trim() || styles.getPropertyValue("--studio-accent").trim();
+        const probe = element.ownerDocument.createElement("span");
+        probe.style.color = "var(--studio-accent)";
+        element.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
       });
       await text.focus();
       await expect.poll(() => outline.evaluate(element => element.matches(":focus-within"))).toBe(true);

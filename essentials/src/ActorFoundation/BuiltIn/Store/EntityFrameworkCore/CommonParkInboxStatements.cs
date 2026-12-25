@@ -14,7 +14,6 @@ internal abstract class CommonParkInboxStatements : ParkInboxStatements
     private protected abstract string ParkedPins { get; }
     private protected abstract string Page { get; }
     private protected abstract string HeaderLength { get; }
-    private protected abstract string SortCollation { get; }
     private protected abstract string ReadClock { get; }
 
     private protected FormattableString Statement(KernelDb db, string tenant, string reference, FoundationParkMark mark,
@@ -24,17 +23,17 @@ internal abstract class CommonParkInboxStatements : ParkInboxStatements
         FormattableString query = $"""
             WITH marker AS (
                 SELECT v."StoreSchema", v."MessageProtocol", v."JournalCodec"
-                FROM "KernelStoreVersions" v WHERE v."Id" = {StoreVersionEntity.MarkerId}
+                FROM "elsa_engine_store_version" v WHERE v."Id" = {StoreVersionEntity.MarkerId}
             ), boundary AS (
                 SELECT {after.Seq} AS "Sequence", {after.Key.Id ?? ""} AS "Id", {after.Key.Scope} AS "Scope", {limit} AS "Limit"
             ), parked AS (
                 SELECT b."Actor", b."Partition", i."Revision" /*parked-pins*/
-                FROM "FoundationRootBirths" b JOIN "Instances" i
+                FROM "elsa_engine_root" b JOIN "elsa_engine_actor" i
                     ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                    AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant"
+                    AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant"
                 WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1 AND NOT i."Retired"
                     AND i."Status" = {(int)InstanceStatus.Faulted}
-                    AND i."FoundationParkAt" = {mark.At} AND i."FoundationParkRevision" = {mark.Revision}
+                    AND i."ParkAt" = {mark.At} AND i."ParkRevision" = {mark.Revision}
                     AND ({afterRevision} = 0 OR i."Revision" = {afterRevision})
                     AND EXISTS (SELECT 1 FROM marker
                         WHERE "StoreSchema" = {expected.StoreSchema} AND "MessageProtocol" = {expected.MessageProtocol}
@@ -46,13 +45,12 @@ internal abstract class CommonParkInboxStatements : ParkInboxStatements
                 /*read-clock*/ AS "AsOf", marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec",
                 page.*
             FROM (SELECT 1) stamp LEFT JOIN marker ON true LEFT JOIN page ON true
-            ORDER BY page."Sequence", page."Id" /*sort-collation*/, page."Scope"
+            ORDER BY page."Sequence", page."Id", page."Scope"
             """;
         var sql = query.Format
             .Replace("/*parked-pins*/", ParkedPins, StringComparison.Ordinal)
             .Replace("/*page*/", Page, StringComparison.Ordinal)
             .Replace("/*header-length*/", HeaderLength, StringComparison.Ordinal)
-            .Replace("/*sort-collation*/", SortCollation, StringComparison.Ordinal)
             .Replace("/*read-clock*/", ReadClock, StringComparison.Ordinal);
         return FormattableStringFactory.Create(sql, query.GetArguments());
     }
@@ -62,14 +60,14 @@ internal abstract class CommonParkInboxStatements : ParkInboxStatements
 
     private protected static readonly string ProjectionSql = $"""
         m."Seq" AS "Sequence", m."Id", m."InboxScope" AS "Scope", m."Kind", m."Due", m."Attempts",
-            m."FoundationKeptBy" AS "Reason",
+            m."KeptBy" AS "Reason",
             CASE WHEN m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND /*header-length*/ <= {MaxRootInboxHeaderBytes}
                 THEN m."Start" END AS "Header", m."ReplyTo" IS NOT NULL AS "HasReply"
         """;
 
     private protected const string After = """
         m."Seq" >= b."Sequence"
-        AND (m."Seq", m."Id" /*sort-collation*/, m."InboxScope") > (b."Sequence", b."Id", b."Scope")
+        AND (m."Seq", m."Id", m."InboxScope") > (b."Sequence", b."Id", b."Scope")
         """;
 }
 
@@ -94,10 +92,9 @@ internal sealed class PostgresParkInboxStatements : CommonParkInboxStatements
         return build(rows, first.AsOf);
     }
 
-    private protected override string ParkedPins => """, i."FoundationParkJobResult" AS "JobResult" """;
+    private protected override string ParkedPins => """, i."ParkJobResult" AS "JobResult" """;
     private protected override string Page => PostgresPage;
     private protected override string HeaderLength => """octet_length(m."Start")""";
-    private protected override string SortCollation => "COLLATE \"C\"";
     private protected override string ReadClock => "floor(extract(epoch from statement_timestamp()) * 1000)::bigint";
 
     // The partial index orders by kept reason before sequence. Seek each reason independently, then merge the
@@ -109,11 +106,11 @@ internal sealed class PostgresParkInboxStatements : CommonParkInboxStatements
             CROSS JOIN (VALUES (0::smallint), (1::smallint)) reason("Value")
             CROSS JOIN LATERAL (
                 SELECT {ProjectionSql}
-                FROM "Messages" m
-                WHERE m."Partition" = p."Partition" AND m."Target" COLLATE "C" = p."Actor"
-                    AND {ParkInputPredicate("m.\"InboxScope\"")} AND m."EventMatch" IS NULL AND m."Done" AND m."FoundationKeptBy" IN (0, 1)
-                    AND m."FoundationKeptBy" = reason."Value" AND {After}
-                ORDER BY m."Seq", m."Id" COLLATE "C", m."InboxScope" LIMIT b."Limit"
+                FROM "elsa_engine_message" m
+                WHERE m."Partition" = p."Partition" AND m."Target" = p."Actor"
+                    AND {ParkInputPredicate("m.\"InboxScope\"")} AND m."EventMatch" IS NULL AND m."Done" AND m."KeptBy" IN (0, 1)
+                    AND m."KeptBy" = reason."Value" AND {After}
+                ORDER BY m."Seq", m."Id", m."InboxScope" LIMIT b."Limit"
             ) q
             UNION ALL
             SELECT {ProjectionSql}
@@ -121,19 +118,19 @@ internal sealed class PostgresParkInboxStatements : CommonParkInboxStatements
             CROSS JOIN LATERAL (VALUES
                 ('root:' || p."Actor", 0::bigint, '{Kinds.Start}'),
                 (p."JobResult", {RootTimedJobScope}::bigint, '{Kinds.JobFinished}')) pin("Id", "Scope", "Kind")
-            JOIN "Messages" m ON m."Id" = pin."Id" AND m."InboxScope" = pin."Scope" AND m."Kind" = pin."Kind"
+            JOIN "elsa_engine_message" m ON m."Id" = pin."Id" AND m."InboxScope" = pin."Scope" AND m."Kind" = pin."Kind"
                 AND m."Partition" = p."Partition" AND m."Target" = p."Actor"
-            WHERE m."EventMatch" IS NULL AND m."Done" AND m."FoundationKeptBy" = {(short)ParkKeepReason.Consumed}
+            WHERE m."EventMatch" IS NULL AND m."Done" AND m."KeptBy" = {(short)ParkKeepReason.Consumed}
                 AND {After}
             UNION ALL
             SELECT {ProjectionSql}
             FROM parked p CROSS JOIN boundary b
-            JOIN "Messages" m ON m."Partition" = p."Partition" AND m."Target" = p."Actor"
+            JOIN "elsa_engine_message" m ON m."Partition" = p."Partition" AND m."Target" = p."Actor"
                 AND m."InboxScope" = {RootPublicEventTicket.Scope} AND m."Kind" = '{Kinds.Publish}'
-            WHERE m."EventMatch" IS NULL AND m."Done" AND m."FoundationKeptBy" = {(short)ParkKeepReason.Consumed}
+            WHERE m."EventMatch" IS NULL AND m."Done" AND m."KeptBy" = {(short)ParkKeepReason.Consumed}
                 AND {After}
         ) kept
-        ORDER BY kept."Sequence", kept."Id" COLLATE "C", kept."Scope" LIMIT (SELECT "Limit" FROM boundary)
+        ORDER BY kept."Sequence", kept."Id", kept."Scope" LIMIT (SELECT "Limit" FROM boundary)
         """;
 }
 
@@ -156,15 +153,14 @@ internal sealed class SqliteParkInboxStatements : CommonParkInboxStatements
     private protected override string ParkedPins => "";
     private protected override string Page => SqlitePage;
     private protected override string HeaderLength => """length(CAST(m."Start" AS BLOB))""";
-    private protected override string SortCollation => "COLLATE BINARY";
     private protected override string ReadClock => "0";
 
     private static readonly string SqlitePage = $"""
         SELECT {ProjectionSql}
-        FROM parked p JOIN "Messages" m ON m."Partition" = p."Partition" AND m."Target" = p."Actor"
+        FROM parked p JOIN "elsa_engine_message" m ON m."Partition" = p."Partition" AND m."Target" = p."Actor"
         CROSS JOIN boundary b
-        WHERE m."EventMatch" IS NULL AND m."Done" AND m."FoundationKeptBy" IS NOT NULL AND m."FoundationKeptBy" IN (0, 1)
+        WHERE m."EventMatch" IS NULL AND m."Done" AND m."KeptBy" IS NOT NULL AND m."KeptBy" IN (0, 1)
             AND {After}
-        ORDER BY m."Seq", m."Id" /*sort-collation*/, m."InboxScope" LIMIT (SELECT "Limit" FROM boundary)
+        ORDER BY m."Seq", m."Id", m."InboxScope" LIMIT (SELECT "Limit" FROM boundary)
         """;
 }

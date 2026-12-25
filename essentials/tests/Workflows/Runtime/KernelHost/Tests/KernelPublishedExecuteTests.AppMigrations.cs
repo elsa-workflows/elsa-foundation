@@ -112,7 +112,7 @@ public sealed partial class KernelPublishedExecuteTests
             }
 
             await PostgresTestDatabase.ExecuteAsync(database.ConnectionString, """
-                SELECT 1 FROM "Elsa"."KernelStoreVersions";
+                SELECT 1 FROM "Elsa"."elsa_engine_store_version";
                 DO $$ BEGIN
                     IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public') THEN RAISE EXCEPTION 'Elsa has a table in the default schema.'; END IF;
                 END $$;

@@ -1,12 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-for (const style of ["quiet", "focus", "open"]) for (const theme of ["light", "dark"]) {
-  test(`draft header has a clear title and secondary status (${style}, ${theme})`, async ({ page }, testInfo) => {
+for (const theme of ["light", "dark"]) {
+  test(`draft header has a clear title and secondary status (${theme})`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 950 });
-    await page.addInitScript(style => {
-      localStorage.setItem("elsa-studio-workspace-style", style);
-      localStorage.setItem("elsa-studio-color-scheme", "drift");
-    }, style);
     await page.goto(`/?mode=activity-authoring&theme=${theme}`);
     const title = page.getByRole("heading", { name: "Prepare order quote", exact: true });
     const saved = page.locator(".wf-editor-save-status");
@@ -243,24 +239,19 @@ test("keeps existing members visible without misclassifying a capability outage"
   expect(await requests()).toBe(settledRequests);
 });
 
-for (const theme of ["light", "dark", "material"]) for (const width of [390, 1440]) {
-  test(`Add variable has shared themed hover, focus and disabled styling (${theme === "material" ? "custom material tokens" : theme}, ${width})`, async ({ page }) => {
+for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
+  test(`Add variable has shared themed hover, focus and disabled styling (${theme}, ${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 950 });
-    await page.goto(`/?mode=activity-authoring&theme=${theme === "light" ? "light" : "dark"}`);
+    await page.goto(`/?mode=activity-authoring&theme=${theme}`);
     await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: "Variables", exact: true }).click();
-    if (theme === "material") await page.evaluate(() => {
-      document.documentElement.dataset.themeMaterial = "browser-fixture";
-      document.documentElement.style.setProperty("--studio-surface", "var(--studio-accent-soft)");
-      document.documentElement.style.setProperty("--studio-border", "var(--studio-accent)");
-    });
     const panel = page.getByRole("tabpanel", { name: "Variables", exact: true });
     const add = panel.getByRole("button", { name: "Add variable", exact: true });
     const bounds = (await add.boundingBox())!;
     expect(bounds.height).toBeGreaterThanOrEqual(30);
     expect(bounds.width).toBeGreaterThanOrEqual(95);
-    const normal = await add.evaluate(element => ({ color: getComputedStyle(element).color, background: getComputedStyle(element).backgroundColor }));
+    const normal = await add.evaluate(element => getComputedStyle(element).backgroundColor);
     await add.hover();
-    expect(await add.evaluate(element => getComputedStyle(element).color)).not.toBe(normal.color);
+    await expect.poll(() => add.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(normal);
     await add.focus();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Shift+Tab");

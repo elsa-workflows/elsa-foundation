@@ -47,12 +47,10 @@ internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteRea
                 contract.Result.Type != new ValueTypeDescriptor(TypeAliasConvention.CanonicalAlias(typeof(ActivityUnit))) ||
                 !contract.Result.IsRequired || contract.Result.Projections.Count != 0 || !contract.Outcomes.ToHashSet(StringComparer.Ordinal).SetEquals(["Done"]) ||
                 contract.Inputs.Count != 1 || !contract.Inputs.TryGetValue(inputKey, out var input) ||
-                input.Name != inputKey || !input.IsRequired ||
+                input.Name != inputKey || input.IsRequired ||
                 input.Type != new ValueTypeDescriptor("String", CollectionKind.Single) || input.IsCredential || input.ConnectionType is not null || input.IsStructureInput ||
                 node.InputBindings.Keys.Any(key => key != inputKey))
                 return ValueTask.FromResult(Failed("primitive_contract_mismatch"));
-            if (context.Workflow is not null && input.IsRequired && !input.HasDefault && !node.InputBindings.ContainsKey(inputKey))
-                return ValueTask.FromResult(Failed("primitive_required_input_missing"));
             if (input.HasDefault && !Text(input.DefaultValue!.Value, input.IsNullable)) return ValueTask.FromResult(Failed("primitive_default_mismatch"));
             if (node.InputBindings.TryGetValue(inputKey, out var binding))
             {

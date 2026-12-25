@@ -81,9 +81,9 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             throw new WorkflowExecutableStartRejectedException(WorkflowExecutableStartRejectionCategory.Policy,
                 NativeExecutableMapper.InstalledActivityTestRefusedCode, refusal);
 
-        // A published activity result needs an inspectable, committed root. Keep the existing
+        // An activity result needs an inspectable, committed root. Keep the existing
         // host choice for ordinary workflow Test Runs.
-        var mode = source.SourceKind == IPublishedActivityTestRunReader.SourceKind
+        var mode = IPublishedActivityTestRunReader.IsActivitySource(source.SourceKind)
             ? PersistenceMode.Balanced
             : KernelPersistenceMode.Resolve(services, executable);
         var inline = mode == PersistenceMode.Ephemeral;

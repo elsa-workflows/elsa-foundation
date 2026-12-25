@@ -27,7 +27,7 @@
 .extension-builder-metadata dt {
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
 }
 
 .extension-builder-metadata dd {
@@ -172,7 +172,7 @@
   align-items: center;
   gap: 7px;
   font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
   color: var(--studio-text-muted);
   cursor: pointer;
   user-select: none;
@@ -202,7 +202,7 @@
 .extension-builder-solution-picker span {
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
 }
 
 .extension-builder-solution-picker select {
@@ -387,7 +387,7 @@
 
 .extension-builder-code-panel .studio-code-editor-diagnostic span {
   font-family: var(--studio-font-mono);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
 }
 
 .extension-builder-code-panel .studio-code-editor-diagnostic small {
@@ -395,11 +395,11 @@
 }
 
 .extension-builder-code-panel .studio-code-editor-diagnostic.error {
-  color: var(--studio-danger);
+  color: var(--studio-danger-fg);
 }
 
 .extension-builder-code-panel .studio-code-editor-diagnostic.warning {
-  color: var(--studio-warning);
+  color: var(--studio-warning-fg);
 }
 
 .extension-builder-editor-status,
@@ -577,14 +577,14 @@
 .extension-builder-stat strong {
   color: var(--studio-text);
   font-size: var(--studio-page-title-size);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
   line-height: 1;
 }
 
 .extension-builder-stat span {
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
 }
 
 .extension-builder-create-bar {
@@ -612,7 +612,7 @@
   gap: 7px;
   margin: 0;
   font-size: var(--studio-body-size);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
 }
 
 .extension-builder-create-fields {
@@ -640,7 +640,7 @@
   margin: 4px 0 0;
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
   letter-spacing: .05em;
 }
 
@@ -790,7 +790,7 @@
   color: var(--studio-accent);
   cursor: pointer;
   font-size: var(--studio-body-size);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
   padding: 5px 8px 5px 5px;
 }
 
@@ -807,7 +807,7 @@
 }
 
 .extension-builder-crumb strong {
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
 }
 
 .extension-builder-ide {
@@ -833,7 +833,7 @@
   padding: 9px 12px;
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
   letter-spacing: .05em;
 }
 
@@ -850,7 +850,7 @@
 .extension-builder-explorer-label {
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
 }
 
 .extension-builder-project-switch {
@@ -925,7 +925,7 @@
 .extension-builder-explorer-details label span {
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
 }
 
 .extension-builder-explorer-details input,
@@ -1040,7 +1040,7 @@
   align-items: center;
   gap: 6px;
   font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 600);
+  font-weight: var(--studio-title-weight);
   color: var(--studio-text-muted);
   cursor: pointer;
   user-select: none;

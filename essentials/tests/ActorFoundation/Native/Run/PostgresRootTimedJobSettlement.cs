@@ -128,8 +128,8 @@ internal static class PostgresRootTimedJobSettlement
                 selected.Error is null && Json.Read<BackgroundResult>(selected.Result!).Result!.GetValue<string>() == expected),
             "A distinct settlement checkpoint must replace both rows with the single winning result while keeping the Native wait.");
         var atomic = await db.Database.SqlQuery<bool>($"""
-            SELECT count(*) = 1 AND bool_and(i.xmin = m.xmin) AS "Value" FROM "Instances" i
-            JOIN "Messages" m ON m."Target" = i."Id" AND m."Partition" = i."Partition"
+            SELECT count(*) = 1 AND bool_and(i.xmin = m.xmin) AS "Value" FROM "elsa_engine_actor" i
+            JOIN "elsa_engine_message" m ON m."Target" = i."Id" AND m."Partition" = i."Partition"
             WHERE i."Id" = {before.Id} AND i."Revision" = 2 AND m."Kind" = {Kinds.JobFinished}
             """).SingleAsync(stop);
         var duplicate = await Commit(secondStore, second.Fences.Single(),
@@ -208,8 +208,8 @@ internal static class PostgresRootTimedJobSettlement
             var afterEnd = await coldApi.SendAsync(scope, new Contract.Target.Ref(actor), "after-end", "probe", cancellationToken: stop);
             var replay = await coldApi.SendAsync(scope, new Contract.Target.Ref(actor), DelayedInput, "probe", "changed", cancellationToken: stop);
             var sharesJournal = await db.Database.SqlQuery<bool>($"""
-                SELECT count(*) = 1 AND bool_and(i.xmin = j.xmin) AS "Value" FROM "Instances" i
-                JOIN "Journal" j ON j."Instance" = i."Id" AND j."Partition" = i."Partition" AND j."Revision" = i."Revision"
+                SELECT count(*) = 1 AND bool_and(i.xmin = j.xmin) AS "Value" FROM "elsa_engine_actor" i
+                JOIN "elsa_engine_journal" j ON j."Actor" = i."Id" AND j."Partition" = i."Partition" AND j."Revision" = i."Revision"
                 WHERE i."Id" = {before.Id} AND i."Revision" = 3
                 """).SingleAsync(stop);
             Check(view is { Header: { Status: Contract.ActorStatus.Faulted, Fault: null }, Park: null } &&
@@ -288,7 +288,7 @@ internal static class PostgresRootTimedJobSettlement
         }
         Task<MessageEntity[]> Rows(string id) => db.Messages.AsNoTracking().Where(row => row.Target == id && row.Partition == 0)
             .OrderBy(row => row.Seq).ToArrayAsync(stop);
-        Task<int> Expire(string name) => db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "Nodes" SET "LeaseUntil" = 0 WHERE "Id" = {name} """, stop);
+        Task<int> Expire(string name) => db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "elsa_engine_node" SET "LeaseUntil" = 0 WHERE "Id" = {name} """, stop);
         Task<long> Now() => db.Database.SqlQueryRaw<long>("""SELECT floor(extract(epoch from clock_timestamp()) * 1000)::bigint AS "Value" """).SingleAsync(stop);
         ValueTask<Committed> CommitTimeout(EfStore store, PartitionFence fence) => Commit(store, fence, timeoutTurn);
         ValueTask<Committed> Commit(EfStore store, PartitionFence fence, TurnCommit turn) =>

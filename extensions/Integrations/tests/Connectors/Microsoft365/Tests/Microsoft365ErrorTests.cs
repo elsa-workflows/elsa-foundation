@@ -1,6 +1,5 @@
 using System.Net;
-using Elsa.Connections.Core.Exceptions;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
 using Elsa.Integrations.Connectors.Microsoft365;
 using Elsa.Integrations.Connectors.Microsoft365.Activities;
 using Elsa.Integrations.Sdk.Testing;

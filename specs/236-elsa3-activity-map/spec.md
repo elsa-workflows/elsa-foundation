@@ -249,7 +249,8 @@ produces for the same definition.
   `For.EndInclusive = true`, `HttpEndpoint.ResponseMode = Sync`, `Delay.Duration = 00:01:00`); R3, R4 and R5 convert
   only when their condition holds and otherwise report the item unconvertible; R7 generates structure deterministically
   (Parallel branch names, `VariableReference` scopes, a synthesized Switch `Value` that returns the label of the first
-  true case); references to loop `CurrentValue` lower to the Elsa 4 scoped variables. A captured
+  true case); references to loop `CurrentValue` lower to the Elsa 4 scoped variables, and a variable
+  the loop stores it in is set by a first step in the loop's body (#6932). A captured
   `SendHttpRequest.ParsedContent` is "member semantics changed".
 - **FR-004a**: Switch and FlowSwitch convert only in MatchFirst mode given as a literal or absent; `MatchAny`, or a mode
   set by an expression, is unconvertible. In a plain (non-reusable) workflow, End and Complete convert to the finish

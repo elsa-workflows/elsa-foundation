@@ -124,26 +124,24 @@ internal static class PostgresRootPlanSelectionChecks
             await using var db = Open();
             await using var change = await db.Database.BeginTransactionAsync(token);
             var visible = await CountOwnerColumns();
-            if (visible != (hide ? 0 : 3))
+            if (visible != (hide ? 0 : 2))
             {
                 await db.Database.ExecuteSqlRawAsync(hide ? """
-                    ALTER TABLE "Instances" RENAME COLUMN "State" TO "FixtureSelectionState";
-                    ALTER TABLE "Instances" RENAME COLUMN "StateVersion" TO "FixtureSelectionVersion";
-                    ALTER TABLE "Instances" RENAME COLUMN "FoundationHeader" TO "FixtureSelectionHeader";
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "State" TO "FixtureSelectionState";
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "StateVersion" TO "FixtureSelectionVersion";
                     """ : """
-                    ALTER TABLE "Instances" RENAME COLUMN "FixtureSelectionState" TO "State";
-                    ALTER TABLE "Instances" RENAME COLUMN "FixtureSelectionVersion" TO "StateVersion";
-                    ALTER TABLE "Instances" RENAME COLUMN "FixtureSelectionHeader" TO "FoundationHeader";
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "FixtureSelectionState" TO "State";
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "FixtureSelectionVersion" TO "StateVersion";
                     """, token);
                 visible = await CountOwnerColumns();
             }
-            if (visible != (hide ? 0 : 3)) throw new InvalidOperationException("The owner body schema did not reach the requested state.");
+            if (visible != (hide ? 0 : 2)) throw new InvalidOperationException("The owner body schema did not reach the requested state.");
             await change.CommitAsync(token);
 
             Task<int> CountOwnerColumns() => db.Database.SqlQueryRaw<int>("""
                 SELECT count(*)::int AS "Value" FROM pg_catalog.pg_attribute
-                WHERE attrelid = to_regclass('"Instances"') AND NOT attisdropped
-                  AND attname IN ('State', 'StateVersion', 'FoundationHeader')
+                WHERE attrelid = to_regclass('"elsa_engine_actor"') AND NOT attisdropped
+                  AND attname IN ('State', 'StateVersion')
                 """).SingleAsync(token);
         }
     }

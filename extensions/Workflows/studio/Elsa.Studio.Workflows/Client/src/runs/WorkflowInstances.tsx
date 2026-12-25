@@ -117,7 +117,7 @@ import { RetainFlowViewport } from "../canvas/RetainFlowViewport";
 import { VariableLifecyclePanel } from "../variables/VariableLifecycleViews";
 import { supportsVariableLifecycleInspection, type VariableWriteFilter } from "../variables/variableLifecycleApi";
 import { LostUpdateBadge } from "../variables/VariableLifecycleEvidence";
-import { RunVariableValues } from "./RunVariableValues";
+import { RunValueList } from "./RunValueList";
 import { ActivityPlaybackControls } from "./playback/ActivityPlaybackControls";
 import { useActivityPlayback } from "./playback/useActivityPlayback";
 import { ActivityPlaybackIdentityError, type PlaybackOccurrence } from "./playback/activityPlaybackApi";
@@ -3538,7 +3538,7 @@ function WorkflowInstanceInspector({
                 />
               ) : shownTab === "variables" ? (
                 <>
-                  {currentVariables ? <RunVariableValues variables={currentVariables} /> : null}
+                  {currentVariables ? <RunValueList title="Current values" label="Current variable values" empty="This workflow declares no variables." values={currentVariables} /> : null}
                   {lifecycleSupported === null && !currentVariables ? <div className="wf-empty">Loading variables...</div> : null}
                   {lifecycleSupported === true ? (
                     <VariableLifecyclePanel
@@ -3607,6 +3607,7 @@ function WorkflowInstanceInspector({
                     />
                   </dl>
                   <WorkflowInstanceInspectionNote inspectionGranularity={details.inspectionGranularity} />
+                  {details.inputs ? <RunValueList title="Workflow inputs" empty="This workflow declares no inputs." values={details.inputs} /> : null}
                   <section className="wf-instance-section" aria-label="Workflow outputs">
                     <h3>Workflow outputs</h3>
                     {!details.outputs ? <p>Workflow output inspection is unavailable on this host.</p> : !Object.keys(details.outputs).length ? <p>No workflow outputs have been captured.</p> : (

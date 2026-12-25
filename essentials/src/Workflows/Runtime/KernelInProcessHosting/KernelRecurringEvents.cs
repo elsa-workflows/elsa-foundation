@@ -29,7 +29,7 @@ internal sealed class KernelRecurringEvents(KernelShellRuntime runtime, Activity
     private async ValueTask ApplyAsync(string key, long revision, ScheduleControlKind kind, string? header, CancellationToken token)
     {
         if (keys.Find(key) is null || key.Contains('\0'))
-            throw new ArgumentException("The event key must use a registered namespace and fit within 1,024 UTF-8 bytes.", nameof(key));
+            throw new ArgumentException($"The event key must use a registered namespace, fit within {ActivityKeyRegistry.MaxKeyBytes} UTF-8 bytes and not end with a space.", nameof(key));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(revision);
         var result = await runtime.ApplyRecurringEventControlAsync(key, revision, kind, header, token);
         if (result.Outcome == ScheduleControlOutcome.Conflict)

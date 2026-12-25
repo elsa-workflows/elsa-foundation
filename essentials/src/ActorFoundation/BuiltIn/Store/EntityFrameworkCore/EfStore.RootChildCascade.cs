@@ -10,10 +10,10 @@ public sealed partial class EfStore
         FormattableString.Invariant($"""(m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Start" = '{RootChildCascadeWire}')""");
     internal static readonly string RootChildCascadePollFilter = $"""
         AND ({RootChildCascadeRow} OR NOT EXISTS (
-            SELECT 1 FROM "FoundationRootChildCascades" children WHERE children."Reference" = b."Reference"))
+            SELECT 1 FROM "elsa_engine_child_cascade" children WHERE children."Reference" = b."Reference"))
         """;
     private static readonly string RootChildPriorityPoll = $"""
-        {RootChildCascadeRow} OR EXISTS (SELECT 1 FROM "Instances" child
+        {RootChildCascadeRow} OR EXISTS (SELECT 1 FROM "elsa_engine_actor" child
             WHERE child."Id" = m."Target" AND child."Partition" = m."Partition" AND child."Suspended"
             AND {RootChildTerminatePredicate("m", "child")}) OR
         """;
@@ -112,7 +112,7 @@ public sealed partial class EfStore
         var postgres = db.Database.IsNpgsql();
         var memberIds = postgres ? """ "Id" = ANY({2}) """ : """ "Id" IN (SELECT value FROM json_each({2})) """;
         FormattableString read = FormattableStringFactory.Create("""
-            SELECT m.* FROM "Messages" m WHERE m."Target" = {0} AND m."Partition" = {1} AND /*live*/ AND /*ids*/ /*protected*/
+            SELECT m.* FROM "elsa_engine_message" m WHERE m."Target" = {0} AND m."Partition" = {1} AND /*live*/ AND /*ids*/ /*protected*/
             ORDER BY m."Seq"
             """.Replace("/*live*/", IsLiveRootJob("m."), StringComparison.Ordinal).Replace("/*ids*/", memberIds, StringComparison.Ordinal)
                  .Replace("/*protected*/", page.ProtectedMembers is null ? "" : " AND " + ReferencesLiveJob("m"), StringComparison.Ordinal) +
@@ -134,7 +134,7 @@ public sealed partial class EfStore
         object[] args = [parent.Tenant, parent.Partition, parent.Actor, actor.Creation,
             postgres ? (object)generations : Json.Write(generations)];
         var assignments = await db.Database.SqlQuery<CascadeAssignment>(FormattableStringFactory.Create("""
-            SELECT "Generation", "JobKey", "ReceiptUntil" FROM "FoundationWorkerAssignments" WHERE
+            SELECT "Generation", "JobKey", "ReceiptUntil" FROM "elsa_engine_worker_assignment" WHERE
             """ + " " + scoped + " AND " + membership + (postgres ? " FOR UPDATE" : ""), args)).ToArrayAsync(token);
         // A live pair still owns its admission. A recorded result can retain an exact receipt, or have no
         // assignment after a timeout or receipt expiry. An unreceipted assignment cannot outlive a recorded result.
@@ -144,14 +144,14 @@ public sealed partial class EfStore
 
         if (!await DeleteRootTimedRowsAsync(db, actor, rows.Select(row => row.Id).ToArray(), token)) return false;
         var deleted = await db.Database.ExecuteSqlInterpolatedAsync(FormattableStringFactory.Create("""
-            DELETE FROM "FoundationWorkerAssignments" WHERE
+            DELETE FROM "elsa_engine_worker_assignment" WHERE
             """ + " " + scoped + " AND " + membership + """ AND "ReceiptUntil" IS NULL""", args), token);
         if (deleted != pendingCount) return false;
         if (!page.CompletesJobs) return true;
         return !await db.Messages.AnyAsync(row => row.Target == actor.Id && row.Partition == parent.Partition &&
             row.InboxScope == RootTimedJobScope && !row.Done, token) &&
             !await db.Database.SqlQuery<bool>(FormattableStringFactory.Create("""
-                SELECT EXISTS (SELECT 1 FROM "FoundationWorkerAssignments" WHERE
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_worker_assignment" WHERE
                 """ + " " + scoped + """ AND "ReceiptUntil" IS NULL) AS "Value" """, args[..4])).SingleAsync(token);
     }
 

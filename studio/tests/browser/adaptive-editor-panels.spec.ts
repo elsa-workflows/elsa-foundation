@@ -12,16 +12,15 @@ async function expectInsideViewport(locator: Locator, page: Page) {
   }).toBe(true);
 }
 
-for (const host of ["workflow", "activity"]) for (const style of ["legacy", "quiet", "focus", "open"]) {
-  test(`${host} ${style} expanded property editor covers panel handles`, async ({ page }, testInfo) => {
+for (const host of ["workflow", "activity"]) {
+  test(`${host} expanded property editor covers panel handles`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.addInitScript(({ host, style }) => {
+    await page.addInitScript(host => {
       const prefix = host === "workflow" ? "elsa-studio-workflow" : "elsa-studio-activity-graph";
       localStorage.setItem(`${prefix}-palette-width`, "460");
       localStorage.setItem(`${prefix}-inspector-width`, "560");
-      if (style !== "legacy") localStorage.setItem("elsa-studio-workspace-style", style);
-    }, { host, style });
-    await page.goto(`/?mode=activity-duplicate-editor&host=${host}&composition=sequence&palette-theme=classic&appearance=dark`);
+    }, host);
+    await page.goto(`/?mode=activity-duplicate-editor&host=${host}&composition=sequence&appearance=dark`);
     await page.locator('.wf-sequence-step[data-id="write-one"]').press("Enter");
     const panelColor = await page.locator(".wf-inspector").evaluate(element => getComputedStyle(element).backgroundColor);
     await page.getByRole("button", { name: "Open expanded Text editor", exact: true }).click();
@@ -164,20 +163,6 @@ test("compact editor switches panels with the keyboard without overwriting saved
     .toEqual(["false", "false"]);
 });
 
-test("editorial workflow uses the available space when the palette is absent", async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("elsa-studio-workflow-palette-width", "460");
-    localStorage.setItem("elsa-studio-workflow-inspector-width", "560");
-  });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/?mode=activity-duplicate-editor&composition=sequence&theme=light");
-  await page.addStyleTag({ content: shellNavigationSpace });
-  await page.evaluate(() => document.documentElement.setAttribute("data-theme-layout", "editorial"));
-  await expect(page.locator(".wf-palette")).toHaveCount(0);
-  await expect.poll(async () => Math.round((await page.locator(".wf-inspector").boundingBox())!.width)).toBe(560);
-  await expectInsideViewport(page.locator(".wf-inspector"), page);
-});
-
 test("Test Run opens its inspector panel while the compact palette is selected", async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 800 });
   await page.goto("/?mode=activity-duplicate-editor&composition=sequence&theme=light");
@@ -191,12 +176,11 @@ test("Test Run opens its inspector panel while the compact palette is selected",
 
 // #4695: at phone widths an open inspector left the canvas a 30-50px sliver, and a floating palette
 // rail covered nodes and the node toolbar. The inspector is now a full-width sheet with a way back,
-// and the rails dock beside the canvas in every layout.
-for (const width of [360, 390]) for (const layout of ["classic", "floating"]) for (const [host, composition] of [["workflow", "flowchart"], ["workflow", "sequence"], ["activity", "sequence"]] as const) {
-  test(`${host} ${composition} ${layout} ${width}px inspector is a sheet and the canvas stays clear of the rails`, async ({ page }, testInfo) => {
+// and the rails dock beside the canvas.
+for (const width of [360, 390]) for (const [host, composition] of [["workflow", "flowchart"], ["workflow", "sequence"], ["activity", "sequence"]] as const) {
+  test(`${host} ${composition} ${width}px inspector is a sheet and the canvas stays clear of the rails`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(`/?mode=activity-duplicate-editor&host=${host}&composition=${composition}&theme=light`);
-    await page.evaluate(value => document.documentElement.setAttribute("data-theme-layout", value), layout);
     const canvas = page.locator(".wf-canvas-shell");
     const inspector = page.locator(".wf-inspector");
     const nodes = page.locator(".wf-canvas .react-flow__node, .wf-canvas-shell .wf-sequence-step");
@@ -211,7 +195,7 @@ for (const width of [360, 390]) for (const layout of ["classic", "floating"]) fo
         const rect = node.getBoundingClientRect();
         const x = Math.max(rect.left + 4, canvasBox.left + 4);
         const y = rect.top + rect.height / 2;
-        return x > canvasBox.right ? true : node.contains(document.elementFromPoint(x, y));
+        return !document.elementFromPoint(x, y)?.closest(".wf-palette, .wf-inspector");
       });
       return {
         canvasWidth: Math.round(canvasBox.width),

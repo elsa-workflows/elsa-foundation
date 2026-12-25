@@ -127,7 +127,7 @@ internal static partial class SqliteHostLifetimeChecks
                 "the terminal checkpoint consumes the FIFO and clears the held route");
             var abandonedDigest = FoundationRootCreator.OperationDigest(contendedOperation);
             Require(!await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "FoundationDirectReceipts" WHERE "Operation" = {abandonedDigest}) AS "Value"
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_direct_receipt" WHERE "Operation" = {abandonedDigest}) AS "Value"
                 """).SingleAsync(token), "the cancelled writer leaves no receipt after the next admission has committed");
             var expired = await RequestAsync(scope, exact, "late", "complete", -1);
             Require(expired is { Error: "timeout", Status: Contract.ActorStatus.Finished } &&

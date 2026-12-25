@@ -1,6 +1,5 @@
 using Elsa.Persistence.EntityFramework;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 
@@ -14,10 +13,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 /// </remarks>
 public abstract class ActorFoundationDbContext(DbContextOptions options) : DbContext(options)
 {
-    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
-        // Each index is declared for a query that needs it. EF would add one for every foreign key.
-        configurationBuilder.Conventions.Remove<ForeignKeyIndexConvention>();
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasElsaDefaultSchema(this);

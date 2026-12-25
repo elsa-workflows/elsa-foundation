@@ -7,6 +7,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Activities.Design.Import.Services;
+using Elsa3.Activities.Design.Import.Reconciliation.Exceptions;
 using Elsa3.Activities.Design.Import.Reconciliation.Models;
 using Elsa3.Activities.Design.Import.Reconciliation.Services;
 using Elsa3.Migration.Tooling.Report;
@@ -573,26 +574,16 @@ internal static class Elsa3MigrationRun
 
         switch (failure)
         {
+            case ImportedWorkflowInvalidException invalid:
+                foreach (var finding in ValidationFindings(invalid.Errors, reusableSources))
+                    yield return finding;
+                break;
             case WorkflowExecutableCompilationException compilation when DataSelectionRejection(compilation) is { Findings.Length: > 0 } rejection:
                 // A summary refusal ("One or more activity data references are invalid.") over per-reference findings,
                 // each of which says which reference and why.
-                var stoppedAtError = false;
-                foreach (var finding in rejection.Findings)
-                {
-                    var isError = !finding.Severity.Equals(ValidationSeverities.Warning, StringComparison.OrdinalIgnoreCase);
-                    var stopsHere = isError && !stoppedAtError;
-                    stoppedAtError |= stopsHere;
-                    var node = finding.Path.Split('/', 2)[0];
-                    var message = NameReusableSources(finding.Message, reusableSources);
-                    yield return new(string.IsNullOrWhiteSpace(finding.Type) ? Elsa3MigrationToolingCodes.CompileRefused : finding.Type,
-                        isError ? FindingSeverity.Error : FindingSeverity.Warning, FindingStage.Publish, null,
-                        // '$activity' and 'root' name the workflow or activity as a whole, not a node of the definition.
-                        node.Length == 0 || node.StartsWith('$') || node == "root" ? null : node,
-                        string.IsNullOrWhiteSpace(finding.Path) ? message : $"{message} (Elsa 4 path: {finding.Path})",
-                        CompileRefusalGuidance, PublishStoppedHere: stopsHere, Elsa4Message: true);
-                }
-
-                if (!stoppedAtError)
+                foreach (var finding in ValidationFindings(rejection.Findings, reusableSources))
+                    yield return finding;
+                if (rejection.Findings.All(IsWarning))
                     yield return new(Elsa3MigrationToolingCodes.CompileRefused, FindingSeverity.Error, FindingStage.Publish, null, null,
                         compilation.Message, CompileRefusalGuidance, PublishStoppedHere: true, Elsa4Message: true);
                 break;
@@ -672,6 +663,26 @@ internal static class Elsa3MigrationRun
     }
 
     /// <summary>The activity data selection refusal a compilation refusal wraps, when it wraps one.</summary>
+    /// <summary>One finding for each validation error, in Elsa 4's words; publishing stopped at the first that is not a warning.</summary>
+    private static IEnumerable<CollectedFinding> ValidationFindings(IReadOnlyList<ValidationError> errors, IReadOnlyDictionary<string, ReusableSource> reusableSources)
+    {
+        var stoppedAt = errors.FirstOrDefault(error => !IsWarning(error));
+        foreach (var error in errors)
+        {
+            var node = error.Path.Split('/', 2)[0];
+            var message = NameReusableSources(error.Message, reusableSources);
+            yield return new(string.IsNullOrWhiteSpace(error.Type) ? Elsa3MigrationToolingCodes.CompileRefused : error.Type,
+                IsWarning(error) ? FindingSeverity.Warning : FindingSeverity.Error, FindingStage.Publish, null,
+                // '$activity' and 'root' name the workflow or activity as a whole, not a node of the definition.
+                node.Length == 0 || node.StartsWith('$') || node == "root" ? null : node,
+                string.IsNullOrWhiteSpace(error.Path) ? message : $"{message} (Elsa 4 path: {error.Path})",
+                CompileRefusalGuidance, PublishStoppedHere: ReferenceEquals(error, stoppedAt), Elsa4Message: true);
+        }
+    }
+
+    private static bool IsWarning(ValidationError error) =>
+        error.Severity.Equals(ValidationSeverities.Warning, StringComparison.OrdinalIgnoreCase);
+
     private static ActivityDataSelectionRejectedException? DataSelectionRejection(Exception failure)
     {
         for (Exception? current = failure; current is not null; current = current.InnerException)

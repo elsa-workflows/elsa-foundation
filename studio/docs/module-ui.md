@@ -10,7 +10,7 @@ shell's section label. In a standalone host the same component renders inline. U
 Use `@elsa-workflows/studio-ui` for page composition and controls. The package has
 no router, query client, SDK provider or host-service requirement. Keep your data,
 permissions, navigation and mutations in your module. The visual rules are in the
-[UX design spec](ux/design-spec.md); the theme contract is [design tokens](design-tokens.md).
+[UX design spec](ux/design-spec.md); colors, type and spacing come from the [design tokens](design-tokens.md).
 
 ## Imports and styles
 
@@ -19,31 +19,20 @@ Declare `@elsa-workflows/studio-ui` and React as dependencies following the exis
 package through the host import map. The Studio host loads its styles once; modules
 must not copy host CSS or import a sibling module's private stylesheet.
 
-A standalone host loads the public stylesheet once, before its theme overrides:
+A standalone host loads the public stylesheet once:
 
 ```tsx
 import "@elsa-workflows/studio-ui/styles.css";
-import "./theme.css";
 ```
 
-`styles.css` includes token defaults, component styles and disclosure styles. Use
-`tokens.css` alone only when building your own controls. The published files include
-a light-theme fallback; setting a dark attribute alone does not provide a complete
-dark palette. Supply your dark theme variables after the defaults, as the
-[React host example](../examples/react-host/README.md) does. Code editor and workflow
-consumers additionally load those packages' public `style.css` exports.
-
-The public stylesheet includes the opt-in Minimal treatment. A standalone host can set
-`data-workspace-style="minimal"` on `<html>` and supply its complete palette. Public controls,
-collections and status chips then share the same density and fine dividers as Studio. Module-owned
-tables should consume the [collection and action roles](design-tokens.md#collection-and-action-roles)
-instead of overriding row borders, selection fills or primary actions with literal recipes.
-Keep owner-specific graph geometry, runtime state and permissions in the module; a presentation
-change must preserve those behaviors. Do not select behavior using palette IDs.
+`styles.css` includes the design tokens, component styles and disclosure styles. Use `tokens.css` alone only
+when building your own controls. [Outside Studio](design-tokens.md#outside-studio) describes how to set the mode
+and the brand color. Code editor and workflow consumers additionally load those packages' public `style.css`
+exports.
 
 ## Outlined form fields
 
-Scalar form editors use `StudioField`. Its caption stays on the top border in every theme;
+Scalar form editors use `StudioField`. Its caption stays on the top border in every mode;
 help and validation stay below the control and out of its accessible name. Keep native value,
 change, blur, ref, required and disabled properties on the control:
 
@@ -87,7 +76,7 @@ through the host import map, so host and module editors share the same action co
 
 Do not override field borders with module card styles. The Outlined width and gap roles are
 `--studio-outlined-field-width` and `--studio-outlined-field-gap`; colour, radius and typography
-continue to use semantic theme tokens. A real legend gap supports transparent surfaces without
+continue to use the design tokens. A real legend gap supports transparent surfaces without
 painting an opaque patch behind the label.
 
 ## Contextual refresh
@@ -300,8 +289,8 @@ Publish transient confirmations through the injected `api.notifications` at acti
 
 ## Verify a new module
 
-Render the module independently as well as inside the host. Check light and dark
-themes, material themes when supported, 320px width, keyboard-only operation,
+Render the module independently as well as inside the host. Check light, dark
+and high contrast, 320px width, keyboard-only operation,
 visible focus, loading/empty/failure/denied states and long labels or identifiers.
 Horizontal overflow belongs inside the table or canvas, never on the page.
 Validate actual interactions and rendered styles; checking class names alone does
@@ -362,9 +351,9 @@ The built-in homes are:
 - Integrations: Connections and Secrets.
 - Settings: `settings` for Studio preferences, `authoring` for Workflow authoring, `runtime` for Runtime, and `admin` for Administration. Only `admin` adds the host-control read gate; preserve each module's existing permission/backend gates.
 
-Sidebar groups start open and remember explicit choices in `elsa-studio.ui.nav.groups`; Appearance Reset clears them. Active destinations and search results reveal their group. Search can expose local view links without permanently duplicating them in the sidebar. Icon rail and top navigation use the same authorized contributions; top menus close on Escape, focus leaving, outside clicks and navigation. Keep links backend-qualified and preserve native/workspace new-tab intent.
+Sidebar groups start open and remember explicit choices in `elsa-studio.ui.nav.groups`. Active destinations and search results reveal their group. Search can expose local view links without permanently duplicating them in the sidebar. The icon rail uses the same authorized contributions. Keep links backend-qualified and preserve native/workspace new-tab intent.
 
-Use the shared page spacing tokens and restrained navigation surfaces in every theme. The default page gap is 24px; collection row density and domain workbench canvases retain their existing layout contracts. Do not introduce competing palette literals or module-local chrome scales.
+Use the shared page spacing tokens. The page gap is 24px; collection row density and domain workbench canvases retain their existing layout contracts. Do not introduce competing palette literals or module-local chrome scales.
 
 ## Expression preservation contributions
 

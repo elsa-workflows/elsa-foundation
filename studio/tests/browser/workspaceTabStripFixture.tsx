@@ -1,14 +1,13 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { FolderKanban, Scale } from "lucide-react";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences, type ThemeModePreference } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import { WorkspaceTabStrip, type WorkspaceTabView } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/workspace/WorkspaceTabStrip";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const query = new URLSearchParams(location.search);
-const appearance = (query.get("appearance") ?? "light") as ThemeModePreference;
-writeAppearancePreferences({ themeId: "classic", mode: appearance === "dark" ? "dark" : "light", navigation: "left", workspaceStyle: "linen" });
+const appearance = query.get("appearance");
+setAppearanceMode(appearance === "dark" ? "dark" : "light");
 
 const longWorkspaceTabTitle = "Picker-created policy narrow-dark-1731234567890";
 
@@ -66,4 +65,4 @@ function WorkspaceTabStripFixture() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<ThemeProvider><WorkspaceTabStripFixture /></ThemeProvider>);
+createRoot(document.getElementById("root")!).render(<WorkspaceTabStripFixture />);

@@ -4,7 +4,8 @@ namespace Elsa3.Mapping.ActivityMap.Rewrites;
 /// For and ForEach (R4 with lowering): Elsa 3 exposes the current loop value as the <c>CurrentValue</c> output; Elsa 4
 /// declares scoped loop variables instead (<c>index</c> for For, <c>currentItem</c> for ForEach). The rewrite registers
 /// the loop variable, so value-flow lowering turns references to <c>CurrentValue</c> inside the body into reads of that
-/// variable, with the loop node as declaring scope.
+/// variable, with the loop node as declaring scope. <see cref="Conversion.Elsa3LoopCaptures"/> handles a loop that stores the
+/// value in a variable.
 /// </summary>
 internal sealed class Elsa3LoopVariableReferencesRewrite : IElsa3NodeRewrite
 {

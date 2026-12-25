@@ -130,11 +130,11 @@ public sealed class Elsa3HttpRequestProjectionTests
     [Fact]
     public async Task A_finding_on_an_activity_after_a_projecting_endpoint_keeps_its_Elsa_3_path()
     {
-        var set = Activity("set", "Elsa.SetVariable", ("value", Expression("JavaScript", "return acmeOrder.total;", "Object")));
-        set.AdditionalProperties["variable"] = JsonSerializer.SerializeToElement(new { id = "t", name = "AcmeTotal", typeName = "String" });
+        var set = Activity("set", "Elsa.SetVariable", ("value", Expression("JavaScript", "return '2026-01-31';", "Object")));
+        set.AdditionalProperties["variable"] = JsonSerializer.SerializeToElement(new { id = "t", name = "AcmeTotal", typeName = "DateTime" });
         var root = Sequence("root", Endpoint(("queryStringData", Captured("q"))), set);
 
-        var result = await ConvertAsync(root, new Elsa3Variable { Id = "q", Name = "q", TypeName = "Object" }, new Elsa3Variable { Id = "t", Name = "AcmeTotal", TypeName = "String" });
+        var result = await ConvertAsync(root, new Elsa3Variable { Id = "q", Name = "q", TypeName = "Object" }, new Elsa3Variable { Id = "t", Name = "AcmeTotal", TypeName = "DateTime" });
 
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == "ELS3-SET-VARIABLE-TYPED-FROM-EXPRESSION");
         Assert.Equal("$.root.activities[1].value", diagnostic.Path);
@@ -190,7 +190,7 @@ public sealed class Elsa3HttpRequestProjectionTests
     }
 
     [Fact]
-    public async Task A_loop_value_captured_into_a_variable_is_the_loop_variable_inside_the_body()
+    public async Task A_loop_value_captured_into_a_variable_is_read_from_the_variable()
     {
         var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1,2]", "Object")), ("currentValue", Captured("item")));
         // A dynamic input: a loop item into a typed one is refused (#4898).
@@ -201,19 +201,8 @@ public sealed class Elsa3HttpRequestProjectionTests
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         var text = Input(Node(result.Value!.State, "inside"), "Payload");
         var reference = (JsonElement)text.Value.Value!;
-        Assert.Equal("loop", reference.GetProperty("declaringScopeId").GetString());
-        Assert.Equal("currentItem", reference.GetProperty("referenceKey").GetString());
-    }
-
-    [Fact]
-    public async Task A_loop_value_read_outside_its_loop_is_not_representable()
-    {
-        var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1,2]", "Object")), ("currentValue", Captured("item")));
-        var after = Activity("after", "Elsa.WriteLine", ("text", VariableRead("item")));
-
-        var result = await ConvertAsync(Sequence("root", loop, after), new Elsa3Variable { Id = "item", Name = "item", TypeName = "Object" });
-
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
+        Assert.Equal("workflow", reference.GetProperty("declaringScopeId").GetString());
+        Assert.Equal("item", reference.GetProperty("referenceKey").GetString());
     }
 
     [Fact]
@@ -252,6 +241,6 @@ public sealed class Elsa3HttpRequestProjectionTests
         (argument.Value.Value is JsonElement element ? element : JsonSerializer.SerializeToElement(argument.Value.Value))
         .Deserialize<ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!;
 
-    private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Elsa3Activity root, params Elsa3Variable[] variables) =>
+    internal static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Elsa3Activity root, params Elsa3Variable[] variables) =>
         ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(root, variables: variables));
 }

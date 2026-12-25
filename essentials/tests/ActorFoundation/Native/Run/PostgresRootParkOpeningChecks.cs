@@ -48,14 +48,14 @@ internal static class PostgresRootParkOpeningChecks
             var arrivals = nodes.Single(node => node.TryGetProperty("Subplan Name", out var name) && name.GetString() == "CTE arrivals");
             Quoted = arrivals.GetProperty("Actual Rows").GetInt32();
             ArrivalsUseKeptIndex = Plans(arrivals).Any(UsesKeptIndex);
-            SkippedKeptScan = nodes.Any(node => node.TryGetProperty("Relation Name", out var relation) && relation.GetString() == "Messages" &&
+            SkippedKeptScan = nodes.Any(node => node.TryGetProperty("Relation Name", out var relation) && relation.GetString() == "elsa_engine_message" &&
                 node.GetProperty("Actual Loops").GetInt32() == 0);
             return result;
 
             static bool UsesKeptIndex(JsonElement node) =>
-                node.TryGetProperty("Index Name", out var index) && index.GetString() == "IX_FoundationRootInbox_RecoveryKept" &&
+                node.TryGetProperty("Index Name", out var index) && index.GetString() == "IX_elsa_engine_message_Kept" &&
                 node.TryGetProperty("Index Cond", out var condition) && condition.GetString() is { } indexCondition &&
-                indexCondition.Contains("Target", StringComparison.Ordinal) && indexCondition.Contains("FoundationKeptBy", StringComparison.Ordinal);
+                indexCondition.Contains("Target", StringComparison.Ordinal) && indexCondition.Contains("KeptBy", StringComparison.Ordinal);
 
             static IEnumerable<JsonElement> Plans(JsonElement node)
             {
@@ -123,8 +123,8 @@ internal static class PostgresRootParkOpeningChecks
             await using (var db = Open())
             {
                 db.Subscriptions.AddRange(
-                    new SubscriptionEntity { Key = "signal", Instance = before.Actor.Id, Wait = "w", Partition = 0 },
-                    new SubscriptionEntity { Key = "signal", Instance = "0/other", Wait = "w", Partition = 0 });
+                    new SubscriptionEntity { Key = "signal", Actor = before.Actor.Id, Wait = "w", Partition = 0 },
+                    new SubscriptionEntity { Key = "signal", Actor = "0/other", Wait = "w", Partition = 0 });
                 await db.SaveChangesAsync(stop);
             }
             tailDue = (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop))!.AsOf + 8_000;
@@ -163,7 +163,7 @@ internal static class PostgresRootParkOpeningChecks
                 // The Park writer locks the root's checkpoint row before it keeps any input.
                 await using var hold = await holder.Database.BeginTransactionAsync(stop);
                 await holder.Database.SqlQuery<string>($"""
-                    SELECT "Id" AS "Value" FROM "Instances" WHERE "Id" = {before.Actor.Id} FOR UPDATE
+                    SELECT "Id" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {before.Actor.Id} FOR UPDATE
                     """).ToListAsync(stop);
                 var racing = ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "fresh", "ordinary", payload,
                     cancellationToken: stop).AsTask();
@@ -173,7 +173,7 @@ internal static class PostgresRootParkOpeningChecks
                     Check(await monitor.Database.SqlQueryRaw<bool>("""
                         SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity
                             WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'
-                                AND query LIKE '%FROM "Instances"%' AND query LIKE '%FOR SHARE%') AS "Value"
+                                AND query LIKE '%FROM "elsa_engine_actor"%' AND query LIKE '%FOR SHARE%') AS "Value"
                         """).SingleAsync(stop), "the waiting admission is blocked on its share lock of the root row");
                 await hold.RollbackAsync(stop);
                 Check(await racing is { Outcome: Contract.AdmissionOutcome.Accepted },
@@ -200,10 +200,10 @@ internal static class PostgresRootParkOpeningChecks
             var history = await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop);
             Check(history is [_, { Revision: 2, Entries: "[\"parked\"]" }], "arrivals do not replace or append to the opening journal");
             await using var db = Open();
-            Check(await db.Subscriptions.AsNoTracking().Select(row => row.Instance).ToArrayAsync(stop) is ["0/other"],
+            Check(await db.Subscriptions.AsNoTracking().Select(row => row.Actor).ToArrayAsync(stop) is ["0/other"],
                 "the Park drops the subject's wait and preserves the unrelated wait");
             var revision = await db.Database.SqlQuery<long>($"""
-                SELECT "FoundationParkRevision" AS "Value" FROM "Instances" WHERE "Id" = {before.Actor.Id}
+                SELECT "ParkRevision" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {before.Actor.Id}
                 """).SingleAsync(stop);
             Check(revision == 2, "the opening revision remains two after the two retained arrivals");
             var retained = await ReadInputs(before.Actor.Id);
@@ -213,7 +213,7 @@ internal static class PostgresRootParkOpeningChecks
                 "all three physical occurrences retain their envelope and exact kept reason");
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "FoundationDirectReceipts" SET "Until" = 1
+                UPDATE "elsa_engine_direct_receipt" SET "Until" = 1
                 WHERE "Reference" = {actor.Id} AND "Operation" = {FoundationRootCreator.OperationDigest("poison")}
                 """, stop);
             Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "poison", "ordinary", "{}",
@@ -272,7 +272,7 @@ internal static class PostgresRootParkOpeningChecks
             var expected = await ReadInputs(before.Actor.Id);
             await db.Messages.Where(row => row.Target == before.Actor.Id && row.Done)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.KeepUntil, 1), stop);
-            await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "FoundationDirectReceipts" SET "Until" = 1 WHERE "Reference" = {actor.Id}""", stop);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "elsa_engine_direct_receipt" SET "Until" = 1 WHERE "Reference" = {actor.Id}""", stop);
             Check(await store.SweepAsync(stop) > 0, "the sweep removes the expired receipts");
             Check((await ReadInputs(before.Actor.Id)).Select(row => row with { KeepUntil = 0 }).SequenceEqual(expected.Select(row => row with { KeepUntil = 0 })),
                 "the sweep keeps every input of the Park, with its payload, after its receipt expired");
@@ -340,14 +340,14 @@ internal static class PostgresRootParkOpeningChecks
                     var journalBeforePark = await store.ReadJournalOfAsync(0, park.Instance, 0, stop);
                     await Refused(ownerStore, batch with { Epoch = batch.Epoch - 1 }, "a stale epoch refuses the whole Park", token);
                     await ChangedEnvelopeRefused(ownerStore, batch, failed, "the same-key changed envelope rolls Park back", token);
-                    await TriggerRefused(ownerStore, batch, "BEFORE DELETE ON \"Subscriptions\"", "RETURN NULL;",
+                    await TriggerRefused(ownerStore, batch, "BEFORE DELETE ON \"elsa_engine_subscription\"", "RETURN NULL;",
                         "a silent subscription deletion veto rolls Park back", token);
                     await TriggerRefused(ownerStore, batch, KeepWrite, KeepRewrite,
                         "a keep write that rewrites the captured envelope rolls Park back", token);
                     Check((await ReadInputs(park.Instance)).SequenceEqual(physical) &&
                         (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token)) is { Revision: 1, Status: InstanceStatus.Running, State: original } &&
                         (await store.ReadJournalOfAsync(0, park.Instance, 0, token)).SequenceEqual(journalBeforePark) &&
-                        await db.Subscriptions.AnyAsync(row => row.Instance == park.Instance, token),
+                        await db.Subscriptions.AnyAsync(row => row.Actor == park.Instance, token),
                         "the refused writes keep the original checkpoint, journal, subscriptions and occurrence");
                 }
                 catch (Exception error)
@@ -373,14 +373,14 @@ internal static class PostgresRootParkOpeningChecks
                 // The second recover's occurrence becomes a due operator row ahead of the cohort it must wait for.
                 await using var db = Open();
                 staleRecover = await db.Database.SqlQuery<string>($"""
-                    SELECT "Id" AS "Value" FROM "Messages" WHERE "Target" = {second.Instance} AND "InboxScope" = -4
-                        AND "Id" LIKE 'operator/%' AND NOT "Done"
+                    SELECT "Id" AS "Value" FROM "elsa_engine_message" WHERE "Target" = {second.Instance} AND "InboxScope" = -4
+                        AND "Id" >= 'operator/' AND "Id" < 'operator0' AND NOT "Done"
                     """).SingleAsync(token);
                 Check(await db.Database.SqlQuery<int>($"""
-                    SELECT count(*)::int AS "Value" FROM "Messages" WHERE "Target" = {second.Instance} AND NOT "Done"
-                        AND "FoundationReleasedBy" = 2 AND "Kind" = 'finish'
+                    SELECT count(*)::int AS "Value" FROM "elsa_engine_message" WHERE "Target" = {second.Instance} AND NOT "Done"
+                        AND "ReleasedBy" = 2 AND "Kind" = 'finish'
                     """).SingleAsync(token) == 1 && await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Seq" = (SELECT min("Seq") - 1 FROM "Messages" WHERE "Target" = {second.Instance})
+                    UPDATE "elsa_engine_message" SET "Seq" = (SELECT min("Seq") - 1 FROM "elsa_engine_message" WHERE "Target" = {second.Instance})
                     WHERE "Id" = {staleRecover}
                     """, token) == 1, "raw SQL moves the second recover of the new Park ahead of its released generation-2 row");
             }
@@ -393,9 +393,9 @@ internal static class PostgresRootParkOpeningChecks
                     cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the recovered root admits a fresh input");
                 await using var db = Open();
                 Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Seq" = (SELECT min("Seq") - 1 FROM "Messages" WHERE "Target" = {recoveredTurn.Instance})
-                    WHERE "Target" = {recoveredTurn.Instance} AND "InboxScope" = -4 AND NOT "Done" AND "FoundationReleasedBy" IS NULL
-                        AND "Id" NOT LIKE 'operator/%'
+                    UPDATE "elsa_engine_message" SET "Seq" = (SELECT min("Seq") - 1 FROM "elsa_engine_message" WHERE "Target" = {recoveredTurn.Instance})
+                    WHERE "Target" = {recoveredTurn.Instance} AND "InboxScope" = -4 AND NOT "Done" AND "ReleasedBy" IS NULL
+                        AND NOT ("Id" >= 'operator/' AND "Id" < 'operator0')
                     """, token) == 1, "raw SQL moves the fresh post-recover input ahead of the released rows");
             }
             if (committed.Landed && opened is null && batch.Turns.SingleOrDefault(turn => turn.OpensPark) is { } landed)
@@ -445,12 +445,12 @@ internal static class PostgresRootParkOpeningChecks
             // A kept set larger than one page is refused at the owner and leaves the Park as it was.
             await using (var db = Open())
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "FoundationKeptBy")
+                    INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "KeptBy")
                     SELECT 'page-filler-' || n, -4, {before.Actor.Id}, 'ordinary', 0, 0, 0, 0, 0, true, 0, 1 FROM generate_series(1, {InMemoryStore.ParkPageLimit}) n;
-                    INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "Seq")
+                    INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "Seq")
                     SELECT 'page-pending-' || n, -4, {before.Actor.Id}, 'ordinary', 0, {long.MaxValue}, 0, 0, 0, false, 0, -n
                     FROM generate_series(1, 8192) n;
-                    ANALYZE "Messages";
+                    ANALYZE "elsa_engine_message";
                     """, stop);
             recoveryQuote.ObserveParkInbox = true;
             var skewedPage = await parkReads.ReadParkInboxAsync(tenant, actor, selection, firstPage.Next, stop);
@@ -471,7 +471,7 @@ internal static class PostgresRootParkOpeningChecks
                 await parkReads.ReadParkInboxAsync(tenant, actor, selection, cancellationToken: stop) is { Next: not null },
                 "a committed checkpoint change invalidates an earlier page without replacing the Park");
             await using (var db = Open())
-                await db.Database.ExecuteSqlRawAsync("""DELETE FROM "Messages" WHERE "Id" LIKE 'page-filler-%' OR "Id" LIKE 'page-pending-%'""", stop);
+                await db.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_message" WHERE "Id" LIKE 'page-filler-%' OR "Id" LIKE 'page-pending-%'""", stop);
 
             Check(await Send(actor, "recover", new(selection)) is { Outcome: Contract.AdmissionOutcome.Accepted }, "ingress admits the recover");
             Check(await Send(actor, "recover", new(selection)) is { Outcome: Contract.AdmissionOutcome.Duplicate }, "a repeated recover operation is a duplicate");
@@ -483,9 +483,9 @@ internal static class PostgresRootParkOpeningChecks
             await using (var db = Open())
                 Check(after is { Status: InstanceStatus.Running, Fault: null, State: original } && view is { Park: null, Header.Status: Contract.ActorStatus.Running } &&
                     await ReadParkMark(before.Actor.Id) == new ParkMark(null, null, null) && await db.Database.SqlQuery<long>($"""
-                        SELECT "FoundationParkGeneration" AS "Value" FROM "Instances" WHERE "Id" = {before.Actor.Id}
+                        SELECT "ParkGeneration" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {before.Actor.Id}
                         """).SingleAsync(stop) == 1 && await db.Database.SqlQuery<long?>($"""
-                        SELECT "ParkRevision" AS "Value" FROM "FoundationActorList" WHERE "Reference" = {actor.Id}
+                        SELECT "ParkRevision" AS "Value" FROM "elsa_engine_actor_list" WHERE "Reference" = {actor.Id}
                         """).SingleAsync(stop) is null,
                     "the root is Running with its Park mark and projection cleared and release generation one");
             var released = probe.Delivered.Skip(recoveredAt!.Value).Where(item => item.Actor == actor).Select(item => item.Id).ToArray();
@@ -537,7 +537,7 @@ internal static class PostgresRootParkOpeningChecks
                 var history2 = await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop);
                 await using (var db = Open())
                     Check(await db.Database.SqlQuery<long>($"""
-                            SELECT "FoundationParkGeneration" AS "Value" FROM "Instances" WHERE "Id" = {before.Actor.Id}
+                            SELECT "ParkGeneration" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {before.Actor.Id}
                             """).SingleAsync(stop) == 2 && history2.Any(entry => entry.Entries ==
                             """{"Outcome":"recovered","Operation":"recover-2","Restored":1,"Cleared":1,"AlreadyRearmed":0}""") &&
                         !history2.Any(entry => entry.Entries.Contains("recover-2-again", StringComparison.Ordinal)) &&
@@ -569,7 +569,7 @@ internal static class PostgresRootParkOpeningChecks
                 await Drive(keeper, row => row?.Revision == neighborParked.Revision + 1, sibling);
             await using (var db = Open())
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "FoundationKeptBy", "Payload")
+                    INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "KeptBy", "Payload")
                     VALUES ('byte-filler', -4, {neighborId}, 'ordinary', 0, 0, 0, 0, 0, true, 0, 1, {large})
                     """, stop);
             Check(await Send(sibling, "recover-bytes", new(neighborSelection)) is { Outcome: Contract.AdmissionOutcome.Accepted },
@@ -584,7 +584,7 @@ internal static class PostgresRootParkOpeningChecks
                 (await store.ReadFirstRootAsync(tenant.Tenant, sibling.Id, stop)) is { Status: InstanceStatus.Faulted },
                 "the owner refuses two restored rows over 4 MiB as page and keeps the Park");
             await using (var db = Open())
-                await db.Database.ExecuteSqlRawAsync("""DELETE FROM "Messages" WHERE "Id" = 'byte-filler'""", stop);
+                await db.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_message" WHERE "Id" = 'byte-filler'""", stop);
             Check(await Send(sibling, "recover-alone", new(neighborSelection)) is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "ingress admits a recover of the fault input over 4 MiB and one small arrival");
             await using (var large3 = await Own("large-alone"))
@@ -606,12 +606,12 @@ internal static class PostgresRootParkOpeningChecks
                 await Refused(ownerStore, batch with { Epoch = batch.Epoch - 1 }, "a stale epoch refuses the recover", token);
                 await ChangedEnvelopeRefused(ownerStore, batch, physical.First(row => row.KeptBy == (short)ParkKeepReason.Arrived && row.Payload == payload),
                     "a kept payload changed after the poll refuses the recover", token);
-                await TriggerRefused(ownerStore, batch, "BEFORE UPDATE OF \"FoundationReleasedBy\" ON \"Messages\"",
+                await TriggerRefused(ownerStore, batch, "BEFORE UPDATE OF \"ReleasedBy\" ON \"elsa_engine_message\"",
                     // The raw command is formatted, so the payload literal doubles its braces.
                     "IF NEW.\"Payload\" = '{{}}' THEN RETURN NULL; END IF; RETURN NEW;", "a trigger that vetoes one restore refuses the recover", token);
-                await Bypass($"""UPDATE "Instances" SET "FoundationParkAt" = "FoundationParkAt" + 1 WHERE "Id" = {turn.Instance}""", token);
+                await Bypass($"""UPDATE "elsa_engine_actor" SET "ParkAt" = "ParkAt" + 1 WHERE "Id" = {turn.Instance}""", token);
                 try { await Refused(ownerStore, batch, "a Park mark moved after the poll refuses the recover at bind", token); }
-                finally { await Bypass($"""UPDATE "Instances" SET "FoundationParkAt" = "FoundationParkAt" - 1 WHERE "Id" = {turn.Instance}""", token); }
+                finally { await Bypass($"""UPDATE "elsa_engine_actor" SET "ParkAt" = "ParkAt" - 1 WHERE "Id" = {turn.Instance}""", token); }
 
                 // The recover commits only with the outcome entry of its own command.
                 foreach (var (entry, other) in new (string?, string)[]
@@ -667,19 +667,19 @@ internal static class PostgresRootParkOpeningChecks
                 await ChangedEnvelopeRefused(ownerStore, batch, kept, $"the same-key changed envelope refuses the {kind}", token);
                 await TriggerRefused(ownerStore, batch, KeepWrite, KeepRewrite,
                     $"a keep write that rewrites the captured envelope refuses the {kind}", token);
-                await TriggerRefused(ownerStore, batch, ParkStamp, """NEW."FoundationParkAt" := NEW."FoundationParkAt" + 1; RETURN NEW;""",
+                await TriggerRefused(ownerStore, batch, ParkStamp, """NEW."ParkAt" := NEW."ParkAt" + 1; RETURN NEW;""",
                     $"a write that moves the Park time refuses the {kind}", token);
                 await TriggerRefused(ownerStore, batch, ParkStamp,
-                    """NEW."FoundationParkRevision" := NEW."FoundationParkRevision" + 1; RETURN NEW;""",
+                    """NEW."ParkRevision" := NEW."ParkRevision" + 1; RETURN NEW;""",
                     $"a write that moves the opening revision refuses the {kind}", token);
                 await StoredMarkRefused(ownerStore, batch, turn.Instance, mark, $"""
-                    UPDATE "Instances" SET "Fault" = replace("Fault", ' ', chr(92) || 'u0020') WHERE "Id" = {turn.Instance}
+                    UPDATE "elsa_engine_actor" SET "Fault" = replace("Fault", ' ', chr(92) || 'u0020') WHERE "Id" = {turn.Instance}
                     """, $"a differently encoded stored fault refuses the {kind}", token);
                 await StoredMarkRefused(ownerStore, batch, turn.Instance, mark, $"""
-                    UPDATE "Instances" SET "FoundationParkRevision" = "Revision" + 1 WHERE "Id" = {turn.Instance}
+                    UPDATE "elsa_engine_actor" SET "ParkRevision" = "Revision" + 1 WHERE "Id" = {turn.Instance}
                     """, $"an opening revision after the expected revision refuses the {kind}", token);
                 await StoredMarkRefused(ownerStore, batch, turn.Instance, mark, $"""
-                    UPDATE "Instances" SET "FoundationParkRevision" = NULL WHERE "Id" = {turn.Instance}
+                    UPDATE "elsa_engine_actor" SET "ParkRevision" = NULL WHERE "Id" = {turn.Instance}
                     """, $"a missing opening revision refuses the {kind}", token);
                 var unchanged = await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token);
                 Check((await ReadInputs(turn.Instance)).SequenceEqual(physical) &&
@@ -734,7 +734,7 @@ internal static class PostgresRootParkOpeningChecks
             finally
             {
                 await Bypass($"""
-                    UPDATE "Instances" SET "Fault" = {mark.Fault}, "FoundationParkRevision" = {mark.Revision} WHERE "Id" = {instance}
+                    UPDATE "elsa_engine_actor" SET "Fault" = {mark.Fault}, "ParkRevision" = {mark.Revision} WHERE "Id" = {instance}
                     """, token);
             }
         }
@@ -752,7 +752,7 @@ internal static class PostgresRootParkOpeningChecks
         {
             await using var db = Open();
             return await db.Database.SqlQuery<ParkMark>($"""
-                SELECT "FoundationParkAt" AS "At", "FoundationParkRevision" AS "Revision", "Fault" FROM "Instances" WHERE "Id" = {id}
+                SELECT "ParkAt" AS "At", "ParkRevision" AS "Revision", "Fault" FROM "elsa_engine_actor" WHERE "Id" = {id}
                 """).SingleAsync(stop);
         }
 
@@ -776,8 +776,8 @@ internal static class PostgresRootParkOpeningChecks
         {
             await using var db = Open();
             return await db.Database.SqlQuery<InputImage>($"""
-                SELECT "Id", "Kind", "Done", "Trial", "Payload", "Start" AS "Header", "KeepUntil", "Due", "FoundationKeptBy" AS "KeptBy"
-                FROM "Messages" WHERE "Target" = {id} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
+                SELECT "Id", "Kind", "Done", "Trial", "Payload", "Start" AS "Header", "KeepUntil", "Due", "KeptBy"
+                FROM "elsa_engine_message" WHERE "Target" = {id} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
                 ORDER BY "Seq"
                 """).ToArrayAsync(stop);
         }
@@ -788,9 +788,9 @@ internal static class PostgresRootParkOpeningChecks
 
     private sealed record ParkMark(long? At, long? Revision, string? Fault);
 
-    private const string KeepWrite = "BEFORE UPDATE OF \"FoundationKeptBy\" ON \"Messages\"";
+    private const string KeepWrite = "BEFORE UPDATE OF \"KeptBy\" ON \"elsa_engine_message\"";
     private const string KeepRewrite = "NEW.\"Payload\" := 'changed by the keep write'; RETURN NEW;";
-    private const string ParkStamp = "BEFORE UPDATE OF \"FoundationParkAt\" ON \"Instances\"";
+    private const string ParkStamp = "BEFORE UPDATE OF \"ParkAt\" ON \"elsa_engine_actor\"";
 
     public class ObservedCommit : DispatchProxy
     {

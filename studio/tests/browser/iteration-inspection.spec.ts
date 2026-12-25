@@ -95,32 +95,28 @@ for (const host of ["editor", "instance"]) test(`keeps the occurrence chooser sc
   await expectAccessibleInspection(page);
 });
 
-for (const mode of ["light", "dark", "dim"]) test(`Running stays readable in the activity list across color schemes (${mode})`, async ({ page }) => {
+for (const mode of ["light", "dark", "high-contrast"]) test(`Running stays readable in the activity list in ${mode}`, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  const contrasts: Record<string, number> = {};
-  for (const scheme of ["classic", "meridian", "drift", "schematic", "atelier", "elsa-cloud", "signal", "dusk"]) {
-    await page.goto(`/?mode=activity-duplicate-editor&host=instance&run-canvas=repeated&palette-theme=${scheme}&appearance=${mode}`);
-    await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
-    await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", mode);
-    const chip = page.locator('.wf-activity-timeline-chip[data-tone="accent"]').filter({ hasText: "Running" }).first();
-    contrasts[scheme] = await chip.evaluate(element => {
-      const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-      const luminance = (color: string) => {
-        context.clearRect(0, 0, 1, 1);
-        context.fillStyle = color;
-        context.fillRect(0, 0, 1, 1);
-        const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
-        // An opaque chip reads the same on a plain, hovered or selected row.
-        if (alpha !== 255) throw new Error(`${color} is not opaque`);
-        const [r, g, b] = [red, green, blue].map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-        return r * 0.2126 + g * 0.7152 + b * 0.0722;
-      };
-      const style = getComputedStyle(element);
-      const [dark, light] = [luminance(style.color), luminance(style.backgroundColor)].sort((left, right) => left - right);
-      return (light + 0.05) / (dark + 0.05);
-    });
-  }
-  expect(Object.entries(contrasts).filter(([, contrast]) => contrast < 4.5)).toEqual([]);
+  await page.goto(`/?mode=activity-duplicate-editor&host=instance&run-canvas=repeated&appearance=${mode}`);
+  await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", mode);
+  const chip = page.locator('.wf-activity-timeline-chip[data-tone="accent"]').filter({ hasText: "Running" }).first();
+  const contrast = await chip.evaluate(element => {
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const luminance = (color: string) => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+      // An opaque chip reads the same on a plain, hovered or selected row.
+      if (alpha !== 255) throw new Error(`${color} is not opaque`);
+      const [r, g, b] = [red, green, blue].map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+      return r * 0.2126 + g * 0.7152 + b * 0.0722;
+    };
+    const style = getComputedStyle(element);
+    const [dark, light] = [luminance(style.color), luminance(style.backgroundColor)].sort((left, right) => left - right);
+    return (light + 0.05) / (dark + 0.05);
+  });
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
 });
 
 async function expectAccessibleInspection(page: Page) {

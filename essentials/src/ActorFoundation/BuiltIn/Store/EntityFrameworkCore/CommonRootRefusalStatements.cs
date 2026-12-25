@@ -12,15 +12,15 @@ internal abstract class CommonRootRefusalStatements : RootRefusalStatements
 {
     internal override Task<MessageEntity?> ReadRefusedAsync(KernelDb db, EfStore.WorkerRoot root, InboxKey key,
         CancellationToken token) =>
-        db.Messages.FromSqlInterpolated(Bind("""SELECT m.* FROM "Messages" m""", LockRow, root, key))
+        db.Messages.FromSqlInterpolated(Bind("""SELECT m.* FROM "elsa_engine_message" m""", LockRow, root, key))
             .AsNoTracking().SingleOrDefaultAsync(token);
 
     internal override Task<int> SettleAsync(KernelDb db, EfStore.WorkerRoot root, InboxKey key, bool keep,
         CancellationToken token)
     {
         var settle = !keep
-            ? """DELETE FROM "Messages" AS m"""
-            : """UPDATE "Messages" AS m SET "Done" = true, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL""";
+            ? """DELETE FROM "elsa_engine_message" AS m"""
+            : """UPDATE "elsa_engine_message" AS m SET "Done" = true, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL""";
         return db.Database.ExecuteSqlInterpolatedAsync(Bind(settle, "", root, key), token);
     }
 
@@ -33,13 +33,13 @@ internal abstract class CommonRootRefusalStatements : RootRefusalStatements
     private FormattableString Bind(string statement, string suffix, EfStore.WorkerRoot root, InboxKey key)
     {
         var beforeFirstCheckpoint = key.Scope != 0 ? "" : """
-            AND NOT EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition")
+            AND NOT EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition")
             """;
         var sql = $$"""
             {{statement}}
             WHERE m."Id" = {0} AND m."InboxScope" = {1} AND m."Target" = {2} AND m."Partition" = {3}
                 AND NOT m."Done" AND m."EventMatch" IS NULL AND m."Due" <= {{Clock}}
-                AND EXISTS (SELECT 1 FROM "FoundationRootBirths" b WHERE b."Actor" = m."Target"
+                AND EXISTS (SELECT 1 FROM "elsa_engine_root" b WHERE b."Actor" = m."Target"
                     AND b."Partition" = m."Partition" AND b."Tenant" = {4} AND b."Reference" = {5}
                     AND b."Creation" = 1 AND b."Fingerprint" = {6} AND (m."InboxScope" <> 0 OR b."Creator" = m."Id"))
                 {{beforeFirstCheckpoint}}

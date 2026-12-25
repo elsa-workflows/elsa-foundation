@@ -804,7 +804,7 @@ internal static class ContractNativeChecks
             "the restore plan refuses waits that collide under the store's ordinary subscription comparison");
         var restored = admitted.Outcome == Contract.AdmissionOutcome.Accepted && resumed is { Park: null, Row.Status: InstanceStatus.Running } &&
             store.Subscriptions.SetEquals([initialWait]) &&
-            store.Subscriptions.Single() is { FoundationTenant: var tenant, Creation: var creation } && tenant == scope.Tenant && creation == resumed.Row.Creation &&
+            store.Subscriptions.Single() is { Tenant: var tenant, Creation: var creation } && tenant == scope.Tenant && creation == resumed.Row.Creation &&
             store.Messages.Values.All(item => item.Message.Kind is not (Kinds.Event or Kinds.Meet));
         check(restored, "Resume restores the Native event wait and leaves earlier matched publications outside a non-keeping subscription");
         if (!restored) return;

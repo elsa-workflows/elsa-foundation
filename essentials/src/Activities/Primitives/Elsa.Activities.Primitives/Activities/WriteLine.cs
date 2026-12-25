@@ -17,9 +17,8 @@ public sealed class WriteLine : Activity<ActivityUnit>
 {
     internal const string TypeKey = "Elsa.WriteLine";
 
-    /// <summary>The text to write.</summary>
+    /// <summary>The text to write; without one, the line is empty.</summary>
     [ActivityInput(Key = "text")]
-    [Required]
     public string? Text { get; set; }
 
     /// <summary>Writes the hydrated text to the console and completes with a unit result.</summary>

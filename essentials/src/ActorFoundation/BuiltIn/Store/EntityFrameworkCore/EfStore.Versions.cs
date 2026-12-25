@@ -10,7 +10,7 @@ namespace Kernel.EntityFramework;
 
 internal sealed class StoreVersionEntity
 {
-    internal const string Table = "KernelStoreVersions";
+    internal const string Table = "elsa_engine_store_version";
     internal const int MarkerId = 1;
     internal const int StoreSchemaVersion = 3;
     internal const int MessageProtocolVersion = 2;
@@ -123,8 +123,8 @@ public sealed partial class EfStore
     private static string? LockedFormatSql(KernelDb db)
     {
         if (db.Database.IsSqlite()) return null;
-        if (db.Database.IsSqlServer()) return """SELECT * FROM "KernelStoreVersions" WITH (HOLDLOCK, ROWLOCK) WHERE "Id" = {0}""";
-        const string sql = """SELECT * FROM "KernelStoreVersions" WHERE "Id" = {0} FOR SHARE""";
+        if (db.Database.IsSqlServer()) return """SELECT * FROM "elsa_engine_store_version" WITH (HOLDLOCK, ROWLOCK) WHERE "Id" = {0}""";
+        const string sql = """SELECT * FROM "elsa_engine_store_version" WHERE "Id" = {0} FOR SHARE""";
         return db.Database.IsNpgsql() ? sql : sql.Replace('"', '`');
     }
 
@@ -153,6 +153,6 @@ internal static class StoreFormatLock
     // Returns the OID the lock was keyed from. The marker read that follows must come from that table.
     internal const string SharedSql = """
         SELECT marker.oid, pg_catalog.pg_advisory_xact_lock_shared(48602346, (marker.oid::bigint - 2147483648)::integer)
-        FROM pg_catalog.pg_class marker WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')
+        FROM pg_catalog.pg_class marker WHERE marker.oid = pg_catalog.to_regclass('"elsa_engine_store_version"')
         """;
 }

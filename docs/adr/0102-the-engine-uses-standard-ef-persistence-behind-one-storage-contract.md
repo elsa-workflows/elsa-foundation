@@ -125,7 +125,7 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 
 #### Worker indexes
 
-Startup checks four indexes on `FoundationWorkerAssignments`: `OriginSlot`, `Queued`, `ReceiptDue` and `PendingResult`. A store without
+Startup checks four indexes on `elsa_engine_worker_assignment`: `OriginSlot`, `Queued`, `ReceiptDue` and `PendingResult`. A store without
 them has a complete migration history and still goes wrong. Without the unique `OriginSlot`, two workers can hold the same slot of one
 workflow. Without the others, workers scan the table each time they look for work.
 

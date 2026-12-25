@@ -5,9 +5,8 @@ namespace Elsa3.Migration.Tests;
 
 /// <summary>
 /// A Set Variable activity that writes a typed variable from an expression. Elsa 3 converted what the expression gave
-/// to the variable's type when it stored it; which conversion that was is not the converter's to choose, so the
-/// activity is refused at conversion, located, with the change to make in Elsa 3. Where nothing has to be converted
-/// (an Object variable, a Liquid template into a String variable) the activity converts.
+/// to the variable's type when it stored it. The converted script does the same for text, numbers and Booleans. For any
+/// other type the activity is refused at conversion, located, with the change to make in Elsa 3.
 /// </summary>
 [Collection(nameof(CompositionCollection))]
 public sealed class SetVariableTypedTargetTests
@@ -17,10 +16,20 @@ public sealed class SetVariableTypedTargetTests
 
     [Theory]
     [InlineData("String", "return getTokens()[getClaimType()];")]
-    [InlineData("String", "return 'acme';")]
     [InlineData("Int32", "return getTokens().length;")]
     [InlineData("Boolean", "return getTokens()[getClaimType()] != null;")]
-    public async Task A_typed_variable_set_from_a_script_is_refused_at_the_activity_with_the_change_to_make_in_Elsa_3(string variableType, string script)
+    public async Task A_text_number_or_Boolean_variable_set_from_a_script_publishes(string variableType, string script)
+    {
+        var definition = await AssessAsync(SetVariable(variableType, script), Variables(variableType));
+
+        Assert.True(Published(definition), definition.GetRawText());
+        Assert.Empty(Errors(definition));
+    }
+
+    [Theory]
+    [InlineData("DateTime", "return getTokens()[getClaimType()];")]
+    [InlineData("Guid", "return 'acme';")]
+    public async Task A_variable_of_another_type_set_from_a_script_is_refused_at_the_activity_with_the_change_to_make_in_Elsa_3(string variableType, string script)
     {
         var definition = await AssessAsync(SetVariable(variableType, script), Variables(variableType));
 
@@ -32,18 +41,15 @@ public sealed class SetVariableTypedTargetTests
         Assert.Equal("$.root.activities[0].value", Text(finding, "path"));
         Assert.Equal(
             $"Set Variable writes variable 'Claim' of type {variableType} from a JavaScript expression. Elsa 3 converted whatever the expression gave to {variableType} when it stored it. " +
-            $"Elsa 4 does not convert on a write: a {variableType} variable is set only from an expression that declares {variableType}, and an Elsa 3 expression declares no type.",
+            "Elsa 4 does not convert on a write, and the converter cannot repeat this conversion.",
             Text(finding, "message"));
         var guidance = Text(finding, "guidance");
         Assert.StartsWith($"In Elsa 3, change the type of variable 'Claim' from {variableType} to Object and run the migration again", guidance, StringComparison.Ordinal);
-        Assert.Contains("Before: variable 'AcmeTotal' of type String, set from 'return acmeOrder.total;'", guidance, StringComparison.Ordinal);
-        Assert.Contains("After: variable 'AcmeTotal' of type Object, set from the same script", guidance, StringComparison.Ordinal);
-        // The count is the number of checks listed: the default-value check is the third, and a String variable has none.
-        var third = guidance.Contains(" Third, the default value", StringComparison.Ordinal);
-        Assert.Equal(!StringComparer.OrdinalIgnoreCase.Equals(variableType, "String"), third);
-        Assert.Contains(third ? "Check three things" : "Check two things", guidance, StringComparison.Ordinal);
-        if (third)
-            Assert.Contains("place it before the workflow's first activity, or directly after the trigger when the workflow starts with one", guidance, StringComparison.Ordinal);
+        Assert.Contains("Before: variable 'AcmeDue' of type DateTime, set from 'return acmeOrder.due;'", guidance, StringComparison.Ordinal);
+        Assert.Contains("After: variable 'AcmeDue' of type Object, set from the same script", guidance, StringComparison.Ordinal);
+        Assert.Contains("Check three things", guidance, StringComparison.Ordinal);
+        Assert.Contains(" Third, the default value", guidance, StringComparison.Ordinal);
+        Assert.Contains("place it before the workflow's first activity, or directly after the trigger when the workflow starts with one", guidance, StringComparison.Ordinal);
         Assert.Contains("Second, every reader of 'Claim'", guidance, StringComparison.Ordinal);
     }
 

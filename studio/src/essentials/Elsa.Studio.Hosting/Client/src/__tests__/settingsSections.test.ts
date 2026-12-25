@@ -54,7 +54,7 @@ describe("settings sections", () => {
     expect(resolveSettingsSection("/modules/logs", groups)?.id).toBe("modules");
     expect(isSettingsSurfacePath("/settings/appearance", navigation)).toBe(true);
     expect(isSettingsSurfacePath("/modules", navigation)).toBe(true);
-    expect(isSettingsSurfacePath("/theme-builder/preview", [appearance, { ...modules, id: "theme-builder", path: "/theme-builder", activePathPrefix: "/theme-builder" }])).toBe(true);
+    expect(isSettingsSurfacePath("/modules/logs", navigation)).toBe(true);
     expect(isSettingsSurfacePath("/dashboard", navigation)).toBe(false);
     expect(isSettingsSurfacePath("/modulesX", navigation)).toBe(false);
     expect(resolveSettingsSection("/modulesX", groups)).toBeUndefined();

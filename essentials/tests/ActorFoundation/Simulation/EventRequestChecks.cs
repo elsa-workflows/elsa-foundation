@@ -162,7 +162,7 @@ internal static class EventRequestChecks
 
         check((await store.FindSubscriptionsAsync(key)).Count == 0 && mismatched,
             "the legacy discovery and direct route cannot borrow a bound start subscription's authority");
-        var request = publication with { FoundationTenant = "acme", Payload = "tenant" };
+        var request = publication with { Tenant = "acme", Payload = "tenant" };
         var receipt = store.PublishRequest(request, "local-registration");
         var polled = await store.PollAsync(0, lease.Epoch, TimeSpan.Zero, 50);
         check(receipt is [{ Added: true, Target: var started }] && started != legacy.Target &&

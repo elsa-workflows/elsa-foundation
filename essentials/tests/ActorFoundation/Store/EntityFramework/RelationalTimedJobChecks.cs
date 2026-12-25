@@ -141,7 +141,7 @@ internal static class RelationalTimedJobChecks
                 await activeDriver.WaitAsync(stop);
                 await Drive(active, async () => !await UnrelatedPending());
                 await using var db = open();
-                var otherHistory = await db.Journal.AsNoTracking().Where(row => row.Instance == Other.Id).ToArrayAsync(stop);
+                var otherHistory = await db.Journal.AsNoTracking().Where(row => row.Actor == Other.Id).ToArrayAsync(stop);
                 Check(!originalDriver.IsCompleted && activeModel.UnrelatedTurns == 1 && otherHistory is [{ Revision: 1 }] &&
                     Json.Read<string[]>(otherHistory[0].Entries).SequenceEqual(["unrelated"]) &&
                     await db.Instances.AsNoTracking().AnyAsync(row => row.Id == Other.Id && row.Status == InstanceStatus.Finished && row.Revision == 1, stop) &&
@@ -172,7 +172,7 @@ internal static class RelationalTimedJobChecks
             await using var db = open();
             return await db.Messages.AsNoTracking().AnyAsync(row => row.Target == Other.Id && !row.Done, stop) &&
                 !await db.Instances.AsNoTracking().AnyAsync(row => row.Id == Other.Id, stop) &&
-                !await db.Journal.AsNoTracking().AnyAsync(row => row.Instance == Other.Id, stop);
+                !await db.Journal.AsNoTracking().AnyAsync(row => row.Actor == Other.Id, stop);
         }
 
         Worker Owner(string node, Probe model) => new(node, 0, store, model, new() { Lease = Lease });
@@ -215,9 +215,9 @@ internal static class RelationalTimedJobChecks
                 await using var db = open();
                 if (db.Database.IsNpgsql()) Check(await db.Database.SqlQuery<bool>($"""
                     SELECT COUNT(*) = 2 AND bool_and(m.xmin = i.xmin AND j.xmin = i.xmin) AS "Value"
-                    FROM "Instances" i
-                    JOIN "Messages" m ON m."Target" = i."Id" AND m."Partition" = i."Partition"
-                    JOIN "Journal" j ON j."Instance" = i."Id" AND j."Partition" = i."Partition" AND j."Revision" = i."Revision"
+                    FROM "elsa_engine_actor" i
+                    JOIN "elsa_engine_message" m ON m."Target" = i."Id" AND m."Partition" = i."Partition"
+                    JOIN "elsa_engine_journal" j ON j."Actor" = i."Id" AND j."Partition" = i."Partition" AND j."Revision" = i."Revision"
                     WHERE i."Id" = {Actor.Id} AND i."Revision" = {revision} AND (m."Id" = {ticket.Id} OR m."Id" = {timer.Id})
                     """).SingleAsync(stop), "The job ticket, timer, checkpoint and waiting journal entry must share a PostgreSQL transaction.");
             }
@@ -263,7 +263,7 @@ internal static class RelationalTimedJobChecks
             return new(await db.Instances.AsNoTracking().SingleAsync(row => row.Id == Actor.Id && row.Partition == Actor.Partition, stop),
                 await db.Messages.AsNoTracking().Where(row => row.Target == Actor.Id && row.Partition == Actor.Partition)
                     .OrderBy(row => row.Seq).ToArrayAsync(stop),
-                await db.Journal.AsNoTracking().Where(row => row.Instance == Actor.Id && row.Partition == Actor.Partition)
+                await db.Journal.AsNoTracking().Where(row => row.Actor == Actor.Id && row.Partition == Actor.Partition)
                     .OrderBy(row => row.Position).ToArrayAsync(stop));
         }
 

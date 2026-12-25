@@ -15,7 +15,7 @@ internal sealed partial class SqliteRootAdmission
         public override async Task<RootIssuer> ReadIssuerAsync(CancellationToken token)
         {
             var issuer = await SqliteRootAdmission.ReadIssuerAsync(Database, token);
-            return new(issuer.Key, issuer.Partitions);
+            return new(issuer.Key, issuer.PartitionCount);
         }
 
         public override Task<long> ReadClockAsync(CancellationToken token) => SqliteRootAdmission.ReadClockAsync(Database, token);
@@ -24,7 +24,7 @@ internal sealed partial class SqliteRootAdmission
         {
             var now = await ReadClockAsync(token);
             return await Database.Database.SqlQuery<string>($"""
-                SELECT "Reference" AS "Value" FROM "FoundationRootReceipts"
+                SELECT "Reference" AS "Value" FROM "elsa_engine_start_receipt"
                 WHERE "Tenant" = {tenant} AND "Operation" = {operationDigest} AND "Until" >= {now}
                 """).SingleOrDefaultAsync(token);
         }
@@ -45,11 +45,11 @@ internal sealed partial class SqliteRootAdmission
         var actor = creator.Target;
         var (header, payload) = root.Encode();
         RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
+            INSERT INTO "elsa_engine_root" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
             VALUES ({tenant}, {root.Reference}, {actor.Id}, {actor.Partition}, 1, {creator.InboxKey.Id}, {root.Fingerprint}, {StartLabels.Executable(creator.Start!)})
             """, token));
         RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationRootReceipts" ("Tenant", "Operation", "Reference", "Until")
+            INSERT INTO "elsa_engine_start_receipt" ("Tenant", "Operation", "Reference", "Until")
             VALUES ({tenant}, {digest}, {root.Reference}, {until})
             ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = excluded."Reference", "Until" = excluded."Until"
             """, token));

@@ -38,7 +38,7 @@ internal static class WorkerReceiptCleanupChecks
                 options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Set a fresh private PostgreSQL database."));
             else
-                options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, ForeignKeys = true, Pooling = false }.ToString());
+                options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, Pooling = false }.ToString());
             var eventHost = new RootPublicEventHost(Kind, true);
             KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
@@ -59,7 +59,7 @@ internal static class WorkerReceiptCleanupChecks
                 {
                     var plan = probe.SqlitePlan ?? [];
                     Check(plan.Any(line => line.Contains("USING INTEGER PRIMARY KEY (rowid=?)", StringComparison.Ordinal)) &&
-                        plan.Count(line => line.Contains("IX_FoundationWorkerAssignments_ReceiptDue", StringComparison.Ordinal)) == 1,
+                        plan.Count(line => line.Contains("IX_elsa_engine_worker_assignment_ReceiptDue", StringComparison.Ordinal)) == 1,
                         $"SQLite deletes by rowid and uses the receipt expiry index only to select the page ({string.Join(" | ", plan)})");
                 }
                 Check(await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 1 &&
@@ -124,7 +124,7 @@ internal static class WorkerReceiptCleanupChecks
                     is { Status: InstanceStatus.Finished, TerminalRevision: 2, Jobs: null }, progress.Token);
                 var outcome = await reader.Database.SqlQuery<Replacement>($"""
                     SELECT "AttemptNumber", "Slot", "Deadline", "EnteredAt", "ReceiptUntil"
-                    FROM "FoundationWorkerAssignments"
+                    FROM "elsa_engine_worker_assignment"
                     WHERE "Tenant"={Tenant} AND "Partition"={queued.Job.Partition} AND "Actor"={queued.Job.Actor}
                       AND "Creation"={queued.Job.Creation} AND "Generation"={queued.Job.Generation}
                     """).SingleAsync(token);
@@ -280,7 +280,7 @@ internal static class WorkerReceiptCleanupChecks
             Task<AttemptRow> ReadAttemptAsync(WorkerJobIdentity job, CancellationToken until) => reader.Database.SqlQuery<AttemptRow>($"""
                 SELECT "AttemptNumber", "Attempt", "Worker", "Slot", "Deadline", "EnteredAt", "LeaseUntil", "ReceiptUntil",
                     "PendingResult" IS NULL AS "NoPendingResult"
-                FROM "FoundationWorkerAssignments"
+                FROM "elsa_engine_worker_assignment"
                 WHERE "Tenant"={Tenant} AND "Partition"={job.Partition} AND "Actor"={job.Actor}
                   AND "Creation"={job.Creation} AND "Generation"={job.Generation}
                 """).SingleAsync(until);
@@ -304,7 +304,7 @@ internal static class WorkerReceiptCleanupChecks
     private static Task SeedReceiptsAsync(KernelDb db, string tenant, string prefix, long cutoff, int count,
         CancellationToken token) => db.Database.ExecuteSqlInterpolatedAsync($"""
         WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<{count})
-        INSERT INTO "FoundationWorkerAssignments" ("Tenant","Partition","Actor","Creation","Generation","JobKey","Deadline",
+        INSERT INTO "elsa_engine_worker_assignment" ("Tenant","Partition","Actor","Creation","Generation","JobKey","Deadline",
             "OriginPartition","OriginActor","OriginCreation","Slot","Worker","Attempt","LeaseUntil","AttemptNumber",
             "EnteredAt","ReceiptUntil","ReceiptResult","PendingResult")
         SELECT {tenant},0,{prefix}||n,1,0,'"work"',4000000,0,{prefix}||n,1,NULL,'worker','receipt-'||n,NULL,1,1,{cutoff},{new byte[32]},NULL
@@ -313,18 +313,18 @@ internal static class WorkerReceiptCleanupChecks
 
     private static Task<long> CountReceiptsAsync(KernelDb db, string tenant, long cutoff, CancellationToken token) =>
         db.Database.SqlQuery<long>($"""
-            SELECT COUNT(*) AS "Value" FROM "FoundationWorkerAssignments" WHERE "Tenant"={tenant} AND "ReceiptUntil"={cutoff}
+            SELECT COUNT(*) AS "Value" FROM "elsa_engine_worker_assignment" WHERE "Tenant"={tenant} AND "ReceiptUntil"={cutoff}
             """).SingleAsync(token);
 
     private static async Task CheckPostgresStartupIndexGuardsAsync(Func<KernelDb> open, KernelDb db, CancellationToken token)
     {
         (string Name, string Shape)[] indexes =
         [
-            ("IX_FoundationWorkerAssignments_OriginSlot",
+            ("IX_elsa_engine_worker_assignment_OriginSlot",
                 """("Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot") WHERE "Slot" IS NOT NULL"""),
-            ("IX_FoundationWorkerAssignments_Queued",
+            ("IX_elsa_engine_worker_assignment_Queued",
                 """("Tenant", "Partition", "Actor", "Creation", "Generation") WHERE "Slot" IS NULL"""),
-            ("IX_FoundationWorkerAssignments_ReceiptDue",
+            ("IX_elsa_engine_worker_assignment_ReceiptDue",
                 """("Tenant", "ReceiptUntil" DESC) WHERE "ReceiptUntil" IS NOT NULL""")
         ];
 
@@ -340,7 +340,7 @@ internal static class WorkerReceiptCleanupChecks
             var original = await ReadDefinitionAsync();
             await db.Database.ExecuteSqlRawAsync($"""
                 DROP INDEX {index};
-                CREATE INDEX {index} ON "FoundationWorkerAssignments" {shape};
+                CREATE INDEX {index} ON "elsa_engine_worker_assignment" {shape};
                 """, token);
             try
             {
@@ -442,7 +442,7 @@ internal static class WorkerReceiptCleanupChecks
             }
 
             private static bool IsReceiptSweep(DbCommand command) =>
-                command.CommandText.Contains("DELETE FROM \"FoundationWorkerAssignments\"", StringComparison.Ordinal) &&
+                command.CommandText.Contains("DELETE FROM \"elsa_engine_worker_assignment\"", StringComparison.Ordinal) &&
                 command.CommandText.Contains("ORDER BY \"ReceiptUntil\" LIMIT", StringComparison.Ordinal);
         }
     }

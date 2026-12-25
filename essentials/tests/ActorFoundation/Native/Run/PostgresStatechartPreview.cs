@@ -165,7 +165,7 @@ internal static class PostgresStatechartPreview
         {
             await using var db = open();
             return await db.Database.SqlQuery<string>($"""
-                SELECT to_jsonb(m)::text AS "Value" FROM "Messages" m
+                SELECT to_jsonb(m)::text AS "Value" FROM "elsa_engine_message" m
                 WHERE m."Target" = {target.Id} AND m."Partition" = {target.Partition}
                 ORDER BY m."Seq", m."InboxScope", m."Id"
                 """).ToListAsync(stop);

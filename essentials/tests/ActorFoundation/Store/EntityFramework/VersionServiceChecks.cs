@@ -15,7 +15,7 @@ internal static class VersionServiceChecks
             partition.Position = 1;
             db.Journal.Add(new JournalEntity
             {
-                Partition = journal.Partition, Position = journal.Position, Instance = journal.Instance,
+                Partition = journal.Partition, Position = journal.Position, Actor = journal.Instance,
                 Revision = journal.Revision, Entries = journal.Entries
             });
             db.Messages.Add(new MessageEntity { Id = "retained", Target = actor, Kind = "input", Payload = "retained input", Done = true, KeepUntil = 1 });
@@ -81,7 +81,7 @@ internal static class VersionServiceChecks
             return new(
                 Json.Write(await db.Journal.AsNoTracking().OrderBy(row => row.Partition).ThenBy(row => row.Position).ToArrayAsync()),
                 Json.Write(await db.Projections.AsNoTracking().OrderBy(row => row.Partition).ToArrayAsync()),
-                Json.Write(await db.Views.AsNoTracking().OrderBy(row => row.Instance).ToArrayAsync()),
+                Json.Write(await db.Views.AsNoTracking().OrderBy(row => row.Actor).ToArrayAsync()),
                 Json.Write(await db.Messages.AsNoTracking().OrderBy(row => row.Seq).ToArrayAsync()),
                 Json.Write(await db.Events.AsNoTracking().OrderBy(row => row.Key).ThenBy(row => row.Id).ToArrayAsync()));
         }

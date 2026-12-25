@@ -228,8 +228,6 @@ if (args is ["sqlite-root-actor-reads", var sqliteReadsFence and ("checked" or "
     return await SqliteHostLifetimeChecks.RunActorReadsAsync(sqliteReadsFence == "in-batch");
 if (args is ["sqlite-paired-labels", var pairsPhase and ("seed" or "resume"), var pairsDirectory])
     return await SqlitePairedLabelChecks.RunAsync(pairsPhase, pairsDirectory);
-if (args is ["sqlite-root-workflow-history", var sqliteHistoryFence and ("checked" or "in-batch")])
-    return await SqliteHostLifetimeChecks.RunWorkflowHistoryAsync(sqliteHistoryFence == "in-batch");
 if (args is ["pg-http-owner-loss", var ownerFence and ("checked" or "in-batch"), var loss and ("before" or "before-late" or "after")])
     return await PostgresHttpOwnerLoss.RunAsync(ownerFence, loss);
 if (args is ["pg-http-owner-process", var workerFence and ("checked" or "in-batch"), var pause and ("before" or "after" or "resume"), var ownerRef])
@@ -333,14 +331,6 @@ if (args is ["pg-root-list", "owned", var listFence and ("checked" or "in-batch"
 {
     if (listArgs is ["birth"]) return await PostgresRootListChecks.RunAsync(listFence == "in-batch", null);
     if (listArgs is ["restart", var token]) return await PostgresRootListChecks.RunAsync(listFence == "in-batch", new(token));
-}
-if (args is ["pg-root-workflow-history", var runFence and ("checked" or "in-batch"), .. var runArgs])
-{
-    if (runArgs is ["birth"]) return await PostgresWorkflowHistoryChecks.RunAsync(runFence == "in-batch", "birth");
-    if (runArgs is ["restart", var runToken])
-        return await PostgresWorkflowHistoryChecks.RunAsync(runFence == "in-batch", "restart", new(runToken));
-    if (runArgs is ["tenant", var tenantToken, var admittedReference])
-        return await PostgresWorkflowHistoryChecks.RunAsync(runFence == "in-batch", "tenant", new(tenantToken), admittedReference);
 }
 if (args is ["pg-statechart-preview", "birth"]) return await PostgresStatechartPreview.RunAsync(null);
 if (args is ["pg-statechart-preview", "restart", var orderRef, var orderBookmark, var orderEpoch, var orderRevision, var orderHash, var orderOccurrence] &&

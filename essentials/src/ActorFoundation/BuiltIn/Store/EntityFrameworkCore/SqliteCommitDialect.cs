@@ -11,7 +11,7 @@ internal sealed class SqliteCommitDialect() : ReturningDialect(SqliteCommitDiale
     internal const string MillisecondClock = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
 
     /// <summary>Row ord of a message insert takes max(Seq) + ord: SQLite evaluates the uncorrelated subquery once per statement.</summary>
-    public override string? Seq(string ordinal) => $"""(SELECT COALESCE(MAX("Seq"), 0) FROM "Messages") + {ordinal}""";
+    public override string? Seq(string ordinal) => $"""(SELECT COALESCE(MAX("Seq"), 0) FROM "elsa_engine_message") + {ordinal}""";
 
     /// <summary>json_each: each element a row; bytes from hexadecimal.</summary>
     protected override string SetSelect(string json, IReadOnlyList<SetColumn> columns) =>
@@ -32,7 +32,7 @@ internal sealed class SqliteCommitDialect() : ReturningDialect(SqliteCommitDiale
     /// </summary>
     public override string DeleteJoin(string table, string source, string on)
     {
-        var row = table == "Instances" ? "\"Id\"" : "rowid";
+        var row = table == "elsa_engine_actor" ? "\"Id\"" : "rowid";
         return $"""DELETE FROM "{table}" WHERE {row} IN (SELECT t.{row} FROM {source} JOIN "{table}" AS t ON {on})""";
     }
 

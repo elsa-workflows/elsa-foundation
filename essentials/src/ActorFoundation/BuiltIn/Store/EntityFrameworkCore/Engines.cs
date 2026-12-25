@@ -72,7 +72,7 @@ public abstract class Engine
     /// Inside a commit, the careful path of FINDINGS 25.2: insert a wait unless it is there ({0} key, {1} instance, {2} wait,
     /// {3} partition). Only the partition's owner writes these rows, under the fence, so the check cannot race.
     /// </summary>
-    public virtual string SubscribeIfAbsent => Sql("""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT {0}, {1}, {2}, {3} WHERE NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Key" = {0} AND "Instance" = {1} AND "Wait" = {2})""");
+    public virtual string SubscribeIfAbsent => Sql("""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") SELECT {0}, {1}, {2}, {3} WHERE NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Key" = {0} AND "Actor" = {1} AND "Wait" = {2})""");
 
     /// <summary>Insert a subscription of kind start; one that exists already is left as it is.</summary>
     public abstract ValueTask SubscribeAsync(KernelDb db, SubscriptionRow subscription, CancellationToken cancellationToken);
@@ -98,7 +98,7 @@ public abstract class Engine
             {
                 if (row.Revision < 0)
                 {
-                    sql.AppendLine(Sql($"DELETE FROM \"Views\" WHERE \"Instance\" = {{{arguments.Count}}};"));
+                    sql.AppendLine(Sql($"DELETE FROM \"Views\" WHERE \"Actor\" = {{{arguments.Count}}};"));
                     arguments.Add(row.Instance);
                 }
                 else
@@ -185,7 +185,7 @@ public sealed class SqlServerEngine : Engine
         $"""
          SELECT TOP ({"{3}"}) t.now AS "Now", m."Id", m."IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration"
          FROM (SELECT {Now} AS now) t
-         LEFT JOIN "Messages" m{(ReadPast ? " WITH (READPAST)" : "")} ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = 0 AND m."Due" <= t.now + {"{2}"}
+         LEFT JOIN "elsa_engine_message" m{(ReadPast ? " WITH (READPAST)" : "")} ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = 0 AND m."Due" <= t.now + {"{2}"}
          ORDER BY m."Seq"
          """;
 
@@ -193,7 +193,7 @@ public sealed class SqlServerEngine : Engine
     {
         var rows = await db.Database.SqlQueryRaw<long>(
             $"""
-             UPDATE "Partitions" SET "Position" = {"{0}"}
+             UPDATE "elsa_engine_partition" SET "Position" = {"{0}"}
              OUTPUT {Now} AS "Value"
              WHERE "Id" = {"{1}"} AND ("Epoch" = {"{2}"} AND "Position" = {"{3}"} OR {(unfenced ? "1 = 1" : "1 = 0")})
              """, [batch.Position + batch.Positions, batch.Partition, batch.Epoch, batch.Position]).ToListAsync(cancellationToken);
@@ -209,9 +209,9 @@ public sealed class SqlServerEngine : Engine
         {
             return await db.Database.ExecuteSqlRawAsync(
                 """
-                INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "EventMatch")
+                INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "EventMatch")
                 SELECT @scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply, @match
-                WHERE NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Id" = @id AND "InboxScope" = @scope AND "IssuedWire" = 0x)
+                WHERE NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Id" = @id AND "InboxScope" = @scope AND "IssuedWire" = 0x)
                 """,
                 [
                     new SqlParameter("@scope", m.InboxScope), new SqlParameter("@id", m.Id), new SqlParameter("@partition", m.Partition), new SqlParameter("@target", m.Target), new SqlParameter("@kind", m.Kind),
@@ -239,13 +239,13 @@ public sealed class SqlServerEngine : Engine
         // No ON CONFLICT: a MERGE, serialised on the key so that a node's first two beats cannot both insert.
         var rows = await db.Database.SqlQueryRaw<long>(lease is null
             ? $"""
-             MERGE "Nodes" WITH (HOLDLOCK) AS t USING (SELECT {"{0}"} AS "Id", {Now} AS "SeenAt") AS s ON t."Id" = s."Id"
+             MERGE "elsa_engine_node" WITH (HOLDLOCK) AS t USING (SELECT {"{0}"} AS "Id", {Now} AS "SeenAt") AS s ON t."Id" = s."Id"
              WHEN MATCHED THEN UPDATE SET "SeenAt" = s."SeenAt", {NodeAdvertisement.Update}
              WHEN NOT MATCHED THEN INSERT ("Id", "SeenAt", {NodeAdvertisement.Columns}) VALUES (s."Id", s."SeenAt", {NodeAdvertisement.Parameters})
              OUTPUT inserted."SeenAt" AS "Value";
              """
             : $"""
-             MERGE "Nodes" WITH (HOLDLOCK) AS t USING (SELECT {"{0}"} AS "Id", n.now AS "SeenAt", n.now + {"{4}"} AS "LeaseUntil" FROM (SELECT {Now} AS now) n) AS s ON t."Id" = s."Id"
+             MERGE "elsa_engine_node" WITH (HOLDLOCK) AS t USING (SELECT {"{0}"} AS "Id", n.now AS "SeenAt", n.now + {"{4}"} AS "LeaseUntil" FROM (SELECT {Now} AS now) n) AS s ON t."Id" = s."Id"
              WHEN MATCHED THEN UPDATE SET "SeenAt" = s."SeenAt", "LeaseUntil" = s."LeaseUntil", {NodeAdvertisement.Update}
              WHEN NOT MATCHED THEN INSERT ("Id", "SeenAt", "LeaseUntil", {NodeAdvertisement.Columns}) VALUES (s."Id", s."SeenAt", s."LeaseUntil", {NodeAdvertisement.Parameters})
              OUTPUT inserted."SeenAt" AS "Value";
@@ -258,7 +258,7 @@ public sealed class SqlServerEngine : Engine
         try
         {
             await db.Database.ExecuteSqlRawAsync(
-                """INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition", "Start") VALUES (@key, @instance, @wait, 0, @start)""",
+                """INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition", "Start") VALUES (@key, @instance, @wait, 0, @start)""",
                 [new SqlParameter("@key", s.Key), new SqlParameter("@instance", s.Instance), new SqlParameter("@wait", s.Wait), Text("@start", Json.Write(s.Start))], cancellationToken);
         }
         catch (SqlException x) when (x.Number is 2627 or 2601) { }
@@ -266,9 +266,9 @@ public sealed class SqlServerEngine : Engine
 
     protected override string ViewStatement =>
             """
-            MERGE "Views" WITH (HOLDLOCK) AS t USING (SELECT {0} AS "Instance", {1} AS "Partition", {2} AS "Revision", {3} AS "Commits") AS s ON t."Instance" = s."Instance"
+            MERGE "Views" WITH (HOLDLOCK) AS t USING (SELECT {0} AS "Actor", {1} AS "Partition", {2} AS "Revision", {3} AS "Commits") AS s ON t."Actor" = s."Actor"
             WHEN MATCHED THEN UPDATE SET "Revision" = s."Revision", "Commits" = CASE WHEN {4} = 1 THEN s."Commits" ELSE t."Commits" + s."Commits" END
-            WHEN NOT MATCHED THEN INSERT ("Instance", "Partition", "Revision", "Commits") VALUES (s."Instance", s."Partition", s."Revision", s."Commits");
+            WHEN NOT MATCHED THEN INSERT ("Actor", "Partition", "Revision", "Commits") VALUES (s."Actor", s."Partition", s."Revision", s."Commits");
             """;
 
     private static SqlParameter Text(string name, string? value) => new(name, System.Data.SqlDbType.NVarChar, -1) { Value = Value(value) };
@@ -293,7 +293,7 @@ public sealed class MySqlEngine : Engine
         $"""
          SELECT t.now AS "Now", m."Id", m."IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration"
          FROM (SELECT {Now} AS now) t
-         LEFT JOIN "Messages" m ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = 0 AND m."Due" <= t.now + {"{2}"}
+         LEFT JOIN "elsa_engine_message" m ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = 0 AND m."Due" <= t.now + {"{2}"}
          ORDER BY m."Seq" LIMIT {"{3}"}
          """);
 
@@ -310,7 +310,7 @@ public sealed class MySqlEngine : Engine
         // count matched rows, not changed ones (UseAffectedRows=false, Connector/NET's default).
         var rows = await db.Database.SqlQueryRaw<FenceRow>(Sql(
             $"""
-             UPDATE "Partitions" SET "Position" = {"{0}"} WHERE "Id" = {"{1}"} AND ("Epoch" = {"{2}"} AND "Position" = {"{3}"} OR {(unfenced ? "1 = 1" : "1 = 0")});
+             UPDATE "elsa_engine_partition" SET "Position" = {"{0}"} WHERE "Id" = {"{1}"} AND ("Epoch" = {"{2}"} AND "Position" = {"{3}"} OR {(unfenced ? "1 = 1" : "1 = 0")});
              SELECT ROW_COUNT() AS "Matched", {Now} AS "Now"
              """), [batch.Position + batch.Positions, batch.Partition, batch.Epoch, batch.Position]).ToListAsync(cancellationToken);
         return rows.Count == 1 && rows[0].Matched == 1 ? rows[0].Now : null;
@@ -323,7 +323,7 @@ public sealed class MySqlEngine : Engine
         if (m.Id.EnumerateRunes().Count() > 255) throw new StoreException(Failure.Definite, "The message ID is longer than 255 characters.");
         return await db.Database.ExecuteSqlRawAsync(Sql(
             """
-            INSERT IGNORE INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "EventMatch")
+            INSERT IGNORE INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "EventMatch")
             VALUES (@scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply, @match)
             """),
             [
@@ -342,25 +342,25 @@ public sealed class MySqlEngine : Engine
         // No RETURNING: the upsert and the read of what it wrote, one command of two statements.
         var rows = await db.Database.SqlQueryRaw<long>(Sql(lease is null
             ? $"""
-             INSERT INTO "Nodes" ("Id", "SeenAt", {NodeAdvertisement.Columns}) VALUES ({"{0}"}, {Now}, {NodeAdvertisement.Parameters}) AS n ON DUPLICATE KEY UPDATE "SeenAt" = n."SeenAt", {NodeAdvertisement.Update};
-             SELECT "SeenAt" AS "Value" FROM "Nodes" WHERE "Id" = {"{0}"}
+             INSERT INTO "elsa_engine_node" ("Id", "SeenAt", {NodeAdvertisement.Columns}) VALUES ({"{0}"}, {Now}, {NodeAdvertisement.Parameters}) AS n ON DUPLICATE KEY UPDATE "SeenAt" = n."SeenAt", {NodeAdvertisement.Update};
+             SELECT "SeenAt" AS "Value" FROM "elsa_engine_node" WHERE "Id" = {"{0}"}
              """
             : $"""
-             INSERT INTO "Nodes" ("Id", "SeenAt", "LeaseUntil", {NodeAdvertisement.Columns}) SELECT i, s, l, {NodeAdvertisement.Parameters} FROM (SELECT {"{0}"} AS i, t.now AS s, t.now + {"{4}"} AS l FROM (SELECT {Now} AS now) t) AS n ON DUPLICATE KEY UPDATE "SeenAt" = n.s, "LeaseUntil" = n.l, {NodeAdvertisement.Update};
-             SELECT "SeenAt" AS "Value" FROM "Nodes" WHERE "Id" = {"{0}"}
+             INSERT INTO "elsa_engine_node" ("Id", "SeenAt", "LeaseUntil", {NodeAdvertisement.Columns}) SELECT i, s, l, {NodeAdvertisement.Parameters} FROM (SELECT {"{0}"} AS i, t.now AS s, t.now + {"{4}"} AS l FROM (SELECT {Now} AS now) t) AS n ON DUPLICATE KEY UPDATE "SeenAt" = n.s, "LeaseUntil" = n.l, {NodeAdvertisement.Update};
+             SELECT "SeenAt" AS "Value" FROM "elsa_engine_node" WHERE "Id" = {"{0}"}
              """), NodeAdvertisement.Arguments(node, lease)).ToListAsync(cancellationToken);
         return rows[0];
     }
 
     // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it, where it must stay a definite error.
-    public override string SubscribeIfAbsent => Sql("""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ({0}, {1}, {2}, {3}) ON DUPLICATE KEY UPDATE "Key" = "Key" """);
+    public override string SubscribeIfAbsent => Sql("""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES ({0}, {1}, {2}, {3}) ON DUPLICATE KEY UPDATE "Key" = "Key" """);
 
     public override async ValueTask SubscribeAsync(KernelDb db, SubscriptionRow s, CancellationToken cancellationToken) =>
-        await db.Database.ExecuteSqlRawAsync(Sql("""INSERT IGNORE INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition", "Start") VALUES (@key, @instance, @wait, 0, @start)"""),
+        await db.Database.ExecuteSqlRawAsync(Sql("""INSERT IGNORE INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition", "Start") VALUES (@key, @instance, @wait, 0, @start)"""),
             [new MySqlParameter("@key", s.Key), new MySqlParameter("@instance", s.Instance), new MySqlParameter("@wait", s.Wait), new MySqlParameter("@start", Value(Json.Write(s.Start)))], cancellationToken);
 
     protected override string ViewStatement =>
-        """INSERT INTO "Views" ("Instance", "Partition", "Revision", "Commits") VALUES ({0}, {1}, {2}, {3}) AS v ON DUPLICATE KEY UPDATE "Revision" = v."Revision", "Commits" = CASE WHEN {4} = 1 THEN v."Commits" ELSE "Views"."Commits" + v."Commits" END """;
+        """INSERT INTO "Views" ("Actor", "Partition", "Revision", "Commits") VALUES ({0}, {1}, {2}, {3}) AS v ON DUPLICATE KEY UPDATE "Revision" = v."Revision", "Commits" = CASE WHEN {4} = 1 THEN v."Commits" ELSE "Views"."Commits" + v."Commits" END """;
 
     public override Failure? Classify(Exception exception) => exception is not MySqlException e ? null : e.Number switch
     {

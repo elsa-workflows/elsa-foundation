@@ -1,8 +1,8 @@
 using System.Data.Common;
 using System.Text.Json;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Exceptions;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFramework;
 using Microsoft.EntityFrameworkCore;

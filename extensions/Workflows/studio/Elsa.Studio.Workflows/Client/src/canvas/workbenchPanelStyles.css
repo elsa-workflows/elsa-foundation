@@ -132,7 +132,7 @@
   padding: 0 10px;
   border: 1px solid var(--wf-border);
   border-radius: var(--wf-radius);
-  background: var(--input, var(--wf-panel-muted));
+  background: var(--wf-panel-muted);
   color: var(--wf-muted-text);
 }
 

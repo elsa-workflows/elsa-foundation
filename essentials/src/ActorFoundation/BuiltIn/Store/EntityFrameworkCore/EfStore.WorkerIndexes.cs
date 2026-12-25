@@ -8,16 +8,16 @@ public sealed partial class EfStore
     private sealed record WorkerIndex(string Name, string Columns, bool Unique = false);
 
     // One slot holds one job. This unique index is what refuses a second one.
-    private static readonly WorkerIndex OriginSlotIndex = new("IX_FoundationWorkerAssignments_OriginSlot",
+    private static readonly WorkerIndex OriginSlotIndex = new("IX_elsa_engine_worker_assignment_OriginSlot",
         """("Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot") WHERE "Slot" IS NOT NULL""", Unique: true);
 
-    private static readonly WorkerIndex PendingResultIndex = new("IX_FoundationWorkerAssignments_PendingResult",
+    private static readonly WorkerIndex PendingResultIndex = new("IX_elsa_engine_worker_assignment_PendingResult",
         """("Partition", "Tenant", "Actor", "Creation", "Generation") WHERE "PendingResult" IS NOT NULL""");
 
-    private static readonly WorkerIndex QueuedIndex = new("IX_FoundationWorkerAssignments_Queued",
+    private static readonly WorkerIndex QueuedIndex = new("IX_elsa_engine_worker_assignment_Queued",
         """("Tenant", "Partition", "Actor", "Creation", "Generation") WHERE "Slot" IS NULL AND "ReceiptUntil" IS NULL""");
 
-    private static readonly WorkerIndex ReceiptDueIndex = new("IX_FoundationWorkerAssignments_ReceiptDue",
+    private static readonly WorkerIndex ReceiptDueIndex = new("IX_elsa_engine_worker_assignment_ReceiptDue",
         """("Tenant", "ReceiptUntil") WHERE "ReceiptUntil" IS NOT NULL""");
 
     private static readonly WorkerIndex[] WorkerIndexes = [OriginSlotIndex, PendingResultIndex, QueuedIndex, ReceiptDueIndex];
@@ -43,7 +43,7 @@ public sealed partial class EfStore
             SELECT c.relname::text AS "Name", i.indisunique AS "Unique",
                 regexp_replace(pg_catalog.pg_get_indexdef(i.indexrelid, 0, true), '^.* USING "?btree"? | WITH \([^)]*\)', '', 'g') AS "Columns"
             FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
-            WHERE i.indrelid = '"FoundationWorkerAssignments"'::regclass AND c.relname = ANY ({{names}})
+            WHERE i.indrelid = '"elsa_engine_worker_assignment"'::regclass AND c.relname = ANY ({{names}})
                 AND i.indisvalid AND i.indisready AND i.indislive
                 AND NOT EXISTS (SELECT 1 FROM unnest(i.indcollation) key(id) WHERE key.id NOT IN (0, 'pg_catalog."C"'::regcollation))
             """).ToListAsync(token);

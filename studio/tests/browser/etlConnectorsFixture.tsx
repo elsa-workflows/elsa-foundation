@@ -5,18 +5,20 @@ import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/a
 import "../../ui/src/components.css";
 import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { EtlDefinitionsPage } from "../../../extensions/Etl/studio/Elsa.Studio.Etl/Client/src/EtlDefinitionsPage";
 import { EtlPublishedSelectionEditor } from "../../../extensions/Etl/studio/Elsa.Studio.Etl/Client/src/EtlPublishedSelectionEditor";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Etl/studio/Elsa.Studio.Etl/Client/src/styles.css";
+import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+
+startAppearance();
 
 const notifications = createNotificationController();
 const endpoint = createEndpointContext(`${window.location.origin}/fixture-etl`);
 
 function Fixture() {
   const [selection, setSelection] = useState<unknown>("");
-  return <ThemeProvider><main>
+  return <><main>
     <EtlDefinitionsPage context={endpoint} dialogs={dialogs} notifications={notifications.api} profile="connector" />
     <section className="etl-shell" aria-labelledby="native-pipeline-selection">
       <h2 id="native-pipeline-selection">Workflow pipeline selection</h2>
@@ -25,6 +27,6 @@ function Fixture() {
         context={{ activity: {}, expressionDescriptors: [] }} value={selection} onChange={setSelection} />
       <output aria-label="Saved pipeline selection">{typeof selection === "string" ? selection : ""}</output>
     </section>
-  </main><ToastHost controller={notifications} navigate={() => {}} /><DialogHost /></ThemeProvider>;
+  </main><ToastHost controller={notifications} navigate={() => {}} /><DialogHost /></>;
 }
 createRoot(document.getElementById("root")!).render(<Fixture />);

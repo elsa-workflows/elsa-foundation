@@ -5,14 +5,14 @@ namespace Kernel.EntityFramework;
 /// <summary>Immutable choice of owner mode and auxiliary actor type for a shared shipped store.</summary>
 internal static class RootScheduleOwnerMode
 {
-    internal const string Table = "FoundationScheduleOwnerMode";
+    internal const string Table = "elsa_engine_schedule_owner_mode";
 
     // Seed only as part of creating the store. A missing row on an existing store is damage, not an unbound owner.
     internal static void ConfigureModel(ModelBuilder model, bool sqlite)
     {
         model.Entity<OwnerModeRow>(entity =>
         {
-            entity.ToTable(Table, table => table.HasCheckConstraint("CK_FoundationScheduleOwnerMode_Singleton", """ "Singleton" = 1 """));
+            entity.ToTable(Table, table => table.HasCheckConstraint("CK_elsa_engine_schedule_owner_mode_Singleton", """ "Singleton" = 1 """));
             entity.HasKey(row => row.Singleton);
             entity.Property(row => row.Singleton).ValueGeneratedNever();
             entity.Property(row => row.ScheduleActor).UseCollation(sqlite ? "BINARY" : "C");

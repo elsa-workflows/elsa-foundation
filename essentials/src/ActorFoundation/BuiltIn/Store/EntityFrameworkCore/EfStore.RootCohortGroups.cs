@@ -7,7 +7,7 @@ public sealed partial class EfStore
     internal static string CohortGroupBounds(string source, string waiting, string clock) => $"""
         bounds AS MATERIALIZED (
             SELECT f.*, CASE WHEN f."Through" >= 0 THEN f."Through" ELSE coalesce((
-                SELECT m."Seq" FROM "Messages" m WHERE m."Partition" = f."Partition" ORDER BY m."Seq" DESC LIMIT 1
+                SELECT m."Seq" FROM "elsa_engine_message" m WHERE m."Partition" = f."Partition" ORDER BY m."Seq" DESC LIMIT 1
             ), 0) END AS "Ceiling",
             CASE WHEN f."Through" >= 0 THEN f."ReadyThrough" ELSE {clock} END AS "ReadyAt", {clock} AS "ScanReadyAt"
             FROM fences f

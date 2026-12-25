@@ -9,7 +9,7 @@ using Elsa.Agent.Connections;
 using Elsa.Agent.Core.Contracts;
 using Elsa.Agent.Core.Models;
 using Elsa.Api.Capabilities;
-using Elsa.Connections.Core.Contracts;
+using Elsa.Connections.Core.Types;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
 using Microsoft.AspNetCore.Authentication;

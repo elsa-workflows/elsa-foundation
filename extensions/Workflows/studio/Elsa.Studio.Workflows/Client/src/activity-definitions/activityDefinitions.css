@@ -273,7 +273,7 @@
 .ad-impact-group.is-additive { border-left-color: var(--studio-accent); }
 .ad-impact-group.is-nonbehavioral { border-left-color: var(--studio-success); }
 .ad-impact-group.is-warning { border-left-color: var(--studio-warning); }
-.ad-impact-group.is-future { border-left-color: var(--studio-border-strong); }
+.ad-impact-group.is-future { border-left-color: var(--studio-text-muted); }
 .ad-impact-group h4, .ad-impact-group h5 { margin: 0; }
 .ad-impact-group h5 { color: var(--studio-text-muted); font-size: var(--studio-label-size); text-transform: none; }
 .ad-impact-group ul, .ad-publication-readiness ul, .ad-publication-diagnostics ol { display: grid; gap: .45rem; margin: .4rem 0 0; padding: 0; list-style: none; }
