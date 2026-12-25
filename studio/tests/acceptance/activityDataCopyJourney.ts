@@ -401,13 +401,17 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     await expect(condition).toContainText("Payload (Workflow)");
     await condition.scrollIntoViewIfNeeded(); await capture(page, info, "switch-copied-condition");
     await sections.getByRole("tab", { name: "Inputs", exact: true }).click();
-    // The preserved body reads args.customer. Beside a canvas, keep its remapped producer, the copied Get Customer,
-    // in view; narrow layouts cannot show the canvas beside the inspector, so give the inspector the full width.
+    // The preserved body reads args.customer. Beside a canvas, widen the inspector until it fits and keep its remapped
+    // producer, the copied Get Customer, in view; narrow layouts show the inspector over the full width.
     await s.select(copiedPortable.nodeId);
     const source = page.locator(".wf-inspector-content .studio-code-editor-preview code");
     await expect(source).toHaveText("args.customer.customerId");
     const narrow = page.viewportSize()!.width <= 600;
-    if (!narrow) { await node(copiedProducer.nodeId).scrollIntoViewIfNeeded(); await expect(node(copiedProducer.nodeId)).toBeInViewport(); }
+    if (!narrow) {
+      await page.getByRole("separator", { name: "Resize inspector panel" }).press("End");
+      await node(copiedProducer.nodeId).scrollIntoViewIfNeeded();
+      await expect(node(copiedProducer.nodeId)).toBeInViewport();
+    }
     await expect.poll(() => source.evaluate(code => code.scrollWidth <= code.clientWidth), { message: "Portable source is not truncated" }).toBe(true);
     await capture(page, info, "portable-copied-preserved");
     const minimal = process.env.UX_ACTIVITY_DATA_COMPOSITION === "minimal";
