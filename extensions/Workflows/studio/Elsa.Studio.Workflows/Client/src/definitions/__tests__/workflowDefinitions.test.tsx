@@ -56,7 +56,7 @@ const context = { baseUrl: "https://elsa.test", http: { getJson, postJson, putJs
 beforeEach(() => {
   definitions = [
     { id: "invoice", name: "Invoice evaluator", latestVersion: "2", publishedVersion: "1", publishedVersionId: "v1", publicationState: "published", draftId: "d1", tags: [{ tagId: "team", valueId: "sales" }] },
-    { id: "order", name: "Order intake" }
+    { id: "order", name: "Order intake", draftId: "d2" }
   ];
   links = [
     { rel: "workflow-definitions", href: "definitions" }, { rel: "workflow-definitions-page", href: "definitions/page" }, { rel: "workflow-definitions-query", href: "definitions/page" },
@@ -84,7 +84,8 @@ afterEach(() => {
 
 it("shows what runs and what is still a draft", async () => {
   await open();
-  expect(row("Invoice evaluator")!.textContent).toContain("PublishedDraft");
+  expect(row("Invoice evaluator")!.textContent).not.toContain("Draft");
+  expect(row("Order intake")!.textContent).toContain("Draft");
 });
 
 it("keeps the search, the view and the filters in the address and asks the server for them", async () => {
@@ -117,6 +118,17 @@ it("leaves out of a link what the server doesn't support without folders, tags, 
 it("names the tags of a workflow, also those beyond the first part of the catalog", async () => {
   await open("?columns=tags");
   await vi.waitFor(() => expect(row("Invoice evaluator")!.textContent).toContain("Team: Sales"));
+});
+
+it.each([
+  { hasUnpublishedChanges: true, shown: true },
+  { hasUnpublishedChanges: false, shown: false },
+  // The server can know that a workflow is published without knowing one version.
+  { hasUnpublishedChanges: undefined, publishedVersionId: undefined, shown: false }
+])("shows Draft beside Published only when the server says that the draft differs: %o", async ({ shown, ...facts }) => {
+  definitions = definitions.map(item => item.id === "invoice" ? { ...item, ...facts } : item);
+  await open();
+  expect(row("Invoice evaluator")!.textContent!.includes("PublishedDraft")).toBe(shown);
 });
 
 it("shows a folder that the address names, and goes back to it with the browser", async () => {

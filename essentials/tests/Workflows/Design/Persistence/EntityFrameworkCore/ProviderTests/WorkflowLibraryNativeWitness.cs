@@ -27,6 +27,9 @@ internal static class WorkflowLibraryNativeWitness
             db.Definitions.AddRange(new WorkflowDefinition { Id = "alpha", Name = "Same", TenantId = tenant, CreatedAt = now, LastModifiedAt = now },
                 new WorkflowDefinition { Id = "alpha ", Name = "Same", TenantId = tenant, CreatedAt = now, LastModifiedAt = now.AddTicks(1) });
             db.Versions.Add(new WorkflowDefinitionVersion("alpha", "1.0.0", "{}") { Id = "version-alpha", TenantId = tenant, CreatedAt = now, LastModifiedAt = now });
+            db.Versions.Add(new WorkflowDefinitionVersion("alpha ", "1.0.0", """{"name":"a"}""") { Id = "version-sibling", TenantId = tenant, CreatedAt = now, LastModifiedAt = now });
+            db.Drafts.Add(new WorkflowDefinitionDraft { Id = "draft-sibling", WorkflowDefinitionId = "alpha ", TenantId = tenant,
+                CreatedAt = now, LastModifiedAt = now, StateSource = """{"name":"A"}""" });
             db.Drafts.AddRange(new WorkflowDefinitionDraft { Id = "draft-z", WorkflowDefinitionId = "alpha", TenantId = tenant,
                     CreatedAt = now.AddMinutes(-1), LastModifiedAt = now, StateSource = "{}" },
                 new WorkflowDefinitionDraft { Id = "draft-a", WorkflowDefinitionId = "alpha", TenantId = tenant,
@@ -49,9 +52,11 @@ internal static class WorkflowLibraryNativeWitness
             Assert.NotNull(first.NextContinuationToken); Assert.Equal(2, first.TotalCount);
             var second = await library.ListDefinitionsAsync(new(FolderId: folder.Id, Sort: "modified", PageSize: 1, ContinuationToken: first.NextContinuationToken), "alice");
             Assert.NotEqual(Assert.Single(first.Items).Definition.Id, Assert.Single(second.Items).Definition.Id);
-            Assert.Equal(1, first.Items.Concat(second.Items).Sum(item => item.VersionCount));
+            Assert.Equal(2, first.Items.Concat(second.Items).Sum(item => item.VersionCount));
             var alpha = first.Items.Concat(second.Items).Single(item => item.Definition.Id == "alpha");
             Assert.Equal("draft-z ", alpha.DraftId); Assert.Equal("1.0.0", alpha.DraftSourceVersion);
+            var published = await library.GetVersionsAsync(["version-alpha", "version-sibling"]);
+            Assert.True(published["version-alpha"].EqualsDraft); Assert.False(published["version-sibling"].EqualsDraft);
             var policy = new WorkflowLibraryReadScope("native-policy-1", ["ALPHA", "alpha "]);
             var policyPage = await library.ListDefinitionsAsync(new(PageSize: 1), "alice", policy);
             Assert.Equal(2, policyPage.TotalCount); Assert.NotNull(policyPage.NextContinuationToken);

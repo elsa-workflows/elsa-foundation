@@ -42,6 +42,8 @@ export interface WorkflowDefinitionSummary {
   /** Version currently published by the host, independent of the latest saved version. */
   publishedVersionId?: string | null;
   publishedVersion?: string | null;
+  /** The draft was saved after the published version was made. Only told for a published workflow. */
+  hasUnpublishedChanges?: boolean | null;
   versionCount: number;
   /** Server publication lifecycle. Omitted on design-only hosts. */
   publicationState?: WorkflowDefinitionPublicationState | null;

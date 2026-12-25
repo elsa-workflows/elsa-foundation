@@ -77,7 +77,7 @@ public sealed class WorkflowDefinitionPublicationStateProjectionTests
             2,
             "version-1",
             "1.0.0",
-            [new("version-1", "1.0.0"), new("version-2", "2.0.0")]);
+            [new("version-1", "1.0.0", EqualsDraft: true), new("version-2", "2.0.0", EqualsDraft: false)]);
         var endpoint = new Endpoint(
             new OneDefinitionStore(),
             new FixedProjectionStore(projection),
@@ -95,6 +95,28 @@ public sealed class WorkflowDefinitionPublicationStateProjectionTests
         Assert.Equal("1.0.0", view.DraftSourceVersion);
         Assert.Equal("version-1", view.PublishedVersionId);
         Assert.Equal("1.0.0", view.PublishedVersion);
+    }
+
+    [Theory]
+    [InlineData("draft-orders", "version-1", false)]
+    [InlineData("draft-orders", "version-2", true)]
+    [InlineData("draft-orders", null, null)] // Nothing is published, so there is nothing to compare with.
+    [InlineData(null, "version-1", null)]
+    public async Task List_tells_whether_the_draft_differs_from_the_published_version(string? draftId, string? publishedVersionId, bool? expected)
+    {
+        var projection = new WorkflowDefinitionListProjection("orders", draftId, "version-2", "2.0.0", 2,
+            Versions: [new("version-1", "1.0.0", EqualsDraft: true), new("version-2", "2.0.0", EqualsDraft: false)]);
+        var endpoint = new Endpoint(
+            new OneDefinitionStore(),
+            new FixedProjectionStore(projection),
+            new StubPublicationStateLookup(new Dictionary<string, WorkflowDefinitionPublicationSummary>
+            {
+                ["orders"] = new(publishedVersionId is null ? WorkflowDefinitionPublicationState.Retracted : WorkflowDefinitionPublicationState.Published, publishedVersionId)
+            }));
+
+        var view = Assert.Single((await endpoint.HandleAsync(new ListDefinitions(null, null, null, null, null, "all"), CancellationToken.None)).Items);
+
+        Assert.Equal(expected, view.HasUnpublishedChanges);
     }
 
     [Fact]

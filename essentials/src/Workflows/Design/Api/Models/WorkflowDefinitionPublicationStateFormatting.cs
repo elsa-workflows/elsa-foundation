@@ -1,4 +1,5 @@
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
+using Elsa.Workflows.Design.Persistence.Core.Models;
 
 namespace Elsa.Workflows.Design.Api.Models;
 
@@ -21,20 +22,19 @@ public static class WorkflowDefinitionPublicationStateFormatting
     public static WorkflowDefinitionView WithPublicationState(
         this WorkflowDefinitionView view,
         IReadOnlyDictionary<string, WorkflowDefinitionPublicationSummary>? summaries,
-        IReadOnlyDictionary<string, string>? versionsById = null)
+        IReadOnlyDictionary<string, WorkflowDefinitionVersionProjection>? versionsById)
     {
         if (summaries is null || !summaries.TryGetValue(view.Id, out var summary))
             return view;
-        var publishedVersion = summary.PublishedVersionId is { } versionId &&
-                              versionsById is not null &&
-                              versionsById.TryGetValue(versionId, out var version)
-            ? version
+        var publishedVersion = summary.PublishedVersionId is { } versionId
+            ? versionsById?.GetValueOrDefault(versionId)
             : null;
         return view with
         {
             PublicationState = ToWire(summary.State),
             PublishedVersionId = summary.PublishedVersionId,
-            PublishedVersion = publishedVersion
+            PublishedVersion = publishedVersion?.Version,
+            HasUnpublishedChanges = publishedVersion is null || view.DraftId is null ? null : !publishedVersion.EqualsDraft
         };
     }
 }

@@ -3,5 +3,9 @@
 .wf-tag-values > li > .studio-field { flex: 1; }
 .wf-tag-values > li > label { display: flex; align-items: center; gap: var(--studio-space-2); }
 
-.wf-tag-filters { display: grid; gap: 8px; }
-.wf-tag-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.wf-tag-filters { display: grid; justify-items: start; gap: 8px; }
+.wf-tag-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+/* A choice and a hint stand on the line of the fields and buttons beside them. */
+.wf-tag-filter > :is(.studio-choice-field, small) { display: inline-flex; min-height: var(--studio-control-height); align-items: center; }
+.wf-tag-filter > small { color: var(--studio-text-muted); font-size: var(--studio-label-size); }
+.wf-tag-filter > .studio-choice-field > input { align-self: center; margin: 0; }

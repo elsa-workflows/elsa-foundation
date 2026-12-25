@@ -76,7 +76,8 @@ public sealed class EfWorkflowDefinitionListProjectionStore(WorkflowsDesignDbCon
                 rows?.Length ?? 0,
                 draft?.SourceVersionId,
                 draftSourceVersion?.Version,
-                rows?.Select(version => new WorkflowDefinitionVersionProjection(version.Id, version.Version)).ToArray() ?? []);
+                rows?.Select(version => new WorkflowDefinitionVersionProjection(version.Id, version.Version,
+                    draft is not null && StringComparer.Ordinal.Equals(version.StateSource, draft.StateSource))).ToArray() ?? []);
         }).ToArray();
     }
 

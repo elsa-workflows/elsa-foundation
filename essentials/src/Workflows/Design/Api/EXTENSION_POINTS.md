@@ -156,7 +156,7 @@ direct requests to optional routes.
 `CreateFolderAsync(name, parentId, actorId)`, `RenameFolderAsync(id, name, revision, actorId)`,
 `MoveFolderAsync(id, parentId, revision, actorId)`, `DeleteEmptyFolderAsync(id, revision, actorId)`,
 `MoveDefinitionsAsync(ids, folderId, actorId, operationKey)`,
-`ListDefinitionsAsync(query, subjectId, readScope)`, `GetVersionLabelsAsync(versionIds)`, `GetOrganizationAsync(definitionId)`,
+`ListDefinitionsAsync(query, subjectId, readScope)`, `GetVersionsAsync(versionIds)`, `GetOrganizationAsync(definitionId)`,
 `ReplaceTagsAsync(definitionId, revision, tags, actorId, operationKey)`,
 `EditTagsAsync(edit, actorId)`, `ListTagsAsync(search, pageSize, cursor)`, `GetTagAsync(id)`,
 `CreateTagAsync(input, actorId)`, `CreateTagAsync(input, actorId, operationKey)`, `FindTagByOperationKeyAsync(operationKey)`,
@@ -206,8 +206,9 @@ handlers use an unrestricted tenant query scope. Per-item authorization remains 
 filtering an already completed page is not a supported substitute for query visibility.
 
 Paged rows retain the library query's membership/count and enrich only that bounded page through
-`IWorkflowDefinitionPublicationStateLookup`. `GetVersionLabelsAsync` resolves at most 100 explicitly
-referenced version identities to labels without loading authored payloads or complete history.
+`IWorkflowDefinitionPublicationStateLookup`. `GetVersionsAsync` resolves at most 100 explicitly
+referenced version identities to their version, and tells whether the current draft holds the same workflow. The database makes
+that comparison, so no authored payloads or complete history are loaded.
 Publication membership indexes are not a substitute for current lifecycle evidence; absent lookup
 evidence leaves publication state unknown. Soft-deleted organization remains readable, with
 assignment and placement action hints disabled.

@@ -42,11 +42,11 @@ export function TriggersPage({ api, client, initialCreateOpen, navigate }: {
       incomplete={actor.state === "error" && !triggers.error ? { message: `What you may do here could not be checked. ${errorMessage(actor.error)}`, onRetry: reloadActor } : undefined}
       empty={{ icon: <Zap size={20} />, description: "This page lists triggers that are set up here, not the HTTP, event or schedule activities inside your workflows. Create one to start several workflows from the same trigger." }}
       columns={[
-        { id: "name", header: "Name", render: trigger => <>
-          <StudioLink className="studio-row-link" href={triggerPath(trigger.id)} navigateToStudioPath={navigate}>{trigger.name}</StudioLink>
-          {trigger.origin.configurationReadOnly ? <small className="wf-trigger-muted">Source-managed</small> : null}
-          <Findings items={trigger.findings} variant="inline" />
-        </> },
+        { id: "name", header: "Name", render: trigger => <StudioLink className="studio-row-link" href={triggerPath(trigger.id)} navigateToStudioPath={navigate}>{trigger.name}</StudioLink>,
+          detail: trigger => trigger.origin.configurationReadOnly || trigger.findings.length > 0 ? <>
+            {trigger.origin.configurationReadOnly ? "Source-managed" : null}
+            <Findings items={trigger.findings} variant="inline" />
+          </> : null },
         { id: "type", header: "Type", render: trigger => {
           const { icon: Icon, accent, displayName } = resolveTriggerTypeSummary(trigger.typeKey, trigger.schemaVersion, types, presentations, editors);
           return <span className="wf-trigger-type-badge" data-accent={accent}><Icon size={14} aria-hidden />{displayName}</span>;

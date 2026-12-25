@@ -26,6 +26,19 @@ for (const theme of ["light", "dark"]) for (const width of [320, 390, 1440]) {
   });
 }
 
+test("the controls under More filters stand on one line, and Columns adds a column", async ({ page }) => {
+  await page.goto("/?mode=workflow-library");
+  await page.getByRole("button", { name: "More filters" }).click();
+  const [add, manage] = await Promise.all([page.getByRole("button", { name: "Add tag condition" }), page.getByRole("link", { name: "Manage tags" })].map(control => control.boundingBox()));
+  expect(add!.y + add!.height / 2).toBeCloseTo(manage!.y + manage!.height / 2, 0);
+
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Folder" }).click();
+  await expect(page.getByRole("columnheader", { name: "Folder" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Columns" })).toBeFocused();
+});
+
 test("tags, a saved view and favorites organize a workflow", async ({ page }) => {
   await page.goto("/?mode=workflow-library");
   await openMenu(page, "Collect overdue payment", "Edit tags");
