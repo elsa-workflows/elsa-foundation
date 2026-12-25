@@ -485,9 +485,8 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
     startup, outside this method.
 
   It needs the migration host of specification 1236 implemented on the initiative branch.
-- **The migration host is temporary** (1236 Q12). #5800's app profiles replace it, and its cleanup removes
-  `apps/Elsa.Migration.Host`. The CLI's closure and configuration follow the host, so that cleanup must move the CLI's
-  reference and the two wiring calls to whatever replaces the host. The CLI is temporary in the same way.
+- **The migration host stays as long as the CLI does.** The tool package carries the host's composition, so removing
+  `Elsa.Migration.Host` first needs another home for the CLI's reference and the two wiring calls.
 - **Converter diagnostics this specification relies on.** The converter maps a direct call of an Elsa 3 global to the
   registered prefixed host function that carries the same member name (direct calls only), and diagnoses unregistered
   variable types. Its storage-driver change reports `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED` and

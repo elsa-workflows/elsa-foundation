@@ -5,11 +5,11 @@ add the settings below.
 
 ## Convert
 
-Export the workflows from Elsa 3 as JSON. Install the conversion tool, which needs the .NET 10 SDK, in the version that
-belongs to your image, and run it on the folder or `.zip` with the export:
+Export the workflows from Elsa 3 as JSON. Install the conversion tool, which needs the .NET 10 SDK, and run it on the
+folder or `.zip` with the export. Use the newest version of the tool with the newest image:
 
 ```sh
-dotnet tool install Elsa3.Migration.Cli --global --version <package version> \
+dotnet tool install Elsa3.Migration.Cli --global --prerelease \
   --add-source https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json
 elsa3-migration workflows inventory <export> --out converted
 ```
@@ -25,7 +25,15 @@ ready.
 ## Load
 
 The settings are in [`converted-workflows.env`](converted-workflows.env). With [`docker-compose.yml`](docker-compose.yml),
-put that file and `migrated/` next to it, and add a `docker-compose.override.yml`:
+download that file next to it, copy the converted folder there and add an override. `files` is the address from
+[Try a preview](../../../docs/try-a-preview.md#install):
+
+```sh
+curl -fsSLO "$files/converted-workflows.env"
+cp -r converted/migrated .
+```
+
+`docker-compose.override.yml`:
 
 ```yaml
 services:
@@ -35,7 +43,8 @@ services:
       - ./migrated:/app/migrated:ro
 ```
 
-Then run `docker compose up --detach --wait`. Without Compose, pass the same file with `--env-file` and mount the folder
+Then run `docker compose up --detach --wait`. The server reads the files when it starts, so after converting again,
+replace `migrated/` and run `docker compose restart server`. Without Compose, pass the same file with `--env-file` and mount the folder
 at `/app/migrated`.
 
 To check the deployment before you load your own workflows, mount the [sample folder](example-migrated). It publishes the

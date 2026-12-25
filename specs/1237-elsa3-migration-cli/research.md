@@ -14,7 +14,7 @@ Facts are from the initiative branch at the commit this specification was cut fr
   already pins.
 
 **Decision**: add a console project, `Elsa3.Migration.Cli`, at `extensions/Elsa3/src/Migration/Cli/`
-(`OutputType` `Exe`, `IsPackable` `false`). It is a thin entry over the tooling library `Elsa3.Migration.Tooling`
+(`OutputType` `Exe`, `PackAsTool`). It is a thin entry over the tooling library `Elsa3.Migration.Tooling`
 (`extensions/Elsa3/src/Migration/Tooling/`), which holds the pipeline. It parses `workflows inventory` and
 `workflows assess` with System.CommandLine, calls the tooling in-process, prints the output path or the refusal line,
 and returns the exit code (FR-004, FR-005). The engineer runs it with

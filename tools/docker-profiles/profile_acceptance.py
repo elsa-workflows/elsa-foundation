@@ -10,7 +10,6 @@ from uuid import uuid4
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 IMPORT_FIXTURES = REPOSITORY / "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Fixtures"
-MIGRATED_FIXTURE = REPOSITORY / "docker/profiles/essentials/example-migrated"
 
 
 class ProfileRequestError(RuntimeError):
@@ -115,34 +114,24 @@ def verify_elsa3_import(request_json):
             "publishedReusableVersion": publications[0]["activityDefinitionVersionId"], "callerExecution": execution}
 
 
-def verify_migrated_files(request_json, find_activities):
-    activity, = json.loads((MIGRATED_FIXTURE / "activities/activities.json").read_text(encoding="utf-8"))
-    workflow, = json.loads((MIGRATED_FIXTURE / "workflows/example.json").read_text(encoding="utf-8"))
-    node = workflow["state"]["rootActivity"]
-    definitions = find_activities(activity["activityTypeKey"])
-    if len(definitions) != 1 or definitions[0]["headVersionId"] != node["activityVersionId"]:
-        raise RuntimeError(f"Mounted activity did not reconcile at the workflow's pinned version: {definitions}")
-
-    definition_id = workflow["definitionId"]
-    slots = request_json(f"/runtime/workflows/activation-slots/{quote(definition_id, safe='')}")
-    active = [slot["activeActivationId"] for slot in slots["items"] if slot["activeActivationId"]]
-    if len(active) != 1:
-        raise RuntimeError(f"Expected one active publication at readiness for {definition_id}: {slots}")
-    executables = request_json("/runtime/workflows/executables")
-    references = [
-        (item["artifactId"], reference["sourceReferenceId"])
-        for item in executables["items"] if item["definitionId"] == definition_id
-        for reference in item["references"] if reference["live"]
-    ]
-    if len(references) != 1:
-        raise RuntimeError(f"Expected one live runtime source reference for {definition_id}: {references}")
-    artifact_id, source_reference_id = references[0]
-    execution = execute(request_json, artifact_id, source_reference_id)
-    if node["nodeId"] not in execution["executedNodes"]:
-        raise RuntimeError(f"Mounted workflow did not execute its reconciled activity: {execution}")
-    return {"definitionId": definition_id, "activityVersionId": node["activityVersionId"],
-            "activeActivationId": active[0], "execution": execution,
-            "output": node["inputs"][0]["value"]["value"]}
+def verify_converted_workflows(request_json, folder):
+    """Run every workflow of a migrated/ folder. The host published them before it reported ready."""
+    executables = request_json("/runtime/workflows/executables")["items"]
+    executions = {}
+    for path in sorted((folder / "workflows").glob("*.json")):
+        workflow, = json.loads(path.read_text(encoding="utf-8"))
+        definition_id = workflow["definitionId"]
+        references = [(item["artifactId"], reference["sourceReferenceId"])
+                      for item in executables if item["definitionId"] == definition_id
+                      for reference in item["references"] if reference["live"]]
+        if len(references) != 1:
+            raise RuntimeError(f"Expected one live runtime source reference for {definition_id}: {references}")
+        executions[definition_id] = execute(request_json, *references[0])
+        if not executions[definition_id]["executedNodes"]:
+            raise RuntimeError(f"Converted workflow {definition_id} ran no activity")
+    if not executions:
+        raise RuntimeError(f"{folder} holds no converted workflows")
+    return executions
 
 
 def verify_secret_store(request_json):

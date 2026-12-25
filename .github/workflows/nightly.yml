@@ -697,11 +697,24 @@ jobs:
           package=$(basename cli-package/dotnet-elsa.*.nupkg .nupkg)
           dotnet tool install dotnet-elsa --tool-path elsa-cli --version "${package#dotnet-elsa.}" --add-source cli-package
 
+      # Its tests run it from the build output. Only the installed package shows that it carries its settings files.
+      - name: Convert an Elsa 3 workflow with the conversion tool from source
+        run: |
+          dotnet pack extensions/Elsa3/src/Migration/Cli -c Release -p:RestoreLockedMode=true -o "$RUNNER_TEMP/conversion-package"
+          mkdir "$RUNNER_TEMP/elsa3-export"
+          cp extensions/Elsa3/tests/Migration/Fixtures/export/{workflows/sales/quote-builder,activities/calculate-discount}.json \
+            "$RUNNER_TEMP/elsa3-export"
+          cd "$RUNNER_TEMP"
+          package=$(basename conversion-package/Elsa3.Migration.Cli.*.nupkg .nupkg)
+          dotnet tool install Elsa3.Migration.Cli --tool-path conversion-cli --version "${package#Elsa3.Migration.Cli.}" \
+            --add-source conversion-package
+          conversion-cli/elsa3-migration workflows inventory elsa3-export --out converted
+
       - name: Migrate PostgreSQL with the tool and start each database preset
         run: |
           source "$RUNNER_TEMP"/profile/*/demo.env
           python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant essentials --timeout 300 \
-            --migration-tool "$RUNNER_TEMP/elsa-cli"
+            --migration-tool "$RUNNER_TEMP/elsa-cli" --converted "$RUNNER_TEMP/converted/migrated"
 
   published-image-pair:
     if: github.event_name == 'schedule' || inputs.suite == 'published-images'

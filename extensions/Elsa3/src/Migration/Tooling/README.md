@@ -12,7 +12,7 @@ Install the .NET tool. The [Essentials image](../../../../../docker/profiles/ess
 what it writes:
 
 ```bash
-dotnet tool install Elsa3.Migration.Cli --global --version <package version> \
+dotnet tool install Elsa3.Migration.Cli --global --prerelease \
   --add-source https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json
 ```
 

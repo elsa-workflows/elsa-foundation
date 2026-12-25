@@ -6,8 +6,8 @@
 
 ## Summary
 
-Add a console project, `Elsa3.Migration.Cli`, at `extensions/Elsa3/src/Migration/Cli/`, that engineers run from their
-clone with `dotnet run`. It references the Elsa 3 migration host of specification 1236 (`apps/Elsa.Migration.Host`),
+Add a console project, `Elsa3.Migration.Cli`, at `extensions/Elsa3/src/Migration/Cli/`, that ships as a .NET
+tool and also runs from a clone with `dotnet run`. It references the Elsa 3 migration host of specification 1236 (`apps/Elsa.Migration.Host`),
 so every feature the host composes, the engineer's own included, is in its build, plus the Elsa 3 projects of the
 addition list. It is a thin entry over a new tooling library, `Elsa3.Migration.Tooling`, in
 `extensions/Elsa3/src/Migration/Tooling/`. The tooling:
@@ -132,7 +132,7 @@ extensions/Elsa3/src/Activities/Design/Import/Reconciliation/Services/
 └── Elsa3FolderImportTask.cs                    # now calls Elsa3ImportRun
 
 extensions/Elsa3/src/Migration/Cli/             # Elsa3.Migration.Cli (console; references apps/Elsa.Migration.Host)
-├── Elsa3.Migration.Cli.csproj                  # writes the host project folder as assembly metadata
+├── Elsa3.Migration.Cli.csproj                  # packs the tool with the settings files it reads
 ├── Program.cs                                  # workflows inventory, assess; argument rules; exit codes
 └── elsa3-migration.features.json               # the Elsa 3 addition list
 
