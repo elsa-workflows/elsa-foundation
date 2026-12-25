@@ -140,6 +140,44 @@ public sealed class RecordableValuePlanTests
     }
 
     [Fact]
+    public void Only_the_workflow_output_that_a_withheld_value_reaches_is_sensitive()
+    {
+        var values = Plan(Sequence("root",
+                Set("copy", "v-copy", VariableRead("value", "v-token")),
+                SetOutput("leak", "Leak", VariableRead("value", "v-copy")),
+                SetOutput("total", "Total", Literal("value", 3, "Int32"))),
+            Variable("v-copy", "Copy"), new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive));
+
+        Assert.True(values.IsOutputSensitive("Leak"));
+        Assert.False(values.IsOutputSensitive("Total"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Every_workflow_output_is_sensitive_when_a_script_that_reads_a_withheld_value_can_set_outputs(bool usesWorkflowState)
+    {
+        var values = Plan(Sequence("root",
+                Script("workflowState.setOutput(names.next(), variables.Token);", usesWorkflowState: usesWorkflowState),
+                SetOutput("total", "Total", Literal("value", 3, "Int32"))),
+            new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive));
+
+        Assert.Equal(usesWorkflowState, values.IsOutputSensitive("Total"));
+        Assert.Equal(usesWorkflowState, values.IsOutputSensitive("Named by the script"));
+    }
+
+    [Fact]
+    public void A_script_that_can_read_a_sensitive_output_withholds_what_it_returns()
+    {
+        var values = Plan(Sequence("root",
+                SetOutput("leak", "Leak", VariableRead("value", "v-token")),
+                Script("return workflowState.getOutput('Leak');", usesWorkflowState: true)),
+            new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive));
+
+        Assert.Equal(["result"], Withheld(values.Steps["script"].Outputs));
+    }
+
+    [Fact]
     public void A_correlation_id_that_supplies_a_protected_input_is_withheld_where_it_is_set()
     {
         var correlation = new Dictionary<string, ExpressionParameterBinding> { ["id"] = new WorkflowInstanceExpressionParameterBinding(WorkflowInstanceExpressionParameterBinding.Members.CorrelationId) };

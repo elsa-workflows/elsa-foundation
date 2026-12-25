@@ -24,9 +24,15 @@ public sealed record RecordableStep(IReadOnlyList<RecordableValue> Inputs, IRead
 /// <param name="Variables">The workflow variables by the name the engine keeps them under.</param>
 /// <param name="SensitiveVariables">Those of the variables that are marked sensitive or that a protected value flows through.</param>
 /// <param name="SensitiveInputs">The same for the run's own inputs, by name.</param>
+/// <param name="SensitiveOutputs">The workflow outputs that a step sets to a protected value, by name.</param>
+/// <param name="EveryOutputSensitive">Whether a script that handles a protected value can set outputs. A script does not say which outputs it sets.</param>
 public sealed record RecordableValues(IReadOnlyDictionary<string, RecordableStep> Steps, IReadOnlyDictionary<string, RecordableValue> Variables,
-    IReadOnlySet<string> SensitiveVariables, IReadOnlySet<string> SensitiveInputs)
+    IReadOnlySet<string> SensitiveVariables, IReadOnlySet<string> SensitiveInputs,
+    IReadOnlySet<string> SensitiveOutputs, bool EveryOutputSensitive)
 {
+    /// <summary>Whether a protected value flows through the workflow output of this name.</summary>
+    internal bool IsOutputSensitive(string name) => EveryOutputSensitive || SensitiveOutputs.Contains(name);
+
     /// <summary>Whether the workflow has any value that is not recorded.</summary>
     internal bool HoldsWithheld { get; } = SensitiveVariables.Count != 0 || SensitiveInputs.Count != 0 ||
         Variables.Values.Concat(Steps.Values.SelectMany(step => step.Inputs.Concat(step.Outputs))).Any(value => value.Withheld);

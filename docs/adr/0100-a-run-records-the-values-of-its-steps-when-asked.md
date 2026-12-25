@@ -58,8 +58,13 @@ answered neither question about a step, its inputs and its outputs, and needed h
 ### Who can read it
 
 - The details of an activity execution list its values without content, under the permission to inspect the run.
-- The run's details show the inputs it was started with and the current value of each workflow variable under the
-  sensitive-inspect permission, and redact the ones that a recording would withhold.
+- The run's details show the inputs it was started with, the current value of each workflow variable and the outputs of a
+  finished run under the sensitive-inspect permission, and redact the ones that a recording would withhold. When a script that
+  handles a withheld value can set outputs, every output is redacted, because a script does not say which outputs it sets.
+- The outputs are redacted as well when the host no longer has the workflow or an activity it uses, because it then cannot
+  tell which ones are sensitive.
+- A run's correlation id and name are shown under the same permission whatever they were made from, because an operator
+  finds a run by them. An author does not put a secret in them.
 - Content is read one value at a time, under the permission to read payloads. Each read is recorded with the reader and the
   request, and a read that cannot be recorded returns nothing.
 - Erasing a value takes the permission to manage runs.
