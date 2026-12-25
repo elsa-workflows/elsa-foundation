@@ -5,13 +5,11 @@ using Kernel.Graph.Internal.Policies;
 namespace Kernel.Graph;
 
 /// <summary>
-/// Wires the engine without a container, as main's <c>ActivitiesFlowchartFeature</c> wires it with one: the same
-/// collaborators, the same built-in policies, both join semantics registered, and <see cref="FlowchartOptions"/>
-/// choosing between them (dead-path join by default).
+/// Wires the engine: the built-in policies, both join semantics, and <see cref="FlowchartOptions"/> choosing between
+/// them (dead-path join by default).
 /// </summary>
 public static class FlowchartEngines
 {
-    /// <summary>Main's built-in policies, in the order the feature registers them.</summary>
     public static IReadOnlyList<IFlowchartPolicy> BuiltInPolicies() =>
     [
         new DirectContinuationFlowchartPolicy(),

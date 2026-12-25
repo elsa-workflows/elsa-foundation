@@ -1,11 +1,12 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities.DispatchWorkflow.Runtime.Activities;
+using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Jint;
 using Elsa.Primitives.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,7 +45,7 @@ public sealed class RegisteredControlFlowTests
 
         Assert.Contains(current, services.GetServices<Activities.ActivityRegistration>());
         Assert.Equal(type, current.ImplementationType);
-        Assert.Equal(type, current.BindingImplementationType);
+        Assert.Equal(type, current.ImplementationType);
         Assert.Null(current.Unavailable);
         Assert.Equal((retryOnStart, retryOnBodyCompleted), current.CompositeInputRetry);
         Assert.Same(current, registry.Find(key, VersionOf(key)));
@@ -61,11 +62,7 @@ public sealed class RegisteredControlFlowTests
             registration => registration.Descriptor.Type == key);
         var descriptor = installed.Descriptor;
         var exact = new Activities.ActivityRegistration(type, descriptor, ForbiddenFactory);
-        var compatibility = Assert.IsType<CompositeCompatibility>(CompositeCompatibility.ForExactRegistration(exact));
-        Assert.Null(LegacyActivitySource.BridgeFor(installed));
-        var installedCompatibility = Assert.IsType<CompositeCompatibility>(CompositeCompatibility.ForExactRegistration(installed));
-        Assert.Same(installedCompatibility, NativeExecutableMapper.ReadCompositeCompatibility(installed));
-        Assert.Same(compatibility, NativeExecutableMapper.ReadCompositeCompatibility(exact));
+        var compatibility = Assert.IsType<CompositeCompatibility>(CompositeCompatibility.ForRegistration(exact));
 
         if (type == typeof(Switch))
         {
@@ -78,16 +75,8 @@ public sealed class RegisteredControlFlowTests
                 Assert.Single(compatibility.IterationVisibilityRules(["currentItem", "currentIndex"])));
         }
 
-        Assert.Null(NativeExecutableMapper.ReadCompositeCompatibility(new(descriptor, ForbiddenFactory)));
-        Assert.Null(NativeExecutableMapper.ReadCompositeCompatibility(new(type, descriptor, ForbiddenFactory, hasOpaqueFactory: true)));
-        Assert.Null(NativeExecutableMapper.ReadCompositeCompatibility(new(type, descriptor, ForbiddenFactory, invocationType: typeof(If))));
-        Assert.Null(NativeExecutableMapper.ReadCompositeCompatibility(new(type, descriptor with { Kind = Activities.ActivityKind.Leaf }, ForbiddenFactory)));
-        Assert.Null(NativeExecutableMapper.ReadCompositeCompatibility(new(typeof(InstalledCompositeTests.LeafActivity), descriptor, ForbiddenFactory)));
-
-        var fallback = LegacyActivitySource.Register(new Activities.ActivityRegistration(type, descriptor, ForbiddenFactory, hasOpaqueFactory: true), type);
-        Assert.Null(CompositeCompatibility.ForExactRegistration(fallback));
-        Assert.Same(Assert.IsType<CompositeCompatibility>(CompositeCompatibility.ForRegistration(fallback)),
-            NativeExecutableMapper.ReadCompositeCompatibility(fallback));
+        Assert.Null(CompositeCompatibility.ForRegistration(new(descriptor, ForbiddenFactory)));
+        Assert.Null(CompositeCompatibility.ForRegistration(new(typeof(InstalledCompositeTests.LeafActivity), descriptor, ForbiddenFactory)));
 
         static Activities.IActivityImplementation ForbiddenFactory(IServiceProvider _) =>
             throw new InvalidOperationException("Historical metadata must not activate a factory.");
@@ -448,6 +437,26 @@ public sealed class RegisteredControlFlowTests
         Assert.Equal(0, Entries(turn, "i:", "loop"));
         Assert.Equal(0, Entries(turn, "c:", "loop"));
         Assert.Equal("body finished" + Environment.NewLine + "continued" + Environment.NewLine, output.ToString());
+    }
+
+    [Fact]
+    public async Task Bulk_dispatch_reads_its_inputs_once_when_it_starts()
+    {
+        // The first pass spoils the variable both inputs were read from.
+        var spoil = Intrinsic("spoil", WorkflowIntrinsicKind.Set, new RuntimeVariableReference("retry", WorkflowScope),
+            Literal(WorkflowIntrinsicInputKeys.Value, "not a boolean", "String"));
+        var root = Node("bulk", BulkDispatchWorkflowsConstants.ActivityType,
+            [Literal("Items", new[] { "a", "b" }, "Object"), VariableRead("RetryFailedItems", "retry", WorkflowScope)],
+            Structure(BulkDispatchWorkflowsConstants.StructureKind, new { dispatch = "spoil" }),
+            [Slot(BulkDispatchWorkflowsConstants.DispatchSlotName, spoil)], version: "1.1.0");
+        using var services = RegisteredParallelTests.Host.BuildServices(
+            installed => Activities.ActivityServiceCollectionExtensions.AddActivity<BulkDispatchWorkflows>(installed));
+        var (model, workflow) = BuildModel(root, services, executable: Executable(root, Variable("retry", "Retry", false)));
+
+        var turn = await NativeTurn.StartAsync(model, workflow);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(2, Entries(turn, "c:", "spoil"));
     }
 
     private static int Entries(NativeTurn turn, string kind, string node) => turn.Recorded.Count(entry =>

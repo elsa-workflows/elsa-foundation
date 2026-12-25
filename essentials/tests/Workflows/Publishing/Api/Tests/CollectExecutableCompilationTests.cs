@@ -1,10 +1,9 @@
 using Elsa.Workflows.Publishing.Handlers;
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Events;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
@@ -47,23 +46,6 @@ public sealed class CollectExecutableCompilationTests
 
         Assert.Single(collecting.Contributions);
         Assert.Single(collecting.Contributions.SelectMany(x => x.NodeMetadata));
-    }
-
-    [Fact]
-    public async Task Legacy_metadata_source_is_adapted_into_the_generalized_event()
-    {
-        var handler = new CollectExecutableCompilation(
-            sources: [],
-            legacyMetadataSources: [new LegacySource()]);
-        var collecting = Event();
-
-        await handler.Handle(collecting, CancellationToken.None);
-
-        var contribution = Assert.Single(collecting.Contributions);
-        var claim = Assert.Single(contribution.NodeMetadata);
-        Assert.Equal("node-root", claim.ExecutableNodeId);
-        Assert.Equal("runtime.pin", claim.Key);
-        Assert.Equal("legacy", claim.Value);
     }
 
     [Fact]
@@ -366,14 +348,5 @@ public sealed class CollectExecutableCompilationTests
             ExecutableCompilationContext context,
             CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("boom");
-    }
-
-    private sealed class LegacySource : IExecutableNodeMetadataSource
-    {
-        public ValueTask<IReadOnlyCollection<ExecutableNodeMetadataContribution>> GetMetadataAsync(
-            ExecutableNodeMetadataContext context,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<IReadOnlyCollection<ExecutableNodeMetadataContribution>>(
-                [new ExecutableNodeMetadataContribution("node-root", "runtime.pin", "legacy")]);
     }
 }

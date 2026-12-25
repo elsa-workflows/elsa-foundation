@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Primitives.Activities;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -76,7 +76,7 @@ public sealed class LogOnKernelTests
         Assert.Equal((LogLevel.Information, Log.DefaultCategory, "Acme order shipped"), (entry.Level, entry.Category, entry.Text));
     }
 
-    private sealed class Hook(FixtureClrLeafInvocation runner, IServiceProvider services)
+    private sealed class Hook(FixtureLeafInvocation runner, IServiceProvider services)
     {
         public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
             runner.RunAsync(services, call, cancellationToken);

@@ -1,12 +1,11 @@
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Connectors.Slack.Models;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
-[Activity(Icon = "pencil")]
+[Activity("Slack.UpdateMessage", Icon = "pencil")]
 [Version("1.0.0")]
 [RefusesSecretBinding(nameof(Text), SecretBindingRefusalReason.EchoedToOutput)]
 [RefusesSecretBinding(nameof(Blocks), SecretBindingRefusalReason.EchoedToOutput)]
@@ -28,16 +27,16 @@ public sealed class UpdateMessage(
     [ActivityInput(Tier = InputTier.Optional, Description = "Slack Block Kit JSON array.")]
     public string? Blocks { get; set; }
 
-    protected override async ValueTask<ActivityTransition<SlackMessageResult>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         try
         {
             var body = SlackMessageBody.Create(Channel, Text, Blocks, threadTs: null, replyBroadcast: null, unfurlLinks: null, unfurlMedia: null);
             body["ts"] = Ts;
             var root = await CreateClient()
-                .PostJsonAsync(SlackApi.UpdateMessage, body, Connection, context, context.CancellationToken)
+                .PostJsonAsync(SlackApi.UpdateMessage, body, Connection, context.CancellationToken)
                 .ConfigureAwait(false);
-            return ActivityTransition.Complete(SlackMessageBody.ReadResult(root));
+            return Complete(SlackMessageBody.ReadResult(root));
         }
         catch (SlackApiException exception)
         {

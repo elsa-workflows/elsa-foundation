@@ -1,5 +1,5 @@
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Activities.Graph.Runtime;
 
@@ -7,9 +7,8 @@ namespace Elsa.Activities.Graph.Runtime;
 /// Advertises that this engine can activate graph-backed nodes (<see cref="WellKnownRuntimeActivityConsumers.GraphActivity"/>).
 /// </summary>
 /// <remarks>
-/// Its own type for the same reason as <c>ClrActivityConsumerCapability</c>: <c>TryAddEnumerable</c>
-/// de-duplicates by implementation type, so two capabilities sharing one generic class silently collapse into
-/// whichever composed first. See that type's remarks for the defect this shape prevents.
+/// Its own type because <c>TryAddEnumerable</c> de-duplicates by implementation type: two capabilities sharing one
+/// generic class silently collapse into whichever composed first.
 /// </remarks>
 public sealed class GraphActivityConsumerCapability : IRuntimeActivityConsumerCapability
 {

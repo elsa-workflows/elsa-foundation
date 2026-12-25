@@ -1,3 +1,4 @@
+using Elsa.Activities.Bpmn.Core;
 using System.Text.Json;
 using Elsa.Activities.Bpmn.Interchange.Endpoints;
 using Elsa.Activities.Bpmn.Interchange.Models;
@@ -72,7 +73,7 @@ public sealed class BpmnTaskBindingInterchangeTests
         var structure = new BpmnAuthoredStructure([nested],
             [new("outer-start", BpmnElementTypes.StartEvent), new("sub", BpmnElementTypes.SubProcess, childNodeId: nested.NodeId), new("outer-end", BpmnElementTypes.EndEvent)],
             [new("entry", "outer-start", "sub"), new("exit", "sub", "outer-end")]);
-        var root = Process(Literal("brief", Brief)) with { Structure = new(Activities.BpmnProcess.StructureKind, Activities.BpmnProcess.StructureSchemaVersion, JsonSerializer.SerializeToElement(structure, Web)) };
+        var root = Process(Literal("brief", Brief)) with { Structure = new(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion, JsonSerializer.SerializeToElement(structure, Web)) };
         var exported = await new BpmnDocumentExporter(catalog).ExportAsync(root);
         Assert.Empty(exported.Omissions);
         var importer = new BpmnDocumentImporter(new BpmnWorkBinder(), catalog);
@@ -197,14 +198,14 @@ public sealed class BpmnTaskBindingInterchangeTests
         var inner = new BpmnAuthoredStructure([], [new BpmnElement("inner-start", BpmnElementTypes.StartEvent), new BpmnElement("summarize", BpmnElementTypes.EndEvent)],
             [new BpmnSequenceFlow("inner-flow", "inner-start", "summarize")]);
         var nested = new ActivityNode("child-sub", BpmnDocumentImporter.DefaultBpmnProcessActivityVersionId, [], [],
-            new ActivityNodeStructure(Activities.BpmnProcess.StructureKind, Activities.BpmnProcess.StructureSchemaVersion, JsonSerializer.SerializeToElement(inner, Web)));
+            new ActivityNodeStructure(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion, JsonSerializer.SerializeToElement(inner, Web)));
         var outer = Structure(Process(Literal("brief", "other value")));
         var structure = new BpmnAuthoredStructure(
             outer.Activities.Append(nested).ToArray(),
             outer.Elements.Append(new BpmnElement("sub", BpmnElementTypes.SubProcess, "Sub", nested.NodeId)).ToArray(),
             outer.SequenceFlows);
         var node = new ActivityNode("process", BpmnDocumentImporter.DefaultBpmnProcessActivityVersionId, [], [],
-            new ActivityNodeStructure(Activities.BpmnProcess.StructureKind, Activities.BpmnProcess.StructureSchemaVersion, JsonSerializer.SerializeToElement(structure, Web)));
+            new ActivityNodeStructure(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion, JsonSerializer.SerializeToElement(structure, Web)));
 
         var exported = await new BpmnDocumentExporter(new Catalog(Declared("brief"))).ExportAsync(node);
 
@@ -428,7 +429,7 @@ public sealed class BpmnTaskBindingInterchangeTests
             ],
             [new BpmnSequenceFlow("to-summarize", "start", "summarize"), new BpmnSequenceFlow("to-end", "summarize", "end")]);
         return new ActivityNode("process", BpmnDocumentImporter.DefaultBpmnProcessActivityVersionId, [], [],
-            new ActivityNodeStructure(Activities.BpmnProcess.StructureKind, Activities.BpmnProcess.StructureSchemaVersion, JsonSerializer.SerializeToElement(structure, Web)));
+            new ActivityNodeStructure(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion, JsonSerializer.SerializeToElement(structure, Web)));
     }
 
     private static BpmnAuthoredStructure Structure(ActivityNode node) => node.Structure!.Payload.Deserialize<BpmnAuthoredStructure>(Web)!;

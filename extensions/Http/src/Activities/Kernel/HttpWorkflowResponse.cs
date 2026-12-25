@@ -1,10 +1,7 @@
-extern alias ActivityContracts;
-
 using System.Collections.Frozen;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using ActivityContracts::Elsa.Activities;
 using Elsa.Activities.Http.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Models;

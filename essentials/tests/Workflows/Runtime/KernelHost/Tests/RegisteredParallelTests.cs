@@ -1,9 +1,8 @@
 using System.Text.Json;
 using Elsa.Activities.ControlFlow;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Sequence;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -27,7 +26,7 @@ public sealed class RegisteredParallelTests
 
         Assert.Contains(registration, services.GetServices<Activities.ActivityRegistration>());
         Assert.Equal(typeof(Parallel), registration.ImplementationType);
-        Assert.Equal(typeof(Parallel), registration.BindingImplementationType);
+        Assert.Equal(typeof(Parallel), registration.ImplementationType);
         Assert.Null(registration.Unavailable);
         Assert.IsType<Parallel>(registration.Create(scope.ServiceProvider));
     }
@@ -239,14 +238,12 @@ public sealed class RegisteredParallelTests
             Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledCompositeTests.ObserveOutcomesActivity>(services);
             services.AddSingleton<Activities.IActivityRegistry>(provider =>
             {
-                var declarations = provider.GetServices<RuntimeActivityRegistration>().ToArray();
-                var registered = new LegacyActivitySource(declarations, provider).Activities().ToArray();
                 var installed = provider.GetServices<Activities.ActivityRegistration>().ToArray();
                 // The prototype supplies only activities missing from the installed fixture. A synthetic
                 // entry must not make an older version selectable for a real installed activity.
-                var keys = registered.Concat(installed).Select(item => item.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
+                var keys = installed.Select(item => item.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
                 var others = FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => !keys.Contains(item.Descriptor.Type));
-                return new KernelActivityRegistry([.. registered, .. others, .. installed], [], provider);
+                return new KernelActivityRegistry([.. others, .. installed], [], provider);
             });
             configure?.Invoke(services);
             return services.BuildServiceProvider();

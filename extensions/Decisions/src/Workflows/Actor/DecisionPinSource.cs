@@ -1,4 +1,4 @@
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Persistence.Core;
 using Elsa.Decisions.Workflows.Runtime;

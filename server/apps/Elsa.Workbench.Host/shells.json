@@ -19,14 +19,7 @@
           "ActivitiesRuntimeHosting": {},
           "ActivitiesSequence": {},
           "ApiCapabilities": {},
-          "ClrActivityReconciliation": {
-            "Options": {
-              "FolderPath": "",
-              "RegisteredClrVersions": {
-                "Elsa.CreateUserTask": "2.0.2"
-              }
-            }
-          },
+          "ClrActivityReconciliation": {},
           "DiagnosticsOpenTelemetry": {},
           "DiagnosticsOpenTelemetryEntityFrameworkCore": {
             "ConnectionString": "Data Source=elsa-diagnostics.db"

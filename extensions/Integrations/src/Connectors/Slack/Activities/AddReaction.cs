@@ -1,18 +1,17 @@
 using System.Text.Json.Nodes;
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
-[Activity(Icon = "smile")]
+[Activity("Slack.AddReaction", Icon = "smile")]
 [Version("1.0.0")]
 public sealed class AddReaction(
     IHttpClientFactory httpClientFactory,
     IHttpConnectionApplicator connectionApplicator,
     ILoggerFactory loggerFactory)
-    : SlackActivity(httpClientFactory, connectionApplicator, loggerFactory)
+    : SlackActivity<ActivityUnit>(httpClientFactory, connectionApplicator, loggerFactory)
 {
     [ActivityInput(Tier = InputTier.Essential)]
     public string Channel { get; set; } = "";
@@ -23,7 +22,7 @@ public sealed class AddReaction(
     [ActivityInput(Key = nameof(EmojiName), DisplayName = "Emoji name", Tier = InputTier.Essential, Description = "Emoji name without colons. Requires reactions:write.")]
     public string EmojiName { get; set; } = "";
 
-    protected override async ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         try
         {
@@ -34,9 +33,9 @@ public sealed class AddReaction(
                 ["name"] = EmojiName.Trim().Trim(':')
             };
             await CreateClient()
-                .PostJsonAsync(SlackApi.AddReaction, body, Connection, context, context.CancellationToken)
+                .PostJsonAsync(SlackApi.AddReaction, body, Connection, context.CancellationToken)
                 .ConfigureAwait(false);
-            return ActivityTransition.Complete(ActivityUnit.Value);
+            return Complete(ActivityUnit.Value);
         }
         catch (SlackApiException exception)
         {

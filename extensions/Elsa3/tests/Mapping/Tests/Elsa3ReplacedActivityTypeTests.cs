@@ -12,12 +12,12 @@ namespace Elsa3.Mapping.Tests;
 /// </summary>
 public sealed class Elsa3ReplacedActivityTypeTests
 {
-    private static readonly string SendInvoiceKey = typeof(SendInvoiceActivity).FullName!;
+    private static readonly string SendInvoiceKey = $"Tests.{nameof(SendInvoiceActivity)}";
 
     [Fact]
     public async Task A_rebuilt_activity_is_found_for_the_elsa3_type_it_replaces()
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(SendInvoiceActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
         var invoice = Activity("invoice", "Acme.SendInvoice", ("customer", Literal("c-1")), ("AMOUNT", Literal("10", "Decimal")));
 
         var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Sequence("root", invoice)));
@@ -33,32 +33,32 @@ public sealed class Elsa3ReplacedActivityTypeTests
     [Fact]
     public async Task Two_claimants_make_the_alias_ambiguous()
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(SendInvoiceActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
 
         var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Sequence("root", Activity("shared", "Acme.Shared"))));
 
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code != "ELS3-NULL-POLICIES");
         Assert.Equal(Elsa3ActivityDiagnosticCodes.AmbiguousAlias, diagnostic.Code);
-        Assert.Contains(Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.DefinitionId(typeof(FirstSharedClaimActivity).FullName!)!, diagnostic.Message, StringComparison.Ordinal);
-        Assert.Contains(Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.DefinitionId(typeof(SecondSharedClaimActivity).FullName!)!, diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains(Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.DefinitionId($"Tests.{nameof(FirstSharedClaimActivity)}")!, diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains(Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.DefinitionId($"Tests.{nameof(SecondSharedClaimActivity)}")!, diagnostic.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task A_removed_claimant_no_longer_makes_the_alias_ambiguous()
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(SendInvoiceActivity).Assembly)
-            .WithRemoved(typeof(SecondSharedClaimActivity).FullName!);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register)
+            .WithRemoved($"Tests.{nameof(SecondSharedClaimActivity)}");
 
         var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Sequence("root", Activity("shared", "Acme.Shared"))));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Equal(catalog.VersionIdOf(typeof(FirstSharedClaimActivity).FullName!), Node(result.Value!.State, "shared").ActivityVersionId);
+        Assert.Equal(catalog.VersionIdOf($"Tests.{nameof(FirstSharedClaimActivity)}"), Node(result.Value!.State, "shared").ActivityVersionId);
     }
 
     [Fact]
     public async Task A_newer_version_without_the_declaration_ends_the_alias()
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(SendInvoiceActivity).Assembly)
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register)
             .WithVersionWithoutFacet(SendInvoiceKey, "999.0.0", Elsa3ReplacedActivityTypeIndex.FacetKind);
 
         var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Sequence("root", Activity("invoice", "Acme.SendInvoice"))));
@@ -72,7 +72,7 @@ public sealed class Elsa3ReplacedActivityTypeTests
     [Fact]
     public async Task A_full_elsa4_type_key_resolves_without_a_declaration()
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(SendInvoiceActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
 
         var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Sequence("root", Activity("invoice", SendInvoiceKey))));
 
@@ -83,7 +83,7 @@ public sealed class Elsa3ReplacedActivityTypeTests
     [Fact]
     public async Task The_built_in_map_wins_over_an_alias()
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(SendInvoiceActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
 
         var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(
             Sequence("root", Activity("write", "Elsa.WriteLine", ("text", Literal("hi"))))));

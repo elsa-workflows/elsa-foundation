@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using CShells.Features;
 using Elsa.Activities;
@@ -11,12 +10,16 @@ using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Activities.ControlFlow;
+using Elsa.Activities.DispatchWorkflow.Design;
+using Elsa.Activities.Flowchart;
+using Elsa.Activities.Graph.Runtime;
+using Elsa.Activities.Http;
 using Elsa.Activities.Primitives;
 using Elsa.Activities.Scheduling;
+using Elsa.Activities.Scripting;
 using Elsa.Activities.Sequence;
 using Elsa.Primitives.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using CompleteActivity = Elsa.Activities.Graph.Runtime.Activities.Complete;
 using DelayActivity = Elsa.Activities.Scheduling.Activities.Delay;
@@ -32,23 +35,24 @@ namespace Elsa3.Mapping.Tests.Support;
 
 /// <summary>
 /// An activity catalog built the way CLR reconciliation builds it: the shipped Elsa 4 modules' activity registrations,
-/// and the real <see cref="ClrAssemblyScanner"/> over the shipped activity assemblies that do not register yet, with the
+/// with the
 /// reconciler's stable definition and version ids. Tests
 /// resolve real type keys, versions, input keys, slots and outcomes through it (spec 236 SC-002), never a stub that
 /// answers any key.
 /// </summary>
 internal sealed class RealActivityCatalog : IActivityDefinitionLookup, IActivityDefinitionVersionStore
 {
-    private static readonly Lazy<IReadOnlyList<ActivityVersionReconciliationModel>> Shipped = new(() => [.. Scan(ShippedAssemblies!), .. ReadRegistered(services =>
+    private static readonly Lazy<IReadOnlyList<ActivityVersionReconciliationModel>> Shipped = new(() => ReadRegistered(services =>
     {
         IShellFeature[] modules =
         [
             new ActivitiesPrimitivesFeature(), new KernelActivitiesSchedulingFeature(), new ActivitiesControlFlowFeature(),
-            new ActivitiesSequenceFeature()
+            new ActivitiesSequenceFeature(), new ActivitiesScriptingFeature(), new ActivitiesFlowchartFeature(),
+            new GraphActivitiesRuntimeHostingFeature(), new DispatchWorkflowDesignFeature(), new KernelActivitiesHttpFeature()
         ];
         foreach (var module in modules)
             module.ConfigureServices(services);
-    })]);
+    }));
 
     private readonly List<CatalogVersion> _versions = [];
 
@@ -75,18 +79,11 @@ internal sealed class RealActivityCatalog : IActivityDefinitionLookup, IActivity
         typeof(CompleteActivity),
     ];
 
-    private static IReadOnlyList<Assembly> ShippedAssemblies { get; } =
-        Anchors.Select(anchor => anchor.Assembly).Distinct().ToArray();
-
-    /// <summary>Every activity version the shipped assemblies declare, as CLR reconciliation records them.</summary>
+    /// <summary>Every activity version the shipped modules register, as CLR reconciliation records them.</summary>
     public static IReadOnlyList<ActivityVersionReconciliationModel> ShippedModels => Shipped.Value;
 
     /// <summary>A catalog holding every shipped activity at its reconciled version.</summary>
     public static RealActivityCatalog Create() => new(Shipped.Value);
-
-    /// <summary>A catalog holding the shipped activities plus every activity in <paramref name="assemblies"/>.</summary>
-    public static RealActivityCatalog CreateWith(params Assembly[] assemblies) =>
-        new(Shipped.Value.Concat(Scan(assemblies)));
 
     /// <summary>A catalog holding the shipped activities plus the activities that <paramref name="register"/> installs.</summary>
     public static RealActivityCatalog CreateWith(Action<IServiceCollection> register) =>
@@ -115,7 +112,7 @@ internal sealed class RealActivityCatalog : IActivityDefinitionLookup, IActivity
     {
         Add(new ActivityVersionReconciliationModel(
             null, "1.0.0", activityTypeKey, activityTypeKey, "Test", null,
-            "elsa.clr-activity", "1", "elsa.clr-activity", "1", new object(),
+            "elsa.activity-registry", "1", "elsa.activity-registry", "1", new object(),
             inputs, [], [], ActivityExecutionType.Action));
         return this;
     }
@@ -284,40 +281,13 @@ internal sealed class RealActivityCatalog : IActivityDefinitionLookup, IActivity
             JsonSerializer.SerializeToElement(model.Descriptor, model.Descriptor.GetType(), Elsa.Serialization.Core.JsonBaseline.Options)));
     }
 
-    private static IEnumerable<ActivityVersionReconciliationModel> ReadRegistered(Action<IServiceCollection> register)
+    private static IReadOnlyList<ActivityVersionReconciliationModel> ReadRegistered(Action<IServiceCollection> register)
     {
         var services = new ServiceCollection();
         register(services);
         using var provider = services.BuildServiceProvider();
-        return new ClrActivityReconciliationSource(Scanner(), Options.Create(new ClrReconciliationOptions()),
-            provider.GetRequiredService<IActivityRegistry>()).Read(CancellationToken.None).AsTask().GetAwaiter().GetResult();
-    }
-
-    private static ClrAssemblyScanner Scanner() =>
-        new(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(), NullLogger<ClrAssemblyScanner>.Instance);
-
-    private static IReadOnlyList<ActivityVersionReconciliationModel> Scan(IEnumerable<Assembly> assemblies)
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "elsa3-mapping-catalog-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        try
-        {
-            foreach (var assembly in assemblies.Distinct())
-                File.Copy(assembly.Location, Path.Combine(directory, Path.GetFileName(assembly.Location)), overwrite: true);
-
-            return Scanner().Scan(directory);
-        }
-        finally
-        {
-            try
-            {
-                Directory.Delete(directory, recursive: true);
-            }
-            catch (IOException)
-            {
-                // Best-effort cleanup; a locked file must not fail the test.
-            }
-        }
+        return [.. new ClrActivityReconciliationSource(Options.Create(new ClrReconciliationOptions()),
+            provider.GetRequiredService<IActivityRegistry>()).Read(CancellationToken.None).AsTask().GetAwaiter().GetResult()];
     }
 
     private sealed record CatalogDefinition(

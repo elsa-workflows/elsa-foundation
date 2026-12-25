@@ -87,8 +87,8 @@ See the [domain-owned API specification](specs/220-domain-owned-apis/spec.md),
 [OpenAPI contract](specs/220-domain-owned-apis/contracts/management-api.openapi.yaml), and
 [validation quickstart](specs/220-domain-owned-apis/quickstart.md) for composition and compatibility details.
 
-Workbench supports BPMN authoring and XML interchange. The [BPMN composite](extensions/Bpmn/src/Composite/README.md)
-registers providers for start triggers and recurring schedules. The current workflow kernel cannot run BPMN processes.
+Workbench supports BPMN authoring and XML interchange. Elsa 4.0 cannot run BPMN processes: a workflow that contains one
+is refused when it is published ([ADR 0099](docs/adr/0099-clean-slate-execution-kernel.md)).
 
 Optional [managed external sign-in](extensions/Identity/src/Api/README.md)
 adds OIDC connections, explicit deployment overrides, prospective preview and guarded link/session administration.

@@ -5,8 +5,8 @@ using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Filters;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Activities.Runtime.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Locking.Core;
 using Elsa.Primitives.Contracts;
 using Elsa.Primitives.Diagnostics;
@@ -14,7 +14,6 @@ using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
@@ -183,7 +182,7 @@ public sealed class ActivityPublicationPreflightParityTests
                 new SequentialIdentityGenerator(),
                 TimeProvider.System,
                 receipts,
-                candidate == Candidate.RuntimeConsumerMissing ? null : [new ReadyActivationStrategy()], publicationEvaluator: evaluator);
+                candidate == Candidate.RuntimeConsumerMissing ? null : [new RuntimeActivityConsumerCapability(Consumer, [RuntimeActivityDescriptor.InitialSchemaVersion])], publicationEvaluator: evaluator);
         }
 
         public List<ActivityPublicationDesignMutation> Commits { get; } = [];
@@ -374,16 +373,6 @@ public sealed class ActivityPublicationPreflightParityTests
                 "provider-fingerprint",
                 new Dictionary<string, string>(),
                 DateTimeOffset.UnixEpoch);
-        }
-
-        private sealed class ReadyActivationStrategy : IActivityActivationStrategy
-        {
-            public string ConsumerKey => Consumer;
-            public IReadOnlyCollection<string> SupportedSchemaVersions => [RuntimeActivityDescriptor.InitialSchemaVersion];
-            public bool RequiresInputHydration => false;
-
-            public ValueTask<ActivityActivationLease> ActivateAsync(ActivityActivationStrategyRequest request, CancellationToken cancellationToken = default) =>
-                throw new NotSupportedException("Publication only reads what the strategy supports.");
         }
 
         private sealed class RecordingCommit(

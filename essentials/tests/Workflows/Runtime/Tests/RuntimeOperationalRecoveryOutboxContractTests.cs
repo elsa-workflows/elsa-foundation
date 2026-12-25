@@ -54,7 +54,7 @@ public sealed class RuntimeOperationalRecoveryOutboxContractTests
     }
 
     [Fact]
-    public void RecoveryCandidate_RequeuesFromLastCheckpointWithoutDomainRetry()
+    public void RecoveryCandidate_RequeuesFromLastCheckpoint()
     {
         var scanRequest = new RuntimeRecoveryScanRequest(
             now: _now,
@@ -70,16 +70,9 @@ public sealed class RuntimeOperationalRecoveryOutboxContractTests
             detectedAt: _now,
             requeueFromLastCheckpoint: true,
             metadata: new Dictionary<string, string>());
-        var retryDecision = new RuntimeDomainRetryDecision(
-            mode: RuntimeDomainRetryMode.DoNotRetry,
-            delay: null,
-            reason: "Operational recovery is not domain retry.",
-            metadata: new Dictionary<string, string>());
 
         Assert.Equal(TimeSpan.FromMinutes(1), scanRequest.HeartbeatTimeout);
         Assert.True(candidate.RequeueFromLastCheckpoint);
-        Assert.Equal(RuntimeDomainRetryMode.DoNotRetry, retryDecision.Mode);
-        Assert.Contains("not domain retry", retryDecision.Reason);
     }
 
     [Fact]
@@ -198,10 +191,6 @@ public sealed class RuntimeOperationalRecoveryOutboxContractTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new RuntimeRecoveryScanRequest(_now, TimeSpan.Zero, TimeSpan.FromMinutes(1), 10));
         Assert.Throws<ArgumentOutOfRangeException>(() => new RuntimeRecoveryScanRequest(_now, TimeSpan.FromMinutes(5), TimeSpan.Zero, 10));
         Assert.Throws<ArgumentException>(() => new RuntimeRecoveryScanRequest(_now, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(1), 10, ownerId: " "));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new RuntimeDomainRetryDecision(
-            RuntimeDomainRetryMode.RetryAfter,
-            TimeSpan.Zero,
-            "Back off."));
         Assert.Throws<ArgumentOutOfRangeException>(() => new RuntimePostCommitOutboxQuery(_now, 0));
         Assert.Throws<ArgumentException>(() => new RuntimePostCommitOutboxQuery(_now, 10, workflowExecutionId: " "));
         Assert.Throws<ArgumentException>(() => new RuntimePostCommitOutboxQuery(_now, 10, intentKind: " "));
@@ -234,7 +223,6 @@ public sealed class RuntimeOperationalRecoveryOutboxContractTests
         Assert.True(typeof(IRuntimeRecoveryScanner).IsInterface);
         Assert.True(typeof(IRuntimePostCommitOutboxStore).IsInterface);
         Assert.True(typeof(IRuntimePostCommitIntentDispatcher).IsInterface);
-        Assert.True(typeof(IRuntimeDomainRetryPolicy).IsInterface);
     }
 
     private RuntimePostCommitOutboxItem NewOutboxItem(

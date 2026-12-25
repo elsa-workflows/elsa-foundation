@@ -1,12 +1,10 @@
 using System.Text.Json;
-using Elsa.Activities.Bpmn.Internal;
 using Elsa.Activities.Bpmn.Interchange.Models;
 using Elsa.Activities.Bpmn.Interchange.Services;
 using Elsa.Activities.Bpmn.Models;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
-using BpmnProcessActivity = Elsa.Activities.Bpmn.Activities.BpmnProcess;
+using BpmnEventDefinitionTypes = global::Bpmn.Model.BpmnEventDefinitionTypes;
 
 namespace Elsa.Activities.Bpmn.Interchange.Tests;
 
@@ -69,7 +67,7 @@ public sealed class BpmnCompensationInterchangeTests
         Assert.Equal("host", throwEvent.EventDefinitions.Single().Properties[BpmnEventDefinitionProperties.ActivityRef]);
 
         // Validate-representable: the imported structure satisfies the frozen graph rules.
-        var graph = BpmnGraphAdapter.Build(BridgeToExecutableNode(structure));
+        var graph = BpmnGraphs.Build(structure);
         Assert.NotNull(graph.AttachedCompensationBoundary("host"));
     }
 
@@ -91,7 +89,7 @@ public sealed class BpmnCompensationInterchangeTests
         Assert.Equal("host", reimported.Elements.Single(element => element.ElementId == "throw").EventDefinitions.Single().Properties[BpmnEventDefinitionProperties.ActivityRef]);
 
         // The round-tripped structure still validates.
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(reimported)));
+        Assert.NotNull(BpmnGraphs.Build(reimported));
     }
 
     [Fact]
@@ -123,7 +121,7 @@ public sealed class BpmnCompensationInterchangeTests
 
         var end = reimported.Elements.Single(element => element.ElementId == "end");
         Assert.Equal(BpmnEventDefinitionTypes.Compensation, end.EventDefinitions.Single().Type);
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(reimported)));
+        Assert.NotNull(BpmnGraphs.Build(reimported));
     }
 
     [Fact]
@@ -151,7 +149,7 @@ public sealed class BpmnCompensationInterchangeTests
         Assert.DoesNotContain(structure.Elements, element => element.ElementId == "cb");
         Assert.Contains(result.Analysis.Issues, issue =>
             issue.Severity == BpmnImportIssueSeverity.Dropped && issue.ElementId == "cb" && issue.Message.Contains("no association", StringComparison.Ordinal));
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 
     [Fact]
@@ -177,7 +175,7 @@ public sealed class BpmnCompensationInterchangeTests
         Assert.DoesNotContain(structure.Elements, element => element.ElementId == "orphan");
         Assert.Contains(result.Analysis.Issues, issue =>
             issue.Severity == BpmnImportIssueSeverity.Dropped && issue.ElementId == "orphan" && issue.Message.Contains("referenced by no compensation boundary", StringComparison.Ordinal));
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 
     [Fact]
@@ -219,7 +217,7 @@ public sealed class BpmnCompensationInterchangeTests
         Assert.Contains(structure.SequenceFlows, flow => flow.FlowId == "f2");
         Assert.Contains(result.Analysis.Issues, issue =>
             issue.Severity == BpmnImportIssueSeverity.Dropped && issue.ElementId == "cb" && issue.Message.Contains("flow-less", StringComparison.Ordinal));
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 
     [Fact]
@@ -266,36 +264,6 @@ public sealed class BpmnCompensationInterchangeTests
         Assert.Empty(end.EventDefinitions); // degraded to a none end event.
         Assert.Contains(result.Analysis.Issues, issue =>
             issue.Severity == BpmnImportIssueSeverity.Degraded && issue.ElementId == "end");
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
-    }
-
-    private static ExecutableNode BridgeToExecutableNode(BpmnAuthoredStructure structure)
-    {
-        var children = structure.Activities
-            .Select(activity => new ExecutableNode(
-                executableNodeId: activity.NodeId,
-                authoredActivityId: $"authored-{activity.NodeId}",
-                activityType: activity.ActivityVersionId,
-                activityTypeVersion: "1.0.0",
-                descriptorType: "test",
-                descriptorPayload: JsonSerializer.SerializeToElement(new { type = "test" }),
-                inputBindings: new Dictionary<string, RuntimeInputBinding>(),
-                metadata: new Dictionary<string, string>()))
-            .ToArray();
-
-        return new ExecutableNode(
-            executableNodeId: "node-p",
-            authoredActivityId: "authored-bpmn",
-            activityType: typeof(BpmnProcessActivity).FullName!,
-            activityTypeVersion: "1.0.0",
-            descriptorType: "test",
-            descriptorPayload: JsonSerializer.SerializeToElement(new { type = "test" }),
-            inputBindings: new Dictionary<string, RuntimeInputBinding>(),
-            metadata: new Dictionary<string, string>(),
-            childSlots: [new ExecutableChildSlot(BpmnProcessActivity.ActivitiesSlotName, children)],
-            structure: new ExecutableActivityStructure(
-                BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion,
-                JsonSerializer.SerializeToElement(new BpmnStructure(structure.Elements, structure.SequenceFlows))));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 }

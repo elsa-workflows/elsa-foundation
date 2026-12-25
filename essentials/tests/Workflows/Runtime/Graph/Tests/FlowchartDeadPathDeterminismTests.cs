@@ -5,10 +5,9 @@ using static Kernel.Graph.Tests.GraphHarness;
 namespace Kernel.Graph.Tests;
 
 /// <summary>
-/// Main's determinism byte-lock for the dead-path join (<c>FlowchartDeadPathDeterminismTests</c>), with main's expected
-/// blob and diagnostic sequence copied unchanged: a loop iteration, a named-outcome decision and a fork with an
+/// The determinism byte-lock of the dead-path join: a loop iteration, a named-outcome decision and a fork with an
 /// implicit join in one graph. Every record id derives from <see cref="FlowchartExecutionState.Sequence"/>, so a
-/// byte-identical blob says the extracted engine makes the same state mutations as main's, in the same order.
+/// byte-identical blob says the engine makes the same state mutations in the same order.
 /// </summary>
 public sealed class FlowchartDeadPathDeterminismTests
 {

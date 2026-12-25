@@ -19,7 +19,7 @@ public sealed class ListChannelsAndUploadTests
             list.MaxPages = 5;
         });
 
-        var result = SlackTestSupport.Complete(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal(2, result.Count);
         Assert.Equal("C1", result[0].Id);
         Assert.Equal("two", result[1].Name);
@@ -41,7 +41,7 @@ public sealed class ListChannelsAndUploadTests
         harness.Http.EnqueueJson("""{"ok":true,"channels":[{"id":"C3","name":"three"}],"response_metadata":{"next_cursor":""}}""");
         var activity = SlackTestSupport.Activity<ListChannels>(harness, list => list.MaxPages = 2);
 
-        var result = SlackTestSupport.Complete(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal(["C1", "C2"], result.Select(channel => channel.Id));
         Assert.Equal(2, harness.Http.Recorded.Count);
     }
@@ -72,7 +72,7 @@ public sealed class ListChannelsAndUploadTests
             upload.ThreadTs = "123.456";
         });
 
-        var result = SlackTestSupport.Complete(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal(["F1"], result.FileIds);
         Assert.Equal(3, harness.Http.Recorded.Count);
 
@@ -114,7 +114,7 @@ public sealed class ListChannelsAndUploadTests
             upload.Content = "hello"u8.ToArray();
         });
 
-        var fault = SlackTestSupport.Fault(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_response", fault.Code);
         Assert.Single(harness.Http.Recorded);
         SlackTestSupport.AssertSlackMethod(harness.Http.Recorded[0], "files.getUploadURLExternal");
@@ -142,7 +142,7 @@ public sealed class ListChannelsAndUploadTests
             upload.Content = "hello"u8.ToArray();
         });
 
-        var result = SlackTestSupport.Complete(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal(["F1"], result.FileIds);
         Assert.Equal(3, harness.Http.Recorded.Count);
     }

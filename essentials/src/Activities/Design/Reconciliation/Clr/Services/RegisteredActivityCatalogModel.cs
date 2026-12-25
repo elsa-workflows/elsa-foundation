@@ -12,44 +12,11 @@ internal static class RegisteredActivityCatalogModel
     private const string Provider = ActivityRegistry.CatalogConsumer;
     public const string SchemaVersion = "1";
 
-    public static ActivityVersionReconciliationModel From(ActivityDescriptor descriptor, ActivityVersionReconciliationModel? legacy)
-    {
-        var facets = Facets(descriptor).ToArray();
-        if (legacy is null)
-            return new(Id: null, descriptor.Version, descriptor.Type, descriptor.Presentation.Name, descriptor.Presentation.Category,
-                descriptor.Presentation.Description, Provider, SchemaVersion, Provider, SchemaVersion, descriptor,
-                descriptor.Inputs.Select(Input), descriptor.Outputs.Select(Output), facets,
-                descriptor.IsTrigger ? ActivityExecutionType.Trigger : ActivityExecutionType.Action);
-
-        // The registration supplies the member inventory and structure. Retain the CLR carrier types and
-        // outcome facets, which carry nested collection and script details the transitional descriptor cannot express.
-        var inputs = legacy.Inputs.ToDictionary(input => input.ReferenceKey, StringComparer.Ordinal);
-        var outputs = legacy.Outputs.ToDictionary(output => output.ReferenceKey, StringComparer.Ordinal);
-        var contractFacets = facets.Where(facet => facet.Kind == descriptor.Structure?.Kind).ToArray();
-        var otherFacets = legacy.DesignFacets.Where(facet => !ActivityStructureDesignFacetReader.TryReadContract(facet, out _) &&
-            facet.Kind != ClrAssemblyScanner.ReplacedActivityTypesFacetKind);
-        return legacy with
-        {
-            Version = descriptor.Version,
-            ActivityTypeKey = descriptor.Type,
-            Inputs = descriptor.Inputs.Select(input => inputs.TryGetValue(input.Key, out var existing)
-                ? existing with
-                {
-                    IsNullable = input.IsNullable, IsRequired = input.Required,
-                    IsSensitive = input.IsSensitive || input.IsCredential ? true : null, IsCredential = input.IsCredential ? true : null,
-                    ConnectionType = input.ConnectionType
-                }
-                : Input(input)).ToArray(),
-            Outputs = descriptor.Outputs.Select(output => outputs.TryGetValue(output.Key, out var existing)
-                ? existing with
-                {
-                    IsNullable = output.IsNullable, IsRequired = output.IsRequired,
-                    SourceRepresentation = output.SourceRepresentation
-                }
-                : Output(output)).ToArray(),
-            DesignFacets = [.. otherFacets, .. contractFacets]
-        };
-    }
+    public static ActivityVersionReconciliationModel From(ActivityDescriptor descriptor) =>
+        new(Id: null, descriptor.Version, descriptor.Type, descriptor.Presentation.Name, descriptor.Presentation.Category,
+            descriptor.Presentation.Description, Provider, SchemaVersion, Provider, SchemaVersion, descriptor,
+            descriptor.Inputs.Select(Input), descriptor.Outputs.Select(Output), Facets(descriptor).ToArray(),
+            descriptor.IsTrigger ? ActivityExecutionType.Trigger : ActivityExecutionType.Action);
 
     private static InputDefinition Input(ActivityInputDescriptor input)
     {
@@ -81,7 +48,7 @@ internal static class RegisteredActivityCatalogModel
                 ConditionProperty = slot.ConditionProperty
             }).ToArray();
             yield return Facet(structure.Kind, structure.SchemaVersion, new ActivityStructureDesignFacetPayload(
-                structure.Mode, structure.SupportsScopedVariables, slots, ClrAssemblyScanner.BuildInitialPayload(structure.Mode, slots)));
+                structure.Mode, structure.SupportsScopedVariables, slots, InitialPayload(structure.Mode, slots)));
         }
         if (descriptor.Presentation.Palette is { } palette)
             yield return Facet("elsa.activity-palette", SchemaVersion, palette);
@@ -94,6 +61,36 @@ internal static class RegisteredActivityCatalogModel
             yield return Facet(WorkflowStateDesignFacet.Kind, WorkflowStateDesignFacet.SchemaVersion, new { declared = descriptor.AccessesWorkflowState });
         if (Outcomes(descriptor) is { } outcomes)
             yield return Facet("elsa.outcomes", SchemaVersion, outcomes);
+        if (descriptor.ReplacedTypes is { } typeNames)
+            yield return Facet("elsa.replaced-activity-types", SchemaVersion, new { typeNames });
+    }
+
+    private static IReadOnlyDictionary<string, object?> InitialPayload(
+        string mode,
+        IReadOnlyCollection<ActivityChildSlotDesignDescriptor> slots)
+    {
+        var payload = new Dictionary<string, object?>(StringComparer.Ordinal);
+
+        foreach (var slot in slots)
+        {
+            var property = slot.CollectionProperty ?? slot.Property;
+            if (payload.ContainsKey(property))
+                continue;
+
+            payload[property] = slot.CollectionProperty is not null || slot.Cardinality == ActivityChildSlotCardinalities.Many
+                ? Array.Empty<object>()
+                : null;
+        }
+
+        if (mode == "flowchart")
+        {
+            payload.TryAdd("connections", Array.Empty<object>());
+            payload.TryAdd("startNodeId", null);
+            payload.TryAdd("nodeMetadata", new Dictionary<string, object>(StringComparer.Ordinal));
+            payload.TryAdd("connectionMetadata", new Dictionary<string, object>(StringComparer.Ordinal));
+        }
+
+        return payload;
     }
 
     private static Dictionary<string, object>? Outcomes(ActivityDescriptor descriptor)

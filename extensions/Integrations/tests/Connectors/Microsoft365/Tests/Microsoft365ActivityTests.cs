@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Activities;
 using Elsa.Integrations.Connectors.Microsoft365.Activities;
 using Elsa.Integrations.Sdk.Testing;
 
@@ -22,8 +23,8 @@ public sealed class Microsoft365ActivityTests
             send.SaveToSentItems = false;
         });
 
-        var transition = await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context());
-        Assert.Equal(Elsa.Activities.Runtime.Core.Models.ActivityTransitionKind.Complete, transition.Kind);
+        var transition = await activity.RunAsync();
+        Assert.Equal(ActivityTransitionKind.Complete, transition.Kind);
         var request = Assert.Single(harness.Http.Recorded);
         Microsoft365TestSupport.AssertGraph(request, HttpMethod.Post, "me/sendMail");
         var body = Microsoft365TestSupport.BodyJson(request);
@@ -47,7 +48,7 @@ public sealed class Microsoft365ActivityTests
             send.UserId = "shared@contoso.com";
         });
 
-        await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context());
+        await activity.RunAsync();
         Microsoft365TestSupport.AssertGraph(
             Assert.Single(harness.Http.Recorded),
             HttpMethod.Post,
@@ -65,7 +66,7 @@ public sealed class Microsoft365ActivityTests
             send.Body = "World";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_input", fault.Code);
         Assert.Empty(harness.Http.Recorded);
     }
@@ -82,7 +83,7 @@ public sealed class Microsoft365ActivityTests
             send.BodyType = "Markdown";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_input", fault.Code);
         Assert.Empty(harness.Http.Recorded);
     }
@@ -98,7 +99,7 @@ public sealed class Microsoft365ActivityTests
             list.Top = 10;
         });
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         var message = Assert.Single(result);
         Assert.Equal("m1", message.Id);
         Assert.Equal("Hi", message.Subject);
@@ -125,7 +126,7 @@ public sealed class Microsoft365ActivityTests
             create.Attendees = """["ada@example.com"]""";
         });
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal("e1", result.Id);
         Assert.Equal("Sync", result.Subject);
         Assert.Equal("Room A", result.Location);
@@ -150,7 +151,7 @@ public sealed class Microsoft365ActivityTests
             create.End = new DateTimeOffset(2026, 10, 25, 15, 0, 0, TimeSpan.FromHours(2));
         });
 
-        Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        await activity.CompleteAsync();
         var body = Microsoft365TestSupport.BodyJson(Assert.Single(harness.Http.Recorded));
         Assert.Equal("2026-10-25T12:00:00", body.GetProperty("start").GetProperty("dateTime").GetString());
         Assert.Equal("UTC", body.GetProperty("start").GetProperty("timeZone").GetString());
@@ -171,7 +172,7 @@ public sealed class Microsoft365ActivityTests
             create.TimeZone = "Europe/Amsterdam";
         });
 
-        Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        await activity.CompleteAsync();
         var body = Microsoft365TestSupport.BodyJson(Assert.Single(harness.Http.Recorded));
         Assert.Equal("2026-10-25T13:00:00", body.GetProperty("start").GetProperty("dateTime").GetString());
         Assert.Equal("Europe/Amsterdam", body.GetProperty("start").GetProperty("timeZone").GetString());
@@ -191,7 +192,7 @@ public sealed class Microsoft365ActivityTests
             create.TimeZone = "Not/AZone";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_input", fault.Code);
         Assert.Empty(harness.Http.Recorded);
     }
@@ -208,7 +209,7 @@ public sealed class Microsoft365ActivityTests
             create.Attendees = """{"email":"ada@example.com"}""";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_input", fault.Code);
         Assert.Empty(harness.Http.Recorded);
     }
@@ -225,7 +226,7 @@ public sealed class Microsoft365ActivityTests
             list.Top = 25;
         });
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal("Standup", Assert.Single(result).Subject);
         var request = Assert.Single(harness.Http.Recorded);
         Microsoft365TestSupport.AssertBearer(request);
@@ -246,7 +247,7 @@ public sealed class Microsoft365ActivityTests
             list.EndDateTime = new DateTimeOffset(2026, 10, 25, 15, 0, 0, TimeSpan.FromHours(2));
         });
 
-        Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        await activity.CompleteAsync();
         var query = Uri.UnescapeDataString(Assert.Single(harness.Http.Recorded).RequestUri?.Query ?? "");
         Assert.Contains("startDateTime=2026-10-25T12:00:00", query, StringComparison.Ordinal);
         Assert.Contains("endDateTime=2026-10-25T13:00:00", query, StringComparison.Ordinal);
@@ -259,7 +260,7 @@ public sealed class Microsoft365ActivityTests
         harness.Http.ResponseContent = """{"id":"u1","displayName":"Ada Lovelace","mail":"ada@example.com","userPrincipalName":"ada@example.com"}""";
         var activity = Microsoft365TestSupport.Activity<GetUser>(harness, get => get.UserId = "ada@example.com");
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.True(result.Found);
         Assert.Equal("u1", result.User?.Id);
         Assert.Equal("Ada Lovelace", result.User?.DisplayName);
@@ -277,7 +278,7 @@ public sealed class Microsoft365ActivityTests
         harness.Http.ResponseContent = Microsoft365TestSupport.GraphError("Request_ResourceNotFound", "User not found");
         var activity = Microsoft365TestSupport.Activity<GetUser>(harness, get => get.UserId = "missing@example.com");
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.False(result.Found);
         Assert.Null(result.User);
     }
@@ -290,7 +291,7 @@ public sealed class Microsoft365ActivityTests
         harness.Http.ResponseHeaders["Content-Disposition"] = "attachment; filename=\"note.txt\"";
         var activity = Microsoft365TestSupport.Activity<DownloadFile>(harness, download => download.ItemPath = "/Reports/note.txt");
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal("hello-file"u8.ToArray(), result.Content);
         Assert.Equal("note.txt", result.FileName);
         var request = Assert.Single(harness.Http.Recorded);
@@ -305,7 +306,7 @@ public sealed class Microsoft365ActivityTests
         harness.Http.Enqueue(CannedHttpResponse.Bytes(bytes));
         var activity = Microsoft365TestSupport.Activity<DownloadFile>(harness, download => download.ItemPath = "/Reports/binary.bin");
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal(bytes, result.Content);
         Microsoft365TestSupport.AssertGraph(
             Assert.Single(harness.Http.Recorded),
@@ -324,7 +325,7 @@ public sealed class Microsoft365ActivityTests
             download.ItemId = "01ITEM";
         });
 
-        await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context());
+        await activity.RunAsync();
         Microsoft365TestSupport.AssertGraph(
             Assert.Single(harness.Http.Recorded),
             HttpMethod.Get,
@@ -345,7 +346,7 @@ public sealed class Microsoft365ActivityTests
             post.Attachments = """[{"id":"1","contentType":"application/vnd.microsoft.card.adaptive","content":"{}"}]""";
         });
 
-        var result = Microsoft365TestSupport.Complete(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal("msg1", result.Id);
         var request = Assert.Single(harness.Http.Recorded);
         Microsoft365TestSupport.AssertGraph(request, HttpMethod.Post, "teams/team-1/channels/channel-1/messages");
@@ -366,7 +367,7 @@ public sealed class Microsoft365ActivityTests
             post.Attachments = "{not-json";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_input", fault.Code);
         Assert.Empty(harness.Http.Recorded);
     }
@@ -384,7 +385,7 @@ public sealed class Microsoft365ActivityTests
             post.Attachments = """[{"id":"1","contentType":"application/vnd.microsoft.card.adaptive","content":"{}"}]""";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_input", fault.Code);
         Assert.Empty(harness.Http.Recorded);
     }
@@ -402,7 +403,7 @@ public sealed class Microsoft365ActivityTests
             post.Attachments = """[{"id":"1","contentType":"application/vnd.microsoft.card.adaptive","content":"{}"}]""";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_input", fault.Code);
         Assert.Empty(harness.Http.Recorded);
     }
@@ -419,7 +420,7 @@ public sealed class Microsoft365ActivityTests
             post.ContentType = "markdown";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_input", fault.Code);
         Assert.Empty(harness.Http.Recorded);
     }
@@ -436,7 +437,7 @@ public sealed class Microsoft365ActivityTests
             send.GraphBaseUrl = "http://graph.microsoft.com";
         });
 
-        var fault = Microsoft365TestSupport.Fault(await activity.ExecuteForTestsAsync(Microsoft365TestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_input", fault.Code);
         Assert.Empty(harness.Http.Recorded);
     }

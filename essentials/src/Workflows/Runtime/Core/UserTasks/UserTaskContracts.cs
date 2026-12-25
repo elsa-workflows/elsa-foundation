@@ -92,9 +92,3 @@ public interface IUserTaskOperations
     ValueTask<UserTaskFormDefinition> DeleteFormAsync(string id, long revision, CancellationToken cancellationToken = default);
     ValueTask<UserTaskFormVersion> PublishFormAsync(string id, UserTaskForm form, long revision, CancellationToken cancellationToken = default);
 }
-
-/// <summary>Provider qualification for retaining canonical completion evidence until the selected task journal acknowledges it.</summary>
-public interface IUserTaskPersistenceBoundary
-{
-    bool CanRetainCompletionEvidence(IUserTaskStore journal, IWorkflowExecutionStateStore executions);
-}

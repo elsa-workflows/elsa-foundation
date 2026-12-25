@@ -1,12 +1,11 @@
 using System.Text.Json;
 using Elsa.Activities;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Primitives.Versioning;
 using Elsa.Workflows.Publishing.Releases.Core;
 using Elsa.Workflows.Publishing.Releases.Runtime.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Releases.Runtime;
 
@@ -160,12 +159,10 @@ internal sealed class RuntimeInspection(ReleaseMemberKey member, RuntimeCaptured
             }
             else if (!Intrinsic(node)) Site(node, origin, null, ReleaseRuntimeSiteKinds.Descriptor, node.Descriptor.ConsumerKey);
             if (node.Structure is { } structure) Site(node, origin, null, ReleaseRuntimeSiteKinds.Structure, structure.Kind);
-            ChildControl(node, origin);
             foreach (var (key, value) in node.Metadata)
             {
                 if (key == "authoredNodeId") { if (value != node.AuthoredActivityId) Invalid("authored_node_alias_mismatch"); continue; }
                 if (key == TriggerNodeMetadata.ExecutionTypeKey && value is "Action" or "Trigger") continue;
-                if (key is RuntimeMetadataKeys.ChildControlConsumerKey or RuntimeMetadataKeys.ChildControlConsumerVersion) continue;
                 Site(node, origin, null, ReleaseRuntimeSiteKinds.Metadata, key);
             }
             Placement(node, origin, scope);
@@ -193,20 +190,6 @@ internal sealed class RuntimeInspection(ReleaseMemberKey member, RuntimeCaptured
             }
         }
         if (compatibility.Count != 0) Site(root, NodeOrigin(root), null, ReleaseRuntimeSiteKinds.Compatibility, "artifact");
-    }
-
-    private void ChildControl(ExecutableNode node, IReadOnlyList<string> origin)
-    {
-        var hasKey = node.Metadata.TryGetValue(RuntimeMetadataKeys.ChildControlConsumerKey, out var key);
-        var hasVersion = node.Metadata.TryGetValue(RuntimeMetadataKeys.ChildControlConsumerVersion, out var rawVersion);
-        if (!hasKey && !hasVersion) return;
-        if (!hasKey || !hasVersion || string.IsNullOrWhiteSpace(key) ||
-            !int.TryParse(rawVersion, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var version) || version <= 0 ||
-            rawVersion != version.ToString(System.Globalization.CultureInfo.InvariantCulture))
-        { Invalid("invalid_child_control_consumer"); return; }
-        if (_sites.Count >= MaximumSites) throw ReleaseRuntimeArtifactCodec.Refuse("runtime_site_limit");
-        _sites.Add(new(member, origin, node.ExecutableNodeId, null, new(ReleaseRuntimeSiteKinds.ChildControlConsumer, key, version),
-            JsonSerializer.SerializeToElement(new { nodeId = node.ExecutableNodeId }, options: Elsa.Serialization.Core.JsonBaseline.Options)));
     }
 
     private bool Intrinsic(ExecutableNode node)

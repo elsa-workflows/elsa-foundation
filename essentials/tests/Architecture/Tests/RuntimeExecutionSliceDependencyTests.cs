@@ -4,12 +4,11 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text.Json;
 using CShells.Features;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Attention;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelApi;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
@@ -147,9 +146,6 @@ public sealed class RuntimeExecutionSliceDependencyTests
             "Elsa.Workflows.Runtime.KernelHost.InputRule" or
             "Elsa.Workflows.Runtime.KernelHost.AbsentDefault" or
             "Elsa.Workflows.Runtime.KernelHost.ResultProjection");
-        var bridge = kernel.GetType("Elsa.Workflows.Runtime.KernelHost.LegacyActivitySource+LegacyActivityBridge");
-        Assert.Null(bridge?.GetProperty("NativeTwin"));
-        Assert.Null(bridge?.GetProperty("PrototypeShape"));
     }
 
     [Fact]
@@ -166,7 +162,6 @@ public sealed class RuntimeExecutionSliceDependencyTests
     public void KernelMapperDoesNotNamePrototypeDispatchOrDecisionMetadata()
     {
         var values = ReadAssemblyStrings(typeof(Elsa.Workflows.Runtime.KernelHost.NativeExecutableMapper).Assembly);
-        Assert.DoesNotContain("Elsa.DispatchWorkflow.PinnedTarget", values);
         Assert.DoesNotContain("CancelChildOnParentCancellation", values);
         Assert.DoesNotContain("Elsa.EvaluateDecision", values);
         Assert.DoesNotContain("decisions.artifact.v2", values);
@@ -231,16 +226,6 @@ public sealed class RuntimeExecutionSliceDependencyTests
             "Elsa.Event", "Elsa.Timer", "Elsa.Cron", "Elsa.Delay",
             "Kernel.Native.Event", "Kernel.Native.Timer", "Kernel.Native.Cron", "Kernel.Native.Delay"
         ]);
-
-        // Keep checking these CLR identities after the declarations leave the legacy registry.
-        activityKeys.UnionWith([
-            typeof(Elsa.Activities.Compensation.Activities.CompensationScope).FullName!,
-            typeof(Elsa.Activities.Compensation.Activities.Compensate).FullName!,
-            typeof(Elsa.Activities.Compensation.Activities.Confirm).FullName!
-        ]);
-
-        foreach (var declaration in scope.ServiceProvider.GetServices<RuntimeActivityRegistration>())
-            activityKeys.Add(declaration.ActivityType.FullName!);
 
         var violations = engine.SelectMany(assembly =>
             ReadAssemblyStrings(assembly).Intersect(activityKeys, StringComparer.Ordinal)

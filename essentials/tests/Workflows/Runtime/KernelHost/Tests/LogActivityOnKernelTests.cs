@@ -281,7 +281,7 @@ internal sealed class LogEntries : ILoggerProvider, ISupportExternalScope
     public bool FailAll { get; init; }
 
     /// <summary>The runner of a kernel host whose registry holds Log under its type key.</summary>
-    public static FixtureClrLeafInvocation Runner() => new(new InstalledActivityTests.Registry((LogKey, typeof(Log))));
+    public static FixtureLeafInvocation Runner() => new(new InstalledActivityTests.Registry((LogKey, typeof(Log))));
 
     public static ServiceProvider Services(LogEntries entries, Action<ILoggingBuilder>? logging = null) =>
         new ServiceCollection().AddLogging(builder =>

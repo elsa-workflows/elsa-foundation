@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Validations.Core.Models;
@@ -9,7 +9,6 @@ using Elsa.Workflows.Publishing.Core.Requests;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 using VariableDefinition = Elsa.Expressions.Core.Models.VariableDefinition;

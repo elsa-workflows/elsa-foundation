@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities;
 using Elsa.Integrations.Connectors.Slack.Activities;
 using Elsa.Integrations.Connectors.Slack.Models;
 using Elsa.Integrations.Sdk.Testing;
@@ -21,7 +21,7 @@ public sealed class SlackActivityTests
             send.UnfurlLinks = false;
         });
 
-        var result = SlackTestSupport.Complete(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var result = await activity.CompleteAsync();
 
         Assert.Equal("C1", result.Channel);
         Assert.Equal("123.456", result.Ts);
@@ -47,7 +47,7 @@ public sealed class SlackActivityTests
             reply.ReplyBroadcast = true;
         });
 
-        var result = SlackTestSupport.Complete(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal("123.789", result.Ts);
         var body = SlackTestSupport.BodyJson(Assert.Single(harness.Http.Recorded));
         SlackTestSupport.AssertSlackMethod(harness.Http.LastRecorded!, "chat.postMessage");
@@ -67,7 +67,7 @@ public sealed class SlackActivityTests
             update.Text = "edited";
         });
 
-        var result = SlackTestSupport.Complete(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal("C1", result.Channel);
         SlackTestSupport.AssertSlackMethod(Assert.Single(harness.Http.Recorded), "chat.update");
         Assert.Equal("123.456", SlackTestSupport.BodyJson(harness.Http.LastRecorded!).GetProperty("ts").GetString());
@@ -85,7 +85,7 @@ public sealed class SlackActivityTests
             react.EmojiName = ":thumbsup:";
         });
 
-        var transition = await activity.ExecuteForTestsAsync(SlackTestSupport.Context());
+        var transition = await activity.RunAsync();
         Assert.Equal(ActivityTransitionKind.Complete, transition.Kind);
         SlackTestSupport.AssertSlackMethod(Assert.Single(harness.Http.Recorded), "reactions.add");
         var body = SlackTestSupport.BodyJson(harness.Http.LastRecorded!);
@@ -100,7 +100,7 @@ public sealed class SlackActivityTests
         harness.Http.ResponseContent = """{"ok":true,"channel":{"id":"C1","name":"general","is_private":false,"is_archived":false}}""";
         var activity = SlackTestSupport.Activity<LookupChannel>(harness, lookup => lookup.ChannelId = "C1");
 
-        var result = SlackTestSupport.Complete(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal("C1", result.Id);
         Assert.Equal("general", result.Name);
         SlackTestSupport.AssertSlackMethod(Assert.Single(harness.Http.Recorded), "conversations.info");
@@ -114,7 +114,7 @@ public sealed class SlackActivityTests
         harness.Http.ResponseContent = """{"ok":true,"user":{"id":"U1","name":"ada","real_name":"Ada Lovelace","tz":"Europe/Amsterdam"}}""";
         var activity = SlackTestSupport.Activity<LookupUserByEmail>(harness, lookup => lookup.Email = "ada@example.com");
 
-        var result = SlackTestSupport.Complete(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.True(result.Found);
         Assert.Equal("U1", result.User?.Id);
         Assert.Equal("Ada Lovelace", result.User?.RealName);
@@ -129,7 +129,7 @@ public sealed class SlackActivityTests
         harness.Http.ResponseContent = """{"ok":false,"error":"users_not_found"}""";
         var activity = SlackTestSupport.Activity<LookupUserByEmail>(harness, lookup => lookup.Email = "missing@example.com");
 
-        var result = SlackTestSupport.Complete(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.False(result.Found);
         Assert.Null(result.User);
     }
@@ -145,7 +145,7 @@ public sealed class SlackActivityTests
             send.Blocks = "{not-json";
         });
 
-        var fault = SlackTestSupport.Fault(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_input", fault.Code);
         Assert.Empty(harness.Http.Recorded);
     }
@@ -161,7 +161,7 @@ public sealed class SlackActivityTests
             send.Blocks = """{"type":"section"}""";
         });
 
-        var fault = SlackTestSupport.Fault(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("invalid_input", fault.Code);
         Assert.Empty(harness.Http.Recorded);
     }

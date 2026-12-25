@@ -1,3 +1,4 @@
+using Elsa.Activities;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Services;
@@ -107,25 +108,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         (await CompileBodyAsync("return 1;", typeof(NativeStateScriptProbe), StateReadResolver())).RootActivity;
 
     internal async Task<Elsa.Workflows.Runtime.Core.Models.ExecutableNode> EngineStateScriptNodeAsync() =>
-        (await CompileBodyAsync("return 1;", typeof(EngineStateScriptProbe), StateReadResolver())).RootActivity;
-
-    internal static Elsa.Serialization.Core.IWellKnownTypeRegistry StateScriptTypes()
-    {
-        var registry = TestWellKnownTypeRegistry.Create();
-        foreach (var type in new[] { typeof(EngineStateScriptProbe), typeof(NativeStateScriptProbe) })
-            registry.RegisterType(type, Elsa.Primitives.Models.TypeAliasConvention.CanonicalAlias(type));
-        return registry;
-    }
-
-    [Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomes("script")]
-    private sealed class EngineStateScriptProbe : Elsa.Activities.Runtime.Core.Models.Activity, Elsa.Activities.Runtime.Core.Contracts.IStepWorkflowStateConsumer
-    {
-        [Elsa.Activities.Runtime.Core.Attributes.ActivityInput(Key = "script")]
-        public string? Script { get; set; }
-        protected override ValueTask<Elsa.Activities.Runtime.Core.Models.ActivityTransition<Elsa.Activities.Runtime.Core.Models.ActivityUnit>> ExecuteAsync(
-            Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext context) => ValueTask.FromResult(
-                Elsa.Activities.Runtime.Core.Models.ActivityTransition<Elsa.Activities.Runtime.Core.Models.ActivityUnit>.Complete(Elsa.Activities.Runtime.Core.Models.ActivityUnit.Value));
-    }
+        (await CompileBodyAsync("return 1;", typeof(ScriptProbe), StateReadResolver())).RootActivity;
 
     [Fact]
     public async Task Explicit_native_capability_remains_conservative_beside_a_read_only_script()
@@ -144,21 +127,19 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Contains("VF-STATE-002", error.Message, StringComparison.Ordinal);
     }
 
-    [Elsa.Activities.Runtime.Core.Attributes.AccessesWorkflowState]
-    [Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomes("script")]
-    private class NativeStateScriptProbe : Elsa.Activities.Runtime.Core.Models.Activity
+    [Activity("Tests.NativeStateScriptProbe", AccessesWorkflowState = true), Version("1.0.0")]
+    [ActivityScriptOutcomes("script")]
+    private class NativeStateScriptProbe : Activity<ActivityUnit>
     {
-        [Elsa.Activities.Runtime.Core.Attributes.ActivityInput(Key = "script")]
+        [ActivityInput(Key = "script")]
         public string? Script { get; set; }
-        protected override ValueTask<Elsa.Activities.Runtime.Core.Models.ActivityTransition<Elsa.Activities.Runtime.Core.Models.ActivityUnit>> ExecuteAsync(
-            Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext context)
-        {
-            context.WorkflowState.CorrelationId = "native";
-            return ValueTask.FromResult(Elsa.Activities.Runtime.Core.Models.ActivityTransition<Elsa.Activities.Runtime.Core.Models.ActivityUnit>.Complete(
-                Elsa.Activities.Runtime.Core.Models.ActivityUnit.Value));
-        }
+
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(ActivityUnit.Value));
     }
 
-    [Elsa.Activities.Runtime.Core.Attributes.ActivityStructure("elsa.sequence.structure", "1.0.0")]
+    [Activity("Tests.StructuralStateScriptProbe", AccessesWorkflowState = true), Version("1.0.0")]
+    [ActivityStructure("elsa.sequence.structure", "1.0.0")]
+    [ActivityScriptOutcomes("script")]
     private sealed class StructuralStateScriptProbe : NativeStateScriptProbe;
 }

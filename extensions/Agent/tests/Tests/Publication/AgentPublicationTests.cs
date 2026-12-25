@@ -10,8 +10,7 @@ using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Activities.Runtime;
-using Elsa.Activities.Runtime.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Agent.Core.Contracts;
 using Elsa.Agent.Core.Models;
 using Elsa.Agent.Design;
@@ -35,7 +34,6 @@ using Elsa.Workflows.Publishing.Services;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
@@ -61,7 +59,7 @@ public sealed partial class AgentPublicationTests
         types.RegisterType(typeof(string), "String");
         types.RegisterType(typeof(JsonElement), "Any"); // The host seeds JSON as Any; the full name resolves by convention.
         var placer = new ActivityTemplatePlacer(fixture.Publications, fixture.Templates, fixture.Sources, new Sha256ActivityPlacementHasher(),
-            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers), types);
+            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers));
         var placement = await placer.PlaceAsync(new(publication, template, source,
             new([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, originKey)]), publication.ActivityTypeKey,
             new Dictionary<string, RuntimeInputBinding>
@@ -88,7 +86,7 @@ public sealed partial class AgentPublicationTests
         types.RegisterType(typeof(string), "String");
         types.RegisterType(typeof(JsonElement), "Any"); // The host seeds JSON as Any; the full name resolves by convention.
         var placer = new ActivityTemplatePlacer(fixture.Publications, fixture.Templates, fixture.Sources, new Sha256ActivityPlacementHasher(),
-            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers), types);
+            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers));
         var placement = await placer.PlaceAsync(new(publication, template, source,
             new([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, originKey)]), publication.ActivityTypeKey, bindings, outputCaptures));
         return (placement, template.StorageDriverRequirements, publication.DefinitionVersionId);
@@ -108,10 +106,8 @@ public sealed partial class AgentPublicationTests
         Assert.NotNull(source);
         var types = fixture.Services.GetRequiredService<IWellKnownTypeRegistry>();
         types.RegisterType(typeof(string), "String");
-        // As AgentTypesStartupTask does on a runtime host, so placement checks the model turn's CLR type too (spec 1230 T023).
-        types.RegisterType(typeof(Elsa.Agent.Activities.AgentModelTurn), AgentRuntimeIds.TurnCapability);
         var placer = new ActivityTemplatePlacer(fixture.Publications, fixture.Templates, fixture.Sources, new Sha256ActivityPlacementHasher(),
-            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers), types);
+            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers));
         var placed = await placer.PlaceAsync(new(publication, template, source,
             new([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow-v1")]), publication.ActivityTypeKey,
             new Dictionary<string, RuntimeInputBinding>
@@ -268,7 +264,7 @@ public sealed partial class AgentPublicationTests
         public ActivityDefinitionPublisher NewPublisher(bool runtimeInstalled, bool storageInstalled) => new(stores, stores, stores, stores, stores, stores,
             new ActivityDraftValidator(new ActivityProviderRegistry(Services.GetServices<IActivityProvider>()), new ActivityContractAuthoringValidator(new Capabilities()), TimeProvider.System),
             new ActivityVersionDiffer(), Compiler, access, commit, Services.GetRequiredService<IDistributedLockProvider>(), new Ids(), TimeProvider.System, receipts,
-            runtimeInstalled ? Services.GetServices<IActivityActivationStrategy>() : [], storageInstalled ? Drivers : new RuntimeDurableValueStorageDriverRegistry([]));
+            runtimeInstalled ? Services.GetServices<IRuntimeActivityConsumerCapability>() : [], storageInstalled ? Drivers : new RuntimeDurableValueStorageDriverRegistry([]));
 
         public async ValueTask<ActivityDefinitionDraftState> StateAsync(AgentManifest manifest)
         {
@@ -325,14 +321,12 @@ public sealed partial class AgentPublicationTests
             new Elsa.Workflows.Design.Validations.WorkflowDesignValidationsFeature().ConfigureServices(services);
             services.AddSingleton<IActivityDefinitionLookup>(new Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionLookup(stores, stores));
             WorkflowPublicationDefaults.Add(services);
-            services.AddSingleton(DispatchProxy.Create<IWorkflowExecutionStateStore, ForbiddenExecutionRead>());
-            services.AddSingleton(DispatchProxy.Create<IActivityExecutionStateStore, ForbiddenExecutionRead>());
             new ActivitiesRuntimeHostingFeature().ConfigureServices(services);
             new SerializationFeature().ConfigureServices(services);
             new SecretsFeature { EncryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) }.ConfigureServices(services);
             new AgentDesignFeature().ConfigureServices(services);
-            new AgentRuntimeFeature().ConfigureServices(services);
-            new AgentInMemoryJournalFeature().ConfigureServices(services);
+            // No 4.0 module runs an agent (#3519), so the tests state the capability that publication asks for.
+            services.AddSingleton<IRuntimeActivityConsumerCapability>(new RuntimeActivityConsumerCapability(AgentRuntimeIds.ConsumerKey, ["1", "2"]));
             new FileSystemLockingFeature { LocksFolderPath = Path.Combine(directory, "locks") }.ConfigureServices(services);
             services.AddSingleton<IAgentModelCapabilitiesSource>(model);
             services.AddSingleton<IActivityDefinitionAuthoringStore>(stores);
@@ -364,14 +358,6 @@ public sealed partial class AgentPublicationTests
             }
             Directory.Delete(directory, true);
         }
-    }
-
-    // The actual activation strategy participates in publication's capability check. It must not
-    // inspect classic execution state during compilation or publication.
-    public class ForbiddenExecutionRead : DispatchProxy
-    {
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
-            throw new InvalidOperationException("Publication unexpectedly read workflow execution state.");
     }
 
     private sealed class Access : IPersistenceAccessContextAccessor, IActivityPublishingAuthorizationContext

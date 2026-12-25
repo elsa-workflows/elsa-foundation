@@ -6,7 +6,7 @@ using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Graph.Design.Services;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -19,13 +19,12 @@ using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using DesignActivityContract = Elsa.Activities.Design.Core.Models.ActivityContract;
-using RuntimeActivityContract = Elsa.Activities.Runtime.Core.Models.ActivityContract;
+using RuntimeActivityContract = Elsa.Workflows.Runtime.Core.Models.ActivityContract;
 using WorkflowArgumentState = Elsa.Workflows.Design.Core.Models.ArgumentState;
 using WriteLineActivity = Elsa.Activities.Primitives.Activities.WriteLine;
-using RuntimeActivityInputContract = Elsa.Activities.Runtime.Core.Models.ActivityInputContract;
+using RuntimeActivityInputContract = Elsa.Workflows.Runtime.Core.Models.ActivityInputContract;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
 
@@ -73,7 +72,7 @@ public sealed class ActivityTemplateSecretAdmissionTests
 
     private static async Task<ActivityTemplateCompilerResult> CompileAsync(Type activityType, WorkflowArgumentState input)
     {
-        var activityVersion = SecretBindingCompilerFixture.ClrActivityVersion(activityType);
+        var activityVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(activityType);
         var activityDefinition = activityVersion.Definition
             ?? throw new InvalidOperationException("The exact CLR activity version has no definition.");
         var activityTypeKey = activityDefinition.ActivityTypeKey

@@ -117,11 +117,6 @@ def generate():
     projection = dict(rebuildId="rebuild-é", sequence=3, asOf="2026-07-15T09:30:00+00:00", items=[])
     add("dependency-snapshot/owned-fields", ef, "Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores.EfActivityDesignStores", "Fingerprint",
         [{"json": projection}], projection, uppercase=True)
-    for tenant in [None, "tenant-é"]:
-        identity = dict(tenantId=tenant, persistencePartition="partition", workflowExecutionId="run", activityExecutionId="activity",
-                        operationKey="operation", artifactId="artifact", artifactHash="artifact-hash", definitionVersionId="version", templateHash="template")
-        add("agent-operation/" + ("missing-tenant" if tenant is None else "tenant"), "Elsa.Agent.Core", "Elsa.Agent.Core.Models.AgentTurnDocument",
-            "CalculateOperationKey", [{"json": identity}], {key: identity[key] for key in ["tenantId", "persistencePartition", "workflowExecutionId", "operationKey"]})
     for method, arguments in [("HashElement", [{"json": None}]), ("HashUi", [{"json": None}, {"json": None}])]:
         rows.append(dict(name="absent/" + method, assembly=core, type="Elsa.Activities.Design.Core.Services.ActivityVersionDiffer",
                          method=method, arguments=arguments, expected=None))
@@ -177,31 +172,6 @@ def generate():
         if changed: value[changed] += "|changed"
         add("etl-source-watermark/" + (changed or "base"), etl_store, "Elsa.Etl.Persistence.EntityFrameworkCore.Stores.EfEtlRuntimeStore", "SourceWatermarkKey",
             [dict(json=value)], dict(formatVersion=1, **opaque(value)))
-    identity = dict(tenantId=None, persistencePartition="partition-é", workflowExecutionId="run", activityExecutionId="activity", operationKey="operation",
-                    artifactId="artifact", artifactHash="hash", definitionVersionId="version", templateHash="template")
-    deadline = "2026-07-15T09:30:00+02:00"
-    operation_key = hashlib.sha256(canonical({key: identity[key] for key in ["tenantId", "persistencePartition", "workflowExecutionId", "operationKey"]}).encode()).hexdigest()
-    document = dict(handle="a" * 64, key=operation_key, requestHash="c" * 64, identity=identity, protectedRequest="opaque", deadline=deadline,
-                    status="Prepared", childInvocationId=None, fence=None, protectedResult=None, failureCode=None, maximumModelCalls=1,
-                    modelRequests=None, responseObservation=None, conversation=None)
-    for label in ["prepared", "retained-authorities"]:
-        value = dict(document)
-        if label == "retained-authorities":
-            value.update(status="Accepted", childInvocationId="child", fence="fence", protectedRequest=None,
-                         contentPurgedAt="2026-07-16T09:30:00+02:00", deliveryProtocol=1, deliveries=[dict(identity=identity, childInvocationId="child")],
-                         applications=[dict(identity=identity, childInvocationId="child", sourceId="source", sourceFingerprint="d" * 64, appliedAt=deadline)],
-                         activeDeliveryActivityId="activity", admissionGeneration=2, leaseExpiresAt=deadline)
-        add("agent-retention/" + label, "Elsa.Agent.Core", "Elsa.Agent.Core.Models.AgentRetentionRules", "Snapshot", [dict(json=value)], value,
-            validateWith=dict(assembly="Elsa.Agent.Core", type="Elsa.Agent.Core.Models.AgentTurnDocumentRules", method="Validate"))
-    for kind, date_property, child in [("Cancelled", "cancelledAt", None), ("Applied", "appliedAt", "child")]:
-        value = dict(version=1, identity=identity, childInvocationId=child, **{date_property: deadline})
-        if kind == "Applied": value["handle"] = "handle-é"
-        prefix = "agent-cancel:" if kind == "Cancelled" else "agent-applied:"
-        digest = prefix + hashlib.sha256(canonical(value).encode()).hexdigest()
-        add("agent-intent/" + kind, "Elsa.Agent", "Elsa.Agent.Services.AgentSettlementBoundary", "Intent", [dict(json=value)], value, prefix,
-            parameterType="Elsa.Agent.Services.Agent" + kind + "Payload", returnProperty="IntentId",
-            returnMembers=dict(IdempotencyKey=digest, WorkflowExecutionId="run", ActivityExecutionId="activity", RecordedAt=deadline,
-                               Kind="elsa.agent.cancel/1" if kind == "Cancelled" else "elsa.agent.applied/1", Payload=value))
     following = [
         ("authoring-schema", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.AuthoringSchemaExporter", "ComputeFingerprint", "sha256:", "rawJson", {}),
         ("authoring-json", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.WorkflowAuthoringRevision", "JsonDigest", "", "rawJson", {}),
@@ -501,66 +471,9 @@ def generate():
         rows.append(dict(name='etl-invocation-fingerprint/' + label,assembly='Elsa.Etl.Core',type='Elsa.Etl.Core.Runtime.EtlRuntimeIdentity',method='InvocationFingerprint',
             arguments=[invocation],frameHex=frame.hex(),expected=hashlib.sha256(frame).hexdigest(),
             scope='Hash owner only; a mismatched claimed artifact hash is intentionally retained to detect changed raw pipeline data, not asserted as runtime admission.'))
-    # Background receipts select an explicit normal-JSON contract, not the opaque runtime projection.
-    runtime = 'Elsa.Workflows.Runtime.Core'
     marker = '__S9_OWNER_RAW__'
     def typed_raw(value, raw):
         return dict(typedJson=json.dumps(value, ensure_ascii=True, separators=(',', ':')).replace(json.dumps(marker), raw))
-    attempt = dict(attemptId='attempt-é', invocationId='invocation-é', ordinal=1, reason=0,
-        startedAt='2026-07-15T09:30:00+02:00', endedAt=None, triggerDeliveryId=None, transitionKind=None, incidentId=None)
-    coordinator = dict(workItemId='work-item-é', workflowExecutionId='workflow-é', commandId='command-é', commandKind=0,
-        envelopeId='envelope-é', idempotencyKey='idempotency-é', enqueuedAt='2026-07-15T09:30:00+02:00',
-        recordedAt='2026-07-15T09:30:01+02:00', sequence=9007199254740993, payload=marker,
-        commandMetadata={'OwnerKey':'René'}, envelopeMetadata={}, executionScopeId='scope-é', attempt=None)
-    request = dict(workId='work-é', workflowExecutionId='workflow-é', activityExecutionId='activity-é', attempt=attempt,
-        executable=dict(artifactId='artifact-é', definitionId='definition-é', definitionVersionId='version-é', artifactVersion='7', artifactHash='hash-é'),
-        executableNodeId='node-é', contractFingerprint='contract-é',
-        inputSnapshot=dict(invocationId='invocation-é', contractFingerprint='contract-é', bindingFingerprint='binding-é', values={},
-            materializedAt='2026-07-15T09:30:00+02:00'), coordinatorWorkItem=coordinator)
-    def receipt_projection(value, raw, kind='Complete', selection=None, fault=None, cancellation=None, warnings=None):
-        result = {key:copy.deepcopy(value[key]) for key in ['workId','workflowExecutionId','activityExecutionId','attempt',
-            'coordinatorWorkItem','executable','executableNodeId','contractFingerprint','inputSnapshot']}
-        result['attempt']['reason'] = ['Initial','Retry','Resume'][result['attempt']['reason']]
-        result['coordinatorWorkItem']['commandKind'] = 'Start'
-        result['coordinatorWorkItem']['payload'] = helper.load_json(raw)
-        result.update(kind=kind, selection=selection if selection is not None else (dict(state='Unspecified',names=[]) if kind=='Complete' else None),
-            resultJson=None, fault=fault, cancellationReason=cancellation, warnings=warnings or [])
-        return result
-    def terminal(kind=0, raw=None, selection=None, fault=None, cancellation=None, warnings=None):
-        result = dict(constructorArguments=dict(kind=dict(json=kind),selection=dict(json=selection),resultJson=dict(clrNull=True) if raw is None else dict(text=raw),
-            fault=dict(json=fault),cancellationReason=dict(json=cancellation)))
-        if warnings is not None: result=dict(value=result,propertyArguments=dict(Warnings=dict(json=warnings)))
-        return result
-    for label, raw in variants:
-        projected=receipt_projection(request, variants[0][1]);projected['resultJson']=helper.load_json(raw)
-        add('background-receipt/result-' + label,runtime,'Elsa.Workflows.Runtime.Core.Models.BackgroundActivityWorkReceipt','ComputeDigest',
-            [typed_raw(request,variants[0][1]),terminal(raw=raw)],projected)
-        projected=receipt_projection(request,raw);projected['resultJson']=helper.load_json(variants[0][1])
-        add('background-receipt/coordinator-' + label,runtime,'Elsa.Workflows.Runtime.Core.Models.BackgroundActivityWorkReceipt','ComputeDigest',
-            [typed_raw(request,raw),terminal(raw=variants[0][1])],projected)
-    for label, changes in [('operation-keys',dict(operationKey='omitted-operation',targetOperationKey='omitted-target')),
-                           ('evaluation-one',{}),('attempt-retry',{}),('coordinator-sequence',{})]:
-        value=copy.deepcopy(request);value.update(changes)
-        if label=='evaluation-one':value['inputSnapshot']['evaluation']=1
-        if label=='attempt-retry':value['attempt'].update(ordinal=2,reason=1)
-        if label=='coordinator-sequence':value['coordinatorWorkItem']['sequence']+=1
-        projected=receipt_projection(value,variants[0][1]);projected['resultJson']=helper.load_json(variants[0][1])
-        add('background-receipt/' + label,runtime,'Elsa.Workflows.Runtime.Core.Models.BackgroundActivityWorkReceipt','ComputeDigest',
-            [typed_raw(value,variants[0][1]),terminal(raw=variants[0][1])],projected)
-    warning=[dict(code='warning-a',message='A path',severity='Warning',details={'path':'OwnerKey'}),
-             dict(code='warning-b',message='Another path',severity='Information',details=None)]
-    fault=dict(code='fault-é',exceptionType='FixtureFailure',message='Failed',sanitizedStackTrace=None,isRetryable=True,metadata={})
-    for label, kind, raw, selection, fault_value, cancellation, warnings in [
-        ('absent-result',0,None,None,None,None,None),('null-result',0,'null',None,None,None,None),
-        ('empty-selection',0,variants[0][1],dict(state='Empty',names=[]),None,None,None),
-        ('named-selection',0,variants[0][1],dict(state='Named',names=['Ready','Done']),None,None,None),
-        ('warnings',0,variants[0][1],None,None,None,warning),('warning-order',0,variants[0][1],None,None,None,list(reversed(warning))),
-        ('fault',1,None,None,fault,None,None),('cancel',2,None,None,None,'cancelled-é',None)]:
-        projected=receipt_projection(request,variants[0][1],['Complete','Fault','Cancel'][kind],selection,fault_value,cancellation,warnings)
-        projected['resultJson']=None if raw is None else helper.load_json(raw)
-        add('background-receipt/' + label,runtime,'Elsa.Workflows.Runtime.Core.Models.BackgroundActivityWorkReceipt','ComputeDigest',
-            [typed_raw(request,variants[0][1]),terminal(kind,raw,selection,fault_value,cancellation,warnings)],projected)
-
     # Elsa 3's collection owner builds an ordered heterogeneous field list. Extension data is flattened on input.
     source=dict(id='version-é',definitionId='definition-é',name='Flow',description=None,version=7,createdAt='2026-07-15T09:30:00+02:00',toolVersion=None,
         isReadonly=False,isSystem=False,isLatest=True,isPublished=True,options=dict(usableAsActivity=True,autoUpdateConsumingWorkflows=False),
@@ -615,50 +528,6 @@ def generate():
         if label=='empty-custom-properties':value['root']['customProperties']={}
         add('elsa3-source/' + label,'Elsa3.Activities.Design.Import','Elsa3.Activities.Design.Import.Services.ReusableActivityCollectionAnalyzer','SourceFingerprint',
             [typed_raw(value,variants[0][1])],source_projection(value,variants[0][1]),'elsa3-source-')
-    # Journal request v2 omits only the physical activity delivery from the otherwise complete request.
-    contract_material=dict(activityTypeKey='test.activity',contractVersion='1',descriptorKind='test',descriptorPayload=dict(x=1),inputs=[],outcomes=[],
-        activation=dict(descriptorKind='test',capability='execute'),result=dict(Type=dict(alias='Int32',collectionKind='Single',schema=None,schemaVersion=None),
-            IsRequired=False,Policy=dict(isPersistable=True,isSensitive=False,requiresEncryption=False,redactionMode=None,lifecycle='Instance',storage='Inline',
-                storageProfile=None,retentionPolicy=None),projections=[]))
-    contract_hash='sha256:' + hashlib.sha256(canonical(contract_material).encode()).hexdigest()
-    contract_wire=dict(activityTypeKey='test.activity',contractVersion='1',schemaFingerprint=contract_hash,descriptorKind='test',descriptorPayload=dict(x=1),
-        inputs={},outcomes=[],activation=contract_material['activation'],result=dict(type=contract_material['result']['Type'],isRequired=False,
-            policy=contract_material['result']['Policy'],projections={}))
-    agent_identity=dict(tenantId='tenant-é',persistencePartition='partition-é',workflowExecutionId='workflow-é',activityExecutionId='activity-é',
-        operationKey='operation-é',artifactId='artifact-é',artifactHash='artifact-hash',definitionVersionId='version-é',templateHash='template-é')
-    descriptor=dict(instructions='Explain the supplied data.',model=dict(providerKey='fixture',connectionName='connection',modelId='model'),settings={},
-        inputSchema={},resultSchema={},capabilitiesFingerprint='capability-é',schemaProfile='elsa.agent.structured-object/1',
-        limits=dict(maximumModelCalls=8,timeoutMilliseconds=300000,maximumOutputTokens=None),allowContinuity=False,
-        definitionId=None,definitionVersionId=None,version=None,templateHash=None,sourceReferenceId=None)
-    agent_request=dict(identity=agent_identity,descriptor=descriptor,contract=contract_wire,inputs=marker,bindingFingerprint='binding-é',
-        preparedSession=None,sessionTarget=None,continuation=None)
-    def agent_projection(value,raw,delivery):
-        result=copy.deepcopy(value);result['inputs']=helper.load_json(raw)
-        if delivery:result['identity']['activityExecutionId']=''
-        return result
-    def agent_argument(value,raw):
-        # Baseline CLR admission uses numeric ActivityValueLifecycle.Instance/ActivityValueStorage.Inline (both zero).
-        # The hash owner's independent fixed profile still emits their names in the expected projection.
-        argument=copy.deepcopy(value)
-        argument['contract']['result']['policy'].update(lifecycle=0,storage=0)
-        return typed_raw(argument,raw)
-    for label,raw in variants:
-        for mode,delivery in [('legacy',False),('delivery',True)]:
-            add('agent-request/' + mode + '-' + label,'Elsa.Agent','Elsa.Agent.Journal.AgentTurnJournal','RequestHash',
-                [agent_argument(agent_request,raw),dict(text='elsa.agent.turn/request/' + ('2' if delivery else '1'))],agent_projection(agent_request,raw,delivery))
-    for label in ['other-activity','workspace','effective-limits','prepared-session','session-target','continuation','binding','descriptor-settings']:
-        value=copy.deepcopy(agent_request)
-        if label=='other-activity':value['identity']['activityExecutionId']='other-activity-é'
-        if label=='workspace':value['identity']['conversationWorkspace']='workspace-é'
-        if label=='effective-limits':value['effectiveLimits']=dict(maximumModelCalls=1,timeoutMilliseconds=20000,maximumOutputTokens=32)
-        if label=='prepared-session':value['preparedSession']=dict(conversationId='conversation-é',revision=9007199254740993,protectedValue='{"opaque":1.0}')
-        if label=='session-target':value['sessionTarget']=dict(conversationId='conversation-é',revision=9007199254740993)
-        if label=='continuation':value['continuation']=dict(conversationId='conversation-é',expectedRevision=9007199254740993)
-        if label=='binding':value['bindingFingerprint']='other-binding-é'
-        if label=='descriptor-settings':value['descriptor']['settings']=dict(temperature=0.25)
-        for mode,delivery in [('legacy',False),('delivery',True)]:
-            add('agent-request/' + mode + '-' + label,'Elsa.Agent','Elsa.Agent.Journal.AgentTurnJournal','RequestHash',
-                [agent_argument(value,variants[0][1]),dict(text='elsa.agent.turn/request/' + ('2' if delivery else '1'))],agent_projection(value,variants[0][1],delivery))
     # Actual binding constructors/resolvers: file identities are opaque; HTTP and SQL are ordinary owner JSON.
     binding_scope=dict(tenantId='tenant-é',persistencePartition='partition-é')
     scope_identity=hashlib.sha256(etl_frame(['etl-scope-v1','tenant-é','partition-é'])).hexdigest()

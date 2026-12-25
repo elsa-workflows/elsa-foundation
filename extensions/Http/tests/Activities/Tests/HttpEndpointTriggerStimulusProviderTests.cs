@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Http.Activities;
 using Elsa.Http.Core;
 using Elsa.Http.Services;
@@ -7,6 +6,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
+using RuntimeActivityDescriptor = Elsa.Workflows.Runtime.Core.Models.RuntimeActivityDescriptor;
 
 namespace Elsa.Activities.Http.Tests;
 

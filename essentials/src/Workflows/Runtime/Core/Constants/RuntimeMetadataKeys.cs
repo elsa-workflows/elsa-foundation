@@ -7,9 +7,6 @@ public static class RuntimeMetadataKeys
 
     /// <summary>Synthetic coalescing flush retains original logical owner inputs rather than creating new facts.</summary>
     public const string CoalescedFlush = "runtime.coalescing.flush";
-    /// <summary>Explicit authored-control protocol declared by a structural consumer and admitted for one waited dispatch.</summary>
-    public const string ChildControlConsumerKey = "runtime.childControlConsumerKey";
-    public const string ChildControlConsumerVersion = "runtime.childControlConsumerVersion";
     /// <summary>Lookup hint only; a called root must still validate the complete committed dispatch boundary.</summary>
     public const string ChildControlDispatchId = "runtime.childControlDispatchId";
     public const string WorkflowExecutionOrigin = "runtime.workflowExecutionOrigin";
@@ -69,14 +66,6 @@ public static class RuntimeMetadataKeys
     public const string ChildExecutableNodeId = "runtime.childExecutableNodeId";
     public const string ChildFaulted = "runtime.childFaulted";
     /// <summary>
-    /// Executable-node capability compiled from the node's activity type: <see cref="StructuralFaultHandlingChild"/>
-    /// when it handles its children's faults, <see cref="StructuralFaultHandlingDescendant"/> when it also opted into
-    /// descendant faults (spec 258 R-3). Absent for every other node.
-    /// </summary>
-    public const string StructuralFaultHandling = "runtime.structuralFaultHandling";
-    public const string StructuralFaultHandlingChild = "child";
-    public const string StructuralFaultHandlingDescendant = "descendant";
-    /// <summary>
     /// The node's lost-update mode (spec 1221 FR-012), pinned by the publish compiler from the activity type's
     /// declaration or the node's own setting: <see cref="LostUpdateModeFault"/> for strict read-modify-write. Absent
     /// for the default mode (last write wins with a lost-update warning).
@@ -89,8 +78,8 @@ public static class RuntimeMetadataKeys
     /// </summary>
     public const string MayWriteVariables = "runtime.mayWriteVariables";
     /// <summary>
-    /// <c>true</c> when a node may write every visible variable (spec 1231 FR-020a, FR-028): its activity type is marked
-    /// <c>[AccessesUndeclaredVariables]</c>, or its script writes by a computed or opaque name. Absent otherwise.
+    /// <c>true</c> when a node may write every visible variable (spec 1231 FR-020a, FR-028): its script writes by a
+    /// computed or opaque name. Absent otherwise.
     /// </summary>
     public const string MayWriteEveryVisibleVariable = "runtime.mayWriteEveryVisibleVariable";
     /// <summary>
@@ -117,22 +106,6 @@ public static class RuntimeMetadataKeys
     public const string RowVariableDigest = "runtime.variable.digest";
     public const string RowVariableWriter = "runtime.variable.writer";
     public const string VariableWriteNewVersion = "runtime.variableWrite.newVersion";
-    /// <summary>
-    /// Executable-node capability compiled from the node's activity type when it implements
-    /// <c>IRuntimeAcceptsRescheduledFaultedChild</c>; value <c>true</c>, absent for every other node (#3135).
-    /// </summary>
-    public const string AcceptsRescheduledFaultedChild = "runtime.acceptsRescheduledFaultedChild";
-    /// <summary>Marks a child-fault evaluation work item that delivers a descendant's fault (spec 258 R-3).</summary>
-    public const string DescendantFault = "runtime.descendantFault";
-    /// <summary>The receiver's direct child the delivered descendant fault passed through.</summary>
-    public const string DescendantFaultViaChildActivityExecutionId = "runtime.descendantFault.viaChildActivityExecutionId";
-    /// <summary>The executable node id of <see cref="DescendantFaultViaChildActivityExecutionId"/>.</summary>
-    public const string DescendantFaultViaChildExecutableNodeId = "runtime.descendantFault.viaChildExecutableNodeId";
-    /// <summary>
-    /// Descendant-fault work item that durably processed the faulted activity's fault, stored on the faulted activity
-    /// beside <see cref="ParentCompletionProcessedWorkItemId"/>, which its direct parent already set.
-    /// </summary>
-    public const string DescendantFaultProcessedWorkItemId = "runtime.descendantFaultProcessedWorkItemId";
     public const string CausalActivityExecutionId = "runtime.causalActivityExecutionId";
     public const string CausalExecutableNodeId = "runtime.causalExecutableNodeId";
     public const string CausalIncidentId = "runtime.causalIncidentId";

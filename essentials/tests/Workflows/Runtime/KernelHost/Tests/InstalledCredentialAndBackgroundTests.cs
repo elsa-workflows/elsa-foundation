@@ -1,11 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -13,6 +10,7 @@ using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using Declared = Elsa.Activities;
 using Native = Kernel.Native;
+using ConnectionReference = Elsa.Activities.ConnectionReference;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -197,41 +195,6 @@ public sealed class InstalledCredentialAndBackgroundTests
         Assert.Equal(new Declared.BackgroundPlacement("timeout", 1_000, null), registration.Descriptor.Background);
     }
 
-    [Fact]
-    public void An_old_clr_registration_keeps_nested_collection_types()
-    {
-        using var provider = new ServiceCollection().BuildServiceProvider();
-        var registration = Assert.Single(new LegacyActivitySource([new(typeof(LegacyHeaders))], provider).Activities());
-
-        Assert.NotNull(TypeReferenceFactory.FromClrType(typeof(IDictionary<string, string[]>), TypeAliasConvention.CanonicalAlias).Element);
-        Assert.Equal(TypeReferenceFactory.FromClrType(typeof(IDictionary<string, string[]>), TypeAliasConvention.CanonicalAlias).Element,
-            Assert.Single(registration.Descriptor.Inputs).Element);
-    }
-
-    [Fact]
-    public void An_old_clr_registration_without_a_registered_callback_refuses_before_execution()
-    {
-        using var provider = new ServiceCollection().BuildServiceProvider();
-        var declaration = new RuntimeActivityRegistration(typeof(LegacyBackgroundWithoutCallback));
-        var registry = new Declared.ActivityRegistry(new LegacyActivitySource([declaration], provider).Activities());
-        var registration = Assert.Single(registry.All);
-        var definition = InstalledActivityTests.Installed("worker", alias: registration.Descriptor.Type);
-
-        Assert.Contains("register", registration.Unavailable, StringComparison.OrdinalIgnoreCase);
-        Assert.Null(registration.Descriptor.Background);
-        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(definition),
-            KernelHostCapabilities.All, definition: null, activityRegistry: registry));
-        Assert.Contains("registered background callback", refusal.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void An_installed_activity_with_a_credential_input_is_no_longer_refused()
-    {
-        var installed = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
-
-        Assert.Null(installed.Refusal(Alias));
-    }
-
     // ---- resolution --------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -294,7 +257,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     {
         var log = new SecretLog();
         var services = new ServiceCollection().AddSingleton(log).AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
-        var runner = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
+        var runner = new FixtureLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
 
         var transition = await runner.RunAsync(services, Call("ok"), CancellationToken.None, secretTenant: Tenant);
 
@@ -333,7 +296,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         var resolver = new FakeResolver();
         var log = new SecretLog();
         var services = new ServiceCollection().AddSingleton<IRuntimeSecretResolver>(resolver).AddSingleton(log).BuildServiceProvider();
-        var runner = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
+        var runner = new FixtureLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
 
         var transition = await runner.RunAsync(services, Call("ok"), CancellationToken.None, secretTenant: Tenant);
 
@@ -347,7 +310,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public async Task A_secret_the_credential_input_cannot_hold_faults_without_quoting_it()
     {
         var (_, services, _, _) = Host();
-        var runner = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry(("Tests.Installed.NumericKey", typeof(NumericKey))));
+        var runner = new FixtureLeafInvocation(new InstalledActivityTests.Registry(("Tests.Installed.NumericKey", typeof(NumericKey))));
 
         var transition = await runner.RunAsync(services, Call("ok") with { Activity = "Tests.Installed.NumericKey", Inputs = [] }, CancellationToken.None,
             secretTenant: Tenant);
@@ -361,7 +324,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     {
         var (_, services, resolver, _) = Host();
         resolver.Values["payments.api-secret"] = $"canary{Guid.NewGuid():N}";
-        var runner = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry(("Tests.Installed.TwoKeys", typeof(TwoKeys))));
+        var runner = new FixtureLeafInvocation(new InstalledActivityTests.Registry(("Tests.Installed.TwoKeys", typeof(TwoKeys))));
         var call = new Native.NativeHostedCall("Tests.Installed.TwoKeys", [], "instance-1", "frame-1", "producer", 0, "effect-1")
         {
             Secrets = new Dictionary<string, Native.NativeSecretReference>
@@ -664,13 +627,13 @@ public sealed class InstalledCredentialAndBackgroundTests
             Secrets = new Dictionary<string, Native.NativeSecretReference> { ["apiKey"] = Reference }
         };
 
-    private static (FixtureClrLeafInvocation Runner, IServiceProvider Services, FakeResolver Resolver, SecretLog Log) Host()
+    private static (FixtureLeafInvocation Runner, IServiceProvider Services, FakeResolver Resolver, SecretLog Log) Host()
     {
         var resolver = new FakeResolver();
         var log = new SecretLog();
         var services = new ServiceCollection().AddSingleton<IRuntimeSecretResolver>(resolver).AddSingleton(log)
             .AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
-        return (new FixtureClrLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner)))), services, resolver, log);
+        return (new FixtureLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner)))), services, resolver, log);
     }
 
     private static ActivityInputContract Credential() =>
@@ -685,10 +648,10 @@ public sealed class InstalledCredentialAndBackgroundTests
             RuntimeInputBindingSource.SecretRead, secret: new RuntimeSecretReference(SecretName));
 
     private static Declared.IActivityRegistry Registry(Declared.BackgroundPlacement background) =>
-        new Declared.ActivityRegistry([LegacyActivitySource.Register(new Declared.ActivityRegistration(
+        new Declared.ActivityRegistry([new Declared.ActivityRegistration(
             new Declared.ActivityDescriptor(Alias, "1.0.0", Declared.ActivityKind.Leaf, [], [], ["Done", "Found"], [], null, false,
                 Declared.SideEffectProfile.External, false, false, background, new(Alias)),
-            _ => throw new InvalidOperationException("Not created while mapping.")), typeof(CallPartner))]);
+            _ => throw new InvalidOperationException("Not created while mapping."))]);
 
     public sealed class SecretLog
     {
@@ -725,67 +688,50 @@ public sealed class InstalledCredentialAndBackgroundTests
             ValueTask.FromResult(Complete("finished"));
     }
 
-    [Activity("Tests.LegacyBackgroundWithoutCallback"), Version("1.0.0")]
-    [Declared.Background]
-    public sealed class LegacyBackgroundWithoutCallback : Activity
+    public sealed class NumericKey : Declared.Activity<Declared.ActivityUnit>
     {
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            throw new InvalidOperationException("The unsupported callback must never run.");
-    }
-
-    public sealed class NumericKey : Activity
-    {
-        [ActivityInput(Key = "apiKey", IsCredential = true)]
+        [Declared.ActivityInput(Key = "apiKey", IsCredential = true)]
         public int ApiKey { get; set; }
 
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(Declared.ActivityUnit.Value));
     }
 
-    public sealed class TwoKeys : Activity
+    public sealed class TwoKeys : Declared.Activity<Declared.ActivityUnit>
     {
-        [ActivityInput(Key = "apiKey", IsCredential = true)]
+        [Declared.ActivityInput(Key = "apiKey", IsCredential = true)]
         public string? ApiKey { get; set; }
 
-        [ActivityInput(Key = "apiSecret", IsCredential = true)]
+        [Declared.ActivityInput(Key = "apiSecret", IsCredential = true)]
         public string? ApiSecret { get; set; }
 
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Fault<ActivityUnit>(new ActivityFault("partner.refused", $"Rejected {ApiKey} with {ApiSecret}.")));
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Fault("partner.refused", $"Rejected {ApiKey} with {ApiSecret}."));
     }
 
-    [Activity(Alias)]
-    [Version("1.0.0")]
-    public sealed class CallPartner(SecretLog log) : Activity
+    [Declared.Activity(Alias)]
+    [Declared.Version("1.0.0")]
+    public sealed class CallPartner(SecretLog log) : Declared.Activity<Declared.ActivityUnit>
     {
-        [ActivityInput(Key = "apiKey", IsCredential = true)]
+        [Declared.ActivityInput(Key = "apiKey", IsCredential = true)]
         public string? ApiKey { get; set; }
 
-        [ActivityInput(Key = "mode")]
+        [Declared.ActivityInput(Key = "mode")]
         public string? Mode { get; set; }
 
-        [ActivityInput(Key = "customerId")]
+        [Declared.ActivityInput(Key = "customerId")]
         public string? CustomerId { get; set; }
 
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context)
         {
             log.Seen = ApiKey;
             return Mode switch
             {
-                "fault" => ValueTask.FromResult(ActivityTransition.Fault<ActivityUnit>(new ActivityFault("partner.refused", $"The partner refused key {ApiKey}."))),
+                "fault" => ValueTask.FromResult(Fault("partner.refused", $"The partner refused key {ApiKey}.")),
                 "throw" => throw new InvalidOperationException($"Key {ApiKey} was rejected."),
-                _ => ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value)),
+                _ => ValueTask.FromResult(Complete(Declared.ActivityUnit.Value)),
             };
         }
     }
 
-    [Activity("Tests.LegacyHeaders")]
-    public sealed class LegacyHeaders : Activity<ActivityUnit>
-    {
-        [ActivityInput]
-        public IDictionary<string, string[]>? Headers { get; set; }
-
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
-    }
 }

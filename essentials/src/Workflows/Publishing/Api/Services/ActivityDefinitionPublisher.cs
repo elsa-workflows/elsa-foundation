@@ -1,3 +1,4 @@
+using ActivityContract = Elsa.Activities.Design.Core.Models.ActivityContract;
 using Elsa.Workflows.Publishing.Api.Models;
 using Elsa.Workflows.Publishing.Services;
 using System.Text;
@@ -10,12 +11,10 @@ using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Constants;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Activities.Runtime.Contracts;
-using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Locking.Core;
 using Elsa.Primitives.Contracts;
 using Elsa.Primitives.Versioning;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Api.Contracts;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -108,7 +107,7 @@ public sealed class ActivityDefinitionPublisher(
     IIdentityGenerator identityGenerator,
     TimeProvider timeProvider,
     IActivityPublicationReceiptStore? receiptStore = null,
-    IEnumerable<IActivityActivationStrategy>? activityActivationStrategies = null,
+    IEnumerable<IRuntimeActivityConsumerCapability>? activityConsumers = null,
     IRuntimeDurableValueStorageDriverRegistry? storageDrivers = null,
     IActivityPublicationCandidateEvaluator? publicationEvaluator = null,
     IActivityPublicationReadiness? readiness = null,
@@ -116,36 +115,10 @@ public sealed class ActivityDefinitionPublisher(
     IActivityPublicationVersionPolicy? versionPolicy = null,
     IActivityDraftPublicationIdentity? reservedIdentities = null) : IActivityDefinitionPublisher
 {
-    public ActivityDefinitionPublisher(
-        IActivityDefinitionStore definitions,
-        IActivityDefinitionAuthoringStore authoringStore,
-        IActivityDefinitionDraftStore draftStore,
-        IActivityDefinitionVersionPublicationStore publicationStore,
-        IActivityDefinitionLayoutStore layoutStore,
-        IActivityDirectDependencyStore dependencyStore,
-        IActivityDraftValidator validator,
-        IActivityVersionDiffer differ,
-        IActivityTemplateCompiler compiler,
-        IActivityPublishingAuthorizationContext authorization,
-        ICommitActivityPublicationCommand<ExecutableActivityTemplate, WorkflowExecutableSourceReference, ActivityPublicationReceipt> commitCommand,
-        IDistributedLockProvider lockProvider,
-        IIdentityGenerator identityGenerator,
-        TimeProvider timeProvider,
-        IActivityPublicationReceiptStore? receiptStore,
-        IEnumerable<IActivityActivationStrategy>? activityActivationStrategies,
-        IRuntimeDurableValueStorageDriverRegistry? storageDrivers,
-        IActivityPublicationCandidateEvaluator? publicationEvaluator,
-        IActivityPublicationReadiness? readiness,
-        IActivityCatalogProjection? catalogProjection,
-        IActivityPublicationVersionPolicy? versionPolicy)
-        : this(definitions, authoringStore, draftStore, publicationStore, layoutStore, dependencyStore, validator, differ,
-            compiler, authorization, commitCommand, lockProvider, identityGenerator, timeProvider, receiptStore, activityActivationStrategies,
-            storageDrivers, publicationEvaluator, readiness, catalogProjection, versionPolicy, null) { }
-
     private readonly IActivityPublicationReceiptStore _receiptStore =
         receiptStore ?? new InMemoryActivityPublicationReceiptStore();
     private readonly ActivityPublicationReviewPolicy _reviewPolicy =
-        new(activityActivationStrategies, storageDrivers, readiness, versionPolicy);
+        new(activityConsumers, storageDrivers, readiness, versionPolicy);
     private readonly IActivityCatalogProjection _catalogProjection = catalogProjection ?? new ActivityCatalogProjection();
     private IActivityPublicationCandidateEvaluator Evaluator => _evaluator ??= new ActivityPublicationCandidateEvaluator(compiler, _reviewPolicy.CandidateReadiness);
     private IActivityPublicationCandidateEvaluator? _evaluator = publicationEvaluator;

@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using Elsa.Activities.Http.Connections;
+using Elsa.Activities;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.AuthenticationSchemes;
 using Elsa.Connections.Core.Http;

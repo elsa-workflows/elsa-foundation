@@ -2,12 +2,12 @@ using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Primitives.Models;
 using Xunit;
-using ActivityActivationRequirement = Elsa.Activities.Runtime.Core.Models.ActivityActivationRequirement;
-using ActivityContract = Elsa.Activities.Runtime.Core.Models.ActivityContract;
-using ActivityInputContract = Elsa.Activities.Runtime.Core.Models.ActivityInputContract;
-using ActivityResultContract = Elsa.Activities.Runtime.Core.Models.ActivityResultContract;
-using ActivityResultProjectionContract = Elsa.Activities.Runtime.Core.Models.ActivityResultProjectionContract;
-using ActivityValuePolicy = Elsa.Activities.Runtime.Core.Models.ActivityValuePolicy;
+using ActivityActivationRequirement = Elsa.Workflows.Runtime.Core.Models.ActivityActivationRequirement;
+using ActivityContract = Elsa.Workflows.Runtime.Core.Models.ActivityContract;
+using ActivityInputContract = Elsa.Workflows.Runtime.Core.Models.ActivityInputContract;
+using ActivityResultContract = Elsa.Workflows.Runtime.Core.Models.ActivityResultContract;
+using ActivityResultProjectionContract = Elsa.Workflows.Runtime.Core.Models.ActivityResultProjectionContract;
+using ActivityValuePolicy = Elsa.Workflows.Runtime.Core.Models.ActivityValuePolicy;
 
 namespace Elsa.Activities.Design.Tests;
 
@@ -118,7 +118,7 @@ public sealed class ActivityContractCompatibilityTests
             "Payments.ChargeCard",
             "2.0.0",
             descriptorKind: "clr",
-            descriptorPayload: JsonSerializer.SerializeToElement(new { typeAlias = "Payments.ChargeCard" }),
+            descriptorPayload: JsonSerializer.SerializeToElement(new { type = "Payments.ChargeCard" }),
             inputs: [input, input],
             result: Result(),
             outcomes: ["completed"],
@@ -127,7 +127,7 @@ public sealed class ActivityContractCompatibilityTests
             "Payments.ChargeCard",
             "2.0.0",
             descriptorKind: "clr",
-            descriptorPayload: JsonSerializer.SerializeToElement(new { typeAlias = "Payments.ChargeCard" }),
+            descriptorPayload: JsonSerializer.SerializeToElement(new { type = "Payments.ChargeCard" }),
             inputs: [input],
             result: Result(),
             outcomes: ["completed", "completed"],
@@ -151,7 +151,7 @@ public sealed class ActivityContractCompatibilityTests
             activityTypeKey: "Payments.ChargeCard",
             contractVersion: "2.0.0",
             descriptorKind: "clr",
-            descriptorPayload: JsonSerializer.SerializeToElement(new { typeAlias = "Payments.ChargeCard" }),
+            descriptorPayload: JsonSerializer.SerializeToElement(new { type = "Payments.ChargeCard" }),
             inputs: [Input(inputName, inputKey, inputType ?? new ValueTypeDescriptor("System.String"))],
             result: result ?? Result(),
             outcomes: ["completed", "declined"],

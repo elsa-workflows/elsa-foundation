@@ -1,12 +1,10 @@
 using System.Collections.Immutable;
 using System.Reflection;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Serialization;
+using Elsa.Activities.Design.Core.Services;
 using Elsa.Primitives.Extensions;
 using Elsa.Primitives.Models;
 using TypeReference = Elsa.Primitives.Models.TypeReference;
@@ -14,13 +12,8 @@ using TypeReference = Elsa.Primitives.Models.TypeReference;
 namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 
 /// <summary>Reads serializer contract metadata without constructing a DTO, converter or attribute.</summary>
-/// <param name="hashAssets">
-/// True binds each touched assembly by the SHA-256 of its file, verified against the loaded module. False identifies it
-/// by its loaded module version id only, without reading files; declared-type shapes use this, because their members
-/// are advisory and are read on every authoring request.
-/// </param>
 internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySerializedShapeLimits limits,
-    CancellationToken cancellationToken, string? metadataSeed = null, bool hashAssets = true)
+    CancellationToken cancellationToken, string? metadataSeed = null)
 {
     private const string JsonPrefix = "System.Text.Json.Serialization.";
     private const string ConversionAttribute = "Elsa.Serialization.Core.JsonConversionAttribute";
@@ -142,7 +135,7 @@ internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySe
         foreach (var property in allProperties)
         {
             Track(property.PropertyType);
-            foreach (var declaration in ReflectionOnlyAttributes.EnumeratePropertyChain(property))
+            foreach (var declaration in PropertyChain(property))
             {
                 if (declaration.DeclaringType is { } declaring)
                     Track(declaring);
@@ -179,7 +172,7 @@ internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySe
             var ignore = Attribute(property, "JsonIgnoreAttribute");
             var condition = ignore is null ? 0 : Convert.ToInt32(ignore.NamedArguments.FirstOrDefault(x => x.MemberName == "Condition").TypedValue.Value ?? 1);
             // Not written (Always or WhenWriting), or written and kept out of the shape by its declaration: not offered.
-            if (condition is 1 or 4 || ReflectionOnlyAttributes.EnumeratePropertyChain(property).Any(declaration =>
+            if (condition is 1 or 4 || PropertyChain(property).Any(declaration =>
                     declaration.GetCustomAttributesData().Any(attribute => attribute.AttributeType.FullName == ShapeIgnoreAttribute)))
             {
                 if (HasUnsupportedPropertyHierarchy(property, string.Empty, ignored: true))
@@ -218,7 +211,7 @@ internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySe
             result.Add(new(name, property.Name.Humanize(),
                 new(property.PropertyType, nullability, conditional ? false : TypeNullability(property.PropertyType, nullability),
                     conditional ? ActivitySerializedPresence.Optional : ActivitySerializedPresence.Required),
-                ReflectionOnlyAttributes.EnumeratePropertyChain(property).Any(declaration =>
+                PropertyChain(property).Any(declaration =>
                     declaration.GetCustomAttributesData().Any(attribute => attribute.AttributeType.FullName == ConversionAttribute))
                     ? "activity.shape.conversion-contract-opaque" :
                 Attribute(property, "JsonConverterAttribute") is not null ? "activity.shape.converter-opaque" :
@@ -315,8 +308,6 @@ internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySe
             writer.Write(_visitedTypes.Count);
             foreach (var type in _visitedTypes.Order(StringComparer.Ordinal))
                 writer.Write(type);
-            // Include the consulted facts as well as file identities. A live selectable CLR type and
-            // an on-disk asset must not yield a stale equal revision after an in-place host update.
             WriteFacts(writer, shape);
         }
         var revision = "sha256:" + Convert.ToHexString(SHA256.HashData(stream.ToArray())).ToLowerInvariant();
@@ -385,20 +376,7 @@ internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySe
         _visitedTypes.Add(key + ":" + type.FullName);
         if (_assets.ContainsKey(key))
             return;
-        if (!hashAssets)
-        {
-            _assets.Add(key, "mvid:" + type.Module.ModuleVersionId.ToString("N"));
-            return;
-        }
-        var path = assembly.Location;
-        if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            throw new FileNotFoundException("Serialized contract metadata is unavailable.");
-        var bytes = File.ReadAllBytes(path);
-        using var image = new PEReader(new MemoryStream(bytes));
-        var metadata = image.GetMetadataReader();
-        if (type.Module != assembly.ManifestModule || metadata.GetGuid(metadata.GetModuleDefinition().Mvid) != assembly.ManifestModule.ModuleVersionId)
-            throw new InvalidOperationException("Serialized contract metadata no longer matches its asset.");
-        _assets.Add(key, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant());
+        _assets.Add(key, type.Module.ModuleVersionId.ToString("N"));
     }
 
     private static TypeReference Reference(Type type) => TypeReferenceFactory.FromClrType(type, TypeAliasConvention.CanonicalAlias);
@@ -412,6 +390,15 @@ internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySe
     private static ActivitySerializedPresence CombinePresence(ActivitySerializedPresence left, ActivitySerializedPresence right) =>
         left == ActivitySerializedPresence.Optional || right == ActivitySerializedPresence.Optional ? ActivitySerializedPresence.Optional :
         left == ActivitySerializedPresence.Required && right == ActivitySerializedPresence.Required ? ActivitySerializedPresence.Required : ActivitySerializedPresence.Unknown;
+    // A property followed by the same-named declarations on its base classes.
+    private static IEnumerable<PropertyInfo> PropertyChain(PropertyInfo property)
+    {
+        yield return property;
+        for (var ancestor = property.DeclaringType?.BaseType; ancestor is not null; ancestor = ancestor.BaseType)
+            if (ancestor.GetProperty(property.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly) is { } declaration)
+                yield return declaration;
+    }
+
     // STJ reads attributes on each declaration with inherit:false; an override does not inherit its base's JSON policy.
     private static CustomAttributeData? Attribute(PropertyInfo property, string name) =>
         property.GetCustomAttributesData().FirstOrDefault(attribute => attribute.AttributeType.FullName == JsonPrefix + name);

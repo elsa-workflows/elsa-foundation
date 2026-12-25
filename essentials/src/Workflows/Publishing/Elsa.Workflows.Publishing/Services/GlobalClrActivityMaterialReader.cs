@@ -74,7 +74,7 @@ internal sealed class GlobalClrActivityMaterialReader(
 
     private static bool IsGlobalClrLeaf(ActivityDefinitionVersionPublication publication) =>
         publication is { TenantId: null, SourceDraftId: null, SourceVersionId: null, DirectDependencyCount: 0, ClosedTemplateCount: 0 }
-        && CodeActivityProviders.Contains(publication.Provider.ProviderKey)
+        && publication.Provider.ProviderKey == CodeActivityProviders.Registry
         && publication.ResolveWorkflowResolutionKind() == ActivityDefinitionVersionResolutionKind.AuthorableActivity
         && publication.Lifecycle is ActivityDefinitionVersionLifecycle.Active or ActivityDefinitionVersionLifecycle.Retired;
 }

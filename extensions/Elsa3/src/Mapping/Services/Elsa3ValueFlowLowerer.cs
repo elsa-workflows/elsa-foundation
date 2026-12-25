@@ -345,7 +345,9 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         TryReadTypedValue(current, out var currentMemory, out var currentExpression);
         property = property with { Value = current, MemoryReferenceId = currentMemory, Expression = currentExpression };
         if (property.InputContract?.Type is not { } reference || !typeRegistry.TryGetTypeOrDefault(reference.Alias, out var elementType)) return true;
-        var targetType = TypeReferenceFactory.Close(elementType, reference);
+        // A registered class reads the value into its own member, whose type can be wider than the one its contract names.
+        var member = RegisteredInput(resolved, property.InputContract.StablePropertyKey);
+        var targetType = member?.PropertyType ?? TypeReferenceFactory.Close(elementType, reference);
         var scalarTarget = Nullable.GetUnderlyingType(targetType) ?? targetType;
         var location = property;
         void Report(Elsa3LiteralConversion.Note note) => diagnostics.Add(CreateDiagnostic(input, location, note.Code, note.Message,
@@ -361,7 +363,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         var options = new Elsa3ConversionOptions { DateInterpretation = expressionRewriter.DateInterpretation, SourceTimeZone = expressionRewriter.SourceTimeZone };
         try
         {
-            var conversion = ConversionForInput(targetType, property.InputContract.StablePropertyKey, resolved);
+            var conversion = JsonConversionContract.For(targetType, member);
             var shape = conversion.Options.GetTypeInfo(scalarTarget).Kind;
             // Elsa 3 encodes structured contracts as document text. String-backed converters
             // such as Uri consume the string token itself, without parsing its contents as JSON.
@@ -407,31 +409,9 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         }
     }
 
-    private JsonConversionContract ConversionForInput(Type targetType, string inputKey, Elsa3ResolvedActivity? resolved)
-    {
-        var member = RegisteredInput(resolved, inputKey) ?? (resolved?.ActivityTypeKey is { } typeKey && typeRegistry.TryGetTypeOrDefault(typeKey, out var activityType)
-            ? activityType.GetProperties(BindingFlags.Public | BindingFlags.Instance).SingleOrDefault(property => InputKey(property) == inputKey)
-            : null);
-        return JsonConversionContract.For(targetType, member);
-    }
-
     // The class that runs the version the conversion chose; another installed version may name its members differently.
     private PropertyInfo? RegisteredInput(Elsa3ResolvedActivity? resolved, string inputKey) =>
         resolved is { ActivityTypeKey: { } type, Version: { } version } ? activityRegistry?.Find(type, version)?.FindInputMember(inputKey) : null;
-
-    private static string? InputKey(PropertyInfo property)
-    {
-        // Read the public attribute metadata without loading or constructing any activity.
-        for (var type = property.DeclaringType; type is not null; type = type.BaseType)
-        {
-            var declared = type.GetProperty(property.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
-            var attribute = declared?.CustomAttributes.FirstOrDefault(attribute =>
-                attribute.AttributeType.FullName == "Elsa.Activities.Runtime.Core.Attributes.ActivityInputAttribute");
-            if (attribute is not null)
-                return attribute.NamedArguments.FirstOrDefault(argument => argument.MemberName == "Key").TypedValue.Value as string ?? property.Name;
-        }
-        return null;
-    }
 
     private static void LowerVariableExpression(
         DiagnosticScope input,

@@ -22,12 +22,20 @@ internal static partial class Compiled
             if (projectPrototypeRequests) serving?.WithPrototypeHttp();
             var capabilities = serving?.Capabilities ?? KernelHostCapabilities.All;
             var installedSchedules = scope.ServiceProvider.GetServices<Activities.ActivityRegistration>()
-                .Concat(scope.ServiceProvider.GetServices<Activities.IActivitySource>().OfType<LegacyActivitySource>()
-                    .SelectMany(source => source.Activities()))
                 .Where(registration => serving?.OwnsRecurringTrigger(registration.Descriptor.Type) == true);
             Activities.ActivityRegistration[] installed = [ScriptRegistration(scope.ServiceProvider), .. installedSchedules];
             return FixtureActivityRegistry(capabilities, additional: installed);
         });
+    }
+
+    /// <summary>The registration that <c>AddActivity</c> makes for a class.</summary>
+    public static Activities.ActivityRegistration RegistrationOf<TActivity>() where TActivity : class, Activities.IActivityImplementation
+    {
+        var services = new ServiceCollection();
+        Activities.ActivityServiceCollectionExtensions.AddActivity<TActivity>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<Activities.ActivityRegistration>();
     }
 
     public static Activities.IActivityRegistry FixtureActivityRegistry(KernelHostCapabilities capabilities,

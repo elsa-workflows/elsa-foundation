@@ -5,7 +5,6 @@
   <ItemGroup>
     <PackageReference Include="JsonSchema.Net" />
     <InternalsVisibleTo Include="Elsa.Agent.Design" />
-    <InternalsVisibleTo Include="Elsa.Agent" />
     <InternalsVisibleTo Include="Elsa.Agent.Tests" />
     <ProjectReference Include="../Core/Elsa.Agent.Core.csproj" />
     <ProjectReference Include="../../../../essentials/src/Primitives/Primitives/Elsa.Primitives.csproj" />

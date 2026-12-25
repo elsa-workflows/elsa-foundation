@@ -20,7 +20,7 @@ public sealed class AgentSourceCompositionTests
         public PersistenceAccessContext Current => PersistenceAccessContext.Scoped(new PersistenceScope("tenant"));
     }
     [Fact]
-    public async Task Authoring_storage_works_without_installing_the_turn_runtime()
+    public async Task Authoring_storage_works_on_its_own()
     {
         var directory = Path.Combine(Path.GetTempPath(), "elsa-source-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -54,7 +54,6 @@ public sealed class AgentSourceCompositionTests
             Assert.Equal(snapshot.Id, retained.Id);
             Assert.Equal(snapshot.Fingerprint, retained.Fingerprint);
             Assert.Equal(content.Instructions, retained.Content.Instructions);
-            Assert.Null(scope.ServiceProvider.GetService<IAgentTurnStore>());
         }
         finally { Directory.Delete(directory, true); }
     }
@@ -67,10 +66,10 @@ public sealed class AgentSourceCompositionTests
     {
         var services = new ServiceCollection();
         if (applicationFirst) services.AddAgentSourceStore<ApplicationSourceContext>();
-        else services.AddAgentEntityFrameworkCore(new() { Provider = "Sqlite" });
+        else services.AddAgentSourcesEntityFrameworkCore(new() { Provider = "Sqlite" });
         var error = Assert.Throws<InvalidOperationException>(() =>
         {
-            if (applicationFirst) services.AddAgentEntityFrameworkCore(new() { Provider = "Sqlite" });
+            if (applicationFirst) services.AddAgentSourcesEntityFrameworkCore(new() { Provider = "Sqlite" });
             else services.AddAgentSourceStore<ApplicationSourceContext>();
         });
         Assert.Contains("exactly one", error.Message);

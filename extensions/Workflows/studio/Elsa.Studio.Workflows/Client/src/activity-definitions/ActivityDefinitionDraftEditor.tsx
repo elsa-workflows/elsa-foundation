@@ -67,7 +67,7 @@ type SaveStatus = "saved" | "pending" | "saving" | "offline" | "conflict" | "fai
 type ActivityDefinitionAuthoringView = "designer" | "inputs" | "outputs" | "outcomes" | "variables" | "code";
 
 // Activities a module implements in code: registered ones, and classes read by the assembly scan.
-const codeProviderKeys = new Set(["elsa.activity-registry", "elsa.clr-activity"]);
+const codeProviderKey = "elsa.activity-registry";
 const ActivityDefinitionTestRunDialog = lazy(() => import("./ActivityDefinitionTestRunDialog").then(module => ({ default: module.ActivityDefinitionTestRunDialog })));
 const ActivityGraphOutputValueEditor = lazy(() => import("./graph/ActivityGraphOutputValueEditor").then(module => ({ default: module.ActivityGraphOutputValueEditor })));
 const ActivityGraphVariablesEditor = lazy(() => import("./graph/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphVariablesEditor })));
@@ -247,8 +247,6 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   const [testRunOpen, setTestRunOpen] = useState(false);
   const [publishedTestRunAvailability, setPublishedTestRunAvailability] = useState<"unavailable" | "unverified" | null>(null);
   const [checkingPublishedTestRunAvailability, setCheckingPublishedTestRunAvailability] = useState(false);
-  const [workspaceTestHostRevision, setWorkspaceTestHostRevision] = useState<number | null>(null);
-  const [workspaceTestHostPanel, setWorkspaceTestHostPanel] = useState<"editor" | "test">("editor");
   const [boundaryMappingsRequested, setBoundaryMappingsRequested] = useState(false);
   const [activeView, setActiveView] = useState<ActivityDefinitionAuthoringView>("designer");
   const pendingOverviewPort = useRef<ClrOverviewPort | null>(null);
@@ -682,14 +680,6 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     }
   };
 
-  const openWorkspaceTestHost = async () => {
-    if (!workspaceContribution?.testHost || !draft.draftId || dependentActionsBlocked) return;
-    const prepared = await prepareExactTestRunRevision(() => undefined);
-    if (!prepared) return;
-    setWorkspaceTestHostRevision(prepared.revision);
-    setWorkspaceTestHostPanel("test");
-  };
-
   const [outputNavigationFailure, setOutputNavigationFailure] = useState<string | null>(null);
   const revealOutputStep = async (nodeId: string): Promise<StudioActivityDiagnosticFocusResult> => {
     setOutputNavigationFailure(null);
@@ -860,7 +850,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     publicationFocusPendingRef.current = false;
     moreActionsTriggerRef.current?.focus();
   }, [draft.status, draftIsActive]);
-  const showClrOverview = Boolean(initialVersion) && !draftIsActive && codeProviderKeys.has(draft.provider.providerKey);
+  const showClrOverview = Boolean(initialVersion) && !draftIsActive && draft.provider.providerKey === codeProviderKey;
   const implementationTabLabel = showClrOverview ? "Overview" : "Designer";
   const graphDesignerViewActive = activeView === "designer" && draft.provider.providerKey === "elsa.activity-graph";
   const hasGraphVariables = hasPayload && Boolean(contribution) && draft.provider.providerKey === "elsa.activity-graph" && ["1", "2"].includes(draft.provider.schemaVersion);
@@ -1025,7 +1015,6 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   const diagnosticsLabel = codeBufferState.dirty ? "View draft diagnostics" : validationFailure ? "View validation problem" : draftErrorCount ? `View ${draftErrorCount} draft error${draftErrorCount === 1 ? "" : "s"}` : "View draft diagnostics";
   const saveStatusText = codeBufferState.dirty ? "Unapplied changes" : !contractLocallyValid ? "Finish editing" : saveStatusLabel(status, draft.revision, false);
   const saveStatusAttention = status === "offline" || status === "failed" || status === "conflict" || !contractLocallyValid || codeBufferState.dirty;
-  const hasWorkspaceTestHost = Boolean(workspaceContribution?.testHost && workspaceTestHostRevision !== null && draft.draftId);
   const authoringViewPanels = <>
     <section id={tabElementIds(authoringTabsId, 1).panelId} className={`ad-public-interface-view${authoringTabsShouldBeHosted ? " is-graph-hosted wf-properties-view" : ""}`} role="tabpanel" aria-label={activeView === "outputs" ? "Outputs" : activeView === "outcomes" ? "Outcomes" : "Inputs"} aria-labelledby={tabElementIds(authoringTabsId, isContractView(activeView) ? authoringViewTabIndices[activeView] : 1).tabId} hidden={!isContractView(activeView)}>
       {activeView === "outputs" && outputNavigationFailure ? <p role="alert">{outputNavigationFailure}</p> : null}
@@ -1106,12 +1095,8 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   </>;
 
   return <main className={`ad-page ad-draft-editor${graphWorkbenchActive ? " is-graph-designer wf-editor" : " wf-tokens"}${graphWorkbenchActive && !graphDesignerViewActive ? " is-interface-workspace" : ""}`} aria-labelledby="activity-draft-title">
-    <div className={`ad-draft-editor-body${workspaceContribution ? " has-workspace-contribution" : ""}${hasWorkspaceTestHost ? " has-workspace-test-host" : ""}`} data-active-panel={workspaceTestHostPanel}>
-    {hasWorkspaceTestHost ? <div className="ad-workspace-test-tabs" role="tablist" aria-label="Agent workspace panels">
-      <button type="button" role="tab" aria-selected={workspaceTestHostPanel === "editor"} aria-controls="agent-workspace-editor-panel" onClick={() => setWorkspaceTestHostPanel("editor")}>Instructions</button>
-      <button type="button" role="tab" aria-selected={workspaceTestHostPanel === "test"} aria-controls="agent-workspace-test-panel" onClick={() => setWorkspaceTestHostPanel("test")}>{workspaceContribution?.testHost?.label ?? "Test Run"}</button>
-    </div> : null}
-    <div className="ad-draft-editor-content" id={workspaceContribution ? "agent-workspace-editor-panel" : undefined} role={hasWorkspaceTestHost ? "tabpanel" : undefined} aria-label={hasWorkspaceTestHost ? "Instructions and settings" : undefined}>
+    <div className={`ad-draft-editor-body${workspaceContribution ? " has-workspace-contribution" : ""}`}>
+    <div className="ad-draft-editor-content">
     <div className="ad-draft-editor-toolbar">
       <WorkflowEditorToolbarFrame
         className="ad-workbench-header"
@@ -1158,10 +1143,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
             mode="toolbar"
             triggerRef={publicationToolbarRef}
           /> : null}
-          {workspaceContribution && draftIsActive ? workspaceContribution.testHost ? <StudioButton size="sm" ref={testRunTriggerRef} type="button" className="wf-run-button" title="Test the exact saved agent revision" onClick={event => {
-            event.currentTarget.closest(".ad-draft-editor-toolbar")?.querySelectorAll<HTMLDetailsElement>("details[open]").forEach(disclosure => { disclosure.open = false; });
-            void openWorkspaceTestHost();
-          }} disabled={dependentActionsBlocked || !draft.draftId}><Play size={16} aria-hidden="true" /> Test Run</StudioButton> : null : <StudioButton size="sm" ref={testRunTriggerRef} type="button" className="wf-run-button" onClick={event => {
+          {workspaceContribution ? null : <StudioButton size="sm" ref={testRunTriggerRef} type="button" className="wf-run-button" onClick={event => {
             event.currentTarget.closest(".ad-draft-editor-toolbar")?.querySelectorAll<HTMLDetailsElement>("details[open]").forEach(disclosure => {
               disclosure.open = false;
             });
@@ -1300,16 +1282,6 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     {revisionSensitiveActionsBlocked && contractLocallyValid && (status === "failed" || status === "offline" || status === "conflict" || codeBufferState.dirty) ? <div className="ad-revision-gate" role="status"><span>Revision-sensitive lifecycle actions and navigation are paused until this exact draft revision is saved.</span><StudioButton variant="danger" onClick={discardLocalChanges} disabled={status === "pending" || status === "saving"}>{status === "pending" || status === "saving" ? "Waiting for save before navigation" : "Discard local changes and return"}</StudioButton></div> : null}
     {migrationOpen && !readOnly ? <ActivityDefinitionProviderMigrationDialog context={context} draft={draft} activityEditors={activityEditors} onClose={() => setMigrationOpen(false)} onCreated={created => { setMigrationOpen(false); onOpenDraft(created.definitionId, created.draftId); }} /> : null}
     </div>
-    {hasWorkspaceTestHost && workspaceContribution?.testHost ? <aside id="agent-workspace-test-panel" className="ad-workspace-test-host" role="tabpanel" aria-label={workspaceContribution.testHost.label}>
-      {workspaceContribution.testHost.render({
-        context,
-        draftId: draft.draftId,
-        expectedRevision: workspaceTestHostRevision!,
-        currentRevision: draft.revision,
-        canRun: workspaceTestHostRevision === draft.revision && !dependentActionsBlocked && !readOnly,
-        onClose: () => { setWorkspaceTestHostRevision(null); setWorkspaceTestHostPanel("editor"); }
-      })}
-    </aside> : null}
     </div>
   </main>;
 }

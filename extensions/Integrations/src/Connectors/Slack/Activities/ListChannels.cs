@@ -1,13 +1,12 @@
 using System.Text.Json.Nodes;
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Connectors.Slack.Models;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
-[Activity(Icon = "hash")]
+[Activity("Slack.ListChannels", Icon = "hash")]
 [Version("1.0.0")]
 public sealed class ListChannels(
     IHttpClientFactory httpClientFactory,
@@ -27,7 +26,7 @@ public sealed class ListChannels(
     [ActivityInput(Key = nameof(MaxPages), DisplayName = "Max pages", Tier = InputTier.Optional, Description = "How many cursor pages to follow. Default 10.")]
     public int? MaxPages { get; set; }
 
-    protected override async ValueTask<ActivityTransition<IReadOnlyList<SlackChannel>>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         try
         {
@@ -46,13 +45,12 @@ public sealed class ListChannels(
                     "channels",
                     maxPages,
                     Connection,
-                    context,
                     context.CancellationToken)
                 .ConfigureAwait(false);
             var channels = pages
                 .Select(item => SlackJson.Deserialize<SlackChannel>(item) ?? new SlackChannel())
                 .ToArray();
-            return ActivityTransition.Complete<IReadOnlyList<SlackChannel>>(channels);
+            return Complete(channels);
         }
         catch (SlackApiException exception)
         {

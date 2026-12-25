@@ -10,7 +10,7 @@ namespace Elsa.Agent.Persistence.EntityFrameworkCore;
 [ManifestFeatureCategory("Agent")]
 [ManifestFeatureCategory("Persistence")]
 [ShellFeature(name: "AgentSourcesEntityFrameworkCore", DisplayName = "Agent source Entity Framework Core Persistence",
-    Description = "Persists typed Agent working copies and snapshots without enabling model execution.", DependsOn = new object[] { "AgentDesign" })]
+    Description = "Persists typed Agent working copies and snapshots.", DependsOn = new object[] { "AgentDesign" })]
 [UsesEfModule("Agent")]
 public class AgentSourcesEntityFrameworkCoreFeature : IShellFeature
 {

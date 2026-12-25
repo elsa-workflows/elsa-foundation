@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Elsa.Activities;
 using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
@@ -12,7 +14,7 @@ using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Activities.Design.Reconciliation.Handlers;
 using Elsa.Activities.Design.Reconciliation.Options;
 using Elsa.Activities.Design.Reconciliation.Services;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Versioning;
 using Elsa.Serialization.Core;
 using Elsa.Serialization.Testing;
@@ -34,7 +36,6 @@ using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Persistence.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.EntityFrameworkCore;
@@ -435,6 +436,13 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
         return new ExecutableNodeCompiler(new DefaultActivityStructureService([]), types, new RuntimeInputBindingCompiler(types), outputs);
     }
 
+    private static readonly JsonSerializerOptions RegisteredOptions = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+    /// <summary>The catalog payload of a leaf activity registered in code.</summary>
+    internal static JsonElement RegisteredPayload(string type, string version, string? category = null) => JsonSerializer.SerializeToElement(
+        new ActivityDescriptor(type, version, ActivityKind.Leaf, [], [], ["Done"], [], null, false, SideEffectProfile.External,
+            false, false, null, new(type, category)), RegisteredOptions);
+
     /// <summary>Where one node's passes stop on the first start.</summary>
     private sealed class Holds
     {
@@ -460,11 +468,11 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
                     DisplayName: "Cold start",
                     Category: "Tests",
                     Description: null,
-                    ProviderKey: "elsa.clr-activity",
+                    ProviderKey: "elsa.activity-registry",
                     ProviderSchemaVersion: "1",
-                    ConsumerKey: WellKnownRuntimeActivityConsumers.ClrActivity,
+                    ConsumerKey: Elsa.Activities.ActivityRegistry.CatalogConsumer,
                     ConsumerSchemaVersion: "1",
-                    Descriptor: JsonSerializer.SerializeToElement(new { typeAlias = "Acme.ColdStart" }),
+                    Descriptor: RegisteredPayload("Acme.ColdStart", WorkflowReconciliationPass.Version),
                     Inputs: [],
                     Outputs: [],
                     DesignFacets: [])
@@ -575,7 +583,7 @@ internal sealed class SourcePublicationRace(PublishingNativeProvider provider, R
         var landing = new BeforeFirstReadInterceptor("elsa_activity_version_layouts", landed switch
         {
             LandedPublication.Identical => () => PublishAsync(Version("a")),
-            LandedPublication.DifferentContent => () => PublishAsync(Version("a", typeAlias: "Acme.Other")),
+            LandedPublication.DifferentContent => () => PublishAsync(Version("a", category: "Other")),
             _ => () => AddLayoutOfAnotherVersionAsync(version.Id)
         });
 
@@ -594,7 +602,7 @@ internal sealed class SourcePublicationRace(PublishingNativeProvider provider, R
                 break;
             case LandedPublication.DifferentContent:
                 Assert.IsType<ActivityVersionAlreadyPublishedException>(failure);
-                Assert.Equal("Acme.Other", publication!.Provider.Payload.GetProperty("typeAlias").GetString());
+                Assert.Equal("Other", publication!.Provider.Payload.GetProperty("presentation").GetProperty("category").GetString());
                 break;
             case LandedPublication.AnotherVersionsLayout:
                 // Nothing published this version, so the layout is a conflict, not a publication to compare with.
@@ -633,17 +641,17 @@ internal sealed class SourcePublicationRace(PublishingNativeProvider provider, R
     }
 
     /// <summary>Version <paramref name="number"/> of CLR activity <paramref name="activity"/>, as a reconciliation source lists it.</summary>
-    private static ActivityDefinitionVersion Version(string activity, string number = "1.0.0", string? typeAlias = null)
+    private static ActivityDefinitionVersion Version(string activity, string number = "1.0.0", string? category = null)
     {
         var definition = new ActivityDefinition { Id = $"definition-{activity}", ActivityTypeKey = $"Acme.{activity}", Category = "Tests", DisplayName = activity };
         return new ActivityDefinitionVersion(number, definition.Id)
         {
             Id = $"version-{activity}-{number}",
-            ProviderKey = "elsa.clr-activity",
+            ProviderKey = "elsa.activity-registry",
             ProviderSchemaVersion = "1",
-            ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+            ConsumerKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ConsumerSchemaVersion = "1",
-            DescriptorPayload = JsonSerializer.SerializeToElement(new { typeAlias = typeAlias ?? $"Acme.{activity}" }),
+            DescriptorPayload = ReconcilerColdStartRace.RegisteredPayload($"Acme.{activity}", number, category),
             SourceKind = "CLR",
             SourceId = "race-assemblies",
             Hash = $"catalog-hash-{activity}-{number}",

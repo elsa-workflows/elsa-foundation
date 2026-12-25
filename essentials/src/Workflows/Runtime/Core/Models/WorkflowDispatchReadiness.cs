@@ -1,19 +1,5 @@
 namespace Elsa.Workflows.Runtime.Core.Models;
 
-public static class WorkflowDispatchDurabilityComponents
-{
-    public const string Checkpoint = "checkpoint";
-    public const string DispatchStore = "dispatch-store";
-    public const string Outbox = "outbox";
-    public const string Scheduler = "scheduler";
-    public const string Resumption = "resumption";
-    public const string Distribution = "distribution";
-    public const string DistributionPersistence = "distribution-persistence";
-
-    public static readonly IReadOnlyCollection<string> Required =
-    [Checkpoint, DispatchStore, Outbox, Scheduler, Resumption];
-}
-
 public enum WorkflowDispatchDurabilityLevel
 {
     ProcessLocal = 0,
@@ -38,7 +24,3 @@ public sealed record WorkflowDispatchReadinessReport(
     bool Ready,
     IReadOnlyCollection<WorkflowDispatchReadinessComponent> Components,
     IReadOnlyCollection<string> ReasonCodes);
-
-public sealed record WorkflowDispatchDurabilityEvidence(
-    string Component,
-    WorkflowDispatchDurabilityLevel Level) : Contracts.IWorkflowDispatchDurabilityEvidence;

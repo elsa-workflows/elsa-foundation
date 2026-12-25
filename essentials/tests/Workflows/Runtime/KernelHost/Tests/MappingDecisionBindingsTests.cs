@@ -1,10 +1,9 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Workflows.Actor;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Primitives.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -175,14 +174,14 @@ public sealed class MappingDecisionBindingsTests
     private static ExecutableNode Decision(RuntimeInputBinding[] inputs, IReadOnlyDictionary<string, string> metadata)
     {
         var version = VersionOf(DecisionType);
-        var kind = typeof(ClrActivityDescriptor).FullName!;
-        var payload = JsonSerializer.SerializeToElement(new { typeAlias = DecisionType });
+        var kind = Elsa.Activities.ActivityRegistry.CatalogConsumer;
+        var payload = JsonSerializer.SerializeToElement(new { type = DecisionType });
         var result = new ActivityResultContract(new(TypeAliasConvention.CanonicalAlias(typeof(DecisionEvaluation))),
             false, ActivityValuePolicy.Default, []);
         var contract = new ActivityContract(DecisionType, version, kind, payload, [], result, ["Done", "NoMatch", "Refused"],
-            new ActivityActivationRequirement(kind, DecisionType), SideEffectProfile.ReplaySafe);
+            new ActivityActivationRequirement(kind, DecisionType), Elsa.Activities.SideEffectProfile.ReplaySafe);
         return new("decision", "decision", DecisionType, version,
-            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new RuntimeActivityDescriptor(Elsa.Activities.ActivityRegistry.CatalogConsumer, "1", payload),
             inputs.ToDictionary(input => input.InputKey, StringComparer.Ordinal), new Dictionary<string, RuntimeOutputCapture>(),
             metadata, activityContract: contract);
     }

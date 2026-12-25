@@ -3,7 +3,7 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
@@ -436,62 +436,4 @@ public static class WorkflowIntrinsicInputKeys
     public const string Value = "value";
     public const string Outcome = "outcome";
     public const string Name = "name";
-}
-
-/// <summary>
-/// Per-kind replay-safety for engine intrinsics — the intrinsic analogue of a CLR activity's
-/// <c>ActivityContract.SideEffectProfile</c>, used to decide whether an intrinsic node may execute as a
-/// fused hop inside a burst.
-/// </summary>
-/// <remarks>
-/// <para>
-/// The classification is a pure function of <see cref="ExecutableNode.IntrinsicKind"/>, which is already pinned into
-/// the executable, so it needs no synthetic <c>ActivityContract</c> and changes no artifact hash. It is deliberately
-/// <b>not</b> host-configurable: unlike an activity author's <c>[ActivitySideEffectProfile]</c> declaration, the nine
-/// intrinsic kinds are engine-owned and their effects are known here.
-/// </para>
-/// <para>
-/// <b>Fusable — in-workflow value and routing only.</b> <see cref="WorkflowIntrinsicKind.Set"/>,
-/// <see cref="WorkflowIntrinsicKind.Merge"/> and <see cref="WorkflowIntrinsicKind.Reduce"/> write a variable frame;
-/// <see cref="WorkflowIntrinsicKind.Return"/> and <see cref="WorkflowIntrinsicKind.Control"/> set the invocation's
-/// result and outcome; <see cref="WorkflowIntrinsicKind.SetOutput"/> writes a workflow output as a durable value whose
-/// state id is a pure function of the output name (<c>durable-{OutputValueIdPrefix}{name}</c>), so a replayed write
-/// lands on the same id with the same value and the checkpoint fold's last-writer-per-state-id collapses it. All six
-/// are deterministic functions of state the segment replay reproduces, so re-running one inside a coalesced segment is
-/// indistinguishable from running it once.
-/// </para>
-/// <para>
-/// <b>Not fusable.</b> <see cref="WorkflowIntrinsicKind.SetCorrelationId"/> and
-/// <see cref="WorkflowIntrinsicKind.SetInstanceName"/> mutate externally queryable workflow identity (correlation is a
-/// message-correlation key, so a transiently missing value is observable). <see cref="WorkflowIntrinsicKind.Finish"/>
-/// terminates the run and commits the unconditionally mandatory <c>WorkflowCompleted</c> boundary.
-/// </para>
-/// <para>
-/// <b>On <see cref="WorkflowIntrinsicKind.SetOutput"/>, which an earlier revision held back.</b> The stated reason was
-/// that a workflow output is "published for the caller" and so belongs on the mandatory-checkpoint side. That conflated two
-/// independent dials. <em>When</em> an output becomes durable is decided by the checkpoint persistence policy, and
-/// <c>IntrinsicCompleted</c> is not in <c>CoalescingRuntimeCheckpointPersistencePolicy.MandatoryFlushCheckpointNames</c>,
-/// so in every persistence mode a <c>SetOutput</c> already deferred and folded into the next commit, with or without
-/// fusion. Fusion decides only <em>how many dispatches</em> the node costs. Excluding it therefore protected nothing
-/// about output visibility and bought only hops. Under Durable that next commit comes when the next activity is
-/// scheduled or the pass ends, the earliest any mode makes an output durable; that is unchanged here.
-/// </para>
-/// </remarks>
-public static class WorkflowIntrinsicFusion
-{
-    /// <summary>Whether an intrinsic of this kind may run as a fused hop inside a burst.</summary>
-    public static bool IsFusable(WorkflowIntrinsicKind kind) => kind switch
-    {
-        WorkflowIntrinsicKind.Set
-            or WorkflowIntrinsicKind.Merge
-            or WorkflowIntrinsicKind.Reduce
-            or WorkflowIntrinsicKind.Return
-            or WorkflowIntrinsicKind.Control
-            or WorkflowIntrinsicKind.SetOutput => true,
-        WorkflowIntrinsicKind.SetCorrelationId
-            or WorkflowIntrinsicKind.SetInstanceName
-            or WorkflowIntrinsicKind.Finish => false,
-        // A new kind is not fusable until it is classified here: the fail-safe direction is the durable one.
-        _ => false
-    };
 }

@@ -1,11 +1,10 @@
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Connectors.Microsoft365.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
-[Activity(Icon = "user")]
+[Activity("Microsoft365.GetUser", Icon = "user")]
 [Version("1.0.0")]
 public sealed class GetUser(
     IHttpClientFactory httpClientFactory,
@@ -15,12 +14,11 @@ public sealed class GetUser(
     [ActivityInput(Key = nameof(UserId), DisplayName = "User id", Tier = InputTier.Essential, Description = "User id or UPN. A 404 returns Found=false. Requires User.ReadBasic.All.")]
     public string UserId { get; set; } = "";
 
-    protected override async ValueTask<ActivityTransition<GraphUserLookupResult>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         if (string.IsNullOrWhiteSpace(UserId))
         {
-            return ActivityTransition.Fault<GraphUserLookupResult>(
-                new ActivityFault(Microsoft365ErrorCodes.InvalidInput, "Get User requires User id."));
+            return Fault(Microsoft365ErrorCodes.InvalidInput, "Get User requires User id.");
         }
 
         try
@@ -29,16 +27,15 @@ public sealed class GetUser(
                 .GetJsonAsync(
                     $"users/{Uri.EscapeDataString(UserId.Trim())}",
                     Connection,
-                    context,
                     context.CancellationToken,
                     Microsoft365Scopes.UserReadBasicAll,
                     allowNotFound: true)
                 .ConfigureAwait(false);
 
             if (root.ValueKind != System.Text.Json.JsonValueKind.Object)
-                return ActivityTransition.Complete(new GraphUserLookupResult { Found = false });
+                return Complete(new GraphUserLookupResult { Found = false });
 
-            return ActivityTransition.Complete(new GraphUserLookupResult
+            return Complete(new GraphUserLookupResult
             {
                 Found = true,
                 User = GraphPayloads.ReadUser(root)

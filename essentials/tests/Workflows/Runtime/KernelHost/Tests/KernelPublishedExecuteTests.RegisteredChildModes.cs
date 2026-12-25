@@ -254,8 +254,7 @@ public sealed partial class KernelPublishedExecuteTests
             {
                 using var dependencyScope = app.CreateScope();
                 var registry = (IActivityRegistry)fixtures.ImplementationFactory!(app);
-                var registered = Assert.Single(dependencyScope.ServiceProvider.GetServices<IActivitySource>().OfType<LegacyActivitySource>()
-                    .SelectMany(source => source.Activities()), item => item.Descriptor.Type == Types.Dispatch);
+                var registered = Assert.Single(dependencyScope.ServiceProvider.GetServices<ActivityRegistration>(), item => item.Descriptor.Type == Types.Dispatch);
                 return new KernelActivityRegistry(registry.All.Where(item => item.Descriptor.Type != Types.Dispatch).Append(registered), [], app);
             });
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);

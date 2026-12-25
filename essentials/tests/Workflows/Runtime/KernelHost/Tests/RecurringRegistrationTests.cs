@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Scheduling;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -26,8 +26,7 @@ public sealed class RecurringRegistrationTests
         var installed = Assert.Single(registry.All, item => item.Descriptor.Type == type);
         var exactType = type == Types.Timer ? typeof(TimerActivity) : typeof(CronActivity);
         Assert.Null(installed.KeyPrefix);
-        Assert.Equal(exactType, installed.BindingImplementationType);
-        Assert.True(installed.FactoryBindsDeclaredImplementation);
+        Assert.Equal(exactType, installed.ImplementationType);
         var executable = Executable(Node("trigger", type, [Literal(input, literal, "String")]));
         var held = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
         held.InterventionRequested = true;

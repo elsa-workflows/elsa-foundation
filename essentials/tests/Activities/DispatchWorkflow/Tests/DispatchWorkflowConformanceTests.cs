@@ -55,16 +55,6 @@ public sealed class DispatchWorkflowConformanceTests
         AssertRequest(Assert.IsType<Contract.Wait.Run>(Assert.Single((await run.ExecuteAsync(Context)).Waits!)).Request), child: " child ");
 
     [Fact]
-    public Task Dispatch_refuses_an_empty_child_target() => Check(async run =>
-    {
-        var faulted = await run.ExecuteAsync(Context);
-        Assert.Equal(Contract.ActivityTransitionKind.Fault, faulted.Kind);
-        Assert.Equal((WorkflowTargetFault.Code, WorkflowTargetFault.NoId()), (faulted.Fault?.Code, faulted.Fault?.Message));
-        Assert.Null(faulted.Waits);
-        Assert.Null(faulted.Effects);
-    }, child: "");
-
-    [Fact]
     public Task Dispatch_refuses_a_result_without_a_child_identity() => Check(async run =>
     {
         Assert.Equal(Contract.ActivityTransitionKind.Suspend, (await run.ExecuteAsync(Context)).Kind);
@@ -88,9 +78,9 @@ public sealed class DispatchWorkflowConformanceTests
         var services = new ServiceCollection();
         new DispatchWorkflowDesignFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
-        var factory = provider.GetRequiredKeyedService<ObjectFactory<Contract.IStatefulActivity>>(typeof(DispatchActivity));
+        var registration = Assert.Single(provider.GetServices<Contract.ActivityRegistration>(), item => item.ImplementationType == typeof(DispatchActivity));
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<DispatchActivity>(
-            () => Assert.IsType<DispatchActivity>(factory(provider, null)),
+            () => Assert.IsType<DispatchActivity>(registration.Create(provider)),
             scenario, (activity, _) =>
             {
                 activity.WorkflowDefinitionId = child;

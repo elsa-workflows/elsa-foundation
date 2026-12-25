@@ -278,8 +278,6 @@ public sealed class ActivitiesDesignApiContractCompatibilityTests
         // It moved for DesignFacets as an additive body init property, preserving the existing positional API.
         // #3750 adds node-presentation body init properties and thin wire envelopes. The existing
         // command constructors/deconstructors are retained and explicitly covered above.
-        // It moved for RuntimeActivityType as an additive body init property on ActivityAuthoringDescriptorView: the declared
-        // runtime type (e.g. Elsa.HttpEndpoint) a compiled node carries for a CLR activity whose catalog key is its CLR full name.
         // Spec 1231 moved it for VariableAccess, an optional trailing positional parameter on ActivityInputDescriptorView
         // (as ConnectionType before it), and AccessesUndeclaredVariables, an additive body init property on
         // ActivityAuthoringDescriptorView: an input's variable-reference direction and the free-name marker.
@@ -288,7 +286,7 @@ public sealed class ActivitiesDesignApiContractCompatibilityTests
         // It moved for Result as an additive body init property on ActivityAuthoringDescriptorView (#6707): the type publication
         // pins for a CLR activity's whole result ($result), reusing ActivityTypeReferenceView; no new contract type.
         // #6466 removes SupportsNull from ActivityContractTypeCapabilityView: an authored member accepts null whatever its type.
-        Assert.Equal("dc0344bdb2a243a478258cefe85c7fc2814a55353ea5142c383e7a2054682a2a", PublicShapeHash(ContractTypes));
+        Assert.Equal("86a0082e6bc5d51f30f0630dff0367e2c8dbfd89e5f6bd5c5515ba34113d4444", PublicShapeHash(ContractTypes));
     }
 
     [Fact]

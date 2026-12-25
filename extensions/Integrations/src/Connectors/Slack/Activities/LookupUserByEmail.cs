@@ -1,13 +1,12 @@
 using System.Text.Json.Nodes;
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Connectors.Slack.Models;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Integrations.Connectors.Slack.Activities;
 
-[Activity(Icon = "user")]
+[Activity("Slack.LookupUserByEmail", Icon = "user")]
 [Version("1.0.0")]
 public sealed class LookupUserByEmail(
     IHttpClientFactory httpClientFactory,
@@ -18,7 +17,7 @@ public sealed class LookupUserByEmail(
     [ActivityInput(Tier = InputTier.Essential, Description = "Requires users:read and users:read.email.")]
     public string Email { get; set; } = "";
 
-    protected override async ValueTask<ActivityTransition<SlackUserLookupResult>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         try
         {
@@ -28,7 +27,6 @@ public sealed class LookupUserByEmail(
                     SlackApi.LookupUserByEmail,
                     body,
                     Connection,
-                    context,
                     context.CancellationToken,
                     allowedErrors: new HashSet<string>(StringComparer.Ordinal) { SlackErrorCodes.UsersNotFound })
                 .ConfigureAwait(false);
@@ -37,13 +35,13 @@ public sealed class LookupUserByEmail(
                 && error.ValueKind == System.Text.Json.JsonValueKind.String
                 && string.Equals(error.GetString(), SlackErrorCodes.UsersNotFound, StringComparison.Ordinal))
             {
-                return ActivityTransition.Complete(new SlackUserLookupResult { Found = false });
+                return Complete(new SlackUserLookupResult { Found = false });
             }
 
             var user = root.TryGetProperty("user", out var element)
                 ? SlackJson.Deserialize<SlackUser>(element)
                 : null;
-            return ActivityTransition.Complete(new SlackUserLookupResult { Found = user is not null, User = user });
+            return Complete(new SlackUserLookupResult { Found = user is not null, User = user });
         }
         catch (SlackApiException exception)
         {

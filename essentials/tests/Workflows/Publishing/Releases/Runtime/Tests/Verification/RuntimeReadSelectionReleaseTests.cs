@@ -1,4 +1,4 @@
-using Elsa.Activities.Runtime.Core.Serialization;
+using Elsa.Activities.Design.Core.Services;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Releases.Core;
 using Elsa.Workflows.Publishing.Releases.Runtime.Core;
