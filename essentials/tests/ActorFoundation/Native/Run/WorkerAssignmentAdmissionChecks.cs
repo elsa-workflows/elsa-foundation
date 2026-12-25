@@ -46,7 +46,7 @@ internal static class WorkerAssignmentAdmissionChecks
             var txProbe = new BeginProbe();
             var observe = new TransactionProbe(txProbe);
             options.AddInterceptors(observe, txProbe);
-            var eventHost = new RootPublicEventHost(Kind, false);
+            var eventHost = new RootPublicEventHost(Kind);
             KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
             var actor = new FixtureActor(stagedCompletion);
             var partitions = hostMode is null ? 1 : 2;

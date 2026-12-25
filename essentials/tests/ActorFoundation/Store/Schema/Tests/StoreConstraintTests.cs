@@ -28,12 +28,10 @@ public sealed class StoreConstraintTests(TestServers servers)
         ("a boolean implies another column", [Response("a", present: true, [1])], [Response("b", present: false, [1])]),
         ("a binary value has an exact length", [Policy("p", 32)], [Policy("q", 33)]),
         ("two columns are set together", [Dispatch("a", "actor", "wait")], [Dispatch("b", "actor", null)]),
-        ("starts wait for live deliveries", [Dispatch("c", null, null, live: true, starts: true)], [Dispatch("d", null, null, starts: true)]),
         ("jobs hold at least one entry", [Cascade("a", """{"Entries":[{}]}""")], [Cascade("b", """{"Entries":[]}""")]),
         ("jobs are an array", [Cascade("e", null)], [Cascade("f", """{"Entries":"x"}""")]),
         ("children are an array", [Cascade("c", null)], [Cascade("d", null, "{}")]),
         ("an operation has one receipt", [Publication("a", 1), Publication("b", null)], [Publication("c", 2)]),
-        ("a start is accepted once", [Target("a", null), Target("b", null), Target("c", Digest)], [Target("d", Digest)]),
         ("a journal has one entry for a sequence", [Entry(1, null), Entry(2, null), Entry(3, 9)], [Entry(4, 9)]),
         ("a run has no two slots alike", [Job(1, null), Job(2, null), Job(3, 1)], [Job(4, 1)]),
         ("a finished job has no slot", [Finished(5, null)], [Finished(6, 2)]),
@@ -117,17 +115,14 @@ public sealed class StoreConstraintTests(TestServers servers)
     private static RetentionPolicyEntity Policy(string tenant, int authentication) =>
         new() { Tenant = tenant, ActorType = "type", Authentication = new byte[authentication], Revision = 1 };
 
-    private static EventDispatchEntity Dispatch(string id, string? actor, string? wait, bool live = false, bool starts = false) =>
-        new() { Occurrence = id, Ticket = id, LiveThroughActor = actor, LiveThroughWait = wait, LiveComplete = live, StartsComplete = starts };
+    private static EventDispatchEntity Dispatch(string id, string? actor, string? wait, bool live = false) =>
+        new() { Occurrence = id, Ticket = id, LiveThroughActor = actor, LiveThroughWait = wait, LiveComplete = live };
 
     private static ChildCascadeEntity Cascade(string reference, string? jobs, string children = "[1,2]") =>
         new() { Reference = reference, Revision = 1, Cursor = 1, Children = children, Jobs = jobs };
 
     private static EventPublicationEntity Publication(string id, long? receiptUntil) =>
         new() { Tenant = "t", Key = "k", Operation = "o", Incarnation = id, Occurrence = id, ReceiptUntil = receiptUntil };
-
-    private static EventTargetEntity Target(string registration, string? reference) =>
-        new() { Tenant = "t", Publication = "p", Registration = registration, Reference = reference };
 
     private static JournalEntryEntity Entry(long position, long? sequence) =>
         new() { Position = position, Actor = "actor", FirstSequence = sequence, LastSequence = sequence };

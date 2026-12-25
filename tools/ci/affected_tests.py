@@ -506,10 +506,10 @@ def fixture_tree() -> Tree:
             '<PropertyGroup><HostProject>$([System.IO.Path]::GetFullPath(\'$(MSBuildProjectDirectory)/'
             '../../server/apps/Host/Host.csproj\'))</HostProject></PropertyGroup>')),
         "tests/Arch/Arch.Tests.csproj": _csproj("../../src/Core/Core.csproj"),
-        "tests/Etl/Etl.Tests.csproj": _csproj(extra='<Compile Include="../Shared/*.cs" />'),
-        "tests/Shared/Reader.cs": 'var db = Path.Combine(FindRoot(),\n    "fixtures", "etl", "v1.db");',
+        "tests/Store/Store.Tests.csproj": _csproj(extra='<Compile Include="../Shared/*.cs" />'),
+        "tests/Shared/Reader.cs": 'var db = Path.Combine(FindRoot(),\n    "fixtures", "store", "v1.db");',
         "tests/Shared/Fixtures/runtime.db": "",
-        "fixtures/etl/v1.db": "",
+        "fixtures/store/v1.db": "",
         "specs/9-x/evidence/a.json": "",
         "specs/9-x/spec.md": "",
         "docs/guide.md": "",
@@ -592,10 +592,10 @@ def self_test() -> int:
           not d.everything and d.affected == {"src/Leaf/Leaf.csproj", "tests/Leaf/Leaf.Tests.csproj"})
     d = run("tests/Shared/Fixtures/runtime.db")
     check("a file under a linked source directory is placed in the project that links it",
-          not d.everything and d.affected == {"tests/Etl/Etl.Tests.csproj"})
-    d = run("fixtures/etl/v1.db")
+          not d.everything and d.affected == {"tests/Store/Store.Tests.csproj"})
+    d = run("fixtures/store/v1.db")
     check("a path that linked-in C# reads is placed in the project that links it",
-          not d.everything and d.affected == {"tests/Etl/Etl.Tests.csproj"})
+          not d.everything and d.affected == {"tests/Store/Store.Tests.csproj"})
     d = run("specs/9-x/contracts/api.yaml", "src/Leaf/Leaf.cs")
     check("a spec file selects no extra shard", not d.everything and d.affected == {
         "src/Leaf/Leaf.csproj", "tests/Leaf/Leaf.Tests.csproj"})

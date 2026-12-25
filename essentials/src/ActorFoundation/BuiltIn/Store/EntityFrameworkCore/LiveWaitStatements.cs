@@ -49,9 +49,6 @@ internal abstract class LiveWaitStatements
     /// <summary>Moves the cursor from <paramref name="after"/> to <paramref name="through"/>. Returns how many it moved.</summary>
     internal abstract Task<int> AdvanceCursorAsync(KernelDb db, RootPublicEventLiveWaits.Candidate candidate, long after, long through, CancellationToken token);
 
-    /// <summary>Records the publication's deliveries. Returns how many it recorded.</summary>
-    internal abstract Task<int> RememberPublishedAsync(KernelDb db, string occurrence, string[] deliveryIds, CancellationToken token);
-
     /// <summary>Records the publication's deliveries that have no receipt yet. Returns the ones it recorded.</summary>
     internal abstract Task<List<string>> ClaimPublishedAsync(KernelDb db, string occurrence, string[] deliveryIds, CancellationToken token);
 

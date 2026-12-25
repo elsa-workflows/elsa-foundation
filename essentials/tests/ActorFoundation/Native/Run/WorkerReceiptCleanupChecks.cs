@@ -39,7 +39,7 @@ internal static class WorkerReceiptCleanupChecks
                     throw new InvalidOperationException("Set a fresh private PostgreSQL database."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, Pooling = false }.ToString());
-            var eventHost = new RootPublicEventHost(Kind, true);
+            var eventHost = new RootPublicEventHost(Kind);
             KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
             IWorkerJobStore jobs = store.WorkerJobs;

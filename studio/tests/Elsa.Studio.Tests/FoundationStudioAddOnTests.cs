@@ -9,19 +9,19 @@ namespace Elsa.Studio.Tests;
 
 /// <summary>
 /// A Studio add-on installs into the running Studio Foundation from the feed, with no rebuild or restart (#5768). The test
-/// packs the real ETL Studio module with <c>dotnet pack</c>, uploads the package the way the Modules page does, enables its
+/// packs the real Decisions Studio module with <c>dotnet pack</c>, uploads the package the way the Modules page does, enables its
 /// feature the way the Features page does, and reads the module and its browser assets back from the same process.
 /// </summary>
 /// <remarks>
-/// The host has no compiled ETL assembly, and the test verifies the feed-loaded module's assets. Studio auth is off for
-/// this fixture because the module admin API otherwise asks the backend to validate a signed-in session. The ETL
-/// screens themselves stay capability-gated in the browser on <c>elsa.api.etl-*</c>; this test stops at the Studio host.
+/// The host has no compiled Decisions assembly, and the test verifies the feed-loaded module's assets. Studio auth is off for
+/// this fixture because the module admin API otherwise asks the backend to validate a signed-in session. The Decisions
+/// screens themselves stay capability-gated in the browser on <c>elsa.api.decisions</c>; this test stops at the Studio host.
 /// </remarks>
 public sealed class FoundationStudioAddOnTests : IAsyncLifetime
 {
-    private const string ModuleId = "Elsa.Studio.Etl";
-    private const string FeatureId = "EtlStudio";
-    private const string ModuleDirectory = "studio/modules/etl";
+    private const string ModuleId = "Elsa.Studio.Decisions";
+    private const string FeatureId = "DecisionsStudio";
+    private const string ModuleDirectory = "studio/modules/decisions";
     private static readonly TimeSpan SettleTimeout = TimeSpan.FromSeconds(60);
     private readonly Host host = new();
 
@@ -120,12 +120,12 @@ public sealed class FoundationStudioAddOnTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// The ETL Studio module's own <c>.nupkg</c>, packed from its existing build (the test project's build builds it) into a
+    /// The Decisions Studio module's own <c>.nupkg</c>, packed from its existing build (the test project's build builds it) into a
     /// directory of this test's own, so nothing is written beside the project.
     /// </summary>
     internal static string Pack(string scratchDirectory)
     {
-        var project = Path.Join(StudioAppProcess.StudioRoot, "..", "extensions", "Etl", "studio", ModuleId, ModuleId + ".csproj");
+        var project = Path.Join(StudioAppProcess.StudioRoot, "..", "extensions", "Decisions", "studio", ModuleId, ModuleId + ".csproj");
         var output = Path.Join(scratchDirectory, "feed");
         var nuspec = Path.Join(scratchDirectory, "nuspec");
         var startInfo = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",

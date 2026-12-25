@@ -41,29 +41,6 @@ internal sealed class DirectReceiptEntity
     public long Until { get; set; }
 }
 
-/// <summary>The actor that currently holds a caller's key.</summary>
-internal sealed class KeyBindingEntity
-{
-    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
-    [MaxLength(KeyLength.Digest)] public string KeyDigest { get; set; } = "";
-    public byte[] KeyBytes { get; set; } = [];
-    [MaxLength(KeyLength.Actor)] public string Actor { get; set; } = "";
-    public int Partition { get; set; }
-    public long Generation { get; set; }
-    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
-    public long ReuseAfter { get; set; }
-}
-
-/// <summary>The answer given to a start by key.</summary>
-internal sealed class KeyReceiptEntity
-{
-    [MaxLength(KeyLength.Actor)] public string Actor { get; set; } = "";
-    [MaxLength(KeyLength.Digest)] public string Operation { get; set; } = "";
-    public string Fingerprint { get; set; } = "";
-    public long Generation { get; set; }
-    public string Reference { get; set; } = "";
-}
-
 /// <summary>A start that is reserved and waits for its executable to be protected.</summary>
 internal sealed class PreparedStartEntity
 {

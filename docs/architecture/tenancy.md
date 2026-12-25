@@ -191,7 +191,7 @@ tenants opaque ids, which the grammar allows.
 | Value row | Kernel | `(instance, digest)`; the digest is keyed per tenant where erasure needs it | The instance |
 | Effect key | Kernel | `{instance origin}/{node}/{iteration path}/{attempt}`, as decided | The store, since the origin is the store-unique id with its creation |
 
-**Caller keys resolve through a binding row (proposed, fourth review R4-M6).** The actor id of a caller key carries
+**Caller keys resolve through a binding row (proposed, fourth review R4-M6).** The SQLite and PostgreSQL stores refuse starts by caller key, so only the in-memory store has them. The actor id of a caller key carries
 a placement prefix computed outside the database, and the placement hash runs over the spelling's UTF-16 code units
 (`InstanceRef.Spread`, `Addresses.cs` 22–27), while the pinned collation on SQL Server and MySQL folds case, and on
 MySQL accents too. Executed in this repair, the size probe ran the real hash

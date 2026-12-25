@@ -14,23 +14,18 @@ public static partial class PostgresPreviewHosting
     /// <summary>Opens the PostgreSQL store that the EF migrations of the Actor Foundation create, for reads and requests.</summary>
     public static KernelDb CreateShippedContext(DbContextOptions<KernelDb> options) => KernelDb.ForRoots(options);
 
-    /// <summary>Opens the store for the configured primary actor and root start protection.</summary>
-    public static KernelDb CreateShippedContext(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts) =>
-        CreateShippedContext(options, actorType, protectsStarts, publisherScope: null);
+    /// <summary>
+    /// Opens the store for the configured primary actor. Workflows of <paramref name="publisherScope"/> can also publish events on their own.
+    /// </summary>
+    public static KernelDb CreateShippedContext(DbContextOptions<KernelDb> options, string actorType, Contract.BoundScope? publisherScope = null) =>
+        KernelDb.ForRoots(options, CreateEventHost(actorType, publisherScope));
 
-    /// <summary>Opens the store and optionally binds its standalone Event publisher to one ordinary scope.</summary>
-    public static KernelDb CreateShippedContext(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
-        Contract.BoundScope? publisherScope)
-    {
-        return KernelDb.ForRoots(options, CreateEventHost(actorType, protectsStarts, publisherScope));
-    }
-
-    private static RootPublicEventHost CreateEventHost(string actorType, bool protectsStarts, Contract.BoundScope? publisherScope)
+    private static RootPublicEventHost CreateEventHost(string actorType, Contract.BoundScope? publisherScope)
     {
         if (publisherScope is { IsHostIsolated: true })
             throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
         RootPublicEventHost.RequireConfiguredActorType(actorType);
-        return new(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant };
+        return new(actorType) { AuthoredStandaloneTenant = publisherScope?.Tenant };
     }
 
     /// <summary>Binds the trusted control transport to the host's chosen auxiliary schedule actor.</summary>
@@ -45,11 +40,11 @@ public static partial class PostgresPreviewHosting
     /// existing store belongs to this host. Apply the migrations first. The tables may share a database with other modules.
     /// </summary>
     /// <param name="partitions">How many partitions a new store gets. An existing store keeps its own number.</param>
-    public static async Task PrepareStoreAsync(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
+    public static async Task PrepareStoreAsync(DbContextOptions<KernelDb> options, string actorType,
         Contract.BoundScope? publisherScope, CancellationToken cancellationToken, int partitions = Defaults.ServerPartitions)
     {
         ArgumentNullException.ThrowIfNull(options);
-        await using var db = CreateShippedContext(options, actorType, protectsStarts, publisherScope);
+        await using var db = CreateShippedContext(options, actorType, publisherScope);
         if (!db.Database.IsNpgsql()) throw new NotSupportedException("This Actor Foundation store format requires PostgreSQL.");
         await EfStore.PrepareMigratedStoreAsync(db, partitions, cancellationToken);
     }
@@ -92,9 +87,7 @@ public static partial class PostgresPreviewHosting
             if (!db.Database.IsNpgsql())
                 throw new NotSupportedException("The Foundation requires a PostgreSQL store that a workflow host can open.");
             await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
-            await PostgresRootAdmission.RequirePublicEventHostAsync(db,
-                    new(actorType, requests?.ProtectsRootStarts ?? db.PublicEventHost?.ProtectsStarts ?? false),
-                    cancellationToken);
+            await PostgresRootAdmission.RequirePublicEventHostAsync(db, new(actorType), cancellationToken);
             await EfStore.RequireWorkerIndexesAsync(db, cancellationToken);
         }
         var pressure = requests?.Pressure ?? await EfStore.OpenStandalonePostgresPressureAsync(create, cancellationToken);
@@ -128,8 +121,8 @@ public static partial class PostgresPreviewHosting
         var window = deduplicationWindow ?? TimeSpan.FromHours(1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
         using var db = create();
-        if (db.PublicEventHost is { } host && !host.MatchesEventAuthority(new(actorType, protectRootStart is not null)))
-            throw new ArgumentException("Held requests must match the public Event host actor type and root start protection.");
+        if (db.PublicEventHost is { } host && !host.MatchesEventAuthority(new(actorType)))
+            throw new ArgumentException("Held requests must match the public Event host actor type.");
         pressure ??= RootAdmissionPressure.CreateDefault();
         var admission = new PostgresRootAdmission(create, window, pressure: pressure, wake: new OwnerWake());
         return new PostgresDirectRequests(admission, new EfStore(create, postgres: true), node, actorType, protectRootStart) { DeduplicationWindow = window };
@@ -192,8 +185,7 @@ public static partial class PostgresPreviewHosting
             if (replies is null)
                 throw new NotSupportedException("A node needs the reply transport that held callers wait on.");
             await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
-            await PostgresRootAdmission.RequirePublicEventHostAsync(db, new(actor.Type, requestEdge?.ProtectsRootStarts == true),
-                cancellationToken);
+            await PostgresRootAdmission.RequirePublicEventHostAsync(db, new(actor.Type), cancellationToken);
             await EfStore.RequireWorkerIndexesAsync(db, cancellationToken);
             partitions = await PostgresRootAdmission.ReadInstalledPartitionCountAsync(db, cancellationToken);
             await PostgresRootAdmission.BindScheduleOwnerAsync(db, auxiliaryActor?.Type, cancellationToken);
@@ -286,7 +278,7 @@ public static partial class PostgresPreviewHosting
                 [
                     watchdog.RunAsync(RecordLoopError, stop),
                     ExpiredRowSweep.RunAsync(store, RecordLoopError, stop),
-                    RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop)
+                    RootPublicEventMaintenance.RunAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop)
                 ];
                 if (jobWorkers is not null) loops.Add(RunJobWorkersAsync(jobWorkers, stop));
                 await Task.WhenAll(loops);

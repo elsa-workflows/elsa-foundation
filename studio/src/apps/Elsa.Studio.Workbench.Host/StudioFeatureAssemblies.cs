@@ -14,7 +14,6 @@ using Elsa.Studio.ExtensionBuilder;
 using Elsa.Studio.FeatureManagement;
 using Elsa.Studio.Connections;
 using Elsa.Studio.Identity.ExternalAuthentication;
-using Elsa.Studio.Etl;
 using Elsa.Studio.Elsa3Import;
 using Elsa.Studio.Secrets;
 using Elsa.Studio.Agent;
@@ -50,7 +49,6 @@ internal static class StudioFeatureAssemblies
         typeof(ExternalAuthenticationStudioFeature).Assembly,
         typeof(Elsa.Studio.Decisions.DecisionsStudioFeature).Assembly,
         typeof(Elsa3ImportStudioFeature).Assembly,
-        typeof(EtlStudioFeature).Assembly,
         typeof(JavaScriptExpressionEditorStudioFeature).Assembly,
         typeof(LiquidExpressionEditorStudioFeature).Assembly
     ];

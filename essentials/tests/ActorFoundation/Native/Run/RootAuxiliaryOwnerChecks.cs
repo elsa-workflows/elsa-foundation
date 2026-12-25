@@ -136,7 +136,7 @@ internal static class RootAuxiliaryOwnerChecks
             "the shared owner drains cleanly");
 
         KernelDb Open() => postgres
-            ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflowType, protectsStarts: false)
+            ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflowType)
             : KernelDb.ForRoots(options.Options);
 
         async Task<Contract.ScheduleControlResult> SetAsync(string actorType, string key, string authority)

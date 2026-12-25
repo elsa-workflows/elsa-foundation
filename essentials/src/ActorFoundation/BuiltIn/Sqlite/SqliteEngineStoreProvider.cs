@@ -27,7 +27,7 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
         public bool TakesSeveralHosts => false;
 
         public Task PrepareAsync(CancellationToken token) =>
-            SqliteEmbeddedHosting.PrepareStoreAsync(path, host.ActorType, protectsStarts: true, host.PublisherScope, migrate, token);
+            SqliteEmbeddedHosting.PrepareStoreAsync(path, host.ActorType, host.PublisherScope, migrate, token);
 
         public Task InstallAsync(ProtectRootStartAsync protectRootStart, CancellationToken token)
         {

@@ -153,7 +153,7 @@ internal static class RootScheduleControlChecks
             writes.ApplyScheduleControlAsync(scope, definition, scheduleKey, revision, kind, header, token);
 
         KernelDb Open() => postgres
-            ? PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
+            ? PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActor.WorkflowActor.ActorType)
             : KernelDb.ForRoots(options.Options);
 
         async Task<bool> StoppedAsync()

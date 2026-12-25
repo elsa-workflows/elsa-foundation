@@ -89,24 +89,6 @@ internal static partial class KernelAuthoredEventChecks
             finally { turns.ReleaseEarlyTurn.TrySetResult(); }
             await UntilReplyAsync(async () => (await reads.GetAsync(scope, live, token))?.Header.TypeData == "early-reply", token);
 
-            const string startTopic = "start-reply-topic";
-            var starterAmbient = new object();
-            await ingress.SetStartAsync(scope, startTopic, "spawn", new(model.Type, "starter", "starter"), token);
-            var spawned = await RequestAsync(startTopic, "spawned-event", "end", starterAmbient);
-            var actor = turns.Observed[("event", "spawned-event", LocalReplyNode)].Actor;
-            Check(spawned is { Channel: "reply", Error: null } && spawned.Item?.ToString() == "spawned-event" &&
-                HasAmbient("start", "starter", starterAmbient) && HasAmbient("event", "spawned-event", null) &&
-                (await reads.GetAsync(scope, actor, token))?.Header.Status == Contract.ActorStatus.Finished,
-                "a silent creator gets Ambient once and its companion Event's explicit Reply wins over End");
-
-            const string creatorTopic = "creator-reply-topic";
-            var creatorAmbient = new object();
-            await ingress.SetStartAsync(scope, creatorTopic, "spawn", new(model.Type, "creator", "creator"), token);
-            var creatorReply = await RequestAsync(creatorTopic, "creators-event", "quiet", creatorAmbient);
-            await UntilReplyAsync(() => Task.FromResult(turns.Observed.ContainsKey(("event", "creators-event", LocalReplyNode))), token);
-            Check(creatorReply is { Channel: "creator", Error: null } && HasAmbient("start", "creator", creatorAmbient) &&
-                HasAmbient("event", "creators-event", null), "a captured Event's creator can answer the admitted request itself");
-
             var armedShared = await ingress.SendAsync(scope, new Contract.Target.Ref(live), "arm-shared", "arm-shared", null,
                 cancellationToken: token);
             Check(armedShared.Outcome == Contract.AdmissionOutcome.Accepted, "the same exact actor arms two named waits");
@@ -173,7 +155,7 @@ internal static partial class KernelAuthoredEventChecks
         var remote = new ReplyEventActor(turns, RemoteReplyNode);
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, local.Type, protectsStarts: protectedObserver);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, local.Type);
         await using var db = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the remote Event witness uses a dedicated PostgreSQL store");
         await ProductStore.PrepareAsync(Open, token, partitions: 2);
@@ -271,7 +253,6 @@ internal static partial class KernelAuthoredEventChecks
                     Observe("start", message.Payload!);
                     turn.State = "started";
                     if (message.Payload == "arm") turn.Subscribe(ReplyTopic, "live");
-                    if (message.Payload == "creator") turn.Reply(message, "creator", "started");
                 }
                 if (message.Kind == "arm") turn.Subscribe(ReplyTopic, "live");
                 if (message.Kind == "arm-shared")
@@ -296,10 +277,6 @@ internal static partial class KernelAuthoredEventChecks
                         turn.Reply(message, "reply", received.Id);
                         turns.EarlyTurnEntered.TrySetResult();
                         await turns.ReleaseEarlyTurn.Task.WaitAsync(TimeSpan.FromSeconds(8));
-                        break;
-                    case "end":
-                        turn.Reply(message, "reply", received.Id);
-                        turn.End(Contract.ActorStatus.Finished);
                         break;
                     case "shared" when turn.Header.TypeData != received.Id:
                         Observe("first-wait", received.Id, received.Wait);

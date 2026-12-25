@@ -24,7 +24,7 @@ internal static class SqliteRootIngressChecks
         {
             DataSource = path, Pooling = false
         }.ToString()).Options;
-        KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(ActorType, false));
+        KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(ActorType));
         var scope = EmbeddedTenant.Bind(Tenant);
 
         try

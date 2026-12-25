@@ -93,7 +93,7 @@ internal static partial class PlaybackChecks
             : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, Pooling = false }.ConnectionString).Options;
         KernelDb Open() => postgres
-            ? PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false)
+            ? PostgresPreviewHosting.CreateShippedContext(options, actor.Type)
             : KernelDb.ForRoots(options);
         try
         {
@@ -102,7 +102,7 @@ internal static partial class PlaybackChecks
             {
                 await using (var empty = Open())
                     Require(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the parity fixture is an empty database");
-                await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false), token, Defaults.ServerPartitions);
+                await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type), token, Defaults.ServerPartitions);
             }
             else
             {

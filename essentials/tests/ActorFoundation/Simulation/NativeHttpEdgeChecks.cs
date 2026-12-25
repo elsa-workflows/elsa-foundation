@@ -501,9 +501,6 @@ internal static partial class NativeHttpEdgeChecks
         public ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
             string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default) =>
             inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
-
-        public ValueTask SetStartAsync(Contract.BoundScope scope, string key, string wait, Contract.StartSpec? spec,
-            CancellationToken cancellationToken = default) => inner.SetStartAsync(scope, key, wait, spec, cancellationToken);
     }
 
     private sealed class LocalTransport(string localNode, Requests requests) : IReplyTransport

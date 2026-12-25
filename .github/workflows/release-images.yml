@@ -135,7 +135,7 @@ jobs:
             --migration-tool "$RUNNER_TEMP/elsa-cli"
           studio=$(load elsa-studio)
           python3 studio/docker/profiles/essentials/smoke.py "$studio" --context "$IMAGES/inputs/studio" \
-            --etl "$RUNNER_TEMP/studio/nuget"/Elsa.Studio.Etl.*.nupkg --output "$RUNNER_TEMP/studio-smoke"
+            --add-on "$RUNNER_TEMP/studio/nuget"/Elsa.Studio.Decisions.*.nupkg --output "$RUNNER_TEMP/studio-smoke"
           printf 'server=%s\nstudio=%s\n' "$server" "$studio" >> "$GITHUB_OUTPUT"
 
       - name: Install the locked Playwright harness

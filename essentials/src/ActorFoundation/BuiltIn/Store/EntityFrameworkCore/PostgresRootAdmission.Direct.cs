@@ -10,15 +10,14 @@ namespace Kernel.EntityFramework;
 internal sealed partial class PostgresRootAdmission
 {
     internal static bool IsStoredDirect(string? value) => value?.StartsWith(DirectPrefix, StringComparison.Ordinal) == true ||
-        IsHeldDirect(value) || IsAuthoredEvent(value) || IsPublicEvent(value) || value?.StartsWith(KeyedDirectPrefix, StringComparison.Ordinal) == true;
+        IsHeldDirect(value) || IsAuthoredEvent(value) || IsPublicEvent(value);
 
     private static bool IsAuthoredEvent(string? value) => value?.StartsWith(AuthoredEventDirectPrefix, StringComparison.Ordinal) == true;
     private static bool IsHeldPublicEvent(string? value) => value?.StartsWith(HeldPublicEventDirectPrefix, StringComparison.Ordinal) == true;
     private static bool IsPublicEvent(string? value) => value?.StartsWith(PublicEventDirectPrefix, StringComparison.Ordinal) == true ||
         IsHeldPublicEvent(value);
-    private static bool IsHeldKeyedDirect(string? value) => value?.StartsWith(HeldKeyedDirectPrefix, StringComparison.Ordinal) == true;
     internal static bool IsHeldDirect(string? value) => value?.StartsWith(HeldDirectPrefix, StringComparison.Ordinal) == true ||
-        IsHeldPublicEvent(value) || IsHeldKeyedDirect(value);
+        IsHeldPublicEvent(value);
 
     internal async Task<HeldRootAdmission> PublishRequestAsync(HeldRootRequest request, string key, string? payload, CancellationToken token)
     {
@@ -87,12 +86,11 @@ internal sealed partial class PostgresRootAdmission
         await using var db = create();
         await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
         var rows = await RootAdmissionStatements.For(db).ReadPendingDirectAsync(db, tenant, reference, cancellationToken);
-        return rows.Select(row => DecodeDirect(row, reference, true, true, true,
-            true, true, true)).ToArray();
+        return rows.Select(row => DecodeDirect(row, reference, true, true, true, true, true)).ToArray();
     }
 
     internal static Message DecodeDirect(MessageEntity row, string reference, bool replies = false, bool liveEventWaits = false,
-        bool scheduleControls = false, bool authoredEvents = false, bool publicEvents = false, bool keyedStarts = false)
+        bool scheduleControls = false, bool authoredEvents = false, bool publicEvents = false)
     {
         var held = IsHeldDirect(row.Start);
         var authoredEvent = IsAuthoredEvent(row.Start);
@@ -106,9 +104,7 @@ internal sealed partial class PostgresRootAdmission
             throw new StoreException(Failure.Definite, "Unsupported PostgreSQL public reply route.");
         if (row.JobGeneration != 0)
             throw new StoreException(Failure.Definite, "Unsupported PostgreSQL public input envelope.");
-        var header = ReadDirectHeader(row.Start, reference, row.Id, authoredEvent, publicEvent, keyedStarts);
-        if (IsHeldKeyedDirect(row.Start) && (row.Due != 0 || header.ExplicitZeroDue || row.Sender is not null))
-            throw new StoreException(Failure.Definite, "Unsupported held keyed input envelope.");
+        var header = ReadDirectHeader(row.Start, reference, row.Id, authoredEvent, publicEvent);
         var payload = header.EscapedPayload ? DurableKeyJson.Read<string>(row.Payload!) : row.Payload;
         var kind = header.EscapedKind ?? row.Kind;
         if (header.ScheduleControl is { } control)
@@ -138,18 +134,12 @@ internal sealed partial class PostgresRootAdmission
             }.WithInboxScope(row.InboxScope);
     }
 
-    private static StoredDirect ReadDirectHeader(string? wire, string reference, string occurrence, bool authoredEvent, bool publicEvent,
-        bool keyedStarts)
+    private static StoredDirect ReadDirectHeader(string? wire, string reference, string occurrence, bool authoredEvent, bool publicEvent)
     {
         if (!IsStoredDirect(wire))
             throw new StoreException(Failure.Definite, "Unsupported PostgreSQL public input envelope.");
-        var heldKeyed = IsHeldKeyedDirect(wire);
-        var keyed = heldKeyed || wire!.StartsWith(KeyedDirectPrefix, StringComparison.Ordinal);
-        if (keyed && !keyedStarts)
-            throw new StoreException(Failure.Definite, "Unsupported keyed root delivery.");
         var prefix = publicEvent ? IsHeldPublicEvent(wire) ? HeldPublicEventDirectPrefix : PublicEventDirectPrefix :
-            authoredEvent ? AuthoredEventDirectPrefix : heldKeyed ? HeldKeyedDirectPrefix :
-            keyed ? KeyedDirectPrefix : IsHeldDirect(wire) ? HeldDirectPrefix : DirectPrefix;
+            authoredEvent ? AuthoredEventDirectPrefix : IsHeldDirect(wire) ? HeldDirectPrefix : DirectPrefix;
         var header = DurableKeyJson.Read<StoredDirect>(wire![prefix.Length..]);
         if (header is not { Creation: 1 })
             throw new StoreException(Failure.Definite, "Public input occurrence differs from its admitted identity.");
@@ -159,8 +149,8 @@ internal sealed partial class PostgresRootAdmission
             : header.EventOccurrence is null && (authoredEvent
                 ? header.Operation is { } id && FoundationSelfSend.IsHandle(id) &&
                     header.EventWait?.Wait is { } wait && occurrence == AuthoredEventOccurrence(reference, id, wait)
-                : RootAdmissionWire.MatchesOccurrence(reference, header.Operation, occurrence, keyed: keyed));
-        if (!matchesOccurrence || keyed && (header.EventWait is not null || header.ScheduleControl is not null))
+                : RootAdmissionWire.MatchesOccurrence(reference, header.Operation, occurrence));
+        if (!matchesOccurrence)
             throw new StoreException(Failure.Definite, "Public input occurrence differs from its admitted identity.");
         return header;
     }
@@ -173,9 +163,7 @@ internal sealed partial class PostgresRootAdmission
             throw new StoreException(Failure.Definite, "Unsupported PostgreSQL public reply route.");
         var authoredEvent = IsAuthoredEvent(wire);
         var publicEvent = IsPublicEvent(wire);
-        var header = ReadDirectHeader(wire, reference, occurrence, authoredEvent, publicEvent, true);
-        if (IsHeldKeyedDirect(wire) && (due != 0 || header.ExplicitZeroDue))
-            throw new StoreException(Failure.Definite, "Unsupported held keyed input envelope.");
+        var header = ReadDirectHeader(wire, reference, occurrence, authoredEvent, publicEvent);
         return (header.Operation, header.EscapedKind ?? kind, due != 0 || header.ExplicitZeroDue ? due : null);
     }
 
@@ -185,6 +173,6 @@ internal sealed partial class PostgresRootAdmission
         InspectDirectHeader(wire, reference, occurrence, kind, due, hasReply: false);
         var authored = IsAuthoredEvent(wire);
         var published = IsPublicEvent(wire);
-        return ReadDirectHeader(wire, reference, occurrence, authored, published, true);
+        return ReadDirectHeader(wire, reference, occurrence, authored, published);
     }
 }

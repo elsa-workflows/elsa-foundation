@@ -49,7 +49,6 @@ public sealed class ActorFoundationSqlServerDbContext(DbContextOptions<ActorFoun
         Order<ParkSkippedEventEntity>(nameof(ParkSkippedEventEntity.Reference));
         Order<EventLiveReceiptEntity>(nameof(EventLiveReceiptEntity.Occurrence));
         Order<PagedEventStartEntity>(nameof(PagedEventStartEntity.Occurrence));
-        Order<EventStartWaitEntity>(nameof(EventStartWaitEntity.Tenant), nameof(EventStartWaitEntity.Key));
         modelBuilder.Entity<MessageEntity>().HasIndex(x => new { x.Partition, x.Seq }, "IX_elsa_engine_message_Partition_Seq");
 
         CheckTenants(modelBuilder, "DATALENGTH([Tenant]) BETWEEN 2 AND 128 AND [Tenant] NOT LIKE '%[^a-z0-9-]%'");

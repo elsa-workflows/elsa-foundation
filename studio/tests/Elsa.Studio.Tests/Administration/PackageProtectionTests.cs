@@ -31,12 +31,12 @@ public sealed class PackageProtectionTests
             nuplane => nuplane.AddDirectoryFeed("ordinary", "feed", feed => { feed.Trust = Nuplane.Abstractions.FeedTrustLevel.Trusted; feed.Watch = false; feed.IncludeAll(); }),
             loadPackages: true,
             beforeStudio: builder => builder.Configuration.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["CShells:Shells:Authoring:Features:EtlStudio"] = "true" }));
+                new Dictionary<string, string?> { ["CShells:Shells:Authoring:Features:DecisionsStudio"] = "true" }));
         FoundationStudioAddOnTests.Pack(host.Root);
         await PackageAssetTests.Reconcile(host);
         const string modulesUrl = "/_elsa/studio/modules";
         var initial = await host.Client.GetFromJsonAsync<JsonObject>(modulesUrl);
-        var module = Assert.Single(initial!["modules"]!.AsArray(), item => (string?)item!["id"] == "Elsa.Studio.Etl")!;
+        var module = Assert.Single(initial!["modules"]!.AsArray(), item => (string?)item!["id"] == "Elsa.Studio.Decisions")!;
         Assert.True((bool)module["stylesHaveContentHashes"]!);
 
         var reader = host.App.Services.GetRequiredService<PackageContentReader>();

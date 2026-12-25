@@ -74,7 +74,7 @@ Studio API is the composition root for Studio.Core contracts. Frontend lifecycle
 - Signature: `StudioWorkflowRunRelatedLinkContribution { id, order?, activityTypes, viewKind, viewVersion, requiresBackend?, getLinks(context) }` returning `StudioWorkflowRunRelatedLink { id, label, path }`.
 - Register: call `api.workflowRunRelatedLinks?.add(contribution)` during registration; hosts without the slot show no links.
 - Consumer: `WorkflowRunRelatedLinks` in native run details and attached Test Run inspection. It reads the authorized activity state view matching `viewKind`/`viewVersion`, and keeps only same-origin Studio paths on the selected backend. The target route reauthorizes its own reads.
-- Known implementations: `etl-native-run` (`Elsa.Studio.Etl`, cross-domain; see its [catalog](../../../../extensions/Etl/studio/Elsa.Studio.Etl/EXTENSION_POINTS.md#cross-domain-contributions))
+- Known implementations: none
 
 ### Frontend route workspace options (SDK — Elsa.Studio.Hosting)
 

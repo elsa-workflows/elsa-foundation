@@ -66,13 +66,6 @@ internal static class RootPublicEventLiveWaits
         return true;
     }
 
-    internal static async Task RememberPublishedAsync(KernelDb db, string occurrence, string[] deliveryIds, CancellationToken token)
-    {
-        if (deliveryIds.Length == 0) return;
-        if (await LiveWaitStatements.For(db).RememberPublishedAsync(db, occurrence, deliveryIds, token) != deliveryIds.Length)
-            throw RowsChanged();
-    }
-
     internal static async Task<HashSet<string>> ClaimPublishedAsync(KernelDb db, string occurrence, string[] deliveryIds, CancellationToken token)
     {
         var claimed = await LiveWaitStatements.For(db).ClaimPublishedAsync(db, occurrence, deliveryIds, token);

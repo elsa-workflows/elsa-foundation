@@ -49,41 +49,6 @@
   <Folder Name="/extensions/Agent/tests/">
     <Project Path="extensions/Agent/tests/Tests/Elsa.Agent.Tests.csproj" />
   </Folder>
-  <Folder Name="/extensions/Etl/" />
-  <Folder Name="/extensions/Etl/src/">
-    <Project Path="extensions/Etl/src/Core/Elsa.Etl.Core.csproj" />
-    <Project Path="extensions/Etl/src/Api/Elsa.Etl.Api.csproj" />
-    <Project Path="extensions/Etl/src/RabbitMq/Elsa.Etl.RabbitMq.csproj" />
-    <Project Path="extensions/Etl/src/Tooling/Elsa.Etl.Tooling.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Etl/src/Design/">
-    <Project Path="extensions/Etl/src/Design/Elsa.Etl.Design/Elsa.Etl.Design.csproj" />
-    <Project Path="extensions/Etl/src/Design/Api/Elsa.Etl.Design.Api.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Etl/src/Runtime/">
-    <Project Path="extensions/Etl/src/Runtime/Api/Elsa.Etl.Runtime.Api.csproj" />
-    <Project Path="extensions/Etl/src/Runtime/Elsa.Etl.Runtime/Elsa.Etl.Runtime.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Etl/src/Persistence/">
-    <Project Path="extensions/Etl/src/Persistence/EntityFrameworkCore/Elsa.Etl.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Etl/src/Sql/">
-    <Project Path="extensions/Etl/src/Sql/PostgreSql/Elsa.Etl.Sql.PostgreSql.csproj" />
-    <Project Path="extensions/Etl/src/Sql/SqlServer/Elsa.Etl.Sql.SqlServer.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Etl/tests/">
-    <Project Path="extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj" />
-    <Project Path="extensions/Etl/tests/WorkerHost/Elsa.Etl.WorkerHost.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Etl/tests/Persistence/">
-    <Project Path="extensions/Etl/tests/Persistence/ProviderTests/Elsa.Etl.Persistence.ProviderTests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Etl/tests/RabbitMq/">
-    <Project Path="extensions/Etl/tests/RabbitMq/ProviderTests/Elsa.Etl.RabbitMq.ProviderTests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Etl/tests/Sql/">
-    <Project Path="extensions/Etl/tests/Sql/ProviderTests/Elsa.Etl.Sql.ProviderTests.csproj" />
-  </Folder>
   <Folder Name="/extensions/Elsa3/" />
   <Folder Name="/extensions/Elsa3/tests/" />
   <Folder Name="/extensions/Elsa3/src/">
@@ -189,23 +154,6 @@
   <Folder Name="/tools/versioning/">
     <Project Path="tools/versioning/Elsa.Versioning.Calculator/Elsa.Versioning.Calculator.csproj" />
     <Project Path="tools/versioning/Elsa.Versioning.Publisher/Elsa.Versioning.Publisher.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Rules/" />
-  <Folder Name="/extensions/Rules/src/">
-    <Project Path="extensions/Rules/src/Core/Elsa.Rules.Core.csproj" />
-    <Project Path="extensions/Rules/src/Runtime/Elsa.Rules.Runtime.csproj" />
-    <Project Path="extensions/Rules/src/Tooling/Elsa.Rules.Tooling.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Rules/src/Persistence/">
-    <Project Path="extensions/Rules/src/Persistence/Core/Elsa.Rules.Persistence.Core.csproj" />
-    <Project Path="extensions/Rules/src/Persistence/EntityFrameworkCore/Elsa.Rules.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Rules/tests/">
-    <Project Path="extensions/Rules/tests/Tests/Elsa.Rules.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Rules/tests/Persistence/" />
-  <Folder Name="/extensions/Rules/tests/Persistence/EntityFrameworkCore/">
-    <Project Path="extensions/Rules/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Rules.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
   </Folder>
   <Folder Name="/server/" />
   <Folder Name="/server/apps/">

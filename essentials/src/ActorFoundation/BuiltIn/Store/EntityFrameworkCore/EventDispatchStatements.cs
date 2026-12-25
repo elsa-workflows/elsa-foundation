@@ -10,8 +10,7 @@ namespace Kernel.EntityFramework;
 internal abstract class EventDispatchStatements
 {
     internal sealed record WorkRow(string Tenant, string Key, string EventId, string? Payload, bool PayloadEscaped,
-        long? KeepUntil, string? LiveThroughActor, string? LiveThroughWait, bool LiveComplete, string? StartThrough,
-        bool StartsComplete);
+        long? KeepUntil, string? LiveThroughActor, string? LiveThroughWait, bool LiveComplete);
 
     internal static EventDispatchStatements For(KernelDb db) =>
         db.Database.IsNpgsql() ? PostgresEventDispatchStatements.Instance

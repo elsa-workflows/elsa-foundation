@@ -31,7 +31,7 @@ internal static class RetainedRootResponseChecks
             var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType, protectsStarts: true);
+            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType);
             await using (var db = Open())
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
             await ProductStore.PrepareAsync(Open, token);
