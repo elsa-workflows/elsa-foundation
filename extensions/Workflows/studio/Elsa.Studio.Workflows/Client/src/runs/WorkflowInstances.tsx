@@ -38,7 +38,7 @@ import { isCancellableWorkflowStatus } from "./operations/runCancellationApi";
 import { getActivityExecutionInspection, getExecutable, getExecutableInputSources, supportsActivityExecutionInspection } from "./runtimeApi";
 import { hasUnattributedChildDefinition } from "./workflowInstanceInspection";
 import { formatNamedIdentityTitle, formatRunPageTitle, loadDefinitionDisplayNames, resolveNamedIdentity } from "./definitionDisplayNames";
-import type { ActivityCatalogItem, ActivityExecutionLayout, ActivityExecutionStateSummary, ActivityNode, IncidentStateSummary, WorkflowDefinitionVersionDetails, WorkflowExecutableDetails, WorkflowInstanceDetails, WorkflowInstanceSummary } from "../workflow-model/workflowTypes";
+import type { ActivityCatalogItem, ActivityExecutionStateSummary, ActivityNode, IncidentStateSummary, WorkflowDefinitionVersionDetails, WorkflowExecutableDetails, WorkflowInstanceDetails, WorkflowInstanceSummary } from "../workflow-model/workflowTypes";
 import { formatActivitySummary } from "../activities/activitySummary";
 import { resolveRuntimeActivityLabel as resolveActivityLabel } from "./activities/runtimeActivityDisplay";
 import {
@@ -130,7 +130,6 @@ type WorkflowRunFlowInstance = ReactFlowInstance<Node<WorkflowNodeData>, Edge<Wo
 
 const ActivityExecutionInspectionPanel = lazy(async () => ({ default: (await import("./activities/ActivityExecutionBrowser")).ActivityExecutionInspectionPanel }));
 const ExecutionScopeNavigator = lazy(async () => ({ default: (await import("./activities/ActivityExecutionBrowser")).ExecutionScopeNavigator }));
-const HistoricalBoundaryLayout = lazy(async () => ({ default: (await import("./activities/ReusableBoundaryInspector")).HistoricalBoundaryLayout }));
 const RunHistoryTimeline = lazy(async () => ({ default: (await import("./history/RunHistoryTimeline")).RunHistoryTimeline }));
 const RunHistorySummary = lazy(async () => ({ default: (await import("./history/RunHistorySummary")).RunHistorySummary }));
 const HistoryInspection = lazy(async () => ({ default: (await import("./history/HistoryInspection")).HistoryInspection }));
@@ -260,7 +259,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       isCurrent: () => navigation === incidentNavigationRequest.current && generation === loadGeneration.current
         && identity === runtimeValueContextId(context) && controller === scopeRequest.current };
   };
-  const [boundaryCanvas, setBoundaryCanvas] = useState<{ context: string; layout: ActivityExecutionLayout } | null>(null);
   const requestedScope = useRef<{ execution: ActivityExecutionStateSummary; includeSelf: boolean; label?: string; moveOccurrence?: boolean } | null>(null);
   const rememberedExecutions = useRef(new Map<string, ActivityExecutionStateSummary>());
   const confirmedSingletons = useRef(new Map<string, ActivityExecutionStateSummary>());
@@ -603,7 +601,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
 
   const navigateToScope = (nextFrames: ScopeFrame[]) => {
     beginEvidenceNavigation();
-    setBoundaryCanvas(null);
     setFrames(nextFrames);
     if (currentExecutionScopes.length > 0 && rootActivity) {
       const nextOwner = resolveScope(rootActivity, nextFrames, data?.activityCatalog)?.owner ?? rootActivity;
@@ -883,7 +880,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
         labelFor: labelForExecution
       });
       if (knownScopes) {
-        setBoundaryCanvas(null);
         setExecutionScopes(current =>
           current.context === browserContext && sameExecutionScopes(current.items, knownScopes)
             ? current
@@ -900,10 +896,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       });
       if (!controller.signal.aborted && navigation === incidentNavigationRequest.current) {
         result.activities.forEach(rememberExecution);
-        const pinnedBoundaryLayout = result.layout;
-        const chain = result.scopes;
-        setBoundaryCanvas(pinnedBoundaryLayout ? { context: browserContext, layout: pinnedBoundaryLayout } : null);
-        setExecutionScopes({ context: browserContext, items: chain });
+        setExecutionScopes({ context: browserContext, items: result.scopes });
         focusReadyScope.current = controller;
         setScopeNavigation({ context: browserContext, loading: false, error: "" });
         committed = true;
@@ -980,7 +973,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       if (trimmed.length !== currentExecutionScopes.length) {
         scopeRequest.current?.abort();
         requestedScope.current = null;
-        setBoundaryCanvas(null);
         setExecutionScopes({ context: browserContext, items: trimmed });
         setScopeNavigation({ context: browserContext, loading: false, error: "" });
       }
@@ -1007,14 +999,8 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     try {
       if (!await supportsActivityExecutionBrowsing(context) || !isCurrent()) return;
       setScopeNavigation({ context: browserContext, loading: true, error: "", retaining: retainPrevious });
-      const retainedOutsideGraph = Boolean(
-        retainedNode
-        && retainedNode !== execution.executableNodeId
-        && !findExecutableNodeFacts(data?.executableGraph, { executableNodeId: retainedNode })
-      );
       const scope = await loadExecutionScope(context, workflowExecutionId, execution, {
         graph: data?.executableGraph, includeSelf: true,
-        loadBoundaryLayout: !findExecutableNodeFacts(data?.executableGraph, execution) || retainedOutsideGraph,
         labelFor: labelForExecution, signal: controller.signal, isCurrent
       });
       if (!isCurrent()) return;
@@ -1044,7 +1030,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
         rememberedExecutions.current.set(JSON.stringify([browserContext, execution.activityExecutionId, selected.executableNodeId]), selected);
       }
       // Commit the destination together, after its scoped selection and evidence are ready.
-      setBoundaryCanvas(scope.layout ? { context: browserContext, layout: scope.layout } : null);
       setExecutionScopes({ context: browserContext, items: scope.scopes });
       setPreparedScope({ context: browserContext, scopeId: execution.activityExecutionId, nodeId: retainedNode ?? execution.executableNodeId, prepared });
       setSelectedEvidenceId(selected?.activityExecutionId ?? retainedCanvasNode ?? execution.authoredActivityId);
@@ -1075,11 +1060,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
 
   const browserNodeFacts = findExecutableNodeFacts(data?.executableGraph, selectedActivity)
     ?? (selectedEvidenceId ? data?.executableGraph?.factsByNodeId.get(selectedEvidenceId) : undefined);
-  const boundaryNode = boundaryCanvas?.context === browserContext
-    ? boundaryCanvas.layout.nodes.find(node => node.executableNodeId === selectedEvidenceId) : undefined;
-  const browserNodeIdentity = browserNodeFacts ?? selectedActivity ?? (boundaryNode ? {
-    executableNodeId: boundaryNode.executableNodeId, activityType: boundaryNode.activityType ?? "Activity"
-  } : undefined);
+  const browserNodeIdentity = browserNodeFacts ?? selectedActivity;
   const selectedIncident = data?.details.incidents?.find(incident => incident.incidentId === selectedEvidenceId);
   const incidentExecutionId = selectedIncident ? readIncidentActivityExecutionId(selectedIncident) : null;
   const browserExactId = selectedActivity && (selectedActivity.activityExecutionId === selectedEvidenceId || selectedActivity.activityExecutionId === incidentExecutionId)
@@ -1230,7 +1211,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
         if (!current()) throw error;
         const status = typeof error === "object" && error !== null && "status" in error ? Number(error.status) : 0;
         if (status === 403 || status === 404 || error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError
-          || error instanceof Error && /Pinned boundary structure|Recorded execution ancestry/.test(error.message)) {
+          || error instanceof Error && /not part of the pinned diagram|Recorded execution ancestry/.test(error.message)) {
           scope = null; limitation = "The pinned diagram or exact ancestry is unavailable. No diagram traversal is inferred.";
         } else throw error;
       }
@@ -1259,7 +1240,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
         if (target.rememberChoice) rememberedExecutions.current.set(JSON.stringify([browserContext, scope?.scopes.at(-1)?.execution.activityExecutionId, execution.executableNodeId]), execution);
       }
       scope?.activities.forEach(rememberExecution);
-      setBoundaryCanvas(scope?.layout ? { context: browserContext, layout: scope.layout } : null);
       setExecutionScopes({ context: browserContext, items: scope?.scopes ?? [] });
       setPreparedScope(execution && prepared ? { context: browserContext, scopeId: scope?.scopes.at(-1)?.execution.activityExecutionId, nodeId: execution.executableNodeId, prepared } : null);
       if (!target.preserveSelection || currentHistoryLocation.current.selection?.id === eventId)
@@ -1414,7 +1394,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       <StudioButton type="button" onClick={() => {
         beginEvidenceNavigation();
         scopeRequest.current?.abort();
-        setBoundaryCanvas(null);
         requestedScope.current = null;
         setExecutionScopes({ context: browserContext, items: [] });
         setScopeNavigation({ context: browserContext, loading: false, error: "" });
@@ -1466,11 +1445,10 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     </nav>
   ) : null;
 
-  const activeBoundaryLayout = boundaryCanvas?.context === browserContext ? boundaryCanvas.layout : undefined;
   const canvasScopeOwner = rootActivity && currentData
     ? resolveScope(rootActivity, frames, currentData.activityCatalog)?.owner ?? rootActivity
     : null;
-  const canvasExecutionScope = activeBoundaryLayout || !canvasScopeOwner || !currentData
+  const canvasExecutionScope = !canvasScopeOwner || !currentData
     ? executionScope
     : trimExecutionScopesForTarget(currentExecutionScopes, rootActivity, currentData.executableGraph, currentData.activityCatalog, canvasScopeOwner.nodeId).at(-1)?.execution;
   const historyWorkspace = !timelineDocked && historyLocation.view === "timeline";
@@ -1710,7 +1688,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
             onSelectExecutionSummary={selectBrowserExecution}
             onExecutionsObserved={rememberObservedExecutions}
             context={context}
-            boundaryLayout={activeBoundaryLayout}
             executionScope={canvasExecutionScope}
             refreshKey={evidenceRevision}
             scopeLoading={scopeBlocked && !retainScope}
@@ -2014,7 +1991,7 @@ function sourceAccessFromError(error: unknown) {
 }
 
 function WorkflowInstanceCanvas({
-  observationIdentity, observationStatus, context, executionScope, boundaryLayout, refreshKey, scopeLoading, executionBreadcrumb, onSelectExecutionSummary,
+  observationIdentity, observationStatus, context, executionScope, refreshKey, scopeLoading, executionBreadcrumb, onSelectExecutionSummary,
   onExecutionsObserved,
   definitionVersion,
   definitionVersionError,
@@ -2040,7 +2017,6 @@ function WorkflowInstanceCanvas({
   observationStatus: ExecutionObservationStatus;
   context: StudioEndpointContext;
   executionScope?: ActivityExecutionStateSummary;
-  boundaryLayout?: ActivityExecutionLayout;
   refreshKey: number;
   scopeLoading: boolean;
   executionBreadcrumb: ReactNode;
@@ -2079,7 +2055,7 @@ function WorkflowInstanceCanvas({
     () => buildInstanceCanvas(definitionVersion, activityCatalog, details, selectedEvidenceId, frames, onNavigateToScope, onOpenIncident, [], executableGraph),
     [activityCatalog, definitionVersion, details, executableGraph, frames, onNavigateToScope, onOpenIncident, selectedEvidenceId]);
   const scoped = useScopedCanvasActivities(context, details.instance.workflowExecutionId, executionScope?.activityExecutionId,
-    boundaryLayout ? boundaryLayout.nodes.map(node => node.executableNodeId) : unscopedCanvas.nodes.map(node => executableGraph?.factsByNodeId.get(nodeRuntimeId(node))?.executableNodeId ?? nodeRuntimeId(node)), refreshKey,
+    unscopedCanvas.nodes.map(node => executableGraph?.factsByNodeId.get(nodeRuntimeId(node))?.executableNodeId ?? nodeRuntimeId(node)), refreshKey,
     associationActivities.find(item => item.activityExecutionId === selectedEvidenceId), true);
   const selectedIncident = details.incidents?.find(incident => incident.incidentId === selectedEvidenceId);
   const incidentExecutionId = selectedIncident ? readIncidentActivityExecutionId(selectedIncident) : null;
@@ -2106,7 +2082,7 @@ function WorkflowInstanceCanvas({
   const canvas = buildInstanceCanvas(definitionVersion, activityCatalog, { ...details, incidents: shownIncidents }, selectedEvidenceId,
     frames, onNavigateToScope, onOpenIncident, shownActivities, executableGraph);
   const motion = useConfirmedExecutionMotion({ identity: JSON.stringify([observationIdentity, scopeKey, executionScope?.activityExecutionId, selectedEvidenceId]),
-    observationStatus, enabled: !inactive && !scopeLoading && !scoped.failed && !boundaryLayout,
+    observationStatus, enabled: !inactive && !scopeLoading && !scoped.failed,
     observationRevision: refreshKey, confirmedRevision: scoped.confirmedRevision,
     ready: !scoped.loading && !scoped.anchoring, workflowExecutionId: details.instance.workflowExecutionId,
     mode: canvas.mode === "sequence" ? "sequence" : (definitionVersion?.state.rootActivity ? resolveScope(definitionVersion.state.rootActivity, frames, activityCatalog)?.slot.mode : undefined),
@@ -2176,14 +2152,7 @@ function WorkflowInstanceCanvas({
           </div>
         ) : null}
         {definitionVersion && canvas.mode === "graph" && canvas.nodes.length === 0 ? <div className="wf-empty">No workflow activities are available for this executable.</div> : null}
-        {boundaryLayout ? <Suspense fallback={<p role="status">Loading pinned activity structure…</p>}><HistoricalBoundaryLayout layout={boundaryLayout}
-          selectedExecutableNodeId={associationActivities.find(item => item.activityExecutionId === selectedEvidenceId)?.executableNodeId}
-          statusByNode={new Map(shownActivities.map(item => [item.executableNodeId, item.status]))}
-          onSelectNode={nodeId => {
-            const execution = shownActivities.find(item => item.executableNodeId === nodeId);
-            if (execution) onSelectExecutionSummary(execution);
-            else onSelectActivity(nodeId);
-          }} /></Suspense> : definitionVersion && canvas.mode === "sequence" ? (
+        {definitionVersion && canvas.mode === "sequence" ? (
           <ReadOnlyWorkflowSequence
             key={scopeKey}
             nodes={animatedCanvas.nodes}

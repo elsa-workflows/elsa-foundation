@@ -3,7 +3,6 @@ using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities.Models;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Workflows.Runtime.Api.Authorization;
-using Elsa.Workflows.Runtime.Api.Capabilities;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Foundation.Contracts;
@@ -60,7 +59,7 @@ internal sealed class KernelParkInspectionCapabilitySource(KernelRuns runs) : IA
 {
     public async ValueTask<IReadOnlyCollection<ApiCapabilityDeclaration>> GetCapabilitiesAsync(CancellationToken cancellationToken = default) =>
         await runs.SupportsParkInboxAsync(cancellationToken)
-            ? [new(RuntimeApiCapabilities.CapabilityId, 1,
+            ? [new(WorkflowsRuntimeKernelRetainedApiFeature.CapabilityId, 1,
                 [new("workflow-instance-park", KernelParkInspection.Route, templated: true)],
                 $"{WorkflowsRuntimeKernelRetainedApiFeature.RouteOwner}.Park")]
             : [];

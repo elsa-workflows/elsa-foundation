@@ -2504,9 +2504,9 @@ async function openPublicationVersion(dialog: Locator) {
 }
 
 test("reusable activity Run Overview stays readable with keyboard disclosures at inspector width", async ({ page }, testInfo) => {
-  const journey = await mockReusableBoundaryJourney(page);
+  const journey = await mockReusableActivityJourney(page);
   await page.setViewportSize({ width: 360, height: 900 });
-  await page.goto("/?mode=reusable-boundary");
+  await page.goto("/?mode=reusable-activity");
 
   const recommended = page.getByRole("treeitem", { name: /Published browser activity.*2\.0\.0/ });
   await expect(recommended).toBeVisible();
@@ -2545,32 +2545,10 @@ test("reusable activity Run Overview stays readable with keyboard disclosures at
   await evidenceTabs.getByRole("tab", { name: "Overview", exact: true }).click();
   await expect(executionDetails).toHaveAttribute("open", "");
 
-  const boundaryDetails = runDetails.locator(".wf-activity-boundary-details > details");
-  await boundaryDetails.locator("summary").focus();
-  await page.keyboard.press("Enter");
-  await expect(boundaryDetails).toHaveAttribute("open", "");
-  const internals = runDetails.getByRole("region", { name: "Activity internals" });
-  await expect(internals).toBeVisible();
-  const technical = internals.locator("details.wf-boundary-technical");
-  await technical.locator("summary").focus();
-  await page.keyboard.press("Enter");
-  await expect(technical).toHaveAttribute("open", "");
-  await expect(technical.getByText("activity-def-browser", { exact: true })).toBeVisible();
-  await internals.getByRole("tab", { name: "Steps", exact: true }).focus();
-  await page.keyboard.press("End");
-  const definitionTab = internals.getByRole("tab", { name: "Definition", exact: true });
-  await expect(definitionTab).toBeFocused();
-  await expect(internals.getByRole("tabpanel", { name: "Definition", exact: true })).toBeVisible();
-  await definitionTab.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("activity-boundary-tabs.png") });
-  await expect(internals.getByRole("link", { name: "View activity definition" })).toBeVisible();
-
-  const technicalWidth = await technical.evaluate(element => ({ client: element.clientWidth, scroll: element.scrollWidth }));
-  expect(technicalWidth.scroll).toBeLessThanOrEqual(technicalWidth.client + 1);
   expect(journey.dispatchWrites).toBe(1);
 });
 
-test("published recommendation is placed exactly, dispatched once, and inspected as one reusable boundary", async ({ page }) => {
+test("published recommendation is placed exactly, dispatched once, and inspected as one activity", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
   await createBrowserActivity(page);
 
@@ -2586,9 +2564,9 @@ test("published recommendation is placed exactly, dispatched once, and inspected
   await expect(page.getByRole("group", { name: "Published Browser graph activity 2.0.0" })).toBeVisible();
   expect(state.recommendedVersionId).toBe("published-version-1");
 
-  const journey = await mockReusableBoundaryJourney(page);
+  const journey = await mockReusableActivityJourney(page);
   await page.setViewportSize({ width: 360, height: 900 });
-  await page.goto("/?mode=reusable-boundary");
+  await page.goto("/?mode=reusable-activity");
 
   const recommended = page.getByRole("treeitem", { name: /Published browser activity.*2\.0\.0/ });
   await expect(recommended).toBeVisible();
@@ -2601,7 +2579,7 @@ test("published recommendation is placed exactly, dispatched once, and inspected
   expect(journey.draftWrites).toBe(1);
   expect(journey.draftReads).toBe(1);
   expect(journey.submittedRoot).toEqual({
-    nodeId: "invoice-boundary",
+    nodeId: "invoice-evaluator",
     activityVersionId: "published-version-1",
     inputs: [],
     outputs: [],
@@ -2630,186 +2608,9 @@ test("published recommendation is placed exactly, dispatched once, and inspected
   }
   await evidenceTabs.getByRole("tab", { name: "Overview", exact: true }).click();
   await expect(runDetails.getByRole("heading", { name: "Outcomes", exact: true })).toBeVisible();
-  const boundaryDetails = runDetails.locator(".wf-activity-boundary-details > details");
-  await expect(boundaryDetails).toBeVisible();
-  await expect(boundaryDetails).not.toHaveAttribute("open");
-  await expect(runDetails.getByRole("region", { name: "Activity internals" })).toHaveCount(0);
-  expect(journey.boundaryLayoutReads).toBe(0);
-  expect(journey.descendantReads).toBe(0);
-  await boundaryDetails.locator("summary").click();
-  const internals = runDetails.getByRole("region", { name: "Activity internals" });
-  await expect(internals).toBeVisible();
-  await expect(internals.getByRole("tablist", { name: "Activity details" })).toBeVisible();
-  await expect(internals.getByRole("tab", { name: "Steps" })).toHaveAttribute("aria-selected", "true");
-  await expect(internals.getByRole("tab", { name: "Definition" })).toHaveAttribute("aria-selected", "false");
-  await expect(internals.getByRole("link", { name: "View activity definition" })).toBeVisible();
-  const technical = internals.locator("details.wf-boundary-technical");
-  await expect(technical).toBeVisible();
-  await expect(technical).not.toHaveAttribute("open");
-  await expect(technical.getByText("Definition ID", { exact: true })).toBeHidden();
-  await expect(technical.getByText("activity-def-browser", { exact: true })).toBeHidden();
-  await technical.locator("summary").click();
-  await expect.poll(() => journey.boundaryLayoutReads).toBe(1);
-  await expect.poll(() => journey.descendantReads).toBe(1);
-  await expect(internals.getByRole("tree", { name: "Activity steps" })).toBeVisible();
-  await expect(internals.getByRole("button", { name: "Refresh activity steps" })).toContainText("Refresh");
-  const announcement = internals.locator(".wf-boundary-announcement");
-  await expect(announcement).toHaveAttribute("aria-live", "polite");
-  const announcementStyle = await announcement.evaluate(element => {
-    const style = getComputedStyle(element);
-    return {
-      width: style.width,
-      height: style.height,
-      overflow: style.overflow,
-      clipPath: style.clipPath
-    };
-  });
-  expect(announcementStyle).toEqual({ width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)" });
-  expect(await internals.evaluate(element => getComputedStyle(element).position)).toBe("relative");
-  const announcementDocumentHeightDelta = await announcement.evaluate(element => {
-    const root = document.documentElement;
-    const documentHeight = root.scrollHeight;
-    const originalDisplay = element.style.display;
-    element.style.display = "none";
-    const heightWithoutAnnouncement = root.scrollHeight;
-    element.style.display = originalDisplay;
-    return documentHeight - heightWithoutAnnouncement;
-  });
-  expect(announcementDocumentHeightDelta).toBe(0);
-  await expect(internals.getByRole("treeitem").filter({ hasText: "Write Line" })).toHaveCount(2);
-  await expect(internals.getByRole("treeitem").filter({ hasText: "descendant-execution-1" })).toHaveCount(0);
-  await expect(internals.getByText("Saved activity layout", { exact: true })).toHaveCount(0);
-
-  const longLabel = "Long Unusually Long Activity Name With Many Words And Compound Segments";
-  const longRow = internals.getByRole("treeitem").filter({ hasText: longLabel });
-  await expect(longRow).toContainText("987654321");
-  await internals.evaluate(element => {
-    const inspector = element as HTMLElement;
-    inspector.style.width = "320px";
-    inspector.style.maxWidth = "320px";
-    inspector.style.boxSizing = "border-box";
-  });
-  const rowGeometry = await internals.evaluate(element => {
-    const inspector = element as HTMLElement;
-    const viewport = inspector.querySelector<HTMLElement>(".wf-boundary-hierarchy-viewport")!;
-    const spacer = viewport.querySelector<HTMLElement>(".wf-boundary-hierarchy-spacer")!;
-    const rows = [...spacer.querySelectorAll<HTMLElement>(".wf-boundary-hierarchy-row")];
-    return {
-      inspectorWidth: inspector.getBoundingClientRect().width,
-      spacerHeight: Number.parseFloat(spacer.style.height),
-      viewportHeight: viewport.getBoundingClientRect().height,
-      rowHeights: rows.map(row => row.getBoundingClientRect().height),
-      rowTops: rows.map(row => row.getBoundingClientRect().top),
-      overlappingRows: rows.filter(row => {
-        const identity = row.querySelector(".wf-boundary-hierarchy-identity")!.getBoundingClientRect();
-        const state = row.querySelector(".wf-boundary-hierarchy-state")!.getBoundingClientRect();
-        return identity.right > state.left + 1;
-      }).length
-    };
-  });
-  expect(rowGeometry.inspectorWidth).toBe(320);
-  expect(rowGeometry.spacerHeight).toBe(rowGeometry.rowHeights.length * 88);
-  expect(rowGeometry.rowHeights.every(height => height === 88)).toBe(true);
-  expect(rowGeometry.rowTops.slice(1).every((top, index) => top - rowGeometry.rowTops[index]! === 88)).toBe(true);
-  expect(rowGeometry.overlappingRows).toBe(0);
-  // Return to the responsive inspector after exercising the fixed-width stress case.
-  await internals.evaluate(element => {
-    for (const property of ["width", "max-width", "box-sizing"]) (element as HTMLElement).style.removeProperty(property);
-  });
-  await longRow.focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(internals.getByRole("treeitem").filter({ hasText: "Removed Activity" })).toBeFocused();
-
-  await internals.getByRole("tab", { name: "Definition" }).click();
-  await expect(internals).toContainText("Saved activity layout");
-  await expect(internals).toContainText("workflow-source-1");
-  await internals.getByRole("tab", { name: "Steps" }).click();
-  await expectBoundarySnapshotSequence(internals, 5);
-  await expect(technical).toContainText("activity-def-browser");
-  await expect(technical).toContainText("published-version-1");
-  await expect(technical).toContainText("Descendant aggregate");
-
-  const descendant = internals.getByRole("treeitem").filter({ hasText: "Cancelling" });
-  await expect(descendant).toContainText("Write Line");
-  await descendant.click();
-  const selectedStep = internals.getByRole("region", { name: "Selected activity step" });
-  await expect(selectedStep).toContainText("Write Line");
-  await expect(selectedStep).toContainText("Cancellation is still finishing.");
-  await expect(selectedStep).toContainText("Cancellation cleanup is still running.");
-  await expect(selectedStep).not.toContainText("descendant-execution-1");
-  await expect(selectedStep).toContainText("Captured");
-  await expect(selectedStep).toContainText("Redacted");
-  await expect(selectedStep).toContainText("Not captured");
-  await expect(selectedStep).toContainText("Capture failed");
-  await expect(selectedStep).toContainText("Payload reference");
-  await expect(selectedStep.getByRole("button", { name: /Reveal|Download/ })).toHaveCount(0);
-  await expect(technical).not.toHaveAttribute("open");
-  await expectBoundarySnapshotSequence(internals, 5);
-  await expect(technical).toContainText("descendant-execution-1");
-  await expect(technical).toContainText("incident-attempt-2");
-
-  await technical.getByRole("button", { name: /Previous attempt/ }).click();
-  const faultedStep = internals.getByRole("region", { name: "Selected activity step" });
-  await expect(faultedStep).toContainText("Write Line");
-  await expect(faultedStep).toContainText("Original fault remains inspectable after retry.");
-  await expect(faultedStep).toContainText("Faulted");
-  await expect(faultedStep.getByRole("button", { name: /Reveal|Download/ })).toHaveCount(0);
-
-  const historicalLoop = internals.getByRole("treeitem").filter({ hasText: "Removed Activity" });
-  await expect(historicalLoop).toBeVisible();
-  await historicalLoop.click();
-  await expect(internals.getByRole("alert")).toContainText("Selected step detail is unavailable");
-
-  const nestedBoundary = internals.getByRole("treeitem").filter({ hasText: "Nested Evaluator" });
-  await nestedBoundary.getByRole("button", { name: "View steps" }).click();
-  const path = internals.getByRole("navigation", { name: "Activity boundary path" });
-  await expect(path).toContainText("Published browser activity");
-  await expect(path).toContainText("Nested Evaluator");
-  await expect(path).not.toContainText("boundary-execution-1");
-  await expect(path).not.toContainText("nested-boundary-execution-1");
-  await expect(path).toContainText("Completed");
-  await expect(internals.getByRole("treeitem").filter({ hasText: "Write Line" })).toBeVisible();
-  await expectBoundarySnapshotSequence(internals, 6);
-  const singleRowViewport = await internals.evaluate(element => {
-    const viewport = element.querySelector<HTMLElement>(".wf-boundary-hierarchy-viewport")!;
-    return {
-      rowCount: viewport.querySelectorAll(".wf-boundary-hierarchy-row").length,
-      clientHeight: viewport.clientHeight,
-      scrollHeight: viewport.scrollHeight
-    };
-  });
-  expect(singleRowViewport.rowCount).toBe(1);
-  expect(singleRowViewport.clientHeight).toBe(88);
-  expect(singleRowViewport.scrollHeight).toBeLessThanOrEqual(singleRowViewport.clientHeight);
-
-  await path.getByRole("button", { name: "Published browser activity" }).click();
-  await expectBoundarySnapshotSequence(internals, 5);
-  await expect(internals.getByRole("treeitem").filter({ hasText: "Removed Activity" })).toBeVisible();
-
-  await internals.getByRole("button", { name: "Load more steps" }).click();
-  await expect(internals).toContainText("out of date");
-  await expectBoundarySnapshotSequence(internals, 5);
-  await expect(internals.getByRole("treeitem").filter({ hasText: "Removed Activity" })).toBeVisible();
-  await internals.getByRole("button", { name: "Refresh steps" }).click();
-  await expectBoundarySnapshotSequence(internals, 6);
-
-  await internals.getByRole("button", { name: "Load more steps" }).click();
-  await expect(internals).toContainText("out of date");
-  await expectBoundarySnapshotSequence(internals, 6);
-  await internals.getByRole("button", { name: "Refresh steps" }).click();
-  await expectBoundarySnapshotSequence(internals, 7);
-
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
-
-async function expectBoundarySnapshotSequence(scope: import("@playwright/test").Locator, sequence: number) {
-  const technical = scope.locator("details.wf-boundary-technical");
-  if (await technical.getAttribute("open") === null) await technical.locator("summary").click();
-  await expect(
-    technical.locator("dt").filter({ hasText: "Snapshot through sequence" }).locator("xpath=following-sibling::dd[1]")
-  ).toHaveText(String(sequence));
-}
 
 test("Activity Definition publication reconciles an ambiguous response without duplicate writes", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
@@ -3945,23 +3746,17 @@ async function mockActivityDefinitionAuthoring(page: Page) {
   return state;
 }
 
-async function mockReusableBoundaryJourney(page: Page) {
+async function mockReusableActivityJourney(page: Page) {
   const state: {
     dispatchWrites: number;
     draftWrites: number;
     draftReads: number;
     submittedRoot: unknown;
-    boundaryLayoutReads: number;
-    descendantReads: number;
-    boundarySnapshotReads: number;
   } = {
     dispatchWrites: 0,
     draftWrites: 0,
     draftReads: 0,
-    submittedRoot: null,
-    boundaryLayoutReads: 0,
-    descendantReads: 0,
-    boundarySnapshotReads: 0
+    submittedRoot: null
   };
   let workflowDraft = {
     id: "workflow-draft-1",
@@ -3998,9 +3793,7 @@ async function mockReusableBoundaryJourney(page: Page) {
         contractVersion: "1",
         links: [
           { rel: "workflow-execute", href: "runtime/executables/{artifactId}/execute", templated: true },
-          { rel: "activity-execution", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}", templated: true },
-          { rel: "activity-execution-descendants", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}/descendants", templated: true },
-          { rel: "activity-execution-layout", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}/layout", templated: true }
+          { rel: "activity-execution", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}", templated: true }
         ]
       }
     ] })
@@ -4023,7 +3816,7 @@ async function mockReusableBoundaryJourney(page: Page) {
         tenantId: "browser-tenant",
         category: "Browser tests",
         displayName: "Published browser activity",
-        description: "A reusable activity boundary.",
+        description: "A reusable activity.",
         versionId: "published-version-1",
         version: "2.0.0",
         isAvailable: true,
@@ -4087,196 +3880,10 @@ async function mockReusableBoundaryJourney(page: Page) {
       body: JSON.stringify({ workflowExecutionId: "workflow-execution-1" })
     });
   });
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/boundary-execution-1", route => route.fulfill({
+  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/reusable-execution-1", route => route.fulfill({
     status: 200,
     contentType: "application/json",
-    body: JSON.stringify(boundaryInspection())
-  }));
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/descendant-execution-1", route => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify(descendantInspection())
-  }));
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/faulted-execution-1", route => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify(faultedAttemptInspection())
-  }));
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/loop-execution-1", route => route.fulfill({
-    status: 403,
-    contentType: "application/problem+json",
-    body: JSON.stringify({
-      errorCode: "activity.execution.values.forbidden",
-      detail: "Value evidence is not authorized for this execution."
-    })
-  }));
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/nested-boundary-execution-1", route => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify(nestedBoundaryInspection())
-  }));
-  await page.route(/\/runtime\/workflows\/instances\/workflow-execution-1\/activity-executions\/boundary-execution-1\/descendants\?/, route => {
-    state.descendantReads += 1;
-    const url = new URL(route.request().url());
-    const cursor = url.searchParams.get("cursor");
-    expect(url.searchParams.get("limit")).toBe("100");
-    expect(url.searchParams.get("include")).toBe("outcomes,incidents");
-    if (cursor === "cursor-expired") {
-      return route.fulfill({
-        status: 410,
-        contentType: "application/problem+json",
-        body: JSON.stringify({
-          errorCode: "activity.cursor.expired",
-          detail: "The hierarchy snapshot expired; restart from the first page."
-        })
-      });
-    }
-    if (cursor === "cursor-binding-mismatch") {
-      return route.fulfill({
-        status: 409,
-        contentType: "application/problem+json",
-        body: JSON.stringify({
-          errorCode: "activity.cursor.binding-mismatch",
-          detail: "The hierarchy cursor no longer matches the current request."
-        })
-      });
-    }
-
-    state.boundarySnapshotReads += 1;
-    const watermark = state.boundarySnapshotReads === 1 ? 5 : state.boundarySnapshotReads === 2 ? 6 : 7;
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        root: {
-          workflowExecutionId: "workflow-execution-1",
-          activityExecutionId: "boundary-execution-1",
-          executionScopeId: "scope-invoice",
-          definitionVersionId: "published-version-1",
-          templateHash: "sha256:invoice-v2"
-        },
-        committedThroughSequence: watermark,
-        effectiveLimit: 100,
-        items: [
-          {
-            ...hierarchyBrowserItem("faulted-execution-1", "invoice-write", "Elsa.WriteLine", 2),
-            status: "Faulted",
-            attempt: {
-              attemptNumber: 1,
-              firstAttemptActivityExecutionId: "faulted-execution-1",
-              previousAttemptActivityExecutionId: null,
-              totalAttempts: 2
-            },
-            incidentCount: 1,
-            blockingIncidentCount: 1
-          },
-          {
-            ...hierarchyBrowserItem("descendant-execution-1", "invoice-write", "Elsa.WriteLine", 3),
-            status: "Cancelling",
-            attempt: {
-              attemptNumber: 2,
-              firstAttemptActivityExecutionId: "faulted-execution-1",
-              previousAttemptActivityExecutionId: "faulted-execution-1",
-              totalAttempts: 2
-            },
-            incidentCount: 1
-          },
-          {
-            ...hierarchyBrowserItem(
-              "long-activity-execution-1",
-              "long-node",
-              "Elsa.Activities.Test.LongUnusuallyLongActivityNameWithManyWordsAndCompoundSegments",
-              4
-            ),
-            incidentCount: 987654321
-          },
-          {
-            ...hierarchyBrowserItem("loop-execution-1", "removed-loop", "Contoso.RemovedActivity", 4),
-            iterationId: "loop-7"
-          },
-          {
-            ...hierarchyBrowserItem("nested-boundary-execution-1", "nested-boundary", "Contoso.NestedEvaluator", 5),
-            boundary: nestedBoundaryInspection().boundary
-          }
-        ],
-        nextCursor: watermark === 5
-          ? "cursor-expired"
-          : watermark === 6
-            ? "cursor-binding-mismatch"
-            : null
-      })
-    });
-  });
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/boundary-execution-1/layout", route => {
-    state.boundaryLayoutReads += 1;
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        workflowExecutionId: "workflow-execution-1",
-        activityExecutionId: "boundary-execution-1",
-        artifactId: "workflow-artifact-1",
-        sourceReferenceId: "workflow-source-1",
-        selection: "ExecutedReference",
-        boundaryOrigin: [{ kind: "TemplateBoundary", id: "published-version-1" }],
-        templateHash: "sha256:invoice-v2",
-        nodes: [{
-          templateNodeId: "template-write",
-          authoredActivityId: "write",
-          executableNodeId: "invoice-write",
-          x: 120,
-          y: 80,
-          hasPinnedGeometry: true
-        }],
-        connections: [],
-        nestedBoundaries: [{
-          activityExecutionId: "nested-boundary-execution-1",
-          executableNodeId: "nested-boundary",
-          templateHash: "sha256:nested-v1",
-          layoutAvailable: true
-        }]
-      })
-    });
-  });
-  await page.route(/\/runtime\/workflows\/instances\/workflow-execution-1\/activity-executions\/nested-boundary-execution-1\/descendants\?limit=100&include=outcomes%2Cincidents$/, route => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify({
-      root: {
-        workflowExecutionId: "workflow-execution-1",
-        activityExecutionId: "nested-boundary-execution-1",
-        executionScopeId: "scope-nested",
-        definitionVersionId: "nested-version-1",
-        templateHash: "sha256:nested-v1"
-      },
-      committedThroughSequence: 6,
-      effectiveLimit: 100,
-      items: [hierarchyBrowserItem("nested-child-execution-1", "nested-write", "Elsa.WriteLine", 6)],
-      nextCursor: null
-    })
-  }));
-  await page.route("**/runtime/workflows/instances/workflow-execution-1/activity-executions/nested-boundary-execution-1/layout", route => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify({
-      workflowExecutionId: "workflow-execution-1",
-      activityExecutionId: "nested-boundary-execution-1",
-      artifactId: "workflow-artifact-1",
-      sourceReferenceId: "nested-source-reference",
-      selection: "ExecutedReference",
-      boundaryOrigin: [{ kind: "TemplateBoundary", id: "nested-version-1" }],
-      templateHash: "sha256:nested-v1",
-      nodes: [{
-        templateNodeId: "template-nested-write",
-        authoredActivityId: "nested-write",
-        executableNodeId: "nested-write",
-        x: 80,
-        y: 60,
-        hasPinnedGeometry: true
-      }],
-      connections: [],
-      nestedBoundaries: []
-    })
+    body: JSON.stringify(reusableActivityInspection())
   }));
   return state;
 }
@@ -4288,14 +3895,14 @@ function reusableCatalogActivity(activityVersionId: string, version: string) {
     version,
     category: "Browser tests",
     displayName: "Published browser activity",
-    description: "A reusable activity boundary.",
+    description: "A reusable activity.",
     executionType: "sync",
     inputs: [],
     outputs: [],
     designFacets: [],
     available: true,
     authoringTemplate: {
-      nodeId: "template-boundary",
+      nodeId: "template-activity",
       activityVersionId,
       inputs: [],
       outputs: [],
@@ -4304,12 +3911,12 @@ function reusableCatalogActivity(activityVersionId: string, version: string) {
   };
 }
 
-function boundaryInspection() {
+function reusableActivityInspection() {
   return {
-    activityExecutionId: "boundary-execution-1",
+    activityExecutionId: "reusable-execution-1",
     workflowExecutionId: "workflow-execution-1",
-    executableNodeId: "invoice-boundary",
-    authoredActivityId: "invoice-boundary",
+    executableNodeId: "invoice-evaluator",
+    authoredActivityId: "invoice-evaluator",
     activityType: "Contoso.InvoiceEvaluator",
     activityTypeVersion: "2.0.0",
     status: "Completed",
@@ -4335,203 +3942,6 @@ function boundaryInspection() {
     outcomeNames: [],
     incidents: [],
     valueSnapshots: [],
-    metadata: {},
-    boundary: {
-      kind: "ReusableActivity",
-      definitionId: "activity-def-browser",
-      definitionVersionId: "published-version-1",
-      version: "2.0.0",
-      templateHash: "sha256:invoice-v2",
-      invocationOrigin: [{ kind: "TemplateBoundary", id: "published-version-1" }],
-      executionScopeId: "scope-invoice",
-      hasChildren: true,
-      directChildCount: 2,
-      committedDescendantCount: 2,
-      aggregate: {
-        status: "Completed",
-        total: 2,
-        scheduled: 0,
-        running: 0,
-        suspended: 0,
-        completed: 2,
-        faulted: 0,
-        cancelled: 0,
-        blockingIncidentCount: 0,
-        retryCount: 0,
-        lastExecutionSequence: 3
-      },
-      layoutAvailable: true
-    }
-  };
-}
-
-function descendantInspection() {
-  const { boundary: _boundary, ...root } = boundaryInspection();
-  return {
-    ...root,
-    activityExecutionId: "descendant-execution-1",
-    executableNodeId: "invoice-write",
-    authoredActivityId: "write",
-    activityType: "Elsa.WriteLine",
-    activityTypeVersion: "1",
-    status: "Cancelling",
-    completedAt: null,
-    executionSequence: 3,
-    attempt: {
-      attemptNumber: 2,
-      firstAttemptActivityExecutionId: "faulted-execution-1",
-      previousAttemptActivityExecutionId: "faulted-execution-1",
-      totalAttempts: 2
-    },
-    provenance: {
-      ...root.provenance,
-      parentActivityExecutionId: "boundary-execution-1",
-      schedulingActivityExecutionId: "boundary-execution-1"
-    },
-    incidents: [{
-      incidentId: "incident-attempt-2",
-      severity: "Warning",
-      status: "Observed",
-      resolutionOutcome: { actionKind: "Cleanup", metadata: {} },
-      failureType: "Cancellation",
-      message: "Cancellation cleanup is still running.",
-      createdAt: "2026-07-17T10:00:02Z",
-      isBlocking: false,
-      metadata: {}
-    }],
-    valueSnapshots: [
-      browserEvidenceValue("Captured value", {
-        state: "captured",
-        snapshot: { kind: "string", preview: "visible" }
-      }),
-      browserEvidenceValue("Secret", {
-        state: "captured",
-        captureReason: "Protected by runtime diagnostics policy.",
-        isSensitive: true,
-        snapshot: { kind: "redacted", reason: "sensitive-name", displayName: "Redacted value" }
-      }),
-      browserEvidenceValue("Not captured value", {
-        state: "notCaptured",
-        captureMode: "None",
-        captureReason: "Capture policy omitted this value."
-      }),
-      browserEvidenceValue("Capture failed value", {
-        state: "captureFailed",
-        failure: { code: "capture.failed", message: "Serializer failed." }
-      }),
-      browserEvidenceValue("Protected payload", {
-        state: "captured",
-        snapshot: {
-          kind: "payloadReference",
-          referenceKind: "blob",
-          referenceId: "protected-reference",
-          displayName: "Protected runtime payload",
-          resolution: { canResolve: false, reason: "Separate authorization required." }
-        }
-      })
-    ]
-  };
-}
-
-function faultedAttemptInspection() {
-  return {
-    ...descendantInspection(),
-    activityExecutionId: "faulted-execution-1",
-    status: "Faulted",
-    completedAt: "2026-07-17T10:00:01Z",
-    executionSequence: 2,
-    attempt: {
-      attemptNumber: 1,
-      firstAttemptActivityExecutionId: "faulted-execution-1",
-      previousAttemptActivityExecutionId: null,
-      totalAttempts: 2
-    },
-    incidents: [{
-      incidentId: "incident-attempt-1",
-      severity: "Error",
-      status: "Blocking",
-      resolutionOutcome: { actionKind: "Retry", metadata: {} },
-      failureType: "Fault",
-      message: "Original fault remains inspectable after retry.",
-      createdAt: "2026-07-17T10:00:01Z",
-      isBlocking: true,
-      metadata: {}
-    }],
-    valueSnapshots: []
-  };
-}
-
-function browserEvidenceValue(name: string, partial: Record<string, unknown>) {
-  return {
-    name,
-    subject: "ActivityInput",
-    captureMode: "DiagnosticSnapshot",
-    capturedAt: "2026-07-17T10:00:01Z",
-    captureReason: null,
-    isSensitive: false,
-    snapshot: null,
-    failure: null,
-    metadata: {},
-    ...partial
-  };
-}
-
-function nestedBoundaryInspection() {
-  const root = boundaryInspection();
-  return {
-    ...root,
-    activityExecutionId: "nested-boundary-execution-1",
-    executableNodeId: "nested-boundary",
-    authoredActivityId: "nested-boundary",
-    activityType: "Contoso.NestedEvaluator",
-    activityTypeVersion: "1.0.0",
-    executionSequence: 5,
-    provenance: {
-      ...root.provenance,
-      parentActivityExecutionId: "boundary-execution-1",
-      schedulingActivityExecutionId: "boundary-execution-1",
-      executionScopeId: "scope-nested"
-    },
-    boundary: {
-      ...root.boundary,
-      definitionId: "nested-definition",
-      definitionVersionId: "nested-version-1",
-      version: "1.0.0",
-      templateHash: "sha256:nested-v1",
-      invocationOrigin: [{ kind: "TemplateBoundary", id: "nested-version-1" }],
-      executionScopeId: "scope-nested",
-      directChildCount: 1,
-      committedDescendantCount: 1,
-      aggregate: {
-        ...root.boundary.aggregate,
-        total: 1,
-        completed: 1,
-        lastExecutionSequence: 4
-      }
-    }
-  };
-}
-
-function hierarchyBrowserItem(
-  activityExecutionId: string,
-  executableNodeId: string,
-  activityType: string,
-  executionSequence: number
-) {
-  return {
-    activityExecutionId,
-    workflowExecutionId: "workflow-execution-1",
-    executableNodeId,
-    authoredActivityId: executableNodeId,
-    activityType,
-    activityTypeVersion: "1",
-    status: "Completed",
-    executionSequence,
-    scheduledAt: "2026-07-17T10:00:01Z",
-    relativeDepth: 1,
-    outcomeNames: [],
-    incidentCount: 0,
-    blockingIncidentCount: 0,
     metadata: {}
   };
 }

@@ -32,7 +32,6 @@ const api = vi.hoisted(() => ({
   supportsActivityExecutionInspection: vi.fn(),
   supportsActivityExecutionBrowsing: vi.fn(),
   browseActivityExecutions: vi.fn(),
-  getActivityExecutionLayout: vi.fn(),
   supportsWorkflowInstanceHealthFilter: vi.fn(),
   listActivities: vi.fn()
 }));
@@ -356,28 +355,6 @@ describe("workflow run workbench incident navigation", () => {
     expect(container.querySelector(".wf-activity-overview")).toBeNull();
   });
 
-  it("browses internal executions absent from the outer graph using their pinned boundary layout", async () => {
-    api.supportsActivityExecutionBrowsing.mockResolvedValue(true);
-    const internal = { ...activityExecution(), activityExecutionId: "internal", executableNodeId: "internal-node", authoredActivityId: "historical-child" };
-    api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: [internal], incidents: [] }));
-    api.browseActivityExecutions.mockImplementation(async (_context, _run, request) => ({ items: [{ execution: {
-      ...internal, activityExecutionId: request.anchorActivityExecutionId ?? "internal", executableNodeId: request.executableNodeId ?? "internal-node"
-    }, position: 1 }], totalCount: 1, previousCursor: null, nextCursor: null }));
-    api.getActivityExecutionInspection.mockImplementation(async (_context, _run, id: string) => id === "boundary"
-      ? activityInspection({ activityExecutionId: "boundary", provenance: {} as ActivityExecutionInspection["provenance"], boundary: { layoutAvailable: true } as ActivityExecutionInspection["boundary"] })
-      : activityInspection({ ...internal, outcomeNames: internal.outcomeNames ?? [], executionSequence: 2, provenance: { parentActivityExecutionId: "boundary" } as ActivityExecutionInspection["provenance"] }));
-    api.getActivityExecutionLayout.mockResolvedValue({ workflowExecutionId: "run-1", activityExecutionId: "boundary", nodes: [{
-      executableNodeId: "internal-node", authoredActivityId: "historical-child", templateNodeId: "template-child", activityType: writeLine.activityTypeKey,
-      activityTypeVersion: "1", hasPinnedGeometry: false, x: 0, y: 0
-    }], connections: [], nestedBoundaries: [] });
-    renderWorkbench("activity", "internal");
-    await vi.waitFor(() => expect(container.querySelector(".wf-boundary-layout-list")).toBeTruthy());
-    await vi.waitFor(() => expect(container.querySelector(".wf-activity-overview")).toBeTruthy());
-    expect(container.querySelector(".wf-execution-browser")).toBeNull();
-    expect(api.getActivityExecutionLayout).toHaveBeenCalledWith(expect.anything(), "run-1", "boundary", expect.any(AbortSignal));
-    expect(container.querySelector(".wf-boundary-layout-list button")?.textContent).toContain("Write Line");
-  });
-
   it("keeps the diagram view when selecting a reusable activity or inlined child present in the outer graph", async () => {
     api.supportsActivityExecutionBrowsing.mockResolvedValue(true);
     const rootExec = { ...activityExecution(), activityExecutionId: "root-exec", executableNodeId: "compiled-root-sequence", authoredActivityId: "root-sequence", parentActivityExecutionId: null };
@@ -398,8 +375,7 @@ describe("workflow run workbench incident navigation", () => {
           ...nestedExec,
           outcomeNames: [],
           executionSequence: 2,
-          provenance: { parentActivityExecutionId: "root-exec" } as ActivityExecutionInspection["provenance"],
-          boundary: { layoutAvailable: true } as ActivityExecutionInspection["boundary"]
+          provenance: { parentActivityExecutionId: "root-exec" } as ActivityExecutionInspection["provenance"]
         });
       }
       if (id === "target-exec") {
@@ -423,8 +399,6 @@ describe("workflow run workbench incident navigation", () => {
     click(container.querySelector<HTMLButtonElement>('.wf-sequence-step[data-id="nested-sequence"]'));
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(container.querySelector('.wf-sequence-step[data-id="nested-sequence"]')).toBeTruthy();
-    expect(container.querySelector(".wf-boundary-layout-list")).toBeNull();
-    expect(api.getActivityExecutionLayout).not.toHaveBeenCalled();
 
     // Navigating into the inlined child slot and selecting the child also stays in the diagram view.
     click(container.querySelector<HTMLButtonElement>(".wf-sequence-slot"));
@@ -432,8 +406,6 @@ describe("workflow run workbench incident navigation", () => {
     click(container.querySelector<HTMLButtonElement>('.wf-sequence-step[data-id="target-node"]'));
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(container.querySelector('.wf-sequence-step[data-id="target-node"]')).toBeTruthy();
-    expect(container.querySelector(".wf-boundary-layout-list")).toBeNull();
-    expect(api.getActivityExecutionLayout).not.toHaveBeenCalled();
   });
 
   it.each(["leaf", "scope"])("keeps a newer canvas selection when an earlier %s scope-step lookup completes late", async selected => {

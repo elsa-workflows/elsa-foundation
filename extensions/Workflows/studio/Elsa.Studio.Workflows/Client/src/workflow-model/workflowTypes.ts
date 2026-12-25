@@ -952,7 +952,6 @@ export interface ActivityExecutionInspection {
   incidents: ActivityExecutionIncidentSummary[];
   valueSnapshots: ActivityExecutionInspectionValueSnapshot[];
   attempt?: ActivityExecutionAttempt | null;
-  boundary?: ActivityExecutionBoundary | null;
   metadata: Record<string, string>;
   /** Spec 1228: the warnings this execution raised, input expressions first; absent when none or on older hosts. */
   warnings?: ExecutionWarningView[] | null;
@@ -980,126 +979,6 @@ export interface ActivityExecutionAttempt {
   previousAttemptActivityExecutionId?: string | null;
   nextAttemptActivityExecutionId?: string | null;
   totalAttempts?: number | null;
-}
-
-export interface ActivityInvocationOriginSegment {
-  kind: string;
-  id: string;
-}
-
-export interface ActivityExecutionHierarchyAggregate {
-  status: string;
-  total: number;
-  scheduled: number;
-  running: number;
-  suspended: number;
-  completed: number;
-  faulted: number;
-  cancelled: number;
-  blockingIncidentCount: number;
-  retryCount: number;
-  lastExecutionSequence: number;
-}
-
-export interface ActivityExecutionBoundary {
-  kind: string;
-  definitionId: string;
-  definitionVersionId: string;
-  version: string;
-  templateHash: string;
-  invocationOrigin: ActivityInvocationOriginSegment[];
-  executionScopeId: string;
-  hasChildren: boolean;
-  directChildCount: number;
-  committedDescendantCount: number;
-  aggregate: ActivityExecutionHierarchyAggregate;
-  layoutAvailable: boolean;
-}
-
-export interface ActivityExecutionHierarchyRoot {
-  workflowExecutionId: string;
-  activityExecutionId: string;
-  executionScopeId: string;
-  definitionVersionId: string;
-  templateHash: string;
-}
-
-export interface ActivityExecutionHierarchyItem {
-  activityExecutionId: string;
-  workflowExecutionId: string;
-  executableNodeId: string;
-  authoredActivityId: string;
-  activityType: string;
-  activityTypeVersion: string;
-  status: string;
-  subStatus?: string | null;
-  executionSequence: number;
-  scheduledAt: string;
-  startedAt?: string | null;
-  completedAt?: string | null;
-  parentActivityExecutionId?: string | null;
-  schedulingActivityExecutionId?: string | null;
-  relativeDepth: number;
-  branchId?: string | null;
-  iterationId?: string | null;
-  outcomeNames: string[];
-  incidentCount: number;
-  blockingIncidentCount: number;
-  attempt?: ActivityExecutionAttempt | null;
-  boundary?: ActivityExecutionBoundary | null;
-  metadata: Record<string, string>;
-}
-
-export interface ActivityExecutionHierarchyPage {
-  root: ActivityExecutionHierarchyRoot;
-  committedThroughSequence: number;
-  effectiveLimit: number;
-  items: ActivityExecutionHierarchyItem[];
-  nextCursor?: string | null;
-}
-
-export interface ActivityExecutionLayoutNode {
-  templateNodeId: string;
-  authoredActivityId: string;
-  executableNodeId: string;
-  x: number;
-  y: number;
-  width?: number | null;
-  height?: number | null;
-  additionalProperties?: unknown;
-  activityType?: string | null;
-  activityTypeVersion?: string | null;
-  hasPinnedGeometry: boolean;
-}
-
-export interface ActivityExecutionLayoutEndpoint {
-  executableNodeId: string;
-  port?: string | null;
-}
-
-export interface ActivityExecutionLayoutConnection {
-  source: ActivityExecutionLayoutEndpoint;
-  target: ActivityExecutionLayoutEndpoint;
-  vertices?: Array<{ x: number; y: number }> | null;
-}
-
-export interface ActivityExecutionLayout {
-  activityPresentation?: WorkflowExecutableActivityPresentation[];
-  workflowExecutionId: string;
-  activityExecutionId: string;
-  artifactId: string;
-  sourceReferenceId: string;
-  selection: string;
-  boundaryOrigin: ActivityInvocationOriginSegment[];
-  templateHash: string;
-  nodes: ActivityExecutionLayoutNode[];
-  connections: ActivityExecutionLayoutConnection[];
-  nestedBoundaries: Array<{
-    activityExecutionId: string;
-    executableNodeId: string;
-    templateHash: string;
-    layoutAvailable: boolean;
-  }>;
 }
 
 export interface ActivitySchedulingProvenance {

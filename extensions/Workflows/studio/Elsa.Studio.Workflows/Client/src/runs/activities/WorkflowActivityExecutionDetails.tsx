@@ -22,8 +22,6 @@ import { ExecutionWarningBadge, ExecutionWarningsSection } from "../ExecutionWar
 
 const ActivityHistoryJournal = lazy(async () => ({ default: (await import("../history/HistoryInspection")).ActivityHistoryJournal }));
 
-const ReusableBoundaryInspector = lazy(async () => ({ default: (await import("./ReusableBoundaryInspector")).ReusableBoundaryInspector }));
-
 const valueRecordingHint = "A published workflow records step values only when its author turns that on, under Recorded values in the workflow's properties.";
 
 export type ActivityExecutionDetailView = "overview" | "inputs" | "outputs" | "events";
@@ -200,8 +198,7 @@ export function WorkflowActivityExecutionDetails({
     activity.activityType);
   const activityDescription = executableNodeFacts?.presentation?.description?.trim();
   const activityTypeLabel = shortTypeName(activity.activityType) ?? activity.activityType;
-  const reusableBoundary = currentInspectionState.status === "ready" ? currentInspectionState.inspection?.boundary ?? null : null;
-  const overviewVersion = formatActivityVersion(reusableBoundary?.version ?? activity.activityTypeVersion);
+  const overviewVersion = formatActivityVersion(activity.activityTypeVersion);
   const statusLabel = [activity.status, activity.subStatus].filter(Boolean).join(" · ");
   const startedLabel = formatDate(activity.startedAt);
   const completedLabel = formatDate(activity.completedAt);
@@ -268,9 +265,7 @@ export function WorkflowActivityExecutionDetails({
               ? <p className="wf-activity-overview-description">{activityDescription}</p>
               : null}
             <div className="wf-activity-copy-line wf-activity-overview-type">
-              {reusableBoundary
-                ? <span>Reusable activity <small title={overviewVersion.full}>v{overviewVersion.short}</small></span>
-                : <span title={activity.activityType}>{activityTypeLabel} <small title={overviewVersion.full}>v{overviewVersion.short}</small></span>}
+              <span title={activity.activityType}>{activityTypeLabel} <small title={overviewVersion.full}>v{overviewVersion.short}</small></span>
             </div>
           </div>
           <span className="wf-activity-overview-status">
@@ -327,14 +322,6 @@ export function WorkflowActivityExecutionDetails({
             </li>)}</ul> : <p>No incidents recorded for this execution.</p>}
           </section> : null}
           <WorkflowActivityOutcomeEvidence state={currentInspectionState} />
-          {currentInspectionState.status === "ready" && currentInspectionState.inspection?.boundary ? (
-            <ActivityBoundaryDetails
-              key={JSON.stringify([selectedContextIdentity, selectedWorkflowExecutionId, selectedActivityExecutionId])}
-              context={context}
-              inspection={currentInspectionState.inspection}
-              activityLabel={activityLabel}
-            />
-          ) : null}
           <section className="wf-instance-section">
             <details className="wf-activity-inspection-disclosure wf-activity-execution-details">
               <summary>
@@ -390,27 +377,6 @@ export function WorkflowActivityExecutionDetails({
         </StudioTabPanel>
       </RuntimeValueEvidenceResolutionProvider>
     </>
-  );
-}
-
-function ActivityBoundaryDetails({ context, inspection, activityLabel }: { context: StudioEndpointContext; inspection: ActivityExecutionInspection; activityLabel: string }) {
-
-  const [open, setOpen] = useState(false);
-
-  return (
-    <section className="wf-instance-section wf-activity-boundary-details">
-      <details className="wf-activity-inspection-disclosure" onToggle={event => setOpen(event.currentTarget.open)}>
-        <summary>
-          <ChevronRight size={14} aria-hidden="true" />
-          <span>Inside this activity</span>
-        </summary>
-        {open ? (
-          <Suspense fallback={<p role="status">Loading activity steps...</p>}>
-            <ReusableBoundaryInspector context={context} inspection={inspection} activityLabel={activityLabel} />
-          </Suspense>
-        ) : null}
-      </details>
-    </section>
   );
 }
 

@@ -3,8 +3,6 @@ import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type {
   ActivityExecutionInspection,
   ActivityExecutionAttempt,
-  ActivityExecutionHierarchyPage,
-  ActivityExecutionLayout,
   WorkflowExecutableDetails,
   WorkflowExecutableInputSources,
   WorkflowExecutableListScope,
@@ -313,49 +311,4 @@ export async function browseActivityExecutions(context: StudioEndpointContext, w
     parentActivityExecutionId: item.execution.provenance?.parentActivityExecutionId,
     iterationId: item.execution.provenance?.iterationId
   } })) };
-}
-
-export interface ActivityExecutionDescendantsRequest {
-  cursor?: string | null;
-  limit?: number;
-  include?: Array<"outcomes" | "incidents">;
-}
-
-export async function getActivityExecutionDescendants(
-  context: StudioEndpointContext,
-  workflowExecutionId: string,
-  activityExecutionId: string,
-  request: ActivityExecutionDescendantsRequest = {},
-  signal?: AbortSignal
-) {
-  const path = await resolveCapabilityLink(
-    context,
-    capabilityIds.runtime,
-    "activity-execution-descendants",
-    { workflowExecutionId, activityExecutionId });
-  const parameters = new URLSearchParams({
-    limit: String(request.limit ?? 100)
-  });
-  if (request.cursor) parameters.set("cursor", request.cursor);
-  if (request.include?.length) parameters.set("include", request.include.join(","));
-  const url = `${path}?${parameters.toString()}`;
-  return signal
-    ? context.http.getJson<ActivityExecutionHierarchyPage>(url, { signal })
-    : context.http.getJson<ActivityExecutionHierarchyPage>(url);
-}
-
-export async function getActivityExecutionLayout(
-  context: StudioEndpointContext,
-  workflowExecutionId: string,
-  activityExecutionId: string,
-  signal?: AbortSignal
-) {
-  const path = await resolveCapabilityLink(
-    context,
-    capabilityIds.runtime,
-    "activity-execution-layout",
-    { workflowExecutionId, activityExecutionId });
-  return signal
-    ? context.http.getJson<ActivityExecutionLayout>(path, { signal })
-    : context.http.getJson<ActivityExecutionLayout>(path);
 }

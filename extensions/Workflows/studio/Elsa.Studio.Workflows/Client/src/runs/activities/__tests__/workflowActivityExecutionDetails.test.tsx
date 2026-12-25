@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { StudioActivityInputDescriptor, StudioEndpointContext, StudioExpressionEditorContribution } from "@elsa-workflows/studio-sdk";
 import { setStudioTimeZonePreference } from "@elsa-workflows/studio-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getActivityExecutionDescendants, getActivityExecutionInspection, getActivityExecutionLayout } from "../../runtimeApi";
+import { getActivityExecutionInspection } from "../../runtimeApi";
 import { getActivityExecutionValuePayload } from "../activityExecutionValuePayloadApi";
 import {
   WorkflowActivityExecutionDetails,
@@ -38,24 +38,11 @@ import { ifActivity, ifNode, bpmnActivity, flowchartActivity, flowchartNode, for
 vi.mock("../../runtimeApi", async importOriginal => ({
   ...(await importOriginal<typeof import("../../runtimeApi")>()),
   getActivityExecutionInspection: vi.fn(),
-  getActivityExecutionDescendants: vi.fn(),
-  getActivityExecutionLayout: vi.fn(),
   getActivityExecutionValuePayload: vi.fn()
 }));
 
 vi.mock("../activityExecutionValuePayloadApi", () => ({
   getActivityExecutionValuePayload: vi.fn()
-}));
-
-vi.mock("../ReusableBoundaryInspector", () => ({
-  ReusableBoundaryInspector: ({ inspection }: { inspection: ActivityExecutionInspection }) => (
-    <section aria-label="Activity internals">
-      <h4>Activity details</h4>
-      <span>{inspection.boundary?.definitionVersionId}</span>
-      <h4>Steps</h4>
-      <span>Pinned historical layout</span>
-    </section>
-  )
 }));
 
 let active: { root: Root; container: HTMLElement } | null = null;
@@ -71,8 +58,6 @@ afterEach(() => {
   restoreClipboard?.();
   restoreClipboard = null;
   vi.mocked(getActivityExecutionInspection).mockReset();
-  vi.mocked(getActivityExecutionDescendants).mockReset();
-  vi.mocked(getActivityExecutionLayout).mockReset();
   vi.mocked(getActivityExecutionValuePayload).mockReset();
 });
 
@@ -376,51 +361,6 @@ describe("WorkflowActivityExecutionDetails", () => {
     expect(container.querySelector(".wf-activity-overview-description")?.textContent)
       .toBe("Wording captured with this source reference.");
     expect(container.textContent).not.toContain("Renamed live catalog label");
-  });
-
-  it("keeps Inside this activity collapsed until requested", async () => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue({
-      ...inspection([]),
-      boundary: {
-        kind: "ReusableActivity",
-        definitionId: "invoice-definition",
-        definitionVersionId: "invoice-version-2",
-        version: "2.0.0",
-        templateHash: "sha256:invoice-v2",
-        invocationOrigin: [{ kind: "TemplateBoundary", id: "invoice-version-2" }],
-        executionScopeId: "scope-invoice",
-        hasChildren: true,
-        directChildCount: 1,
-        committedDescendantCount: 2,
-        aggregate: {
-          status: "Completed",
-          total: 2,
-          scheduled: 0,
-          running: 0,
-          suspended: 0,
-          completed: 2,
-          faulted: 0,
-          cancelled: 0,
-          blockingIncidentCount: 0,
-          retryCount: 0,
-          lastExecutionSequence: 3
-        },
-        layoutAvailable: true
-      }
-    });
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-
-    await waitFor(() => expect([...container.querySelectorAll("summary")]
-      .some(summary => summary.textContent?.includes("Inside this activity"))).toBe(true));
-    expect(container.querySelector('[aria-label="Activity internals"]')).toBeNull();
-    expect(getActivityExecutionLayout).not.toHaveBeenCalled();
-    expect(getActivityExecutionDescendants).not.toHaveBeenCalled();
-    expect(getActivityExecutionInspection).toHaveBeenCalledWith(context, "wf-1", "ae-1", expect.any(AbortSignal));
-
-    const summary = [...container.querySelectorAll<HTMLElement>("summary")]
-      .find(candidate => candidate.textContent?.includes("Inside this activity"))!;
-    summary.click();
-    await waitFor(() => expect(container.textContent).toContain("Loading activity steps..."));
   });
 
   it("loads and renders diagnostic snapshots for selected execution inputs and outputs", async () => {

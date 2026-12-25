@@ -56,8 +56,7 @@ public class ManagementApiContractTests
         "/runtime/workflows/executables/{artifactId}/provenance",
         "/runtime/workflows/instances",
         "/runtime/workflows/instances/{workflowExecutionId}",
-        "/runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}",
-        "/runtime/workflows/instances/{workflowExecutionId}/incidents"
+        "/runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}"
     ];
 
     private static readonly string[] ExpectedSchemas =

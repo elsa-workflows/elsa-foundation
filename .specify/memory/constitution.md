@@ -21,7 +21,7 @@ The framework Gate index applies. Elsa-specific gates with an automated check (t
 
 | § | Gate | Check |
 |---|---|---|
-| §E2.2 | Runtime takes no Design reference beyond the allow-list | `ArchitectureGuardTests.Runtime_projects_do_not_add_design_references` (allow-list `DeferredRuntimeDesignReferences`), `.Activity_construction_runtime_path_has_no_design_reference`, `.Dispatch_workflow_modules_preserve_runtime_design_and_transport_boundaries` |
+| §E2.2 | Runtime takes no Design reference | `ArchitectureGuardTests.Runtime_projects_do_not_add_design_references`, `.Activity_construction_runtime_path_has_no_design_reference`, `.Dispatch_workflow_modules_preserve_runtime_design_and_transport_boundaries` |
 | §E2.3 | `Elsa.Primitives` has no external package | `ArchitectureGuardTests.Elsa_primitives_has_no_external_package_references` |
 | §E2.7 | Elsa 3 stays behind the import boundary | `Elsa3MigrationBoundaryTests`, `ArchitectureGuardTests.Runtime_projects_do_not_reference_elsa3_compatibility_projects` |
 | §E5 | No project hand-maintains its package version; own-package ranges are bounded at the next major | `NoLiteralProjectVersionGuardTests`, `PackageRangesBuildCheckTests` |

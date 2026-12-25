@@ -7,7 +7,6 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Runtime.Api.Authorization;
-using Elsa.Workflows.Runtime.Api.Capabilities;
 using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Services;
@@ -44,6 +43,8 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
     // Keep historic endpoint ownership and capability contributor identities stable.
     internal const string RouteOwner = "WorkflowsRuntimeKernelApi";
 
+    internal const string CapabilityId = "elsa.api.runtime";
+
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddRetainedRuntimeHttpServices();
@@ -79,7 +80,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
             // without it would only lose the authoring-time warning, and publishing still refuses such a member.
             new(MemberPathsSplitOnDotRelation, "runtime/workflows/executables")
         ];
-        services.AddApiCapability(new ApiCapabilityDeclaration(RuntimeApiCapabilities.CapabilityId, 1, links, FeatureName));
+        services.AddApiCapability(new ApiCapabilityDeclaration(CapabilityId, 1, links, FeatureName));
         services.AddApiCapabilitySource<OptionalRuntimeRoutesCapability>();
     }
 
@@ -149,6 +150,8 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
             services.GetService<IPermissionCatalog>()?.Find(WorkflowRuntimePermissions.WorkflowPublishingRead) is not null);
     }
 
+    private sealed class SelectedRunDeletionAvailable;
+
     private sealed class OptionalRuntimeRoutesCapability(IServiceProvider services) : IApiCapabilitySource
     {
         public ValueTask<IReadOnlyCollection<ApiCapabilityDeclaration>> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
@@ -164,7 +167,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
                 links.Add(new("workflow-instance-delete", "runtime/workflows/instances/{workflowExecutionId}", templated: true));
             return ValueTask.FromResult<IReadOnlyCollection<ApiCapabilityDeclaration>>(links.Count == 0
                 ? []
-                : [new(RuntimeApiCapabilities.CapabilityId, 1, links, FeatureName)]);
+                : [new(CapabilityId, 1, links, FeatureName)]);
         }
     }
 }

@@ -8,10 +8,10 @@ import { prepareAttachedExecution } from "../prepareAttachedExecution";
 import { findMatchingExecutionScope, isKnownExecutionInScope, loadExecutionScope, resolveExecutionScopeAncestorId, resolveKnownExecutionScope, sameExecutionScopes, trimExecutionScopesForTarget, type ExecutionScopeEntry } from "../../runs/activities/executionScope";
 import { useAttachedExecutionSelection, type AttachedExecutionSelection } from "../useAttachedExecutionSelection";
 
-const api = vi.hoisted(() => ({ browse: vi.fn(), inspect: vi.fn(), layout: vi.fn(), supported: vi.fn(), payload: vi.fn() }));
+const api = vi.hoisted(() => ({ browse: vi.fn(), inspect: vi.fn(), supported: vi.fn(), payload: vi.fn() }));
 vi.mock("../../runs/activities/activityExecutionValuePayloadApi", () => ({ getActivityExecutionValuePayload: api.payload }));
 vi.mock("../../runs/runtimeApi", () => ({ browseActivityExecutions: api.browse, getActivityExecutionInspection: api.inspect,
-  getActivityExecutionLayout: api.layout, supportsActivityExecutionBrowsing: api.supported }));
+  supportsActivityExecutionBrowsing: api.supported }));
 const context = {} as StudioEndpointContext;
 const summary = (id = "write-4", node = "write", parent: string | null = "body-4"): ActivityExecutionStateSummary => ({
   activityExecutionId: id, executableNodeId: node, authoredActivityId: node, workflowExecutionId: "run",
@@ -71,23 +71,9 @@ it("rejects cyclic recorded ancestry", async () => {
   await expect(loadExecutionScope(context, "run", summary(), options())).rejects.toThrow("cyclic");
 });
 
-it("requires pinned boundary structure for an execution absent from the outer graph", async () => {
+it("refuses an execution absent from the pinned diagram", async () => {
   const inner = summary("inner", "private-child", "body-4"); tree.set("inner", inspection(inner));
-  await expect(loadExecutionScope(context, "run", inner, options())).rejects.toThrow("boundary structure");
-  tree.set("body-4", { ...tree.get("body-4")!, boundary: { layoutAvailable: true } as ActivityExecutionInspection["boundary"] });
-  api.layout.mockResolvedValue({ activityExecutionId: "body-4", workflowExecutionId: "run", nodes: [] });
-  const result = await loadExecutionScope(context, "run", inner, options());
-  expect(result.layout?.activityExecutionId).toBe("body-4");
-  api.layout.mockResolvedValue({ activityExecutionId: "wrong", workflowExecutionId: "run", nodes: [] });
-  await expect(loadExecutionScope(context, "run", inner, options())).rejects.toThrow("boundary identity");
-});
-
-it("does not load pinned boundary layout for executions already present in the outer graph", async () => {
-  tree.set("write-4", { ...tree.get("write-4")!, boundary: { layoutAvailable: true } as ActivityExecutionInspection["boundary"] });
-  tree.set("body-4", { ...tree.get("body-4")!, boundary: { layoutAvailable: true } as ActivityExecutionInspection["boundary"] });
-  const result = await loadExecutionScope(context, "run", summary(), options());
-  expect(result.layout).toBeNull();
-  expect(api.layout).not.toHaveBeenCalled();
+  await expect(loadExecutionScope(context, "run", inner, options())).rejects.toThrow("not part of the pinned diagram");
 });
 
 it("stops a late ancestry read after cancellation", async () => {
