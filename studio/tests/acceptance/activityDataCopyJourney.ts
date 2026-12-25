@@ -5,7 +5,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created, type Node, type State, resolvedFeatureClosure, optionalBackendFeatures, type FeatureFact } from "./activityDataJourneySupport";
 import { studioBackendLink } from "./studioBackendLink";
 import { executeWorkflow } from "./executeWorkflow.mjs";
-import { actionMessage, closeSidePanels, expectSaved, reviewPublication } from "../workflowEditor";
+import { actionMessage, closeSidePanels, expectSaved, issueList, reviewPublication } from "../workflowEditor";
 
 type Execution = { authoredActivityId: string; activityExecutionId: string; status: string };
 type CopyReceipt = { definitionId: string; operation: string; before: unknown; after: unknown; producerId?: string; consumerId: string };
@@ -579,8 +579,8 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
         mainHostData(), created.definition.id, root.nodeId], { encoding: "utf8" }));
       const before = snapshot();
       await reviewPublication(page);
-      await expect(page.getByRole("alert").filter({ hasText: "Could not prepare a trustworthy publication review" }))
-        .toContainText("No version was promoted or published");
+      // The saved draft already carries the refusal, so the editor leads to the issue instead of asking for a review.
+      await expect(issueList(page).getByRole("button", { name: /missing-producer/ }).first()).toBeFocused();
       await expect(page.getByRole("dialog", { name: "Publish workflow", exact: true })).toHaveCount(0);
       const current = await s.saved(created);
       const refused = await page.request.post(process.env.ELSA_WORKBENCH_URL + "/publishing/workflows/preflight", {
@@ -590,7 +590,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       expect(refused.ok(), refusal.body).toBe(false); expect(refusal.body).toMatch(/producer|ValueFlow/i);
       const after = snapshot(); expect(after).toEqual(before);
       boundaries.push({ kind: "invalid-publication-no-write", definitionId: created.definition.id, before, after,
-        reference: input(copiedConsumer), refusal, gate: "actual publication review refuses before opening a dialog or promotion/publication" });
+        reference: input(copiedConsumer), refusal, gate: "the editor leads to the known issue before a publication review, and the server refuses the same draft" });
       await capture(page, info, "invalid-publication-refused");
       const viewport = page.viewportSize()!; await page.setViewportSize({ width: 320, height: 900 }); await s.select(copiedConsumer.nodeId);
       await capture(page, info, "invalid-reference-320"); await page.setViewportSize(viewport);
