@@ -13,6 +13,7 @@
 .activity-upgrade-steps li { padding: var(--studio-space-3) 0 var(--studio-space-3) var(--studio-space-1); }
 .activity-upgrade-steps li:first-child { padding-block-start: 0; }
 .activity-upgrade-steps li + li { border-block-start: 1px solid var(--studio-border); }
+.activity-upgrade-steps li:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: -2px; }
 .activity-upgrade-steps li::marker { color: var(--studio-text-muted); }
 .activity-upgrade-step { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--studio-space-2) var(--studio-space-4); }
 .activity-upgrade-step-text { display: grid; flex: 1 1 16rem; gap: var(--studio-space-1); justify-items: start; overflow-wrap: anywhere; }

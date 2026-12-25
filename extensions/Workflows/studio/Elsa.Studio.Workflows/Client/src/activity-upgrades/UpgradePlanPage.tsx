@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { formatStudioDate, useStudioTimeZone, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import {
   StatusChip, StudioAlert, StudioButton, StudioDetailPage, StudioFactList, StudioPageSection, StudioShellBreadcrumbs, TechnicalDetails,
@@ -21,7 +21,7 @@ type Navigate = (path: string) => void;
 
 export function UpgradePlanPage({ context, planId, navigate }: { context: StudioEndpointContext; planId: string; navigate: Navigate }) {
   useStudioTimeZone();
-  const { plan: query, results: resultsQuery, busy, problem, apply, check } = useUpgradePlan(context, planId);
+  const { plan: query, results: resultsQuery, busy, problem: lastProblem, apply, check } = useUpgradePlan(context, planId);
   const plan = query.data;
   const results = resultsQuery.data ?? [];
   const failed = query.isError ? upgradeErrorMessage(query.error, "load it")
@@ -30,10 +30,12 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
     ...plan.replacements.map(item => ({ kind: "ActivityVersion", definitionId: item.from.definitionId })), ...plan.steps.map(step => step.target)
   ] : []);
   const stages = [...plan?.stages ?? []].sort((left, right) => left.order - right.order);
+  // A reload of the plan can show that the step was applied after all.
+  const problem = stages.some(stage => stage.stageId === lastProblem?.stageId && stage.status !== "applied") ? lastProblem : null;
   const finished = stages.length > 0 && stages.every(stage => stage.status === "applied");
   const blocked = plan ? planProblems(plan) : [];
   const next = plan && blocked.length === 0 && problem?.kind !== "outdated" ? nextReadyActivityUpgradeStage(plan) : null;
-  const awaiting = finished || next ? [] : results.filter(result => result.awaitingPublications.length > 0);
+  const awaiting = finished || next || resultsQuery.isPlaceholderData ? [] : results.filter(result => result.awaitingPublications.length > 0);
   const drafts = results.flatMap(result => result.drafts.map(draft => ({ ...draft, stageId: result.stageId })));
 
   const first = plan?.replacements[0];
@@ -63,7 +65,7 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
           {stages.length === 0 ? <p>There is nothing to upgrade.</p> : <ol>
             {stages.map(stage => <Step key={stage.stageId} stage={stage} plan={plan} names={names} navigate={navigate}
               drafts={drafts.filter(draft => draft.stageId === stage.stageId)}
-              problem={problem?.stageId === stage.stageId && stage.status !== "applied" ? problem : null} onRestart={() => navigate(restart)}
+              problem={problem?.stageId === stage.stageId ? problem : null} onRestart={() => navigate(restart)}
               onApply={stage === next ? () => void (mustCheck ? check : apply)(stage.stageId) : undefined} busy={busy} />)}
           </ol>}
           {finished ? <p role="status">All steps are applied. Open the drafts to test and publish them.</p> : null}
@@ -111,13 +113,17 @@ function Step({ stage, plan, names, drafts, navigate, problem, onRestart, onAppl
   const applyLabel = problem?.kind !== "unknown" ? "Apply" : problem.canRepeat ? "Try again" : "Check again";
   const itemRef = useRef<HTMLLIElement>(null);
   const pressed = useRef(false);
-  // The button goes away once the step is done. The step then takes the focus, so that its draft and the next step are near.
+  // The button goes away once the step is applied or the plan is outdated. The step then takes the focus, so that its draft and the next step are near.
   // The page would otherwise move a lost focus to its first section, in an effect that runs after this one.
   useLayoutEffect(() => {
     if (!pressed.current || onApply) return;
     pressed.current = false;
     if (document.activeElement === document.body) itemRef.current?.focus();
   });
+  // A message or a draft makes the step longer, which can push it out of view.
+  useEffect(() => {
+    if (problem || document.activeElement === itemRef.current) itemRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [problem, drafts.length]);
   return <li ref={itemRef} tabIndex={-1}><div className="activity-upgrade-step">
     <div className="activity-upgrade-step-text">
       {steps.map(step => <div key={step.stepId}>

@@ -32,7 +32,9 @@ export function useUpgradePlan(context: StudioEndpointContext, planId: string) {
     queryKey: ["activity-upgrades", context.baseUrl, planId, "results", receiptIds],
     queryFn: async ({ signal }): Promise<ActivityUpgradeApplyResult[]> =>
       (await Promise.all(receiptIds.map(receiptId => getActivityUpgradeReceipt(context, planId, receiptId, signal)))).flatMap(receipt => receipt.result ?? []),
-    enabled: receiptIds.length > 0
+    enabled: receiptIds.length > 0,
+    // The drafts of earlier steps stay while those of the next one load, so the page doesn't jump.
+    placeholderData: (previous, query) => query?.queryKey[2] === planId ? previous : undefined
   });
 
   async function run(work: () => Promise<StepProblem | null>) {

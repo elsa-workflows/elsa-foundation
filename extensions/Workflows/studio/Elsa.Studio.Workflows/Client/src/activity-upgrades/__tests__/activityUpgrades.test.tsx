@@ -219,6 +219,28 @@ describe("Activity upgrade plan", () => {
     expect(posts).toHaveLength(1);
   });
 
+  it("applies the next step once a refresh shows that the unknown one was applied", async () => {
+    let applied = false;
+    const { container, posts } = open(`${upgrades}?plan=plan-2`, {
+      "GET /upgrade-plans/plan-2": () => {
+        const plan = planTwo(applied);
+        return { ...plan, stages: [...plan.stages, { ...planTwo(false).stages[0], stageId: "stage-next", order: 20 }] };
+      },
+      "POST /upgrade-plans/plan-2/apply": () => { throw new Error("connection ended early"); },
+      "GET /upgrade-plans/plan-2/receipts/*": () => ({ ...receipt(finalApplyResult()), status: "preparing", result: null })
+    });
+    await waitForText(container, "Invoice approval");
+    click(button(container, "Apply"));
+    await waitForText(container, "Studio could not find out whether the step was applied.");
+    applied = true;
+    click(container.querySelector<HTMLButtonElement>("button[aria-label='Refresh upgrade plan']")!);
+    await waitFor(() => expect(container.textContent).not.toContain("Studio could not find out"));
+    click(button(container, "Apply"));
+
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts[1].body).toMatchObject({ stageId: "stage-next" });
+  });
+
   it.each(["keeps", "refuses"])("sends a step again with the same key once the server says that it never received it, when the browser %s storage", async storage => {
     if (storage === "refuses") vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("denied", "SecurityError"); });
     let applied = false;
