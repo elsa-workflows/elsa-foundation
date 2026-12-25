@@ -174,7 +174,7 @@ The full list is in [contracts/docs-and-samples.md](contracts/docs-and-samples.m
 
 - **Evidence:**
   - #3048 asks for an assessment linking elsa-core#4015, "the Elsa 3 compensation request".
-  - The program charter tracks the Elsa 3 implementation as elsa-core#8884, paused until the M0 packet was reviewed ([native-compensation.md](../../docs/program-goals/native-compensation.md#relationship-to-other-programs)).
+  - The program charter tracks the Elsa 3 implementation as elsa-core#8884, paused until the M0 packet was reviewed ([native-compensation.md](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/native-compensation.md#relationship-to-other-programs)).
   - This session cannot read either issue.
 - **Decision:**
   - The assessment links both and claims nothing about their content beyond what the charter and #3048 say.

@@ -10,7 +10,7 @@ Status: accepted (2026-09-19). Sipke Schoorstra accepted the recommendation that
 #1803 assessment: keep the supported set at four engines, say so where an operator will read it, and
 record a named condition for reopening the question.
 
-Program goal: [EF Core Persistence](../program-goals/ef-core-persistence.md).
+Program goal: [EF Core Persistence](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md).
 
 Tracking:
 

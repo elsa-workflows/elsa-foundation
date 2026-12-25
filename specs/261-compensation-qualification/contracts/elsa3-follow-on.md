@@ -5,7 +5,7 @@ PR 3 writes `docs/reports/native-compensation-elsa3-follow-on.md` from this outl
 ## Sources
 
 - [elsa-core#4015](https://github.com/elsa-workflows/elsa-core/issues/4015): the Elsa 3 compensation request that #3048 names.
-- [elsa-core#8884](https://github.com/elsa-workflows/elsa-core/issues/8884): the Elsa 3 compensation work the [program charter](../../../docs/program-goals/native-compensation.md#relationship-to-other-programs) records as paused until the M0 packet was reviewed.
+- [elsa-core#8884](https://github.com/elsa-workflows/elsa-core/issues/8884): the Elsa 3 compensation work the [program charter](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/native-compensation.md#relationship-to-other-programs) records as paused until the M0 packet was reviewed.
 - Specs 250, 251, 258, 260 and 261 of this repository.
 
 The assessment says nothing about either issue's content beyond its title and its charter row. A reader who owns them maps their asks onto the scenario list.

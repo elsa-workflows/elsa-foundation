@@ -13,7 +13,7 @@
 
 **Input**: Qualify compensation delivery and document the Elsa 3 follow-on (#3048): prove the integrated candidate end to end in Studio and in every supported persistence configuration, record restart, migration, serialization, pinning, retention and recovery evidence with exact revisions, bring guides and samples in line with shipped behaviour, resolve review findings, make supported and unsupported combinations explicit, and assess what the Elsa 3 compensation request (elsa-core#4015) can reuse. It also closes the work earlier milestones deferred to M5: handler retry backoff (spec 251 OD7), the replay-safe publication warning (spec 250 FR-014) and the broken M1 live journey (#3142).
 
-Releases and deployment are outside this program (owner, [program charter](../../docs/program-goals/native-compensation.md)). Nothing in this spec claims a package release, a published image or a deployment.
+Releases and deployment are outside this program (owner, [program charter](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/native-compensation.md)). Nothing in this spec claims a package release, a published image or a deployment.
 
 ## Owner decisions (20 October 2026)
 

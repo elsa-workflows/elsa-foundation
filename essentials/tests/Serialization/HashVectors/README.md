@@ -9,5 +9,3 @@ python3 essentials/tests/Serialization/HashVectors/generate-owner-hash-vectors.p
 ```
 
 `json-hash-vectors.json` (the canonical form itself) and `workflow-library-binding-hash-vectors.json` have no generator and are edited by hand.
-
-Changing `json-hash-vectors.json` also changes `goldenSignature` in [the Studio register](../../../../studio/scripts/baselines/json-hash-review.json); `pnpm check:json-hashes` in `studio` says so.

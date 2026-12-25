@@ -72,7 +72,7 @@ Use this goal file for planned work in the Elsa Foundation Operating Model bucke
 - Moved out: first-user handoff and launch-readiness work lives in [Workspace Launch Readiness](workspace-launch-readiness.md).
 - Moved out: runtime execution planning lives in [Runtime Execution Seam](runtime-execution-seam.md).
 - Moved out: targeted constitution review lives in [Constitution Readiness](constitution-readiness.md).
-- Moved out: code/test reality work lives in [Code Reality And Test Maturity](code-reality-and-test-maturity.md).
+- Moved out: code/test reality work lives in [Code Reality And Test Maturity](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/code-reality-and-test-maturity.md).
 - Moved out: feature composition and CShells readiness lives in [Feature Composition Readiness](feature-composition-readiness.md).
 - Moved out: future `elsa-workspace` extraction readiness lives in [Workspace Split Readiness](workspace-split-readiness.md).
 
