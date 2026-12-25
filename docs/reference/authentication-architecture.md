@@ -297,7 +297,9 @@ The `/_elsa/identity/*` surface (`FoundationIdentityApi`):
 The Studio cookie-refresh loop **re-probes `GET /_elsa/identity/session`** and, on a live cookie,
 re-fetches `GET /_elsa/identity/token`; it does not use the token-based `POST /refresh` (that endpoint
 serves API/first-party token clients). The same bearer is attached to both HTTP requests and the
-ConsoleStream SignalR hub via an access-token factory.
+ConsoleStream SignalR hub via an access-token factory. A browser can't set headers on a WebSocket, so
+the hub's connection has the token in the `access_token` query parameter, and the selector scheme prefers a
+token there to the cookie, as it does for the header.
 
 ---
 
