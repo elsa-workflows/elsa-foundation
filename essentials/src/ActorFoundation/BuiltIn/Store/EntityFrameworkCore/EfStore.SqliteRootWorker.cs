@@ -117,7 +117,12 @@ public sealed partial class EfStore
         CancellationToken token)
     {
         await RequireSqliteOperationalFormatAsync(db, token);
-        var row = await ReadSqliteCreatorAsync(db, tenant, reference, fingerprint: null, token);
+        var row = await db.Messages.FromSqlInterpolated($"""
+            SELECT m.* FROM "elsa_engine_message" m JOIN "elsa_engine_root" b
+                ON b."Creator" = m."Id" AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
+            WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1
+                AND m."InboxScope" = 0 AND NOT m."Done" AND m."KeepUntil" IS NULL AND m."EventMatch" IS NULL
+            """).AsNoTracking().SingleOrDefaultAsync(token);
         return row is null ? null : DecodeSqliteCreator(row, true);
     }
 
@@ -127,73 +132,6 @@ public sealed partial class EfStore
             ReplyTo.Parse(row.ReplyTo) is not { Node.Length: > 0, Request.Length: > 0, Deadline: > 0 }))
             throw new StoreException(Failure.Definite, "Invalid SQLite held creator reply route.");
         return PostgresRootAdmission.DecodeCreator(row, children);
-    }
-
-    private static Task<MessageEntity?> ReadSqliteCreatorAsync(KernelDb db, string tenant, string reference, string? fingerprint,
-        CancellationToken token)
-    {
-        // A bind adds the readiness and fingerprint check to the same identity used by the prepare read.
-        FormattableString sql = $"""
-            SELECT m.* FROM "elsa_engine_message" m JOIN "elsa_engine_root" b
-                ON b."Creator" = m."Id" AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
-            WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1
-                AND m."InboxScope" = 0 AND NOT m."Done" AND m."KeepUntil" IS NULL
-                AND m."EventMatch" IS NULL
-                AND ({fingerprint} IS NULL OR b."Fingerprint" = {fingerprint} AND m."Due" <= /*sqlite-root-clock*/)
-            """;
-        return db.Messages.FromSqlInterpolated(UseSqliteRootClock(sql)).AsNoTracking().SingleOrDefaultAsync(token);
-    }
-
-    internal static async Task<bool> BindSqliteFirstRootAsync(KernelDb db, FirstRootCheckpoint checkpoint, CancellationToken token)
-    {
-        var creator = checkpoint.Creator;
-        var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload);
-        if (fingerprint is null) return false;
-        var parked = checkpoint.Row is { Status: InstanceStatus.Faulted, Fault: not null };
-        var pending = parked
-            ? await ReadSqliteCreatorAsync(db, checkpoint.Tenant, checkpoint.Reference, fingerprint, token)
-            : await ConsumeSqliteCreatorAsync(db, checkpoint, fingerprint, token);
-        if (pending is null || !checkpoint.MatchesCreator(DecodeSqliteCreator(pending, true))) return false;
-        if (parked && !await KeepSqliteParkInputsAsync(db, pending.Target, pending.Partition, 0, [pending.Id], ParkKeepReason.Consumed, token))
-            return false;
-
-        var ended = !parked && RootState.Ends(checkpoint.Row.Status);
-        var family = RootState.Prefix;
-        var revision = checkpoint.JournalRevision;
-        FormattableString update = $"""
-            UPDATE "elsa_engine_actor" SET "Reference" = {checkpoint.Reference}, "Tenant" = {checkpoint.Tenant},
-                "Header" = {checkpoint.Header}, "StateWire" = {checkpoint.Wire}, "State" = {family} || "State",
-                "TerminalRevision" = CASE WHEN {ended} THEN {revision} END,
-                "TerminalAt" = CASE WHEN {ended} THEN /*sqlite-root-clock*/ END,
-                "ParkAt" = CASE WHEN {parked} THEN /*sqlite-root-clock*/ END,
-                "ParkRevision" = CASE WHEN {parked} THEN {revision} END
-            WHERE "Id" = {pending.Target} AND "Partition" = {pending.Partition} AND "Revision" = {revision}
-                AND "Status" = {(int)checkpoint.Row.Status} AND "Reference" IS NULL
-                AND (NOT {ended} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = {pending.Target}))
-            """;
-        if (await db.Database.ExecuteSqlInterpolatedAsync(UseSqliteRootClock(update), token) != 1) return false;
-        await WriteRootListAsync(db, pending.Target, checkpoint.Header, token);
-        return (!parked || await VerifyRootParkProjectionAsync(db, checkpoint.Tenant, checkpoint.Reference, revision, checkpoint.Row.Fault!, token)) &&
-            (checkpoint.ChildEffects is null || await checkpoint.ChildEffects.BindAsync(db, checkpoint.Tenant, token));
-    }
-
-    private static async Task<MessageEntity?> ConsumeSqliteCreatorAsync(KernelDb db, FirstRootCheckpoint checkpoint, string fingerprint,
-        CancellationToken token)
-    {
-        var creator = checkpoint.Creator;
-        // This runs under the write fence. A changed returned envelope refuses the checkpoint and rolls back its deletion.
-        var rows = await db.Messages.FromSqlInterpolated(UseSqliteRootClock($"""
-            DELETE FROM "elsa_engine_message" AS m
-            WHERE m."Id" = {creator.InboxKey.Id} AND m."Target" = {creator.Target.Id} AND m."Partition" = {creator.Target.Partition}
-                AND m."InboxScope" = 0 AND NOT m."Done" AND m."KeepUntil" IS NULL AND m."EventMatch" IS NULL
-                AND m."Due" <= /*sqlite-root-clock*/
-                AND EXISTS (SELECT 1 FROM "elsa_engine_root" b
-                    WHERE b."Tenant" = {checkpoint.Tenant} AND b."Reference" = {checkpoint.Reference}
-                        AND b."Creation" = 1 AND b."Fingerprint" = {fingerprint}
-                        AND b."Creator" = m."Id" AND b."Actor" = m."Target" AND b."Partition" = m."Partition")
-            RETURNING *
-            """)).AsNoTracking().ToListAsync(token);
-        return rows is [var message] ? message : null;
     }
 
     internal static async Task<bool> SettleSqliteRootInputsAsync(KernelDb db, string reference, CreationAddress actor,

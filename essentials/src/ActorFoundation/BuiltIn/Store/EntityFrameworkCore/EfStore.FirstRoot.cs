@@ -52,11 +52,13 @@ public sealed partial class EfStore
         byte[]? Wire, long Growth) : QualifiedRootCheckpoint(Row.Revision)
     {
         internal RootChildEffects? ChildEffects { get; init; }
-        internal (long BirthTableOid, long Sequence)? CreatorSource { get; init; }
+
+        /// <summary>Whether the turn failed and the workflow waits for a recovery.</summary>
+        internal bool Parks => Row.Fault is not null;
 
         internal override async ValueTask CheckBeforeWriteAsync(KernelDb db, CancellationToken cancellationToken)
         {
-            var (escape, state) = StoredState.EncodingParts(Row);
+            var (_, state) = StoredState.EncodingParts(Row);
             var terminalHeader = Row.Status == InstanceStatus.Running
                 ? RootTerminalHeaderBytes(Creator.Start!.Model, Creator.Start.Definition) : 0;
             var reserve = Math.Max(0, terminalHeader - Encoding.UTF8.GetByteCount(Header));
@@ -65,7 +67,7 @@ public sealed partial class EfStore
         }
 
         internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken) =>
-            RootCheckpointStatements.For(db).BindFirstRootAsync(db, this, cancellationToken);
+            FirstTurnWriter.TrySaveAsync(db, this, cancellationToken);
 
         internal bool MatchesCreator(Message admitted) =>
             admitted.Id == Creator.Id && admitted.Target == Creator.Target && admitted.InboxKey == Creator.InboxKey &&
@@ -77,7 +79,7 @@ public sealed partial class EfStore
     private PreparedRoot PrepareFirstRoot(string tenant, string reference, Message creator,
         PartitionFence fence, string? state, int stateVersion, string typeData,
         IReadOnlyDictionary<string, string> labels, string journal, RootJobState? jobState = null, InstanceStatus status = InstanceStatus.Running, long terminalGrowth = 0,
-        string? creatorFault = null, (long BirthTableOid, long Sequence)? creatorSource = null, long revision = 1)
+        string? creatorFault = null, long revision = 1)
     {
         RequireQualifiedRootWriter();
         if (revision < 1 || creator.Start is not { Creation: { Generation: 1, Previous: 0 } } start ||
@@ -93,9 +95,8 @@ public sealed partial class EfStore
             Fault: creatorFault is null ? null : DurableKeyJson.Write(creatorFault), History: start.History, StateVersion: stateVersion, Jobs: jobState?.Jobs).WithFoundationState(storedState)
             with { NextJobGeneration = jobState?.NextGeneration };
         // BindCheckpointAsync settles the exact, due creator before this same transaction lands.
-        var turn = new TurnCommit(row.Id, row, null, [], [], [], [], [], journal);
-        return new(turn, new FirstRootCheckpoint(tenant, reference, creator, row, header, wire, terminalGrowth)
-            { CreatorSource = creatorSource });
+        var turn = new TurnCommit(row.Id, null, null, [], [], [], [], [], journal);
+        return new(turn, new FirstRootCheckpoint(tenant, reference, creator, row, header, wire, terminalGrowth));
     }
 
     private static (string? State, string Header) EncodeRootContent(string model, string definition, string? state,
@@ -127,34 +128,7 @@ public sealed partial class EfStore
 
     internal const string RootContentFailure = "The workflow's state exceeds its storage budget.";
 
-    internal static ValueTask<long> MeasureRootContentAsync(KernelDb db, int framing, string state, string header,
-        string? jobs, CancellationToken cancellationToken)
-    {
-        // The known framing is ASCII. The remaining 24 KiB covers bounded identifiers and scalars.
-        // ASCII stores the same way in all PostgreSQL encodings. For small non-ASCII values,
-        // four bytes per code unit are enough to prove the row fits without querying the server.
-        var units = (long)state.Length + header.Length + (jobs?.Length ?? 0);
-        if (framing + 4 * units <= RootContentBytes)
-            return new(framing + 4 * units);
-        var utf8 = (long)Encoding.UTF8.GetByteCount(state) + Encoding.UTF8.GetByteCount(header)
-            + (jobs is null ? 0 : Encoding.UTF8.GetByteCount(jobs));
-        // Every non-ASCII UTF-16 code unit adds at least one byte to the UTF-8 count.
-        // Each such unit can add up to three bytes in the database encoding.
-        var bound = framing + units + 3 * (utf8 - units);
-        if (utf8 == units || bound <= RootContentBytes)
-            return new(bound);
-        var asciiBytes = framing + Math.Max(0, 2 * units - utf8);
-        if (asciiBytes > RootContentBytes)
-            return new(asciiBytes);
-        return new(RootCheckpointStatements.For(db).MeasureContentAsync(db, framing, state, header, jobs, cancellationToken));
-    }
-
-    internal static FormattableString AddRootWire(FormattableString sql, byte[]? wire) =>
-        FormattableStringFactory.Create(
-            sql.Format.Replace("/*root-wire*/", $$""" "StateWire" = {{{sql.ArgumentCount}}}, """, StringComparison.Ordinal),
-            [.. sql.GetArguments(), wire]);
-
-    // The exact stable-body row content. Jobs count as in MeasureRootContentAsync; only a job-protocol set writes them.
+    // The exact stable-body row content.
     internal static long StableContentBytes(string family, string stored, string header, byte[]? wire, string? jobs, int reserve, long growth)
     {
         if (growth < 0 || growth > RootContentBytes) return (long)RootContentBytes + 1;

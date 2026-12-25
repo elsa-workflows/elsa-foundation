@@ -83,12 +83,6 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
 
     private PostgresRootCheckpointStatements() { }
 
-    internal override Task<long> MeasureContentAsync(KernelDb db, int framing, string state, string header, string? jobs,
-        CancellationToken token) =>
-        db.Database.SqlQuery<long>($"""
-            SELECT {framing}::bigint + octet_length({state}) + octet_length({header}) + coalesce(octet_length({jobs}::text), 0) AS "Value"
-            """).SingleAsync(token);
-
     internal override Task LockPublicationKeysAsync(KernelDb db, string[] keys, CancellationToken token) =>
         RootAdmissionStatements.For(db).LockKeysAsync(db, keys, token);
 
@@ -115,17 +109,10 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
 
     private SqliteRootCheckpointStatements() { }
 
-    internal override Task<long> MeasureContentAsync(KernelDb db, int framing, string state, string header, string? jobs,
-        CancellationToken token) =>
-        throw new NotSupportedException("Measuring root content in the database requires PostgreSQL.");
-
     internal override Task LockPublicationKeysAsync(KernelDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
 
     internal override Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token) =>
         SqliteRootAdmission.ReadClockAsync(db, token);
-
-    internal override Task<bool> BindFirstRootAsync(KernelDb db, EfStore.FirstRootCheckpoint first, CancellationToken token) =>
-        EfStore.BindSqliteFirstRootAsync(db, first, token);
 
     internal override Task<bool> BindSharedInlineAsync(KernelDb db, EfStore.InlineRootCheckpoint[] cohort, CancellationToken token) =>
         throw new StoreFormatException("The first-turn checkpoint requires a shared PostgreSQL transaction.");
