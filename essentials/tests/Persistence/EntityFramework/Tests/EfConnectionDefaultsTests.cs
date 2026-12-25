@@ -99,6 +99,30 @@ public sealed class EfConnectionDefaultsTests
     }
 
     [Fact]
+    public void A_module_with_a_default_entry_of_its_own_uses_the_shared_connection_on_a_database_server()
+    {
+        var configured = Configured((EfConnectionDefaults.ConnectionName, "Server=shared"));
+
+        Assert.Equal("Server=shared", EfConnectionDefaults.ResolveConnectionString(
+            configured, "Test", "SqlServer", null, null, "Module", "Data Source=module-file.db"));
+    }
+
+    /// <summary>A module that missed the host's provider says which setting it needs, and never shows the connection.</summary>
+    [Theory]
+    [InlineData(null, EfConnectionDefaults.ConnectionName, "Host=db;Password=canary")]
+    [InlineData(null, EfConnectionDefaults.ConnectionName, "Server=db;Password=canary")]
+    [InlineData("Named", "Named", "Data Source=db;Initial Catalog=elsa;Password=canary")]
+    public void A_sqlite_module_is_refused_the_connection_of_a_database_server(string? connectionName, string entry, string connection)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => Resolve(Configured((entry, connection)), "Sqlite", null, connectionName));
+
+        Assert.Equal(
+            $"Test EF uses Sqlite, but ConnectionStrings:{entry} names a database server. Set Elsa:Persistence:EntityFramework:Provider " +
+            "to PostgreSql, SqlServer or MySql for every module of this host, or set Provider on the feature that stores Test data.",
+            exception.Message);
+    }
+
+    [Fact]
     public void A_non_sqlite_provider_without_a_connection_is_refused()
     {
         var exception = Assert.Throws<InvalidOperationException>(() => Resolve(new ConfigurationServices(null), "MySql", null, null));

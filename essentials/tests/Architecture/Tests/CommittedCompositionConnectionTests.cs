@@ -11,7 +11,7 @@ using static Elsa.Architecture.Tests.RepoPaths;
 namespace Elsa.Architecture.Tests;
 
 /// <summary>
-/// A committed composition names a provider per EF feature but almost never names a connection, so every
+/// A committed composition names one provider, or none, and almost never names a connection, so every
 /// entry lands on <see cref="EfConnectionDefaults.ResolveConnectionString"/>'s fallbacks. That is only safe
 /// while the composition and the modules agree on what those fallbacks are, and they can disagree two ways:
 /// a module whose default connection name is not the shared <c>Elsa</c> finds nothing when a stack supplies
@@ -222,6 +222,7 @@ public sealed class CommittedCompositionConnectionTests
 
     private sealed record ConnectionSettings(string Key, string? Provider, string? ConnectionName, string? ConnectionString);
 
+    /// <summary>The features a composition requests, each with the host's provider where it names none, as the host starts them.</summary>
     private static IReadOnlyList<ConnectionSettings> Features(IConfiguration configuration)
     {
         var shell = configuration.GetSection("CShells:Shells:default");
@@ -234,7 +235,7 @@ public sealed class CommittedCompositionConnectionTests
             throw new InvalidOperationException($"Missing named value for {diagnostic.Path}.");
 
         return inspection.RequestedFeatures.Select(name => new ConnectionSettings(name,
-            Setting(name, "Provider"), Setting(name, "ConnectionName"), Setting(name, "ConnectionString"))).ToArray();
+            Setting(name, "Provider") ?? EfHostProvider.Read(configuration), Setting(name, "ConnectionName"), Setting(name, "ConnectionString"))).ToArray();
 
         string? Setting(string name, string key) =>
             inspection.BindingPreview.GetValueOrDefault($"{name}:{key}")?.GetValue();

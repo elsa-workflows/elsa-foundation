@@ -14,7 +14,14 @@ namespace Elsa.Persistence.EntityFramework.Tooling;
 /// <c>Sqlite</c>; a feature that declares no such setting at all is skipped entirely, because the provider
 /// of the contexts it reads is decided by whichever features register those contexts' migrations.
 /// </remarks>
-public sealed record EfFeatureModuleUsage(string Feature, Type FeatureType, IReadOnlyList<string> Modules, bool DeclaresProvider);
+public sealed record EfFeatureModuleUsage(string Feature, Type FeatureType, IReadOnlyList<string> Modules, bool DeclaresProvider)
+{
+    /// <summary>
+    /// Whether the feature takes the host's provider (<see cref="EfHostProvider"/>) when it names none itself: it does when it
+    /// also takes a connection by name. The workflow engine's feature does not, because it finds a database of its own.
+    /// </summary>
+    public bool FollowsHostProvider { get; } = DeclaresProvider && EfProviderAgreement.DeclaresSetting(FeatureType, "ConnectionName");
+}
 
 /// <summary>One enabled feature whose configured provider disagrees with the requested one.</summary>
 public sealed record EfProviderDisagreement(string Shell, string Feature, IReadOnlyList<string> Modules, string? Configured)
@@ -195,16 +202,18 @@ public static class EfProviderAgreement
     /// writable public instance property, which is what CShells' binder sets from shell configuration.
     /// Matched case-insensitively because configuration keys are.
     /// </summary>
-    public static bool DeclaresProviderSetting(Type featureType)
+    public static bool DeclaresProviderSetting(Type featureType) => DeclaresSetting(featureType, ProviderSettingName);
+
+    internal static bool DeclaresSetting(Type featureType, string name)
     {
         ArgumentNullException.ThrowIfNull(featureType);
         var property = featureType.GetProperty(
-            ProviderSettingName,
+            name,
             BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase | BindingFlags.FlattenHierarchy);
         return property is { CanRead: true, CanWrite: true };
     }
 
-    private static EfFeatureModuleUsage Describe(Type featureType) => new(
+    internal static EfFeatureModuleUsage Describe(Type featureType) => new(
         FeatureName(featureType),
         featureType,
         [

@@ -4,12 +4,18 @@ This page covers the defaults that make a PostgreSQL host fast without extra set
 
 ## One connection string
 
-Configure one connection string, `ConnectionStrings:Elsa`. Put the Runtime store and the kernel on PostgreSQL, and leave the kernel's own connection string empty:
+Name the provider and the connection once, for every module of the host, and put the kernel on PostgreSQL with its own connection string left empty:
 
 ```json
-"WorkflowsRuntimeKernelHosting": { "Provider": "PostgreSql" },
-"WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": { "Provider": "PostgreSql" }
+"ConnectionStrings": { "Elsa": "<connection string>" },
+"Elsa": { "Persistence": { "EntityFramework": { "Provider": "PostgreSql" } } }
 ```
+
+```json
+"WorkflowsRuntimeKernelHosting": { "Provider": "PostgreSql" }
+```
+
+A module you add later uses them too. A feature that names its own `Provider` or connection keeps it.
 
 The kernel then shares the Runtime store's connection. With a shared connection, the host turns on two things by itself:
 
@@ -18,9 +24,9 @@ The kernel then shares the Runtime store's connection. With a shared connection,
 
 At startup the host logs one line that names the path it chose. In a database it shares with the Runtime store, the kernel creates its tables beside those of other modules and of the application, in any order. Like every EF module it follows the migration policy: `AutoMigrate` applies its migrations and `Validate` refuses to start when any is pending. It also refuses a database whose [worker indexes](adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md#worker-indexes) are missing or altered, and names the index.
 
-## One database for the module stores
+## A named database for the module stores
 
-In Foundation Host and Workbench, one persistence resource can select the database of the Runtime, Design, Publishing, Decisions, Structured Logs and OpenTelemetry stores:
+In Foundation Host and Workbench, a persistence resource can select another database for the Runtime, Design, Publishing, Decisions, Structured Logs and OpenTelemetry stores:
 
 ```json
 {

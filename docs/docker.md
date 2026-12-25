@@ -188,9 +188,10 @@ recovery signing key. Standard .NET double-underscore (`__`) environment keys ov
 | `CShells__Shells__default__Features__Secrets__EncryptionKey` | Key the Secrets module encrypts stored secret values with. `shells.Production.json` blanks the development value committed in `shells.json`, so a Production container must supply it. Without it the shell still activates, but an encrypted secret cannot be stored. Use the same value on every node, and read [Secrets master-key rotation](secrets-key-rotation.md) before changing it. | `elsa-docker-demo-secrets-encryption-key` |
 | `CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__SeedAdminPassword` | Password for the `admin` account that `shells.Production.json` seeds. The overlay blanks it, and a seed username without a password fails default shell activation (`/health/ready` returns `503 shell_activation_failed`). | `Password123!` |
 | `CShells__Shells__default__Features__FoundationIdentityOpenIddict__SigningKey` | Base64 PKCS#8 RSA private key that signs access tokens; whitespace in the value is ignored. The overlay turns off OpenIddict development mode, so without a usable key the default shell fails activation (`/health/ready` returns `503 shell_activation_failed`). See [identity configuration](reference/identity-configuration.md#foundationidentityopeniddict). | a demo key committed in the compose files |
-| `ConnectionStrings__Elsa` | The relational connection every EF module falls back to **except** OpenTelemetry and the Elsa 3 import lane, which look for `ConnectionStrings__ElsaOpenTelemetry` and `ConnectionStrings__ElsaElsa3Import` unless the feature names a connection — see [Demo persistence composition](#demo-persistence-composition). A feature that names its own `ConnectionString` takes precedence. | `Data Source=/app/data/elsa.db` in the image stack, `Host=postgres;Port=5432;Database=elsa;Username=elsa;Password=elsa` in the source stack |
+| `Elsa__Persistence__EntityFramework__Provider` | The database engine of every module that stores data, a module added later included: `Sqlite`, `SqlServer`, `PostgreSql` or `MySql`. A feature that names its own `Provider` takes precedence. Two features keep a setting of their own: `WorkflowsRuntimeKernelHosting`, the workflow engine, and `FoundationIdentityOpenIddict`, the token store. | *(unset, `Sqlite`)* in the image stack, `PostgreSql` in the source stack's shell file |
+| `ConnectionStrings__Elsa` | The relational connection every EF module falls back to. On SQLite, OpenTelemetry and the Elsa 3 import lane keep files of their own; they first look for `ConnectionStrings__ElsaOpenTelemetry` and `ConnectionStrings__ElsaElsa3Import` on every engine. A feature that names its own `ConnectionString` takes precedence. | `Data Source=/app/data/elsa.db` in the image stack, `Host=postgres;Port=5432;Database=elsa;Username=elsa;Password=elsa` in the source stack |
 | `Elsa__Persistence__EntityFramework__Schema` | Optional database schema for every EF module's tables and history tables, for a deployment that shares a database with an application owning the default schema. Applied on SQL Server and PostgreSQL, ignored on SQLite, **refused on MySQL** — see below. | *(unset: the provider's own default)* |
-| `Elsa__DataProtection__EntityFrameworkCore__Enabled`, `…__Provider` | Keep the Data Protection key ring — what the sign-in cookie and the antiforgery tokens are protected with — in the platform database, so it survives the container and is shared by every container on that database. Connects through `ConnectionStrings__Elsa` unless `…__ConnectionString` or `…__ConnectionName` names another. See [Data Protection keys](#data-protection-keys). | `true`, `PostgreSql` |
+| `Elsa__DataProtection__EntityFrameworkCore__Enabled` | Keep the Data Protection key ring — what the sign-in cookie and the antiforgery tokens are protected with — in the platform database, so it survives the container and is shared by every container on that database. Uses the host's provider and `ConnectionStrings__Elsa` unless `…__Provider`, `…__ConnectionString` or `…__ConnectionName` names another. See [Data Protection keys](#data-protection-keys). | `true` |
 | `Elsa__DataProtection__Certificate__Path`, `…__Password` | A PKCS#12 certificate, the same on every container, that encrypts the keys at rest. Mount the file as a secret; the password is a secret too. | *(unset: the keys are stored unencrypted, which the container warns about as it starts)* |
 | `Elsa__DataProtection__ApplicationName` | The name every protected payload is bound to: the same on every container of one deployment, distinct for a deployment that must not read another's payloads. See [Data Protection keys](#data-protection-keys). | *(unset: `Elsa`)* |
 
@@ -224,7 +225,6 @@ says otherwise, whatever directory it runs from:
 
 ```yaml
 Elsa__DataProtection__EntityFrameworkCore__Enabled: "true"
-Elsa__DataProtection__EntityFrameworkCore__Provider: PostgreSql      # the engine ConnectionStrings__Elsa reaches
 Elsa__DataProtection__Certificate__Path: /run/secrets/data-protection.pfx
 Elsa__DataProtection__Certificate__Password: "…"                     # a secret, like the certificate
 ```
@@ -284,29 +284,19 @@ DataProtection.Keys --provider Sqlite --connection-env ELSA_EF_CONNECTION` again
 
 `docker/compose/elsa-workbench.shells.json` swaps the repo default (SQLite) for PostgreSQL:
 
-- Almost every EF module sets `"Provider": "PostgreSql"` and falls back to the one `ConnectionStrings:Elsa`
-  connection, which `docker-compose.yml` supplies as `ConnectionStrings__Elsa`. A module can override
-  its own connection with a top-level `ConnectionString` property on its feature section — but two
-  features share one context and must be changed together: `IdentityIamEntityFrameworkCore` and
-  `FoundationIdentityAspNetCoreIdentityEntityFrameworkCore` both bind `IdentityIamDbContext`, and
-  registering them with different provider, connection, schema or pooling settings fails activation with
-  *"Identity IAM EF persistence is already registered with different options"*.
+- `Elsa:Persistence:EntityFramework:Provider` selects PostgreSQL for every EF module, the ones the image's
+  `shells.Production.json` adds included, and each falls back to the one `ConnectionStrings:Elsa` connection, which
+  `docker-compose.yml` supplies as `ConnectionStrings__Elsa`. A module can override either with a `Provider` or
+  `ConnectionString` property on its feature section — but two features share one context and must be changed
+  together: `IdentityIamEntityFrameworkCore` and `FoundationIdentityAspNetCoreIdentityEntityFrameworkCore` both
+  bind `IdentityIamDbContext`, and registering them with different provider, connection, schema or pooling
+  settings fails activation with *"Identity IAM EF persistence is already registered with different options"*.
 
-  Two modules do **not** fall back to `ConnectionStrings:Elsa`: OpenTelemetry looks for
-  `ConnectionStrings:ElsaOpenTelemetry` and the Elsa 3 import lane for `ConnectionStrings:ElsaElsa3Import`.
-  A composition that supplies only the shared connection therefore has to say which connection those
-  modules use — the demo composition gives `DiagnosticsOpenTelemetryEntityFrameworkCore` a
-  `"ConnectionName": "Elsa"` — or the shell fails activation with *"EF requires ConnectionString or
-  ConnectionName, or ConnectionStrings:ElsaOpenTelemetry, for a non-Sqlite provider"*.
-
-- A feature the image's `shells.Production.json` composes, rather than the mounted `shells.json`, gets no
-  provider from that overlay and so keeps the `Sqlite` default every EF feature class declares — while
-  still resolving `ConnectionStrings:Elsa`, which here holds a PostgreSQL connection string that SQLite
-  cannot open. The three EF identity stores the overlay adds are therefore also listed in the demo
-  composition, purely to set `"Provider": "PostgreSql"` on them.
+  A host that sets the connection and not the provider fails activation with *"… EF uses Sqlite, but
+  ConnectionStrings:Elsa names a database server"*, and the message names the setting to add.
 
   `CommittedCompositionConnectionTests` resolves the EF features of every committed composition through
-  the real resolver, so both of these fail in CI rather than at `docker compose up`. A feature it cannot
+  the real resolver, so such a composition fails in CI rather than at `docker compose up`. A feature it cannot
   see would be skipped rather than checked, so it also fails when a composed `*EntityFrameworkCore*` entry
   is missing from the catalog it scans out of source.
 

@@ -76,7 +76,8 @@ Oracle container leg is the first of the three conditions ADR 0075 requires to r
 | `EfOrdinalCollation` | The one binary collation per provider, applied **per column** to the string columns a module compares or orders, so SQL comparison and ordering agree with `StringComparer.Ordinal` |
 | `EfSchema` | Resolve and validate the optional database schema a module's tables and history table live in |
 | `EfSchemaMigrationsAssembly` | Put migrations scaffolded without a schema into the configured one, so one migration set applies anywhere |
-| `EfConnectionDefaults.ResolveConnectionString` | Explicit connection string, then a named `ConnectionStrings` entry (refused when missing or blank), then the module's default entry, then the SQLite file |
+| `EfConnectionDefaults.ResolveConnectionString` | Explicit connection string, then a named `ConnectionStrings` entry (refused when missing or blank), then the module's default entry, then the SQLite file, or `ConnectionStrings:Elsa` on another provider. Refuses a database server's connection for SQLite, naming the setting that is missing |
+| `EfHostProvider` | The host's provider, `Elsa:Persistence:EntityFramework:Provider`, for every module that names none. See [The host's provider](#the-hosts-provider) |
 | `EfModuleBinding` | A module's owner name, history table, migrations assembly and connection defaults; selects its per-dialect registration and binds its context |
 | `[EfModule]` / `EfModuleCatalog.Discover` / `Find` | The single, discoverable declaration of a module's canonical name, base context, per-provider derived contexts, frozen history name, dependencies and post-migration actions (ADR 0076 D2); `Discover` enumerates every declaration across a set of assemblies, first-party and third-party alike, and refuses — rather than carrying forward — a case-insensitive name collision, or a `HistoryModule` that `EfMigrationsHistory.TableName` rejects; `Find` looks one discovered module up by canonical name, case-insensitively, and is `null` when no module carries that name. Each `[EfModule]` name is mirrored by a sibling `[ManifestExtension("efModules", name)]` on the same assembly, so a module's `elsa-package.json` lists its EF module name(s) under `extensions.efModules` without hand-editing (spec 171 slice 11, #1881); `EfModuleDescriptorTests` guards the two never drift apart |
 | `[EfSchemaContent]` / `[EfSchemaIntegrity]` | A family's content columns, one declaration per table beside its `[EfSchemaFamily]`: what every read upcasts through the family's chain before deserializing and every write that changes restamps (spec 180 FR-009, FR-014); and the document columns compared as stored bytes instead, each with the reason (FR-008). `EfSchemaFamilyCatalog` reads both onto the family's descriptor; `EfSchemaContentDeclarationTests` fails the build when a document column of a stamped table is declared by neither or a declared column is not in the model, and every read and write of a content column goes through the chain and the stamp, by review until #2606 restores a compiled check |
@@ -92,6 +93,19 @@ Oracle container leg is the first of the three conditions ADR 0075 requires to r
 | `EfPayloadCodec` / `EfPayloadColumns` | Encode a module's payload columns in band (`elsaz1.<codec>.<base64>`), so compressed and uncompressed rows coexist in one column with no schema change; refuses a declaration that is keyed, indexed, length-bounded, or on the excluded `ContentAuthority` family |
 | `ExpandOnlyMigrationGuard` / `ExpandOnlyMigrationOptOutAttribute` | Classify a migration's `Up` operations against the expand-only allowed list, and the reviewed, per-migration opt-out that permits exactly the destructive operations it lists ([spec 185](../../../../specs/185-expand-only-migration-guard/spec.md), #2104). On a contracting migration the opt-out also names the schema family and the version whose finalization makes the removal safe (FR-023, #2136); `ExpandOnlyMigrationFamilies` tells the guard which tables a stamped family covered before the migration |
 | `EfContractingMigrationCheck` | Refuses a context's whole pending batch, before anything runs, while it holds a contracting migration whose family is finalized below the version it names (spec 185 FR-024 and FR-025, #2136); on a database no host has admitted the module in, creates the family's record at that version before the contraction runs, as `migrator:<host id or machine name>`; `SeedVersionAsync` is the version the gate creates a missing record at, no lower than any applied contracting migration of the family names. See [Contracting migrations](#contracting-migrations-spec-185) |
+
+## The host's provider
+
+A host names its database once: `Elsa:Persistence:EntityFramework:Provider` and `ConnectionStrings:Elsa`. Every enabled
+feature with `[UsesEfModule]` and both a `Provider` and a `ConnectionName` setting uses them, so a module added later needs
+no setting of its own. In order, a feature's provider is its own `Provider` setting, the persistence resource selected for
+it, the key in the shell's own `Configuration`, the key in the host's configuration, and SQLite.
+
+`AddEfPersistenceResources` fills the setting in before CShells constructs the features, so a host without it leaves each
+feature on its own default. A feature that names a provider and no connection by name, as the workflow engine's does, finds
+a database of its own and is left alone, and so is a feature the host configures in code.
+Cluster membership and the Data Protection key store read the same key. The OpenIddict token store does not: it moves off its
+SQLite file only when its own `Provider` says so.
 
 ## Shared persistence resources
 

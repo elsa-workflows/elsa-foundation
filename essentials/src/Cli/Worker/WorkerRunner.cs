@@ -701,7 +701,7 @@ internal static class WorkerRunner
     private static object[]? Shells(WorkerRequest request) =>
         request.Shells is null
             ? null
-            : [.. request.Shells.Select(feature => new { shell = feature.Shell, feature = feature.Feature, provider = feature.Provider })];
+            : [.. request.Shells.Select(feature => new { shell = feature.Shell, feature = feature.Feature, provider = feature.Provider, hostProvider = feature.HostProvider })];
 
     /// <summary>
     /// Resolves the connection the database-opening commands pass to the host's tooling entry point.

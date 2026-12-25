@@ -209,14 +209,13 @@ class CoreServerSmokeTests(unittest.TestCase):
 
     def test_postgresql_shell_settings_match_the_preset(self):
         """The migration tool reads the providers from the JSON file, the host from the environment preset."""
-        prefix, suffix = smoke.SHELL_FEATURES, "__Provider"
-        preset = {name[len(prefix):-len(suffix)]: value
-                  for name, _, value in (line.partition("=") for line in
-                                         (smoke.ESSENTIALS_PRESETS / "postgresql.env").read_text().splitlines())
-                  if name.startswith(prefix) and name.endswith(suffix)}
+        preset = {name: value for name, _, value in (line.partition("=") for line in
+                                                     (smoke.ESSENTIALS_PRESETS / "postgresql.env").read_text().splitlines())
+                  if name.endswith("__Provider")}
         settings = json.loads((ROOT / "docker/profiles/essentials/shells.PostgreSql.json").read_text())
         features = settings["CShells"]["Shells"]["default"]["Features"]
-        self.assertEqual({name: feature["Provider"] for name, feature in features.items()}, preset)
+        self.assertEqual({"Elsa__Persistence__EntityFramework__Provider": settings["Elsa"]["Persistence"]["EntityFramework"]["Provider"],
+                          **{f"{smoke.SHELL_FEATURES}{name}__Provider": feature["Provider"] for name, feature in features.items()}}, preset)
 
     def test_variants_are_the_canonical_profile_names(self):
         """--variant offers essentials, elsa3-import and core, and refuses the retired essentials-curated name."""

@@ -2,6 +2,7 @@ using System.Reflection;
 using CShells;
 using CShells.Configuration;
 using CShells.Features;
+using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.ResourceResolution;
 using Elsa.Persistence.EntityFramework.Tooling;
 using Microsoft.Extensions.Configuration;
@@ -13,14 +14,14 @@ namespace Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 /// OpenIddict token store can be compared with them. The resolution is the platform's own (<see cref="EfPersistencePreparation"/>,
 /// which the live host and <c>dotnet elsa persistence</c> run), over the shell composed from the host's defaults and its
 /// configuration, with the features the loaded assemblies declare, so it covers every way a provider is selected: the root
-/// <c>Elsa:Persistence:DefaultResource</c>, the shell's own default resource, a feature's <c>Bindings</c> entry, and a feature's
-/// own <c>Provider</c> setting.
+/// <c>Elsa:Persistence:DefaultResource</c>, the shell's own default resource, a feature's <c>Bindings</c> entry, a feature's
+/// own <c>Provider</c> setting, and the host's (<see cref="EfHostProvider"/>).
 /// </summary>
 internal static class OpenIddictPlatformProviders
 {
     /// <summary>
     /// The distinct providers, as configured, of the enabled EF consumers of <paramref name="shell"/>. A consumer selected by a
-    /// resource has the resource's; any other has the <c>Provider</c> of its own settings, if it declares one.
+    /// resource has the resource's; any other has the <c>Provider</c> of its own settings, else the host's.
     /// </summary>
     public static IReadOnlyCollection<string> Resolve(
         IConfiguration configuration,
@@ -46,9 +47,7 @@ internal static class OpenIddictPlatformProviders
 
         var patch = prepared.Patch.ConfigurationData.ToDictionary(entry => entry.Key, entry => (object)(entry.Value ?? ""), StringComparer.OrdinalIgnoreCase);
         return prepared.Participants
-            .Select(participant => participant.SelectionKind == "Legacy"
-                ? Configured(settings.ConfigurationData, participant.FeatureId)
-                : Configured(patch, participant.FeatureId))
+            .Select(participant => Configured(patch, participant.FeatureId) ?? Configured(settings.ConfigurationData, participant.FeatureId))
             .Where(provider => !string.IsNullOrWhiteSpace(provider))
             .Select(provider => provider!)
             .Distinct(StringComparer.OrdinalIgnoreCase)

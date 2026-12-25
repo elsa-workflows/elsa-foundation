@@ -62,7 +62,7 @@ public static class DataProtectionConfigurationExtensions
         var section = configuration.GetSection(SectionName);
         var ef = section.GetSection(EfDataProtectionKeyStoreOptions.SectionKey);
         var keyStore = Reader.IsEnabled(ef, "to share the key ring through the platform database", "to keep this host's keys where ASP.NET Core keeps them by default")
-            ? Reader.ReadStore(ef, new EfDataProtectionKeyStoreOptions())
+            ? Reader.ReadStore(configuration, ef, new EfDataProtectionKeyStoreOptions())
             : null;
         var applicationName = section[ApplicationNameKey] is { } configured && !string.IsNullOrWhiteSpace(configured) ? configured : DefaultApplicationName;
         var dataProtection = services.AddDataProtection().SetApplicationName(applicationName);
