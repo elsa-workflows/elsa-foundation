@@ -34,7 +34,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
                 ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
             KernelDb OpenFor(Contract.BoundScope? scope) =>
-                PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: true, scope);
+                PostgresPreviewHosting.CreateShippedContext(options, actor.Type, scope);
             KernelDb Open() => OpenFor(publisher);
             Task Install(Contract.BoundScope? scope) => ProductStore.PrepareAsync(() => OpenFor(scope), token);
             await using (var db = Open())

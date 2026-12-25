@@ -95,7 +95,7 @@ public sealed class SubscriptionEntity
     public string Actor { get; set; } = "";
     public string Wait { get; set; } = "";
     public int Partition { get; set; }
-    public string? Start { get; set; }      // a subscription of kind start: the spec of the instance an event creates
+    public string? Start { get; set; }      // the plain store only: the spec of the instance an event creates
 }
 
 public sealed class EventEntity
@@ -258,6 +258,7 @@ public class KernelDb : DbContext
         {
             e.ToTable("elsa_engine_subscription");
             e.HasKey(s => new { s.Key, s.Actor, s.Wait });
+            if (HoldsRoots) e.Ignore(s => s.Start);
             // Merge with round 3, as ENGINES.md E8: a terminate deletes every wait of its instance. Without an index that
             // statement scans the table, and on InnoDB under REPEATABLE READ locks every row and gap of it.
             e.HasIndex(s => s.Actor);

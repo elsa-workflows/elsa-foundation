@@ -23,7 +23,7 @@ def pack_source(profile, output, version):
     package_ids = (profile / "packages.txt").read_text(encoding="utf-8").split()
     restore_config = (profile.parents[2] / "NuGet.config").resolve()
     output.mkdir()
-    for package_id in [*package_ids, "Elsa.Studio.Etl"]:
+    for package_id in [*package_ids, "Elsa.Studio.Decisions"]:
         subprocess.run([
             "dotnet", "pack", projects[package_id], "-c", "Release",
             f"-p:RestoreConfigFile={restore_config}", f"-p:Version={version}",
@@ -59,10 +59,10 @@ def runtime_children(index):
 
 def qualify(args):
     context = args.output / "context"
-    etl_packages = list(args.packages.glob(f"Elsa.Studio.Etl.{args.version}.nupkg"))
-    if len(etl_packages) != 1:
-        raise ValueError(f"Expected a single Elsa.Studio.Etl archive at {args.version} in {args.packages}")
-    etl = etl_packages[0]
+    add_on_packages = list(args.packages.glob(f"Elsa.Studio.Decisions.{args.version}.nupkg"))
+    if len(add_on_packages) != 1:
+        raise ValueError(f"Expected a single Elsa.Studio.Decisions archive at {args.version} in {args.packages}")
+    add_on = add_on_packages[0]
     if args.index:
         if not DIGEST.fullmatch(args.index):
             raise ValueError(f"Invalid Studio staging index digest: {args.index}")
@@ -100,7 +100,7 @@ def qualify(args):
         evidence = args.output / "evidence" / architecture
         subprocess.run([
             "python3", str(args.profile / "smoke.py"), image, "--context", str(context),
-            "--etl", str(etl), "--output", str(evidence),
+            "--add-on", str(add_on), "--output", str(evidence),
         ], check=True)
         smoke = json.loads((evidence / "smoke.json").read_bytes())
         if (smoke["imageId"], smoke["platform"], smoke["network"]) != (actual["Id"], platform, "none"):

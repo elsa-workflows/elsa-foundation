@@ -64,7 +64,7 @@ database connection string, or `RuntimeConnectionToken`.
 - The workflow connection adapter registers injected token values with
   [`IRuntimeSecretMask`](../../../../essentials/src/Workflows/Runtime/Core/Contracts/IRuntimeSecretMask.cs) for activity fault
   handling. That mask is not a general logger, trace, console, output or persisted-state scrubber.
-  Non-workflow consumers such as ETL must enforce their own diagnostic boundary; using Connections
+  Non-workflow consumers must enforce their own diagnostic boundary; using Connections
   does not require coupling their runtime to workflow fault handling.
 - `SensitiveValue` has no implicit string conversion; `ToString` returns `[redacted]`; JSON
   serialization throws.

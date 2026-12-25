@@ -21,7 +21,7 @@ internal static class PostgresPreviewLifetimeChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL fixture database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WaitingActor.Name, protectsStarts: false);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WaitingActor.Name);
         PostgresDirectRequests Requests(string node) => PostgresPreviewHosting.CreateRequests(Open, node, WaitingActor.Name);
         await using var observer = Open();
         if (!await PostgresFixtureDatabase.IsEmptyAsync(observer, token))

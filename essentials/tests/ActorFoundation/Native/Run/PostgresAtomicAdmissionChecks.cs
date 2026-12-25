@@ -26,7 +26,7 @@ internal static class PostgresAtomicAdmissionChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType, protectsStarts: true);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
         await using var db = Open();
         Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "Use an empty atomic admission database.");
         await ProductStore.PrepareAsync(db, stop, Defaults.ServerPartitions);

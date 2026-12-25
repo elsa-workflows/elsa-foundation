@@ -51,7 +51,7 @@ internal static partial class KernelAuthoredEventChecks
                     subscribers.Add(await StartAsync("waiter", "waiter-" + subscribers.Count));
 
                 await UntilAsync(initialOwner, async db =>
-                    await db.Subscriptions.CountAsync(row => row.Key == qualified && row.Start == null, token) == next * Sb7WaitsPerActor,
+                    await db.Subscriptions.CountAsync(row => row.Key == qualified, token) == next * Sb7WaitsPerActor,
                     TimeSpan.FromMilliseconds(35));
             }
             Contract.ActorRef? publisher = authored ? await StartAsync("publisher", "publisher") : null;
@@ -169,7 +169,7 @@ internal static partial class KernelAuthoredEventChecks
         await using var db = open();
         var publication = await db.Database.SqlQuery<Sb7Publication>($"""
             SELECT p."Occurrence", p."EventId", d."Ticket", d."Target", d."Partition", d."Status",
-                d."LiveComplete", d."LiveThroughActor", d."LiveThroughWait", d."StartThrough"
+                d."LiveComplete", d."LiveThroughActor", d."LiveThroughWait"
             FROM "elsa_engine_event_publication" p JOIN "elsa_engine_event_dispatch" d ON d."Occurrence" = p."Occurrence"
             WHERE p."Tenant" = {tenant} AND p."Key" = {qualified}
             """).SingleAsync(token);
@@ -184,8 +184,7 @@ internal static partial class KernelAuthoredEventChecks
             .SetEquals(subscribers.Select(actor => actor.Id)), "the physical recipient lives equal the admitted subscriber set");
         recipients.Sort((left, right) => StringComparer.Ordinal.Compare(left.Id, right.Id));
         Sb7Require(publication.Status == (int)Contract.PublicationStatus.Matched && publication.LiveComplete &&
-            publication.LiveThroughActor == recipients[^1].Id && publication.LiveThroughWait == Sb7Names[^1] &&
-            publication.StartThrough is null, "the publication is Matched at the exact final live wait");
+            publication.LiveThroughActor == recipients[^1].Id && publication.LiveThroughWait == Sb7Names[^1], "the publication is Matched at the exact final live wait");
 
         var receiptIds = await db.Database.SqlQuery<string>($"""
             SELECT "Delivery" AS "Value" FROM "elsa_engine_event_live_receipt" WHERE "Occurrence" = {publication.Occurrence}
@@ -223,7 +222,7 @@ internal static partial class KernelAuthoredEventChecks
     }
 
     private sealed record Sb7Publication(string Occurrence, string EventId, string Ticket, string Target, int Partition, int Status,
-        bool LiveComplete, string? LiveThroughActor, string? LiveThroughWait, string? StartThrough);
+        bool LiveComplete, string? LiveThroughActor, string? LiveThroughWait);
     private sealed record Sb7Recipient(string Id, string Reference);
 
     private static void Sb7Require(bool condition, string message)

@@ -7,7 +7,6 @@ internal sealed class PublicEventHostEntity
 {
     public bool Singleton { get; set; }
     public string ActorType { get; set; } = "";
-    public bool ProtectsStarts { get; set; }
 }
 
 /// <summary>A published event and how long it is kept.</summary>
@@ -38,37 +37,8 @@ internal sealed class EventDispatchEntity
     public string? LiveThroughActor { get; set; }
     public string? LiveThroughWait { get; set; }
     public bool LiveComplete { get; set; }
-    public string? StartThrough { get; set; }
-    public bool StartsComplete { get; set; }
 }
 
-/// <summary>A start registration that also takes earlier events.</summary>
-internal sealed class EventStartWaitEntity
-{
-    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
-    [MaxLength(KeyLength.EventKey)] public string Key { get; set; } = "";
-    [MaxLength(KeyLength.Name)] public string Wait { get; set; } = "";
-    public string Incarnation { get; set; } = "";
-    public string Start { get; set; } = "";
-    public long RetainFrom { get; set; }
-    public long CatchAfter { get; set; }
-    public long? CatchThrough { get; set; }
-}
-
-/// <summary>One start for one published event.</summary>
-internal sealed class EventTargetEntity
-{
-    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
-    [MaxLength(KeyLength.Digest)] public string Publication { get; set; } = "";
-    [MaxLength(KeyLength.Guid)] public string Registration { get; set; } = "";
-    public string Key { get; set; } = "";
-    [MaxLength(KeyLength.Name)] public string Wait { get; set; } = "";
-    public string EventId { get; set; } = "";
-    public string Start { get; set; } = "";
-    public string? Payload { get; set; }
-    public bool PayloadEscaped { get; set; }
-    [MaxLength(KeyLength.Digest)] public string? Reference { get; set; }
-}
 /// <summary>A delivery of a published event to a waiting actor.</summary>
 internal sealed class EventLiveReceiptEntity
 {

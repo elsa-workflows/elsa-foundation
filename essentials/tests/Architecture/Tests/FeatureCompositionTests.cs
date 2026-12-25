@@ -476,7 +476,6 @@ public sealed class FeatureCompositionTests
                 ["FileSystemDistributedLocking"] = new() { ["LocksFolderPath"] = Path.Join(directory, "locks") },
                 [WorkflowsRuntimeKernelHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "kernel.db") },
                 [WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "kernel.db") },
-                ["EtlRuntime"] = new() { ["SnapshotRoot"] = Path.Join(directory, "etl-snapshots") },
                 // Medallion's providers connect when a lock is taken, not when they are constructed, and nothing takes one here.
                 ["DatabaseDistributedLocking"] = new() { ["Provider"] = "PostgreSql", ["ConnectionString"] = "Host=127.0.0.1;Database=elsa" },
                 // Activation clones the remote, so the remote is a local repository and the clone stays in the directory.

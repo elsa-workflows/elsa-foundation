@@ -26,7 +26,7 @@ internal static class RootDueBacklogChecks
                 }.ToString());
             }
 
-            RootPublicEventHost host = new("backlog", ProtectsStarts: false);
+            RootPublicEventHost host = new("backlog");
             KernelDb Open() => KernelDb.ForRoots(builder.Options, host);
             await using var db = Open();
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };

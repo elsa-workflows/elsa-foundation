@@ -30,14 +30,6 @@ public static class JsonCanonicalForm
         return Equals(a.RootElement, b.RootElement);
     }
 
-    /// <summary>Compares UTF-8 JSON documents by their exact values, independently of their retained spelling.</summary>
-    public static bool EqualsUtf8(ReadOnlyMemory<byte> left, ReadOnlyMemory<byte> right)
-    {
-        using var a = JsonDocument.Parse(left, new JsonDocumentOptions { MaxDepth = 1000 });
-        using var b = JsonDocument.Parse(right, new JsonDocumentOptions { MaxDepth = 1000 });
-        return Equals(a.RootElement, b.RootElement);
-    }
-
     internal static byte[] GetBytes(JsonElement value)
     {
         using var stream = new MemoryStream();

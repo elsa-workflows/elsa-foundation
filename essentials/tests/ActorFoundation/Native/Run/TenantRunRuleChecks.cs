@@ -34,8 +34,8 @@ internal static class TenantRunRuleChecks
                 {
                     DataSource = Path.Combine(directory!.FullName, "rules.db")
                 }.ConnectionString);
-            KernelDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options.Options, Waiting.ActorType, protectsStarts: false)
-                : KernelDb.ForRoots(options.Options, publicEventHost: new(Waiting.ActorType, ProtectsStarts: false));
+            KernelDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options.Options, Waiting.ActorType)
+                : KernelDb.ForRoots(options.Options, publicEventHost: new(Waiting.ActorType));
             EfStore NewStore(CommitSql writer = CommitSql.Owned) => new(Open, postgres, fenceInBatch) { CommitSql = writer };
 
             var store = NewStore();

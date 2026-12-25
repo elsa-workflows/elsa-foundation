@@ -39,7 +39,7 @@ internal static class PostgresShippedFormatChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType);
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the shipped-format check uses an empty PostgreSQL database");
         await CheckStartupWithActiveReadersAsync(connection, stop);
@@ -265,8 +265,8 @@ internal static class PostgresShippedFormatChecks
             var fixture = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema, Pooling = false };
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(fixture.ConnectionString).Options;
             const string actorType = WorkflowActor.WorkflowActor.ActorType;
-            await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false), token, Defaults.ServerPartitions);
-            await using var context = PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false);
+            await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType), token, Defaults.ServerPartitions);
+            await using var context = PostgresPreviewHosting.CreateShippedContext(options, actorType);
             await using (var activity = await context.Database.BeginTransactionAsync(token))
             {
                 await context.Database.ExecuteSqlRawAsync("""
@@ -276,13 +276,13 @@ internal static class PostgresShippedFormatChecks
                     """, token);
                 using var restart = CancellationTokenSource.CreateLinkedTokenSource(token);
                 restart.CancelAfter(TimeSpan.FromSeconds(10));
-                await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false), restart.Token, Defaults.ServerPartitions);
+                await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType), restart.Token, Defaults.ServerPartitions);
                 Require(true, "same-version startup verifies the shipped store while active readers and writers hold its tables");
             }
             await context.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_public_event_host" """, token);
             try
             {
-                await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false), token, Defaults.ServerPartitions);
+                await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType), token, Defaults.ServerPartitions);
                 throw new InvalidOperationException("Startup accepted a store without its Event host row.");
             }
             catch (StoreFormatException) { Require(true, "same-version startup refuses a missing Event host singleton"); }

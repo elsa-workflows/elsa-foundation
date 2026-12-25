@@ -192,9 +192,9 @@ jobs:
           set -euo pipefail
           mkdir -p "$BUNDLE/qualification" "$BUNDLE/fixtures"
           cp "$PACKAGES/nuget-subjects.json" "$PACKAGES/studio-package-build.json" "$BUNDLE/"
-          etl=$(jq -er '.[] | select(.id == "Elsa.Studio.Etl") | .name' "$PACKAGES/nuget-subjects.json")
-          cp "$PACKAGES/$etl" "$BUNDLE/fixtures/"
-          echo "ETL_ARCHIVE=$BUNDLE/fixtures/$etl" >> "$GITHUB_ENV"
+          add_on=$(jq -er '.[] | select(.id == "Elsa.Studio.Decisions") | .name' "$PACKAGES/nuget-subjects.json")
+          cp "$PACKAGES/$add_on" "$BUNDLE/fixtures/"
+          echo "ADD_ON_ARCHIVE=$BUNDLE/fixtures/$add_on" >> "$GITHUB_ENV"
           python3 studio/docker/profiles/essentials/prepare.py "$PACKAGES" --version "$VERSION" --output "$BUNDLE/context"
           cp studio/docker/profiles/essentials/smoke.py "$BUNDLE/"
           options=(--load --provenance=false --platform "linux/$ARCH" --progress plain
@@ -211,10 +211,10 @@ jobs:
             test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$ARCH"
           done
 
-      - name: Qualify default auth and the ETL add-on with networking disabled
+      - name: Qualify default auth and an add-on with networking disabled
         run: |
           python3 "$BUNDLE/smoke.py" "$PROFILE_IMAGE" --context "$BUNDLE/context" \
-            --etl "$ETL_ARCHIVE" --output "$BUNDLE/qualification"
+            --add-on "$ADD_ON_ARCHIVE" --output "$BUNDLE/qualification"
 
       - name: Export the exact tested images and replay checksums
         run: |

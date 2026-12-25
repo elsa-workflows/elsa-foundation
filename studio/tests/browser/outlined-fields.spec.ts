@@ -6,7 +6,7 @@ for (const mode of ["light", "dark", "high-contrast"]) {
     await page.getByLabel("Focused", { exact: true }).focus();
     await expect(page.getByLabel("Focused", { exact: true })).toBeFocused();
     const frames = page.getByRole("region", { name: "Field states", exact: true }).locator(".studio-form-control");
-    await expect(frames).toHaveCount(20);
+    await expect(frames).toHaveCount(19);
     const ownedEditor = page.getByLabel("Host actions", { exact: true });
     await expect(ownedEditor).toHaveValue("Opaque editor value");
     const ownedFrame = frames.filter({ has: ownedEditor });

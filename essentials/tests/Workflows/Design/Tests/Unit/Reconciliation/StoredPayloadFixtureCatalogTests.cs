@@ -19,7 +19,7 @@ namespace Elsa.Workflows.Design.Tests.Unit.Reconciliation;
 /// </summary>
 /// <remarks>
 /// This is a catalog of payload-reader fixtures, not a rule for every JSON file in the repository.
-/// LegacyWorkflowHashFixture and the current ETL/BPMN captures use their owner codecs and retain their
+/// LegacyWorkflowHashFixture and the current BPMN captures use their owner codecs and retain their
 /// concrete byte/hash/replay tests. Their archived originals are precise-refusal evidence. Elsa 3 import
 /// documents, database upcaster row dictionaries and opaque carried values are not camelCase payload contracts.
 /// </remarks>

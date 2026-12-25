@@ -98,7 +98,7 @@ export default tseslint.config(
     ignores: [
       ...studioModule.ignores,
       'studio/src/essentials/{Elsa.Studio.Backends,Elsa.Studio.Hosting}/**',
-      'extensions/{Dashboard,Decisions,Diagnostics.OpenTelemetry,Diagnostics.StructuredLogs,Elsa3,Etl,ExtensionBuilder,Identity,UserTasks,Workflows,Workflows.Dashboard}/**',
+      'extensions/{Dashboard,Decisions,Diagnostics.OpenTelemetry,Diagnostics.StructuredLogs,Elsa3,ExtensionBuilder,Identity,UserTasks,Workflows,Workflows.Dashboard}/**',
     ],
   },
   {

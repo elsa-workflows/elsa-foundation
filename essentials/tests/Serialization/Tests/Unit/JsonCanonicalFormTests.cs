@@ -35,7 +35,6 @@ public sealed class JsonCanonicalFormTests
         using var b = JsonDocument.Parse(right);
         Assert.Equal(equal, JsonCanonicalForm.Equals(a.RootElement, b.RootElement));
         Assert.Equal(equal, JsonCanonicalForm.EqualsJson(left, right));
-        Assert.Equal(equal, JsonCanonicalForm.EqualsUtf8(System.Text.Encoding.UTF8.GetBytes(left), System.Text.Encoding.UTF8.GetBytes(right)));
         Assert.Equal(equal, JsonCanonicalForm.EqualsNodes(JsonNode.Parse(left), JsonNode.Parse(right)));
         Assert.Equal(equal, JsonHashInput.Hash(a.RootElement) == JsonHashInput.Hash(b.RootElement));
     }

@@ -32,7 +32,7 @@ internal static class InlineRootPromotionChecks
                 {
                     DataSource = Path.Combine(directory!.FullName, "inline-promotion.db"), Pooling = false
                 }.ToString());
-            RootPublicEventHost host = new(WorkflowActorType.ActorType, ProtectsStarts: true);
+            RootPublicEventHost host = new(WorkflowActorType.ActorType);
             KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, host)
                 : KernelDb.ForRoots(options.Options, publicEventHost: host);
 

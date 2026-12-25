@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
-using static Kernel.EntityFramework.RootPublicEventStarts;
 
 namespace Kernel.EntityFramework;
 
@@ -65,14 +64,14 @@ internal abstract class CommonEventDispatchStatements : EventDispatchStatements
 
     internal override Task<int> InsertDispatchAsync(KernelDb db, string occurrence, string ticket, string target, int partition, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "elsa_engine_event_dispatch" ("Occurrence", "Ticket", "Target", "Partition", "Status", "LiveComplete", "StartsComplete")
-            VALUES ({occurrence}, {ticket}, {target}, {partition}, {(int)Contract.PublicationStatus.Pending}, false, false)
+            INSERT INTO "elsa_engine_event_dispatch" ("Occurrence", "Ticket", "Target", "Partition", "Status", "LiveComplete")
+            VALUES ({occurrence}, {ticket}, {target}, {partition}, {(int)Contract.PublicationStatus.Pending}, false)
             """, token);
 
     internal override Task<WorkRow?> ReadDispatchAsync(KernelDb db, string occurrence, string ticket, string target, int partition, CancellationToken token) =>
         db.Database.SqlQuery<WorkRow>($"""
             SELECT p."Tenant", p."Key", p."EventId", p."Payload", p."PayloadEscaped", p."KeepUntil",
-                d."LiveThroughActor", d."LiveThroughWait", d."LiveComplete", d."StartThrough", d."StartsComplete"
+                d."LiveThroughActor", d."LiveThroughWait", d."LiveComplete"
             FROM "elsa_engine_event_dispatch" d JOIN "elsa_engine_event_publication" p ON p."Occurrence" = d."Occurrence"
             WHERE d."Occurrence" = {occurrence} AND d."Ticket" = {ticket} AND d."Target" = {target}
                 AND d."Partition" = {partition} AND d."Status" = {(int)Contract.PublicationStatus.Pending}
@@ -83,24 +82,22 @@ internal abstract class CommonEventDispatchStatements : EventDispatchStatements
         db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "elsa_engine_event_dispatch"
             SET "LiveThroughActor" = CAST({next.LiveThrough?.Instance} AS TEXT), "LiveThroughWait" = CAST({next.LiveThrough?.Wait} AS TEXT),
-                "LiveComplete" = {next.LiveComplete}, "StartThrough" = CAST({next.StartThrough} AS TEXT), "StartsComplete" = {next.StartsComplete},
-                "Status" = {status}
+                "LiveComplete" = {next.LiveComplete}, "Status" = {status}
             WHERE "Occurrence" = {occurrence} AND "Status" = {(int)Contract.PublicationStatus.Pending}
                 AND "LiveThroughActor" IS NOT DISTINCT FROM CAST({before.LiveThrough?.Instance} AS TEXT)
                 AND "LiveThroughWait" IS NOT DISTINCT FROM CAST({before.LiveThrough?.Wait} AS TEXT)
-                AND "LiveComplete" = {before.LiveComplete} AND "StartThrough" IS NOT DISTINCT FROM CAST({before.StartThrough} AS TEXT)
-                AND "StartsComplete" = {before.StartsComplete}
+                AND "LiveComplete" = {before.LiveComplete}
             """, token);
 
     internal override Task<int> InsertHostAsync(KernelDb db, RootPublicEventHost host, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "elsa_engine_public_event_host" ("Singleton", "ActorType", "ProtectsStarts")
-            VALUES (true, {host.ActorType}, {host.ProtectsStarts})
+            INSERT INTO "elsa_engine_public_event_host" ("Singleton", "ActorType")
+            VALUES (true, {host.ActorType})
             """, token);
 
     internal override Task<RootPublicEventHost?> ReadHostAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQuery<RootPublicEventHost>($"""
-            SELECT host."ActorType", host."ProtectsStarts"
+            SELECT host."ActorType"
             FROM "elsa_engine_public_event_host" host
             WHERE host."Singleton" = true
             """).SingleOrDefaultAsync(token);
