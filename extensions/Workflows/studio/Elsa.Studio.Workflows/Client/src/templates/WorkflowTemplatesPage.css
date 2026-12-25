@@ -30,3 +30,8 @@
 .wf-template-preview > span { display: inline-flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--studio-border); border-radius: var(--studio-radius); background: var(--studio-surface); overflow-wrap: anywhere; }
 .wf-template-preview > .wf-template-preview-empty { border-style: dotted; background: transparent; }
 .wf-template-preview i { font-style: normal; }
+html[data-workspace-style="minimal"] .wf-template-card { display: flex; flex-direction: column; padding: 16px; border-radius: var(--studio-radius-md); background: var(--studio-surface); }
+html[data-workspace-style="minimal"] .wf-template-card p { margin: 0; color: var(--studio-text-muted); line-height: 1.5; }
+html[data-workspace-style="minimal"] .wf-template-card p.wf-muted { margin-top: 8px; font-size: var(--studio-label-size); }
+html[data-workspace-style="minimal"] .wf-template-actions { margin-top: auto; padding-top: 0; }
+html[data-workspace-style="minimal"] .wf-template-preview { min-height: 96px; margin-block: 16px; }
