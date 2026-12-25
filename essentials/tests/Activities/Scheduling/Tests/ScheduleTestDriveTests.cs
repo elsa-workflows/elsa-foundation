@@ -30,7 +30,6 @@ public sealed class ScheduleTestDriveTests
         Assert.Equal(new[] { "KernelActivitiesScheduling", "WorkflowsRuntimeScheduleCalculation" },
             settings.EnabledFeatures.Order(StringComparer.Ordinal));
         Assert.IsType<RecurringScheduleCalculator>(provider.GetRequiredService<IRecurringScheduleCalculator>());
-        Assert.Null(provider.GetService<IDurableTimerScheduler>());
         Assert.Null(provider.GetService<IRecurringTriggerScheduleStore>());
         Assert.Null(provider.GetService<IWorkflowSchedulerDrainer>());
         Assert.Null(provider.GetService<IStimulusRouter>());

@@ -23,7 +23,7 @@ public sealed partial class EfStore
                 l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference", 0 AS "SortAt"
             FROM "FoundationActorList" l WHERE l."Tenant" = {tenant} AND l."Reference" = {reference}
             """;
-        var row = await db.Database.SqlQuery<SqliteActorProjection>(SqliteRootActorReadQuery(db, query)).SingleOrDefaultAsync(token);
+        var row = await db.Database.SqlQuery<SqliteActorProjection>(WithRootParent(query, postgres: false)).SingleOrDefaultAsync(token);
         return row is null ? null : (ToSqliteRootListItem(row), at);
     }, token);
 
@@ -37,30 +37,26 @@ public sealed partial class EfStore
                 return FormattableString.Invariant($"{{{arguments.Count - 1}}}");
             }
             // Compare each encoded label object. Extracting its key or value as SQL text would lose escaped code units.
-            var (conditions, order) = ActorListFilter.Of(db, query, after, Argument,
+            var (conditions, order) = ActorListFilter.Of(query, after, Argument,
                 type => $"l.\"Type\" COLLATE BINARY = {Argument(DurableKeyJson.Write(type))}",
                 label => $"EXISTS (SELECT 1 FROM json_each(l.\"Labels\") label WHERE label.value COLLATE BINARY = {Argument(DurableKeyJson.Write(label))})");
             var sql = $$"""
                 /* sqlite-root-actor-list */
                 SELECT l."Reference", l."Status", l."EndedAt", l."TerminalRevision", l."Header", l."ParkAt", l."ParkFault",
-                    l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference", {{(ActorListFilter.HasKeys(db) ? "l.\"SortAt\"" : "0")}} AS "SortAt"
+                    l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference", l."SortAt" AS "SortAt"
                 FROM "FoundationActorList" l WHERE l."Tenant" = {0}{{conditions}} ORDER BY {{order}} LIMIT {1}
                 """;
             var rows = await db.Database.SqlQuery<SqliteActorProjection>(
-                SqliteRootActorReadQuery(db, FormattableStringFactory.Create(sql, [.. arguments]))).ToListAsync(token);
+                WithRootParent(FormattableStringFactory.Create(sql, [.. arguments]), postgres: false)).ToListAsync(token);
             return new RootListPage(rows.Select(ToSqliteRootListItem).ToArray(), at);
         }, token);
-
-    private static FormattableString SqliteRootActorReadQuery(KernelDb db, FormattableString query) =>
-        FormattableStringFactory.Create(query.Format.Replace("/*parent*/", db.UsesRootChildren ? RootChildParentProjection(postgres: false) : "NULL",
-            StringComparison.Ordinal), query.GetArguments());
 
     private static RootListItem ToSqliteRootListItem(SqliteActorProjection row)
     {
         if (row.ParkAt is not null && row.ParkRevision is not > 0)
             throw new StoreFormatException("The SQLite actor projection has an incomplete Park mark.");
         return ToRootListItem(row.Reference, row.Status, row.EndedAt, row.TerminalRevision, row.Header,
-            qualified: true, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution) with { ParentReference = row.ParentReference, SortAt = row.SortAt };
+            row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution) with { ParentReference = row.ParentReference, SortAt = row.SortAt };
     }
 
     internal static Task<RootInboxPage> ReadSqliteRootInboxAsync(KernelDb db, string tenant, string reference, long afterSeq,
@@ -112,9 +108,9 @@ public sealed partial class EfStore
                 ))) AS "SupportedShape"
             FROM normalized ORDER BY "Seq", "Occurrence"
             """;
-        var kept = KeptReasons(db).Replace("\"FoundationKeptBy\"", "m.\"FoundationKeptBy\"", StringComparison.Ordinal).Trim();
+        var kept = KeptReasons().Replace("\"FoundationKeptBy\"", "m.\"FoundationKeptBy\"", StringComparison.Ordinal).Trim();
         var sql = query.Format.Replace("/*kept-reasons*/", kept, StringComparison.Ordinal)
-            .Replace("/*root-child-notices*/", db.UsesRootChildren ? "AND NOT " + RootChildNoticePredicate("m") : "", StringComparison.Ordinal);
+            .Replace("/*root-child-notices*/", "AND NOT " + RootChildNoticePredicate("m"), StringComparison.Ordinal);
         var rows = await db.Database.SqlQuery<SqliteInboxProjection>(FormattableStringFactory.Create(sql, query.GetArguments())).ToListAsync(token);
         return new RootInboxPage(rows.Select(Project).ToArray(), at);
 
@@ -124,8 +120,8 @@ public sealed partial class EfStore
             if (!row.SupportedShape || row.Seq <= 0 || row.Header is not { } header)
                 throw new StoreFormatException("The SQLite root inbox has an unsupported occurrence.");
             var (id, kind, due) = control
-                ? PostgresRootAdmission.InspectOperatorHeader(db, header, reference, row.Occurrence, row.Kind, row.Due, row.HasReply)
-                : PostgresRootAdmission.InspectDirectHeader(db, header, reference, row.Occurrence, row.Kind, row.Due, row.HasReply);
+                ? PostgresRootAdmission.InspectOperatorHeader(header, reference, row.Occurrence, row.Kind, row.Due, row.HasReply)
+                : PostgresRootAdmission.InspectDirectHeader(header, reference, row.Occurrence, row.Kind, row.Due, row.HasReply);
             return new(row.Seq, row.Occurrence, id, kind, due, row.Attempts, row.Size,
                 row.KeptBy is { } reason ? (ParkKeepReason)reason : null);
         }

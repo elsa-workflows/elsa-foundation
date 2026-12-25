@@ -26,8 +26,9 @@ internal static class KernelRunStates
         var header = view.Header;
         DateTimeOffset? ended = header.EndedAt is { } at ? DateTimeOffset.FromUnixTimeMilliseconds(at) : null;
         // A run whose header holds no start (one started before the actor kept it) has an unknown start: the epoch, which
-        // is stable across reads, so the run keeps its place in pages and windows.
-        var created = run.StartedAt ?? UnknownStart;
+        // is stable across reads, so the run keeps its place in pages and windows. A run whose first turn could not be
+        // committed holds no start either; the time it was parked is within that turn.
+        var created = run.StartedAt ?? (view.Park is { } park ? DateTimeOffset.FromUnixTimeMilliseconds(park.At) : UnknownStart);
         var publication = run.PublishedStart;
         var test = run.TestStart;
         return new WorkflowExecutionState(

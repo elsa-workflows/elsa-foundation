@@ -144,65 +144,73 @@ stylesheet URL contains an immutable content hash; names alone do not establish 
 
 ## A collection page
 
-This example searches an already loaded collection. A server-paged module should
-retain its server search, permissions, continuation tokens and truthful counts.
-The primitives deliberately do not invent those semantics.
+A page that lists one kind of resource uses `StudioCollectionPage`. The module supplies the data
+and the actions. The page supplies the layout, the button and state texts, the loading, empty,
+no-match and error states, and the phone layout, so every module's list looks and behaves the same.
 
 ```tsx
-import { useState } from "react";
-import {
-  SkeletonRows, StudioButton, StudioCollectionFooter, StudioCollectionToolbar,
-  StudioPage, StudioPageHeader, StudioResultState, StudioSearchInput,
-  StudioTableContainer
-} from "@elsa-workflows/studio-ui";
+import { Server } from "lucide-react";
+import { StatusChip, StudioCollectionPage } from "@elsa-workflows/studio-ui";
 
-type Service = { id: string; name: string; endpoint: string };
-type Props = {
+type Service = { id: string; name: string; endpoint: string; healthy: boolean };
+
+export function ServicesPage({ services, loading, error, search, onSearch, onRefresh, onCreate, onOpen }: {
   services: Service[];
   loading: boolean;
-  error?: string;
-  canCreate: boolean;
+  error: string | null;
+  search: string;
+  onSearch(value: string): void;
+  onRefresh(): Promise<void>;
   onCreate(): void;
-  onRefresh(): void;
-};
-
-export function ServicesPage(props: Props) {
-  const [search, setSearch] = useState("");
-  const visible = props.services.filter(service =>
-    service.name.toLowerCase().includes(search.trim().toLowerCase()));
-
-  return <StudioPage aria-labelledby="services-title">
-    <StudioPageHeader title="Services" titleId="services-title"
-      description="Manage configured service connections."
-      actions={<>
-        {props.canCreate && <StudioButton variant="primary" onClick={props.onCreate}>Create service</StudioButton>}
-        <StudioButton onClick={props.onRefresh} disabled={props.loading}>Refresh</StudioButton>
-      </>} />
-    <StudioCollectionToolbar>
-      <StudioSearchInput aria-label="Search loaded services"
-        placeholder="Search loaded services" value={search}
-        onChange={event => setSearch(event.currentTarget.value)} />
-    </StudioCollectionToolbar>
-    {props.loading ? <SkeletonRows label="Loading services" /> : props.error ?
-      <StudioResultState tone="danger" title="Could not load services"
-        description={props.error} actions={<StudioButton onClick={props.onRefresh}>Retry</StudioButton>} /> :
-      visible.length === 0 ? <StudioResultState
-        title={search ? "No matching services" : "No services yet"}
-        description={search ? "Change your search to see other services." : "Create a service to get started."} /> :
-      <StudioTableContainer role="region" aria-label="Services table" tabIndex={0}>
-        <table className="studio-table" aria-label="Services">
-          <thead><tr><th scope="col">Name</th><th scope="col">Endpoint</th></tr></thead>
-          <tbody>{visible.map(service => <tr key={service.id}>
-            <td>{service.name}</td><td>{service.endpoint}</td>
-          </tr>)}</tbody>
-        </table>
-      </StudioTableContainer>}
-    {!props.loading && !props.error && <StudioCollectionFooter>
-      {visible.length} of {props.services.length} loaded services
-    </StudioCollectionFooter>}
-  </StudioPage>;
+  onOpen(service: Service): void;
+}) {
+  return <StudioCollectionPage title="Services" description="The services your workflows call."
+    resource={{ singular: "service", plural: "services" }}
+    items={services} getKey={service => service.id} loading={loading} error={error}
+    onRefresh={onRefresh} create={{ onCreate }} search={{ value: search, onChange: onSearch }} onOpen={onOpen}
+    empty={{ icon: <Server size={20} />, description: "Add a service to call it from a workflow." }}
+    columns={[
+      { id: "name", header: "Name", render: service => service.name },
+      { id: "status", header: "Status", kind: "status", render: service =>
+        <StatusChip tone={service.healthy ? "success" : "danger"}>{service.healthy ? "Healthy" : "Down"}</StatusChip> },
+      { id: "endpoint", header: "Endpoint", priority: "low", render: service => service.endpoint }
+    ]} />;
 }
 ```
+
+The component that owns the data loads it once and again on every search or refresh:
+
+```tsx
+const load = useCallback(async (query: string) => {
+  setLoading(true);
+  setError(null);
+  try { setServices(await listServices(context, query)); }
+  catch (cause) { setError(cause instanceof Error ? cause.message : "The server is not reachable."); }
+  finally { setLoading(false); }
+}, [context]);
+useEffect(() => { void load(""); }, [load]);
+```
+
+A real page also ignores the answer to an earlier request when a newer one has started, as Connections does.
+
+| Prop | Use it for |
+|---|---|
+| `kind: "status"` on a column | The state of the item. It stays beside the name on a phone. |
+| `kind: "number"` on a column | Amounts, aligned right. |
+| `priority: "low"` on a column | Details that may disappear when the list is narrow. Show them after opening the item. |
+| `truncated` | The server returned only the first items and has no next part. |
+| `notice` | Feedback on the last action on an item, above the list. |
+| `create.disabled` | Creating is allowed, but can't start yet. |
+| `search.inputRef` | Moving the focus to the search, for example after a dialog closes. |
+
+Keep the last good items while a refresh fails: the page then reports the error above them.
+Clear the items when the user lost access to them: the error is then a `StudioHttpError` with status 401 or 403.
+Apply a successful action to the local items before refreshing, so that a failed refresh can't show the old state. Omit `create` when the user may not create.
+The [Weather sample](../../extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/module.tsx)
+is the smallest complete module, and Connections adds search, creation and details.
+
+The page has no filters, sorting, paging or row actions yet. Build a page from the parts below only when it needs
+something that this list does not offer.
 
 The host owns the main landmark and outer content gutter. `StudioPage` is a section,
 not a second main landmark or a whole-page card. Use a page title, short description
@@ -229,7 +237,7 @@ destination can keep their existing controls.
 
 ## States and behavior
 
-- Use `SkeletonRows` for initial loading, `StudioResultState` for an empty collection,
+- On pages without `StudioCollectionPage`, use `SkeletonRows` for initial loading, `StudioResultState` for an empty collection,
   no matches or initial request failure, and `StudioAlert` above retained results for
   refresh failures. Do not present stale rows as fresh or actionable if their scope changed.
 - Keep denied access, unsupported capability, empty data and failed requests distinct.
@@ -245,7 +253,7 @@ destination can keep their existing controls.
 - Label creation entry points and dialog titles “New …”, for example “New workflow”.
   Use “Create” for the confirm button and the verb “Create” for version actions.
 - Label a save action “Save”, including when publication is a separate step.
-- Label the action that repeats a failed request “Retry”.
+- Label the action that repeats a failed request “Try again”.
 - Add “(required)” to each required field label. Leave optional field labels unmarked.
 - Use `StudioButton` with `variant="danger"` for destructive actions: “Delete” destroys a record; “Remove” detaches an item from a list or parent.
 - Use `StudioDialog` for module-owned modal forms. Give it a title, optional description and a `StudioDialogFooter` with Cancel first and one primary confirm at the default button size. Pass `onSubmit` to make the body and footer part of the same form.
@@ -375,4 +383,4 @@ It supplies configuration authoring only. The normal backend preview/apply flow 
 
 Without one matching editor, or if an editor throws, Studio uses the backend's generic configuration fields and
 preserves saved values. The registry is optional so modules also work with older hosts. Use the public SDK and
-shared UI components; see the existing [configuration form](../src/essentials/Elsa.Studio.Workflows/Client/src/standalone-triggers/ConfigurationForm.tsx).
+shared UI components; see the existing [configuration form](../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/triggers/ConfigurationForm.tsx).

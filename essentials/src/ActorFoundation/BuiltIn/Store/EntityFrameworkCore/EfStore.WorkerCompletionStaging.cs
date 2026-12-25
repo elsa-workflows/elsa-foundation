@@ -5,7 +5,6 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-
     // Staging is authorized by the exact worker grant. Only the serialized workflow owner can accept it.
     internal async Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token)
     {
@@ -14,7 +13,7 @@ public sealed partial class EfStore
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         var job = grant.Job;
-        var assignment = await LockWorkerJobAsync(db, job, token);
+        var assignment = await LockWorkerJobAsync(db, job, token, allowSuspended: true, allowParked: true);
         if (!MatchesWorkerGrant(assignment, grant) || assignment is not { EnteredAt: not null, LeaseUntil: { } lease })
         {
             var receipt = await ReadWorkerResultReceiptAsync(db, job, token);
@@ -23,8 +22,7 @@ public sealed partial class EfStore
                 ? StageWorkerCompletion.AlreadyAccepted : StageWorkerCompletion.Refused;
         }
 
-        if (await LockOpenWorkerJobInputsAsync(db, job, assignment.Deadline, token) is null)
-            return StageWorkerCompletion.Refused;
+        if (!await KeepsWorkerJobAsync(db, job, assignment, token)) return StageWorkerCompletion.Refused;
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
         if (now >= lease || now >= assignment.Deadline) return StageWorkerCompletion.Refused;
         var key = DurableKeyJson.Write(job.Key);
@@ -73,7 +71,6 @@ public sealed partial class EfStore
         await using var db = create();
         if (db.Database.IsSqlite())
         {
-            if (!db.UsesRootWorkerAssignments) throw new StoreFormatException("Worker assignments require the qualification profile.");
             return await ReadSqliteRootSnapshotAsync(db, ReadPageAsync, token);
         }
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
@@ -97,7 +94,7 @@ public sealed partial class EfStore
                         AND ((i."Status" = {(int)InstanceStatus.Running} AND i."FoundationParkAt" IS NULL)
                             OR (i."Status" = {(int)InstanceStatus.Faulted} AND i."FoundationParkAt" IS NOT NULL
                                 AND i."FoundationParkLiveJob" IS NOT NULL AND i."FoundationHeader" IS NOT NULL
-                                AND i."FoundationParkClearing" IS NULL AND i."FoundationParkJobResult" IS NULL))) AS "Eligible"
+                                AND i."FoundationParkClearing" IS NULL))) AS "Eligible"
                 FROM page a LEFT JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
                     AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
                 LEFT JOIN "Instances" i ON i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"

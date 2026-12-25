@@ -2,6 +2,7 @@ extern alias ActivityContracts;
 
 using System.Text.Json;
 using Elsa.Activities.Http.Kernel;
+using Elsa.Serialization.Core;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Http.Activities;
@@ -22,7 +23,7 @@ public sealed partial class HttpEndpoint : Contracts.IStatefulActivity
             var resolved = template.Segments.Any(segment => segment.Kind == HttpRouteSegmentKind.Parameter);
             if (resolved) _ = template.Resolve(RouteValues);
 
-            var waits = EffectiveMethods().Select(method =>
+            var waits = HttpWorkflowKeys.Methods(SupportedMethods).Select(method =>
                 resolved
                     ? Contracts.Wait.On(HttpWorkflowKeys.ForRoute(method, template, RouteValues), template.Text)
                     : Contracts.Wait.On(HttpWorkflowKeys.Literal(method, Path))).ToArray();
@@ -49,9 +50,9 @@ public sealed partial class HttpEndpoint : Contracts.IStatefulActivity
     {
         try
         {
-            if (payload?.Deserialize<HttpWorkflowRequest>(HttpWorkflowRequest.WireOptions) is { Method.Length: > 0, Path: not null } request)
+            if (payload?.Deserialize<HttpWorkflowRequest>(JsonBaseline.Options) is { Method.Length: > 0, Path: not null } request)
                 return new(Contracts.ActivityTransitionKind.Complete,
-                    JsonSerializer.SerializeToElement(request.Result(), HttpWorkflowRequest.WireOptions));
+                    JsonSerializer.SerializeToElement(request.Result(), JsonBaseline.Options));
         }
         catch (JsonException)
         {

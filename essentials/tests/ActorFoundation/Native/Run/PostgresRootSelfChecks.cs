@@ -35,10 +35,10 @@ internal static class PostgresRootSelfChecks
         var lease = (await bare.TakeAsync(0, "check", window, stop))!;
         await bare.NodeHeartbeatAsync("check", window, window, stop);
         await using (var db = Open())
-            Check((await db.Nodes.SingleAsync(n => n.Id == "check", stop)).ReadableMessageProtocol == StoreFormat.RootFailedDeliveryRecovery.MessageProtocol.ToString(System.Globalization.CultureInfo.InvariantCulture) &&
+            Check((await db.Nodes.SingleAsync(n => n.Id == "check", stop)).ReadableMessageProtocol == StoreFormat.Shipped.MessageProtocol.ToString(System.Globalization.CultureInfo.InvariantCulture) &&
                 !await db.Nodes.AnyAsync(n => n.Id == "old-reader", stop),
                 "only the configured reader holds ownership and advertises its protocol");
-        await ProductStore.EnableOwnerAsync(scoped, stop);
+        await scoped.PrepareOwnerAsync(stop);
         await scoped.BindWorkerRootsAsync([(tenant, reference)], stop);
         Check((await scoped.CommitAsync(new(0, lease.Epoch, lease.Position, window, false,
             [ProductStore.Birth(tenant, reference, creator, "null", """["start"]""")], [], []), stop)).Landed, "creator");
@@ -79,7 +79,7 @@ internal static class PostgresRootSelfChecks
         await ingress.AdmitDirectAsync(tenant, reference, "sibling", "next", cancellationToken: stop);
         var sibling = (await ingress.ReadPendingDirectAsync(tenant, reference, stop)).Single();
         var cold = Client();
-        await ProductStore.EnableOwnerAsync(cold, stop);
+        await cold.PrepareOwnerAsync(stop);
         await cold.BindWorkerRootsAsync([(tenant, reference)], stop);
         var pending = (await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 1, stop)).Messages.Single();
         Check(pending is { Seen: 0, Trial: 0, Attempts: 0 } && pending.Message == sent,
@@ -187,7 +187,7 @@ internal static class PostgresRootSelfChecks
         var peerCreator = (await ingress.ReadPendingCreatorAsync(tenant, peerRef, stop))!;
         var peer = peerCreator.Target.Id;
         var peerClient = Client();
-        await ProductStore.EnableOwnerAsync(peerClient, stop);
+        await peerClient.PrepareOwnerAsync(stop);
         await peerClient.BindWorkerRootsAsync([(tenant, peerRef)], stop);
         Check((await peerClient.CommitAsync(new(0, lease.Epoch, await PositionAsync(), window, false,
             [ProductStore.Birth(tenant, peerRef, peerCreator, "null", """["start"]""")], [], []), stop)).Landed, "second root created on the same partition");

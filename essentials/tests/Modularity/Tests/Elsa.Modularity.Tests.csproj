@@ -44,4 +44,19 @@
     <Using Include="Elsa.Testing" />
   </ItemGroup>
 
+  <!-- Only the nightly compiles these sources into the Workbench. Compiling them here fails the pull request that breaks them.
+       A qualification build already has them in the Workbench. -->
+  <ItemGroup Condition="'$(ElsaDashboardQualification)' != 'true'">
+    <Compile Include="../../../../e2e-tests/activity-data-selection/fixtures/CustomerFixture.cs" Link="NightlyWorkbench/CustomerFixture.cs" />
+    <Compile Include="../../../../tools/ux-acceptance/StepStateAcceptanceActivities.cs" Link="NightlyWorkbench/StepStateAcceptanceActivities.cs" />
+    <Compile Include="../../../../tools/ux-acceptance/DashboardQualificationBootstrap.cs" Link="NightlyWorkbench/DashboardQualificationBootstrap.cs" />
+    <Compile Include="../../../../tools/studio/Weaver.Conformance.Probe/fixtures/BackendConsumer/QualificationPrincipals.cs" Link="NightlyWorkbench/QualificationPrincipals.cs" />
+    <!-- The Workbench is a web project, so these are implicit there. -->
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+
 </Project>

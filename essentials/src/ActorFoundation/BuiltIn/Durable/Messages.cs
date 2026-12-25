@@ -114,7 +114,7 @@ internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, int Arr
     internal bool KeepsInlineRetry { get; init; }
     internal bool KeepsQueuedCreator { get; init; }
     internal string? RecoverableJobRegistry { get; init; }
-    internal bool KeepsRegisteredJob { get; init; }
+    internal string? RecoveredJobRegistry { get; init; }
     internal string? RestorableTimers { get; init; }
 
     // S5b: the row holds jobs, children, custom handles or subscriptions, which a parked Terminate cannot dispose of yet.

@@ -4,36 +4,31 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal static bool RecordsConsumedRootJob(KernelDb db) => db.UsesRootComposedParkRecovery && db.UsesRootTimedJobSettlement;
-
     internal static FormattableString WithParkJobResult(KernelDb db, FormattableString update, string? consumedId) =>
-        RecordsConsumedRootJob(db) && consumedId is not null
+        consumedId is not null
             ? RootLiveJobStatements.For(db).WithParkJobResult(update, consumedId)
             : update;
 
     internal static FormattableString WithLiveParkJob(KernelDb db, FormattableString update, string? proof) =>
-        RecordsConsumedRootJob(db) && proof is not null
+        proof is not null
             ? RootLiveJobStatements.For(db).WithLiveParkJob(update, proof)
             : update;
 
     internal static FormattableString ClearParkJobPins(KernelDb db, FormattableString update, bool recovered) =>
-        RecordsConsumedRootJob(db) && recovered
+        recovered
             ? RootLiveJobStatements.For(db).ClearParkJobPins(update)
             : update;
 
-    internal static FormattableString SelectParkJobPins(KernelDb db, FormattableString query) =>
+    internal static FormattableString SelectParkJobPins(FormattableString query) =>
         FormattableStringFactory.Create(query.Format.Replace("/*park-job-result*/",
-                RecordsConsumedRootJob(db) ? """i."FoundationParkJobResult" """ : "CAST(NULL AS text)", StringComparison.Ordinal)
-            .Replace("/*park-live-job*/", RecordsConsumedRootJob(db) ? """i."FoundationParkLiveJob" """ : "CAST(NULL AS text)",
+                """i."FoundationParkJobResult" """, StringComparison.Ordinal)
+            .Replace("/*park-live-job*/", """i."FoundationParkLiveJob" """,
                 StringComparison.Ordinal), query.GetArguments());
 
-    private static async Task<string?> ReadConsumedRootJobAsync(KernelDb db, string actor, int partition, string? registry,
-        CancellationToken token)
-    {
-        if (!RecordsConsumedRootJob(db) || JobRegistry.Read(registry) is not [var job]) return null;
-        var id = StoredJobId(InboxKey.JobResult(actor, job.Key, 1, job.Generation));
-        return await RootLiveJobStatements.For(db).ReadConsumedAsync(db, id, actor, partition, job.Generation, token);
-    }
+    private static async Task<bool> KeepsConsumedRootJobAsync(KernelDb db, string actor, int partition, string registry,
+        string consumedId, CancellationToken token) =>
+        JobRegistry.Read(registry).FindAll(job => JobResultId(actor, job) == consumedId) is [var job] &&
+        await RootLiveJobStatements.For(db).ReadConsumedAsync(db, consumedId, actor, partition, job.Generation, token) is not null;
 
     internal static async Task<bool> ClearConsumedRootJobAsync(KernelDb db, string actor, int partition, string? consumedId,
         CancellationToken token) =>

@@ -65,11 +65,10 @@ internal static class MigratedWorkerPairChecks
         {
             options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Set KERNEL_PREVIEW_POSTGRES to a fresh database."));
-            return () => KernelDb.ForPostgresRootShipped(options.Options, host, Tenant);
+            return () => KernelDb.ForRoots(options.Options, host);
         }
         options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString());
-        var definitions = new SqliteAdmissionDefinitions();
-        return () => KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: host, workerTenant: Tenant);
+        return () => KernelDb.ForRoots(options.Options, publicEventHost: host);
     }
 
     private static async Task<(Contract.ActorRef Reference, AssignmentRow[] Receipts)> RunOwnerAsync(
@@ -93,18 +92,18 @@ internal static class MigratedWorkerPairChecks
         var node = replay is null ? "pair-first" : "pair-cold";
         var actor = new PairActor(replay is not null);
         var errors = new ConcurrentQueue<Exception>();
-        var pickup = new QualifiedWorkerPickup(scope.Tenant, (dispatch, _) => ValueTask.FromResult(
+        var pickup = CheckJobWorkers.For(scope.Tenant, actor, (dispatch, _) => ValueTask.FromResult(
             dispatch.Queued.Job.Tenant == scope.Tenant && dispatch.Queued.Job.Key is "a" or "b" &&
-            dispatch.Model == Kind && dispatch.Executable == Kind && dispatch.Binding.TypeData == "pair"));
+            dispatch.Model == Kind && dispatch.Binding.TypeData == "pair"));
         var remote = postgres ? PostgresPreviewHosting.CreateRequestsWithRootStartProtection(open, node, Kind, Protect) : null;
         var local = postgres ? null : SqliteEmbeddedHosting.CreateRequests(path, node, Kind, protectRootStart: Protect);
         var starts = postgres ? remote!.BindProtectedRootStarts(scope) : local!.BindProtectedRootStarts(scope);
 
         await using var owner = postgres
             ? await PostgresPreviewHosting.StartAsync(open, node, actor, Fail, null, token, errors.Enqueue, remote!,
-                fenceInBatch: inBatch, workerPickup: pickup)
+                fenceInBatch: inBatch, jobWorkers: pickup)
             : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, Fail, fenceInBatch: inBatch,
-                cancellationToken: token, onFault: errors.Enqueue, requests: local!, workerPickup: pickup);
+                cancellationToken: token, onFault: errors.Enqueue, requests: local!, jobWorkers: pickup);
         try
         {
             while (!await db.Partitions.AnyAsync(partition => partition.Owner == node, token)) await Task.Delay(20, token);

@@ -173,8 +173,7 @@ public static partial class NativeExecutableMapper
         if (LegacyActivitySource.BridgeFor(registration) is { } bridge)
             return bridge.RunAvailability is { } availability ? availability(capabilities) : registration.Unavailable;
 
-        return registration.UnavailableFor(new(capabilities.Schedules, capabilities.Timers,
-            capabilities.Children, capabilities.RequestEndpoints));
+        return registration.UnavailableFor(capabilities.ForActivities);
     }
 
     private static Dictionary<string, Registration> ResolveRegistrations(WorkflowExecutable executable,
@@ -234,24 +233,24 @@ public static partial class NativeExecutableMapper
         if (contract is not null)
         {
             foreach (var input in contract.Inputs.Values.Where(input => !input.IsStructureInput))
-                RequireInput(input.Key, input.Type.Alias, input.Type.CollectionKind.ToString(), input.IsNullable,
+                RequireInput(input.Key, input.Type.Alias, input.Type.CollectionKind.ToString(), input.Type.Element, input.IsNullable,
                     input.IsRequired, input.IsCredential, input.ConnectionType);
             RequireNoNewRequiredInput(contract.Inputs.ContainsKey);
 
             if (descriptor.Result is { } result
-                    ? !SameType(contract.Result.Type, result.Type, result.CollectionKind)
+                    ? !SameType(contract.Result.Type, result.Type, result.CollectionKind, result.Element)
                     : contract.Result.IsRequired)
                 throw Refused("result type");
             var outputs = descriptor.Outputs.ToDictionary(output => output.Key, StringComparer.Ordinal);
             foreach (var output in contract.Result.Projections.Values)
-                if (!outputs.TryGetValue(output.Key, out var current) || !SameType(output.Type, current.Type, current.CollectionKind) ||
+                if (!outputs.TryGetValue(output.Key, out var current) || !SameType(output.Type, current.Type, current.CollectionKind, current.Element) ||
                     (current.Path ?? "$") != output.Path || output.IsRequired && !current.IsRequired)
                     throw Refused($"output '{output.Key}'");
         }
         else if (pinned is not null)
         {
             foreach (var input in pinned.Inputs)
-                RequireInput(input.Key, input.Type, input.CollectionKind, input.IsNullable,
+                RequireInput(input.Key, input.Type, input.CollectionKind, input.Element, input.IsNullable,
                     input.Required, input.IsCredential, input.ConnectionType);
             RequireNoNewRequiredInput(key => pinned.Inputs.Any(input => input.Key == key));
         }
@@ -276,11 +275,11 @@ public static partial class NativeExecutableMapper
                     current.SlotNameTemplate is not null && slot.Name.StartsWith(current.Key, StringComparison.Ordinal))) is { } missingSlot)
             throw Refused($"child slot '{missingSlot.Name}'");
 
-        void RequireInput(string key, string alias, string? shape, bool nullable, bool required, bool credential, string? connectionType)
+        void RequireInput(string key, string alias, string? shape, TypeReference? element, bool nullable, bool required, bool credential, string? connectionType)
         {
             if (!inputs.TryGetValue(key, out var current) || TypeAliasConvention.ReadAlias(alias) != TypeAliasConvention.ReadAlias(current.Type) ||
                 !string.Equals(shape ?? nameof(CollectionKind.Single), current.CollectionKind ?? nameof(CollectionKind.Single), StringComparison.OrdinalIgnoreCase) ||
-                nullable && !current.IsNullable || !required && current.Required ||
+                element != current.Element || nullable && !current.IsNullable || !required && current.Required ||
                 credential != current.IsCredential || connectionType != current.ConnectionType)
                 throw Refused($"input '{key}'");
         }
@@ -294,8 +293,8 @@ public static partial class NativeExecutableMapper
         NativeMappingRefusedException Refused(string member) => NativeMappingRefusedException.Registration(node.ExecutableNodeId,
             $"{descriptor.Type} {descriptor.Version} does not preserve pinned {member}. Install a compatible version or republish the workflow from source.");
 
-        static bool SameType(ValueTypeDescriptor old, string alias, string? shape) =>
-            old.Alias == TypeAliasConvention.ReadAlias(alias) && (shape is null
+        static bool SameType(ValueTypeDescriptor old, string alias, string? shape, TypeReference? element) =>
+            old.Alias == TypeAliasConvention.ReadAlias(alias) && old.Element == element && (shape is null
             ? old.CollectionKind == CollectionKind.Single
             : string.Equals(old.CollectionKind.ToString(), shape, StringComparison.OrdinalIgnoreCase));
     }
@@ -447,8 +446,6 @@ public static partial class NativeExecutableMapper
         /// </summary>
         internal static string NativeName(string name) =>
             ReservedNames.Contains(name, StringComparer.Ordinal) || name.StartsWith(OwnNamePrefix, StringComparison.Ordinal) ? OwnNamePrefix + name : name;
-
-        private static readonly JsonSerializerOptions PayloadOptions = new(JsonSerializerDefaults.Web);
 
         private readonly Dictionary<string, RuntimeVariableDeclaration> _variables =
             executable.WorkflowVariables.ToDictionary(variable => variable.VariableKey, StringComparer.Ordinal);
@@ -974,7 +971,7 @@ public static partial class NativeExecutableMapper
                     continue;
                 try
                 {
-                    if (JsonSerializer.Deserialize<WorkflowReferencePin>(saved, PayloadOptions) is { Executable: { } identity, Source: { } origin } &&
+                    if (JsonSerializer.Deserialize<WorkflowReferencePin>(saved, JsonBaseline.Options) is { Executable: { } identity, Source: { } origin } &&
                         source.InputBindings.GetValueOrDefault(input.Key) is
                             { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.String } target &&
                         origin.DefinitionId == target.LiteralValue.Value.GetString()?.Trim() &&
@@ -1048,7 +1045,7 @@ public static partial class NativeExecutableMapper
                     throw NativeMappingRefusedException.Binding(node.Id, declaration.Name,
                         "The composite's variable requires a protection policy this host cannot keep. Use an inline variable in this composite.");
                 var name = ContainerName(node.Id, declaration.VariableKey);
-                var material = JsonSerializer.SerializeToNode(declaration, PayloadOptions)!;
+                var material = JsonSerializer.SerializeToNode(declaration, JsonBaseline.Options)!;
                 variables.Add(name, new(material, InitialValue(declaration, node.Id, scope)));
                 _mappedContainerLabels.Add(name, declaration.Name);
             }
@@ -1074,7 +1071,7 @@ public static partial class NativeExecutableMapper
             GraphDescriptor descriptor;
             try
             {
-                descriptor = source.DescriptorPayload.Deserialize<GraphDescriptor>(PayloadOptions)
+                descriptor = source.DescriptorPayload.Deserialize<GraphDescriptor>(JsonBaseline.Options)
                              ?? throw NativeMappingRefusedException.Activity(id, "The GraphActivity descriptor is empty. Publish the workflow again.");
             }
             catch (JsonException invalid)
@@ -1263,7 +1260,7 @@ public static partial class NativeExecutableMapper
             TypeReference? type;
             try
             {
-                type = descriptor.TryGetProperty("type", out var typePayload) ? typePayload.Deserialize<TypeReference>(PayloadOptions) : null;
+                type = descriptor.TryGetProperty("type", out var typePayload) ? typePayload.Deserialize<TypeReference>(JsonBaseline.Options) : null;
             }
             catch (JsonException)
             {

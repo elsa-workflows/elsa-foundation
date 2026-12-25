@@ -3,7 +3,6 @@ extern alias ActivityKit;
 using System.Text.Json;
 using Elsa.Activities.Primitives;
 using Elsa.Activities.Primitives.Activities;
-using Elsa.Activities.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -120,11 +119,9 @@ public sealed class PrimitiveLeafConformanceTests
         configure?.Invoke(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var registered = scope.ServiceProvider.GetServices<Contract.ActivityRegistration>().Select(item => item.ImplementationType)
-            .Concat(provider.GetServices<RuntimeActivityRegistration>().Select(item => item.ActivityType));
-        Assert.Single(registered, type => type == typeof(T));
+        var registration = Assert.Single(scope.ServiceProvider.GetServices<Contract.ActivityRegistration>(), item => item.ImplementationType == typeof(T));
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<T>(
-            () => ActivatorUtilities.CreateInstance<T>(scope.ServiceProvider),
+            () => (T)registration.Create(scope.ServiceProvider),
             async run => verify(await run.ExecuteAsync(Context)),
             (activity, _) => bind?.Invoke(activity)));
     }

@@ -64,8 +64,6 @@ public sealed partial class EfStore
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             Checked = true;
-            if (!db.UsesRootWorkerAssignments) throw new StoreFormatException("Worker results require the qualification profile.");
-            if (db.Database.IsNpgsql()) await RequirePostgresWorkerIndexAsync(db, OriginSlotIndex, token);
             var job = Grant.Job;
             var key = DurableKeyJson.Write(job.Key);
             var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
@@ -162,14 +160,12 @@ public sealed partial class EfStore
     {
         if (limit is < 1 or > 64) throw new ArgumentOutOfRangeException(nameof(limit));
         await using var db = create();
-        if (!db.UsesRootWorkerPickup) throw new StoreFormatException("Pickup required.");
         if (db.Database.IsSqlite() && !await ReadSqliteRootSnapshotAsync(db, now =>
             db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS(SELECT 1 FROM "FoundationWorkerAssignments"
                 WHERE "Tenant"={tenant} AND "ReceiptUntil"<={now}) AS "Value"
                 """).SingleAsync(token),token)) return 0;
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
-        if (db.Database.IsNpgsql()) await RequirePostgresWorkerIndexAsync(db, ReceiptDueIndex, token);
         var cutoff = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
         // SQLite uses the expiry index to select the page and rowid seeks to delete its rows.
         var count = db.Database.IsSqlite()

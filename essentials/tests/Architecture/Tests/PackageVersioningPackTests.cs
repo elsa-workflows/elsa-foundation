@@ -75,7 +75,7 @@ public sealed class PackageVersioningPackTests : IDisposable
         var package = Path.Join(Output, "Fixture.App.4.0.0-dev.nupkg");
         Assert.Equal([("Fixture.Lib", "4.0.0-dev"), ("Microsoft.Extensions.Primitives", PrimitivesVersion)], Dependencies(package));
         Assert.Null(Entry(package, "elsa-input-fingerprint.json"));
-        Assert.Equal(("4.0.0.0", "1.0.0.0", "4.0.0.0"), AssemblyVersions(package));
+        Assert.Equal(("4.0.0.0", "4.0.0.0", "4.0.0.0"), AssemblyVersions(package));
     }
 
     /// <summary>

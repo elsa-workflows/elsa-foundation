@@ -14,26 +14,9 @@ internal interface IRootDispatchHeaders
     bool SupportsInlineStarts => ValidateInlineMaterial is not null;
     bool HoldsInlineCaller(string tenant) => false;
     bool AllowsWriteFreeInlineCompletion(string tenant, Contract.ActorStatus status) => true;
-    bool RecoversInlineInitialRoots => false;
     bool SupportsChildren => false;
-    bool SupportsMultipleTimedJobs => false;
-    bool SettlesParkedTimedJobs => false;
-    bool UsesWorkerAssignments => false;
     Func<string, string>? ChildMessageHandle => null;
     string? ChildReference(string tenant, Durable.CreationAddress address) => null;
-    bool RequiresCommittedTerminal { get; }
-    bool RequiresDurableRetentionPolicy => false;
-    bool KeepsParkInputs { get; }
-    bool KeepsParkArrivals { get; }
-    bool KeepsPrivateParkInputs { get; }
-    bool RecoversPark { get; }
-    bool TakesLiveEventWaits => false;
-    /// <summary>Whether the store commits a root's own Cancelled end, a step's Cancel (#6739), as it commits a Terminate.</summary>
-    bool EndsCancelled => false;
-    bool KeepsEventWaits => false;
-    bool SupportsPublicEventRequests => false;
-    bool PublishesAuthoredEvents => false;
-    bool RefusesParkedOperators { get; }
     bool SettlesEndedMailbox { get; }
 }
 
@@ -75,7 +58,7 @@ internal sealed partial class ActorAdapter
         && (message.Operator.RootThenDelete ? message.Kind == Durable.Kinds.Terminate && message.Operator.DeleteTarget is not null
             : message.Operator.DeleteTarget is null);
 
-    private bool IsRootRecover(Durable.Message message) => roots?.RecoversPark == true && message is
+    private bool IsRootRecover(Durable.Message message) => roots is not null && message is
     {
         Kind: Contract.Kinds.Recover, InboxScope: Durable.InboxKey.FoundationOccurrenceScope, StorageId: not null, TargetCreation: 1,
         KeepUntil: not null, ReplyTo: null, Start: null, Payload: null, EventMatch: null, Sender: null, SenderCreation: 0,
@@ -99,7 +82,7 @@ internal sealed partial class ActorAdapter
                 facts.Mark != command.RootParkMark ? "selection"
             : facts.Clearing is not null ? "clearing"
             : command.RecoverMode == Durable.ParkRecoveryMode.Retry && !retriesFailed ? "failed-delivery"
-            : roots?.KeepsPrivateParkInputs == true && !facts.FitsPage ? "page"
+            : roots is not null && !facts.FitsPage ? "page"
             : !CanRecoverRootWaits(row, facts, rearms, subscriptions) ? "plan" : !facts.FitsPage ? "page" : null;
         var proposed = Outcome(reason, reason is null && rearms.Count != 0 ? rearms.ToArray() : null);
         if (proposed.FoundationRootTimerRearms is { } recipes && issueSelf?.CheckTimerRearms is { } check)
@@ -111,7 +94,7 @@ internal sealed partial class ActorAdapter
         {
             var revision = checked(row.Revision + 1);
             var next = refusal is null ? row with
-                { Status = Durable.InstanceStatus.Running, Fault = null, Jobs = facts.KeepsRegisteredJob ? row.Jobs : null, Revision = revision }
+                { Status = Durable.InstanceStatus.Running, Fault = null, Jobs = facts.RecoveredJobRegistry, Revision = revision }
                 : row with { Revision = revision };
             return new(input.Actor)
             {
@@ -137,7 +120,7 @@ internal sealed partial class ActorAdapter
     // "started"); each store control clears the next page, and the page that leaves nothing kept ends the root.
     private Durable.TurnOutcome? RefuseOnParkedRoot(Durable.TurnInput input)
     {
-        if (roots is not { RefusesParkedOperators: true } || input.Row is not
+        if (roots is null || input.Row is not
             { Status: Durable.InstanceStatus.Faulted, Retired: false, Creation: 1, FoundationDispatchHeader: { Terminal: null } header } row ||
             input.Taken is not [{ Durable: true, Message: var control } refused] ||
             !(IsRootControl(control) || roots.SupportsChildren && control is
@@ -174,7 +157,7 @@ internal sealed partial class ActorAdapter
             var ended = row with
             {
                 Status = Durable.InstanceStatus.Cancelled, Suspended = false, Revision = revision,
-                FoundationDispatchHeader = header with { RefreshTerminal = roots.RequiresCommittedTerminal }
+                FoundationDispatchHeader = header with { RefreshTerminal = true }
             };
             // S5b-3a: a Terminate-then-delete retires the ended root in the same commit, unless the row is protected then;
             // a protected row is terminated and kept, as the in-memory drain's Complete does.
@@ -202,7 +185,7 @@ internal sealed partial class ActorAdapter
                     Durable.CascadeProtocol.Open(terminated, Durable.CascadeRegistry.From(row));
                 terminated.Sent.Add(Durable.FoundationChildNotice.Create(ended, null, final: true));
                 RequireRootOutcome(terminated, row, control);
-                terminated.ClearsPrivateTimersOnEnd = issueSelf is { DistinguishesTimers: true };
+                terminated.ClearsPrivateTimersOnEnd = issueSelf is not null;
             }
             terminated.ReplyTo(refused, kept ? "terminated and kept" : "terminated");
             return terminated;
@@ -251,7 +234,7 @@ internal sealed partial class ActorAdapter
             {
                 Revision = revision,
                 FoundationDispatchHeader = unavailable ? row.FoundationDispatchHeader
-                    : row.FoundationDispatchHeader! with { RefreshTerminal = roots!.RequiresCommittedTerminal }
+                    : row.FoundationDispatchHeader! with { RefreshTerminal = true }
             },
             Revision = revision, Status = row.Status, Consumed = [command], Unsubscribe = !unavailable,
             Journal = unavailable
@@ -265,13 +248,13 @@ internal sealed partial class ActorAdapter
     // also refuse the old selection, but its running checkpoint records the outcome before releasing the caller.
     private Durable.TurnOutcome? RefuseStaleParkCommand(Durable.TurnInput input)
     {
-        if (roots is not { RefusesParkedOperators: true } ||
+        if (roots is null ||
             input.Row is not { Retired: false, Creation: 1, FoundationDispatchHeader: { } header } row ||
             input.Taken is not [{ Durable: true, Message: { Operator.RootParkMark: not null } control }] ||
             !IsRootControl(control) || control.Target.Id != row.Id) return null;
         if (row.Status != Durable.InstanceStatus.Running)
             return header.Terminal is not null ? Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "StaleSelection") : null;
-        if (!roots.RecoversPark || header.Terminal is not null ||
+        if (header.Terminal is not null ||
             control is not { Kind: Durable.Kinds.Terminate or Durable.Kinds.Delete, Operator.RootParkClear: false }) return null;
         var refused = Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "StaleSelection");
         refused.Revision = checked(row.Revision + 1);
@@ -285,7 +268,7 @@ internal sealed partial class ActorAdapter
         List<Durable.ParkTimerRecipe> rearms, List<Durable.SubscriptionRow> subscriptions)
     {
         if (row.Jobs != facts.RecoverableJobRegistry) return false;
-        if (roots?.RecoversInlineInitialRoots == true && row is { FoundationNullState: true, Parent: null })
+        if (roots is not null && row is { FoundationNullState: true, Parent: null })
         {
             if (facts.KeepsInlineRetry)
                 return facts.InlineRetry is { } retry && issueSelf is { } issuer && Durable.FoundationInlineRetry.Matches(issuer, row, retry);
@@ -302,12 +285,12 @@ internal sealed partial class ActorAdapter
             var subscriptionBytes = 0L;
             if (plan.Subscriptions.Count != 0)
             {
-                if (roots?.TakesLiveEventWaits != true ||
+                if (roots is null ||
                     plan.Subscriptions.Count > Durable.InMemoryStore.MaxRestoreWaits - plan.Timers.Count - plan.Jobs.Count)
                     return false;
                 var keeping = plan.Subscriptions.Count(subscription => subscription.Keep);
                 subscriptionBytes = Durable.InMemoryStore.SubscriptionRestoreBytes(plan.Subscriptions.Count, keeping);
-                if (keeping != 0 && !roots.KeepsEventWaits || timerBytes + subscriptionBytes > Durable.InMemoryStore.MaxRestoreBytes)
+                if (timerBytes + subscriptionBytes > Durable.InMemoryStore.MaxRestoreBytes)
                     return false;
                 var distinct = new HashSet<(string Key, string Wait)>();
                 foreach (var subscription in plan.Subscriptions)
@@ -321,7 +304,7 @@ internal sealed partial class ActorAdapter
             }
             var registered = Durable.JobRegistry.Read(row.Jobs);
             if (registered.Count == 0) return plan.Jobs.Count == 0;
-            if (roots?.SettlesParkedTimedJobs == true)
+            if (roots is not null)
                 return plan.Jobs.Count == registered.Count && plan.Jobs.Count <= Durable.InMemoryStore.MaxRestoreWaits &&
                     Durable.InMemoryStore.FitsRegisteredParkJobRecipes(row, registered,
                         plan.Jobs.Select(job => new Durable.ParkJobRecipe(job.Key, job.Arguments, job.Deadline)),
@@ -338,7 +321,7 @@ internal sealed partial class ActorAdapter
     {
         bytes = 0;
         if (timers.Count == 0) return true;
-        if (roots?.KeepsPrivateParkInputs != true || facts.RestorableTimers is null ||
+        if (roots is null || facts.RestorableTimers is null ||
             timers.Count > Durable.InMemoryStore.MaxRestoreWaits - jobs) return false;
 
         var saved = Durable.DurableKeyJson.Read<Durable.FoundationRootParkTimer[]>(facts.RestorableTimers)
@@ -387,7 +370,7 @@ internal sealed partial class ActorAdapter
 
         var current = RootHeader(row);
         var now = input.Services.Now;
-        if (command.RetentionDelete && roots?.RequiresDurableRetentionPolicy != true && !RetentionElapsed(current, header.Terminal.At, now))
+        if (command.RetentionDelete && roots is null && !RetentionElapsed(current, header.Terminal.At, now))
             return Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "NotEligible");
         var externalGuard = RootActor(row.Model) as Contract.IActorTerminalDeletionGuard;
         if (externalGuard is not { HasExternalDeletionGuard: true } && DeletionRefusal(current, row.State, now) is { } protection)
@@ -463,7 +446,7 @@ internal sealed partial class ActorAdapter
                     Operator: null, ActorAuthored: false, BindFoundationChild: false } &&
                 (message.ReplyTo is null || rootHeldReplies && roots.HoldsInlineCaller(tenant) && delivery.ReplyTenant == tenant))
                 continue;
-            if (issueSelf is not null && issueSelf.Allows(message.Due) && input.Row is { } issuer &&
+            if (issueSelf is not null && input.Row is { } issuer &&
                 (delivery.Durable || roots?.SupportsInlineStarts == true && issuer.FoundationInlineBirth is not null) &&
                 Durable.FoundationSelfSend.IsSelfInput(message, issuer.Id, issuer.Creation)) continue;
             if (!auxiliary && roots?.SupportsChildren == true && message.FoundationRootChildNotice && delivery.Durable)
@@ -514,7 +497,7 @@ internal sealed partial class ActorAdapter
     }
 
     private bool HasPublicEventReplyRoute(Durable.Delivery delivery) =>
-        roots?.SupportsPublicEventRequests == true && rootHeldReplies && delivery.Durable &&
+        roots is not null && rootHeldReplies && delivery.Durable &&
         delivery.ReplyRoute is { Tenant: not null } route &&
         Durable.ReplyTo.Parse(route.Address) is { Node.Length: > 0, Request: var registration, Deadline: > 0 } &&
         Durable.Request.EventRecipientSeparatorIndex(registration, out _) >= 0 &&
@@ -535,7 +518,7 @@ internal sealed partial class ActorAdapter
         if (inline && outcome.Row is null && !outcome.Durable &&
             outcome.Status is Durable.InstanceStatus.Finished or Durable.InstanceStatus.Faulted or Durable.InstanceStatus.Cancelled)
             return;
-        if (roots?.PublishesAuthoredEvents == true && outcome.Sent.Any(IsAuthoredPublication))
+        if (roots is not null && outcome.Sent.Any(IsAuthoredPublication))
         {
             // The store binds these effects in the same transaction as the checkpoint, using the qualified wait rows.
             outcome.FoundationRootPublications = outcome.Sent.Where(IsAuthoredPublication).ToArray();
@@ -553,7 +536,7 @@ internal sealed partial class ActorAdapter
         var childCascade = roots?.SupportsChildren == true &&
             outcome.Row is { Status: Durable.InstanceStatus.Cancelled, Jobs: null, Children: null } &&
             outcome.FoundationCascade is { Entries.Children.IsEmpty: false, Input: null };
-        var workerCascade = roots?.UsesWorkerAssignments == true && !outcome.OpensPark &&
+        var workerCascade = roots is not null && !outcome.OpensPark &&
             outcome.Row is { Status: Durable.InstanceStatus.Finished or Durable.InstanceStatus.Faulted or Durable.InstanceStatus.Cancelled, Jobs: null } &&
             outcome.FoundationCascade is { Input: null, Entries.Jobs.IsEmpty: false };
         if ((childCascade || workerCascade) && outcome.Row is { Cascade: not null } opening)
@@ -570,24 +553,23 @@ internal sealed partial class ActorAdapter
         var terminated = previous is not null && outcome.Row is { Status: Durable.InstanceStatus.Cancelled } &&
             (input.Kind == Durable.Kinds.Terminate && IsRootControl(input) ||
                 roots?.SupportsChildren == true && input.FoundationRootChildInput);
-        // A profile whose state family ends Faulted roots (timed-job settlement) commits a model's Faulted end, as the
+        // A store that settles timed jobs commits a model's Faulted end, as the
         // in-memory reference does: its held callers are answered with that end (Worker.Release).
         var faulted = rootTimedJobSettlement && !outcome.OpensPark && outcome.Row is { Status: Durable.InstanceStatus.Faulted };
         // A store whose roots end Cancelled commits the model's own Cancelled end, a step's Cancel (#6739), as it commits a Terminate.
         // Its cascade must name the committed child registry without the children whose final notice this turn consumes
         // (#6923), whether any child remains or none does. A turn that also starts a child is refused, as before.
-        var cancelled = roots?.EndsCancelled == true && !terminated && !outcome.OpensPark &&
+        var cancelled = roots is not null && !terminated && !outcome.OpensPark &&
             outcome.Row is { Status: Durable.InstanceStatus.Cancelled } cancelling && !IsRootControl(input) &&
             CascadesResidualChildren(outcome, previous, cancelling);
         // A Faulted end issues no job: a job its own turn started is dropped before the store sees it (its ticket and deadline
         // were never sent), and so is the generation it took.
         if (faulted && previous?.Jobs is null && outcome.Row is { } ended)
         {
-            if (outcome.Sent.Count != 0 && Durable.RootJobTicket.StartsTimedJobs(outcome.Sent, ended.Id, ended.Model, roots?.SupportsMultipleTimedJobs == true)) outcome.Sent.Clear();
+            if (outcome.Sent.Count != 0 && Durable.RootJobTicket.StartsTimedJobs(outcome.Sent, ended.Id, ended.Model, roots is not null)) outcome.Sent.Clear();
             if (outcome.Sent.Count == 0) outcome.Row = ended with { Jobs = null, NextJobGeneration = previous?.NextJobGeneration ?? 0 };
         }
-        // A Terminate, or any end of the model's own, settles the root's outstanding timed jobs in its terminal commit: its
-        // Older profiles only settle job-only ends in one page. The qualified assignment store can resume a cascade.
+        // A Terminate, or any end of the model's own, settles the root's outstanding timed jobs in its terminal commit.
         var finished = !outcome.OpensPark && outcome.Row is { Status: Durable.InstanceStatus.Finished };
         var settlesJobs = (terminated || cancelled || faulted || finished) && rootTimedJobSettlement && previous is { Jobs: not null } &&
             outcome.Row is { Jobs: null, Cascade: null, Children: null } &&
@@ -596,7 +578,7 @@ internal sealed partial class ActorAdapter
             next.Status is not (Durable.InstanceStatus.Running or Durable.InstanceStatus.Finished) && !timedFault && !terminated && !faulted && !cancelled ||
             !SupportsSends(next) ||
             outcome.Held.Count != 0 || (issueSelf is null && outcome.Cancelled.Count != 0) ||
-            roots?.TakesLiveEventWaits != true && (outcome.Subscribed.Count != 0 || outcome.Unsubscribed.Count != 0) ||
+            roots is null && (outcome.Subscribed.Count != 0 || outcome.Unsubscribed.Count != 0) ||
             outcome.Replied.Count != 0 && !SupportsExplicitRootReply(outcome) ||
             // Emitted output is live: the owner releases it to the callers it holds for the root, whichever turn consumed
             // their delivery, and drops it when it holds none (Worker.Release), as the in-memory reference does.
@@ -615,13 +597,13 @@ internal sealed partial class ActorAdapter
                 return rootTimedJobSettlement && Durable.RootJobTicket.StartsTimedPair(outcome.Sent, row.Id, row.Model) ||
                     outcome.Sent.All(message => SupportedSend(message, row));
             var jobSends = outcome.Sent.Where(Durable.RootJobTicket.IsTimedSend).ToArray();
-            return (jobSends.Length == 0 || Durable.RootJobTicket.StartsTimedJobs(jobSends, row.Id, row.Model, roots?.SupportsMultipleTimedJobs == true)) &&
+            return (jobSends.Length == 0 || Durable.RootJobTicket.StartsTimedJobs(jobSends, row.Id, row.Model, roots is not null)) &&
                 outcome.Sent.Where(message => !Durable.RootJobTicket.IsTimedSend(message)).All(message => SupportedSend(message, row));
         }
 
         bool SupportedSend(Durable.Message message, Durable.InstanceRow row) =>
             rootJobHandle is not null && message.HasIssuedTicket && Durable.RootJobTicket.Read(message, row.Id, row.Model) is not null ||
-            issueSelf is { } issuer && issuer.Allows(message.Due) && Durable.FoundationSelfSend.IsSelfInput(message, row.Id, row.Creation);
+            issueSelf is { } issuer && Durable.FoundationSelfSend.IsSelfInput(message, row.Id, row.Creation);
     }
 
     /// <summary>Whether a cancelling turn's cascade names, in order, the stored registry less the final notices it consumes.</summary>
@@ -631,7 +613,7 @@ internal sealed partial class ActorAdapter
             .SequenceEqual(outcome.FoundationCascade?.Entries.Children ?? []);
 
     private bool CanSettleParkedTimedJob(Durable.InstanceRow row, Durable.Delivery delivery) =>
-        roots?.SettlesParkedTimedJobs == true && rootTimedJobSettlement && IsRootParked(row) &&
+        roots is not null && rootTimedJobSettlement && IsRootParked(row) &&
         row is { Creation: 1, FoundationDispatchHeader: not null } &&
         Durable.RootJobTicket.IsCompletion(delivery, row, timed: true);
 
@@ -650,12 +632,9 @@ internal sealed partial class ActorAdapter
     private Durable.TurnOutcome? SettleRootTimedJob(Durable.TurnInput input)
     {
         if (!rootTimedJobSettlement || input.Row is not { Status: Durable.InstanceStatus.Running, Creation: 1 } row ||
-            input.Taken is not [var item]) return null;
-        var inline = !item.Durable && roots?.SupportsInlineStarts == true && input.Unwritten && row.FoundationInlineBirth is not null;
-        if (!inline && !item.Durable) return null;
-        if (Durable.RootJobTicket.IsCompletion(item, row, timed: true, allowVolatile: inline))
+            input.Taken is not [{ Durable: true } item]) return null;
+        if (Durable.RootJobTicket.IsCompletion(item, row, timed: true))
         {
-            if (inline) return WriteInlineWinner();
             var original = item.Original!;
             return SettleJob(input, row, item.Message.Read<Durable.JobFinished>(), original.JobGeneration,
                 original.Read<Durable.JobTicket>().Timer, cancel: false, root: true);
@@ -663,15 +642,7 @@ internal sealed partial class ActorAdapter
         if (item.Message is { Kind: Durable.Kinds.JobDeadline, Due: { } due } deadline &&
             deadline.Read<Durable.JobDeadline>() is { Key: var key } && Durable.JobRegistry.Generation(row, key) is { } generation &&
             deadline.WithoutTicketAuthority() == Durable.RootJobTicket.Deadline(row.Id, key, generation, due))
-            return inline ? WriteInlineWinner() :
-                SettleJob(input, row, new Durable.JobFinished(key, null, "timeout"), generation, null, cancel: true, root: true);
+            return SettleJob(input, row, new Durable.JobFinished(key, null, "timeout"), generation, null, cancel: true, root: true);
         return null;
-
-        Durable.TurnOutcome WriteInlineWinner()
-        {
-            var outcome = Write(row, input.State, input.Pending);
-            outcome.Consumed.Add(item);
-            return outcome;
-        }
     }
 }

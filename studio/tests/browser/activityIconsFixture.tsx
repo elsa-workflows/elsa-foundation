@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import type { NodeProps } from "@xyflow/react";
-import { ActivityPalettePanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/ActivityPalettePanel";
-import { WorkflowActivityNode } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/graph";
-import { groupActivityPalette } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorHelpers";
-import { resolveActivityIcon, resolveActivityIconTone } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityIcons";
-import type { WorkflowNodeData } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowAdapter";
-import type { ActivityCatalogItem } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { ActivityPalettePanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/ActivityPalettePanel";
+import { WorkflowActivityNode } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/graph";
+import { groupActivityPalette } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorHelpers";
+import { resolveActivityIcon, resolveActivityIconTone } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activities/activityIcons";
+import type { WorkflowNodeData } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
+import type { ActivityCatalogItem } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const omitCustomIcons = new URLSearchParams(window.location.search).get("legacy") === "1";
 

@@ -45,6 +45,38 @@ public sealed partial class HostImageDockerfileTests
         Assert.Matches(AptInstallsTini(), commands);
     }
 
+    /// <summary>The Studio images copy the projects they need by name, so a project that moves has to move in the Dockerfile too.</summary>
+    [Theory]
+    [InlineData("Elsa.Studio.Workbench.Host")]
+    [InlineData("Elsa.Studio.Foundation.Host")]
+    public void A_studio_image_copies_every_project_its_host_references(string host)
+    {
+        var copied = ReadLines($"studio/src/apps/{host}/Dockerfile")
+            .Where(line => line.StartsWith("COPY ", StringComparison.Ordinal))
+            .SelectMany(line => line.Split(' ')[1..^1])
+            .ToArray();
+        var projects = new HashSet<string>(StringComparer.Ordinal);
+        AddWithReferences($"studio/src/apps/{host}/{host}.csproj");
+
+        Assert.DoesNotContain(projects, project => !copied.Any(folder => project.StartsWith(folder, StringComparison.Ordinal)));
+
+        void AddWithReferences(string project)
+        {
+            if (!projects.Add(project))
+                return;
+
+            var folder = Path.Join(RepositoryRoot.Path, Path.GetDirectoryName(project));
+            foreach (Match reference in ProjectReference().Matches(File.ReadAllText(Path.Join(RepositoryRoot.Path, project))))
+            {
+                var path = Path.GetFullPath(Path.Join(folder, reference.Groups[1].Value.Replace('\\', '/')));
+                AddWithReferences(Path.GetRelativePath(RepositoryRoot.Path, path).Replace('\\', '/'));
+            }
+        }
+    }
+
+    [GeneratedRegex("<ProjectReference [^>]*Include=\"([^\"]+)\"")]
+    private static partial Regex ProjectReference();
+
     [GeneratedRegex(@"apt-get install [^&;\n]*\btini\b")]
     private static partial Regex AptInstallsTini();
 

@@ -9,10 +9,9 @@ internal sealed partial class PostgresParkCheckpointStatements
     internal override Task<ParkMarkRow?> ReadParkMarkAsync(KernelDb db, string actor, int partition, bool endsAttachedChild,
         CancellationToken token)
     {
-        var clearing = RereadsParkFacts(db) ? """ "FoundationParkClearing" AS "Clearing", "FoundationParkCleared" AS "Cleared" """
-            : """ NULL::text AS "Clearing", NULL::bigint AS "Cleared" """;
-        var jobPin = RecordsConsumedRootJob(db) ? """ "FoundationParkJobResult" """ : "NULL::text";
-        var livePin = RecordsConsumedRootJob(db) ? """ "FoundationParkLiveJob" """ : "NULL::text";
+        var clearing = """ "FoundationParkClearing" AS "Clearing", "FoundationParkCleared" AS "Cleared" """;
+        var jobPin = """ "FoundationParkJobResult" """;
+        var livePin = """ "FoundationParkLiveJob" """;
         return db.Database.SqlQueryRaw<ParkMarkRow>($"""
             SELECT "FoundationParkAt" AS "At", "FoundationParkRevision" AS "Revision",
                 ("Jobs" IS NOT NULL OR "Children" IS NOT NULL) AND NOT ({"{2}"} AND "Parent" IS NOT NULL
@@ -39,10 +38,10 @@ internal sealed partial class PostgresParkCheckpointStatements
     internal override Task<List<KeptRow>> ReadKeptAsync(KernelDb db, string actor, int partition, bool lockRows, CancellationToken token,
         int limit = int.MaxValue) =>
         db.Database.SqlQueryRaw<KeptRow>($"""
-            SELECT k."Id", k."InboxScope" AS "Scope", k."FoundationKeptBy" AS "KeptBy", {KeptDigest(db)} AS "Digest",
-                {KeptEnvelopeDigest(db)} AS "Envelope", {KeptBytes(db)} AS "Bytes"
+            SELECT k."Id", k."InboxScope" AS "Scope", k."FoundationKeptBy" AS "KeptBy", {KeptDigest()} AS "Digest",
+                {KeptEnvelopeDigest()} AS "Envelope", {KeptBytes()} AS "Bytes"
             FROM "Messages" k WHERE k."Target" = {"{0}"} AND k."Partition" = {"{1}"}
-                AND {PostgresKeptParkInput(db, "k")} AND k."EventMatch" IS NULL AND k."Done" AND k."FoundationKeptBy" IS NOT NULL
+                AND {PostgresKeptParkInput("k")} AND k."EventMatch" IS NULL AND k."Done" AND k."FoundationKeptBy" IS NOT NULL
             ORDER BY k."Seq", k."Id" COLLATE "C" {(limit < int.MaxValue ? $"LIMIT {limit}" : "")} {(lockRows ? "FOR UPDATE" : "")}
             """, actor, partition).ToListAsync(token);
 
@@ -68,8 +67,8 @@ internal sealed partial class PostgresParkCheckpointStatements
                 AND i."FoundationTenant" = {turn.Root.Tenant} AND i."FoundationReference" = {turn.Root.Reference}
             FOR UPDATE OF i
             """;
-        var locked = await db.Database.SqlQuery<LockedRecover>(SelectParkJobPins(db, FormattableStringFactory.Create(
-            query.Format.Replace("/*clearing*/", db.UsesRootComposedParkRecovery ? """AND i."FoundationParkClearing" IS NULL""" : "",
+        var locked = await db.Database.SqlQuery<LockedRecover>(SelectParkJobPins(FormattableStringFactory.Create(
+            query.Format.Replace("/*clearing*/", """AND i."FoundationParkClearing" IS NULL""",
                 StringComparison.Ordinal), query.GetArguments()))).ToListAsync(token);
         if (locked is not [var prior] || (prior.At is null) != (turn.Prior == InstanceStatus.Running)) return false;
         List<KeptRow> kept = [];
@@ -79,7 +78,7 @@ internal sealed partial class PostgresParkCheckpointStatements
             kept = read.Kept;
             if (!read.Fits || facts.Mark != new FoundationParkMark(prior.Revision ?? 0, prior.At ?? 0) ||
                 KeptSetDigest(kept) != facts.KeptDigest ||
-                facts.KeepsQueuedCreator != KeepsQueuedRootCreator(db, turn.Root.Actor, kept)) return false;
+                facts.KeepsQueuedCreator != KeepsQueuedRootCreator(turn.Root.Actor, kept)) return false;
             if ((facts.KeepsInlineRetry, facts.InlineRetry) !=
                 await ReadInlineRetryAsync(db, turn.Root.Actor, turn.Root.Partition, kept, turn.SelfIssuer, token)) return false;
             if (await ReadRootParkTimersAsync(db, turn.Root.Actor, turn.Root.Partition, turn.SelfIssuer, lockRows: true, token) != facts.RestorableTimers)
@@ -89,7 +88,7 @@ internal sealed partial class PostgresParkCheckpointStatements
             ? await ReadRecoverableRootJobAsync(db, turn.Root.Actor, turn.Root.Partition, facts.RecoverableJobRegistry, prior.ParkJobResult,
                 prior.ParkLiveJob, token)
             : new RecoverableRootJob();
-        if (footprint is not { } job || turn.Recovered && (job.KeepsRegistration != facts.KeepsRegisteredJob ||
+        if (footprint is not { } job || turn.Recovered && (job.LiveRegistry != facts.RecoveredJobRegistry ||
             kept.Count(row => row.KeptBy == (short)ParkKeepReason.Consumed) + (job.ConsumedId is null ? 0 : 1) != facts.Consumed)) return false;
         var failed = turn.Recovered && facts.Mark is { } mark
             ? await ReadFailedParkDeliveryAsync(db, turn.Root.Tenant, turn.Root.Reference, mark, token) : null;
@@ -102,7 +101,7 @@ internal sealed partial class PostgresParkCheckpointStatements
             return false;
         var envelope = turn.Command with { Operator = turn.Command.Operator with { RootParkFacts = null } };
         if (!await SettleRootInputsAsync(db, turn.Root.Reference, new(turn.Root.Actor, 1), [turn.Command.InboxKey], [envelope], turn.SelfIssuer,
-            turn.WithheldInputs || db.UsesRootComposedParkRecovery && facts.Clearing is not null, token,
+            turn.WithheldInputs || facts.Clearing is not null, token,
             parked: turn.Prior == InstanceStatus.Faulted))
             return false;
 
@@ -113,7 +112,7 @@ internal sealed partial class PostgresParkCheckpointStatements
             UPDATE "Instances" SET "Revision" = {turn.JournalRevision}, "FoundationWriteRevision" = {turn.JournalRevision},
                 "Status" = CASE WHEN {turn.Recovered} THEN {(int)InstanceStatus.Running} ELSE "Status" END,
                 "Fault" = CASE WHEN {turn.Recovered} THEN NULL ELSE "Fault" END,
-                "Jobs" = CASE WHEN {turn.Recovered && !facts.KeepsRegisteredJob} THEN NULL ELSE "Jobs" END,
+                "Jobs" = CASE WHEN {turn.Recovered} THEN {facts.RecoveredJobRegistry}::text ELSE "Jobs" END,
                 "FoundationParkAt" = CASE WHEN {turn.Recovered} THEN NULL ELSE "FoundationParkAt" END,
                 "FoundationParkRevision" = CASE WHEN {turn.Recovered} THEN NULL ELSE "FoundationParkRevision" END,
                 "FoundationParkGeneration" = {generation} /*park-job-result*/
@@ -138,8 +137,8 @@ internal sealed partial class PostgresParkCheckpointStatements
             !await RequeueParkPublicationsAsync(db, turn.Root, token))) return false;
         // The worker forgets inputs it read before Recover so the released cohort gets the first poll.
         // Pending calls and controls must become visible again even when they were read before the Park.
-        if (turn.Recovered && db.UsesRootComposedParkRecovery)
-            await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters(db, $"""
+        if (turn.Recovered)
+            await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters($"""
                 UPDATE "Messages" SET "Seen" = 0
                 WHERE "Target" = {turn.Root.Actor} AND "Partition" = {turn.Root.Partition} AND "InboxScope" IN (/*park-input-scopes*/)
                     AND "EventMatch" IS NULL AND NOT "Done" AND "Seen" <> 0
@@ -148,13 +147,12 @@ internal sealed partial class PostgresParkCheckpointStatements
         long? at = turn.Recovered ? null : prior.At, revision = turn.Recovered ? null : prior.Revision;
         var fault = turn.Recovered ? null : prior.Fault;
         var status = turn.Recovered ? InstanceStatus.Running : turn.Prior;
-        var registry = facts.KeepsRegisteredJob ? facts.RecoverableJobRegistry : null;
-        return await db.Database.SqlQuery<bool>(WithParkInputScopeParameters(db, $"""
+        return await db.Database.SqlQuery<bool>(WithParkInputScopeParameters($"""
             SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {turn.Root.Actor} AND "Partition" = {turn.Root.Partition}
                     AND "Revision" = {turn.JournalRevision} AND "FoundationWriteRevision" = {turn.JournalRevision} AND "Status" = {(int)status}
                     AND "Fault" IS NOT DISTINCT FROM {fault}::text AND "FoundationParkAt" IS NOT DISTINCT FROM {at}::bigint
                     AND "FoundationParkRevision" IS NOT DISTINCT FROM {revision}::bigint AND "FoundationParkGeneration" = {generation}
-                    AND (NOT {turn.Recovered} OR "Jobs" IS NOT DISTINCT FROM {registry}::text)
+                    AND (NOT {turn.Recovered} OR "Jobs" IS NOT DISTINCT FROM {facts.RecoveredJobRegistry}::text)
                     AND "NextJobGeneration" IS NOT DISTINCT FROM {prior.NextJobGeneration}::bigint
                     AND "StateVersion" = {prior.StateVersion} AND sha256(convert_to("State", 'UTF8')) = {prior.StateDigest}
                     AND sha256(convert_to("FoundationHeader", 'UTF8')) = {prior.HeaderDigest})
@@ -181,7 +179,7 @@ internal sealed partial class PostgresParkCheckpointStatements
                     """, token) != ids.Length) return false;
 
                 var digests = await db.Database.SqlQueryRaw<string>($"""
-                    SELECT {KeptDigestOf(db, "NULL::bigint", $"{(short)ParkKeepReason.Arrived}::smallint")} AS "Value"
+                    SELECT {KeptDigestOf("NULL::bigint", $"{(short)ParkKeepReason.Arrived}::smallint")} AS "Value"
                     FROM "Messages" k WHERE k."Id" = ANY({"{0}"}) AND k."Target" = {"{1}"} AND k."Partition" = {"{2}"}
                         AND k."InboxScope" = {"{3}"} AND k."EventMatch" IS NULL AND NOT k."Done" AND k."FoundationKeptBy" IS NULL
                         AND k."FoundationReleasedBy" = {"{4}"} AND k."Seen" = 0 AND k."Trial" = 0 AND k."Attempts" = 0
@@ -206,11 +204,11 @@ internal sealed partial class PostgresParkCheckpointStatements
             k."Target" COLLATE "C" = {"{0}"} AND k."Partition" = {"{1}"}
             AND k."EventMatch" IS NULL AND k."Done"
             """;
-        var ordinary = ParkInputPredicate(db, """k."InboxScope" """.TrimEnd());
+        var ordinary = ParkInputPredicate("""k."InboxScope" """.TrimEnd());
         var arrived = $"""k."FoundationKeptBy" = {(short)ParkKeepReason.Arrived}""";
         var rows = await db.Database.SqlQueryRaw<PostgresRecoveryRow>($"""
             WITH arrivals AS MATERIALIZED (
-                SELECT {KeptBytes(db)} AS "Bytes"
+                SELECT {KeptBytes()} AS "Bytes"
                 FROM "Messages" k WHERE {filter} AND {ordinary} AND {arrived}
                 ORDER BY k."Seq", k."Id" COLLATE "C" LIMIT {InMemoryStore.ParkPageLimit + 1}
             ), quote AS MATERIALIZED (
@@ -219,11 +217,11 @@ internal sealed partial class PostgresParkCheckpointStatements
                 FROM arrivals
             ), kept AS MATERIALIZED (
                 SELECT k."Id", k."InboxScope" AS "Scope", k."Seq", k."FoundationKeptBy" AS "KeptBy",
-                    CASE WHEN {arrived} THEN {KeptDigest(db)}
+                    CASE WHEN {arrived} THEN {KeptDigest()}
                         ELSE encode(sha256(convert_to(ROW(k."Seq", k."Kind", k."Due", k."KeepUntil")::text, 'UTF8')), 'hex') END AS "Digest",
-                    CASE WHEN {arrived} THEN {KeptEnvelopeDigest(db)} ELSE '' END AS "Envelope",
-                    CASE WHEN {arrived} THEN {KeptBytes(db)} ELSE 0 END AS "Bytes"
-                FROM "Messages" k WHERE (SELECT "Fits" FROM quote) AND {filter} AND {PostgresKeptParkInput(db, "k")}
+                    CASE WHEN {arrived} THEN {KeptEnvelopeDigest()} ELSE '' END AS "Envelope",
+                    CASE WHEN {arrived} THEN {KeptBytes()} ELSE 0 END AS "Bytes"
+                FROM "Messages" k WHERE (SELECT "Fits" FROM quote) AND {filter} AND {PostgresKeptParkInput("k")}
                     AND k."FoundationKeptBy" IN ({(short)ParkKeepReason.Consumed}, {(short)ParkKeepReason.Arrived})
                 {(lockRows ? "FOR UPDATE OF k" : "")}
             )

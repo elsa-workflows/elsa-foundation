@@ -9,19 +9,18 @@ namespace Kernel.Native.Run;
 internal static partial class SqliteHostLifetimeChecks
 {
     private static async Task CheckGatedJobShutdownAsync(string path, Contract.BoundScope scope, bool fenceInBatch,
-        bool cancelStop, CancellationToken token)
+        bool stopFirst, CancellationToken token)
     {
         await InstallFoundationAsync(path, TimedJobKind, token);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
-        var definitions = new SqliteAdmissionDefinitions();
-        var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
         await using var db = OpenFoundationDb(path);
         using var releaseJob = new ManualResetEventSlim();
         var actor = new GatedJobActor(releaseJob);
         var log = new LifetimeLog();
         var escalations = 0;
         await using var service = SqliteEmbeddedHostedService.ForFoundation(path, "gated-job-node", actor,
-            _ => Interlocked.Increment(ref escalations), Loops, fenceInBatch, log);
+            _ => Interlocked.Increment(ref escalations), Loops, fenceInBatch, log).WithJobs(scope.Tenant, actor);
         await service.StartAsync(token);
 
         try
@@ -47,10 +46,10 @@ internal static partial class SqliteHostLifetimeChecks
             }
             Require(!actor.JobExited.Task.IsCompleted, "an independently admitted actor commits while the job remains gated");
 
-            if (!cancelStop)
+            if (!stopFirst)
             {
                 releaseJob.Set();
-                await WaitForFinishedAsync(job, 3, token);
+                await WaitForFinishedAsync(job, 2, token);
                 using var deadline = NewDeadline();
                 await service.StopAsync(deadline.Token);
                 Require(service.LastError is null && Volatile.Read(ref escalations) == 0 && log.Kills == 0 &&
@@ -65,13 +64,10 @@ internal static partial class SqliteHostLifetimeChecks
             Require(before.Length == 2 && before.Any(row => row.Kind == Kinds.Job) && before.Any(row => row.Kind == Kinds.JobDeadline),
                 "the original job ticket and its deadline exist before the stop");
             using (var deadline = NewDeadline())
-                await RequireCancellationAsync(service.StopAsync(deadline.Token), deadline.Token, token);
-
-            Require(!actor.JobExited.Task.IsCompleted && service.LastError is null && Volatile.Read(ref escalations) == 0 && log.Kills == 1,
-                "the deadline cancels the caller without escalating while the gated job is still blocked");
-            await service.StopAsync(token); // Join the underlying stop while the callback remains blocked.
-            Require(await db.Partitions.AsNoTracking().AllAsync(row => row.Owner == "gated-job-node", token),
-                "the killed owner leaves its partition to expire");
+                await service.StopAsync(deadline.Token);
+            Require(!actor.JobExited.Task.IsCompleted && service.LastError is null && Volatile.Read(ref escalations) == 0 && log.Kills == 0 &&
+                await db.Partitions.AsNoTracking().AllAsync(row => row.Owner == null, token),
+                "a stop returns ownership without waiting for a job that ignores its cancellation");
 
             releaseJob.Set();
             Require(await actor.JobExited.Task.WaitAsync(token), "the late callback observes the original job cancellation token");
@@ -79,7 +75,7 @@ internal static partial class SqliteHostLifetimeChecks
             var after = await ReadJobRowsAsync(pending.Actor.Id);
             Require(settled is { Status: InstanceStatus.Running, Revision: 1, Jobs: not null } &&
                 actor.ResultsApplied == 0 && before.SequenceEqual(after),
-                "the cancelled owner's late return keeps the original durable job and deadline without settling a result");
+                "the late return of the job keeps the original durable job and deadline without settling a result");
         }
         finally
         {

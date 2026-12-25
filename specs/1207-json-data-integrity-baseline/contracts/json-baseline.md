@@ -40,12 +40,7 @@ Keys that start with a lowercase letter are byte-identical before and after.
 | `ELS3-LITERAL-DATE-INTERPRETED` | warning (`AssumeUtc`) or info (`SourceTimeZone`) | An offset was written into an Elsa 3 date literal (FR-016a) | node, input or variable, old and new text |
 | `ELS3-LITERAL-DATE-WALL-CLOCK` | warning | An Elsa 3 date literal with `Z` or an offset is bound to a `DateTime` or `DateOnly` member, or a non-literal expression is bound to any date member, so the hour or date may differ from what Elsa 3 showed (FR-016a) | node, input or variable |
 
-## Baseline deviation register (format)
+## Exceptions
 
-The register is a table in `docs/serialization.md` under "Baseline deviations". The guard reads it.
-
-```markdown
-| File | Setting | Reason | Approved by |
-|---|---|---|---|
-| `Serialization/SystemText/Services/JsonPayloadSerializer.cs` | `DeterministicDictionaryConverter`, `SortObjectMembers` | Byte-stable persisted output for our own maps | ADR 0091 decision 7 |
-```
+The files that may build options without the baseline are listed in `JsonSourceRuleTests`, each with its reason. See
+[the JSON rules](../../../docs/serialization.md#json-rules).

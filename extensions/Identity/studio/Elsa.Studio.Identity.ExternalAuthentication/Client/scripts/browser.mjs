@@ -69,7 +69,7 @@ const server = await createServer({ configFile: false, root: clientRoot, cacheDi
   server: { host: "127.0.0.1", port: 0, hmr: false, fs: { allow: [repo] } },
   resolve: { dedupe: ["react", "react-dom"], alias: [
     { find: /^@elsa-workflows\/studio-sdk$/, replacement: join(repo, "studio/src/essentials/Elsa.Studio.Hosting/Client/src/sdk/index.ts") },
-    { find: /^@elsa-workflows\/studio-ui$/, replacement: join(repo, "studio/src/essentials/Elsa.Studio.Hosting/StudioUi/src/index.ts") }
+    { find: /^@elsa-workflows\/studio-ui$/, replacement: join(repo, "studio/ui/src/index.ts") }
   ] }
 });
 await server.listen();

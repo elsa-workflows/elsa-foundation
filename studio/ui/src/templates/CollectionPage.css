@@ -1,0 +1,97 @@
+/* The page owns the density, so every list has the same rows. */
+.studio-collection-results {
+  container-type: inline-size;
+  --studio-row-height: 36px;
+  --studio-table-header-height: 36px;
+}
+
+.studio-collection-results :is(th, td) { padding-block: var(--studio-space-1); }
+
+.studio-collection-results :is(th, [data-kind]) { white-space: nowrap; }
+
+.studio-collection-results thead th {
+  background: var(--studio-surface-muted);
+  font-weight: 500;
+}
+
+.studio-collection-results td:first-child {
+  width: 40%;
+  min-width: 12rem;
+  overflow-wrap: anywhere;
+}
+
+.studio-collection-failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--studio-space-2);
+}
+
+.studio-collection-results :is(th, td)[data-kind="number"] {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-collection-results .studio-skeleton {
+  display: block;
+  width: 60%;
+  height: var(--studio-space-3);
+}
+
+.studio-collection-loading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@container (max-width: 900px) {
+  .studio-collection-results [data-priority="low"] { display: none; }
+}
+
+/* Phone: the name with its details below it, and the status beside both. */
+@container (max-width: 600px) {
+  /* Hidden from view only: screen readers still announce the column of each value. */
+  .studio-collection-results thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .studio-collection-results :is(table, tbody) { display: block; }
+  .studio-collection-results tbody tr {
+    position: relative;
+    display: block;
+    padding: var(--studio-space-3);
+  }
+  .studio-collection-results tbody tr:has(> [data-kind="status"]) { padding-inline-end: 10.5rem; }
+
+  .studio-collection-results td {
+    display: inline;
+    height: auto;
+    padding: 0;
+    overflow-wrap: anywhere;
+    color: var(--studio-text-muted);
+    font-size: var(--studio-label-size);
+  }
+  .studio-collection-results td:first-child {
+    display: block;
+    width: auto;
+    min-width: 0;
+    margin-block-end: var(--studio-space-1);
+    color: var(--studio-text);
+    font-size: var(--studio-body-size);
+  }
+  .studio-collection-results td[data-kind="status"] {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: var(--studio-space-3);
+    transform: translateY(-50%);
+  }
+  .studio-collection-results tr[aria-hidden] td:not(:first-child, :nth-child(2)) { display: none; }
+  .studio-collection-results td:not(:first-child, [data-kind="status"], [data-priority="low"])
+    ~ td:not([data-kind="status"], [data-priority="low"])::before { content: " · "; }
+}

@@ -246,8 +246,7 @@ MongoDB remains a prototype. Its qualification and production support are [on ho
 #### Workflow background jobs for 4.0 GA
 
 On 20 December 2026 the owner amended the release scope for background jobs within workflows. The following are
-requirements for GA. The built-in workflow host currently runs jobs locally on the owning node, with one outstanding
-job per workflow root in stock Workbench on SQLite and PostgreSQL.
+requirements for GA. [What is built](../architecture/job-workers.md#what-is-built) describes the current state.
 
 1. Independent activities already eligible for background execution can overlap by default within a bound. Existing
    placement and dependency rules apply. Sequence stays ordered and workflow state writes stay serialized.
@@ -286,9 +285,9 @@ job per workflow root in stock Workbench on SQLite and PostgreSQL.
    the default and with host overrides. Reassess the default using those results.
 10. Automatic producer backpressure is the default for sustained overload. Slow the affected producer at a safe
     durable boundary before it creates additional work. A detached enqueue that commits still lets its workflow
-    continue without worker acknowledgement. Hosts can choose monitoring-only mode, which applies no job-specific
-    queue ceiling or producer pause. Both modes expose queue health and retain existing ingress and storage
-    safeguards. Deferred choices include hard rejection of internally generated work and custom backlog policies.
+    continue without worker acknowledgement. Hosts expose queue health and retain existing ingress and storage
+    safeguards. No mode only reports pressure: a high limit of jobs per host has the same effect. Deferred choices
+    include hard rejection of internally generated work and custom backlog policies.
 11. Keep the existing pre-GA upgrade policy and schema review. Qualify changes on fresh disposable stores.
     Incompatible readers and writers must refuse before processing, including after a restart. The
     [RC migration freeze](https://github.com/elsa-workflows/elsa-foundation/issues/2580) and
@@ -306,8 +305,8 @@ execution slot and continued progress in an eligible pool while another is offli
 keeps its slot across owner transfer and that worker loss or settlement releases it once, including on settlement
 replay. Verify the default, an explicit limit of one, and a higher override across local and remote assignments.
 Verify the automatic pause survives restart and production resumes as capacity returns. Preserve accepted work,
-original deadlines, independent branches, eligible pools, draining, result delivery and recovery. Verify
-monitoring-only reports pressure without pausing producers, with no lost or duplicate jobs in either mode.
+original deadlines, independent branches, eligible pools, draining, result delivery and recovery, with no
+lost or duplicate jobs.
 Pressure thresholds, worker capacity, the public API shape, transport and topology, unavailable-capacity policy,
 protocol and storage representation, and migration remain open.
 [Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
@@ -408,7 +407,7 @@ that had them.
 | [0078](0078-workflow-executions-are-virtual-actors-and-cluster-membership-is-a-foundation-contract.md) virtual actors, membership | Amend | Virtual actors stay; ownership is per partition under a fence. How the membership contract maps to the built-in runtime's node rows is settled in the runtime slice |
 | [0080](0080-elsa-4-simplification-decisions.md) simplification | Amend | D2's modes keep their names on turn boundaries; D0 gains the kernel program (owner, 17 November: now, with the proposal; the amendment and registry row are in the program plan's PR) |
 | [0094](0094-agent-definitions-own-authored-content-and-providers-publish-activities.md) agent content | Amend, terminology | "Agent turn" becomes "agent request" when agents run on the kernel, since a turn is the kernel's term |
-| [0052](0052-execution-evidence-is-checkpoint-atomic-and-at-least-once-delivered.md)–[0062](0062-execution-evidence-starts-in-memory-and-adds-groundwork-durability.md) execution evidence | Keep, revisit | Proposed and parked; checkpoint-atomic capture maps to journal entries in the turn's commit when the program resumes |
+| 0052–0062 execution evidence | Removed | Never accepted; the program was closed as not planned |
 | 0087 ETL, 0088 Rules, 0095 Decisions | Keep, revisit | Domain ownership holds; each runs as an execution model or job on the kernel when built |
 | 0063 BPMN library, 0064 Flowchart dead paths, 0086 compensation | Keep | The kernel hosts Bpmn.Semantics; the graph engine keeps dead-path joins; compensation semantics are the models' |
 | 0027, 0028, 0045, 0046, 0048, 0089, 0090 variables and value flow | Keep | Layer 3 native-model semantics; a step's unit of work commits with its turn |

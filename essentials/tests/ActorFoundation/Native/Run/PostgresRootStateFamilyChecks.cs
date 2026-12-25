@@ -23,7 +23,6 @@ namespace Kernel.Native.Run;
 /// </summary>
 internal static class PostgresRootStateFamilyChecks
 {
-    private const string FamilyPrefix = "!kernel-state/13:public-root-composed:timed-jobs+stable-body+replies:";
     private const string JobsSchema = "state_family_jobs";
     private const string Tenant = "state-family";
     private const string Model = "composed";
@@ -60,32 +59,30 @@ internal static class PostgresRootStateFamilyChecks
         KernelDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         await using var db = Open();
-        var family = db.RootStateFamily;
-        Check(family.Prefix == FamilyPrefix, $"the store writes one state encoding: {family.Prefix}");
         await ProductStore.PrepareAsync(Open, ct);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
 
-        // A running timed-job root reads back through the composed prefix with its jobs.
+        // A running timed-job root reads back through the store's prefix with its jobs.
         var jobs = JobRegistry.Write([new("timer/approval", 0)]);
-        var timed = await Seed(db, "timed", family.Prefix, """{"step":"timed"}""", jobs, 1, ct);
+        var timed = await Seed(db, "timed", RootState.Prefix, """{"step":"timed"}""", jobs, 1, ct);
         Check(await store.ReadFirstRootAsync(Tenant, timed.Reference, ct) is { Status: InstanceStatus.Running, State: """{"step":"timed"}""",
                 Revision: 1, NextJobGeneration: 1, TerminalRevision: null } read && read.Jobs == jobs &&
             JobRegistry.Read(read.Jobs).SequenceEqual([new("timer/approval", 0)]) && read.Model == Model && read.Definition == Definition,
-            $"a timed-job root reads back its state, jobs and next generation under the composed family");
-        Check(await store.ReadRootActorAsync(Tenant, timed.Reference, ct) is ({ Status: InstanceStatus.Running, SupportsSelection: true }, > 0),
-            $"the timed-job root lists as running and selectable");
+            $"a timed-job root reads back its state, jobs and next generation under the store's prefix");
+        Check(await store.ReadRootActorAsync(Tenant, timed.Reference, ct) is ({ Status: InstanceStatus.Running }, > 0),
+            $"the timed-job root lists as running");
 
-        // Cancelled and Faulted roots of the composed family are terminal for the worker lock and for admission. Park opening
-        // ends every Faulted root at admission, so only Cancelled reaches the family prefix there.
+        // Cancelled and Faulted roots are terminal for the worker lock and for admission. Park opening
+        // ends every Faulted root at admission, so only Cancelled reaches the state prefix there.
         foreach (var status in new[] { InstanceStatus.Cancelled, InstanceStatus.Faulted })
         {
             var name = status.ToString().ToLowerInvariant();
-            var root = await Seed(db, name, family.Prefix, """{"step":"ending"}""", null, null, ct);
+            var root = await Seed(db, name, RootState.Prefix, """{"step":"ending"}""", null, null, ct);
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == PostgresRootAdmission.DirectResult.Accepted,
                 $"the running {name} root admits a direct input and keeps its receipt");
             await End(db, root.Actor, status, ct);
             Check(await RootWorkerStatements.For(db).ReadTerminalAsync(db, root, ct) is [2], $"the worker's terminal lock finds the {name} root at revision 2");
-            var path = status == InstanceStatus.Faulted ? "through Park opening" : "by the family prefix";
+            var path = status == InstanceStatus.Faulted ? "through Park opening" : "by the state prefix";
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == PostgresRootAdmission.DirectResult.Duplicate,
                 $"admission treats the {name} root as terminal {path} and answers its receipt as a duplicate");
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "late-" + name, "signal") == PostgresRootAdmission.DirectResult.Refused,
@@ -94,35 +91,20 @@ internal static class PostgresRootStateFamilyChecks
                 $"the {name} root reads back with its terminal mark");
         }
 
-        // Rows under a component's own shipped prefix are not of this family: they are neither terminal nor readable, and
-        // admission does not answer their receipts as duplicates. The crossed pairs are what the exclusive selection wrote
-        // against what the other status sought; the legacy pairs are the component prefixes the old checks accepted.
-        foreach (var (status, prefix, kind) in new[]
-                 {
-                     (InstanceStatus.Cancelled, RootStateFamily.TimedJobs, "crossed"), (InstanceStatus.Faulted, RootStateFamily.StableBody, "crossed"),
-                     (InstanceStatus.Faulted, RootStateFamily.TimedJobs, "legacy"), (InstanceStatus.Cancelled, RootStateFamily.StableBody, "legacy")
-                 })
-        {
-            var name = kind + "-" + status.ToString().ToLowerInvariant();
-            var root = await Seed(db, name, prefix, """{"step":"foreign"}""", null, null, ct);
-            Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == PostgresRootAdmission.DirectResult.Accepted,
-                $"the running {kind} {status} root admits a direct input");
-            await End(db, root.Actor, status, ct);
-            Check(await RootWorkerStatements.For(db).ReadTerminalAsync(db, root, ct) is [],
-                $"the worker's terminal lock does not end a {kind} {status} root under {prefix}");
-            try
-            {
-                await store.ReadFirstRootAsync(Tenant, root.Reference, ct);
-                throw new InvalidOperationException("A foreign state family was read.");
-            }
-            catch (StoreException error) when (error.Failure == Failure.Definite) { Check(true, $"the point read refuses a {kind} {status} root under {prefix}"); }
-            if (status == InstanceStatus.Faulted) continue;
-            Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == PostgresRootAdmission.DirectResult.Refused,
-                $"admission refuses the receipt of a {kind} {status} root under {prefix} and does not answer it as a duplicate");
-        }
+        // A row under another prefix is not of this encoding: it is neither terminal nor readable, and admission does not
+        // answer its receipts as duplicates.
+        const string otherPrefix = "!kernel-state/another-encoding:";
+        var foreign = await Seed(db, "foreign", otherPrefix, """{"step":"foreign"}""", null, null, ct);
+        Check(await admission.AdmitDirectResultAsync(Tenant, foreign.Reference, "probe-foreign", "signal") == PostgresRootAdmission.DirectResult.Accepted,
+            "the running root of another encoding admits a direct input");
+        await End(db, foreign.Actor, InstanceStatus.Cancelled, ct);
+        Check(await RootWorkerStatements.For(db).ReadTerminalAsync(db, foreign, ct) is [], "the worker's terminal lock does not end a root of another encoding");
+        Refused(() => store.ReadFirstRootAsync(Tenant, foreign.Reference, ct).GetAwaiter().GetResult(), "the point read refuses a root of another encoding");
+        Check(await admission.AdmitDirectResultAsync(Tenant, foreign.Reference, "probe-foreign", "signal") == PostgresRootAdmission.DirectResult.Refused,
+            "admission refuses the receipt of a root of another encoding and does not answer it as a duplicate");
 
         // A direct held reply and a held operator reply wait on the same running root.
-        var held = await Seed(db, "held", family.Prefix, """{"step":"held"}""", null, null, ct);
+        var held = await Seed(db, "held", RootState.Prefix, """{"step":"held"}""", null, null, ct);
         var now = await admission.ReadReplyTimeAsync(ct);
         var requests = new Requests();
         var request = requests.OpenBound("approve", now + 60_000, Tenant, null);
@@ -140,12 +122,12 @@ internal static class PostgresRootStateFamilyChecks
             .OrderBy(m => m.Seq).ToListAsync(ct);
         Check(rows is [{ ReplyTo: not null }, { ReplyTo: not null }], $"both occurrences carry their reply routes");
         var direct = (await admission.ReadPendingDirectAsync(Tenant, held.Reference, ct)).Single();
-        var command = PostgresRootAdmission.DecodeOperator(db, rows[1], held.Reference);
+        var command = PostgresRootAdmission.DecodeOperator(rows[1], held.Reference);
         Check(direct is { Id: "approve", Payload: "\"Ada\"" } && direct.ReplyTo == request.ReplyAddress(Node) &&
             command is { Kind: Kinds.Terminate, Operator.RootHeldReply: true } && command.ReplyTo == route,
             $"the direct request decodes with its route and the operator decodes as a held Terminate");
-        Check(PostgresRootAdmission.InspectDirectHeader(db, rows[0].Start, held.Reference, rows[0].Id, rows[0].Kind, rows[0].Due, true).Id == "approve" &&
-            PostgresRootAdmission.InspectOperatorHeader(db, rows[1].Start, held.Reference, rows[1].Id, rows[1].Kind, rows[1].Due, true).Id == "stop",
+        Check(PostgresRootAdmission.InspectDirectHeader(rows[0].Start, held.Reference, rows[0].Id, rows[0].Kind, rows[0].Due, true).Id == "approve" &&
+            PostgresRootAdmission.InspectOperatorHeader(rows[1].Start, held.Reference, rows[1].Id, rows[1].Kind, rows[1].Due, true).Id == "stop",
             $"inspection reads both held headers");
         Refused(() => PostgresRootAdmission.DecodeDirect(rows[0], held.Reference, replies: false), $"a profile without direct replies refuses the held request");
     }
@@ -171,7 +153,7 @@ internal static class PostgresRootStateFamilyChecks
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"), Work()), ("pad", "")));
         var pads = new Dictionary<string, int>();
         var padded = new HashSet<string>();
-        await ProductStore.EnableOwnerAsync(store, ct);
+        await store.PrepareOwnerAsync(ct);
         var (roots, count) = await store.BindWorkerPartitionAsync(0, ct);
         var worker = new Worker("family-jobs", 0, store, PostgresNativeRootOwner.Adapter(store, roots, registry),
             new WorkerOptions { Partitions = count, OnPreparedCheckpoint = (turn, _, _) => Pad(turn) });
@@ -179,7 +161,7 @@ internal static class PostgresRootStateFamilyChecks
         await host.HeartbeatAsync(worker.Lease, ct);
         Check(await host.ActivateAsync(0, ct) == worker, "the job writer owns the partition");
         await using var db = open();
-        var prefix = db.RootStateFamily.Prefix;
+        var prefix = RootState.Prefix;
         var budget = (long)EfStore.RootContentBytes;
 
         // The first-root bind issues the job.
@@ -289,7 +271,7 @@ internal static class PostgresRootStateFamilyChecks
     // budget is refused by both measures, and the same row without jobs is accepted by both.
     private static async Task BudgetAsync(KernelDb db, CancellationToken ct)
     {
-        var prefix = db.RootStateFamily.Prefix;
+        var prefix = RootState.Prefix;
         var header = DurableKeyJson.Write(new Header(Model, Definition, "{}", [new("definition", Definition)], false));
         var jobs = JobRegistry.Write([new("timer/approval", 0), new("timer/reminder", 1)])!;
         var jobBytes = Encoding.UTF8.GetByteCount(jobs);
@@ -305,7 +287,7 @@ internal static class PostgresRootStateFamilyChecks
             $"a composed stable-body row near the budget is refused by both measures with its {jobBytes} job bytes and accepted by both without them");
     }
 
-    // A first checkpoint written as the qualified first-root bind writes it: the family prefix before the stable-body marker,
+    // A first checkpoint written as the first-root bind writes it: the family prefix before the stable-body marker,
     // the state in the wire column and the model in the header.
     private static async Task<EfStore.WorkerRoot> Seed(KernelDb db, string name, string prefix, string state, string? jobs, long? nextJobGeneration,
         CancellationToken ct)

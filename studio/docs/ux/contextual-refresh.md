@@ -21,7 +21,7 @@ and the rest of the module-author contract are in [module UI guidance](../module
 ## Where the tests live
 
 - Shared control: `studio/src/essentials/Elsa.Studio.Hosting/Client/src/__tests__/refreshControl.test.tsx`, plus the no-Contribution check in `a11y.test.tsx` beside it.
-- Workflow Definitions opt-in: `studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/workflowDefinitions.test.tsx`.
+- Workflow Definitions opt-in: `extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/__tests__/workflowDefinitions.test.tsx`.
 - Browser fixture: `studio/tests/browser/contextual-refresh.spec.ts`.
 
 These are supporting evidence. Composed-host acceptance follows [Studio UX acceptance](../../../docs/contributing/studio-ux-acceptance.md), and its evidence belongs on the pull request that changes the experience.

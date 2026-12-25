@@ -15,7 +15,6 @@ internal static class RootDueBacklogChecks
         try
         {
             var builder = new DbContextOptionsBuilder<KernelDb>();
-            SqliteAdmissionDefinitions? definitions = null;
             if (postgres)
                 builder.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
@@ -25,20 +24,16 @@ internal static class RootDueBacklogChecks
                 {
                     DataSource = Path.Combine(directory.FullName, "backlog.db"), ForeignKeys = true, Pooling = false
                 }.ToString());
-                definitions = new();
             }
 
             RootPublicEventHost host = new("backlog", ProtectsStarts: false);
-            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(builder.Options, host)
-                : KernelDb.ForSqliteRootRuntime(builder.Options, definitions!, publicEventHost: host);
+            KernelDb Open() => KernelDb.ForRoots(builder.Options, host);
             await using var db = Open();
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
             if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
             await ProductStore.PrepareAsync(db, token, partitions: 2);
 
-            await store.EnableRootSelfSendsAsync(token);
-            await store.EnableRootJobsAsync(token);
-            await store.EnableRootChildrenAsync(token);
+            await store.PrepareOwnerAsync(token);
             if (postgres) store.BindWorkerNode();
             else store.BindSqliteWorkerNode();
             IDueBacklogStore backlog = store;

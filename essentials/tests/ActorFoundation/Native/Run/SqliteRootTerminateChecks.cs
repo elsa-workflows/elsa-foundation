@@ -27,8 +27,7 @@ internal static partial class SqliteHostLifetimeChecks
                 (_, _, kind) => kind == Contract.Kinds.Terminate, cancellationToken: token);
             var unauthorized = await SqliteEmbeddedHosting.OpenFoundationAsync(path, OperatorKind, cancellationToken: token);
             var actor = new TerminationActor();
-            var definitions = new SqliteAdmissionDefinitions();
-            var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
+            var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
             await using var db = OpenFoundationDb(path);
             var first = await AdmitAsync("ordinary");
             var second = await AdmitAsync("job");
@@ -95,9 +94,7 @@ internal static partial class SqliteHostLifetimeChecks
                 { Outcome: Contract.AdmissionOutcome.Accepted }, "an earlier future input is admitted");
             Require(await ingress.SendAsync(scope, exact, "ordinary", "record", cancellationToken: token) is
                 { Outcome: Contract.AdmissionOutcome.Accepted }, "an earlier ready input is admitted");
-            await store.EnableRootSelfSendsAsync(token);
-            await store.EnableRootJobsAsync(token);
-            await store.EnableRootChildrenAsync(token);
+            await store.PrepareOwnerAsync(token);
             store.BindSqliteWorkerNode();
             var fence = (await store.TakeAsync(0, "probe", Defaults.Lease, token))!;
             var due = await store.ReadRootTimedJobPublicationTimeAsync(token) + 4_000;
@@ -129,7 +126,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             SqliteEmbeddedHostedService OpenHost(string node) =>
                 SqliteEmbeddedHostedService.ForFoundation(path, node, actor, reason => throw new InvalidOperationException(reason),
-                    Loops, fenceInBatch);
+                    Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
 
             async Task<Contract.ActorRef> AdmitAsync(string definition)
             {

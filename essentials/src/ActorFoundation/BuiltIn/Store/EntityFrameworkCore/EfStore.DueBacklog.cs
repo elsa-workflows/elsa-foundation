@@ -28,21 +28,19 @@ public sealed partial class EfStore
     private async Task RefreshAdmissionPressureAsync(KernelDb db, int nodes, CancellationToken cancellationToken)
     {
         if (AdmissionPressure is not { } pressure) return;
-        if (!db.UsesRootDueBacklog)
-            throw new StoreFormatException("Admission pressure requires the due-backlog store profile.");
         var depths = await db.Partitions.Where(partition => partition.Backlog >= pressure.Backlog.LowWater)
             .ToDictionaryAsync(partition => partition.Id, partition => partition.Backlog, cancellationToken);
         pressure.Refresh(depths, nodes);
     }
 
-    private bool SupportsDueBacklog => _ordinaryRoots is { MeasuresDueBacklog: true } && OwnedCommit;
+    private bool SupportsDueBacklog => _ordinaryRoots is not null && OwnedCommit;
 
     bool IDueBacklogStore.MeasuresDueBacklog => SupportsDueBacklog;
 
     async ValueTask<int> IDueBacklogStore.ReadPublishedDueBacklogAsync(int partition, CancellationToken cancellationToken)
     {
         await using var db = create();
-        RequireDueBacklog(db);
+        RequireDueBacklog();
         await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
         return await db.Partitions.Where(row => row.Id == partition).Select(row => row.Backlog).SingleAsync(cancellationToken);
     }
@@ -52,7 +50,7 @@ public sealed partial class EfStore
         ArgumentOutOfRangeException.ThrowIfNegative(partition);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cap);
         await using var db = create();
-        RequireDueBacklog(db);
+        RequireDueBacklog();
         await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
         var dialect = RequireDialect();
         var now = RootWorkerStatements.For(db).StatementClock;
@@ -71,7 +69,7 @@ public sealed partial class EfStore
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cap);
         if (reads.Count == 0) return [];
         await using var db = create();
-        RequireDueBacklog(db);
+        RequireDueBacklog();
         await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
         var dialect = RequireDialect();
         var statements = RootWorkerStatements.For(db);
@@ -94,9 +92,9 @@ public sealed partial class EfStore
             statements.PartitionIds(ids), statements.PartitionIds(seeds), cap)).ToListAsync(cancellationToken);
     }
 
-    private void RequireDueBacklog(KernelDb db)
+    private void RequireDueBacklog()
     {
-        if (!SupportsDueBacklog || !db.UsesRootDueBacklog)
+        if (!SupportsDueBacklog)
             throw new NotSupportedException("The root owner is not configured to sample due backlog.");
     }
 }

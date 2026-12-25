@@ -10,22 +10,11 @@ internal sealed partial class PostgresRootAdmissionStatements
         SELECT floor(extract(epoch from clock_timestamp()) * 1000)::bigint AS "Value"
         """).SingleAsync(token);
 
-    internal override Task<CreationAddress?> ReadRootAddressAsync(KernelDb db, string tenant, string reference, bool guarded,
-        CancellationToken token)
-    {
-        if (!guarded)
-            return db.Database.SqlQuery<CreationAddress>($"""
-                SELECT "Actor" AS "Id", "Creation" FROM "FoundationRootBirths"
-                WHERE "Tenant" = {tenant} AND "Reference" = {reference}
-                """).SingleOrDefaultAsync(token);
-
-        var lookup = new NpgsqlBatchCommand("""
-            SELECT "Actor", "Creation" FROM "FoundationRootBirths" WHERE "Tenant" = $1 AND "Reference" = $2
-            """);
-        lookup.Parameters.Add(new NpgsqlParameter<string> { TypedValue = tenant });
-        lookup.Parameters.Add(new NpgsqlParameter<string> { TypedValue = reference });
-        return ReadGuardedAdmissionAsync(db, lookup, static reader => new CreationAddress(reader.GetString(0), reader.GetInt64(1)), token);
-    }
+    internal override Task<CreationAddress?> ReadRootAddressAsync(KernelDb db, string tenant, string reference,
+        CancellationToken token) =>
+        db.Database.SqlQuery<CreationAddress>($"""
+            SELECT "Actor" AS "Id", "Creation" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
+            """).SingleOrDefaultAsync(token);
 
     internal override Task<InstanceStatus?> LockRootStatusAsync(KernelDb db, CreationAddress address, string tenant, string reference,
         CancellationToken token) =>
@@ -96,13 +85,8 @@ internal sealed partial class PostgresRootAdmissionStatements
                 AND m."EventMatch" IS NULL AND NOT m."Done" AND m."Id" NOT LIKE 'operator/%' ORDER BY m."Seq"
             """).AsNoTracking().ToListAsync(token);
 
-    internal override async Task LockCallerKeyAsync(KernelDb db, string key, CancellationToken token)
-    {
-        await db.Database.ExecuteSqlRawAsync("""
-            LOCK TABLE "FoundationKeyBindings", "FoundationKeyReceipts", "FoundationRootChildCascades" IN ACCESS SHARE MODE
-            """, token);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+    internal override Task LockCallerKeyAsync(KernelDb db, string key, CancellationToken token) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
             SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended({key}, 48602345))
             """, token);
-    }
 }

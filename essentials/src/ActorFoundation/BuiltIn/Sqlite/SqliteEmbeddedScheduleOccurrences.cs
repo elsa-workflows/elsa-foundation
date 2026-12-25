@@ -17,6 +17,10 @@ public sealed partial class SqliteEmbeddedFoundation
         return new ScheduleOccurrenceAdmissions(InstalledPath, tenant, actorType, scheduleActorType, requests.Value);
     }
 
+    internal ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, Contract.ActorRef actor, JobSchedule schedule,
+        string scheduleActorType, CancellationToken token) =>
+        SqliteEmbeddedHosting.MatchesScheduleAsync(InstalledPath, actorType, requests.Value, job, actor, schedule, scheduleActorType, token);
+
     private sealed class ScheduleOccurrenceAdmissions(string databasePath, Contract.BoundScope scope, string workflowType,
         string scheduleActorType, SqliteEmbeddedHosting.SqliteDirectRequests requests) : Contract.IScheduleOccurrenceAdmissions
     {
@@ -39,7 +43,7 @@ public sealed partial class SqliteEmbeddedFoundation
             var selected = RootScheduleOccurrence.FromContract(occurrence);
             var start = RootScheduleOccurrence.WorkflowStart(workflow, workflowType);
             return WithStoreAsync(admission => admission.IsScheduledOccurrenceRetiredAsync(scope.Tenant, selected, start, actor.Id,
-                cancellationToken, requireLineage: true), cancellationToken);
+                cancellationToken), cancellationToken);
         }
 
         private ValueTask<T> WithStoreAsync<T>(Func<SqliteRootAdmission, Task<T>> operation, CancellationToken token) =>
@@ -49,6 +53,18 @@ public sealed partial class SqliteEmbeddedFoundation
 
 public static partial class SqliteEmbeddedHosting
 {
+    internal static async ValueTask<bool> MatchesScheduleAsync(string databasePath, string workflowType,
+        SqliteDirectRequests requests, WorkerJobIdentity job, Contract.ActorRef actor, JobSchedule schedule, string scheduleActorType, CancellationToken token)
+    {
+        // The snapshot keeps the file alive. It checks the current reply edge without keeping it past owner stop.
+        using var file = AcquireResolvedFile(ResolveFilePath(databasePath), forRuntime: false, requests, token,
+            out _, holdReplyEdge: false)!;
+        requests.RequireBinding(file.Path, workflowType);
+        await using var db = KernelDb.ForRoots(file.Options, requests.PublicEventHost);
+        return await EfStore.ReadSqliteRootSnapshotAsync(db, _ =>
+            RootScheduleInventory.MatchesAsync(db, job.Tenant, new(schedule.Definition, schedule.Key), scheduleActorType, actor.Id, job.Actor, job.Partition, token), token);
+    }
+
     internal static async ValueTask<T> WithScheduleOccurrenceStoreAsync<T>(string databasePath, string workflowType,
         string scheduleActorType, SqliteDirectRequests requests, Func<SqliteRootAdmission, Task<T>> operation, CancellationToken cancellationToken)
     {
@@ -56,8 +72,8 @@ public static partial class SqliteEmbeddedHosting
         {
             using var file = AcquireFile(databasePath, requests: requests);
             requests.RequireBinding(file.Path, workflowType);
-            var admission = new SqliteRootAdmission(() => KernelDb.ForSqliteRootShipped(file.Options, requests.QualificationFormat),
-                requests.DeduplicationWindow, file.AdmissionDefinitions, requests.Pressure, scheduleActorType);
+            var admission = new SqliteRootAdmission(() => KernelDb.ForRoots(file.Options),
+                requests.DeduplicationWindow, requests.Pressure, scheduleActorType);
             return await operation(admission);
         }
         catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)

@@ -54,7 +54,7 @@ public sealed class RegisteredFlowchartTests
         });
         using var scope = services.CreateScope();
         var provider = scope.ServiceProvider;
-        var registration = provider.GetRequiredService<Activities.IActivityRegistry>().Find(Types.Flowchart, "1.0.0");
+        var registration = provider.GetRequiredService<Activities.IActivityRegistry>().Find(Types.Flowchart, BuiltInVersion);
         Assert.NotNull(registration);
         Assert.Same(probe, Assert.Throws<InvalidOperationException>(() => registration.Create(provider)));
         Assert.Same(provider, resolvedFrom);
@@ -98,7 +98,6 @@ public sealed class RegisteredFlowchartTests
         var repaired = false;
         Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
         {
-            MaxOutstandingJobs = 1,
             ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = (call, _) =>

@@ -1,6 +1,6 @@
 import React from "react";
 import { Boxes, ShieldAlert } from "lucide-react";
-import { EmptyState, StudioAlert, TechnicalDetails } from "../ui";
+import { EmptyState, StudioAlert, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { labelForBackendRegistryStatus, type BackendRegistryUnavailableKind, type HostModel } from "./moduleManagementApi";
 
 // The explicit backend-management-unavailable state shared by the module-management and package-feeds Server tabs

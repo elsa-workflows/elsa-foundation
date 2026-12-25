@@ -123,19 +123,3 @@ internal sealed class JournalEntryEntity
     public long Revision { get; set; }
     public string Entries { get; set; } = "";
 }
-
-/// <summary>How far the view projection has read a partition's journal.</summary>
-internal sealed class ProjectionEntity
-{
-    public int Partition { get; set; }
-    public long Position { get; set; }
-}
-
-/// <summary>The projected view of one actor.</summary>
-internal sealed class ActorViewEntity
-{
-    public string Instance { get; set; } = "";
-    public int Partition { get; set; }
-    public long Revision { get; set; }
-    public int Commits { get; set; }
-}

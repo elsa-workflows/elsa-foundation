@@ -47,14 +47,13 @@ public sealed partial class EfStore
             throw RootShape();
         return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal),
             new RootParkedRefusal(root, expected, WithoutParkFacts(command)!, row.Suspended, refusedCount,
-                _rootChildReference is null ? null : RootSelfIssuer));
+                RootSelfIssuer));
     }
 
     private async Task<PreparedRoot?> PrepareRecoveredParkRefusalAsync(WorkerRoot root, TurnCommit turn, Message command, CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesRootParkRecovery || !db.UsesRootParkedOperators ||
-            turn.Row is not { Status: InstanceStatus.Running, FoundationDispatchHeader: { Terminal: null } header } row ||
+        if (turn.Row is not { Status: InstanceStatus.Running, FoundationDispatchHeader: { Terminal: null } header } row ||
             turn.Expected is not { } expected || turn.Done is not [var key] || key != command.InboxKey || !root.Owns(key) ||
             !PostgresRootAdmission.IsOperatorOccurrence(key) || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
             turn.Journal != Json.Write(new { Outcome = "refused", Operation = command.Id, Reason = "selection" }) ||
@@ -81,7 +80,6 @@ public sealed partial class EfStore
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            if (!db.UsesRootParkRecovery || !db.UsesRootParkedOperators) return false;
             var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE "Instances" SET "Revision" = {JournalRevision}, "FoundationWriteRevision" = {JournalRevision}
                 WHERE "Id" = {Root.Actor} AND "Partition" = {Root.Partition} AND "Revision" = {Expected}
@@ -146,7 +144,7 @@ public sealed partial class EfStore
     private async Task<PreparedRoot?> PrepareRootParkedTerminateAsync(WorkerRoot root, TurnCommit turn, CancellationToken token)
     {
         var command = turn.FoundationRootOperator!;
-        var parentTerminate = _rootChildReference is not null && IsRootChildTerminate(command);
+        var parentTerminate = IsRootChildTerminate(command);
         var settled = parentTerminate ? turn.Consumed : turn.Done;
         if (turn.Row is not { Retired: false, FoundationDispatchHeader: { Terminal: null } header } row ||
             turn.Expected is not { } expected || settled is not [var key] || key != command.InboxKey || !root.Owns(key) ||
@@ -180,7 +178,7 @@ public sealed partial class EfStore
         if (current is not { Status: InstanceStatus.Faulted, TerminalRevision: null } || current.Revision != expected) return null;
         if (parentTerminate && (current.Parent is null || current.Parent != command.Sender || command.SenderCreation != 1)) return null;
         var sends = turn.FoundationRootChildSends;
-        var attached = _rootChildReference is not null && !discards && current.Parent is not null && command.Kind == Kinds.Terminate;
+        var attached = !discards && current.Parent is not null && command.Kind == Kinds.Terminate;
         var endsAttached = attached && ends;
         RootChildEffects? effects = null;
         if (endsAttached)
@@ -193,7 +191,7 @@ public sealed partial class EfStore
         {
             if (turn.FoundationCascade is not { Input: null } cascade ||
                 !JobRegistry.Read(current.Jobs).SequenceEqual(cascade.Entries.Jobs)) throw RootShape();
-            var pagesJobs = !cascade.Entries.Jobs.IsEmpty && _ordinaryRoots?.UsesWorkerAssignments == true;
+            var pagesJobs = !cascade.Entries.Jobs.IsEmpty;
             if (!cascade.Entries.Children.IsEmpty)
                 effects = WithPendingChildCascade(root, row, current, cascade, effects, pagesJobs);
             else if (current.Children is not null) throw RootShape();
@@ -217,31 +215,9 @@ public sealed partial class EfStore
                 ChildEffects = effects,
                 Children = attached ? current.Children : null,
                 Jobs = attached ? current.Jobs : null,
-                SelfIssuer = _rootChildReference is null ? null : RootSelfIssuer
+                SelfIssuer = RootSelfIssuer
             });
     }
-
-    // A refused or terminated entry commits only with the checkpoint write at its revision, because a lone entry would wedge the
-    // root. The prepare methods above compare the entry with the command, and the checkpoint's update must count in its transaction.
-    internal static Task InstallRootParkedOutcomeAsync(KernelDb db, CancellationToken token) =>
-        db.Database.ExecuteSqlRawAsync("""
-            CREATE INDEX IF NOT EXISTS "IX_FoundationRootJournal_Outcome" ON "Journal" ("Partition", "Instance", "Revision")
-                WHERE {RootOutcomeEntry};
-            """.Replace("{RootOutcomeEntry}", RootOutcomeEntry, StringComparison.Ordinal), token);
-
-    // S5b-2: an open clearing on the parked root: the Terminate's operation and the rows cleared so far. Both are set only on a
-    // Faulted row with its Park mark.
-    internal static Task InstallRootParkClearingAsync(KernelDb db, CancellationToken token) =>
-        db.Database.ExecuteSqlRawAsync($$"""
-            ALTER TABLE "Instances" ADD COLUMN IF NOT EXISTS "FoundationParkClearing" text COLLATE "C",
-                ADD COLUMN IF NOT EXISTS "FoundationParkClearingKind" text COLLATE "C",
-                ADD COLUMN IF NOT EXISTS "FoundationParkCleared" bigint;
-            ALTER TABLE "Instances" DROP CONSTRAINT IF EXISTS "CK_FoundationParkClearing";
-            ALTER TABLE "Instances" ADD CONSTRAINT "CK_FoundationParkClearing" CHECK (("FoundationParkClearing" IS NULL) = ("FoundationParkCleared" IS NULL)
-                AND ("FoundationParkClearing" IS NULL) = ("FoundationParkClearingKind" IS NULL)
-                AND ("FoundationParkClearing" IS NULL OR "Status" = 2 AND "FoundationParkAt" IS NOT NULL AND "FoundationParkCleared" > 0
-                    AND "FoundationParkClearingKind" IN ('{{Kinds.Terminate}}', '{{Kinds.Delete}}')));
-            """, token);
 
     internal sealed record LockedParkedRoot(long At, string Fault, byte[] StateDigest, byte[] HeaderDigest, int StateVersion, string? ClearingKind);
     internal sealed record ParkedJobPins(string? Result, string? Live);
@@ -254,12 +230,10 @@ public sealed partial class EfStore
         internal bool Stops => ProtectionRefusals >= FoundationRootParkFacts.MaxProtectionRefusals - 1;
 
         internal async Task<bool> MatchesProtectionRefusalsAsync(KernelDb db, CancellationToken token) =>
-            !Retries || db.UsesRootRetirement &&
-                await ReadParkProtectionRefusalsAsync(db, Root.Actor, Root.Partition, Command.Id, JournalRevision, token) == ProtectionRefusals;
+            !Retries || await ReadParkProtectionRefusalsAsync(db, Root.Actor, Root.Partition, Command.Id, JournalRevision, token) == ProtectionRefusals;
 
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            if (!db.UsesRootParkedOperators) return false;
             return await ParkCheckpointStatements.For(db).BindParkedRefusalAsync(db, this, token);
         }
     }
@@ -279,25 +253,26 @@ public sealed partial class EfStore
         {
             effects = ChildEffects;
             if (effects is not { JobPage: { } page }) return true;
-            if (pinnedJob?.ConsumedId is not null)
+            // The Park writer settles a consumed pin. It still takes one logical position, the first, in the first cascade page.
+            var jobs = (effects.Cascade?.Jobs?.Entries ?? page.Jobs).ToLookup(job => JobResultId(Root.Actor, job) == pinnedJob?.ConsumedId);
+            var (consumed, running) = (jobs[true].ToArray(), jobs[false].ToList());
+            if (running.Count == 0)
             {
-                // The Park writer settles a consumed pin. It still takes one logical position in the first cascade page.
                 effects = effects with { JobPage = null };
                 return true;
             }
-            var entries = effects.Cascade?.Jobs?.Entries ?? page.Jobs;
-            if (pinnedJob?.Live is not { } live || ReadParkedMembership(live.Proof, Root.Actor, entries.ToList()) is not { } members)
+            if (pinnedJob?.Live is not { } live || ReadParkedMembership(live.Proof, Root.Actor, running) is not { } members)
                 return false;
-            if (effects.Cascade is { Jobs: { } jobs } cascade && members.Length > page.Jobs.Length)
-                effects = effects with { Cascade = cascade with { Jobs = jobs with
-                    { ParkedSuffix = Json.Write(members[page.Jobs.Length..]) } } };
-            effects = effects with { JobPage = page with { ProtectedMembers = members[..page.Jobs.Length] } };
+            var count = page.Jobs.Length - consumed.Length;
+            if (effects.Cascade is { Jobs: { } pending } cascade && members.Length > count)
+                effects = effects with { Cascade = cascade with { Jobs = pending with
+                    { Entries = [.. consumed, .. running], ParkedSuffix = Json.Write(members[count..]) } } };
+            effects = effects with { JobPage = page with { Jobs = [.. running.Take(count)], ProtectedMembers = members[..count] } };
             return true;
         }
 
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            if (!db.UsesRootParkedOperators) return false;
             return await ParkCheckpointStatements.For(db).BindParkedTerminateAsync(db, this, token);
         }
     }

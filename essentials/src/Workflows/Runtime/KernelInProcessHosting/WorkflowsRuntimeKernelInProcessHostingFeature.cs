@@ -93,6 +93,16 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
     // How many group commits may be in flight; for measurements only, so not a manifest setting.
     internal int? AtomicGroupCommitInFlight { get; set; }
 
+    [ManifestSetting(DisplayName = "Jobs per host",
+        Description = "How many background jobs this host runs at once.",
+        Category = "Performance", DefaultValue = "64")]
+    public int JobsPerHost { get; set; } = 64;
+
+    [ManifestSetting(DisplayName = "Jobs per workflow",
+        Description = "How many background jobs of one workflow run at once, over all hosts.",
+        Category = "Performance", DefaultValue = "2")]
+    public int JobsPerWorkflow { get; set; } = 2;
+
     [ManifestSetting(DisplayName = "Tenant", Description = "The tenant bound to this shell's kernel ingress and reads.", Category = "Runtime", DefaultValue = "default")]
     public string Tenant { get; set; } = "default";
 
@@ -213,9 +223,13 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             RetentionWindow(FaultedRetentionSeconds, nameof(FaultedRetentionSeconds)));
         var retention = new KernelRetentionActivation(tenant, proposedRetention, RetentionConfirmation);
         var assignmentCapture = GetAssignmentCapturePolicy();
+        if (JobsPerHost < 1 || JobsPerWorkflow < 1)
+            throw new InvalidOperationException("Set JobsPerHost and JobsPerWorkflow to 1 or more.");
+        var jobs = new KernelJobLimits(JobsPerHost, JobsPerWorkflow);
         services.AddSingleton(storage);
         services.AddSingleton(persistenceScope);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, IntrinsicCapability>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, RegisteredActivityCapability>());
         services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync, storage.CanRetryDeliveryAsync));
         services.TryAddSingleton<Elsa.Activities.ActivityKeyRegistry>();
         services.TryAddSingleton<Elsa.Activities.IWorkflowEvents>(sp =>
@@ -289,7 +303,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             storage.MigrateOptions = sp.GetRequiredService<IOptions<EfMigrateOptions>>().Value;
             return new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(), sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
-            persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant,
+            persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant, jobs,
             sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, assignmentCapture);
         });
         if (storage.ServesStandaloneSources)
@@ -370,6 +384,14 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         public string ConsumerKey => WellKnownRuntimeActivityConsumers.Intrinsic;
 
         public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = [RuntimeActivityDescriptor.InitialSchemaVersion, WorkflowIntrinsicDescriptorSchemas.ActivityOutput];
+    }
+
+    // The kernel runs every activity a module registered; which ones are installed is the registry's to say.
+    private sealed class RegisteredActivityCapability : IRuntimeActivityConsumerCapability
+    {
+        public string ConsumerKey => Elsa.Activities.ActivityRegistry.CatalogConsumer;
+
+        public IReadOnlyCollection<string> SupportedSchemaVersions { get; } = [RuntimeActivityDescriptor.InitialSchemaVersion];
     }
 
     private NativeAssignmentCapturePolicy? GetAssignmentCapturePolicy()

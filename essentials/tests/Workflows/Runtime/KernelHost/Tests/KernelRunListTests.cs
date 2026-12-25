@@ -1050,6 +1050,34 @@ public sealed class KernelRunListTests
         Assert.Empty(reads.Gets);
     }
 
+    /// <summary>A background activity is scheduled when its job is saved, and started when a host runs it.</summary>
+    [Theory]
+    [InlineData(4_000L, 4_000L)]
+    [InlineData(500L, 1_000L)]
+    [InlineData(9_000L, 5_000L)]
+    public async Task A_run_shows_how_long_a_background_job_waited_for_a_host(long hostClock, long started)
+    {
+        var journal = new Dictionary<string, JournalEntry[]>
+        {
+            ["run-1"] =
+            [
+                new(1, Entry(new(1, Native.NativeJournalKind.Started, 1_000, "f1", "call", null))),
+                new(2, Entry(new(1, Native.NativeJournalKind.Completed, 5_000, "f1", "call", null) { StartedAt = hostClock }))
+            ]
+        };
+        var reads = new Reads(Run("run-1", ActorStatus.Finished, "orders@1", "orders", 1_000)) { Journal = journal };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+
+        var activity = (await scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>()
+            .GetAsync(new("run-1", "f1"), CancellationToken.None))!;
+
+        Assert.Equal((1_000L, started, 5_000L), (activity.ScheduledAt.ToUnixTimeMilliseconds(),
+            activity.StartedAt!.Value.ToUnixTimeMilliseconds(), activity.CompletedAt!.Value.ToUnixTimeMilliseconds()));
+
+        static string Entry(Native.NativeStructuralJournal entry) => System.Text.Json.JsonSerializer.Serialize(entry);
+    }
+
     [Fact]
     public async Task Browse_and_point_project_one_exact_native_timeline_across_journal_pages()
     {
@@ -1759,6 +1787,17 @@ public sealed class KernelRunListTests
         Assert.Equal((DateTimeOffset.UnixEpoch, (DateTimeOffset?)null), (first.CreatedAt, first.StartedAt));
         Assert.Equal(first.CreatedAt, again.CreatedAt);
         Assert.Equal(("gone@3", "gone", "", "", ""), (first.ArtifactId, first.DefinitionId, first.DefinitionVersionId, first.ArtifactVersion, first.ArtifactHash));
+    }
+
+    [Fact]
+    public async Task A_run_parked_before_its_first_turn_was_stored_dates_from_the_park()
+    {
+        var parked = Run("run-parked", ActorStatus.Faulted, "large@1", "large", startedAt: null) with { Park = new(5_000, null) };
+        using var shell = Shell(new Reads(parked), HostTenant);
+
+        var item = Assert.Single((await ListAsync(shell, new ListWorkflowInstances(null, null, null, 25))).Items);
+
+        Assert.Equal((DateTimeOffset.FromUnixTimeMilliseconds(5_000), (DateTimeOffset?)null), (item.CreatedAt, item.StartedAt));
     }
 
     [Fact]

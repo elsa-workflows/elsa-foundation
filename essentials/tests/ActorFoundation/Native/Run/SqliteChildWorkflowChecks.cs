@@ -21,8 +21,7 @@ internal static class SqliteChildWorkflowChecks
         var path = Path.Combine(folder.FullName, "kernel.db");
         var connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false };
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).Options;
-        var definitions = new SqliteAdmissionDefinitions();
-        KernelDb Open() => KernelDb.ForSqliteRootRuntime(options, definitions);
+        KernelDb Open() => KernelDb.ForRoots(options);
         var store = new EfStore(Open, postgres: false, fenceInBatch: fenceInBatch);
         var tenant = EmbeddedTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, tenant) : null;
@@ -119,7 +118,6 @@ internal static class SqliteChildWorkflowChecks
             await NativeLeafCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, leafCancel, token);
             if (settlementCancel is not null)
                 await NativeChildSettlementCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, settlementCancel, token);
-            var refusedRun = await NativeLeafCancelChecks.RefusedInstanceAsync(Open, tenant, leafCancel, token);
             await SendAsync(childRef, "arm-child-fault", Fixture.ArmFault);
             var parked = await WaitAsync(childRef, row => row.ParkAt is not null);
             var waitingAfterPark = await WaitAsync(parentRef, row => row.Revision > 1);
@@ -146,7 +144,7 @@ internal static class SqliteChildWorkflowChecks
                 Json.Read<NativeState>(finished.State!).Variables.GetValueOrDefault("result")?.GetValue<string>() == "from-child",
                 "the final child output reaches the committed Flowchart continuation exactly once");
             Check(await store.ReadFirstRootAsync(tenant.Tenant, childRef.Id, token) is { Status: InstanceStatus.Finished, Revision: 5 } &&
-                !await db.Messages.AnyAsync(message => !message.Done && message.Target != refusedRun, token),
+                !await db.Messages.AnyAsync(message => !message.Done, token),
                 "the child finishes once and creator and notice are settled");
 
             Check(await ChildBirthProofChecks.ReadEpochAsync(Open, displaced, token) == displaced.Body.Fence().Epoch &&
@@ -259,16 +257,16 @@ internal static class SqliteChildWorkflowChecks
             }
             var parentPlans = new ParentReferenceReadChecks.Observation(postgres: false);
             var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
-            var parentProbe = new EfStore(() => KernelDb.ForSqliteRootRuntime(plannedOptions, definitions), postgres: false, fenceInBatch: fenceInBatch);
+            var parentProbe = new EfStore(() => KernelDb.ForRoots(plannedOptions), postgres: false, fenceInBatch: fenceInBatch);
             await ParentReferenceReadChecks.VerifyAsync(postgres: false, db, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
                 endedParent.Id, Check, token);
             await successor.StopAsync(token);
 
             return 0;
 
-            SqliteEmbeddedHostedService StartService(SqliteEmbeddedFoundation host) => protection is null
+            SqliteEmbeddedHostedService StartService(SqliteEmbeddedFoundation host) => (protection is null
                 ? host.CreateHostedService(model, Escalate, loop, fenceInBatch)
-                : host.CreateHostedServiceWithChildBirthProtection(model, protection.ProtectAsync, Escalate, options: loop, fenceInBatch: fenceInBatch);
+                : host.CreateHostedServiceWithChildBirthProtection(model, protection.ProtectAsync, Escalate, options: loop, fenceInBatch: fenceInBatch)).WithJobs(tenant.Tenant, model);
 
             SqliteEmbeddedFoundation OpenFoundation(string node) => new(path, node, model.Type);
 

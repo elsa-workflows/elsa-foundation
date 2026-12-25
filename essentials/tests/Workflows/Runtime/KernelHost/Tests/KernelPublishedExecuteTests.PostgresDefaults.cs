@@ -38,9 +38,9 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_one_connection_string_takes_the_atomic_path_with_no_settings()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-        await using var database = await SharedPostgresDatabase.CreateAsync("defaults_shared", deadline.Token);
+        await using var database = await PostgresTestDatabase.CreateAsync("defaults_shared", deadline.Token);
         await using var app = await BuildAtomicHostAsync(null, database.ConnectionString, null, deadline.Token,
             firstTurn: null, owners: null, atomicAdmission: null);
         // A host-owned migration (OpenIddict's, say) can create its tables before the shell starts: the kernel still installs.
@@ -64,9 +64,9 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_explicit_settings_override_the_defaults_on_one_connection_string()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-        await using var database = await SharedPostgresDatabase.CreateAsync("defaults_explicit", deadline.Token);
+        await using var database = await PostgresTestDatabase.CreateAsync("defaults_explicit", deadline.Token);
         await using var app = await BuildAtomicHostAsync(null, database.ConnectionString, null, deadline.Token,
             firstTurn: null, owners: null, atomicAdmission: false);
         var storage = await RunDefaultsAsync(app, deadline.Token);
@@ -78,10 +78,10 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_separate_databases_fall_back_to_the_pin_first_path()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-        await using var foundation = await SharedPostgresDatabase.CreateAsync("defaults_foundation", deadline.Token);
-        await using var runtimeDatabase = await SharedPostgresDatabase.CreateAsync("defaults_runtime", deadline.Token);
+        await using var foundation = await PostgresTestDatabase.CreateAsync("defaults_foundation", deadline.Token);
+        await using var runtimeDatabase = await PostgresTestDatabase.CreateAsync("defaults_runtime", deadline.Token);
         await using var app = await BuildAtomicHostAsync(foundation.ConnectionString, runtimeDatabase.ConnectionString, null, deadline.Token,
             firstTurn: null, owners: null, atomicAdmission: null);
         var storage = await RunDefaultsAsync(app, deadline.Token);
@@ -96,17 +96,16 @@ public sealed partial class KernelPublishedExecuteTests
     [InlineData(false)]
     public async Task PostgreSql_a_host_that_validates_runs_workflows_without_permission_to_create_tables(bool oneDatabase)
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
         var user = $"kernel_app_{Guid.NewGuid():N}";
         var password = Guid.NewGuid().ToString("N");
-        var maintenance = Environment.GetEnvironmentVariable(SharedDatabase)!;
-        await SharedPostgresDatabase.ExecuteAsync(maintenance, $"CREATE ROLE {user} LOGIN PASSWORD '{password}'", token);
+        await PostgresTestDatabase.ExecuteAsync(PostgresTestDatabase.Server, $"CREATE ROLE {user} LOGIN PASSWORD '{password}'", token);
         try
         {
-            await using var engine = await SharedPostgresDatabase.CreateAsync("restricted_engine", token);
-            await using var runtime = await SharedPostgresDatabase.CreateAsync("restricted_runtime", token);
+            await using var engine = await PostgresTestDatabase.CreateAsync("restricted_engine", token);
+            await using var runtime = await PostgresTestDatabase.CreateAsync("restricted_runtime", token);
             var engineOwner = oneDatabase ? runtime.ConnectionString : engine.ConnectionString;
             // A pipeline applies the migrations as the owner of the database.
             await Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.ActorFoundationMigrations.ApplyPostgreSqlAsync(engineOwner, new(), cancellationToken: token);
@@ -124,10 +123,10 @@ public sealed partial class KernelPublishedExecuteTests
 
             Assert.Equal(oneDatabase, storage.AtomicFirstTurn);
             var denied = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
-                SharedPostgresDatabase.ExecuteAsync(As(engineOwner), "CREATE TABLE not_allowed (id integer)", token));
+                PostgresTestDatabase.ExecuteAsync(As(engineOwner), "CREATE TABLE not_allowed (id integer)", token));
             Assert.Equal(Npgsql.PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
         }
-        finally { await SharedPostgresDatabase.ExecuteAsync(maintenance, $"DROP ROLE {user}", CancellationToken.None); }
+        finally { await PostgresTestDatabase.ExecuteAsync(PostgresTestDatabase.Server, $"DROP ROLE {user}", CancellationToken.None); }
     }
 
     // Publishes one workflow, starts the shell, runs the workflow to its end through Execute and returns the storage.

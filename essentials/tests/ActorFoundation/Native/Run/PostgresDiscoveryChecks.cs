@@ -76,7 +76,7 @@ internal static class PostgresDiscoveryChecks
         if (birth)
         {
             var fixedClient = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-            await ProductStore.EnableOwnerAsync(fixedClient, stop);
+            await fixedClient.PrepareOwnerAsync(stop);
             await fixedClient.BindWorkerRootsAsync([(future!.Tenant, future.Reference.Id),
                 (locals[0].Tenant, locals[0].Reference.Id)], stop);
             var fixedPage = await fixedClient.PollAsync(partition, ((Worker)owner).Fences.Single().Epoch, TimeSpan.Zero, 1, stop);

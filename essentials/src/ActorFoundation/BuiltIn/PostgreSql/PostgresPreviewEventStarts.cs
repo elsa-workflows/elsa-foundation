@@ -14,9 +14,8 @@ public static partial class PostgresPreviewHosting
     {
         ArgumentNullException.ThrowIfNull(create);
         ArgumentNullException.ThrowIfNull(scope);
-        requests?.RequireEventBinding(create);
+        requests?.RequireSharedStore(create);
         using var db = create();
-        if (!db.UsesRootEventStarts) throw new StoreFormatException("The selected PostgreSQL profile does not support Event starts.");
         return new EventStarts(new PostgresRootAdmission(create, TimeSpan.Zero, pressure: requests?.Pressure, wake: requests?.Wake), scope.Tenant);
     }
 

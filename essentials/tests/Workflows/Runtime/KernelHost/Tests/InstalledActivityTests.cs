@@ -429,8 +429,7 @@ public sealed class InstalledActivityTests
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var installed = new LegacyActivitySource(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), scope.ServiceProvider).Activities();
-        var fault = Assert.Single(installed, registration => registration.Descriptor.Type == Types.Fault);
+        var fault = Assert.Single(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>(), registration => registration.Descriptor.Type == Types.Fault);
         Assert.IsType<Elsa.Activities.Primitives.Activities.Fault>(fault.Create(scope.ServiceProvider));
         var call = Call(new JsonObject { ["code"] = code, ["message"] = message, ["category"] = category, ["faultType"] = faultType })
             with { Activity = Types.Fault, CreateActivity = fault.Create };
@@ -924,7 +923,7 @@ public sealed class InstalledActivityTests
         var tenant = Elsa.ActorFoundation.Hosting.EmbeddedTenant.Bind(Elsa.Persistence.Core.Models.PersistenceScope.DefaultValue);
         var testTenant = Elsa.ActorFoundation.Hosting.EmbeddedTenant.Isolate(tenant, "workflow-test-run");
         var shell = new Elsa.Workflows.Runtime.KernelHosting.KernelShellRuntime(null!, null!, expressions: null!, null!, null!,
-            new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant);
+            new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant, new(1, 1));
 
         Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(tenant.Tenant));
         Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(testTenant.Tenant));
@@ -1466,7 +1465,6 @@ public sealed class InstalledActivityTests
     {
         const string activityKey = "Elsa.ReadLine";
         const string reason = "This host has no interactive console for Read Line. Choose an input or a form instead.";
-        var type = typeof(Elsa.Activities.Primitives.Activities.ReadLine);
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
         new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
@@ -1474,11 +1472,7 @@ public sealed class InstalledActivityTests
         using var scope = provider.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<Declared.IActivityRegistry>();
         var installed = Assert.Single(registry.All, entry => entry.Descriptor.Type == activityKey);
-        var legacy = Assert.Single(new LegacyActivitySource(
-            [new RuntimeActivityRegistration(type, _ => reason)], scope.ServiceProvider).Activities());
-        Assert.Equal(type, installed.ImplementationType);
-        Assert.Equal(legacy.BindingImplementationType, installed.BindingImplementationType);
-        Assert.Equal(JsonSerializer.Serialize(legacy.Descriptor), JsonSerializer.Serialize(installed.Descriptor));
+        Assert.Equal(typeof(Elsa.Activities.Primitives.Activities.ReadLine), installed.ImplementationType);
         Assert.Equal(reason, installed.Unavailable);
         var node = Node("read", activityKey, version: installed.Descriptor.Version);
         var executable = Executable(node);
@@ -1490,10 +1484,6 @@ public sealed class InstalledActivityTests
             NativeExecutableMapper.MapForRun(executable, new(Schedules: false, Timers: false), null, registry));
         Assert.True(run.IsRegistrationRefusal);
         Assert.Equal(("read", reason), (run.Node, run.Reason));
-
-        Assert.Null(LegacyActivitySource.BridgeFor(installed));
-        Assert.DoesNotContain(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == type);
-        Assert.Equal(reason, Assert.Throws<InvalidOperationException>(() => installed.Create(scope.ServiceProvider)).Message);
     }
 
     [Fact]

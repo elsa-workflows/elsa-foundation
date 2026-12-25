@@ -1,19 +1,19 @@
 import React, { useState } from "react";
 import { createEndpointContext } from "@elsa-workflows/studio-sdk";
-import { useTestRunObservation } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useTestRunObservation";
-import { ValidationPanel, WorkflowRuntimePanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorPanels";
+import { useTestRunObservation } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/useTestRunObservation";
+import { ValidationPanel, WorkflowRuntimePanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorPanels";
 import {
   createValidationActivityLabels,
   humanizeValidationErrors
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/validationActivityLabels";
-import { flowchartStructureKind } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/flowchartStartNode";
+} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationActivityLabels";
+import { flowchartStructureKind } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/flowchartStartNode";
 import type {
   ActivityCatalogItem,
   ActivityNode,
   ValidationError,
   WorkflowDraft,
   WorkflowTestRunView
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const writeLine: ActivityCatalogItem = {
   activityVersionId: "write-line-v1",

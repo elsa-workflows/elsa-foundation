@@ -6,20 +6,6 @@ namespace Kernel.EntityFramework;
 
 internal static partial class RootEventAdmission
 {
-    internal const string PreparedWaitReceiptTable = "FoundationPreparedWaitReceipts";
-
-    internal static string PreparedWaitReceiptColumns(bool sqlite)
-    {
-        var key = sqlite ? "TEXT" : "text COLLATE \"C\"";
-        return FormattableString.Invariant($"""
-            "Tenant" {key} NOT NULL, "Operation" {key} NOT NULL CHECK (length("Operation") = 64),
-            "Request" {key} NOT NULL CHECK (length("Request") = 64),
-            "Cohort" {key} NOT NULL CHECK (length("Cohort") = 64),
-            "Count" INTEGER NOT NULL CHECK ("Count" BETWEEN 0 AND {FoundationMetadataLimits.MaxTurnSends}),
-            PRIMARY KEY ("Tenant", "Operation")
-            """);
-    }
-
     internal static PreparedWaitDelivery[] SnapshotPreparedWaitDeliveries(string operation, string sourceDigest,
         IReadOnlyList<PreparedWaitDelivery> deliveries)
     {
@@ -34,13 +20,12 @@ internal static partial class RootEventAdmission
     }
 
     internal static async Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(KernelDb db, string tenant, string operation,
-        string sourceDigest, PreparedWaitDelivery[] deliveries, bool allowNew, long now, TimeSpan window, RootAdmissionPressure.Attempt? pressure,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+        string sourceDigest, PreparedWaitDelivery[] deliveries, bool allowNew, long now, TimeSpan window, RootAdmissionPressure.Attempt? pressure, CancellationToken token)
     {
-        if (!db.UsesPreparedWaitDelivery || db.Database.CurrentTransaction is null)
+        if (db.Database.CurrentTransaction is null)
             throw new NotSupportedException("Prepared waits require the selected Foundation admission transaction.");
         var request = FoundationRootCreator.OperationDigest(DurableKeyJson.Write(new { sourceDigest, deliveries }));
-        if (await LiveEventStatements.For(db).ReadWaitReceiptAsync(db, tenant, operation, Apply, token) is { } saved)
+        if (await LiveEventStatements.For(db).ReadWaitReceiptAsync(db, tenant, operation, token) is { } saved)
         {
             if (saved.Request != request) throw new InvalidOperationException("The source identity already names a different wait handoff.");
             return new(saved.Cohort, saved.Count);
@@ -54,11 +39,11 @@ internal static partial class RootEventAdmission
         foreach (var delivery in deliveries)
         {
             var key = tenant + "_" + delivery.Key;
-            var waits = await ReadWaitsAsync(db, LiveEventStatements.For(db), tenant, key, Apply, token);
+            var waits = await LiveEventStatements.For(db).ReadWaitsAsync(db, tenant, key, token);
             if (waits.Count == 0) continue;
             var conflicts = delivery.RequiredWaitSuffix is { } suffix
-                ? waits.Any(wait => wait.Wait?.EndsWith(suffix, StringComparison.Ordinal) != true &&
-                    (delivery.AlternateWaitSuffix is not { } alternate || wait.Wait?.EndsWith(alternate, StringComparison.Ordinal) != true))
+                ? waits.Any(wait => !wait.Wait.EndsWith(suffix, StringComparison.Ordinal) &&
+                    (delivery.AlternateWaitSuffix is not { } alternate || !wait.Wait.EndsWith(alternate, StringComparison.Ordinal)))
                 : delivery.Payload is null;
             // The extra row is the bounded read's overflow marker. A probe must never vouch for
             // unseen matches, even when every row in its returned page has the expected stamp.
@@ -68,16 +53,16 @@ internal static partial class RootEventAdmission
             if (waits.Count > FoundationMetadataLimits.MaxTurnSends - messages.Count) throw FanoutFull();
             foreach (var wait in waits)
             {
-                if (!FoundationMetadataLimits.FitsLiveWaitName(wait.Wait!)) throw new StoreFormatException("A committed event wait has an invalid identity.");
+                if (!FoundationMetadataLimits.FitsLiveWaitName(wait.Wait)) throw new StoreFormatException("A committed event wait has an invalid identity.");
                 // Use the existing detached matched-event wire without registering a public publication or Event start.
                 var (header, payload, kind) = EncodeDirect(eventId, 1, Kinds.Event, content, null, held: false,
-                    new(key, wait.Wait!), eventOccurrence: occurrence);
+                    new(key, wait.Wait), eventOccurrence: occurrence);
                 bytes += Encoding.UTF8.GetByteCount(header) + (payload is null ? 0 : Encoding.UTF8.GetByteCount(payload));
                 if (!FitsEnvelope(header, payload) || bytes > FoundationMetadataLimits.MessageContentBytes) throw FanoutFull();
                 messages.Add(new MessageEntity
                 {
-                    Id = PublicEventOccurrence(wait.Reference!, occurrence, eventId, wait.Wait!), InboxScope = InboxKey.FoundationOccurrenceScope,
-                    Target = wait.Actor!, Partition = wait.Partition!.Value, Kind = kind, Start = header, Payload = payload
+                    Id = PublicEventOccurrence(wait.Reference, occurrence, eventId, wait.Wait), InboxScope = InboxKey.FoundationOccurrenceScope,
+                    Target = wait.Actor, Partition = wait.Partition, Kind = kind, Start = header, Payload = payload
                 });
             }
         }
@@ -88,14 +73,11 @@ internal static partial class RootEventAdmission
             pressure?.Require(selected.Select(message => message.Partition).Distinct().ToArray());
             var until = checked(now + (long)window.TotalMilliseconds);
             foreach (var batch in selected.GroupBy(message => message.Payload, StringComparer.Ordinal))
-                await LiveEventStatements.For(db).EnqueueAsync(db, batch.ToList(), until, Apply, "/*event-source*/", token);
+                await LiveEventStatements.For(db).EnqueueAsync(db, batch.ToList(), until, token);
         }
         var cohort = FoundationRootCreator.OperationDigest(DurableKeyJson.Write(selected.Select(message => message.Id).ToArray()));
-        if (await LiveEventStatements.For(db).InsertWaitReceiptAsync(db, tenant, operation, request, cohort, selected.Length, Apply,
-                token) != 1)
-            throw new StoreFormatException("The prepared wait receipt did not commit in the pinned source.");
+        if (await LiveEventStatements.For(db).InsertWaitReceiptAsync(db, tenant, operation, request, cohort, selected.Length, token) != 1)
+            throw new StoreFormatException("The prepared wait receipt was not stored.");
         return new(cohort, selected.Length);
-
-        FormattableString Apply(FormattableString sql) => BindEventSource(sql, bind);
     }
 }

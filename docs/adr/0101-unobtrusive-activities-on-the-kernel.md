@@ -120,6 +120,15 @@ key and version, and the registry resolves that pin by one rule:
 - A registered version older than the pin is refused the same way: the host must deploy the package the
   definition was published against.
 
+*Amended 2026-12-24 (#7181).* A workflow file pins the same way. Every `activityVersionId`, in files, the catalog and
+the API, is `{type key}@{version}` without build metadata, for example `Elsa.WriteLine@4.0.0`; people write these files
+by hand, so this form is fixed from 4.0 on. When a host loads a file, it replaces each pin by the installed version the
+rule above gives, so a file runs on every build that can run its published workflow. A reusable activity keeps the exact
+version its author gave it. Source builds carry their line's version (`4.0.0-dev`), which sorts below every preview and
+release of that line, so files they write load there too. An activity's own `[Version]` is part of this contract: its
+major must not change between releases without keeping the earlier major registered and in the catalog. An id has at
+most 128 characters.
+
 ### 2. One public registration contract
 
 A module or host registers an activity with one call, in its feature's `ConfigureServices`:
@@ -157,9 +166,10 @@ declared traits, with the meaning they have today:
 
 **Background timeouts.** The host and modules use `BoundedTimeout` from `Elsa.Primitives` for their shared JSON
 interpretation and one-day bound. The host gives the model a reader, so the model references only its contracts. The
-model fixes the durable deadline when it schedules the job, including queue time. A worker's module controls each
-attempt's transport cancellation using the worker token and the same parsed input. An invalid timeout keeps the
-model's declared fallback deadline. Send HTTP Request refuses the invalid value before sending.
+model saves the limit with the job. It counts from the moment a host starts the activity, because an author sets it for
+the work and not for a busy cluster. A new attempt after a host failure gets the full limit again. A worker's module
+controls each attempt's transport cancellation using the worker token and the same parsed input. An invalid timeout keeps
+the declared fallback. Send HTTP Request refuses the invalid value before sending.
 
 **Invocation variables and execution settings.** A leaf requests `IActivityVariables` with
 `UsesInvocationVariables`. The engine supplies it only to an inline invocation with the existing published access plan.

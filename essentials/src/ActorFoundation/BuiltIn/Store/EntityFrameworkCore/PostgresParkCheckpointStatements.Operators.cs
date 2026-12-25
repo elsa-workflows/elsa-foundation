@@ -33,7 +33,7 @@ internal sealed partial class PostgresParkCheckpointStatements
         // Without Park arrivals, or while its Park is being cleared, the parked root withholds its ordinary inputs, so the
         // settled prefix is its operator rows. The envelope comparison binds a held command's exact reply address.
         if (!await SettleRootInputsAsync(db, refusal.Root.Reference, new(refusal.Root.Actor, 1), [refusal.Command.InboxKey], [refusal.Command], refusal.Issue,
-                suspended: !db.UsesRootParkArrivals || prior.ClearingKind is not null, token, includePrivateInputs: false, parked: true)) return false;
+                suspended: prior.ClearingKind is not null, token, includePrivateInputs: false, parked: true)) return false;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "Instances" SET "Revision" = {refusal.JournalRevision}, "FoundationWriteRevision" = {refusal.JournalRevision},
                 "FoundationParkClearing" = CASE WHEN {refusal.Stops} THEN NULL ELSE "FoundationParkClearing" END,
@@ -62,10 +62,10 @@ internal sealed partial class PostgresParkCheckpointStatements
                     AND (NOT {refusal.Stops} OR "FoundationParkClearing" IS NULL AND "FoundationParkClearingKind" IS NULL AND "FoundationParkCleared" IS NULL)
                     AND sha256(convert_to("State", 'UTF8')) = {prior.StateDigest}
                     AND sha256(convert_to("FoundationHeader", 'UTF8')) = {prior.HeaderDigest})
-                AND (NOT {db.UsesRootParkInspection} OR EXISTS (SELECT 1 FROM "FoundationActorList"
+                AND EXISTS (SELECT 1 FROM "FoundationActorList"
                     WHERE "Tenant" = {refusal.Root.Tenant} AND "Reference" = {refusal.Root.Reference} AND "Status" = {(int)InstanceStatus.Faulted}
                         AND "ParkAt" = {prior.At} AND "ParkFault" = {prior.Fault}
-                        AND "ParkResolution" IS NOT DISTINCT FROM {ParkResolutionFor(refusal.Stops ? null : prior.ClearingKind)}::text))
+                        AND "ParkResolution" IS NOT DISTINCT FROM {ParkResolutionFor(refusal.Stops ? null : prior.ClearingKind)}::text)
             AS "Value"
             """).SingleAsync(token);
     }
@@ -76,7 +76,7 @@ internal sealed partial class PostgresParkCheckpointStatements
     /// </summary>
     internal override async Task<bool> BindParkedTerminateAsync(KernelDb db, RootParkedTerminate terminate, CancellationToken token)
     {
-        var parentTerminate = db.UsesRootChildren && IsRootChildTerminate(terminate.Command);
+        var parentTerminate = IsRootChildTerminate(terminate.Command);
         var locked = await db.Database.SqlQuery<LockedParkedRoot>($"""
             SELECT i."FoundationParkAt" AS "At", i."Fault", sha256(convert_to(i."State", 'UTF8')) AS "StateDigest",
                 sha256(convert_to(i."FoundationHeader", 'UTF8')) AS "HeaderDigest", i."StateVersion",
@@ -116,7 +116,7 @@ internal sealed partial class PostgresParkCheckpointStatements
         var persistedCommand = parentTerminate ? terminate.Command with { Operator = null } : terminate.Command;
         if (KeptSetDigest(kept) != terminate.KeptDigest || page.Length != terminate.Count || terminate.Ends != (page.Length == kept.Count) ||
             !await SettleRootInputsAsync(db, terminate.Root.Reference, new(terminate.Root.Actor, 1), [terminate.Command.InboxKey], [persistedCommand], terminate.SelfIssuer,
-                suspended: !db.UsesRootParkArrivals || prior.ClearingKind is not null, token, includePrivateInputs: false, parked: true)) return false;
+                suspended: prior.ClearingKind is not null, token, includePrivateInputs: false, parked: true)) return false;
         var window = terminate.Command.Operator!.RootParkWindow!.Value;
         if (!await ClearParkRowsAsync(db, terminate.Root, page, window, token) ||
             terminate.Ends && !await AbandonParkPublicationsAsync(db, terminate.Root, token)) return false;
@@ -124,7 +124,7 @@ internal sealed partial class PostgresParkCheckpointStatements
         // S5b-3b: a protected Delete's end keeps the row Faulted and its Suspended flag.
         var discards = terminate.Ends && terminate.Command.Kind == Kinds.Delete;
         var status = terminate.Ends && !discards ? InstanceStatus.Cancelled : InstanceStatus.Faulted;
-        if (terminate.Ends && db.UsesRootChildren && !await ClearTerminalRootSelfAsync(db, new(terminate.Root.Actor, 1), terminate.Root.Partition,
+        if (terminate.Ends && !await ClearTerminalRootSelfAsync(db, new(terminate.Root.Actor, 1), terminate.Root.Partition,
             terminate.Expected, terminate.SelfIssuer, includeImmediate: false, token)) return false;
         FormattableString end = $"""
             UPDATE "Instances" SET "Revision" = {terminate.JournalRevision}, "FoundationWriteRevision" = {terminate.JournalRevision},
@@ -145,12 +145,13 @@ internal sealed partial class PostgresParkCheckpointStatements
             return false;
         await WriteRootListAsync(db, terminate.Root.Actor, null, token);
         if (!terminate.BindParkJobPage(job, out var effects)) return false;
-        if (job is { } pinnedJob && (pinnedJob.Live is { } live
-            ? effects?.JobPage is null && !await DeleteRootTimedRowsAsync(db, new(terminate.Root.Actor, 1), live.Ids, token)
-            : !await ClearConsumedRootJobAsync(db, terminate.Root.Actor, terminate.Root.Partition, pinnedJob.ConsumedId, token))) return false;
+        if (job is { } pinnedJob && (
+            !await ClearConsumedRootJobAsync(db, terminate.Root.Actor, terminate.Root.Partition, pinnedJob.ConsumedId, token) ||
+            pinnedJob.Live is { } live && effects?.JobPage is null &&
+                !await DeleteRootTimedRowsAsync(db, new(terminate.Root.Actor, 1), live.Ids, token))) return false;
         // An Open withholds the root's inputs until the end: one the owner read ahead is marked unseen, and the owner forgets
         // its copy by the same predicate (Worker), so the next poll reads it again under the clearing's filter.
-        if (terminate.Clearing is null && !terminate.Ends && ClearsParkInPages(db))
+        if (terminate.Clearing is null && !terminate.Ends)
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE "Messages" SET "Seen" = 0, "Trial" = 0
                 WHERE "Target" = {terminate.Root.Actor} AND "Partition" = {terminate.Root.Partition}
@@ -183,11 +184,11 @@ internal sealed partial class PostgresParkCheckpointStatements
                     AND "FoundationTerminalRevision" IS NOT DISTINCT FROM {(terminate.Ends ? terminate.JournalRevision : null)}::bigint
                     AND "StateVersion" = {prior.StateVersion} AND sha256(convert_to("State", 'UTF8')) = {prior.StateDigest}
                     AND sha256(convert_to("FoundationHeader", 'UTF8')) = {prior.HeaderDigest})
-                AND (NOT {db.UsesRootParkInspection} OR EXISTS (SELECT 1 FROM "FoundationActorList"
+                AND EXISTS (SELECT 1 FROM "FoundationActorList"
                     WHERE "Tenant" = {terminate.Root.Tenant} AND "Reference" = {terminate.Root.Reference}
                         AND "Status" = {(int)status}
                         AND "ParkResolution" IS NOT DISTINCT FROM {ParkResolutionFor(terminate.Ends ? null : terminate.Command.Kind)}::text
-                        AND ("ParkAt" IS NULL) = {terminate.Ends} AND ("EndedAt" IS NOT NULL) = {terminate.Ends}))
+                        AND ("ParkAt" IS NULL) = {terminate.Ends} AND ("EndedAt" IS NOT NULL) = {terminate.Ends})
             AS "Value"
             """).SingleAsync(token);
     }

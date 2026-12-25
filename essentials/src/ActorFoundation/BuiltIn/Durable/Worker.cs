@@ -570,9 +570,10 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         }
         if (!LeaseUsable()) return null;
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
-        // A page already in flight is integrated before accepting the result and retiring its exact cached pair.
-        var processedWorkerResult = HasWorkerResults;
-        if (processedWorkerResult) await AcceptQualifiedWorkerResultAsync(cancellationToken);
+        // A page already in flight is integrated before accepting a result and retiring its exact cached pair.
+        // The turns of all results that wait now share the next poll and flush.
+        var results = WaitingWorkerResults;
+        for (var left = results; left > 0 && await TryAcceptWorkerResultAsync(cancellationToken); left--) { }
         if (!LeaseUsable()) return null;
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         if (_backlog is not null)
@@ -623,7 +624,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         }
         if (!Owns) return null;
         Evict();
-        if (busy || turns > 0 || processedWorkerResult || HasWorkerResults || cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
+        if (busy || turns > 0 || results > 0 || WaitingWorkerResults > 0 || cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         var now = Now;
         var next = _items.Values.Where(i => !i.Taken && i.Message.Due is { } due && due > now).Select(i => i.Message.Due!.Value - now)
             .Concat(_slots.Values.Where(s => s.Unwritten && s.Until > now).Select(s => s.Until - now)).DefaultIfEmpty(long.MaxValue).Min();
@@ -1221,7 +1222,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     internal long Monotonic => _options.Monotonic();
 
     /// <summary>A wake, a job result or a deferred job came since the last pass: the next call must run a pass.</summary>
-    internal bool PassWanted => _woken || AnswerWaiting || !_inlineStarts.IsEmpty || HasWorkerResults || QueuedInlineRootCount != 0 ||
+    internal bool PassWanted => _woken || AnswerWaiting || !_inlineStarts.IsEmpty || WaitingWorkerResults > 0 || QueuedInlineRootCount != 0 ||
         !_jobPublications.IsEmpty || Volatile.Read(ref _jobsDeferredByCancellation) != 0 || _schedulerRetries.Count > 0;
 
     internal int QueuedInlineRootCount { get { lock (_turnSync) return _queuedInlineRoots.Count; } }
@@ -2797,7 +2798,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
 
     // A qualified raw job has a separate durable worker attempt. Reading its ticket in the workflow
     // owner does not enter a callback or supply evidence for the workflow owner's poison trial.
-    private bool UsesWorkerAssignment(Message message) => _type is ActorAdapter { UsesWorkerAssignments: true } &&
+    private bool UsesWorkerAssignment(Message message) => _type is ActorAdapter { HoldsRoots: true } &&
         message is { Kind: Kinds.Job, InboxScope: > 0 };
 
     private void StartJob(Delivery ticket, CancellationToken cancellationToken)
@@ -3731,14 +3732,13 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 unit.Consumed is [{ Durable: true, RootCreator: { } witness } source] && ReferenceEquals(source.Message, witness.Envelope)
                 ? witness : null),
             FoundationInlinePark = inlinePark,
-            FoundationInlineJob = unit.FoundationInlineJob,
             FoundationParkedJob = unit.FoundationParkedJob,
             FoundationRootOperator = unit.Consumed is [var qualified] && qualified.Message.Operator is { } command &&
                 (command.RootHeldReply || unit.Row?.FoundationDispatchHeader is not null ||
                     unit.Delete && command is { QualifiedTerminal: not null } or { RootThenDelete: true } or { RootParkMark: not null })
                     ? qualified.Message : null,
             FoundationRootRefusedInput = unit.FoundationRootRefusedInput,
-            FoundationRootJobCompletion = unit.FoundationInlineJob is null && unit.Row?.FoundationDispatchHeader is not null &&
+            FoundationRootJobCompletion = unit.Row?.FoundationDispatchHeader is not null &&
                 unit.Consumed is [{ IsWorkerJobCompletion: true, Original: { } original } completed] &&
                 (completed.JobDeadline is null || _type.RootTimedJobPublicationClock is not null)
                     ? new((original with { }).AsKernelTicket(), (completed.Message with { }).AsKernelTicket(),
@@ -3890,7 +3890,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         // inserted, not updated at its revision.
         if (unit.Row is not null) unit.Expected = null;
         if (Has(Flaw.ForgetShortWaits)) return;
-        CaptureInlineJobWinner(unit);
         // Public results held by the turn already have their settled row staged above. Legacy jobs retain their F7 ticket.
         var prior = _items.Values.Where(i => !i.Durable && Canonical(i.Message.Target.Id) == unit.Instance && !unit.Consumed.Contains(i)
                      && !unit.Cancelled.Contains(i.Message.InboxKey) && unit.HeldJobResults?.ContainsKey(i) != true)
@@ -3900,37 +3899,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             unit.Promoted.Add(item.Message.InboxKey);
         }
         unit.Sent.InsertRange(0, prior.Select(item => item.Original ?? item.Message));
-    }
-
-    private void CaptureInlineJobWinner(TurnOutcome unit)
-    {
-        if (_type.RootTimedJobPublicationClock is null || unit.OpensPark || unit.FoundationInlineJob is not null ||
-            unit.Row is not { Status: InstanceStatus.Running, Jobs: not null } row ||
-            unit.Slot?.Row is not { FoundationInlineBirth: not null, Jobs: not null } checkpoint || row.Jobs != checkpoint.Jobs ||
-            PendingPromotion(unit) is not InlineRootCreatorWitness || JobRegistry.Read(row.Jobs) is not [var registered]) return;
-        var key = InboxKey.Ticket(row.Id, registered.Key, row.Creation, registered.Generation);
-        if (_items.GetValueOrDefault(key) is not { Durable: false } item || unit.Cancelled.Contains(key)) return;
-        var original = item.Original ?? item.Message;
-        if (!original.HasIssuedTicket || RootJobTicket.Read(original, row.Id, row.Model, timed: true) is not { } ticket) return;
-        var deadline = RootJobTicket.Deadline(row.Id, ticket);
-        if (_items.GetValueOrDefault(deadline.InboxKey) is not { Durable: false, Message: { } timer } ||
-            !timer.HasIssuedTicket || timer.WithoutTicketAuthority() != deadline) return;
-
-        RootJobCompletion? callback = null;
-        string payload;
-        if (item.IsWorkerJobCompletion && item.CompletedAt < ticket.Deadline && RootJobTicket.MatchesCompletion(original, item.Message, ticket.Key))
-        {
-            callback = new(original, (item.Message with { }).AsKernelTicket(), item.CompletedAt);
-            payload = item.Message.Payload!;
-        }
-        else if (item.JobDeadlineClosed && Now >= ticket.Deadline)
-            payload = Json.Write(new JobFinished(ticket.Key, null, "timeout"));
-        else return;
-        var result = RootJobTicket.RecordedResult(row.Id, ticket.Key, registered.Generation, payload);
-        unit.FoundationInlineJob = new(checkpoint, original, timer, result, callback);
-        unit.Cancelled.Add(key);
-        unit.Cancelled.Add(deadline.InboxKey);
-        unit.Sent.Add(result);
     }
 
     /// <summary>Decision 4: an instance kept in memory ended there, and its turn leaves nothing that is a row.</summary>
@@ -4052,14 +4020,13 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             _woken = true;
         }
         if (unit.Slot is { CurrentRow.Status: InstanceStatus.Faulted } restored && unit.Row is { Status: InstanceStatus.Running } recovered &&
-            unit.Consumed is [{ Message.Operator: { RootParkMark: not null } recover }])
+            unit.Consumed is [{ Message.Operator.RootParkMark: not null }])
         {
             // Recover reads the released cohort before other inputs. An entered timed ticket of this
             // same generation keeps its driver and waits for its durable row to be read again.
             foreach (var item in restored.Inbox.Where(item => item.Durable && !item.Taken).ToArray())
             {
-                if (recover.RootParkFacts is { KeepsRegisteredJob: true } && item.IsDurableJobTicket &&
-                    item.JobDeadline is not null && Volatile.Read(ref item.JobEntered) && item.Key is { } key &&
+                if (item.IsDurableJobTicket && item.JobDeadline is not null && Volatile.Read(ref item.JobEntered) && item.Key is { } key &&
                     item.Message.TargetCreation == recovered.Creation && JobRegistry.Generation(recovered, key) == item.Message.JobGeneration)
                     (item.Marked, item.AwaitPoll) = (false, true);
                 else Forget(item);
@@ -4174,9 +4141,11 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         }
         if (unit.FoundationCatchUpStep is not null || unit.Subscribed.Exists(wait => wait.FoundationKeepsEvents)) _woken = true;
         if (release == ReplyRelease.AfterCommit && !unit.OpensPark && unit.Sent.Count != 0 &&
-            _type is ActorAdapter { UsesWorkerAssignments: true } owner && Volatile.Read(ref owner.WakeQueued) is { } notify)
+            _type is ActorAdapter { HoldsRoots: true } owner && Volatile.Read(ref owner.WakeQueued) is { } notify)
             foreach (var queued in unit.Sent)
                 if (UsesWorkerAssignment(queued) && !unit.Volatile.Contains(queued.InboxKey)) notify(queued.Target.Partition);
+        if (unit is { Slot.Row.Jobs: { } registered, Row: { } next } && next.Jobs != registered && _type is ActorAdapter { WakeRunning: { } recheck })
+            recheck(next.Id);
         if (!handOver)
             foreach (var message in unit.Sent)
                 if (Holds(message.Target.Partition) && message.Due is null && !unit.Volatile.Contains(message.InboxKey) && !unit.Promoted.Contains(message.InboxKey)) _behind[message.InboxKey] = message.Target.Partition;

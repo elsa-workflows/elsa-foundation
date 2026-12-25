@@ -514,10 +514,10 @@ Recorded when #2080 made packing read the calculator's output
   names the branch, not the commit, so two commits on one branch compute one version with different contents, and a
   feed would hold one of them behind a version the other also claims. Previews come from `main`. `packages.yml` packs
   a branch build for its run's artifact and pushes nothing.
-- **A computed build stamps the package version on its assemblies too; a dev build does not.** With the calculator's
-  output, `Version` is the package version, as `packages.yml`'s `/p:Version` makes it today. Without it only the
-  package version is `<major.minor>.0-dev`: CLR activity versions and assembly-qualified names derive from the
-  assembly version, and committed baselines hold them, so a dev build keeps the SDK's default.
+- **Every build stamps the package version on its assemblies too.** With the calculator's output, `Version` is the
+  computed version; without it, `<major.minor>.0-dev`. A class without `[Version]` takes its activity version from the
+  assembly, and workflow files pin that version (ADR 0101 section 1), so a dev build must not claim another major
+  than the builds published from it (#7181).
 - **FR-018's fingerprint is a file in the package**, `elsa-input-fingerprint.json` at its root, because NuGet has no
   custom nuspec metadata and silently drops an element it does not know; "in its metadata" is met by the source
   commit, which is the nuspec's `repository` `commit`, and by the fingerprint travelling in the package itself.

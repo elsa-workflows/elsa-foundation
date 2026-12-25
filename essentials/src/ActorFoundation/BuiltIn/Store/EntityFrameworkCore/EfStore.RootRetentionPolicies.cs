@@ -8,37 +8,10 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal const string RetentionPolicyTable = "FoundationRetentionPolicies";
-
     private static readonly ActorRetentionPolicy DefaultRetentionPolicy = new(0, new());
 
     internal sealed record RetentionPolicyRow(string ActorType, long Revision, long? FinishedTicks, long? CancelledTicks,
         long? FaultedTicks, byte[] Authentication);
-
-    internal static string RetentionPolicyColumns(bool sqlite)
-    {
-        var ordinal = sqlite ? "BINARY" : "\"C\"";
-        var tenant = sqlite ? """
-            length("Tenant") BETWEEN 1 AND 64 AND instr("Tenant", char(0)) = 0 AND "Tenant" NOT GLOB '*[^a-z0-9-]*'
-            """ : """ length("Tenant") BETWEEN 1 AND 64 AND "Tenant" !~ '[^a-z0-9-]' """;
-        var integer = sqlite ? "INTEGER" : "bigint";
-        var blob = sqlite ? "BLOB" : "bytea";
-        return $"""
-            "Tenant" TEXT COLLATE {ordinal} NOT NULL PRIMARY KEY CHECK ({tenant}),
-            "ActorType" TEXT COLLATE {ordinal} NOT NULL CHECK (length("ActorType") BETWEEN 1 AND {6 * FoundationMetadataLimits.NameBytes + 2}),
-            "Revision" {integer} NOT NULL CHECK ("Revision" > 0),
-            "FinishedTicks" {integer} CHECK ("FinishedTicks" >= 0),
-            "CancelledTicks" {integer} CHECK ("CancelledTicks" >= 0),
-            "FaultedTicks" {integer} CHECK ("FaultedTicks" >= 0),
-            "Authentication" {blob} NOT NULL CHECK (length("Authentication") = 32)
-            """;
-    }
-
-    internal static Task InstallRootRetentionPolicyAsync(KernelDb db, CancellationToken token)
-    {
-        var sql = $"""CREATE TABLE IF NOT EXISTS "{RetentionPolicyTable}" ({RetentionPolicyColumns(sqlite: false)})""";
-        return db.Database.ExecuteSqlRawAsync(sql, token);
-    }
 
     internal async Task<ActorRetentionPolicy> ReadRootRetentionPolicyAsync(BoundScope scope, string actorType, CancellationToken token)
     {
@@ -67,7 +40,7 @@ public sealed partial class EfStore
 
     private void RequireRetentionPolicies(KernelDb db)
     {
-        if (Engine is not null || !db.UsesRootRetentionPolicy || !db.UsesSqliteRootRuntime && !postgres)
+        if (Engine is not null || !db.Database.IsSqlite() && !postgres)
             throw new NotSupportedException("Durable retention policies require a qualified PostgreSQL or SQLite root store.");
     }
 

@@ -1,3 +1,4 @@
+using Kernel.Durable;
 using Kernel.Foundation.Hosting;
 using Kernel.EntityFramework;
 using Kernel.Runtime.Hosting;
@@ -13,7 +14,6 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     private readonly string path;
     private readonly string node;
     private readonly string actorType;
-    private readonly StoreFormat? qualificationFormat;
     private readonly RootPublicEventHost publicEventHost;
     private readonly Lazy<SqliteEmbeddedHosting.SqliteDirectRequests> requests;
     private readonly SemaphoreSlim installation = new(1, 1);
@@ -21,7 +21,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
 
     /// <summary>Binds the database, owner identity and actor type for the shipped Embedded composition.</summary>
     public SqliteEmbeddedFoundation(string databasePath, string node, string actorType)
-        : this(databasePath, node, actorType, qualificationFormat: null) { }
+        : this(databasePath, node, actorType, protectRootStart: null, publisherScope: null) { }
 
     /// <summary>Binds the shipped Embedded composition with trusted protection for held root starts.</summary>
     public static SqliteEmbeddedFoundation WithRootStartProtection(string databasePath, string node, string actorType,
@@ -35,12 +35,8 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         ArgumentNullException.ThrowIfNull(protectRootStart);
         if (publisherScope is { IsHostIsolated: true })
             throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
-        return new(databasePath, node, actorType, qualificationFormat: null, protectRootStart, publisherScope);
+        return new(databasePath, node, actorType, protectRootStart, publisherScope);
     }
-
-    internal static SqliteEmbeddedFoundation ForParkedTimedJobsQualification(string databasePath, string node, string actorType,
-        ProtectRootStartAsync protectRootStart) =>
-        new(databasePath, node, actorType, StoreFormat.RootParkedTimedJobsQualification, protectRootStart);
 
     internal SqliteEmbeddedHosting.SqliteDirectRequests EventStarts => requests.Value;
 
@@ -51,16 +47,15 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         return requests.Value.BindAuthoredStandaloneEvents(scope);
     }
 
-    private SqliteEmbeddedFoundation(string databasePath, string node, string actorType, StoreFormat? qualificationFormat,
-        ProtectRootStartAsync? protectRootStart = null, Contract.BoundScope? publisherScope = null)
+    private SqliteEmbeddedFoundation(string databasePath, string node, string actorType,
+        ProtectRootStartAsync? protectRootStart, Contract.BoundScope? publisherScope)
     {
         path = Path.GetFullPath(databasePath);
         this.node = node;
         this.actorType = actorType;
-        this.qualificationFormat = qualificationFormat;
         publicEventHost = new(actorType, protectRootStart is not null) { AuthoredStandaloneTenant = publisherScope?.Tenant };
         requests = new(() => SqliteEmbeddedHosting.CreateRequests(InstalledPath, node, actorType,
-            qualificationFormat: qualificationFormat, protectRootStart: protectRootStart, authoredStandaloneTenant: publisherScope?.Tenant),
+            protectRootStart: protectRootStart, authoredStandaloneTenant: publisherScope?.Tenant),
             LazyThreadSafetyMode.PublicationOnly);
     }
 
@@ -74,7 +69,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         await installation.WaitAsync(cancellationToken);
         try
         {
-            var verified = await SqliteEmbeddedHosting.InstallShippedFileAsync(installedPath ?? path, cancellationToken, qualificationFormat, publicEventHost, migrate);
+            var verified = await SqliteEmbeddedHosting.InstallShippedFileAsync(installedPath ?? path, cancellationToken, publicEventHost, migrate);
             Volatile.Write(ref installedPath, verified);
         }
         finally { installation.Release(); }
@@ -115,7 +110,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     }
 
     /// <summary>Creates the SQLite owner with inline start promotion.</summary>
-    public SqliteEmbeddedHostedService CreateInlineQualification(Contract.IActorType actor, Contract.IActorType? auxiliaryActor,
+    internal SqliteEmbeddedHostedService CreateInlineQualification(Contract.IActorType actor, Contract.IActorType? auxiliaryActor,
         ProtectChildBirthsAsync protectChildren, InlineRootRequests inlineStarts, Action<string> endProcess,
         Func<Contract.ActorHeader, TimeSpan?> retentionWindow, ILogger<SqliteEmbeddedHostedService> logger)
     {
@@ -139,7 +134,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     /// <summary>Confirms an exact protected child in this foundation's installed file.</summary>
     public ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(Contract.BoundScope scope, Contract.ActorRef child,
         string issuance, CancellationToken cancellationToken = default) =>
-        SqliteEmbeddedHosting.ConfirmChildBirthAsync(InstalledPath, qualificationFormat, scope, child, issuance, cancellationToken);
+        SqliteEmbeddedHosting.ConfirmChildBirthAsync(InstalledPath, scope, child, issuance, cancellationToken);
 
     /// <summary>Opens durable ingress and held requests routed to this foundation's owner.</summary>
     public Task<Contract.IIngress> OpenIngressAsync(CancellationToken cancellationToken = default) =>
@@ -217,8 +212,8 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
             CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(scope);
-            return SqliteEmbeddedHosting.ApplyScheduleControlAsync(foundation.InstalledPath, foundation.qualificationFormat,
-                scope.Tenant, scheduleActorType, intent, cancellationToken);
+            return SqliteEmbeddedHosting.ApplyScheduleControlAsync(foundation.InstalledPath, scope.Tenant,
+                scheduleActorType, intent, cancellationToken);
         }
     }
 
@@ -226,22 +221,22 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     public ValueTask<Contract.Admission> AdmitRetentionDeleteAsync(Contract.BoundScope scope, Contract.ActorRef actor,
         string selection, CancellationToken cancellationToken = default) =>
         SqliteEmbeddedHosting.AdmitRetentionDeleteAsync(InstalledPath, scope, actor, selection, requests.Value.DeduplicationWindow,
-            cancellationToken, qualificationFormat);
+            cancellationToken);
 
     /// <summary>Creates a paged reader of committed roots, inboxes and journals.</summary>
     ValueTask<Contract.ActorRetentionPolicy> Contract.IActorRetentionPolicies.ReadRetentionPolicyAsync(
         Contract.BoundScope scope, CancellationToken cancellationToken) =>
-        SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath, qualificationFormat,
+        SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath,
             store => store.ReadRootRetentionPolicyAsync(scope, actorType, cancellationToken), cancellationToken);
 
     ValueTask<Contract.ActorRetentionPolicyChange> Contract.IActorRetentionPolicies.TryApplyRetentionPolicyAsync(
         Contract.BoundScope scope, long expectedRevision, Contract.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit,
         string? confirmation, CancellationToken cancellationToken) =>
-        SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath, qualificationFormat,
+        SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath,
             store => store.TryApplyRootRetentionPolicyAsync(scope, actorType, expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, cancellationToken),
             cancellationToken);
 
-    public Contract.IActorReads CreateReads(int pageSize = 100) => SqliteEmbeddedHosting.CreateFoundationReads(InstalledPath, pageSize, qualificationFormat);
+    public Contract.IActorReads CreateReads(int pageSize = 100) => SqliteEmbeddedHosting.CreateFoundationReads(InstalledPath, pageSize);
 
     /// <summary>Reads the store clock used to set held-request deadlines.</summary>
     public ValueTask<long> ReadClockAsync(CancellationToken cancellationToken = default) => requests.Value.ReadClockAsync(cancellationToken);

@@ -69,9 +69,9 @@ internal static partial class WorkbenchChecks
 
             // The provider inspection runs after Workbench releases its database file.
             var options = postgres ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options : null;
+            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options!);
             var reads = postgres
-                ? await new EfStore(() => PostgresPreviewHosting.CreateShippedContext(options!), postgres: true)
-                    .OpenPreviewRootReadsAsync(cancellationToken: token)
+                ? await Kernel.Native.Run.ProductStore.OpenReadsAsync(new EfStore(Open, postgres: true), Open, token)
                 : SqliteEmbeddedHosting.CreateFoundationReads(sqlite!);
             var tenant = EmbeddedTenant.Bind("default");
             var parentView = await reads.GetAsync(tenant, parent, token);

@@ -39,7 +39,6 @@ internal static class RootAuxiliaryOwnerChecks
         var auxiliary = new TimedActor(scheduleType, [workflowType]);
         var path = directory is null ? null : Path.Combine(directory, "actors.db");
         var options = new DbContextOptionsBuilder<KernelDb>();
-        var definitions = new SqliteAdmissionDefinitions();
         var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, primary.Type);
         if (postgres)
         {
@@ -135,7 +134,7 @@ internal static class RootAuxiliaryOwnerChecks
 
         KernelDb Open() => postgres
             ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflowType, protectsStarts: false)
-            : KernelDb.ForSqliteRootRuntime(options.Options, definitions);
+            : KernelDb.ForRoots(options.Options);
 
         async Task<Contract.ScheduleControlResult> SetAsync(string actorType, string key, string authority)
         {

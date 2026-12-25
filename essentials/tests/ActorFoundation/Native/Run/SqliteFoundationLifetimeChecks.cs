@@ -34,11 +34,8 @@ internal static partial class SqliteHostLifetimeChecks
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, FoundationKind, cancellationToken: token);
             var slow = await AdmitFoundationStartAsync(ingress, scope, "slow", token);
             var sibling = await AdmitFoundationStartAsync(ingress, scope, "sibling", token);
-            var definitions = new SqliteAdmissionDefinitions();
-            var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
-            await store.EnableRootSelfSendsAsync(token);
-            await store.EnableRootJobsAsync(token);
-            await store.EnableRootChildrenAsync(token);
+            var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
+            await store.PrepareOwnerAsync(token);
             store.BindSqliteWorkerNode();
             var polled = await store.PollAsync([new PartitionFence(0, 1, 0)], TimeSpan.Zero, 8, token);
             Require(polled.Messages.Count == 2 && polled.Messages.All(message => message.Message.FoundationRootBinding is not null),
@@ -193,11 +190,8 @@ internal static partial class SqliteHostLifetimeChecks
             await AdmitFoundationStartAsync(ingress, scope, $"wide-{++rootCount}", token);
         } while (await db.Messages.Select(message => message.Partition).Distinct().CountAsync(token) < 2);
 
-        var definitions = new SqliteAdmissionDefinitions();
-        var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
-        await store.EnableRootSelfSendsAsync(token);
-        await store.EnableRootJobsAsync(token);
-        await store.EnableRootChildrenAsync(token);
+        var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
+        await store.PrepareOwnerAsync(token);
         store.BindSqliteWorkerNode();
         var take = await store.TakeAsync(Enumerable.Range(0, partitions).ToArray(), "wide-worker", Defaults.Lease, token);
         var fences = take.Taken.Select(lease => new PartitionFence(lease.Partition, lease.Epoch, lease.Position)).ToArray();
@@ -237,11 +231,8 @@ internal static partial class SqliteHostLifetimeChecks
         await InstallFoundationAsync(path, FoundationKind, token);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, FoundationKind, cancellationToken: token);
         var root = await AdmitFoundationStartAsync(ingress, scope, "rollback", token);
-        var definitions = new SqliteAdmissionDefinitions();
-        var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
-        await store.EnableRootSelfSendsAsync(token);
-        await store.EnableRootJobsAsync(token);
-        await store.EnableRootChildrenAsync(token);
+        var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
+        await store.PrepareOwnerAsync(token);
         store.BindSqliteWorkerNode();
         var lease = (await store.TakeAsync(0, "rollback", Defaults.Lease, token))!;
         var polled = await store.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, token);
@@ -297,8 +288,7 @@ internal static partial class SqliteHostLifetimeChecks
         await using var service = FoundationService(path, recovering ? "recovery" : "deadline", actor, fenceInBatch,
             reason => policy.TrySetResult(reason), log);
         var before = await FenceAsync(path, token);
-        var definitions = new SqliteAdmissionDefinitions();
-        var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
         Require(await store.ReadFirstRootAsync(scope.Tenant, root.Id, token) is null,
             "the creator is still pending before the deadline or takeover attempt");
         await service.StartAsync(token);
@@ -338,10 +328,10 @@ internal static partial class SqliteHostLifetimeChecks
     private static async Task InstallFoundationAsync(string path, string actorType, CancellationToken token, int partitions = 1)
     {
         await using var db = OpenFoundationDb(path, publicEventHost: new(actorType, ProtectsStarts: false));
-        await ProductStore.InstallSqliteAsync(db, partitions, token);
+        await ProductStore.PrepareAsync(db, token, partitions);
     }
 
-    private static KernelDb OpenFoundationDb(string path, SqliteAdmissionDefinitions? definitions = null, IInterceptor? interceptor = null,
+    private static KernelDb OpenFoundationDb(string path, IInterceptor? interceptor = null,
         RootPublicEventHost? publicEventHost = null)
     {
         var builder = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
@@ -349,8 +339,7 @@ internal static partial class SqliteHostLifetimeChecks
             DataSource = path, ForeignKeys = true, Pooling = false
         }.ToString());
         if (interceptor is not null) builder.AddInterceptors(interceptor);
-        return definitions is not null ? KernelDb.ForSqliteRootRuntime(builder.Options, definitions) :
-            KernelDb.ForSqliteRootShipped(builder.Options, publicEventHost: publicEventHost);
+        return KernelDb.ForRoots(builder.Options, publicEventHost);
     }
 
     private static async Task<Contract.ActorRef> AdmitFoundationStartAsync(Contract.IIngress ingress, Contract.BoundScope scope, string id,

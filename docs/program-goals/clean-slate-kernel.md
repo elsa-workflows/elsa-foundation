@@ -153,7 +153,7 @@ and a separate [abrupt owner loss demo](https://github.com/elsa-workflows/elsa-f
 partition. The program issue records the verified revisions and the remaining release work.
 [Owner decision](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7091776914)
 
-The [Workbench opt-in](../../prototypes/kernel-model/README.md#workbench-opt-in) runs the same Native workflow
+The [Workbench opt-in](https://github.com/elsa-workflows/elsa-foundation/blob/9f43ae679322/prototypes/kernel-model/README.md#workbench-opt-in) runs the same Native workflow
 through normal application startup. The receipt checks the default path without any preview database connections
 and drives two enabled Workbench processes through restart and replay.
 
@@ -170,7 +170,7 @@ unchanged and the surviving owner completes the workflow after the second approv
 · [Abrupt peer exit](https://github.com/elsa-workflows/elsa-foundation/pull/5519#issuecomment-7104274136)
 
 The Embedded Flowchart demo restarts from a persisted approval wait and advances the selected branch through its join
-once. [Flowchart run instructions](../../prototypes/kernel-model/README.md#flowchart-restart-on-the-public-postgresql-preview)
+once. [Flowchart run instructions](https://github.com/elsa-workflows/elsa-foundation/blob/9f43ae679322/prototypes/kernel-model/README.md#flowchart-restart-on-the-public-postgresql-preview)
 
 The in-memory Embedded order StateMachine waits for payment, resumes under a replacement owner, and follows
 the approved or declined path in Balanced and Durable. The declined path waits for separate shipment and stock release
@@ -334,6 +334,8 @@ Gate 3 takes on #2531's M5 rows ([hand-off](https://github.com/elsa-workflows/el
    own budget.
 10. **Elsa 3 conversion acceptance** (owner, 25 November): the initiative's final JTest acceptance (S-15, spec 1235)
     passes on a kernel host, its value-capture suites included.
+    Open: 11 of 40 suites pass (run 65, 24 December). Results and causes per suite:
+    [suites](../../extensions/Elsa3/tests/JTest/ledger/suites.md).
 
 Also before release, from the answer pages: the `pad=` PostgreSQL run that accepts values by reference; the
 state-size benchmark that confirms or lowers the ForEach cap; a write-volume run on the final schema; the two-tenant
@@ -460,7 +462,7 @@ must refuse before it processes any row, and the upgraded node keeps running. Th
 already holds partitions, and run the migration that raises a family version: the migration must refuse while that
 owner's node row is live. Record the floor this produces.
 
-The [PostgreSQL prototype rehearsal](../../prototypes/kernel-model/README.md#postgresql-different-version-rehearsal)
+The [PostgreSQL prototype rehearsal](https://github.com/elsa-workflows/elsa-foundation/blob/9f43ae679322/prototypes/kernel-model/README.md#postgresql-different-version-rehearsal)
 uses separate runtime builds and checks the physical rows after each refusal. Its tested rollback floor
 is `6f38d98648` for the ordinary relational format (3, 2, 1).
 

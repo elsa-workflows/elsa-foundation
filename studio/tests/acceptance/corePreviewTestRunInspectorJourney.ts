@@ -1,6 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import type { Capture, CorePreviewStack, Receipt } from "./corePreviewSmokeJourney";
-import type { WorkflowInstanceDetails, WorkflowTestRunView } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import type { WorkflowInstanceDetails, WorkflowTestRunView } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 export async function corePreviewTestRunInspectorJourney(page: Page, info: TestInfo, stack: CorePreviewStack,
   capture: Capture, receipt: Receipt) {

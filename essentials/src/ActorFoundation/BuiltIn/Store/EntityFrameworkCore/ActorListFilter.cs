@@ -23,7 +23,7 @@ internal static class ActorListFilter
     /// The conditions on list row <c>l</c> after its tenant, and its order. <paramref name="argument"/> adds a value to the
     /// command and returns its place in the text.
     /// </summary>
-    internal static (string Conditions, string Order) Of(KernelDb db, ActorQuery query, ActorListBookmark after, Func<object, string> argument,
+    internal static (string Conditions, string Order) Of(ActorQuery query, ActorListBookmark after, Func<object, string> argument,
         Func<string, string> type, Func<KeyValuePair<string, string>, string> label)
     {
         var sql = new StringBuilder();
@@ -36,8 +36,8 @@ internal static class ActorListFilter
         if (query.Type is { } name) And(type(name));
         foreach (var criterion in query.Labels ?? new Dictionary<string, string>())
         {
-            if (HasKeys(db) && criterion.Key == DefinitionLabel) And($"l.\"DefinitionKey\" = {argument(Hash(criterion.Value))}");
-            if (HasKeys(db) && criterion.Key == CorrelationLabel) And($"l.\"CorrelationKey\" = {argument(Hash(criterion.Value))}");
+            if (criterion.Key == DefinitionLabel) And($"l.\"DefinitionKey\" = {argument(Hash(criterion.Value))}");
+            if (criterion.Key == CorrelationLabel) And($"l.\"CorrelationKey\" = {argument(Hash(criterion.Value))}");
             And(label(criterion));
         }
 
@@ -55,9 +55,6 @@ internal static class ActorListFilter
             _ => "\"Reference\""
         });
     }
-
-    /// <summary>Whether the list keeps the sort time and the keys: only a store from the EF migrations does.</summary>
-    internal static bool HasKeys(KernelDb db) => db.UsesMigrations;
 
     internal static bool NeedsTime(ActorQuery query) => query.Order != ActorListOrder.Reference || query.From is not null || query.To is not null;
 

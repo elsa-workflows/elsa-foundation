@@ -191,7 +191,7 @@
                         {
                             "op": "equals",
                             "actualValue": "{{ $.this.activityState.StatusCode }}",
-                            "expectedValue": "Accepted",
+                            "expectedValue": "{{ $.env.acceptedStatusCode }}",
                             "description": "Accepted is the actually configured status code in the activity, but this is never written to the HttpResponse context"
                         }
                     ]

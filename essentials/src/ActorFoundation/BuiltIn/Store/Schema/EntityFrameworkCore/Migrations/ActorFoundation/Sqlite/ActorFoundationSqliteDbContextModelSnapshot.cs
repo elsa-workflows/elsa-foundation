@@ -85,25 +85,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.ToTable("FoundationActorList", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ActorViewEntity", b =>
-                {
-                    b.Property<string>("Instance")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("Commits")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Partition")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<long>("Revision")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("Instance");
-
-                    b.ToTable("Views", (string)null);
-                });
-
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AssignmentOccurrenceEntity", b =>
                 {
                     b.Property<string>("Tenant")
@@ -1436,19 +1417,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         });
                 });
 
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ProjectionEntity", b =>
-                {
-                    b.Property<int>("Partition")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<long>("Position")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("Partition");
-
-                    b.ToTable("Projections", (string)null);
-                });
-
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ProtectedTimedJobEntity", b =>
                 {
                     b.Property<string>("Id")
@@ -1697,9 +1665,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("ScheduleActor")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("WorkerTenant")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Singleton");

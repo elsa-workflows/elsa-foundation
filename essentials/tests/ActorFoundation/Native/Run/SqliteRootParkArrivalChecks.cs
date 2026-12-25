@@ -20,6 +20,7 @@ internal static partial class SqliteHostLifetimeChecks
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = timeout.Token;
         var directory = Directory.CreateTempSubdirectory(fixture);
+        IAsyncDisposable? jobs = null;
         try
         {
             var connection = new SqliteConnectionStringBuilder
@@ -34,32 +35,15 @@ internal static partial class SqliteHostLifetimeChecks
             var builder = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection).AddInterceptors(observation, rollback);
             if (authored) builder.AddInterceptors(cohortPlan);
             var options = builder.Options;
-            var definitions = new SqliteAdmissionDefinitions();
-            KernelDb Open() => KernelDb.ForSqliteRootRuntime(options, definitions, publicEventHost: new(fixture, false));
+            KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(fixture, false));
             await using var db = Open();
             var partitions = recovery ? 2 : 1;
-            await ProductStore.InstallSqliteAsync(db, partitions, token);
+            await ProductStore.PrepareAsync(db, token, partitions);
             var scope = EmbeddedTenant.Bind(fixture);
-            var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1), definitions);
+            var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1));
             var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
             var store = new EfStore(Open, postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
-            await store.EnableRootSelfSendsAsync(token);
-            await store.EnableRootJobsAsync(token);
-            await store.EnableRootChildrenAsync(token);
-            Func<CommitBatch, CancellationToken, Task>? afterCommit = null;
-            IKernelStore workerStore = store;
-            if (recovery)
-            {
-                workerStore = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-                var observed = (PostgresRootParkOpeningChecks.ObservedCommit)(object)workerStore;
-                observed.Store = store;
-                observed.Write = async (batch, commitToken) =>
-                {
-                    var committed = await store.CommitAsync(batch, commitToken);
-                    if (committed.Landed && afterCommit is { } observe) await observe(batch, commitToken);
-                    return committed;
-                };
-            }
+            await store.PrepareOwnerAsync(token);
             var reads = new RootReads(store, cursor, 8);
             var executor = new SqliteArrivalActor(fixture);
             var adapter = new ActorAdapter(new EfStore.RootHeaders(store.BindSqliteWorkerNode(executor.Withholds)), executor,
@@ -210,8 +194,8 @@ internal static partial class SqliteHostLifetimeChecks
                 await CheckParkInboxCatchUpAsync(recoveryOwner);
                 var guardFile = new SqliteConnectionStringBuilder(connection) { DataSource = Path.Combine(directory.FullName, "guard.db") };
                 var guardOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(guardFile.ConnectionString).Options;
-                await using var guards = KernelDb.ForSqliteRootShipped(guardOptions, publicEventHost: new(fixture, ProtectsStarts: false));
-                await ProductStore.InstallSqliteAsync(guards, 1, token);
+                await using var guards = KernelDb.ForRoots(guardOptions, publicEventHost: new(fixture, ProtectsStarts: false));
+                await ProductStore.PrepareAsync(guards, token);
                 await SqliteShippedInstallChecks.CheckStoredRulesAsync(guards, token);
                 return 0;
             }
@@ -242,7 +226,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await DriveAsync(owner, root, row => row is { Revision: 1, Status: InstanceStatus.Running });
                 Require(await admission.SendAsync(scope.Tenant, root, "issue-recorded", "issue-recorded", null, null, null, token) is
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "the SQLite Recover fixture issues a timed job");
-                var park = await DriveAsync(owner, root, row => row is { Revision: 4, Status: InstanceStatus.Faulted });
+                var park = await DriveAsync(owner, root, row => row is { Revision: 3, Status: InstanceStatus.Faulted });
                 var partition = new InstanceRef(park.Actor.Id).Partition;
                 Require(JobRegistry.Read(park.Jobs) is [{ Key: SqliteArrivalActor.RecordedJob, Generation: 0 }] &&
                     await db.Database.SqlQuery<bool>($"""
@@ -275,7 +259,7 @@ internal static partial class SqliteHostLifetimeChecks
                 executor.RecordedJobArguments = new string('\0', 4 * 1024 * 1024);
                 Require(await admission.OperateAsync(scope.Tenant, root, "oversized-recorded-recipe", Kinds.Recover, selection, null, null, token) is
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "the fixture admits Recover before checking its authored recipe");
-                var refused = await DriveAsync(owner, root, row => row is { Revision: 5, Status: InstanceStatus.Faulted });
+                var refused = await DriveAsync(owner, root, row => row is { Revision: 4, Status: InstanceStatus.Faulted });
                 var refusal = (await store.ReadJournalOfAsync(partition, park.Actor.Id, 0, token))[^1];
                 Require(refused.Jobs == park.Jobs && refused.ParkAt == park.ParkAt &&
                     refusal.Entries.Contains("\"Reason\":\"plan\"", StringComparison.Ordinal),
@@ -284,7 +268,7 @@ internal static partial class SqliteHostLifetimeChecks
                 executor.RecordedJobArguments = null;
                 Require(await admission.OperateAsync(scope.Tenant, root, "resume-recorded", Kinds.Recover, selection, null, null, token) is
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "the selected recorded-result Park accepts Recover");
-                var recovered = await DriveAsync(owner, root, row => row is { Revision: 6, Status: InstanceStatus.Running });
+                var recovered = await DriveAsync(owner, root, row => row is { Revision: 5, Status: InstanceStatus.Running });
                 Require(recovered is { Jobs: null, NextJobGeneration: 1, ParkAt: null } && recovered.State == park.State &&
                     executor.RecordedJobs == 1 && executor.RecordedResults == 1 &&
                     !await db.Messages.AnyAsync(row => row.Target == park.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope, token),
@@ -311,29 +295,21 @@ internal static partial class SqliteHostLifetimeChecks
                     await owner.RunAsync(token);
                     await Task.Delay(15, token);
                 }
-                Require(await admission.SendAsync(scope.Tenant, root, "fail-live-job", "fail", null, publishFirst ? issued.AsOf + 120_000 : null,
-                    null, token) is { Outcome: Contract.AdmissionOutcome.Accepted }, "an ordinary input is admitted while the timed job is entered");
-                if (publishFirst)
-                {
-                    afterCommit = async (batch, commitToken) =>
-                    {
-                        if (batch.Turns.Any(turn => turn.Instance == issued.Actor.Id &&
-                            turn.Sent.Any(message => message.Kind == Kinds.JobFinished)))
-                        {
-                            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                                UPDATE "Messages" SET "Due" = 0 WHERE "Target" = {issued.Actor.Id} AND "Kind" = 'fail' AND NOT "Done"
-                                """, commitToken);
-                            afterCommit = null;
-                        }
-                    };
-                    executor.ReleaseLiveJob.TrySetResult();
-                }
+                Require(await admission.SendAsync(scope.Tenant, root, "fail-live-job", "fail", null, null, null, token) is { Outcome: Contract.AdmissionOutcome.Accepted }, "an ordinary input is admitted while the timed job is entered");
                 var park = await DriveAsync(owner, root, row => row is { Status: InstanceStatus.Faulted });
+                if (publishFirst) executor.ReleaseLiveJob.TrySetResult();
                 var rows = await ReadTimedRowsAsync();
+                while (publishFirst && rows is not [{ Kind: Kinds.JobFinished }])
+                {
+                    await owner.WokenAsync(null, token);
+                    await owner.RunAsync(token);
+                    await Task.Delay(15, token);
+                    rows = await ReadTimedRowsAsync();
+                }
                 Require(park.Jobs == issued.Jobs && JobRegistry.Read(park.Jobs) is [{ Key: SqliteArrivalActor.LiveJob, Generation: 0 }] &&
                     (publishFirst ? rows is [{ Kind: Kinds.JobFinished, Due: 0, JobGeneration: 0, Payload: not null }] :
                         rows is [{ Kind: Kinds.JobDeadline, Due: > 0, JobGeneration: 0 }, { Kind: Kinds.Job, Due: 0, JobGeneration: 0 }]),
-                    publishFirst ? "the ordinary SQLite Park leaves an already published result pending" :
+                    publishFirst ? "a job that finishes during the Park leaves its result for the recovered root" :
                         "the ordinary Park preserves the previously issued ticket and its absolute deadline");
                 await RecordedJobRecoveryChecks.AssertPinnedLiveJobAsync(db, park, publishFirst, Require, token);
 
@@ -511,9 +487,7 @@ internal static partial class SqliteHostLifetimeChecks
                         """, token);
 
                     var sampler = new EfStore(Open, postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
-                    await sampler.EnableRootSelfSendsAsync(token);
-                    await sampler.EnableRootJobsAsync(token);
-                    await sampler.EnableRootChildrenAsync(token);
+                    await sampler.PrepareOwnerAsync(token);
                     sampler.BindSqliteWorkerNode(executor.Withholds);
                     Require((await sampler.PollAsync(partition, epoch, TimeSpan.Zero, 1, token)).Messages.Count == 0,
                         "an earlier group fills the only header slot when the SQLite sampler freezes its ceiling");
@@ -640,12 +614,17 @@ internal static partial class SqliteHostLifetimeChecks
 
             async Task<Worker> OwnAsync(string name)
             {
-                var worker = new Worker(name, Enumerable.Range(0, partitions).ToArray(), workerStore, adapter, new WorkerOptions
+                var worker = new Worker(name, Enumerable.Range(0, partitions).ToArray(), store, adapter, new WorkerOptions
                 {
                     Lease = TimeSpan.FromSeconds(30), Partitions = partitions, PassTurnBudget = 1,
                     PollLimit = recovery ? 1 : new WorkerOptions().PollLimit
                 });
-                if (await new DurableHost([worker]).ActivateAsync(0, token) == worker) return worker;
+                if (await new DurableHost([worker]).ActivateAsync(0, token) == worker)
+                {
+                    if (jobs is not null) await jobs.DisposeAsync();
+                    jobs = CheckJobWorkers.Run(store, worker, adapter, scope.Tenant, executor, partitions);
+                    return worker;
+                }
                 await worker.DisposeAsync();
                 throw new InvalidOperationException("The SQLite Park fixture could not take the partition.");
             }
@@ -666,7 +645,11 @@ internal static partial class SqliteHostLifetimeChecks
                 }
             }
         }
-        finally { directory.Delete(recursive: true); }
+        finally
+        {
+            if (jobs is not null) await jobs.DisposeAsync();
+            directory.Delete(recursive: true);
+        }
     }
 
     private sealed class RecoverReleaseFailure : DbCommandInterceptor

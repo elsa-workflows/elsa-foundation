@@ -54,6 +54,25 @@ for (const width of [320, 768, 1024, 1440]) {
   });
 }
 
+for (const width of [320, 390, 660, 700, 768, 820, 920, 1024]) {
+  test(`Connection names stay readable beside long details at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route("**/connections?*", route => route.fulfill({ json: { items: [{
+      ...connection, displayName: "Customer relationship service for the northern region", name: "customer-relationship-service-north",
+      status: "NeedsAuthorization", lastTestedAt: "2026-10-18T12:00:00Z"
+    }] } }));
+    await page.route("**/connections/descriptors", route => route.fulfill({ json: {
+      ...descriptors, types: [{ ...descriptors.types[0], displayName: "HTTP service with a long descriptive name" }]
+    } }));
+    await page.goto("/?mode=connections");
+    const table = page.getByRole("table", { name: "Connections", exact: true });
+    const name = table.getByRole("cell", { name: /Customer relationship/ });
+    await expect(name).toBeVisible();
+    expect((await name.boundingBox())!.width).toBeGreaterThanOrEqual(width < 660 ? 130 : 190);
+    expect(await table.evaluate(element => element.parentElement!.scrollWidth <= element.parentElement!.clientWidth)).toBe(true);
+  });
+}
+
 test("search waits for initial collection readiness and then accepts Enter", async ({ page }) => {
   const queries: string[] = [];
   let releaseDescriptors!: () => void;
@@ -158,6 +177,7 @@ for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
     });
     await page.goto(`/?mode=connections&theme=${theme}`);
     const opener = page.getByRole("button", { name: "New connection", exact: true }).first();
+    await expect(opener).toBeEnabled();
     await opener.press("Enter");
     const dialog = page.getByRole("dialog", { name: "New connection", exact: true });
     const more = dialog.getByRole("button", { name: /^More options/ });

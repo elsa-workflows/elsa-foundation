@@ -46,10 +46,8 @@ internal static class WorkerAssignmentAdmissionChecks
             var txProbe = new BeginProbe();
             var observe = new TransactionProbe(txProbe);
             options.AddInterceptors(observe, txProbe);
-            var definitions = new SqliteAdmissionDefinitions();
             var eventHost = new RootPublicEventHost(Kind, false);
-            KernelDb Open() => postgres ? KernelDb.ForPostgresWorkerAssignmentsQualification(options.Options, eventHost)
-                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootWorkerAssignmentsQualification, eventHost);
+            KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
             var actor = new FixtureActor(stagedCompletion);
             var partitions = hostMode is null ? 1 : 2;
             EfStore Store() => new(Open, postgres, fenceInBatch)
@@ -60,17 +58,11 @@ internal static class WorkerAssignmentAdmissionChecks
             var store = Store();
             await using (var db = Open())
             {
-                if (postgres)
-                {
-                    Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
-                    await store.CreateAsync(partitions);
-                    await store.InstallPreviewRootSchemaAsync(token);
-                }
-                else await ProductStore.InstallSqliteAsync(db, partitions, token);
+                if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                await ProductStore.PrepareAsync(db, token, partitions);
             }
-            await RequireIncompatibleRefusalAsync();
             var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));
-            var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1), definitions);
+            var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1));
             var bound = EmbeddedTenant.Bind(Tenant);
             if (hostMode is not null)
             {
@@ -149,8 +141,7 @@ internal static class WorkerAssignmentAdmissionChecks
                             loopOptions, token, onFault: null, replies: edge, fenceInBatch: fenceInBatch, workerResults: results);
                     }
                     var path = Path.Combine(directory!.FullName, "assignments.db");
-                    var requests = Kernel.Foundation.Sqlite.SqliteEmbeddedHosting.CreateRequests(path, node, Kind,
-                        qualificationFormat: StoreFormat.RootWorkerAssignmentsQualification);
+                    var requests = Kernel.Foundation.Sqlite.SqliteEmbeddedHosting.CreateRequests(path, node, Kind);
                     return await Kernel.Foundation.Sqlite.SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, OwnerHung,
                         loopOptions, fenceInBatch, token, onFault: null, requests, workerResults: results);
                 }
@@ -799,8 +790,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     (await ReadAssignmentsAsync()).Where(row => row.Actor == cutoff.Job.Actor).Select(row => row.Generation)
                         .Order().SequenceEqual([1L, 2L]),
                     "the original deadline still records and applies the runtime timeout and deletes only its assignment");
-                await RequireIncompatibleRefusalAsync();
-                return 0;
+                    return 0;
 
                 async Task<string[]> ReadCutoffPairAsync()
                 {
@@ -822,9 +812,7 @@ internal static class WorkerAssignmentAdmissionChecks
 
                 async Task<EfStore.WorkerRoots> BindCallbackStoreAsync(EfStore backing)
                 {
-                    await backing.EnableRootSelfSendsAsync(token);
-                    await backing.EnableRootJobsAsync(token);
-                    await backing.EnableRootChildrenAsync(token);
+                    await backing.PrepareOwnerAsync(token);
                     return postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
                 }
 
@@ -1208,7 +1196,9 @@ internal static class WorkerAssignmentAdmissionChecks
                 {
                     var firstFence = owner.Fences.Single();
                     var rollback = cascadeCut == "park-attached-rollback";
-                    var retainReceipt = cascadeCut == "park-attached-receipt";
+                    // The Park opens on the result of the last job, which the actor cannot apply. The other jobs go on.
+                    var brokenResult = cascadeCut == "park-attached-result";
+                    var retainReceipt = brokenResult || cascadeCut == "park-attached-receipt";
                     await DriveAsync(owner, async () => (await ReadAssignmentsAsync()).Any(row =>
                         row.OriginActor == parent.Actor.Id && row.OriginCreation == parent.Actor.Creation && row.Actor != parent.Actor.Id));
                     var carrier = (await ReadAssignmentsAsync()).Single(row => row.OriginActor == parent.Actor.Id && row.Actor != parent.Actor.Id);
@@ -1216,8 +1206,17 @@ internal static class WorkerAssignmentAdmissionChecks
                     Check(carrier.Slot is null && await store.TryGrantWorkerJobAsync(carrierIdentity, "free-slot-probe", 1,
                         TimeSpan.FromMinutes(2), token) is null, "the entered job holds the final slot for the exact shared origin");
 
-                    Check((await SendAsync("park-cascade", "park-cascade", null)).Outcome == Contract.AdmissionOutcome.Accepted,
-                        "ordinary unrelated input was admitted to the attached actor");
+                    var outcome = new JobFinished(jobs[^1].Key, "{\"ok\":true}", null);
+                    if (brokenResult)
+                    {
+                        Check(await store.CommitWorkerJobResultAsync(grant!, outcome, owner.Fences.Single(), TimeSpan.FromSeconds(35),
+                            TimeSpan.FromMinutes(2), token) == ResultDisposition.Accepted, "the owner accepts a result that the actor cannot apply");
+                        rows = [.. rows.Where(row => row.JobGeneration != last.Generation)];
+                        entered = await ReadOwnAssignmentsAsync();
+                    }
+                    else
+                        Check((await SendAsync("park-cascade", "park-cascade", null)).Outcome == Contract.AdmissionOutcome.Accepted,
+                            "ordinary unrelated input was admitted to the attached actor");
                     await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { ParkAt: not null });
                     var parked = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
                     var protectedRows = await ProtectedAsync();
@@ -1225,8 +1224,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         parked.Jobs == parent.Jobs && parked.Children == parent.Children && (await TimedAsync(read)).SequenceEqual(rows) &&
                         (await ReadOwnAssignmentsAsync()).SequenceEqual(entered) && protectedRows.SequenceEqual(rows.Select(row => row.Id).Order(StringComparer.Ordinal)),
                         "ordinary Park keeps exact timed rows, protections and the entered grant");
-                    var outcome = new JobFinished(jobs[^1].Key, "{\"ok\":true}", null);
-                    if (retainReceipt)
+                    if (retainReceipt && !brokenResult)
                     {
                         var receipt = store.QueueWorkerJobResultAsync(owner, grant!, outcome, TimeSpan.FromSeconds(35), TimeSpan.FromMinutes(2), token);
                         await DriveAsync(owner, () => Task.FromResult(receipt.IsCompleted));
@@ -1388,10 +1386,12 @@ internal static class WorkerAssignmentAdmissionChecks
                         var page = await LedgerAsync();
                         Check(page.Length == (pending ? 1 : 0) && (!pending || page[0] == new CascadeLedger(terminalRevision, CascadeProtocol.PageLimit)),
                             "exact jobs-first continuation and cursor");
-                        var live = rows.Where(row => row.JobGeneration >= settledJobs).ToArray();
+                        // The consumed result takes the first position of the first page.
+                        var settled = brokenResult && settledJobs > 0 ? settledJobs - 1 : settledJobs;
+                        var live = rows.Where(row => row.JobGeneration >= settled).ToArray();
                         Check((await TimedAsync(read)).SequenceEqual(live) &&
                             (await ProtectedAsync()).SequenceEqual(live.Select(row => row.Id).Order(StringComparer.Ordinal)) &&
-                            (await ReadOwnAssignmentsAsync()).SequenceEqual(entered.Where(row => row.Generation >= settledJobs || row.ReceiptUntil is not null)),
+                            (await ReadOwnAssignmentsAsync()).SequenceEqual(entered.Where(row => row.Generation >= settled || row.ReceiptUntil is not null)),
                             $"exact protected timed and assignment suffix after {settledJobs} logical jobs");
                         if (sentChildren is { } sent)
                         {
@@ -1595,45 +1595,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 var (expired, nextGrant) = await ReplaceExpiredAttemptAsync(replacementStore);
                 await VerifySettlementAsync(replacement, replacementStore, firstGrant, firstFence, expired, nextGrant);
             }
-            await RequireIncompatibleRefusalAsync();
             return 0;
-
-            async Task RequireIncompatibleRefusalAsync()
-            {
-                foreach (var prior in new[] { StoreFormat.RootFailedDeliveryRecovery, StoreFormat.RootParkedTimedJobsQualification })
-                {
-                    KernelDb OpenPrior() => postgres ? prior == StoreFormat.RootFailedDeliveryRecovery
-                            ? KernelDb.ForPostgresRootShipped(options.Options, eventHost)
-                            : KernelDb.ForPostgresParkedTimedJobsQualification(options.Options, eventHost)
-                        : KernelDb.ForSqliteRootRuntime(options.Options, definitions, prior, eventHost);
-                    var before = await CountsAsync();
-                    var reader = new EfStore(OpenPrior, postgres, fenceInBatch);
-                    await RequireFormatRefusalAsync(() => reader.ReadFirstRootAsync(Tenant, "no-such-reference", token));
-                    await RequireFormatRefusalAsync(async () =>
-                    {
-                        var spec = new StartSpec(Kind, "waiting");
-                        if (postgres) return (await new PostgresRootAdmission(OpenPrior, TimeSpan.Zero).AdmitAsync(Tenant, "old-write", spec, cancellationToken: token)).Reference;
-                        return (await new SqliteRootAdmission(OpenPrior, TimeSpan.Zero, definitions).StartAsync(Tenant, "old-write", spec, null, null, token)).Actor?.Id;
-                    });
-                    Check(await CountsAsync() == before, "incompatible readers and writers refuse the assignment profile before admitting work");
-                }
-
-                async Task<AdmissionCounts> CountsAsync()
-                {
-                    await using var db = Open();
-                    return await db.Database.SqlQueryRaw<AdmissionCounts>("""
-                        SELECT (SELECT COUNT(*) FROM "FoundationWorkerAssignments") AS "Jobs",
-                            (SELECT COUNT(*) FROM "FoundationRootBirths") AS "Births", (SELECT COUNT(*) FROM "Messages") AS "Messages"
-                        """).SingleAsync(token);
-                }
-
-                static async Task RequireFormatRefusalAsync<T>(Func<Task<T>> use)
-                {
-                    try { await use(); }
-                    catch (StoreFormatException) { return; }
-                    throw new InvalidOperationException("An incompatible provider operation passed its store format gate.");
-                }
-            }
 
             async Task VerifyTerminationAsync(Worker owner, bool entered)
             {
@@ -1977,8 +1939,8 @@ internal static class WorkerAssignmentAdmissionChecks
                         await Task.Delay(20, token);
                 }
 
-                Check(await RenewAsync(a, extension) is null && (await RowAsync(a)).EnteredAt is null,
-                    "a grant must enter before it can renew");
+                Check(await RenewAsync(a, TimeSpan.FromMilliseconds(1)) == a && (await RowAsync(a)).EnteredAt is null,
+                    "a grant can renew before its job starts");
                 Check(await store.TryEnterWorkerJobAsync(a, token) is not null &&
                     await store.TryEnterWorkerJobAsync(b, token) is not null && await AssignAsync(jobs[2], "blocked") is null,
                     "only the two entered grants occupy slots");
@@ -2149,9 +2111,9 @@ internal static class WorkerAssignmentAdmissionChecks
                 var sibling = (await ReadAssignmentsAsync()).Single(row => row.Actor == b.Job.Actor);
                 if (verifyRenewal)
                     Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil &&
-                        await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromMinutes(1), token) is null &&
+                        await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromMilliseconds(1), token) == a &&
                         (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor) == before,
-                        "an exact entered grant cannot renew while the workflow remains suspended");
+                        "a job that has started keeps its grant while the workflow is suspended");
                 Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil && !await store.TryExpireWorkerGrantAsync(a, token) &&
                     await store.TryEnterWorkerJobAsync(a, token) is null && await SettleAsync(a) == ResultDisposition.Refused,
                     "suspension disallows entry and result delivery without expiring a valid worker lease early");
@@ -2483,9 +2445,7 @@ internal static class WorkerAssignmentAdmissionChecks
             async Task<Worker> TakeAsync(EfStore backing, IKernelStore writer, string node, Func<long>? monotonic = null, Action? afterCutoff = null,
                 TimeSpan? lease = null)
             {
-                await backing.EnableRootSelfSendsAsync(token);
-                await backing.EnableRootJobsAsync(token);
-                await backing.EnableRootChildrenAsync(token);
+                await backing.PrepareOwnerAsync(token);
                 var roots = postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(backing.WorkerHeaders(roots), actor, backing.RootSelfIssuer,
                     rootJobHandle: backing.RootJobHandle, rootTimedJobClock: backing.ReadRootTimedJobPublicationTimeAsync);
@@ -2548,7 +2508,7 @@ internal static class WorkerAssignmentAdmissionChecks
 
         public void OnNext(KeyValuePair<string, object?> entry)
         {
-            if (entry.Value is CommandEventData { Context: KernelDb { UsesRootWorkerAssignments: true } db } command &&
+            if (entry.Value is CommandEventData { Context: KernelDb { HoldsRoots: true } db } command &&
                 command.Command.CommandText.Contains("\"ReceiptResult\"", StringComparison.Ordinal) && Interlocked.Exchange(ref _armed, 0) != 0)
             {
                 _transaction = db.Database.CurrentTransaction?.TransactionId;
@@ -2744,7 +2704,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     if (load.StartsCarrier) turn.Start(new(Kind, "carrier"), detached: true);
                     turn.State = Json.Write(load.Jobs);
                 }
-                else if (turn.Inbox is [{ Kind: "park-cascade" }]) throw new InvalidOperationException("Diagnostic attached Park.");
+                else if (turn.Inbox is [{ Kind: "park-cascade" or Contract.Kinds.JobFinished }]) throw new InvalidOperationException("Diagnostic attached Park.");
                 else if (turn.Inbox is [{ Kind: "author-end" }]) turn.End(Contract.ActorStatus.Cancelled);
                 else if (turn.Inbox is [{ Kind: Contract.Kinds.Start }]) turn.State = "0";
             }

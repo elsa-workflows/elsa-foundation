@@ -20,6 +20,8 @@ public sealed record ActivityInputDescriptor(
     [JsonIgnore]
     public bool OmitNullLiteral { get; init; }
     public string? CollectionKind { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TypeReference? Element { get; init; }
     public SecretBindingRefusalReason? SecretBindingRefusal { get; init; }
     public string? DisplayName { get; init; }
     public string? Description { get; init; }
@@ -41,6 +43,8 @@ public sealed record ActivityOutputDescriptor(
 {
     public bool IsNullable { get; init; }
     public string? CollectionKind { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TypeReference? Element { get; init; }
     public string? DisplayName { get; init; }
     public string? Description { get; init; }
 }
@@ -80,7 +84,14 @@ public sealed record ActivityValueOutcomeDescriptor(string InputKey, string? Unm
     public bool SelectsOnEveryCompletion { get; init; }
 }
 
-public sealed record ActivityResultDescriptor(string Type, string? CollectionKind = null);
+/// <summary>One outcome per case of a child slot, named after the case's label.</summary>
+public sealed record ActivityCaseOutcomeDescriptor(string Slot, string? ModeProperty = null, string? EveryMatchMode = null);
+
+public sealed record ActivityResultDescriptor(string Type, string? CollectionKind = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TypeReference? Element { get; init; }
+}
 
 /// <summary>The common description used by the toolbox, publication and execution.</summary>
 public sealed record ActivityDescriptor(
@@ -100,6 +111,12 @@ public sealed record ActivityDescriptor(
     ActivityPresentation Presentation)
 {
     public ActivityValueOutcomeDescriptor? ValueOutcomes { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ActivityCaseOutcomeDescriptor? CaseOutcomes { get; init; }
+
+    /// <summary>The input holding a script body that selects outcomes and may use any visible variable and the workflow state.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ScriptInput { get; init; }
     public ActivityResultDescriptor? Result { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AccessesWorkflowState { get; init; }
@@ -113,7 +130,7 @@ public sealed class ActivityRegistration(
     string? keyPrefix = null)
 {
     private readonly IReadOnlyDictionary<string, PropertyInfo>? _inputMembers;
-    private readonly Func<ActivityRuntimeCapabilities, string?>? _availability;
+    internal Func<ActivityRuntimeCapabilities, string?>? CapabilityRefusal { get; init; }
 
     /// <summary>Creates a class-backed registration and derives its runtime facts from its declared implementation.</summary>
     public ActivityRegistration(Type implementationType, ActivityDescriptor descriptor,
@@ -142,15 +159,6 @@ public sealed class ActivityRegistration(
             CompositeInputRetry = (retry.OnStart, retry.OnBodyCompleted);
     }
 
-    internal ActivityRegistration(Type implementationType, ActivityDescriptor descriptor,
-        ActivityRuntimeCapabilities composition, Func<ActivityRuntimeCapabilities, string?> availability,
-        Func<IServiceProvider, IActivityImplementation> create, string? keyPrefix = null)
-        : this(implementationType, descriptor, create, keyPrefix: keyPrefix)
-    {
-        _availability = availability;
-        Unavailable = availability(composition);
-    }
-
     /// <summary>The module-declared callback boundaries for retrying unfinished input evaluation.</summary>
     public (bool OnStart, bool OnBodyCompleted) CompositeInputRetry { get; }
 
@@ -163,6 +171,10 @@ public sealed class ActivityRegistration(
     /// <summary>Whether the registration identifies the exact class created by the factory.</summary>
     public bool FactoryBindsDeclaredImplementation { get; }
 
+    /// <summary>The CLR types of the inputs, the result and the outputs that the class declares.</summary>
+    public IReadOnlyCollection<Type> ValueTypes =>
+        (BindingImplementationType ?? ImplementationType) is { } type ? ActivityClassDescriptor.ValueTypes(type) : [];
+
     /// <summary>Returns the declared writable member behind an ordinary class input key.</summary>
     public PropertyInfo? FindInputMember(string key) => _inputMembers?.GetValueOrDefault(key);
 
@@ -171,7 +183,7 @@ public sealed class ActivityRegistration(
 
     /// <summary>Returns the admission refusal for the capabilities selected for the run, if any.</summary>
     public string? UnavailableFor(ActivityRuntimeCapabilities capabilities) =>
-        _availability is { } availability ? availability(capabilities) : Unavailable;
+        CapabilityRefusal is { } refusal ? refusal(capabilities) : Unavailable;
 
     public string? KeyPrefix { get; } = keyPrefix;
     public ActivityPreExecutionCheck? BeforeExecution { get; init; }

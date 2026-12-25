@@ -4,16 +4,16 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record ParkedJobCheckpoint(string Header, string Jobs, string Proof);
+    private sealed record ParkedJobCheckpoint(string Header, string Jobs, string Proof, string? Result);
 
     private sealed record ParkedTimedJobCheckpoint(WorkerRoot Root, ParkedRootJobCompletion Winner, IReadOnlyList<InboxKey> Inputs)
         : QualifiedRootCheckpoint(0)
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            if (!db.UsesRootParkedTimedJobs || db.Database.CurrentTransaction is null) return false;
+            if (db.Database.CurrentTransaction is null) return false;
             var checkpoint = await ReadParkedCheckpointAsync(db, Root, Winner.Revision, token);
-            if (checkpoint is null || ParkedRegistry(checkpoint.Jobs) is not { } jobs ||
+            if (checkpoint is null || ParkedRegistry(WithoutConsumedJob(checkpoint.Jobs, Root.Actor, checkpoint.Result)) is not { } jobs ||
                 ReadParkedMembership(checkpoint.Proof, Root.Actor, jobs) is not { } members) return false;
 
             var completion = Winner.Completion;
@@ -75,12 +75,13 @@ public sealed partial class EfStore
         CancellationToken token)
     {
         FormattableString sql = $"""
-            SELECT "FoundationHeader" AS "Header", "Jobs", "FoundationParkLiveJob" AS "Proof" FROM "Instances"
+            SELECT "FoundationHeader" AS "Header", "Jobs", "FoundationParkLiveJob" AS "Proof",
+                "FoundationParkJobResult" AS "Result" FROM "Instances"
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {revision}
                 AND "FoundationReference" = {root.Reference} AND "FoundationTenant" = {root.Tenant}
                 AND "Status" = {(int)InstanceStatus.Faulted} AND NOT "Retired" AND "FoundationParkAt" IS NOT NULL
                 AND "FoundationParkLiveJob" IS NOT NULL AND "Jobs" IS NOT NULL AND "FoundationHeader" IS NOT NULL
-                AND "FoundationParkClearing" IS NULL AND "FoundationParkJobResult" IS NULL
+                AND "FoundationParkClearing" IS NULL
                 AND EXISTS (SELECT 1 FROM "FoundationRootBirths"
                     WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition}
                       AND "Tenant" = {root.Tenant} AND "Reference" = {root.Reference}

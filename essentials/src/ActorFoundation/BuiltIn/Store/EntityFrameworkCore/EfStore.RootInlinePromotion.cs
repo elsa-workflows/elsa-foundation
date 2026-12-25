@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
@@ -7,9 +6,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore : IInlineRootStore
 {
-    internal sealed record InlineRootSource(byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
-        Func<FormattableString, FormattableString>? Bind);
-    private sealed record InlineStarts(Contract.BoundScope Scope, byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
+    private sealed record InlineStarts(Contract.BoundScope Scope, byte[] Key,
         Func<StartSpec, object, bool> Validate, ProtectRootStartAsync Protect, TimeSpan ReceiptWindow,
         Contract.BoundScope? AdditionalScope, Func<Contract.ActorStatus, bool>? AllowsAdditionalWriteFreeCompletion, bool HoldsAdditional, ProtectInlineWriteAsync? AtomicPrimary,
         CommitGroup? CommitGroup)
@@ -48,22 +45,20 @@ public sealed partial class EfStore : IInlineRootStore
         if ((additionalScope is null) != (allowsAdditionalWriteFreeCompletion is null) || additionalScope?.Tenant == scope.Tenant)
             throw new ArgumentException("An additional inline tenant requires its own completion policy.", nameof(additionalScope));
         await using var db = create();
-        var supportsAtomic = postgres && db.Database.IsNpgsql() && db.UsesRootPreparedStarts &&
-            db.UsesRootStableBody && db.UsesRootLiveEventWaits;
-        if ((!db.UsesRootInlinePromotion && (atomicPrimary is null || !supportsAtomic)) || !OwnedCommit ||
-            atomicPrimary is not null && !supportsAtomic ||
-            additionalScope is not null && !db.UsesRootHeldEphemeralRequestTestRuns)
-            throw new NotSupportedException("Inline starts require an owned promotion profile that supports the selected scope.");
+        var supportsAtomic = postgres && db.Database.IsNpgsql();
+        if (!OwnedCommit ||
+            atomicPrimary is not null && !supportsAtomic)
+            throw new NotSupportedException("Inline starts require the owned writer, and PostgreSQL for an atomic primary start.");
         await using var transaction = await (Engine?.BeginAsync(db, token) ?? db.Database.BeginTransactionAsync(token));
-        var origin = await PinInlineRootSourceAsync(db, token);
+        var issuer = await LockFormatAndReadIssuerKeyAsync(db, token);
         await transaction.CommitAsync(token);
         lock (_workerBinding)
         {
             if (_ordinaryRoots is not null || _inlineStarts is not null)
                 throw new InvalidOperationException("Configure inline starts once before binding the worker.");
-            _inlineStarts = new(scope, origin.Key, origin.Postgres, validate, protect, receiptWindow,
+            _inlineStarts = new(scope, issuer, validate, protect, receiptWindow,
                 additionalScope, allowsAdditionalWriteFreeCompletion,
-                db.UsesRootHeldEphemeralRequestTestRuns && additionalScope is not null, atomicPrimary,
+                additionalScope is not null, atomicPrimary,
                 atomicPrimary is null ? null : commitGroup);
         }
     }
@@ -131,24 +126,17 @@ public sealed partial class EfStore : IInlineRootStore
         // this store's roots end Cancelled and the end has no cascade, send, wait or recall. Otherwise the start is refused,
         // and nothing is recorded.
         var cancelled = row.Status == InstanceStatus.Cancelled;
-        if (cancelled && (_ordinaryRoots?.EndsCancelled != true || parked || turn.FoundationCascade is not null ||
+        if (cancelled && (parked || turn.FoundationCascade is not null ||
                 turn.Sent.Count != 0 || turn.FoundationRootChildSends is not null || turn.Subscribed.Count != 0 ||
                 turn.Unsubscribed.Count != 0 || turn.FoundationSelfRecalls is not null))
             return null;
         var ended = !parked && (cancelled || row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted));
-        bool tracksFirstRevision;
-        await using (var profile = create()) tracksFirstRevision = profile.UsesRootInlinePromotion;
-        if (cancelled && !tracksFirstRevision) return null;
         // A waiting first turn sends its timer. Refuse it here, where durable admission still takes the start, when this
-        // store would not encode that timer: it does not track the first revision, it issues no timers, or the timer was
+        // store would not encode that timer: it issues no timers, or the timer was
         // not authored with a revision and an ordinal. Encoding such a send throws, and that fails the owner's batch.
-        if (spec.RequiresInlineCommit && turn.Sent is [var timer] && (!tracksFirstRevision ||
-            RootSelfIssuer?.Allows(timer.Due) != true || FoundationSelfSend.AuthoredRevision(timer) != 1 ||
-            RootTimedJobs && FoundationSelfSend.AuthoredOrdinal(timer) is null))
+        if (spec.RequiresInlineCommit && turn.Sent is [var timer] && (RootSelfIssuer is null || FoundationSelfSend.AuthoredRevision(timer) != 1 ||
+            FoundationSelfSend.AuthoredOrdinal(timer) is null))
             return null;
-        if (!tracksFirstRevision &&
-            (row.Revision != 1 || ended && !spec.RequiresInlineCommit || parked || turn.Sent.Count != 0 || turn.FoundationRootChildSends is not null))
-            throw RootShape();
 
         var fingerprint = CreationProtocol.Fingerprint(spec, creator.Kind, creator.Payload)!;
         var root = new WorkerRoot(binding.Tenant, binding.Reference, binding.Actor, fence.Partition, fingerprint);
@@ -163,7 +151,6 @@ public sealed partial class EfStore : IInlineRootStore
             FoundationHeader = header,
             OpensPark = parked,
             FoundationInlinePark = turn.FoundationInlinePark,
-            FoundationInlineJob = turn.FoundationInlineJob,
             FoundationKept = parked && turn.FoundationKept is { Count: 0 } ? turn.FoundationKept : null,
             FoundationRootChildSends = turn.FoundationRootChildSends,
             FoundationRootPublications = turn.FoundationRootPublications,
@@ -171,7 +158,7 @@ public sealed partial class EfStore : IInlineRootStore
             FoundationAssignmentCaptures = turn.FoundationAssignmentCaptures
         };
         var expected = new InstanceRow(binding.Actor, spec.Model, spec.Definition, row.Status,
-            row.State, row.Revision, Parent: null, Fault: parked ? row.Fault : null, Jobs: RootJobsEnabled ? row.Jobs : null,
+            row.State, row.Revision, Parent: null, Fault: parked ? row.Fault : null, Jobs: row.Jobs,
             History: spec.History, Children: children?.Children,
             StateVersion: row.StateVersion, Creation: 1, StartIntent: fingerprint)
         {
@@ -184,8 +171,6 @@ public sealed partial class EfStore : IInlineRootStore
             return null;
         if (turn != supported || row != expected || row.Status != InstanceStatus.Running && !ended && !parked ||
             children is { Notice: not null } || !ChildRegistry.Read(row.Children).SequenceEqual(attached) ||
-            row.Status == InstanceStatus.Faulted && !parked && !RootTimedJobSettlementEnabled ||
-            !RootJobsEnabled && row.NextJobGeneration is not (null or 0) ||
             ended && (turn.Sent.Count != 0 || turn.Subscribed.Count != 0 || row.Jobs is not null) ||
             turn.Consumed.Count + turn.Done.Count + turn.Unsubscribed.Count + (turn.Held?.Count ?? 0) != 0 ||
             row.FoundationDispatchHeader is not { } dispatch || dispatch.Tenant != binding.Tenant ||
@@ -198,37 +183,32 @@ public sealed partial class EfStore : IInlineRootStore
         List<AuthoredRootPublication>? publications = null;
         if (turn.FoundationRootPublications is { } authored)
         {
-            if (installed is null || witness is null || _ordinaryRoots?.PublishesAuthoredEvents != true || RootSelfIssuer is not { } issuer)
+            if (installed is null || witness is null || RootSelfIssuer is not { } issuer)
                 throw RootShape();
             RootEventWaits.CollectPublications(root, turn, authored, issuer, publications = []);
         }
 
         var park = turn.FoundationInlinePark is { } parkWitness ? LowerInlinePark(root, turn, row, parkWitness, witness) : null;
-        var capturedJob = turn.FoundationInlineJob;
-        if (capturedJob is not null && (installed is null || witness is null || !RootTimedJobSettlementEnabled || parked ||
-            !MatchesInlineJob(row, capturedJob, turn.Sent))) throw RootShape();
-        var sends = capturedJob is null ? EncodeRootFirstSends(root, row, turn, promotingInline: true)
-            : EncodeRootSends(root, row, turn.Sent, promotingInline: true);
+        var sends = EncodeRootFirstSends(root, row, turn, promotingInline: true);
         var first = WithRootChildEffects(PrepareFirstRoot(binding.Tenant, binding.Reference, creator, fence,
             row.FoundationNullState ? null : row.State, row.StateVersion, header.TypeData, header.Labels, turn.Journal,
             jobState: row.NextJobGeneration is null ? null : new RootJobState(row.Jobs, row.NextJobGeneration), status: row.Status,
             terminalGrowth: dispatch.TerminalGrowth, creatorFault: park is null ? null : row.Fault, revision: row.Revision), children, null);
-        var journal = RootEventWaits.Lower(root, turn, first.JournalTurn! with { Sent = sends }, _ordinaryRoots?.KeepsEventWaits == true);
+        var journal = RootEventWaits.Lower(root, turn, first.JournalTurn! with { Sent = sends });
         PreparedRootStart stage;
         PendingRootStart offer;
-        (uint Marker, uint Namespace, long Table)? source;
         if (atomic)
         {
-            if (installed is not { AtomicPrimary: not null, Postgres: { } physical } ||
+            if (installed is not { AtomicPrimary: not null } ||
                 witness is null || !IsAtomicInline(turn) || !ReferenceEquals(scope, installed.Scope))
                 throw RootShape();
             var cutoff = RootPreparedStarts.OneWayDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             // The receipt is keyed like durable admission's, not like the inline creator, so both routes see each
             // other's starts of one operation.
             stage = new PreparedRootStart(binding.Tenant, binding.Reference, binding.Actor, fence.Partition,
-                spec.InlineCommitOperation!, fingerprint, cutoff, tracksFirstRevision ? row.Revision : null);
+                spec.InlineCommitOperation!, fingerprint, cutoff, row.Revision);
             offer = RootPreparedStarts.Offer(stage, spec, installed.Key);
-            return new(journal, MakeCheckpoint(stage, offer, physical) with { SharedStart = offer });
+            return new(journal, MakeCheckpoint(stage, offer) with { SharedStart = offer });
         }
 
         var remaining = leaseRemaining();
@@ -240,7 +220,7 @@ public sealed partial class EfStore : IInlineRootStore
         try
         {
             if (await PrepareAsync(budget.Token) is not { } ready) return null;
-            (stage, offer, source, var providerWindow) = ready;
+            (stage, offer, var providerWindow) = ready;
             var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started);
             var timeLeft = (providerWindow < remaining ? providerWindow : remaining) - elapsed;
             if (timeLeft <= TimeSpan.Zero) return null;
@@ -249,7 +229,7 @@ public sealed partial class EfStore : IInlineRootStore
                 children is { PendingBirths: not null } &&
                 !await RootPreparedStarts.ProtectAsync((_, ct) => ProtectChildrenAsync(children, ct), offer, budget.Token))
             {
-                await DisarmAsync(stage, offer.Issuance, source, budget.Token);
+                await DisarmAsync(stage, offer.Issuance, budget.Token);
                 return null;
             }
             budget.Token.ThrowIfCancellationRequested();
@@ -260,15 +240,14 @@ public sealed partial class EfStore : IInlineRootStore
         }
 
         if (leaseRemaining() <= TimeSpan.Zero) return null;
-        return new(journal, MakeCheckpoint(stage, offer, source));
+        return new(journal, MakeCheckpoint(stage, offer));
 
-        InlineRootCheckpoint MakeCheckpoint(PreparedRootStart prepared, PendingRootStart authorized,
-            (uint Marker, uint Namespace, long Table)? physical) =>
+        InlineRootCheckpoint MakeCheckpoint(PreparedRootStart prepared, PendingRootStart authorized) =>
             new((FirstRootCheckpoint)first.Checkpoint, scope, prepared, authorized.Issuance,
-                physical, (long)receiptWindow.TotalMilliseconds, 0, turn.Journal, fence.Epoch, witness?.LeaseRemaining,
+                (long)receiptWindow.TotalMilliseconds, 0, turn.Journal, fence.Epoch, witness?.LeaseRemaining,
                 turn.FoundationTerminalOutput is { } output ? new RootTerminalOutputCheckpoint(root, row.Revision, output) : null,
                 turn.FoundationAssignmentCaptures is { } assignments ? new RootAssignmentCheckpoint(root, row.Revision, assignments) : null,
-                park, capturedJob, publications ?? []);
+                park, publications ?? []);
 
         async ValueTask<bool> ProtectChildrenAsync(RootChildEffects effects, CancellationToken ct)
         {
@@ -276,12 +255,12 @@ public sealed partial class EfStore : IInlineRootStore
             catch (StoreException error) when (error.Failure == Failure.Definite) { return false; }
         }
 
-        async Task<(PreparedRootStart, PendingRootStart, (uint Marker, uint Namespace, long Table)?, TimeSpan)?> PrepareAsync(CancellationToken ct)
+        async Task<(PreparedRootStart, PendingRootStart, TimeSpan)?> PrepareAsync(CancellationToken ct)
         {
             await using var db = create();
             await using var transaction = await (Engine?.BeginAsync(db, ct) ?? db.Database.BeginTransactionAsync(ct));
-            var origin = await PinInlineRootSourceAsync(db, ct);
-            if (installed is not null && (origin.Postgres != installed.Postgres || !origin.Key.AsSpan().SequenceEqual(installed.Key)))
+            var issuer = await LockFormatAndReadIssuerKeyAsync(db, ct);
+            if (installed is not null && !issuer.AsSpan().SequenceEqual(installed.Key))
                 return null;
             var now = await ReadInlineClockAsync(db, ct);
             var timeLeft = leaseRemaining();
@@ -290,26 +269,24 @@ public sealed partial class EfStore : IInlineRootStore
             var deadline = Math.Min(serverLease.Value, checked(now + (long)Math.Min(timeLeft.TotalMilliseconds, remaining.TotalMilliseconds)));
             var preparation = new PreparedRootStart(binding.Tenant, binding.Reference, binding.Actor,
                 fence.Partition, FoundationRootCreator.OperationDigest(creator.Id), fingerprint, deadline,
-                db.UsesRootInlinePromotion ? row.Revision : null);
-            var priorDeadline = witness is null ? null : await PreparedStartStatements.For(db).ReadInlineDeadlineAsync(db, preparation, ct, origin.Bind);
+                row.Revision);
+            var priorDeadline = witness is null ? null : await PreparedStartStatements.For(db).ReadInlineDeadlineAsync(db, preparation, ct);
             if (priorDeadline <= now) return null;
             if (priorDeadline is { } prior) preparation = preparation with { Deadline = prior };
-            var pending = RootPreparedStarts.Offer(preparation, spec, origin.Key);
-            if (priorDeadline is null && !await PreparedStartStatements.For(db).RecordAsync(db, preparation, StartLabels.Executable(spec), ct, origin.Bind))
+            var pending = RootPreparedStarts.Offer(preparation, spec, issuer);
+            if (priorDeadline is null && !await PreparedStartStatements.For(db).RecordAsync(db, preparation, StartLabels.Executable(spec), ct))
                 throw new StoreFormatException("The inline root preparation no longer names the selected store.");
             await transaction.CommitAsync(ct);
-            return (preparation, pending, origin.Postgres, TimeSpan.FromMilliseconds(preparation.Deadline - now));
+            return (preparation, pending, TimeSpan.FromMilliseconds(preparation.Deadline - now));
         }
 
-        async Task DisarmAsync(PreparedRootStart preparation, string issuance, (uint Marker, uint Namespace, long Table)? physical,
-            CancellationToken ct)
+        async Task DisarmAsync(PreparedRootStart preparation, string issuance, CancellationToken ct)
         {
             await using var db = create();
             await using var transaction = await (Engine?.BeginAsync(db, ct) ?? db.Database.BeginTransactionAsync(ct));
-            var origin = await PinInlineRootSourceAsync(db, ct);
-            if (origin.Postgres != physical ||
-                RootPreparedStarts.Verify(origin.Key, scope, new(preparation.Reference), issuance) != preparation) return;
-            await PreparedStartStatements.For(db).ConsumeAsync(db, preparation, ct, origin.Bind);
+            var issuer = await LockFormatAndReadIssuerKeyAsync(db, ct);
+            if (RootPreparedStarts.Verify(issuer, scope, new(preparation.Reference), issuance) != preparation) return;
+            await PreparedStartStatements.For(db).ConsumeAsync(db, preparation, ct);
             await transaction.CommitAsync(ct);
         }
     }
@@ -319,29 +296,12 @@ public sealed partial class EfStore : IInlineRootStore
     // publication or output: those are effects beyond the rows of this commit.
     private static bool IsAtomicInline(TurnCommit turn) =>
         turn is { Row: { Revision: 1, Parent: null } row,
-            FoundationInlinePark: null, FoundationInlineJob: null, FoundationRootPublications: null, FoundationTerminalOutput: null,
+            FoundationInlinePark: null, FoundationRootPublications: null, FoundationTerminalOutput: null,
             FoundationAssignmentCaptures: null,
             FoundationRootChildSends: null or { Count: 0 }, Subscribed.Count: 0 } &&
         (row.Status == InstanceStatus.Finished ? turn.Sent.Count == 0
             : row is { Status: InstanceStatus.Running, Jobs: null } &&
               turn.Sent is [{ Due: not null } timer] && FoundationSelfSend.IsSelfInput(timer, row.Id, 1));
-
-    private static bool MatchesInlineJob(InstanceRow row, InlineJobWinner captured, IReadOnlyList<Message> sends) =>
-        row is { Status: InstanceStatus.Running, Creation: 1, Jobs: not null } && captured.Checkpoint is
-            { Status: InstanceStatus.Running, Creation: 1, FoundationInlineBirth: not null } previous &&
-        row.Id == previous.Id && row.Model == previous.Model && row.StartIntent == previous.StartIntent && row.Revision >= previous.Revision &&
-        row.FoundationInlineBirth == previous.FoundationInlineBirth && row.Jobs == previous.Jobs && row.NextJobGeneration == previous.NextJobGeneration &&
-        JobRegistry.Read(row.Jobs) is [var registered] && registered.Generation >= 0 && registered.Generation + 1 == row.NextJobGeneration &&
-        captured.Ticket is { HasIssuedTicket: true } original && RootJobTicket.Read(original, row.Id, row.Model, timed: true) is { } ticket &&
-        ticket.Key == registered.Key && original.JobGeneration == registered.Generation && captured.Deadline.HasIssuedTicket &&
-        captured.Deadline.WithoutTicketAuthority() == RootJobTicket.Deadline(row.Id, ticket) &&
-        RootJobTicket.IsRecordedResult(captured.Result, row) &&
-        (captured.Callback is { } callback
-            ? callback is { Result.HasIssuedTicket: true, PublishedAt: >= 0 } && callback.PublishedAt < ticket.Deadline &&
-                callback.Original == original && callback.Result.Payload == captured.Result.Payload &&
-                RootJobTicket.MatchesCompletion(original, callback.Result, ticket.Key)
-            : captured.Result.Read<JobFinished>() is { Result: null, Error: "timeout" }) &&
-        sends.Where(RootJobTicket.IsTimedSend).SequenceEqual([captured.Result]);
 
     internal sealed record InlineParkWire(Message Input, Message Wire, bool Failed);
     internal sealed record InlineParkOpening(IReadOnlyList<InlineParkWire> Inputs, FoundationSelfIssuer Issuer);
@@ -349,7 +309,7 @@ public sealed partial class EfStore : IInlineRootStore
     private InlineParkOpening LowerInlinePark(WorkerRoot root, TurnCommit turn, InstanceRow row, InlineParkWitness park,
         InlineRootCreatorWitness? witness)
     {
-        if (witness is null || _ordinaryRoots?.KeepsPrivateParkInputs != true || RootSelfIssuer is not { } issuer ||
+        if (witness is null || RootSelfIssuer is not { } issuer ||
             turn is not { FoundationKept.Count: 0, FoundationRootChildSends: null, Subscribed.Count: 0, Sent.Count: 0 } ||
             row is not { Status: InstanceStatus.Faulted, Fault: { } fault })
             throw RootShape();
@@ -379,10 +339,9 @@ public sealed partial class EfStore : IInlineRootStore
     }
 
     internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, Contract.BoundScope Scope, PreparedRootStart Stage, string Issuance,
-        (uint Marker, uint Namespace, long Table)? Postgres, long ReceiptWindow, long Position, string Journal, long Epoch,
+        long ReceiptWindow, long Position, string Journal, long Epoch,
         Func<TimeSpan>? LeaseRemaining, RootTerminalOutputCheckpoint? Output, RootAssignmentCheckpoint? Assignments,
-        InlineParkOpening? Park, InlineJobWinner? Job,
-        IReadOnlyList<AuthoredRootPublication> Publications)
+        InlineParkOpening? Park, IReadOnlyList<AuthoredRootPublication> Publications)
         : QualifiedRootCheckpoint(First.JournalRevision)
     {
         internal PendingRootStart? SharedStart { get; init; }
@@ -392,67 +351,51 @@ public sealed partial class EfStore : IInlineRootStore
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             if (LeaseRemaining?.Invoke() <= TimeSpan.Zero) return false;
-            var origin = await PinInlineRootSourceAsync(db, token);
-            if (origin.Postgres != Postgres || Park is not null && (!db.UsesRootInlinePromotion || !db.RecordsRootParkRevision) ||
-                (Stage.FirstRevision ?? 1) != JournalRevision ||
-                RootPreparedStarts.Verify(origin.Key, Scope, new(Stage.Reference), Issuance) != Stage)
+            var issuer = await LockFormatAndReadIssuerKeyAsync(db, token);
+            if ((Stage.FirstRevision ?? 1) != JournalRevision ||
+                RootPreparedStarts.Verify(issuer, Scope, new(Stage.Reference), Issuance) != Stage)
                 return false;
             var now = await ReadInlineClockAsync(db, token);
             if (await ReadInlineLeaseUntilAsync(db, Stage.Partition, Epoch, null, token) is not { } currentLease || currentLease <= now)
                 return false;
             if (!await RootPreparedStarts.AdmitInlineBirthAsync(db, Stage, StartLabels.Executable(First.Creator.Start), now,
-                checked(now + ReceiptWindow), token, origin.Bind,
-                requiresPreparation: SharedStart is null))
+                checked(now + ReceiptWindow), token, requiresPreparation: SharedStart is null))
                 return false;
             // The birth qualifies the new row for its range and Playback rows, written below (WriteRootHistoryAsync).
-            var journaled = await db.Database.ExecuteSqlInterpolatedAsync(RootPreparedStarts.Bind(db, $"""
-                WITH source AS MATERIALIZED (/*prepared-start-source*/)
+            var journaled = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
-                SELECT {Stage.Partition}, {Position}, {Stage.Actor}, {JournalRevision}, {Journal}
-                FROM source WHERE "SourceReady"
-                """, origin.Bind), token);
+                VALUES ({Stage.Partition}, {Position}, {Stage.Actor}, {JournalRevision}, {Journal})
+                """, token);
             if (journaled != 1) return false;
             // Its range and Playback rows (EfStore.RootHistoryWriter.cs); the new actor's birth qualifies it.
-            if (db.UsesRootSequencedJournal && await WriteRootHistoryAsync(db, Stage.Partition, Position, Journal, token) != 1)
+            if (await WriteRootHistoryAsync(db, Stage.Partition, Position, Journal, token) != 1)
                 return false;
             var ended = Park is null && First.Row.Status != InstanceStatus.Running;
-            var updated = await db.Database.ExecuteSqlInterpolatedAsync(RootPreparedStarts.Bind(db, $"""
-                WITH source AS MATERIALIZED (/*prepared-start-source*/)
-                UPDATE /*prepared-only*/"Instances" SET "FoundationReference" = {Stage.Reference}, "FoundationTenant" = {Stage.Tenant},
+            var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE "Instances" SET "FoundationReference" = {Stage.Reference}, "FoundationTenant" = {Stage.Tenant},
                     "FoundationHeader" = {First.Header}, "FoundationStateWire" = {First.Wire},
                     "FoundationWriteRevision" = {Stage.FirstRevision},
                     "FoundationTerminalRevision" = {(ended ? JournalRevision : (long?)null)},
                     "FoundationTerminalAt" = {(ended ? now : (long?)null)},
                     "FoundationParkAt" = {(Park is null ? (long?)null : now)},
                     "FoundationParkRevision" = {(Park is null ? (long?)null : JournalRevision)},
-                    "State" = {RootStatePrefix(db)} || "State"
+                    "State" = {RootState.Prefix} || "State"
                 WHERE "Id" = {Stage.Actor} AND "Partition" = {Stage.Partition} AND "Revision" = {First.JournalRevision}
                     AND "Status" = {(int)First.Row.Status} AND "FoundationReference" IS NULL
                     AND (NOT {ended || Park is not null} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {Stage.Actor}))
-                    AND (SELECT "SourceReady" FROM source)
-                """, origin.Bind), token);
+                """, token);
             if (updated != 1) return false;
             // The bound root's list and history rows, before the terminal output and Park bindings that read them.
             await WriteRootListAsync(db, Stage.Actor, First.Header, token);
             return (Output is null || await Output.BindCheckpointAsync(db, token)) &&
                 (Assignments is null || await Assignments.BindCheckpointAsync(db, token)) &&
                 (First.ChildEffects is null || await First.ChildEffects.BindAsync(db, Stage.Tenant, token)) &&
-                (Park is null || await BindParkAsync(db, origin, Park, now, token)) &&
-                (Job is null || await VerifyInlineJobAsync(db, Job, now, token)) &&
+                (Park is null || await BindParkAsync(db, Park, now, token)) &&
                 await ReadInlineClockAsync(db, token) < Math.Min(Stage.Deadline, currentLease) &&
                 !(LeaseRemaining?.Invoke() <= TimeSpan.Zero);
         }
 
-        private async Task<bool> VerifyInlineJobAsync(KernelDb db, InlineJobWinner job, long at, CancellationToken token)
-        {
-            if (!db.UsesRootInlinePromotion || !db.UsesRootTimedJobSettlement ||
-                (job.Callback?.PublishedAt is { } publication ? publication > at : job.Deadline.Due > at)) return false;
-            var rows = await db.Messages.AsNoTracking().Where(message => message.Target == Stage.Actor && message.Partition == Stage.Partition &&
-                message.InboxScope == RootTimedJobScope && !message.Done).Take(2).ToListAsync(token);
-            return rows is [var stored] && DecodeRootTimedRow(stored) == job.Result;
-        }
-
-        private async Task<bool> BindParkAsync(KernelDb db, InlineRootSource source, InlineParkOpening park, long at, CancellationToken token)
+        private async Task<bool> BindParkAsync(KernelDb db, InlineParkOpening park, long at, CancellationToken token)
         {
             if (park.Inputs.Any(input => input.Failed && input.Wire.Due > at)) return false;
             // Preserve the local mailbox order in physical sequences, including a pending timer that matures before Recover.
@@ -461,7 +404,7 @@ public sealed partial class EfStore : IInlineRootStore
                 Id = input.Wire.InboxKey.Id, input.Wire.Kind, input.Wire.Payload, Due = input.Wire.Due ?? 0, Position = position
             }).ToArray());
             var statements = InlineParkStatements.For(db);
-            if (await statements.InsertParkInputsAsync(db, Stage.Actor, Stage.Partition, at, payload, source.Bind, token) != park.Inputs.Count)
+            if (await statements.InsertParkInputsAsync(db, Stage.Actor, Stage.Partition, at, payload, token) != park.Inputs.Count)
                 return false;
             var ids = park.Inputs.Select(input => input.Wire.InboxKey.Id).ToArray();
             var kept = await statements.ReadParkInputsAsync(db, Stage.Actor, Stage.Partition, at, ids, token);
@@ -470,15 +413,11 @@ public sealed partial class EfStore : IInlineRootStore
         }
     }
 
-    private static async Task<InlineRootSource> PinInlineRootSourceAsync(KernelDb db, CancellationToken token)
+    private static async Task<byte[]> LockFormatAndReadIssuerKeyAsync(KernelDb db, CancellationToken token)
     {
-        if (!db.UsesRootPreparedStarts || !db.UsesRootLiveEventWaits || !db.UsesRootStableBody)
-            throw new StoreFormatException("Inline promotion requires the prepared stable root profile.");
-        if (db.Database.IsNpgsql())
-            return await RootCheckpointStatements.For(db).PinInlineSourceAsync(db, token);
-        if (!db.UsesSqliteRootRuntime)
-            throw new StoreFormatException("Inline promotion requires an installed SQLite owner context.");
-        return await RootCheckpointStatements.For(db).PinInlineSourceAsync(db, token);
+        if (db.Database.IsNpgsql()) return (await RootAdmissionStatements.For(db).LockFormatAndReadIssuerAsync(db, token)).Key;
+        await RequireSqliteOperationalFormatAsync(db, token);
+        return await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
     }
 
     private static Task<long> ReadInlineClockAsync(KernelDb db, CancellationToken token) =>

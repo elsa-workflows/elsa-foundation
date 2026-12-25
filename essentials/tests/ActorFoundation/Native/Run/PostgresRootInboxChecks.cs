@@ -29,8 +29,8 @@ internal static class PostgresRootInboxChecks
         var blue = EmbeddedTenant.Bind("inbox-blue");
         var red = ContractScopes.Bind("inbox-red");
         var probe = new Probe();
-        var read = await store.OpenPreviewRootReadsAsync(1, stop);
-        var ingress = await store.OpenSelectedRootIngressAsync(probe.Type, TimeSpan.FromHours(1), (scope, _) => scope == blue, stop,
+        var read = await ProductStore.OpenReadsAsync(store, Open, stop, pageSize: 1);
+        var ingress = ProductStore.OpenIngress(Open, probe.Type, (scope, _) => scope == blue,
             (scope, _) => scope == blue);
         var actor = await Birth(blue, "subject");
         var sibling = await Birth(blue, "sibling");
@@ -91,7 +91,7 @@ internal static class PostgresRootInboxChecks
             finally { await moved.ExecuteUpdateAsync(set => set.SetProperty(row => row.Seq, rows[1].Seq), stop); }
         }
 
-        var reopened = await Store().OpenPreviewRootReadsAsync(1, stop);
+        var reopened = await ProductStore.OpenReadsAsync(Store(), Open, stop, pageSize: 1);
         Check((await reopened.InboxAsync(blue, actor, cancellationToken: stop)).Items[0].Handle == first.Items[0].Handle &&
             (await reopened.InboxAsync(blue, actor, first.Next, stop)).Items is [{ Id: "later" }],
             "a new reader opens the saved page and stable handle from the stored issuer");

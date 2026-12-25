@@ -20,10 +20,12 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     private readonly int rootTerminalOutputLimit;
     private readonly Func<CancellationToken, ValueTask<long>>? rootTimedJobClock;
     private bool rootTimedJobSettlement => rootTimedJobClock is not null;
+    // The job workers of this host: a commit added a job to a partition, or changed the jobs of a run.
     internal Action<int>? WakeQueued;
-    internal bool UsesWorkerAssignments => roots?.UsesWorkerAssignments == true;
+    internal Action<string>? WakeRunning;
+    internal bool HoldsRoots => roots is not null;
     internal bool OwnsQualifiedWorkerResults(Durable.FoundationSelfIssuer? issuer) =>
-        UsesWorkerAssignments && issuer is not null && ReferenceEquals(issueSelf, issuer);
+        HoldsRoots && issuer is not null && ReferenceEquals(issueSelf, issuer);
     internal bool AcceptsQualifiedWorkerCallback(Contract.ActorHeader header, string? parent) =>
         rootJobHandle is not null && rootTimedJobSettlement && RootActor(header.Type) is { } handler &&
         !handler.Withholds(header with { Parent = RootParent(header.Tenant, parent, 1) });
@@ -116,7 +118,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     public bool Withholds(Durable.InstanceRow row, Durable.ITurnServices services)
     {
         if (roots is not null)
-            return roots.KeepsParkInputs && IsRootParked(row) ||
+            return IsRootParked(row) ||
                 (!roots.SettlesEndedMailbox || row.Status == Durable.InstanceStatus.Running) && RootActor(row.Model)?.Withholds(RootHeader(row)) == true;
         if (row.ParkDiscard?.Kind == Durable.ParkClearKind.Terminate) return true;
         var checkpoint = store.FoundationTurnHeader(row);
@@ -144,12 +146,12 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         delivery.Message is { InboxScope: Durable.InboxKey.FoundationOccurrenceScope, Operator: null, FoundationScheduleControl: null };
 
     private bool CanKeepRootParkArrival(Durable.InstanceRow row, Durable.Delivery delivery) =>
-        roots?.KeepsParkArrivals == true && IsRootParked(row) && delivery.Durable &&
+        roots is not null && IsRootParked(row) && delivery.Durable &&
         delivery.Message.Target.Id == row.Id && CapturesParkArrival(delivery) && !RefusesAuxiliaryInput(row, delivery) &&
         (delivery.Message is
         { InboxScope: Durable.InboxKey.FoundationOccurrenceScope, TargetCreation: 1, EventMatch: null, ActorAuthored: false,
             Sender: null, Operator: null, StorageId: not null, ReplyTo: null } ||
-        roots.KeepsPrivateParkInputs && issueSelf is not null && Durable.FoundationSelfSend.IsSelfInput(delivery.Message, row.Id, row.Creation));
+        issueSelf is not null && Durable.FoundationSelfSend.IsSelfInput(delivery.Message, row.Id, row.Creation));
 
     private static bool CapturesParkArrival(Durable.Delivery delivery) => !delivery.Message.IsControl && !delivery.IsWorkerJobCompletion;
 
@@ -158,7 +160,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
 
     public bool SelectsAlone(string? model, Durable.InstanceRow? row, Durable.Delivery delivery) =>
         RefusesAuxiliaryInput(row, delivery) || SettlesEndedChildNotice(row, delivery.Message) ||
-        roots?.RecoversInlineInitialRoots == true && row is not null && issueSelf is { } issuer &&
+        roots is not null && row is not null && issueSelf is { } issuer &&
             Durable.FoundationInlineRetry.Matches(issuer, row, delivery.Message) ||
         roots?.SupportsChildren == true && delivery.Message.Kind == Durable.Kinds.Terminate && MatchesRootChildInput(row, delivery.Message) ||
         roots is not null && delivery.Message.Operator is { QualifiedTerminal: not null } or { RootThenDelete: true } or { RootParkMark: not null } ||
@@ -444,7 +446,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
             var growth = ValidateTerminalEnvelope(handler, nextRow, nextHeader);
             if (roots is not null)
             {
-                outcome.ClearsPrivateTimersOnEnd = issueSelf is { DistinguishesTimers: true } &&
+                outcome.ClearsPrivateTimersOnEnd = issueSelf is not null &&
                     input.Row is { Status: Durable.InstanceStatus.Running } && nextRow.Status != Durable.InstanceStatus.Running;
                 // Withholds can run before this turn has landed. Carry its own metadata in the owner's row.
                 outcome.Row = nextRow with
@@ -453,7 +455,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
                         ? delivery.Message.Kind == Durable.Kinds.Suspend : nextRow.Suspended,
                     FoundationDispatchHeader = new(nextHeader.Tenant, nextHeader.Ref.Id, new(nextHeader.TypeData, nextHeader.Labels), growth)
                     {
-                        RefreshTerminal = roots.RequiresCommittedTerminal && nextRow.Status != Durable.InstanceStatus.Running
+                        RefreshTerminal = nextRow.Status != Durable.InstanceStatus.Running
                     }
                 };
             }
@@ -511,8 +513,10 @@ internal sealed partial class ActorAdapter : Durable.IActorType
             : Bytes(header.TypeData) + header.Labels.Sum(label => Bytes(label.Key) + Bytes(label.Value));
         var bytes = TerminalHeaderReserve + registryBytes + headerBytes
             + Bytes(row.State) + Bytes(row.CustomHandles) + Bytes(row.CommitTimes) + Bytes(row.Model) + Bytes(row.Definition);
-        if (growth < 0 || growth > TerminalEnvelopeLimit - bytes)
-            throw new InvalidOperationException("The actor checkpoint and its terminal growth exceed the record envelope.");
+        if (growth < 0) throw new InvalidOperationException("An actor's terminal growth cannot be negative.");
+        if (growth > TerminalEnvelopeLimit - bytes)
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"The state is too large to store: {bytes:N0} bytes and {growth:N0} more to end, over the limit of {TerminalEnvelopeLimit:N0} bytes."));
 
         return growth;
 
@@ -535,14 +539,20 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         : message.InboxKey;
 
     public ValueTask<object?> ExecuteJobAsync(string type, Durable.IJob job, CancellationToken cancellationToken)
+        => ExecuteJobAsync(type, job, cancellationToken, null);
+
+    internal ValueTask<object?> ExecuteJobAsync(string type, Durable.IJob job, CancellationToken cancellationToken,
+        Contract.IActorType? approvedHost)
     {
+        if (approvedHost is not null && (roots is null || approvedHost.Type != type))
+            throw new NotSupportedException("A bound handler requires a root actor of its own type.");
         if (roots is not null)
         {
             if (rootJobHandle is null || RootActor(type) is not { } handler ||
                 job is not Durable.JobContext { FoundationRoot: { } bound, Creation: 1 } ||
                 (job.Deadline is not null) != rootTimedJobSettlement)
                 throw new NotSupportedException("This root job needs a bound, registered actor reference.");
-            return handler.ExecuteJobAsync(new Job(new(bound.Reference), job, bound.Tenant), cancellationToken);
+            return (approvedHost ?? handler).ExecuteJobAsync(new Job(new(bound.Reference), job, bound.Tenant), cancellationToken);
         }
         var reference = job is Durable.JobContext { FoundationInlineTenant: { } tenant }
             ? store.ReferenceFor(tenant, new(job.Instance.Id, job.Creation))
@@ -580,14 +590,14 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         result.Status = next.Status;
         result.Revision = next.Revision;
         result.Unsubscribe = true;
-        if (running || roots?.KeepsParkArrivals == true && row?.Status == Durable.InstanceStatus.Faulted ||
+        if (running || roots is not null && row?.Status == Durable.InstanceStatus.Faulted ||
             roots is null && row is not null && store.FoundationTurnHeader(row).Park is not null)
             result.FoundationKeep = Durable.ParkKeepReason.Consumed;
         result.Journal = pending is List<object> entries
             ? Durable.Json.Write((object[])[.. entries, "parked"])
             : Durable.Json.Write(new[] { "parked" });
         result.FoundationHeader = next.FoundationInlineHeader ?? (row is null ? InitialHeader(next.Definition, spec!.Labels) : null);
-        if (roots is { RecoversInlineInitialRoots: true })
+        if (roots is not null)
         {
             if (row is null && taken is [{ Durable: false, Message: { FoundationRootBinding: { } binding } }]
                 && next.FoundationInlineBirth is not null)

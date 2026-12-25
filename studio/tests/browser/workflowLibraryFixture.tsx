@@ -1,19 +1,19 @@
 import { useEffect, useState } from "react";
-import { WorkflowTagsRoute } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowTagsPage";
-import { WorkflowViewsRoute } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowViewsPage";
-import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/dialog/DialogHost";
+import { WorkflowTagsRoute } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/tags/WorkflowTagsPage";
+import { WorkflowViewsRoute } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowViewsPage";
+import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
-import { setDialogs } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/dialogs";
+import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { StudioWeaverRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowOrganizationButton } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowOrganizationButton";
-import { WorkflowDefinitions } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowDefinitions";
-import { useWorkflowDefinitionBrowseSession } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/workflowDefinitionBrowseSession";
-import type { WorkflowLibraryView, WorkflowOrganization, WorkflowTag, WorkflowTagAssignment, WorkflowTagBulkOutcome, WorkflowTagFilter, WorkflowTagInput } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/workflowOrganization";
-import type { WorkflowDefinitionSummary, WorkflowFolder } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { WorkflowOrganizationButton } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowOrganizationButton";
+import { WorkflowDefinitions } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowDefinitions";
+import { useWorkflowDefinitionBrowseSession } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/workflowDefinitionBrowseSession";
+import type { WorkflowLibraryView, WorkflowOrganization, WorkflowTag, WorkflowTagAssignment, WorkflowTagBulkOutcome, WorkflowTagFilter, WorkflowTagInput } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/workflowOrganizationApi";
+import type { WorkflowDefinitionSummary, WorkflowFolder } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 
 setDialogs(dialogs);
 

@@ -15,8 +15,8 @@ public sealed partial class EfStore
     internal sealed record RetentionAdmissionTarget(string? Header, InstanceStatus Status);
 
     internal static Task<RetentionAdmissionPolicy> ReadRetentionAdmissionPolicyAsync(KernelDb db, string tenant,
-        long? marker, long? now, CancellationToken token) =>
-        RetentionStatements.For(db).ReadAdmissionPolicyAsync(db, tenant, marker, now, token);
+        long? now, CancellationToken token) =>
+        RetentionStatements.For(db).ReadAdmissionPolicyAsync(db, tenant, now, token);
 
     private static bool Elapsed(RetentionMillis windows, InstanceStatus status, long endedAt, long asOf)
     {
@@ -31,14 +31,14 @@ public sealed partial class EfStore
     }
 
     private static async ValueTask<(CommitBatch Batch, QualifiedRootCheckpoint? Root, IReadOnlySet<string>? Refusals)> BindRetentionPoliciesAsync(
-        KernelDb db, CommitBatch batch, QualifiedRootCheckpoint? root, uint? marker, CancellationToken token)
+        KernelDb db, CommitBatch batch, QualifiedRootCheckpoint? root, CancellationToken token)
     {
-        if (!db.UsesRootRetentionPolicy || root is not RootCheckpoints checkpoints ||
+        if (!db.HoldsRoots || root is not RootCheckpoints checkpoints ||
             !checkpoints.Commands.Any(command => command is RootRetirement { IsRetentionDelete: true }))
             return (batch, root, null);
 
         // Lock policy before the fence or any projection write. Activation locks in the same order.
-        var readPolicy = await RetentionStatements.For(db).OpenBatchAsync(db, marker, token);
+        var readPolicy = await RetentionStatements.For(db).OpenBatchAsync(db, token);
         var policies = new Dictionary<(string Tenant, string Model), (RetentionMillis Windows, long AsOf)>();
         var commands = new List<QualifiedRootCheckpoint>(checkpoints.Commands.Count);
         var refused = new HashSet<string>(StringComparer.Ordinal);
@@ -61,7 +61,7 @@ public sealed partial class EfStore
             var eligible = retirement.Park is null && current.TerminalAt is { } endedAt &&
                 Elapsed(policy.Windows, current.Status, endedAt, policy.AsOf);
             if (!eligible) refused.Add(retirement.Root.Actor);
-            commands.Add(retirement with { RetentionEligible = eligible, RetentionMarker = marker });
+            commands.Add(retirement with { RetentionEligible = eligible });
         }
 
         if (refused.Count == 0) return (batch, checkpoints with { Commands = commands }, null);

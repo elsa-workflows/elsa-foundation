@@ -36,10 +36,9 @@ internal static class RootScheduleLineageChecks
                 }.ConnectionString);
 
             const string workflow = "workflow";
-            var definitions = new SqliteAdmissionDefinitions();
             KernelDb Open() => postgres
                 ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflow, protectsStarts: false)
-                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: new(workflow, ProtectsStarts: false));
+                : KernelDb.ForRoots(options.Options, publicEventHost: new(workflow, ProtectsStarts: false));
             await using var db = Open();
             if (postgres)
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
@@ -226,9 +225,7 @@ internal static class RootScheduleLineageChecks
         const string node = "schedule-retirement";
         var actor = new LifecycleActor(type, reference);
         var store = new EfStore(open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
-        await store.EnableRootSelfSendsAsync(token);
-        await store.EnableRootJobsAsync(token);
-        await store.EnableRootChildrenAsync(token);
+        await store.PrepareOwnerAsync(token);
         var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
         var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
             rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);

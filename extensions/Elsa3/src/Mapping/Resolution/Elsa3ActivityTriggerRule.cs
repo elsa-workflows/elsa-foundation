@@ -10,8 +10,8 @@ namespace Elsa3.Mapping.Resolution;
 
 /// <summary>
 /// Whether an Elsa 4 catalog activity version is a trigger, by the rule publication classifies trigger nodes by: the
-/// catalog's execution type, or <see cref="TriggerActivityAttribute"/> on the CLR type its descriptor names (CLR
-/// reconciliation records every CLR activity as an action, so the attribute is the only CLR signal) (#6312).
+/// catalog's execution type, or <see cref="TriggerActivityAttribute"/> on the CLR type its descriptor names (the
+/// assembly scan records every activity as an action, so the attribute is its only signal) (#6312).
 /// </summary>
 internal static class Elsa3ActivityTriggerRule
 {

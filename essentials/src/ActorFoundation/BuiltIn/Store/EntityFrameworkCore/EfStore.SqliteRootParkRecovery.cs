@@ -14,7 +14,7 @@ public sealed partial class EfStore
                 AND m."Done" AND m."FoundationKeptBy" = {(short)ParkKeepReason.Arrived}
                 """ : $"""
                 AND NOT m."Done" AND m."FoundationKeptBy" IS NULL
-                AND m."InboxScope" IN ({ParkInputScopes(db)})
+                AND m."InboxScope" IN ({ParkInputScopes()})
                 AND m."FoundationReleasedBy" IS NOT NULL AND m."FoundationReleasedBy" = {"{2}"}
                 """;
         var discarded = released is null ? $"""
@@ -72,7 +72,7 @@ public sealed partial class EfStore
     {
         var (root, command) = (turn.Root, turn.Command);
         var facts = command.Operator!.RootParkFacts!;
-        var prior = await db.Database.SqlQuery<SqliteRecoverCheckpoint>(SelectParkJobPins(db, $"""
+        var prior = await db.Database.SqlQuery<SqliteRecoverCheckpoint>(SelectParkJobPins($"""
             SELECT i."FoundationParkAt" AS "At", i."FoundationParkRevision" AS "Revision",
                 i."FoundationParkGeneration" AS "Generation", i."FoundationParkClearing" AS "Clearing", i."NextJobGeneration",
                 /*park-job-result*/ AS "ParkJobResult", /*park-live-job*/ AS "ParkLiveJob"
@@ -96,14 +96,14 @@ public sealed partial class EfStore
                 prior.ParkLiveJob, token)
             : new RecoverableRootJob();
         var keptJobs = kept.Where(row => row.Scope == RootTimedJobScope).ToArray();
-        if (footprint is not { } job || turn.Recovered && (job.KeepsRegistration != facts.KeepsRegisteredJob ||
+        if (footprint is not { } job || turn.Recovered && (job.LiveRegistry != facts.RecoveredJobRegistry ||
             (job.ConsumedId is null ? keptJobs.Length != 0 : keptJobs is not [var keptJob] || keptJob.Id != job.ConsumedId))) return false;
         if (turn.Recovered && (facts.Mark != new FoundationParkMark(prior.Revision ?? 0, prior.At ?? 0) ||
             PageLength(arrived.Select(row => row.Facts)) != arrived.Length ||
             arrived.Any(row => row.Scope != InboxKey.FoundationOccurrenceScope &&
-                (!db.UsesRootPrivateParkInputs || row.Scope != RootSelfScope)) ||
+                (row.Scope != RootSelfScope)) ||
             KeptSetDigest(keptFacts) != facts.KeptDigest ||
-            facts.KeepsQueuedCreator != KeepsQueuedRootCreator(db, root.Actor, keptFacts) ||
+            facts.KeepsQueuedCreator != KeepsQueuedRootCreator(root.Actor, keptFacts) ||
             (facts.KeepsInlineRetry, facts.InlineRetry) !=
                 await ReadInlineRetryAsync(db, root.Actor, root.Partition, keptFacts, turn.SelfIssuer, token)))
             return false;
@@ -130,7 +130,7 @@ public sealed partial class EfStore
             UPDATE "Instances" SET "Revision" = {revision}, "FoundationWriteRevision" = {revision},
                 "Status" = CASE WHEN {turn.Recovered} THEN {(int)InstanceStatus.Running} ELSE "Status" END,
                 "Fault" = CASE WHEN {turn.Recovered} THEN NULL ELSE "Fault" END,
-                "Jobs" = CASE WHEN {turn.Recovered && !facts.KeepsRegisteredJob} THEN NULL ELSE "Jobs" END,
+                "Jobs" = CASE WHEN {turn.Recovered} THEN {facts.RecoveredJobRegistry} ELSE "Jobs" END,
                 "FoundationParkAt" = CASE WHEN {turn.Recovered} THEN NULL ELSE "FoundationParkAt" END,
                 "FoundationParkRevision" = CASE WHEN {turn.Recovered} THEN NULL ELSE "FoundationParkRevision" END,
                 "FoundationParkGeneration" = {generation} /*park-job-result*/
@@ -158,18 +158,17 @@ public sealed partial class EfStore
         if (!await ClearSqliteParkRowsAsync(db, root, kept.Where(row => row.Facts.KeptBy == (short)ParkKeepReason.Consumed &&
                 row.Scope != RootTimedJobScope && (!retry || (row.Id, row.Scope) != (failed!.Id, failed.Scope))).ToArray(), until, token))
             return false;
-        await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters(db, $"""
+        await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters($"""
             UPDATE "Messages" SET "Seen" = 0 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
                 AND "InboxScope" IN (/*park-input-scopes*/) AND "EventMatch" IS NULL AND NOT "Done" AND "Seen" <> 0
             """), token);
         var restored = await ReadSqliteRecoveryRowsAsync(db, root.Actor, root.Partition, generation, token);
-        var registry = facts.KeepsRegisteredJob ? facts.RecoverableJobRegistry : null;
         return (!retry || restored.Any(row => (row.Id, row.Scope) == (failed!.Id, failed.Scope))) &&
             restored.Where(row => !retry || (row.Id, row.Scope) != (failed!.Id, failed.Scope))
                 .Select(row => row.Facts.Envelope).SequenceEqual(arrived.Select(row => row.Facts.Envelope)) &&
             await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition}
-                    AND "Revision" = {revision} AND "Jobs" IS NOT DISTINCT FROM {registry}
+                    AND "Revision" = {revision} AND "Jobs" IS NOT DISTINCT FROM {facts.RecoveredJobRegistry}
                     AND "NextJobGeneration" IS NOT DISTINCT FROM {prior.NextJobGeneration})
                 AND EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference}
                     AND "Status" = {(int)InstanceStatus.Running} AND "ParkAt" IS NULL AND "ParkRevision" IS NULL AND "ParkFault" IS NULL

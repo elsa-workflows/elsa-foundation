@@ -4,7 +4,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    bool IOwnerPollLookups.CanPollLookups => postgres && _ordinaryRoots is { Discover: true, KeepsParkInputs: true };
+    bool IOwnerPollLookups.CanPollLookups => postgres && _ordinaryRoots is { Discover: true };
 
     async ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> IOwnerPollLookups.PollLookupsAsync(
         IReadOnlyCollection<PartitionFence> fences, TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups,
@@ -47,11 +47,7 @@ public sealed partial class EfStore
     internal async Task<IReadOnlyList<InstanceRow>> LoadPinnedPostgresWorkerRootsAsync(KernelDb db, WorkerRoots scope,
         string[] actors, CancellationToken token)
     {
-        // A SQLite store reads roots only through the SQLite root runtime.
-        RefuseSqliteShippedRuntime(db);
-        if (db.Database.IsSqlite() && !db.UsesSqliteRootRuntime)
-            throw new NotSupportedException("Root reads require the SQLite root runtime.");
         var rows = await RootWorkerStatements.For(db).LoadRootsAsync(db, scope.FixedPartition, actors, token);
-        return MaterializeWorkerRoots(db, scope, rows, actors.Length);
+        return MaterializeWorkerRoots(scope, rows, actors.Length);
     }
 }

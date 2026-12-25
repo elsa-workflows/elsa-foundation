@@ -20,9 +20,6 @@ internal abstract class RootDefinitionStatements
 
     /// <summary>Whether the outcome entry of the journal row <paramref name="journal"/> decodes as one JSON object.</summary>
     internal abstract string ValidOutcomeJson(string journal);
-
-    /// <summary>The collation of the terminal self index's message id.</summary>
-    internal abstract string TerminalSelfCollation { get; }
 }
 
 /// <summary>The PostgreSQL root definition fragments.</summary>
@@ -38,8 +35,6 @@ internal sealed class PostgresRootDefinitionStatements : RootDefinitionStatement
 
     internal override string ValidOutcomeJson(string journal) =>
         $"""{journal}."Entries" IS JSON OBJECT WITH UNIQUE KEYS AND pg_catalog.pg_input_is_valid({journal}."Entries", 'jsonb')""";
-
-    internal override string TerminalSelfCollation => "\"C\"";
 }
 
 /// <summary>The SQLite shipped root definition fragments.</summary>
@@ -57,6 +52,4 @@ internal sealed class SqliteRootDefinitionStatements : RootDefinitionStatements
                 """;
 
     internal override string ValidOutcomeJson(string journal) => $"""json_valid({journal}."Entries")""";
-
-    internal override string TerminalSelfCollation => "BINARY";
 }

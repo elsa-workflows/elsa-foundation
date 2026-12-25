@@ -13,8 +13,8 @@
     "typeRoots": ["./typings", "../../node_modules/@types"],
     "paths": {
       "@elsa-workflows/studio-sdk": ["src/essentials/Elsa.Studio.Hosting/Client/src/sdk/index.ts"],
-      "@elsa-workflows/studio-ui": ["src/essentials/Elsa.Studio.Hosting/StudioUi/src/index.ts"],
-      "@xyflow/react": ["src/essentials/Elsa.Studio.Workflows/Client/node_modules/@xyflow/react"]
+      "@elsa-workflows/studio-ui": ["ui/src/index.ts"],
+      "@xyflow/react": ["../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/node_modules/@xyflow/react"]
     }
   },
   "include": ["./**/*.spec.ts", "./playwright*.ts", "./typings/**/*.d.ts"]

@@ -22,7 +22,6 @@ public sealed class LogOnKernelTests
     [Fact]
     public void Log_requires_its_installed_registration()
     {
-        Assert.Equal(LogKey, Elsa.Activities.Runtime.Core.Attributes.ActivityTypeMetadata.GetDeclaredActivityType(typeof(Log)));
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
             NativeExecutableMapper.Map(Executable(Node("log", LogKey))));
         Assert.Equal("log", refused.Node);
@@ -45,9 +44,8 @@ public sealed class LogOnKernelTests
         using var services = LogEntries.Services(entries);
         var declarations = new ServiceCollection();
         new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(declarations);
-        var installed = new LegacyActivitySource(declarations.Select(declaration => declaration.ImplementationInstance)
-            .OfType<RuntimeActivityRegistration>(), services).Activities();
-        var log = Assert.Single(installed, registration => registration.Descriptor.Type == LogKey);
+        using var module = declarations.BuildServiceProvider();
+        var log = Assert.Single(module.GetServices<Elsa.Activities.ActivityRegistration>(), registration => registration.Descriptor.Type == LogKey);
         Assert.IsType<Log>(log.Create(services));
         var transition = await new RegisteredLeafInvocation().RunAsync(services, call with { CreateActivity = log.Create },
             CancellationToken.None);

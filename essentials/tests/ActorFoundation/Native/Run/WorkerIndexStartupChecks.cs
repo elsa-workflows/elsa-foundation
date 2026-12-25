@@ -74,8 +74,8 @@ internal static class WorkerIndexStartupChecks
         Check(await StartingRowsAsync() == prepared, "the restored indexes, also with another fill factor or quoted definitions, let the host open the store again with the same rows");
 
         KernelDb Open() => postgres
-            ? KernelDb.ForPostgresRootShipped(options.Options, host, Tenant)
-            : KernelDb.ForSqliteRootRuntime(options.Options, new SqliteAdmissionDefinitions(), publicEventHost: host, workerTenant: Tenant);
+            ? KernelDb.ForRoots(options.Options, host)
+            : KernelDb.ForRoots(options.Options, publicEventHost: host);
 
         // The host validates the migration history first, so a refusal here is about the index alone.
         async Task PrepareAsync()
@@ -92,12 +92,12 @@ internal static class WorkerIndexStartupChecks
 
         async Task StartOwnerAsync()
         {
-            var pickup = new QualifiedWorkerPickup(Tenant, (_, _) => ValueTask.FromResult(false));
+            var workers = CheckJobWorkers.For(Tenant);
             await using var owner = postgres
                 ? await PostgresPreviewHosting.StartAsync(Open, Node, actor, Escalate, null, token, null,
-                    PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type), workerPickup: pickup)
+                    PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type), jobWorkers: workers)
                 : await SqliteEmbeddedHosting.StartFoundationAsync(path, Node, actor, Escalate, cancellationToken: token,
-                    requests: SqliteEmbeddedHosting.CreateRequests(path, Node, actor.Type), workerPickup: pickup);
+                    requests: SqliteEmbeddedHosting.CreateRequests(path, Node, actor.Type), jobWorkers: workers);
         }
 
         async Task CheckAsync(string index, string damage, string store, Func<Task> open)
@@ -134,7 +134,7 @@ internal static class WorkerIndexStartupChecks
         }
 
         Task<string> StartingRowsAsync() => db.Database.SqlQueryRaw<string>($"""
-            SELECT (SELECT count(*) FROM "Partitions") || '/' || (SELECT count(*) FROM "Projections") || '/' ||
+            SELECT (SELECT count(*) FROM "Partitions") || '/' ||
                 coalesce((SELECT {(postgres ? """encode("Key", 'hex')""" : """hex("Key")""")} FROM "FoundationRootIssuer"), 'none') AS "Value"
             """).SingleAsync(token);
     }

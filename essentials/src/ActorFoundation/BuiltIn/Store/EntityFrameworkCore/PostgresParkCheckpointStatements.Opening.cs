@@ -8,12 +8,12 @@ internal sealed partial class PostgresParkCheckpointStatements
 {
     /// <summary>
     /// Binds a Park opening or keep: locks the root at its expected revision, writes the Park mark, keeps the dispatched inputs
-    /// and verifies the stored row. A recorded timed result opens only a new Park on a profile that settles timed jobs.
+    /// and verifies the stored row. A recorded timed result opens only a new Park.
     /// </summary>
     internal override async Task<bool> BindOpeningAsync(KernelDb db, RootParkOpening park, CancellationToken cancellationToken)
     {
         var recorded = park.Inputs is [{ FoundationJobResult: true }];
-        if (recorded && (!park.Opening || !db.UsesRootTimedJobSettlement)) return false;
+        if (recorded && (!park.Opening)) return false;
         var priorStatus = park.Opening ? InstanceStatus.Running : InstanceStatus.Faulted;
         FormattableString read = $"""
             SELECT floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "At", i."FoundationParkAt" AS "ParkAt",
@@ -31,15 +31,14 @@ internal sealed partial class PostgresParkCheckpointStatements
                 AND i."FoundationTenant" = {park.Root.Tenant} AND i."FoundationReference" = {park.Root.Reference}
             FOR UPDATE OF i
             """;
-        var openRevisionColumn = db.RecordsRootParkRevision ? """i."FoundationParkRevision" """ : "NULL::bigint";
+        var openRevisionColumn = """i."FoundationParkRevision" """;
         var locked = await db.Database.SqlQuery<LockedParkCheckpoint>(FormattableStringFactory.Create(
             read.Format.Replace("/*open-revision*/", openRevisionColumn, StringComparison.Ordinal)
                 // S5b-2: nothing is kept while the Park is being cleared.
-                .Replace("/*no-clearing*/", db.UsesRootParkedOperators ? """AND i."FoundationParkClearing" IS NULL""" : "", StringComparison.Ordinal),
+                .Replace("/*no-clearing*/", """AND i."FoundationParkClearing" IS NULL""", StringComparison.Ordinal),
             read.GetArguments()))
             .ToListAsync(cancellationToken);
-        if (locked is not [var prior] || db.RecordsRootParkRevision &&
-            (park.Opening ? prior.OpenRevision is not null : prior.OpenRevision is not > 0 || prior.OpenRevision > park.Expected)) return false;
+        if (locked is not [var prior] || (park.Opening ? prior.OpenRevision is not null : prior.OpenRevision is not > 0 || prior.OpenRevision > park.Expected)) return false;
 
         var parkAt = prior.ParkAt ?? prior.At;
         var openRevision = prior.OpenRevision ?? park.JournalRevision;
@@ -49,16 +48,16 @@ internal sealed partial class PostgresParkCheckpointStatements
                 /*open-revision*/ /*park-job-result*/ /*park-live-job*/
             WHERE "Id" = {park.Root.Actor} AND "Partition" = {park.Root.Partition} AND "Revision" = {park.Expected}
             """;
-        if (db.RecordsRootParkRevision)
-            write = FormattableStringFactory.Create(
+        write = FormattableStringFactory.Create(
                 write.Format.Replace("/*open-revision*/", $$""", "FoundationParkRevision" = {{{write.ArgumentCount}}}""", StringComparison.Ordinal),
                 [.. write.GetArguments(), openRevision]);
         var keys = park.Inputs.Select(ParkStorageId).ToArray();
-        var pinsResult = recorded && RecordsConsumedRootJob(db);
-        var live = park.Opening && !recorded && park.Jobs is not null
-            ? await ReadLiveRootJobAsync(db, park.Root.Actor, park.Root.Partition, park.Model, park.Jobs, cancellationToken) : null;
+        var pinsResult = recorded;
+        var consumedId = pinsResult ? keys[0] : null;
+        var live = park.Opening && WithoutConsumedJob(park.Jobs, park.Root.Actor, consumedId) is { } liveJobs
+            ? await ReadLiveRootJobAsync(db, park.Root.Actor, park.Root.Partition, park.Model, liveJobs, cancellationToken) : null;
         if (live is not null) await ProtectLiveJobAsync(db, park.Root.Actor, park.Root.Partition, live, cancellationToken);
-        write = WithLiveParkJob(db, WithParkJobResult(db, write, pinsResult ? keys[0] : null), live?.Proof);
+        write = WithLiveParkJob(db, WithParkJobResult(db, write, consumedId), live?.Proof);
         if (!pinsResult && await db.Database.ExecuteSqlInterpolatedAsync(write, cancellationToken) != 1) return false;
 
         // A different input can mature between dispatch and Park. Lock the dispatched identities.
@@ -81,14 +80,12 @@ internal sealed partial class PostgresParkCheckpointStatements
         // S5b: a keep, of either reason, changes the kept set, so a pending command that carries Park facts (a Recover
         // or a Terminate that names a Park) is read again with fresh ones. The owner forgets the copy it read ahead of
         // this keep only where its facts say so, by the same predicate.
-        if (RereadsParkFacts(db))
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE "Messages" SET "Seen" = 0, "Trial" = 0
                 WHERE "Target" = {park.Root.Actor} AND "Partition" = {park.Root.Partition} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
                     AND "EventMatch" IS NULL AND NOT "Done" AND "Id" LIKE 'operator/%' AND "Start" LIKE {ParkSelectedOperator}
                 """, cancellationToken);
-        if (db.UsesRootChildren)
-            await db.Database.ExecuteSqlRawAsync($"""
+        await db.Database.ExecuteSqlRawAsync($"""
                 UPDATE "Messages" m SET "Seen" = 0, "Trial" = 0
                 WHERE m."Target" = {"{0}"} AND m."Partition" = {"{1}"} AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
                     AND m."EventMatch" IS NULL AND NOT m."Done" AND {RootChildNoticePredicate("m")}
@@ -117,12 +114,12 @@ internal sealed partial class PostgresParkCheckpointStatements
             AND NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {park.Root.Actor} AND "Partition" = {park.Root.Partition})
             AS "Value"
             """).SingleAsync(cancellationToken);
-        if (db.RecordsRootParkRevision && !await db.Database.SqlQuery<bool>($"""
+        if (!await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {park.Root.Actor} AND "Partition" = {park.Root.Partition}
                 AND "Revision" = {park.JournalRevision} AND "FoundationParkRevision" = {openRevision}) AS "Value"
             """).SingleAsync(cancellationToken)) return false;
         return stored && (park.ChildEffects is null || await park.ChildEffects.BindAsync(db, park.Root.Tenant, cancellationToken)) &&
-            (!db.UsesRootParkInspection || await db.Database.SqlQuery<bool>($"""
+            (await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "FoundationActorList"
                 WHERE "Tenant" = {park.Root.Tenant} AND "Reference" = {park.Root.Reference}
                     AND "Status" = {(int)InstanceStatus.Faulted} AND "ParkAt" = {parkAt} AND "ParkFault" = {park.EncodedFault})

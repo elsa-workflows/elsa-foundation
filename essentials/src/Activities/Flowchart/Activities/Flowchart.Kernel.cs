@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Graph;
@@ -20,7 +21,7 @@ namespace Elsa.Activities.Flowchart.Activities;
 public sealed partial class Flowchart
 {
     private static readonly ConcurrentDictionary<FlowchartFlaws, Engine> Engines = new();
-    private static readonly JsonSerializerOptions CheckpointJson = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions CheckpointJson = new(JsonBaseline.Options)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault
     };

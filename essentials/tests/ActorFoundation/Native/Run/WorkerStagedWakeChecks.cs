@@ -11,7 +11,7 @@ internal static partial class WorkerStagedWakeChecks
     private const string Tenant = "staged-wake";
     private const string Model = "staged-wake-probe";
     private const long Deadline = 100_000;
-    private const int TailScope = QualifiedWorkerPickup.ScopeBatchSize + 1;
+    private const int TailScope = JobWorkers.ScopeBatchSize + 1;
     private static readonly WorkerCallbackBinding Binding = new("ref", Model, "route", [], null, null);
     private static readonly WorkerJobIdentity Local = Job(7, "local");
     private static readonly WorkerJobIdentity Missed = Job(8, "missed");
@@ -25,7 +25,7 @@ internal static partial class WorkerStagedWakeChecks
         var actor = new Actor();
         var errors = new ConcurrentQueue<Exception>();
         var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
-        var pickup = new QualifiedWorkerPickup(Tenant, (_, _) => ValueTask.FromResult(true));
+        var pickup = CheckJobWorkers.For(Tenant, actor, (_, _) => ValueTask.FromResult(true));
         var loop = pickup.RunAsync(store, adapter, store.AcceptAsync, TailScope + 1, _ => true, () => stop.IsCancellationRequested,
             errors.Enqueue, TimeSpan.FromSeconds(3), stop.Token);
         try
@@ -50,10 +50,11 @@ internal static partial class WorkerStagedWakeChecks
         var applications = store.Applications.ToArray();
         Console.WriteLine("Applications by staged scope-search count: " +
             string.Join(", ", applications.Select(application => $"{application.Job.Key} after {application.Scans}")));
-        Check(applications is [(var local, 2), (var missed, 3), (var remote, 4)] &&
-              (local, missed, remote) == (Local, Missed, Remote),
-            "local result applies before another scope scan; lost-ack and remote results apply on the periodic scan");
-        Check(store.Pages.ToArray() is [7, 8, TailScope] && actor.Entries == 2,
+        // The two local results are on different partitions, so either one may come first.
+        Check(applications is [(var first, 2), (var second, 2), (var remote, 4)] &&
+              ((first, second) == (Local, Missed) || (first, second) == (Missed, Local)) && remote == Remote,
+            "local results apply before another scope scan, also after a lost save reply; a remote result applies on the periodic scan");
+        Check(store.Pages.ToArray() is [7, 8, TailScope] or [8, 7, TailScope] && actor.Entries == 2,
             "one exact page per result and no callback for remote or repeated delivery");
         Check(errors.ToArray() is [LostStageReply], "only the expected staging acknowledgement is lost");
         return 0;
@@ -71,6 +72,9 @@ internal static partial class WorkerStagedWakeChecks
 
     private sealed class Store : IWorkerJobStore
     {
+        public Task<WorkerJobCount> CountWorkerJobsAsync(string tenant, int limit, CancellationToken token) =>
+            Task.FromResult(new WorkerJobCount(0, 0));
+
         private readonly ConcurrentDictionary<WorkerJobIdentity, byte> _queued = new(new Dictionary<WorkerJobIdentity, byte>
         {
             [Local] = 0,
@@ -87,7 +91,7 @@ internal static partial class WorkerStagedWakeChecks
         internal ConcurrentQueue<int> Pages { get; } = new();
         internal ConcurrentQueue<(WorkerJobIdentity Job, int Scans)> Applications { get; } = new();
         public bool SupportsWorkerScopeHints => true;
-        public FoundationSelfIssuer WorkerIssuer { get; } = new(value => value, SupportsTimers: true);
+        public FoundationSelfIssuer WorkerIssuer { get; } = new(value => value);
 
         internal void StageRemote() => _staged.TryAdd(Remote, Grant(Remote, "remote-worker"));
 
@@ -108,8 +112,8 @@ internal static partial class WorkerStagedWakeChecks
             int limit, CancellationToken token) => Task.FromResult(new QueuedWorkerJobPage(
                 _queued.Keys.Where(job => job.Partition == partition).Select(job => new QueuedWorkerJob(job, 0)).ToArray(), null));
 
-        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token) =>
-            Task.FromResult<QueuedWorkerDispatch?>(new(candidate, Model, "published", null, candidate.Job.Key, Binding));
+        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? scheduleType, CancellationToken token) =>
+            Task.FromResult<QueuedWorkerDispatch?>(new(candidate, Model, null, candidate.Job.Key, Binding, Deadline, null));
 
         public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker,
             int limit, TimeSpan lease, CancellationToken token) => Task.FromResult<WorkerJobGrant?>(
@@ -127,8 +131,8 @@ internal static partial class WorkerStagedWakeChecks
         public async Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token)
         {
             await InitialScanHeld.Task.WaitAsync(token);
-            if (outcome.Key != grant.Job.Key || _entered.GetValueOrDefault(grant.Job) != grant || !_staged.TryAdd(grant.Job, grant))
-                throw Unexpected();
+            if (outcome.Key != grant.Job.Key || _entered.GetValueOrDefault(grant.Job) != grant) throw Unexpected();
+            if (!_staged.TryAdd(grant.Job, grant)) return StageWorkerCompletion.AlreadyStaged;
             if (Interlocked.Increment(ref _stagedLocal) == 2) LocalResultsStaged.TrySetResult();
             if (grant.Job == Missed) throw new LostStageReply();
             return StageWorkerCompletion.Staged;
@@ -157,6 +161,7 @@ internal static partial class WorkerStagedWakeChecks
         public Task<ExpiredWorkerGrantPage> ReadExpiredWorkerGrantsAsync(string tenant, int partition,
             ActiveWorkerCursor? after, int limit, CancellationToken token) => Task.FromResult(new ExpiredWorkerGrantPage([], null));
         public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
+        public Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
 
         private static WorkerJobGrant Grant(WorkerJobIdentity job, string worker) =>
             new(job, new(job.Tenant, job.Partition, job.Actor, job.Creation), worker, "attempt-" + job.Key, 1, 1, Deadline, Deadline);

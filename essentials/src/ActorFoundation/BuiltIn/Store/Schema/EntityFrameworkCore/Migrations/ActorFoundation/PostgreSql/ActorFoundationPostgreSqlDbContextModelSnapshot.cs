@@ -92,26 +92,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.ToTable("FoundationActorList", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ActorViewEntity", b =>
-                {
-                    b.Property<string>("Instance")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<int>("Commits")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("Partition")
-                        .HasColumnType("integer");
-
-                    b.Property<long>("Revision")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Instance");
-
-                    b.ToTable("Views", (string)null);
-                });
-
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AssignmentOccurrenceEntity", b =>
                 {
                     b.Property<string>("Tenant")
@@ -1598,19 +1578,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         });
                 });
 
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ProjectionEntity", b =>
-                {
-                    b.Property<int>("Partition")
-                        .HasColumnType("integer");
-
-                    b.Property<long>("Position")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Partition");
-
-                    b.ToTable("Projections", (string)null);
-                });
-
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ProtectedTimedJobEntity", b =>
                 {
                     b.Property<string>("Id")
@@ -1882,10 +1849,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("integer");
 
                     b.Property<string>("ScheduleActor")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<string>("WorkerTenant")
                         .HasColumnType("text")
                         .UseCollation("C");
 

@@ -241,7 +241,6 @@ public sealed class GraphBodyRetryTests
 
         public Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(Workflow), new FixtureNativeOptions
         {
-            MaxOutstandingJobs = 1,
             HostedComposites = new InstalledComposites(_services.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = (call, _) =>
             {

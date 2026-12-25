@@ -4,36 +4,36 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ActivityPropertiesPanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityPropertiesPanel";
-import { ActivityDefinitionsPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionsPage";
-import { ActivityUpgradeWorkbenchPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityUpgradeWorkbenchPage";
+import { ActivityPropertiesPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel";
+import { ActivityDefinitionsPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionsPage";
+import { ActivityUpgradeWorkbenchPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-upgrades/ActivityUpgradeWorkbenchPage";
 import { Elsa3ReusableImportPage } from "../../../extensions/Elsa3/studio/Elsa.Studio.Elsa3Import/Client/src/Elsa3ReusableImportPage";
 import {
   activityGraphImplementationEditorContribution,
   activityGraphSchema2ImplementationEditorContribution
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityGraphContribution";
-import { ActivityDefinitionCreateDialog } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionCreateDialog";
-import { ActivityDefinitionDraftCodeView } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionDraftCodeView";
-import { ActivityDefinitionDiagnosticsPanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionDiagnosticsPanel";
-import { ActivityDefinitionTestRunDialog } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityDefinitionTestRunDialog";
-import { ActivityDefinitionAuthoringTabsHostContext } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityDefinitionAuthoringTabsHost";
-import { WorkflowLazyBoundary } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/WorkflowLazyBoundary";
-import { WorkflowRuntimePanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorPanels";
-import { WorkflowCanvasToolsHostContext, WorkflowEditorToolbar, WorkflowEditorToolbarFrame } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowEditorToolbar";
+} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphContribution";
+import { ActivityDefinitionCreateDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionCreateDialog";
+import { ActivityDefinitionDraftCodeView } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionDraftCodeView";
+import { ActivityDefinitionDiagnosticsPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionDiagnosticsPanel";
+import { ActivityDefinitionTestRunDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionTestRunDialog";
+import { ActivityDefinitionAuthoringTabsHostContext } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionAuthoringTabsHost";
+import { WorkflowLazyBoundary } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/WorkflowLazyBoundary";
+import { WorkflowRuntimePanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorPanels";
+import { WorkflowCanvasToolsHostContext, WorkflowEditorToolbar, WorkflowEditorToolbarFrame } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditorToolbar";
 import { StudioBreadcrumbs } from "@elsa-workflows/studio-ui";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
 import { Download, ListTree, Package, PackageOpen, Play, Sparkles, Upload } from "lucide-react";
-import { PanelTabList } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/PanelTabList";
-import { WorkflowDefinitions } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowDefinitions";
-import { useWorkflowDefinitionBrowseSession } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/workflowDefinitionBrowseSession";
-import { setDialogs } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/dialogs";
-import { setNotifications } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/notifications";
+import { PanelTabList } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/PanelTabList";
+import { WorkflowDefinitions } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowDefinitions";
+import { useWorkflowDefinitionBrowseSession } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/workflowDefinitionBrowseSession";
+import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
+import { setNotifications } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/notifications";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
-import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/dialog/DialogHost";
+import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { createLocalNotificationStorage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/notificationStorage";
-import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/feedback/ToastHost";
-import { NotificationCenter } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/feedback/NotificationCenter";
-import { useRunDetailLayout } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useRunDetailLayout";
+import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
+import { NotificationCenter } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/NotificationCenter";
+import { useRunDetailLayout } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/useRunDetailLayout";
 import {
   createEndpointContext,
   createNotificationController,
@@ -50,20 +50,20 @@ import type {
   ActivityNode,
   WorkflowDraft,
   WorkflowTestRunView
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
-import { listActivities, listRecommendedActivityDefinitions, useFullActivityDefinitionVersion } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/activityDesign";
-import { runExecutable } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/runtime";
-import { flowchartStructureKind } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/flowchartStartNode";
-import { canonicalizeStateForWire, expandStateFromWire } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityInputWire";
-import { getDraft, updateDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/workflowDesign";
-import { createActivityNode, getActivityDisplay, sequenceStructureKind, type ChildSlot } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowAdapter";
-import { decorateReusableCatalog, projectRecommendedPalette } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useWorkflowEditorData";
-import { ActivityPalettePanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/ActivityPalettePanel";
-import { InspectorPanel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/InspectorPanel";
-import { ActivityVersionChangeDialog } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/ActivityVersionChangeDialog";
-import { PublicationReviewDialog } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/PublicationReviewDialog";
-import { createPublicationReview, type PublicationReviewState, type PublicationVersionSelection } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/publicationReview";
-import type { PublicationIntent } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/publishing";
+} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { listActivities, listRecommendedActivityDefinitions, useFullActivityDefinitionVersion } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDesignApi";
+import { runExecutable } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/runtimeApi";
+import { flowchartStructureKind } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/flowchartStartNode";
+import { canonicalizeStateForWire, expandStateFromWire } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/activityInputWire";
+import { getDraft, updateDraft } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowDesignApi";
+import { createActivityNode, getActivityDisplay, sequenceStructureKind, type ChildSlot } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
+import { decorateReusableCatalog, projectRecommendedPalette } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowEditorData";
+import { ActivityPalettePanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/ActivityPalettePanel";
+import { InspectorPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/InspectorPanel";
+import { ActivityVersionChangeDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/version-change/ActivityVersionChangeDialog";
+import { PublicationReviewDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/PublicationReviewDialog";
+import { createPublicationReview, type PublicationReviewState, type PublicationVersionSelection } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publicationReview";
+import type { PublicationIntent } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publishingApi";
 import { JavaScriptExpandedEditor, JavaScriptInlineEditor } from "../../../extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/module";
 import { LiquidExpandedEditor, LiquidInlineEditor } from "../../../extensions/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/Client/src/module";
 import { ConnectionPickerEditor } from "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionPickerEditor";
@@ -72,25 +72,25 @@ import {
   applyActivityVersionChange,
   findActivityOccurrence,
   validateActivityVersionChangePrecondition
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/activityVersionChangeModel";
-import { WorkflowActivityExecutionDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowInstances";
+} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/version-change/activityVersionChangeModel";
+import { WorkflowActivityExecutionDetails } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
 import type {
   ActivityDefinitionDraftView,
   ActivityDefinitionVersionView
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityDefinitionTypes";
+} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
 import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
 import { applyMaterialVariables } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/tokens.css";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/forms/Field.css";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/disclosure/disclosure.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../ui/src/tokens.css";
+import "../../ui/src/forms/Field.css";
+import "../../ui/src/disclosure/disclosure.css";
+import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/styles.css";
 import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
 import "./fixture.css";
 
 const searchParams = new URLSearchParams(window.location.search);
-const ActivityGraphImplementationEditor = lazy(() => import("../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphImplementationEditor })));
-const ActivityGraphPublicInterfaceEditor = lazy(() => import("../../src/essentials/Elsa.Studio.Workflows/Client/src/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphPublicInterfaceEditor })));
+const ActivityGraphImplementationEditor = lazy(() => import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphImplementationEditor })));
+const ActivityGraphPublicInterfaceEditor = lazy(() => import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphPublicInterfaceEditor })));
 const scrollingFixture = searchParams.get("mode") === "scroll";
 const dictionaryFixture = searchParams.get("mode") === "dictionary";
 const scalarInputsFixture = searchParams.get("mode") === "scalar-inputs";
@@ -1953,7 +1953,7 @@ const root = createRoot(document.getElementById("root")!);
 
 async function renderRequestedFixture() {
   // Toast, bell and sheet styles live in the shared primitives sheet; load it only where they render.
-  if (searchParams.get("mode") === "compensation-scope" || reusableBoundaryFixture || moveDefinitionsFixture || dictionaryFixture || folderRestructureFixture || versionChangeFixture || searchParams.get("mode") === "incident-diagnostics") await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/components.css");
+  if (searchParams.get("mode") === "compensation-scope" || reusableBoundaryFixture || moveDefinitionsFixture || dictionaryFixture || folderRestructureFixture || versionChangeFixture || searchParams.get("mode") === "incident-diagnostics") await import("../../ui/src/components.css");
   if (searchParams.get("mode") === "intrinsic-labels") {
     const { IntrinsicLabelsFixture } = await import("./intrinsicLabelsFixture");
     root.render(<IntrinsicLabelsFixture />);
@@ -1965,13 +1965,13 @@ async function renderRequestedFixture() {
     return;
   }
   if (searchParams.get("mode") === "decision-inputs") {
-    await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/components.css");
+    await import("../../ui/src/components.css");
     const { DecisionInputsFixture } = await import("./decisionInputsFixture");
     root.render(<DecisionInputsFixture />);
     return;
   }
   if (searchParams.get("mode") === "decision-grid") {
-    await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/components.css");
+    await import("../../ui/src/components.css");
     const { DecisionGridFixture } = await import("./decisionGridFixture");
     root.render(<DecisionGridFixture />);
     return;
@@ -2093,8 +2093,8 @@ async function renderRequestedFixture() {
   if (activityDefinitionsFixture || activityGraphAuthoringFixture || searchParams.get("app-styles") === "1") {
     await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css");
     await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/workspaceStyles.css");
-    await import("../../src/essentials/Elsa.Studio.Workflows/Client/src/graph-authoring/workspaceAppearance.css");
-    await import("../../src/essentials/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css");
+    await import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/workspaceAppearance.css");
+    await import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css");
   }
 
   root.render(

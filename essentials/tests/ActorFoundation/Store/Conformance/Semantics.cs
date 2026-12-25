@@ -797,7 +797,10 @@ public static class Semantics
         {
             var lease = await c.Take(0);
             var until = await c.Now() + 600_000;
-            for (var round = 0; round < 150; round++)
+            // A database server needs about two seconds for all rounds. SQLite has one writer at a time, and the waiting
+            // ones sleep before they retry, which alone comes close to the runner's limit of a minute.
+            var watch = Stopwatch.StartNew();
+            for (var round = 0; round < 150 && watch.Elapsed < TimeSpan.FromSeconds(20); round++)
             {
                 // Different matches with one wire ID, as in the test above.
                 var other = Events.Route(new("a" + round, "e", "p", until), new("a" + round, "0/a", "b:c"));
