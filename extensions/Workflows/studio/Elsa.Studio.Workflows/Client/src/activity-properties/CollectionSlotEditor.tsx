@@ -55,7 +55,7 @@ export function CollectionSlotEditor({ activity, collection, readOnly, onChange,
       {items.map((item, index) => (
         <CollectionItemRow
           key={collection.itemIdProperty ? item[collection.itemIdProperty] as string : index}
-          label={`${noun} ${index + 1} ${collection.conditionProperty ? "label" : collection.labelProperty === "match" ? "match" : "name"}`}
+          label={`${noun} ${index + 1} ${collection.conditionProperty ? "label" : "name"}`}
           item={item}
           value={item[collection.labelProperty] as string}
           readOnly={readOnly}
@@ -134,7 +134,7 @@ function CollectionItemRow({ label, item, value, readOnly, duplicate, onRename, 
           }} />
         {!readOnly ? <button type="button" className="wf-slot-collection-remove" aria-label={removeLabel} title={removeLabel} onClick={onRemove}><Trash2 size={14} /></button> : null}
       </div>
-      {error ? <p id={`${id}-error`} className="wf-slot-collection-error" role="alert">This value is already used. Each {label.endsWith("match") ? "case match" : label.endsWith("label") ? "case label" : "branch name"} must be unique.</p> : null}
+      {error ? <p id={`${id}-error`} className="wf-slot-collection-error" role="alert">This value is already used. Each {label.endsWith("label") ? "case label" : "branch name"} must be unique.</p> : null}
       {children}
     </StudioField></div>
   );

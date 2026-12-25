@@ -24,9 +24,9 @@ test("new Switch exposes visual case authoring", async ({ page }) => {
   await page.goto("/?mode=activity-duplicate-editor&host=activity&composition=sequence&collection-slots=switch&theme=dark");
   await expect(page.locator(".wf-sequence-step")).toContainText("Switch");
   await page.getByRole("button", { name: "Add case", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Case 1 match", exact: true })).toHaveValue("Case 1");
-  await cases(page).getByRole("textbox", { name: "Case 1 match", exact: true }).fill("Approved");
-  await cases(page).getByRole("textbox", { name: "Case 1 match", exact: true }).press("Enter");
+  await expect(page.getByRole("textbox", { name: "Case 1 label", exact: true })).toHaveValue("Case 1");
+  await cases(page).getByRole("textbox", { name: "Case 1 label", exact: true }).fill("Approved");
+  await cases(page).getByRole("textbox", { name: "Case 1 label", exact: true }).press("Enter");
   await expect(page.locator(".wf-sequence-slots").getByRole("button", { name: "Open Approved, Empty", exact: true })).toBeVisible();
 });
 
@@ -69,10 +69,10 @@ for (const host of ["activity", "workflow"]) for (const composition of ["sequenc
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.goto(`/?mode=activity-duplicate-editor&host=${host}&composition=${composition}&collection-slots=switch&theme=${composition === "flowchart" ? "classic" : "dark"}`);
     await canvasAdd(page).click();
-    const first = cases(page).getByRole("textbox", { name: "Case 1 match", exact: true });
+    const first = cases(page).getByRole("textbox", { name: "Case 1 label", exact: true });
     await first.fill("Approved"); await first.press("Enter");
     await cases(page).getByRole("button", { name: "Add case", exact: true }).click();
-    const second = cases(page).getByRole("textbox", { name: "Case 2 match", exact: true });
+    const second = cases(page).getByRole("textbox", { name: "Case 2 label", exact: true });
     await second.fill("Approved"); await second.press("Enter");
     await expect(cases(page).getByRole("alert")).toContainText("already used");
     await second.fill("Rejected"); await second.press("Enter");
@@ -107,10 +107,10 @@ for (const host of ["activity", "workflow"]) for (const composition of ["sequenc
     await cases(page).getByRole("button", { name: "Remove case 1", exact: true }).click();
     const confirmRemoval = page.getByRole("dialog", { name: "Remove case?" });
     await confirmRemoval.getByRole("button", { name: "Cancel" }).click();
-    await expect(cases(page).getByRole("textbox")).toHaveCount(2);
+    await expect(cases(page).getByRole("textbox", { name: / label$/ })).toHaveCount(2);
     await cases(page).getByRole("button", { name: "Remove case 1", exact: true }).click();
     await confirmRemoval.getByRole("button", { name: "Remove case", exact: true }).click();
-    await expect(cases(page).getByRole("textbox")).toHaveCount(1);
+    await expect(cases(page).getByRole("textbox", { name: / label$/ })).toHaveCount(1);
     await page.getByRole("button", { name: /^Undo(?: Activity Graph edit)?$/ }).click();
     if (host === "workflow") await ownerNode(page).click();
     await expect(first).toHaveValue("[$&]{match}東京");
@@ -126,7 +126,7 @@ test("quoted case names stay distinct from each other and Default in navigation"
   await canvasAdd(page).click();
   for (const [index, value] of values.entries()) {
     if (index > 0) await cases(page).getByRole("button", { name: "Add case", exact: true }).click();
-    const input = cases(page).getByRole("textbox", { name: `Case ${index + 1} match`, exact: true });
+    const input = cases(page).getByRole("textbox", { name: `Case ${index + 1} label`, exact: true });
     await input.fill(value); await input.press("Enter");
   }
   const labels = await page.locator(".wf-sequence-slots").getByRole("button", { name: /^Open / })
@@ -167,7 +167,7 @@ for (const theme of ["classic", "dark"]) test(`keyboard case editing fits a narr
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/?mode=activity-duplicate-editor&host=activity&composition=sequence&collection-slots=switch&theme=${theme}`);
   await canvasAdd(page).focus(); await page.keyboard.press("Enter");
-  const input = cases(page).getByRole("textbox", { name: "Case 1 match", exact: true });
+  const input = cases(page).getByRole("textbox", { name: "Case 1 label", exact: true });
   await input.focus(); await input.fill(" "); await input.press("Enter");
   await expect(input).toHaveValue(" ");
   await expect(input).toBeFocused();
