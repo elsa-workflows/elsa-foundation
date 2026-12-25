@@ -69,13 +69,21 @@ workflow.Return(total.Value);
 - `If`, `Switch`, `While`, `DoWhile`, `For`, `ForEach`, `ParallelForEach` and `Parallel` take their branches and bodies as delegates. A delegate describes the steps once. The condition is evaluated when the workflow runs.
 - A small computation is a JavaScript expression. It reads variables as `variables.Name`, and what you pass to it as `args.name`. Property names are in camel case there, as in JSON: `args.line.quantity`. Everything larger belongs in an activity, which is plain C#.
 
+## One run at a time
+
+```csharp
+workflow.ActivationStrategy = ActivationStrategyBuiltIns.Singleton;
+```
+
+A second start is refused while a run is active. `CorrelatedSingleton` and `Correlation` allow one active run per correlation id, which you pass to `RunAsync`. For a strategy of your own, set its alias here and add its class with `AddActivationStrategy<T>()`. The [guide](https://github.com/elsa-workflows/elsa-foundation/blob/main/website/docs/essentials/activation-strategies.md) has all the rules.
+
 ## Run it
 
 ```csharp
-var result = await runner.RunAsync<OrderWorkflow, OrderRequest, decimal>(new("A-1", 3), cancellationToken); // IWorkflowRunner
+var result = await runner.RunAsync<OrderWorkflow, OrderRequest, decimal>(new("A-1", 3), cancellationToken: cancellationToken); // IWorkflowRunner
 ```
 
-`result.Status` is `Completed`, `Suspended`, `Faulted` or `Cancelled`. A suspended run waits for something, such as an event or a timer. It goes on by itself, also after a restart, but `RunAsync` has returned by then.
+`result.Status` is `Completed`, `Suspended`, `Faulted`, `Cancelled` or `AlreadyRunning`. With `AlreadyRunning` nothing was started, and `result.RunId` is the active run. A suspended run waits for something, such as an event or a timer. It goes on by itself, also after a restart, but `RunAsync` has returned by then.
 
 ## What to know
 

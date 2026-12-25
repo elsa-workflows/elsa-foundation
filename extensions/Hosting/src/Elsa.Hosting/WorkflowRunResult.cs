@@ -3,7 +3,7 @@ namespace Elsa.Hosting;
 /// <summary>How far a run came.</summary>
 public record WorkflowRunResult
 {
-    /// <summary>The run's id in Elsa.</summary>
+    /// <summary>The run's id in Elsa. When nothing was started, the id of the run that is active.</summary>
     public required string RunId { get; init; }
 
     /// <summary>Whether it ended, and how.</summary>
@@ -33,5 +33,8 @@ public enum WorkflowRunStatus
     Faulted,
 
     /// <summary>It was cancelled.</summary>
-    Cancelled
+    Cancelled,
+
+    /// <summary>Nothing was started, because the workflow's activation strategy does not allow a run beside the active one.</summary>
+    AlreadyRunning
 }

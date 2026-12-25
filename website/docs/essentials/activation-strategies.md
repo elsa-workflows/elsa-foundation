@@ -22,6 +22,16 @@ In a workflow definition:
 }
 ```
 
+In a workflow written in C#, set it in `Build`:
+
+```csharp
+protected override void Build(IWorkflowBuilder<OrderRequest> workflow)
+{
+    workflow.ActivationStrategy = ActivationStrategyBuiltIns.Singleton;
+    // ...
+}
+```
+
 The choice is part of the published workflow: changing it takes a new published version.
 
 ## Which runs count
@@ -37,6 +47,7 @@ A strategy that uses the correlation id looks at the one that a run started with
 | Start | Answer |
 |---|---|
 | Execute API | `409` with `reason: "AlreadyRunning"` and the active run in `activeWorkflowExecutionId` |
+| `IWorkflowRunner` in C# | A result with status `AlreadyRunning` and the active run in `RunId` |
 | Request to an HTTP Endpoint | `409` |
 | Request to a standalone HTTP trigger that answers with the workflow's response | `409` with `code: "AlreadyRunning"` |
 | Any other standalone trigger | The trigger's delivery shows the start as `Refused` |
@@ -51,6 +62,8 @@ Pass the correlation id in the body of the Execute request. A strategy that need
 ```json
 { "inputs": { "orderId": 42 }, "correlationId": "order-42" }
 ```
+
+In C#, pass it to `RunAsync`, which throws when it is missing.
 
 **Run** in Studio has no field for it, so start such a workflow through the API or with an event.
 
@@ -88,6 +101,8 @@ Register it on every host:
 ```csharp
 services.AddSingleton<IWorkflowActivationStrategy, CustomerStrategy>();
 ```
+
+In an app that embeds Elsa, call `AddActivationStrategy<CustomerStrategy>()` in `AddElsa` instead. A workflow in C# sets the alias: `workflow.ActivationStrategy = "Acme.Customer";`.
 
 A host without it does not serve the workflows that use it, and logs which ones. A Timer or Cron that is already set keeps its strategy, whichever host runs it.
 
