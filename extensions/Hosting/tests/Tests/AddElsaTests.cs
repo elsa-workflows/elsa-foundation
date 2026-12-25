@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Elsa.Persistence.EntityFramework;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -32,7 +33,7 @@ public sealed class AddElsaTests : IDisposable
         {
             await using var app = await StartAsync(elsa => elsa.AddWorkflow<ShipmentWorkflow>());
 
-            var result = await app.Runner.RunAsync<ShipmentWorkflow, ShipmentRequest, Address>(request, Token);
+            var result = await app.Runner.RunAsync<ShipmentWorkflow, ShipmentRequest, Address>(request, cancellationToken: Token);
 
             Assert.Equal((WorkflowRunStatus.Completed, new Address("Utrecht")), (result.Status, result.Output));
         }
@@ -55,9 +56,43 @@ public sealed class AddElsaTests : IDisposable
     {
         await using var app = await StartAsync(elsa => elsa.AddWorkflow<WaitingWorkflow>());
 
-        var result = await app.Runner.RunAsync<WaitingWorkflow, OrderRequest, string>(new("A-1", 1), Token);
+        var result = await app.Runner.RunAsync<WaitingWorkflow, OrderRequest, string>(new("A-1", 1), cancellationToken: Token);
 
         Assert.Equal(WorkflowRunStatus.Suspended, result.Status);
+    }
+
+    [Fact]
+    public async Task A_singleton_workflow_does_not_start_beside_its_active_run()
+    {
+        await using var app = await StartAsync(elsa => elsa.AddWorkflow<SingletonWorkflow>());
+
+        var first = await app.Runner.RunAsync<SingletonWorkflow, OrderRequest>(new("A-1", 1), cancellationToken: Token);
+        var second = await app.Runner.RunAsync<SingletonWorkflow, OrderRequest>(new("A-2", 1), cancellationToken: Token);
+
+        Assert.Equal(WorkflowRunStatus.Suspended, first.Status);
+        Assert.Equal((WorkflowRunStatus.AlreadyRunning, first.RunId), (second.Status, second.RunId));
+    }
+
+    [Fact]
+    public async Task A_workflow_can_use_an_activation_strategy_of_the_app()
+    {
+        await using var app = await StartAsync(elsa => elsa.AddActivationStrategy<OnePerCustomer>().AddWorkflow<OnePerCustomerWorkflow>());
+
+        Assert.Equal(WorkflowRunStatus.Suspended, await StartForAsync("ada-1"));
+        Assert.Equal(WorkflowRunStatus.AlreadyRunning, await StartForAsync("ada-2"));
+        Assert.Equal(WorkflowRunStatus.Suspended, await StartForAsync("grace-1"));
+        await Assert.ThrowsAsync<WorkflowExecutableStartRejectedException>(() => StartForAsync(null));
+
+        async Task<WorkflowRunStatus> StartForAsync(string? correlationId) =>
+            (await app.Runner.RunAsync<OnePerCustomerWorkflow, OrderRequest>(new("A-1", 1), correlationId, Token)).Status;
+    }
+
+    [Fact]
+    public async Task An_app_without_the_activation_strategy_of_a_workflow_does_not_start()
+    {
+        var refusal = await Assert.ThrowsAnyAsync<Exception>(() => StartAsync(elsa => elsa.AddWorkflow<OnePerCustomerWorkflow>()));
+
+        Assert.Contains($"'{OnePerCustomer.Name}'", refusal.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -68,7 +103,7 @@ public sealed class AddElsaTests : IDisposable
             ChangingWorkflow.Answer = answer;
             await using var app = await StartAsync(elsa => elsa.AddWorkflow<ChangingWorkflow>());
 
-            var result = await app.Runner.RunAsync<ChangingWorkflow, OrderRequest, string>(new("A-1", 1), Token);
+            var result = await app.Runner.RunAsync<ChangingWorkflow, OrderRequest, string>(new("A-1", 1), cancellationToken: Token);
 
             Assert.Equal(answer, result.Output);
         }
@@ -142,7 +177,7 @@ public sealed class AddElsaTests : IDisposable
     }
 
     private Task<WorkflowRunResult<OrderResult>> RunOrderAsync(TestApp app, OrderRequest request) =>
-        app.Runner.RunAsync<OrderWorkflow, OrderRequest, OrderResult>(request, Token);
+        app.Runner.RunAsync<OrderWorkflow, OrderRequest, OrderResult>(request, cancellationToken: Token);
 
     private async Task<TestApp> StartAsync(Action<ElsaBuilder> configure)
     {

@@ -1,4 +1,5 @@
 using Elsa.Primitives.Models;
+using Elsa.Workflows;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Mapping.ActivityMap.Rewrites;
 using Elsa3.Models;
