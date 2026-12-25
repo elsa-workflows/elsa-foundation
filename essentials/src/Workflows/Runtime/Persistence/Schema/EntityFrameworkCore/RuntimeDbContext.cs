@@ -29,6 +29,7 @@ public abstract class RuntimeDbContext(DbContextOptions options) : DbContext(opt
     internal DbSet<RuntimeKernelExecutablePinEntity> KernelExecutablePins => Set<RuntimeKernelExecutablePinEntity>();
     internal DbSet<RuntimeKernelExecutablePinScanEntity> KernelExecutablePinScans => Set<RuntimeKernelExecutablePinScanEntity>();
     internal DbSet<RuntimeKernelExecutableProtectionEntity> KernelExecutableProtections => Set<RuntimeKernelExecutableProtectionEntity>();
+    internal DbSet<WorkflowExecutableDependencyEntity> WorkflowExecutableDependencies => Set<WorkflowExecutableDependencyEntity>();
 
     public DbSet<WorkflowExecutableEntity> WorkflowExecutables => Set<WorkflowExecutableEntity>();
     public DbSet<WorkflowExecutableCoordinationEntity> WorkflowExecutableCoordinations => Set<WorkflowExecutableCoordinationEntity>();
@@ -66,6 +67,7 @@ public abstract class RuntimeDbContext(DbContextOptions options) : DbContext(opt
         modelBuilder.ApplyConfiguration(new RuntimeKernelExecutableProtectionEntityConfiguration());
         modelBuilder.ApplyConfiguration(new WorkflowExecutableEntityConfiguration());
         modelBuilder.ApplyConfiguration(new WorkflowExecutableCoordinationEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new WorkflowExecutableDependencyEntityConfiguration());
         modelBuilder.ApplyConfiguration(new WorkflowExecutableRootWriteLeaseEntityConfiguration());
         modelBuilder.ApplyConfiguration(new ExecutableActivityTemplateEntityConfiguration());
         modelBuilder.ApplyConfiguration(new ExecutableActivityTemplateHashClaimEntityConfiguration());

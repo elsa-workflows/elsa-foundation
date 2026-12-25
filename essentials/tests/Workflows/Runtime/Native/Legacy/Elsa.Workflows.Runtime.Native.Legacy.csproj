@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Kernel.Native</RootNamespace>
-    <IsPackable>false</IsPackable>
     <AssemblyName>Kernel.Native.Legacy</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>

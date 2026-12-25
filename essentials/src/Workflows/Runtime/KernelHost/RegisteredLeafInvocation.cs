@@ -314,8 +314,9 @@ internal sealed class RegisteredLeafInvocation
                             RunIdResultMember = detached.RunIdResultMember
                         });
                         break;
-                    case Contracts.Effect.BackgroundWork work when !string.IsNullOrWhiteSpace(work.Name):
-                        effects.Add(new Native.DetachedRegisteredWorkEffect(work.Name, ToNode(work.Arguments)));
+                    case Contracts.Effect.Job job when !string.IsNullOrWhiteSpace(job.Name) &&
+                                                        (job.Timeout is null || job.Timeout > TimeSpan.Zero):
+                        effects.Add(new Native.DetachedRegisteredWorkEffect(job.Name, ToNode(job.Arguments), job.Timeout));
                         break;
                     case Contracts.Effect.Response response:
                         effects.Add(new Native.RegisteredResponseEffect(ToNode(response.Item)));
@@ -344,17 +345,17 @@ internal sealed class RegisteredLeafInvocation
                     case Contracts.Wait.Deadline deadline:
                         waits.Add(new Native.TimerTrigger(0) { DueAt = deadline.Instant.ToUnixTimeMilliseconds() });
                         break;
-                    case Contracts.Wait.Work work when !string.IsNullOrWhiteSpace(work.Name) &&
-                                                       (work.Timeout is null || work.Timeout > TimeSpan.Zero):
+                    case Contracts.Wait.Job job when !string.IsNullOrWhiteSpace(job.Name) &&
+                                                      (job.Timeout is null || job.Timeout > TimeSpan.Zero):
                         string? openingPrefix = null;
-                        if (work.OpensTrackedWait)
+                        if (job.OpensTrackedWait)
                         {
                             if (transition.Waits!.Count != 1 || call.KeyPrefix is not { } prefix ||
                                 Owned(prefix + ":work") is not { TracksResumption: true })
                                 return Fault("hosted.transition-invalid", $"'{call.Activity}' must open a single tracked wait in its own registered namespace.");
                             openingPrefix = prefix + ":";
                         }
-                        waits.Add(new Native.RegisteredWorkTrigger(work.Name, ToNode(work.Arguments), work.Timeout, openingPrefix));
+                        waits.Add(new Native.RegisteredWorkTrigger(job.Name, ToNode(job.Arguments), job.Timeout, openingPrefix));
                         break;
                     case Contracts.Wait.Run run:
                         if (!TryReadRun(run.Request, call, out var child))

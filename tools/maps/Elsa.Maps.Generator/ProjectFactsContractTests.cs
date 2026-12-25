@@ -22,32 +22,13 @@ public static class ProjectFactsContractTests
             var repo = RepoContext.Discover(root);
             var facts = ProjectGraph.Read(repo).ToDictionary(fact => fact.Name, StringComparer.Ordinal);
 
-            // Precedence level 1: the project file itself, overriding a nearer Directory.Build.props that
-            // declares the opposite. No live project exercises this direction, so a fixture is the only
-            // coverage.
-            AssertPackable(facts, "ProjectFileOverridesInheritedFalse", true,
-                "A project-file IsPackable=true must win over an inherited Directory.Build.props IsPackable=false.");
+            // What the project file says wins over the folder and the SDK.
+            AssertPackable(facts, "ProjectFileOverridesTestFolder", true, "IsPackable=true in the project file must win over the tests folder.");
+            AssertPackable(facts, "ProjectFileOverridesDefault", false, "IsPackable=false in the project file must win over the default.");
 
-            // Precedence level 2: the nearest Directory.Build.props, overriding the SDK/test defaults that
-            // would otherwise make the project packable.
-            AssertPackable(facts, "DirectoryBuildPropsOverridesDefault", false,
-                "A Directory.Build.props IsPackable=false must win when the project file declares nothing.");
-
-            // Precedence level 3: the Web/Worker SDK default.
-            AssertPackable(facts, "WebSdkDefaultsToFalse", false,
-                "The Microsoft.NET.Sdk.Web default must be false when nothing overrides it.");
-
-            // Precedence level 4a: IsTestProject.
-            AssertPackable(facts, "TestProjectFlagIsFalse", false,
-                "IsTestProject=true must make an otherwise-packable project not packable.");
-
-            // Precedence level 4b: a Microsoft.NET.Test.Sdk package reference.
-            AssertPackable(facts, "TestSdkReferenceIsFalse", false,
-                "A Microsoft.NET.Test.Sdk PackageReference must make an otherwise-packable project not packable.");
-
-            // Precedence level 5: the true default when nothing above applies.
-            AssertPackable(facts, "DefaultIsPackable", true,
-                "A project with no IsPackable anywhere and no SDK/test signal must default to packable.");
+            AssertPackable(facts, "TestFolderIsFalse", false, "A project in a tests folder must not be packable.");
+            AssertPackable(facts, "WebSdkDefaultsToFalse", false, "The Microsoft.NET.Sdk.Web default must be false when nothing overrides it.");
+            AssertPackable(facts, "DefaultIsPackable", true, "A project that says nothing must be packable.");
 
             // Package-id resolution: PackageId, then AssemblyName, then the project name.
             AssertPackageId(facts, "PackageIdWins", "Custom.Package.Id");
@@ -108,22 +89,12 @@ public static class ProjectFactsContractTests
         File.WriteAllText(Path.Join(root, "VersionLines.props"),
             "<Project><PropertyGroup><ElsaVersionLineAMembers>;Fixture.LineA.Core;</ElsaVersionLineAMembers></PropertyGroup></Project>");
 
-        WriteProject(root, "essentials/src/ProjectFileOverridesInheritedFalse",
+        WriteProject(root, "essentials/tests/ProjectFileOverridesTestFolder",
             "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><IsPackable>true</IsPackable></PropertyGroup></Project>");
-        File.WriteAllText(Path.Join(root, "essentials/src/ProjectFileOverridesInheritedFalse/Directory.Build.props"),
-            "<Project><PropertyGroup><IsPackable>false</IsPackable></PropertyGroup></Project>");
-
-        WriteProject(root, "essentials/src/DirectoryBuildPropsOverridesDefault", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
-        File.WriteAllText(Path.Join(root, "essentials/src/DirectoryBuildPropsOverridesDefault/Directory.Build.props"),
-            "<Project><PropertyGroup><IsPackable>false</IsPackable></PropertyGroup></Project>");
-
+        WriteProject(root, "essentials/src/ProjectFileOverridesDefault",
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><IsPackable>false</IsPackable></PropertyGroup></Project>");
+        WriteProject(root, "essentials/tests/TestFolderIsFalse", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
         WriteProject(root, "essentials/src/WebSdkDefaultsToFalse", "<Project Sdk=\"Microsoft.NET.Sdk.Web\"></Project>");
-
-        WriteProject(root, "essentials/src/TestProjectFlagIsFalse",
-            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>");
-
-        WriteProject(root, "essentials/src/TestSdkReferenceIsFalse",
-            "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><PackageReference Include=\"Microsoft.NET.Test.Sdk\" /></ItemGroup></Project>");
 
         WriteProject(root, "essentials/src/DefaultIsPackable", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
 

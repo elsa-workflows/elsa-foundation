@@ -250,6 +250,8 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         if (JobAttempts < 1 || Jobs?.Values.Any(job => job.MaxAttempts < 1 || job.FirstDelay < TimeSpan.Zero) == true)
             throw new InvalidOperationException("Set JobAttempts, and MaxAttempts under Jobs, to 1 or more, and FirstDelay to zero or longer.");
         var jobs = new KernelJobSettings(JobsPerHost, JobsPerWorkflow, JobAttempts, new Dictionary<string, JobSettings>(Jobs ?? new Dictionary<string, JobSettings>(), StringComparer.OrdinalIgnoreCase));
+        services.AddSingleton(jobs);
+        services.AddSingleton<KernelJobs>();
         services.AddSingleton(storage);
         services.AddSingleton(persistenceScope);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, IntrinsicCapability>());
@@ -297,7 +299,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                     Children: true, SelfSends: true, RequestWaits: true)
                 {
                     RequestEndpoints = ServesRequestEndpoints(sp),
-                    StorageDrivers = sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>().DriverKeys.ToHashSet(StringComparer.Ordinal),
+                    HasStorageDriver = sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>().Contains,
                     SupportsExpressionLanguage = sp.GetRequiredService<PortableNativeExpressions>().SupportsLanguage
                 },
                 publicationScope: persistenceScope, requestIndexes: sp.GetKeyedServices<Elsa.Activities.ITriggerIndex>(
@@ -328,7 +330,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             storage.MigrateOptions = sp.GetRequiredService<IOptions<EfMigrateOptions>>().Value;
             return new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(), sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
-            persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant, jobs,
+            persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant, sp.GetRequiredService<KernelJobs>(),
             sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
         });
         if (storage.ServesStandaloneSources)

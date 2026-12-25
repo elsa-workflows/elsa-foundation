@@ -23,11 +23,7 @@ internal static class RuntimePostCommitOutboxRow
             ScopeKey = EfRuntimeOperationalStoreSupport.Encode(scope),
             ScopeKeyHash = EfRuntimeOperationalStoreSupport.Hash(scope),
             OutboxItemId = EfRuntimeOperationalStoreSupport.Encode(item.OutboxItemId),
-            OutboxItemIdHash = EfRuntimeOperationalStoreSupport.Hash(item.OutboxItemId),
             OutboxItemIdOrderKey = OutboxOrderKey(item.OutboxItemId),
-            // Nothing reads these two; they only fill required columns until the table loses them.
-            IntentKind = string.Empty,
-            IntentKindHash = string.Empty,
             Status = (int)item.Status,
             RecordedAtUtcTicks = item.RecordedAt.UtcTicks,
             ClaimableAtUtcTicks = ClaimableAtTicks(item),
@@ -49,7 +45,6 @@ internal static class RuntimePostCommitOutboxRow
         row.ScopeKey = replacement.ScopeKey;
         row.ScopeKeyHash = replacement.ScopeKeyHash;
         row.OutboxItemId = replacement.OutboxItemId;
-        row.OutboxItemIdHash = replacement.OutboxItemIdHash;
         row.OutboxItemIdOrderKey = replacement.OutboxItemIdOrderKey;
         row.Status = replacement.Status;
         row.RecordedAtUtcTicks = replacement.RecordedAtUtcTicks;
@@ -90,7 +85,6 @@ internal static class RuntimePostCommitOutboxRow
         }
 
         if (row.Id != RowId(scope, outboxItemId) ||
-            row.OutboxItemIdHash != EfRuntimeOperationalStoreSupport.Hash(outboxItemId) ||
             row.OutboxItemIdOrderKey != OutboxOrderKey(outboxItemId))
         {
             throw new InvalidDataException("The post-commit outbox logical identity projection is corrupt.");

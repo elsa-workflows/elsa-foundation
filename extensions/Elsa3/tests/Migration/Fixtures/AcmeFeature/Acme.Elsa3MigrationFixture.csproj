@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <Description>Test-only feature for the Elsa 3 migration CLI fixture (spec 1237 T003): it provides the fixture export's custom activity, JavaScript host functions and variable type, so assess clears their findings (SC-007).</Description>
-    <IsPackable>false</IsPackable>
     <IsTestProject>false</IsTestProject>
   </PropertyGroup>
 

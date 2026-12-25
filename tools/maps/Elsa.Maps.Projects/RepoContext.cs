@@ -59,7 +59,7 @@ public sealed class RepoContext : IRepositoryTree
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> ProjectFiles() => ListFiles(RepoLayout.ProjectPathspecs).Where(RepoLayout.IsProjectPath).ToArray();
+    public IReadOnlyList<string> ProjectFiles() => ListFiles("*.csproj").Where(RepoLayout.IsProjectPath).ToArray();
 
     /// <inheritdoc />
     public bool Exists(string path) => File.Exists(Absolute(path));

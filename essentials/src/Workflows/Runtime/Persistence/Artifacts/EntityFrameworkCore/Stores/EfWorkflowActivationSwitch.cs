@@ -180,6 +180,8 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                         return Step.Moved<WorkflowActivationTransition>();
                 foreach (var activationId in switchedOff)
                     await StageSupersedeAsync(scope, activationId, transition.Slot.SlotId, stillServed: null, cancellationToken);
+                if (transition.ReplacedActivationId is { } unpublished)
+                    await StageUnpublishedAsync(scope, unpublished, transition.Slot.SlotId, cancellationToken);
                 var afterSave = await StageReservationsAsync(transition.Slot, cancellationToken, slotFenced: true);
                 return Step.Commit(transition, afterSave);
             },

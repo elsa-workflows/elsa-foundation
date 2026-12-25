@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Agent.Core;
 using Json.Schema;
-using Elsa.Agent.Core.Models;
 using EngineSchema = Json.Schema.JsonSchema;
 
 namespace Elsa.Agent.JsonSchema;

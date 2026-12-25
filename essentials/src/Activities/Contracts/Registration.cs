@@ -211,13 +211,3 @@ public interface IActivitySource
 {
     IEnumerable<ActivityRegistration> Activities();
 }
-
-public interface IActivityWork
-{
-    string Name { get; }
-    ValueTask<JsonElement?> RunAsync(ActivityWorkContext context, CancellationToken cancellationToken);
-}
-
-/// <summary>The committed input and stable identity of a background work attempt.</summary>
-public sealed record ActivityWorkContext(
-    JsonElement? Arguments, string RunId, string ActivityId, string? WaitId, string EffectKey, int Attempt);

@@ -56,6 +56,11 @@ internal static class KernelExecutableProtectionContract
             await context.KernelExecutableProtections.AsNoTracking()
                 .SingleOrDefaultAsync(row => row.ArtifactIdHash == EfRuntimeOperationalStoreSupport.Hash(material.Identity.ArtifactId));
 
+        async Task<string?> UnpublishedAsync(string definition) =>
+            await context.WorkflowActivationSlots.AsNoTracking()
+                .Where(row => row.WorkflowDefinitionIdHash == EfRuntimeOperationalStoreSupport.Hash(definition))
+                .Select(row => row.UnpublishedArtifactIdHash).SingleAsync();
+
         var first = await ModelAsync("first");
         var second = await ModelAsync("second");
         var shared = await ModelAsync("shared");
@@ -103,6 +108,9 @@ internal static class KernelExecutableProtectionContract
         Assert.True((await Coordinator().DeactivateMaterialAsync(new("three", shared, "default", WorkflowActivationSource.Publishing,
             threeShared.Slot.Revision))).Succeeded);
         Assert.Equal(clock.GetUtcNow().UtcTicks, (await RowAsync(shared))!.SupersededAtUtcTicks);
+        // Its slot remembers it, because a restore needs it. A slot that only moved on to another artifact does not.
+        Assert.Equal(EfRuntimeOperationalStoreSupport.Hash(shared.Identity.ArtifactId), await UnpublishedAsync("three"));
+        Assert.Null(await UnpublishedAsync("one"));
 
         // A repaired slot protects the artifact it serves.
         await context.KernelExecutableProtections.Where(row => row.ArtifactIdHash == EfRuntimeOperationalStoreSupport.Hash(second.Identity.ArtifactId))
@@ -138,6 +146,8 @@ internal static class KernelExecutableProtectionContract
         var threeSlot = Assert.IsType<WorkflowActivationSlot>(await authority.FindAsync("three", "default"));
         var threeAgain = await Coordinator().ActivateMaterialAsync(Command("three", shared, "three-again", threeSlot.Revision));
         Assert.True(threeAgain.Succeeded);
+        // A failed activation can still empty the slot again, so the slot does not forget it here.
+        Assert.Equal(EfRuntimeOperationalStoreSupport.Hash(shared.Identity.ArtifactId), await UnpublishedAsync("three"));
         Assert.Equal((null, null), ((await RowAsync(shared))!.SupersededAtUtcTicks, (await RowAsync(shared))!.ReleasedAtUtcTicks));
         Assert.Contains(shared.Identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync());
         Assert.Empty((await protections.ListReleasableAsync(scope, clock.GetUtcNow(), null, 10)).Items);

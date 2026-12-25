@@ -23,8 +23,9 @@ public interface IJob
 /// <paramref name="RetryAfter"/>, as a new attempt with the same arguments and deadline. The failure ends the job when the deadline comes first.
 /// </summary>
 /// <param name="RetryAfter">The least time until the next attempt.</param>
-/// <param name="Result">The job's result when it does not run again.</param>
-public sealed record RetryableJobFailure(TimeSpan RetryAfter, object? Result);
+/// <param name="Result">The job's result when it does not run again, unless there is an <paramref name="Error"/>.</param>
+/// <param name="Error">The job's error when it does not run again.</param>
+public sealed record RetryableJobFailure(TimeSpan RetryAfter, object? Result = null, Exception? Error = null);
 
 /// <summary>The durable actor's code. The foundation owns admission, delivery, persistence and recovery.</summary>
 public interface IActorType

@@ -28,7 +28,7 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
         recipient.FrameId == task.InvocationId && recipient.FrameId == task.Id &&
         !string.IsNullOrWhiteSpace(recipient.WaitId) && task.OperationKey == task.Id && task.Recipient is null;
 
-    internal async ValueTask<bool> OpenAsync(Contracts.ActivityWorkContext context, UserTaskCreation request, CancellationToken token)
+    internal async ValueTask<bool> OpenAsync(Contracts.JobContext context, UserTaskCreation request, CancellationToken token)
     {
         if (context.WaitId is not { Length: > 0 } waitId || context.RunId != request.WorkflowExecutionId ||
             context.ActivityId != request.ExecutableNodeId || request.OperationKey != request.InvocationId)
@@ -73,7 +73,7 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
         return await journal.FindAsync(tenantId, task.Id, token) is { } opened && Matches(opened, context);
     }
 
-    internal async ValueTask<UserTaskResponse?> SettleAsync(Contracts.ActivityWorkContext context, UserTaskSignal signal, CancellationToken token)
+    internal async ValueTask<UserTaskResponse?> SettleAsync(Contracts.JobContext context, UserTaskSignal signal, CancellationToken token)
     {
         if (context.WaitId is not { Length: > 0 }) return null;
         await using var scope = await scopes.CreateAsyncScopeAsync(persistence);
@@ -175,7 +175,7 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
     private static bool NeedsWork(UserTaskRecord task) =>
         task.Status is not (UserTaskStatus.Completed or UserTaskStatus.Cancelled) || task is { Status: UserTaskStatus.Completed, ActorAcknowledged: false };
 
-    private bool Matches(UserTaskRecord task, Contracts.ActivityWorkContext context) => Owns(task) &&
+    private bool Matches(UserTaskRecord task, Contracts.JobContext context) => Owns(task) &&
         task.WorkflowExecutionId == context.RunId && task.ExecutableNodeId == context.ActivityId &&
         task.ActorRecipient!.WaitId == context.WaitId;
 

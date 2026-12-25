@@ -99,7 +99,7 @@ public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mod
     internal string? RunIdResultMember { get; init; }
 }
 internal sealed record RegisteredResponseEffect(JsonNode? Item) : Effect;
-internal sealed record DetachedRegisteredWorkEffect(string Name, JsonNode? Arguments) : Effect;
+internal sealed record DetachedRegisteredWorkEffect(string Name, JsonNode? Arguments, TimeSpan? Timeout) : Effect;
 
 /// <summary>
 /// The exit a graph <c>Complete</c> sends: the model completes the leaf without telling its parent, and its nearest

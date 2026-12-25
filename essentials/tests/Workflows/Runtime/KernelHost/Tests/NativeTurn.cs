@@ -50,6 +50,15 @@ internal sealed class NativeTurn : Models.ITurn
         return turn;
     }
 
+    /// <summary>The first turn of <paramref name="start"/> on a model other than the workflows' own.</summary>
+    public static async Task<NativeTurn> StartAsync(Models.IExecutionModel model, Models.WorkflowStart start)
+    {
+        var instance = new Models.InstanceInfo(new Contract.ActorRef("instance-1"), "tenant", start.Model, start.Workflow, null);
+        var turn = new NativeTurn(instance, [new Contract.Message("start-1", Contract.Kinds.Start, start.Input)], model.CreateState(start));
+        await model.TurnAsync(turn, CancellationToken.None);
+        return turn;
+    }
+
     /// <summary>The instance's next turn on <paramref name="model"/>, which may be another host's after a restart: its inbox the messages this turn sent the instance.</summary>
     public async Task<NativeTurn> ResumeAsync(NativeExecutionModel model, IReadOnlyDictionary<string, string?>? priorLabels = null)
     {
@@ -159,7 +168,7 @@ internal sealed class NativeTurn : Models.ITurn
         return await DeliverAsync(model, [.. finished]);
     }
 
-    private sealed record Job(Contract.ActorRef Actor, string Key, string? Arguments) : Contract.IJob
+    internal sealed record Job(Contract.ActorRef Actor, string Key, string? Arguments) : Contract.IJob
     {
         public string AttemptId => "attempt-1";
         public int AttemptNumber => 1;

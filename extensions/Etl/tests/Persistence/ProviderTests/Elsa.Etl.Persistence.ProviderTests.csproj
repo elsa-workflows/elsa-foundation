@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
-    <IsPackable>false</IsPackable>
     <AssemblyName>Elsa.Etl.Persistence.ProviderTests</AssemblyName>
     <RootNamespace>Elsa.Etl.Persistence.ProviderTests</RootNamespace>
   </PropertyGroup>

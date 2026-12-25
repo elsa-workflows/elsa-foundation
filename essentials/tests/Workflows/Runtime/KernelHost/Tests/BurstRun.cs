@@ -76,7 +76,7 @@ internal sealed class BurstRun(WorkflowExecutable executable, NativeExecutionMod
 
     public static Workflow Map(Options options, WorkflowExecutable executable) =>
         NativeExecutableMapper.Map(executable,
-            KernelHostCapabilities.All with { StorageDrivers = options.Drivers.Select(driver => driver.DriverKey).ToHashSet() },
+            KernelHostCapabilities.All with { HasStorageDriver = key => options.Drivers.Any(driver => driver.DriverKey == key) },
             definition: null, activityRegistry: Registry);
 
     /// <summary>Delivers the event the run waits for, and runs its next burst to its end.</summary>

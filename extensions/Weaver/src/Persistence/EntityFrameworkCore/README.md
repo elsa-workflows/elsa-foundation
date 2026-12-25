@@ -97,9 +97,9 @@ kept as the inner exception); nothing is settled or changed. A provider failure 
 
 ## Tests
 
-`Extensions/Weaver/tests/Persistence/Tests` covers the store on SQLite with the actual migrations,
+`extensions/Weaver/tests/Persistence/Tests` covers the store on SQLite with the actual migrations,
 including the Weaver restart, deduplication, execution and ownership scenarios run over this store.
-`Extensions/Weaver/tests/Persistence/ProviderTests` applies the migrations on PostgreSQL 16, SQL Server
+`extensions/Weaver/tests/Persistence/ProviderTests` applies the migrations on PostgreSQL 16, SQL Server
 2022 and MySQL 8.4 through Testcontainers and exercises round-trips, fencing and competing writers. It
 skips without Docker unless `ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX=1`.
 

@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <IsPackable>false</IsPackable>
     <Description>
       A host that carries the EF cluster membership module beside one whose family has two versions (the feed-module
       fixture, at 2 with an upcaster from 1) and the SQLite engine, which is what `persistence status` needs to name the

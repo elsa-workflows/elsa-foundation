@@ -35,7 +35,7 @@ internal static class KernelExecutablePinContract
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData data,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("FROM \"RuntimeKernelExecutablePins\"", StringComparison.Ordinal))
+            if (command.CommandText.Replace("\"", "").Contains("FROM elsa_runtime_kernel_executable_pin AS", StringComparison.Ordinal))
             {
                 if (BusyPinReads > 0)
                 {

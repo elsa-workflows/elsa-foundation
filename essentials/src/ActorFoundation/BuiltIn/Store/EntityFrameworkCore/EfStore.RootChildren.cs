@@ -197,8 +197,7 @@ public sealed partial class EfStore
         {
             FirstRootCheckpoint first => prepared with
             {
-                JournalTurn = prepared.JournalTurn! with { Row = first.Row with { Parent = parent, Children = children.Children } },
-                Checkpoint = first with { ChildEffects = children }
+                Checkpoint = first with { Row = first.Row with { Parent = parent, Children = children.Children }, ChildEffects = children }
             },
             RootTurnCheckpoint subsequent => prepared with { Checkpoint = subsequent with { ChildEffects = children } },
             _ => throw RootShape()

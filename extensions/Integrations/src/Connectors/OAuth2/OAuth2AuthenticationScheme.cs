@@ -8,7 +8,7 @@ namespace Elsa.Integrations.Connectors.OAuth2;
 /// <summary>
 /// One authentication scheme (connections plan D3) for the foundation <c>http</c> connection.
 /// Client credentials are BYO and resolve through the connection's secret field, including the
-/// named-credential source (<see cref="ConnectionCredentialSourceKinds.NamedCredential"/>).
+/// named-credential source (<see cref="Elsa.Connections.Core.Credentials.ConnectionCredentialSourceKinds.NamedCredential"/>).
 /// </summary>
 public sealed record OAuth2AuthenticationScheme
 {

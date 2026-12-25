@@ -3,10 +3,10 @@
 What to check and change in Elsa 3 workflows **before** exporting them for the Elsa 4 collection import, so that the
 import applies and every imported reusable activity publishes and runs. It covers workflows marked **Usable as
 activity** (reusable workflows) and the workflows that call them. General conversion rules for every Elsa 3 activity are
-in the [Elsa 3 mapping README](../../Extensions/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
+in the [Elsa 3 mapping README](../../extensions/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
 
 This page describes the import as of specs 246, 247 and 248 (2026-10-20). JavaScript and Liquid rules for every workflow
-are in the README's [Migrating Elsa 3 JavaScript](../../Extensions/Elsa3/src/Mapping/README.md#migrating-elsa-3-javascript);
+are in the README's [Migrating Elsa 3 JavaScript](../../extensions/Elsa3/src/Mapping/README.md#migrating-elsa-3-javascript);
 this page adds what differs inside a reusable workflow. Each check names the diagnostic code the import reports if it is
 not met. Every code comes with a message and guidance
 in the API response; this page is the checklist, the response is the authority for one case.
@@ -51,10 +51,10 @@ its type and a script can still test it for null.
 
 A variable of a custom type Elsa 4 does not register converts as Any and reports the info
 `ELS3-VARIABLE-TYPE-UNREGISTERED`; to keep the type, register it in an Elsa 4 feature and convert again. Elsa 4
-keeps every variable, input and output with the workflow instance. The Elsa 3 drivers that kept the value elsewhere are
-refused: a custom driver with `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED`, and Memory, which never persisted the value, with
-`ELS3-MEMORY-STORAGE-UNSUPPORTED`. Decide what each driver was for:
-[Elsa 3 storage drivers](../migration/elsa3-storage-drivers.md).
+keeps each variable, input and output where Elsa 3 did: with the workflow instance, in memory only, or with a custom
+driver. The exception is a member that names no driver: Elsa 3 did not save it, and Elsa 4 stores it with the workflow
+instance. A custom driver must be ported and registered on the Elsa 4 host, which the info `ELS3-STORAGE-DRIVER-REQUIRED`
+reports: [Elsa 3 storage drivers](../migration/elsa3-storage-drivers.md).
 
 A run's saved state is limited to 16 MiB, whatever the database. Elsa 3 had no limit of its own. The state holds the
 run's inputs, variables, outputs and the step results it still needs, and a value that is copied from one variable to
@@ -241,7 +241,7 @@ the receipt.
 ## Import from a folder at engine start
 
 Instead of uploading, a host can import a folder of Elsa 3 exports every time it starts, with
-[`Elsa3JsonReconciliation`](../../Extensions/Elsa3/src/Activities/Design/Import/Reconciliation/README.md) (spec 235). It
+[`Elsa3JsonReconciliation`](../../extensions/Elsa3/src/Activities/Design/Import/Reconciliation/README.md) (spec 235). It
 runs the same import, so every check on this page applies, and it also publishes the imported workflows. What differs:
 
 - A workflow the import refuses is skipped with its code, together with every workflow that uses it, and the rest is
@@ -255,7 +255,7 @@ runs the same import, so every check on this page applies, and it also publishes
 ## Step workflow-state body conversion
 
 Spec 1234 adds the three direct workflow-state body setters and pending correlation/name getters documented in the
-[converter's supported body contract](../../Extensions/Elsa3/src/Mapping/README.md#workflow-state-in-supported-script-bodies-spec-1234).
+[converter's supported body contract](../../extensions/Elsa3/src/Mapping/README.md#workflow-state-in-supported-script-bodies-spec-1234).
 This narrows the historical setter-refusal inventory for supported inline bodies only. Input-expression writes,
 `setInput`/`setResult`, structural/background sessions, and running-workflow state set from a script in a reusable body
 remain excluded; a reusable body changes that state with its Set Output, Correlate and Set Name activities (spec 1244). A

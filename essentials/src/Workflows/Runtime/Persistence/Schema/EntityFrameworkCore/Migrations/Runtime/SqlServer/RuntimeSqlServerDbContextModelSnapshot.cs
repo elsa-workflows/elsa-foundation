@@ -489,6 +489,9 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<long>("AcceptedAtUtcTicks")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("ContentJson")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -506,6 +509,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .HasColumnType("nvarchar(64)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AcceptedAtUtcTicks");
 
                     b.HasIndex("SchemaVersion");
 
@@ -585,7 +590,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     b.HasIndex("ScopeHash", "StimulusTypeHash", "StimulusHashHash")
                         .IsUnique();
 
-                    b.ToTable("elsa_runtime_ingress_reservations", (string)null);
+                    b.ToTable("elsa_runtime_ingress_reservation", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeKernelEventPublicationEntity", b =>
@@ -671,6 +676,11 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("ArtifactIdHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<string>("ContentJson")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -701,13 +711,16 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("SchemaVersion");
 
+                    b.HasIndex("ScopeKeyHash", "ArtifactIdHash")
+                        .HasDatabaseName("IX_KernelExecutablePin_Artifact");
+
                     b.HasIndex("ScopeKeyHash", "Id")
                         .HasDatabaseName("IX_KernelExecutablePin_Open");
 
                     b.HasIndex("ScopeKeyHash", "InsertionOrdinal")
                         .HasDatabaseName("IX_KernelExecutablePin_Scan");
 
-                    b.ToTable("RuntimeKernelExecutablePins", (string)null);
+                    b.ToTable("elsa_runtime_kernel_executable_pin", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeKernelExecutablePinScanEntity", b =>
@@ -982,9 +995,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .HasMaxLength(320)
                         .HasColumnType("nvarchar(320)");
 
-                    b.Property<long?>("ClaimDeliveredAtUtcTicks")
-                        .HasColumnType("bigint");
-
                     b.Property<long>("ClaimableAtUtcTicks")
                         .HasColumnType("bigint");
 
@@ -995,27 +1005,9 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<long?>("DeliverableAtUtcTicks")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("IntentKind")
-                        .IsRequired()
-                        .HasMaxLength(230)
-                        .HasColumnType("nvarchar(230)");
-
-                    b.Property<string>("IntentKindHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
                     b.Property<string>("OutboxItemId")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("OutboxItemIdHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
 
                     b.Property<string>("OutboxItemIdOrderKey")
                         .IsRequired()
@@ -1043,52 +1035,17 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
-                    b.Property<string>("SourceId")
-                        .HasMaxLength(1024)
-                        .HasColumnType("nvarchar(1024)");
-
-                    b.Property<string>("SourceKeyHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
-                    b.Property<int?>("SourceKind")
-                        .HasColumnType("int");
-
                     b.Property<int>("Status")
                         .HasColumnType("int");
-
-                    b.Property<string>("TriggerIdHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
-                    b.Property<string>("WorkflowExecutionId")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("WorkflowExecutionIdHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
-                    b.Property<string>("WorkflowExecutionIdOrderKey")
-                        .HasMaxLength(196)
-                        .HasColumnType("nvarchar(196)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("SchemaVersion");
 
-                    b.HasIndex("ScopeKeyHash", "OutboxItemIdHash");
-
-                    b.HasIndex("ScopeKeyHash", "SourceKind");
-
-                    b.HasIndex("ScopeKeyHash", "DeliverableAtUtcTicks", "RecordedAtUtcTicks");
-
-                    b.HasIndex("ScopeKeyHash", "TriggerIdHash", "SourceKeyHash");
+                    b.HasIndex("ScopeKeyHash", "Status", "RecordedAtUtcTicks")
+                        .HasDatabaseName("IX_PostCommitOutbox_Status");
 
                     b.HasIndex("ScopeKeyHash", "ClaimableIsEligible", "ClaimableAtUtcTicks", "RecordedAtUtcTicks");
-
-                    b.HasIndex("ScopeKeyHash", "IntentKindHash", "DeliverableAtUtcTicks", "RecordedAtUtcTicks");
-
-                    b.HasIndex("ScopeKeyHash", "WorkflowExecutionIdHash", "DeliverableAtUtcTicks", "RecordedAtUtcTicks");
 
                     b.ToTable("elsa_runtime_post_commit_outbox", (string)null);
                 });
@@ -1162,7 +1119,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("ScopeHash", "TenantHash", "DesiredState", "TriggerOrderKey");
 
-                    b.ToTable("elsa_runtime_standalone_triggers", (string)null);
+                    b.ToTable("elsa_runtime_standalone_trigger", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.TriggerMutationEntity", b =>
@@ -1207,7 +1164,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("TriggerRowId");
 
-                    b.ToTable("elsa_runtime_trigger_mutations", (string)null);
+                    b.ToTable("elsa_runtime_trigger_mutation", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.TriggerSubscriptionEntity", b =>
@@ -1290,7 +1247,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("ScopeHash", "TenantHash", "DefinitionHash", "IsDeleted", "SubscriptionOrderKey");
 
-                    b.ToTable("elsa_runtime_trigger_subscriptions", (string)null);
+                    b.ToTable("elsa_runtime_trigger_subscription", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.UserTaskEntity", b =>
@@ -1394,7 +1351,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("ScopeHash", "GroupHash", "Status", "TaskId");
 
-                    b.ToTable("UserTasks", (string)null);
+                    b.ToTable("elsa_runtime_user_task", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.UserTaskFormEntity", b =>
@@ -1448,7 +1405,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("ScopeHash", "TenantHash", "Id");
 
-                    b.ToTable("UserTaskForms", (string)null);
+                    b.ToTable("elsa_runtime_user_task_form", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity", b =>
@@ -1535,6 +1492,10 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .HasMaxLength(344)
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("UnpublishedArtifactIdHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<int>("UpdatedAtOffsetMinutes")
                         .HasColumnType("int");
 
@@ -1565,6 +1526,9 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("ScopeKeyHash", "SlotIdHash")
                         .IsUnique();
+
+                    b.HasIndex("ScopeKeyHash", "UnpublishedArtifactIdHash")
+                        .HasDatabaseName("IX_ActivationSlot_Unpublished");
 
                     b.HasIndex("ScopeKeyHash", "WorkflowDefinitionIdHash", "SlotNameHash", "SlotIdHash");
 
@@ -1601,6 +1565,9 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .IsConcurrencyToken()
                         .HasColumnType("bigint");
 
+                    b.Property<long>("SavedAtUtcTicks")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("SchemaVersion")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -1623,6 +1590,34 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .IsUnique();
 
                     b.ToTable("elsa_runtime_workflow_executable_coordination", (string)null);
+                });
+
+            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableDependencyEntity", b =>
+                {
+                    b.Property<string>("ScopeKeyHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ParentArtifactIdHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ChildArtifactIdHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("SchemaVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("ScopeKeyHash", "ParentArtifactIdHash", "ChildArtifactIdHash");
+
+                    b.HasIndex("SchemaVersion");
+
+                    b.HasIndex("ScopeKeyHash", "ChildArtifactIdHash");
+
+                    b.ToTable("elsa_runtime_workflow_executable_dependency", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity", b =>

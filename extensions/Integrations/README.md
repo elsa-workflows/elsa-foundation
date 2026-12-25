@@ -10,7 +10,7 @@ parallel secret store, no Elsa 3 shims. HTTP uses the foundation `http` connecti
 ## Layout
 
 ```
-Extensions/Integrations/
+extensions/Integrations/
   src/Sdk/Elsa.Integrations.Sdk/   Elsa.Integrations.Sdk v1 (#2726 / #2825)
   src/Sdk/Elsa.Integrations.Sdk.Testing/  Elsa.Integrations.Sdk.Testing (ConnectorHarness)
   src/Connectors/OAuth2/           Generic OAuth2 scheme (#2727)

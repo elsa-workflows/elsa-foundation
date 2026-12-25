@@ -4,7 +4,6 @@
     <RootNamespace>Kernel.Native.Run</RootNamespace>
     <AssemblyName>Kernel.Native.Run</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <IsPackable>false</IsPackable>
     <NoWarn>$(NoWarn);EF1002</NoWarn>
   </PropertyGroup>
   <ItemGroup>

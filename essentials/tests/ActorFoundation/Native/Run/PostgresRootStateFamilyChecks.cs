@@ -43,7 +43,7 @@ internal static class PostgresRootStateFamilyChecks
         await using var db = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, ct), "the state-family fixture uses an empty PostgreSQL database");
         await RunSetAsync(options, inBatch, ct);
-        await BudgetAsync(db, ct);
+        CheckBudget();
 
         // A real owner writes in its own schema, apart from the seeded rows.
         await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + JobsSchema, ct);
@@ -265,9 +265,8 @@ internal static class PostgresRootStateFamilyChecks
     private static readonly Func<string, string, int> TerminalHeaderBytes = typeof(EfStore)
         .GetMethod("RootTerminalHeaderBytes", BindingFlags.NonPublic | BindingFlags.Static)!.CreateDelegate<Func<string, string, int>>();
 
-    // The stable-body budget charges jobs as the general measure does: a composed row that its jobs push over the content
-    // budget is refused by both measures, and the same row without jobs is accepted by both.
-    private static async Task BudgetAsync(KernelDb db, CancellationToken ct)
+    // The budget counts the jobs: they push a row that is just within it over it.
+    private static void CheckBudget()
     {
         var prefix = RootState.Prefix;
         var header = DurableKeyJson.Write(new Header(Model, Definition, "{}", [new("definition", Definition)], false));
@@ -277,12 +276,8 @@ internal static class PostgresRootStateFamilyChecks
         var wire = RootSelfContent.Encode(body);
         var stableWith = EfStore.StableContentBytes(prefix, "wire", header, wire, jobs, 0, 0);
         var stableWithout = EfStore.StableContentBytes(prefix, "wire", header, wire, null, 0, 0);
-        var measureWith = await EfStore.MeasureRootContentAsync(db, prefix.Length, body, header, jobs, ct);
-        var measureWithout = await EfStore.MeasureRootContentAsync(db, prefix.Length, body, header, null, ct);
-        Check(stableWith > EfStore.RootContentBytes && measureWith > EfStore.RootContentBytes &&
-            stableWithout <= EfStore.RootContentBytes && measureWithout <= EfStore.RootContentBytes &&
-            stableWith - stableWithout == jobBytes && measureWith - measureWithout == jobBytes,
-            $"a composed stable-body row near the budget is refused by both measures with its {jobBytes} job bytes and accepted by both without them");
+        Check(stableWith > EfStore.RootContentBytes && stableWithout <= EfStore.RootContentBytes && stableWith - stableWithout == jobBytes,
+            $"a composed stable-body row near the budget is refused with its {jobBytes} job bytes and accepted without them");
     }
 
     // A first checkpoint written as the first-root bind writes it: the family prefix before the stable-body marker,

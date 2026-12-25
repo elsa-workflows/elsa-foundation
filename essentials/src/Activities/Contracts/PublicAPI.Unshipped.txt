@@ -400,23 +400,6 @@ Elsa.Activities.ActivityValueOutcomesAttribute.InputKey.get -> string!
 Elsa.Activities.ActivityValueOutcomesAttribute.SelectsOnEveryCompletion.get -> bool
 Elsa.Activities.ActivityValueOutcomesAttribute.SelectsOnEveryCompletion.init -> void
 Elsa.Activities.ActivityValueOutcomesAttribute.UnmatchedOutcome.init -> void
-Elsa.Activities.ActivityWorkContext
-Elsa.Activities.ActivityWorkContext.<Clone>$() -> Elsa.Activities.ActivityWorkContext!
-Elsa.Activities.ActivityWorkContext.ActivityId.get -> string!
-Elsa.Activities.ActivityWorkContext.ActivityId.init -> void
-Elsa.Activities.ActivityWorkContext.ActivityWorkContext(System.Text.Json.JsonElement? Arguments, string! RunId, string! ActivityId, string? WaitId, string! EffectKey, int Attempt) -> void
-Elsa.Activities.ActivityWorkContext.Arguments.get -> System.Text.Json.JsonElement?
-Elsa.Activities.ActivityWorkContext.Arguments.init -> void
-Elsa.Activities.ActivityWorkContext.Attempt.get -> int
-Elsa.Activities.ActivityWorkContext.Attempt.init -> void
-Elsa.Activities.ActivityWorkContext.Deconstruct(out System.Text.Json.JsonElement? Arguments, out string! RunId, out string! ActivityId, out string? WaitId, out string! EffectKey, out int Attempt) -> void
-Elsa.Activities.ActivityWorkContext.EffectKey.get -> string!
-Elsa.Activities.ActivityWorkContext.EffectKey.init -> void
-Elsa.Activities.ActivityWorkContext.Equals(Elsa.Activities.ActivityWorkContext? other) -> bool
-Elsa.Activities.ActivityWorkContext.RunId.get -> string!
-Elsa.Activities.ActivityWorkContext.RunId.init -> void
-Elsa.Activities.ActivityWorkContext.WaitId.get -> string?
-Elsa.Activities.ActivityWorkContext.WaitId.init -> void
 Elsa.Activities.BackgroundAttribute
 Elsa.Activities.BackgroundAttribute.BackgroundAttribute() -> void
 Elsa.Activities.BackgroundAttribute.DefaultTimeoutMilliseconds.get -> long
@@ -495,14 +478,6 @@ Elsa.Activities.CompositeActivity.TryGetPublicationStartChildren(System.Text.Jso
 Elsa.Activities.CompositeContext
 Elsa.Activities.CompositeContext.CompositeContext() -> void
 Elsa.Activities.Effect
-Elsa.Activities.Effect.BackgroundWork
-Elsa.Activities.Effect.BackgroundWork.Arguments.get -> System.Text.Json.JsonElement?
-Elsa.Activities.Effect.BackgroundWork.Arguments.init -> void
-Elsa.Activities.Effect.BackgroundWork.BackgroundWork(string! Name, System.Text.Json.JsonElement? Arguments) -> void
-Elsa.Activities.Effect.BackgroundWork.Deconstruct(out string! Name, out System.Text.Json.JsonElement? Arguments) -> void
-Elsa.Activities.Effect.BackgroundWork.Equals(Elsa.Activities.Effect.BackgroundWork? other) -> bool
-Elsa.Activities.Effect.BackgroundWork.Name.get -> string!
-Elsa.Activities.Effect.BackgroundWork.Name.init -> void
 Elsa.Activities.Effect.BodyExit
 Elsa.Activities.Effect.BodyExit.BodyExit(string! Outcome) -> void
 Elsa.Activities.Effect.BodyExit.ComputedSelection.get -> System.Text.Json.JsonElement?
@@ -518,6 +493,16 @@ Elsa.Activities.Effect.DetachedRun.Equals(Elsa.Activities.Effect.DetachedRun? ot
 Elsa.Activities.Effect.DetachedRun.Request.get -> Elsa.Activities.RunRequest!
 Elsa.Activities.Effect.DetachedRun.Request.init -> void
 Elsa.Activities.Effect.Effect(Elsa.Activities.Effect! original) -> void
+Elsa.Activities.Effect.Job
+Elsa.Activities.Effect.Job.Arguments.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Effect.Job.Arguments.init -> void
+Elsa.Activities.Effect.Job.Deconstruct(out string! Name, out System.Text.Json.JsonElement? Arguments, out System.TimeSpan? Timeout) -> void
+Elsa.Activities.Effect.Job.Equals(Elsa.Activities.Effect.Job? other) -> bool
+Elsa.Activities.Effect.Job.Job(string! Name, System.Text.Json.JsonElement? Arguments, System.TimeSpan? Timeout) -> void
+Elsa.Activities.Effect.Job.Name.get -> string!
+Elsa.Activities.Effect.Job.Name.init -> void
+Elsa.Activities.Effect.Job.Timeout.get -> System.TimeSpan?
+Elsa.Activities.Effect.Job.Timeout.init -> void
 Elsa.Activities.Effect.Publication
 Elsa.Activities.Effect.Publication.CorrelatedStart
 Elsa.Activities.Effect.Publication.CorrelatedStart.<Clone>$() -> Elsa.Activities.Effect.Publication.CorrelatedStart!
@@ -592,9 +577,8 @@ Elsa.Activities.IActivityRegistry.All.get -> System.Collections.Generic.IReadOnl
 Elsa.Activities.IActivityRegistry.Find(string! type, string! version) -> Elsa.Activities.ActivityRegistration?
 Elsa.Activities.IActivitySource
 Elsa.Activities.IActivitySource.Activities() -> System.Collections.Generic.IEnumerable<Elsa.Activities.ActivityRegistration!>!
-Elsa.Activities.IActivityWork
-Elsa.Activities.IActivityWork.Name.get -> string!
-Elsa.Activities.IActivityWork.RunAsync(Elsa.Activities.ActivityWorkContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement?>
+Elsa.Activities.IJobHandler<TArguments, TResult>
+Elsa.Activities.IJobHandler<TArguments, TResult>.RunAsync(TArguments arguments, Elsa.Activities.JobContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<TResult>
 Elsa.Activities.IRecurringEvents
 Elsa.Activities.IRecurringEvents.RemoveAsync(string! key, long revision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Activities.IRecurringEvents.SetAsync(string! key, Elsa.Activities.Recurrence! recurrence, long revision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
@@ -619,6 +603,37 @@ Elsa.Activities.InputTier
 Elsa.Activities.InputTier.Essential = 1 -> Elsa.Activities.InputTier
 Elsa.Activities.InputTier.Optional = 2 -> Elsa.Activities.InputTier
 Elsa.Activities.InputTier.Setting = 3 -> Elsa.Activities.InputTier
+Elsa.Activities.JobContext
+Elsa.Activities.JobContext.<Clone>$() -> Elsa.Activities.JobContext!
+Elsa.Activities.JobContext.ActivityId.get -> string!
+Elsa.Activities.JobContext.ActivityId.init -> void
+Elsa.Activities.JobContext.Attempt.get -> int
+Elsa.Activities.JobContext.Attempt.init -> void
+Elsa.Activities.JobContext.Deconstruct(out string! RunId, out string! ActivityId, out string? WaitId, out string! EffectKey, out int Attempt) -> void
+Elsa.Activities.JobContext.EffectKey.get -> string!
+Elsa.Activities.JobContext.EffectKey.init -> void
+Elsa.Activities.JobContext.Equals(Elsa.Activities.JobContext? other) -> bool
+Elsa.Activities.JobContext.JobContext(string! RunId, string! ActivityId, string? WaitId, string! EffectKey, int Attempt) -> void
+Elsa.Activities.JobContext.RunId.get -> string!
+Elsa.Activities.JobContext.RunId.init -> void
+Elsa.Activities.JobContext.WaitId.get -> string?
+Elsa.Activities.JobContext.WaitId.init -> void
+Elsa.Activities.JobRegistration
+Elsa.Activities.JobRegistration.Name.get -> string!
+Elsa.Activities.JobRegistration.Retry.get -> Elsa.Activities.JobRetry?
+Elsa.Activities.JobRegistration.RunAsync(System.IServiceProvider! services, System.Text.Json.JsonElement? arguments, Elsa.Activities.JobContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Func<System.Text.Json.JsonElement?>!>
+Elsa.Activities.JobRetry
+Elsa.Activities.JobRetry.FirstDelay.get -> System.TimeSpan
+Elsa.Activities.JobRetry.FirstDelay.init -> void
+Elsa.Activities.JobRetry.IsSafeAfter(System.Exception! failure) -> bool
+Elsa.Activities.JobRetry.JobRetry(System.Func<System.Exception!, bool>! isSafe) -> void
+Elsa.Activities.JobRetry.MaxAttempts.get -> int
+Elsa.Activities.JobRetry.MaxAttempts.init -> void
+Elsa.Activities.JobServiceCollectionExtensions
+Elsa.Activities.JobType<TArguments, TResult>
+Elsa.Activities.JobType<TArguments, TResult>.JobType(string! name) -> void
+Elsa.Activities.JobType<TArguments, TResult>.Name.get -> string!
+Elsa.Activities.JobType<TArguments, TResult>.ReadResult(System.Text.Json.JsonElement? payload) -> TResult?
 Elsa.Activities.OutputAttribute
 Elsa.Activities.OutputAttribute.Description.get -> string?
 Elsa.Activities.OutputAttribute.Description.init -> void
@@ -804,6 +819,18 @@ Elsa.Activities.Wait.Event.MatchDeadline.get -> System.DateTimeOffset?
 Elsa.Activities.Wait.Event.MatchDeadline.init -> void
 Elsa.Activities.Wait.Event.MatchStamp.get -> string?
 Elsa.Activities.Wait.Event.MatchStamp.init -> void
+Elsa.Activities.Wait.Job
+Elsa.Activities.Wait.Job.Arguments.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Wait.Job.Arguments.init -> void
+Elsa.Activities.Wait.Job.Deconstruct(out string! Name, out System.Text.Json.JsonElement? Arguments, out System.TimeSpan? Timeout) -> void
+Elsa.Activities.Wait.Job.Equals(Elsa.Activities.Wait.Job? other) -> bool
+Elsa.Activities.Wait.Job.Job(string! Name, System.Text.Json.JsonElement? Arguments, System.TimeSpan? Timeout) -> void
+Elsa.Activities.Wait.Job.Name.get -> string!
+Elsa.Activities.Wait.Job.Name.init -> void
+Elsa.Activities.Wait.Job.OpensTrackedWait.get -> bool
+Elsa.Activities.Wait.Job.OpensTrackedWait.init -> void
+Elsa.Activities.Wait.Job.Timeout.get -> System.TimeSpan?
+Elsa.Activities.Wait.Job.Timeout.init -> void
 Elsa.Activities.Wait.Run
 Elsa.Activities.Wait.Run.Deconstruct(out Elsa.Activities.RunRequest! Request) -> void
 Elsa.Activities.Wait.Run.Equals(Elsa.Activities.Wait.Run? other) -> bool
@@ -811,18 +838,6 @@ Elsa.Activities.Wait.Run.Request.get -> Elsa.Activities.RunRequest!
 Elsa.Activities.Wait.Run.Request.init -> void
 Elsa.Activities.Wait.Run.Run(Elsa.Activities.RunRequest! Request) -> void
 Elsa.Activities.Wait.Wait(Elsa.Activities.Wait! original) -> void
-Elsa.Activities.Wait.Work
-Elsa.Activities.Wait.Work.Arguments.get -> System.Text.Json.JsonElement?
-Elsa.Activities.Wait.Work.Arguments.init -> void
-Elsa.Activities.Wait.Work.Deconstruct(out string! Name, out System.Text.Json.JsonElement? Arguments, out System.TimeSpan? Timeout) -> void
-Elsa.Activities.Wait.Work.Equals(Elsa.Activities.Wait.Work? other) -> bool
-Elsa.Activities.Wait.Work.Name.get -> string!
-Elsa.Activities.Wait.Work.Name.init -> void
-Elsa.Activities.Wait.Work.OpensTrackedWait.get -> bool
-Elsa.Activities.Wait.Work.OpensTrackedWait.init -> void
-Elsa.Activities.Wait.Work.Timeout.get -> System.TimeSpan?
-Elsa.Activities.Wait.Work.Timeout.init -> void
-Elsa.Activities.Wait.Work.Work(string! Name, System.Text.Json.JsonElement? Arguments, System.TimeSpan? Timeout) -> void
 Elsa.Activities.WaitState
 Elsa.Activities.WaitState.Gone = 2 -> Elsa.Activities.WaitState
 Elsa.Activities.WaitState.Live = 0 -> Elsa.Activities.WaitState
@@ -854,6 +869,33 @@ abstract Elsa.Activities.CompositeContext.Input(string! key) -> System.Text.Json
 abstract Elsa.Activities.CompositeContext.Record(System.Text.Json.JsonElement entry) -> void
 abstract Elsa.Activities.CompositeContext.Running.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ChildActivation!>!
 abstract Elsa.Activities.CompositeContext.Schedule(string! child, string? tag = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>? variables = null) -> void
+override Elsa.Activities.Effect.Job.<Clone>$() -> Elsa.Activities.Effect.Job!
+override Elsa.Activities.Effect.Job.Equals(object? obj) -> bool
+override Elsa.Activities.Effect.Job.GetHashCode() -> int
+override Elsa.Activities.Effect.Job.ToString() -> string!
+override Elsa.Activities.Effect.Publication.CorrelatedStart.Equals(object? obj) -> bool
+override Elsa.Activities.Effect.Publication.CorrelatedStart.GetHashCode() -> int
+override Elsa.Activities.Effect.Publication.CorrelatedStart.ToString() -> string!
+override Elsa.Activities.JobContext.Equals(object? obj) -> bool
+override Elsa.Activities.JobContext.GetHashCode() -> int
+override Elsa.Activities.JobContext.ToString() -> string!
+override Elsa.Activities.Wait.Job.<Clone>$() -> Elsa.Activities.Wait.Job!
+override Elsa.Activities.Wait.Job.Equals(object? obj) -> bool
+override Elsa.Activities.Wait.Job.GetHashCode() -> int
+override Elsa.Activities.Wait.Job.ToString() -> string!
+override sealed Elsa.Activities.Effect.Job.Equals(Elsa.Activities.Effect? other) -> bool
+override sealed Elsa.Activities.Wait.Job.Equals(Elsa.Activities.Wait? other) -> bool
+static Elsa.Activities.Effect.Job.operator !=(Elsa.Activities.Effect.Job? left, Elsa.Activities.Effect.Job? right) -> bool
+static Elsa.Activities.Effect.Job.operator ==(Elsa.Activities.Effect.Job? left, Elsa.Activities.Effect.Job? right) -> bool
+static Elsa.Activities.Effect.Publication.CorrelatedStart.operator !=(Elsa.Activities.Effect.Publication.CorrelatedStart? left, Elsa.Activities.Effect.Publication.CorrelatedStart? right) -> bool
+static Elsa.Activities.Effect.Publication.CorrelatedStart.operator ==(Elsa.Activities.Effect.Publication.CorrelatedStart? left, Elsa.Activities.Effect.Publication.CorrelatedStart? right) -> bool
+static Elsa.Activities.Effect.StartJob<TArguments, TResult>(Elsa.Activities.JobType<TArguments, TResult>! type, TArguments arguments, System.TimeSpan? timeout = null) -> Elsa.Activities.Effect!
+static Elsa.Activities.JobContext.operator !=(Elsa.Activities.JobContext? left, Elsa.Activities.JobContext? right) -> bool
+static Elsa.Activities.JobContext.operator ==(Elsa.Activities.JobContext? left, Elsa.Activities.JobContext? right) -> bool
+static Elsa.Activities.JobServiceCollectionExtensions.AddJob<TArguments, TResult, THandler>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Activities.JobType<TArguments, TResult>! type, Elsa.Activities.JobRetry? retry = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Activities.Wait.ForJob<TArguments, TResult>(Elsa.Activities.JobType<TArguments, TResult>! type, TArguments arguments, System.TimeSpan? timeout = null, bool opensTrackedWait = false) -> Elsa.Activities.Wait!
+static Elsa.Activities.Wait.Job.operator !=(Elsa.Activities.Wait.Job? left, Elsa.Activities.Wait.Job? right) -> bool
+static Elsa.Activities.Wait.Job.operator ==(Elsa.Activities.Wait.Job? left, Elsa.Activities.Wait.Job? right) -> bool
 virtual Elsa.Activities.CompositeContext.ScheduleForRetry(string! child, string? tag = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>? variables = null) -> void
 abstract Elsa.Activities.CompositeContext.SetState<T>(T state) -> void
 abstract Elsa.Activities.CompositeContext.StartAt.get -> string?
@@ -906,9 +948,6 @@ override Elsa.Activities.ActivityTransition.ToString() -> string!
 override Elsa.Activities.ActivityValueOutcomeDescriptor.Equals(object? obj) -> bool
 override Elsa.Activities.ActivityValueOutcomeDescriptor.GetHashCode() -> int
 override Elsa.Activities.ActivityValueOutcomeDescriptor.ToString() -> string!
-override Elsa.Activities.ActivityWorkContext.Equals(object? obj) -> bool
-override Elsa.Activities.ActivityWorkContext.GetHashCode() -> int
-override Elsa.Activities.ActivityWorkContext.ToString() -> string!
 override Elsa.Activities.BackgroundPlacement.Equals(object? obj) -> bool
 override Elsa.Activities.BackgroundPlacement.GetHashCode() -> int
 override Elsa.Activities.BackgroundPlacement.ToString() -> string!
@@ -921,10 +960,6 @@ override Elsa.Activities.ChildCompleted.ToString() -> string!
 override Elsa.Activities.ChildFaulted.Equals(object? obj) -> bool
 override Elsa.Activities.ChildFaulted.GetHashCode() -> int
 override Elsa.Activities.ChildFaulted.ToString() -> string!
-override Elsa.Activities.Effect.BackgroundWork.<Clone>$() -> Elsa.Activities.Effect.BackgroundWork!
-override Elsa.Activities.Effect.BackgroundWork.Equals(object? obj) -> bool
-override Elsa.Activities.Effect.BackgroundWork.GetHashCode() -> int
-override Elsa.Activities.Effect.BackgroundWork.ToString() -> string!
 override Elsa.Activities.Effect.BodyExit.<Clone>$() -> Elsa.Activities.Effect.BodyExit!
 override Elsa.Activities.Effect.BodyExit.Equals(object? obj) -> bool
 override Elsa.Activities.Effect.BodyExit.GetHashCode() -> int
@@ -1004,14 +1039,9 @@ override Elsa.Activities.Wait.Run.Equals(object? obj) -> bool
 override Elsa.Activities.Wait.Run.GetHashCode() -> int
 override Elsa.Activities.Wait.Run.ToString() -> string!
 override Elsa.Activities.Wait.ToString() -> string!
-override Elsa.Activities.Wait.Work.<Clone>$() -> Elsa.Activities.Wait.Work!
-override Elsa.Activities.Wait.Work.Equals(object? obj) -> bool
-override Elsa.Activities.Wait.Work.GetHashCode() -> int
-override Elsa.Activities.Wait.Work.ToString() -> string!
 override Elsa.Activities.WaitStatus.Equals(object? obj) -> bool
 override Elsa.Activities.WaitStatus.GetHashCode() -> int
 override Elsa.Activities.WaitStatus.ToString() -> string!
-override sealed Elsa.Activities.Effect.BackgroundWork.Equals(Elsa.Activities.Effect? other) -> bool
 override sealed Elsa.Activities.Effect.BodyExit.Equals(Elsa.Activities.Effect? other) -> bool
 override sealed Elsa.Activities.Effect.DetachedRun.Equals(Elsa.Activities.Effect? other) -> bool
 override sealed Elsa.Activities.Effect.Publication.Equals(Elsa.Activities.Effect? other) -> bool
@@ -1022,7 +1052,6 @@ override sealed Elsa.Activities.Wait.Deadline.Equals(Elsa.Activities.Wait? other
 override sealed Elsa.Activities.Wait.Delay.Equals(Elsa.Activities.Wait? other) -> bool
 override sealed Elsa.Activities.Wait.Event.Equals(Elsa.Activities.Wait? other) -> bool
 override sealed Elsa.Activities.Wait.Run.Equals(Elsa.Activities.Wait? other) -> bool
-override sealed Elsa.Activities.Wait.Work.Equals(Elsa.Activities.Wait? other) -> bool
 static Elsa.Activities.Activity<TResult>.Cancel(string! reason) -> Elsa.Activities.ActivityTransition!
 static Elsa.Activities.Activity<TResult>.Complete(TResult result, string! outcome = "Done") -> Elsa.Activities.ActivityTransition!
 static Elsa.Activities.ActivityDescriptor.operator !=(Elsa.Activities.ActivityDescriptor? left, Elsa.Activities.ActivityDescriptor? right) -> bool
@@ -1067,8 +1096,6 @@ static Elsa.Activities.ActivityTransition.operator !=(Elsa.Activities.ActivityTr
 static Elsa.Activities.ActivityTransition.operator ==(Elsa.Activities.ActivityTransition? left, Elsa.Activities.ActivityTransition? right) -> bool
 static Elsa.Activities.ActivityValueOutcomeDescriptor.operator !=(Elsa.Activities.ActivityValueOutcomeDescriptor? left, Elsa.Activities.ActivityValueOutcomeDescriptor? right) -> bool
 static Elsa.Activities.ActivityValueOutcomeDescriptor.operator ==(Elsa.Activities.ActivityValueOutcomeDescriptor? left, Elsa.Activities.ActivityValueOutcomeDescriptor? right) -> bool
-static Elsa.Activities.ActivityWorkContext.operator !=(Elsa.Activities.ActivityWorkContext? left, Elsa.Activities.ActivityWorkContext? right) -> bool
-static Elsa.Activities.ActivityWorkContext.operator ==(Elsa.Activities.ActivityWorkContext? left, Elsa.Activities.ActivityWorkContext? right) -> bool
 static Elsa.Activities.BackgroundPlacement.operator !=(Elsa.Activities.BackgroundPlacement? left, Elsa.Activities.BackgroundPlacement? right) -> bool
 static Elsa.Activities.BackgroundPlacement.operator ==(Elsa.Activities.BackgroundPlacement? left, Elsa.Activities.BackgroundPlacement? right) -> bool
 static Elsa.Activities.ChildActivation.operator !=(Elsa.Activities.ChildActivation? left, Elsa.Activities.ChildActivation? right) -> bool
@@ -1077,8 +1104,6 @@ static Elsa.Activities.ChildCompleted.operator !=(Elsa.Activities.ChildCompleted
 static Elsa.Activities.ChildCompleted.operator ==(Elsa.Activities.ChildCompleted? left, Elsa.Activities.ChildCompleted? right) -> bool
 static Elsa.Activities.ChildFaulted.operator !=(Elsa.Activities.ChildFaulted? left, Elsa.Activities.ChildFaulted? right) -> bool
 static Elsa.Activities.ChildFaulted.operator ==(Elsa.Activities.ChildFaulted? left, Elsa.Activities.ChildFaulted? right) -> bool
-static Elsa.Activities.Effect.BackgroundWork.operator !=(Elsa.Activities.Effect.BackgroundWork? left, Elsa.Activities.Effect.BackgroundWork? right) -> bool
-static Elsa.Activities.Effect.BackgroundWork.operator ==(Elsa.Activities.Effect.BackgroundWork? left, Elsa.Activities.Effect.BackgroundWork? right) -> bool
 static Elsa.Activities.Effect.BodyExit.operator !=(Elsa.Activities.Effect.BodyExit? left, Elsa.Activities.Effect.BodyExit? right) -> bool
 static Elsa.Activities.Effect.BodyExit.operator ==(Elsa.Activities.Effect.BodyExit? left, Elsa.Activities.Effect.BodyExit? right) -> bool
 static Elsa.Activities.Effect.DetachedRun.operator !=(Elsa.Activities.Effect.DetachedRun? left, Elsa.Activities.Effect.DetachedRun? right) -> bool
@@ -1091,7 +1116,6 @@ static Elsa.Activities.Effect.Reply(System.Text.Json.JsonElement? item) -> Elsa.
 static Elsa.Activities.Effect.Response.operator !=(Elsa.Activities.Effect.Response? left, Elsa.Activities.Effect.Response? right) -> bool
 static Elsa.Activities.Effect.Response.operator ==(Elsa.Activities.Effect.Response? left, Elsa.Activities.Effect.Response? right) -> bool
 static Elsa.Activities.Effect.StartRun(Elsa.Activities.RunRequest! request) -> Elsa.Activities.Effect!
-static Elsa.Activities.Effect.Work(string! name, System.Text.Json.JsonElement? arguments) -> Elsa.Activities.Effect!
 static Elsa.Activities.Effect.operator !=(Elsa.Activities.Effect? left, Elsa.Activities.Effect? right) -> bool
 static Elsa.Activities.Effect.operator ==(Elsa.Activities.Effect? left, Elsa.Activities.Effect? right) -> bool
 static Elsa.Activities.EventReply.operator !=(Elsa.Activities.EventReply? left, Elsa.Activities.EventReply? right) -> bool
@@ -1129,15 +1153,11 @@ static Elsa.Activities.Wait.Event.operator !=(Elsa.Activities.Wait.Event? left, 
 static Elsa.Activities.Wait.Event.operator ==(Elsa.Activities.Wait.Event? left, Elsa.Activities.Wait.Event? right) -> bool
 static Elsa.Activities.Wait.For(System.TimeSpan delay) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.ForRun(Elsa.Activities.RunRequest! request) -> Elsa.Activities.Wait!
-static Elsa.Activities.Wait.ForWork(string! name, System.Text.Json.JsonElement? arguments, System.TimeSpan? timeout = null) -> Elsa.Activities.Wait!
-static Elsa.Activities.Wait.ForWork(string! name, System.Text.Json.JsonElement? arguments, System.TimeSpan? timeout, bool opensTrackedWait) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.On(string! key, string? matchStamp = null) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.On(string! key, string? matchStamp, System.DateTimeOffset? matchDeadline) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.Run.operator !=(Elsa.Activities.Wait.Run? left, Elsa.Activities.Wait.Run? right) -> bool
 static Elsa.Activities.Wait.Run.operator ==(Elsa.Activities.Wait.Run? left, Elsa.Activities.Wait.Run? right) -> bool
 static Elsa.Activities.Wait.Until(System.DateTimeOffset instant) -> Elsa.Activities.Wait!
-static Elsa.Activities.Wait.Work.operator !=(Elsa.Activities.Wait.Work? left, Elsa.Activities.Wait.Work? right) -> bool
-static Elsa.Activities.Wait.Work.operator ==(Elsa.Activities.Wait.Work? left, Elsa.Activities.Wait.Work? right) -> bool
 static Elsa.Activities.Wait.operator !=(Elsa.Activities.Wait? left, Elsa.Activities.Wait? right) -> bool
 static Elsa.Activities.Wait.operator ==(Elsa.Activities.Wait? left, Elsa.Activities.Wait? right) -> bool
 static Elsa.Activities.WaitStatus.operator !=(Elsa.Activities.WaitStatus? left, Elsa.Activities.WaitStatus? right) -> bool

@@ -1,9 +1,8 @@
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Agent.Core;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Agent.Core.Contracts;
-using Elsa.Agent.Core.Models;
 using Elsa.Agent.Design;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;

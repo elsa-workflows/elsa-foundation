@@ -3,7 +3,6 @@
   <PropertyGroup>
     <RootNamespace>Kernel.Workflows</RootNamespace>
     <AssemblyName>Kernel.Workflows</AssemblyName>
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../../src/ActorFoundation/BuiltIn/Durable/Elsa.ActorFoundation.BuiltIn.Durable.csproj" />

@@ -22,7 +22,7 @@ public sealed class ModuleUserTaskWaitTests
     {
         var opening = await run.ExecuteAsync(Context);
         Assert.Equal(ActivityTransitionKind.Suspend, opening.Kind);
-        var work = Assert.IsType<Wait.Work>(Assert.Single(opening.Waits!));
+        var work = Assert.IsType<Wait.Job>(Assert.Single(opening.Waits!));
         Assert.Equal("user-task.open", work.Name);
         Assert.True(work.OpensTrackedWait);
         Assert.Equal(TimeSpan.FromMinutes(1), work.Timeout);
@@ -30,7 +30,7 @@ public sealed class ModuleUserTaskWaitTests
         Assert.Equal(taskId, work.Arguments!.Value.GetProperty("operationKey").GetString());
 
         var retry = await run.ResumeAsync(Context, Payload(new { retry = true }));
-        var repeated = Assert.IsType<Wait.Work>(Assert.Single(retry.Waits!));
+        var repeated = Assert.IsType<Wait.Job>(Assert.Single(retry.Waits!));
         Assert.Equal(work.Name, repeated.Name);
         Assert.Equal(work.Timeout, repeated.Timeout);
         Assert.True(repeated.OpensTrackedWait);
@@ -39,7 +39,7 @@ public sealed class ModuleUserTaskWaitTests
         Assert.Equal($"user-task:{taskId}", Assert.IsType<Wait.Event>(Assert.Single(live.Waits!)).Key);
 
         var settling = await run.ResumeAsync(Context, Payload(new { taskId, completionId = "ok" }));
-        var settlement = Assert.IsType<Wait.Work>(Assert.Single(settling.Waits!));
+        var settlement = Assert.IsType<Wait.Job>(Assert.Single(settling.Waits!));
         Assert.Equal("user-task.settle", settlement.Name);
         Assert.False(settlement.OpensTrackedWait);
         Assert.Equal(taskId, settlement.Arguments!.Value.GetProperty("taskId").GetString());
@@ -47,7 +47,7 @@ public sealed class ModuleUserTaskWaitTests
         var delayed = await run.ResumeAsync(Context, Payload(new { retry = true }));
         Assert.Equal(TimeSpan.FromSeconds(5), Assert.IsType<Wait.Delay>(Assert.Single(delayed.Waits!)).Duration);
         var resumed = await run.ResumeAsync(Context);
-        var attempted = Assert.IsType<Wait.Work>(Assert.Single(resumed.Waits!));
+        var attempted = Assert.IsType<Wait.Job>(Assert.Single(resumed.Waits!));
         Assert.Equal(settlement.Name, attempted.Name);
         Assert.Equal(settlement.Timeout, attempted.Timeout);
         Assert.False(attempted.OpensTrackedWait);
@@ -79,7 +79,7 @@ public sealed class ModuleUserTaskWaitTests
         {
             Assert.Equal(ActivityTransitionKind.Suspend, (await run.ResumeAsync(Context, Payload(new { taskId, completionId = "ok" }))).Kind);
             Assert.IsType<Wait.Delay>(Assert.Single((await run.ResumeAsync(Context, Payload(new { retry = true }))).Waits!));
-            Assert.IsType<Wait.Work>(Assert.Single((await run.ResumeAsync(Context)).Waits!));
+            Assert.IsType<Wait.Job>(Assert.Single((await run.ResumeAsync(Context)).Waits!));
         }
 
         var payload = stage switch
@@ -103,7 +103,7 @@ public sealed class ModuleUserTaskWaitTests
         var live = await run.ResumeAsync(Context, Payload(new { value = true }));
         Assert.Equal($"user-task:{taskId}", Assert.IsType<Wait.Event>(Assert.Single(live.Waits!)).Key);
         var cancelled = await run.CancelAsync(Context);
-        var close = Assert.IsType<Effect.BackgroundWork>(Assert.Single(cancelled!.Effects!));
+        var close = Assert.IsType<Effect.Job>(Assert.Single(cancelled!.Effects!));
         Assert.Equal("user-task.close", close.Name);
         Assert.Equal(taskId, close.Arguments!.Value.GetProperty("taskId").GetString());
         Assert.Null(run.State);
@@ -139,31 +139,23 @@ public sealed class ModuleUserTaskWaitTests
                 await migration.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync();
             var runtime = composition.GetRequiredService<IActorUserTaskRuntime>();
             await using var scope = await composition.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(scopeId);
-            var jobs = scope.ServiceProvider.GetServices<IActivityWork>().ToDictionary(work => work.Name);
-            var open = jobs["user-task.open"];
-            var settle = jobs["user-task.settle"];
+            var jobs = scope.ServiceProvider.GetServices<JobRegistration>().ToDictionary(job => job.Name);
             var firstWait = (Run: "exact-run", Handle: "w2");
             var taskId = $"t{new string('a', 63)}";
             var creation = new UserTaskCreation(firstWait.Run, taskId, "review", taskId, "Review", null, "assignee",
                 null, ["Approve"], [], null, JsonSerializer.SerializeToElement(new { }));
-            var openingWork = new ActivityWorkContext(JsonSerializer.SerializeToElement(creation, Json),
-                firstWait.Run, "review", firstWait.Handle, "physical-open", 1);
+            var opening = new JobContext(firstWait.Run, "review", firstWait.Handle, "physical-open", 1);
 
-            var isolatedWork = openingWork with
-            {
-                RunId = "isolated-run",
-                Arguments = JsonSerializer.SerializeToElement(creation with { WorkflowExecutionId = "isolated-run" }, Json)
-            };
-            Assert.False((await open.RunAsync(isolatedWork, default))!.Value.GetProperty("value").GetBoolean());
+            Assert.False((await OpenAsync(opening with { RunId = "isolated-run" }, creation with { WorkflowExecutionId = "isolated-run" })).GetProperty("value").GetBoolean());
             waits.Statuses[firstWait] = new(WaitState.Parked);
-            Assert.True((await open.RunAsync(openingWork, default))!.Value.GetProperty("retry").GetBoolean());
+            Assert.True((await OpenAsync(opening, creation)).GetProperty("retry").GetBoolean());
             waits.Statuses[firstWait] = new(WaitState.Opening);
-            Assert.True((await open.RunAsync(openingWork, default))!.Value.GetProperty("value").GetBoolean());
-            Assert.True((await open.RunAsync(openingWork with { Attempt = 2 }, default))!.Value.GetProperty("value").GetBoolean());
+            Assert.True((await OpenAsync(opening, creation)).GetProperty("value").GetBoolean());
+            Assert.True((await OpenAsync(opening with { Attempt = 2 }, creation)).GetProperty("value").GetBoolean());
 
             var journal = Assert.IsAssignableFrom<IActorUserTaskJournal>(scope.ServiceProvider.GetRequiredService<IUserTaskStore>());
             var opened = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, taskId));
-            Assert.Equal(openingWork.WaitId, opened.ActorRecipient!.WaitId);
+            Assert.Equal(opening.WaitId, opened.ActorRecipient!.WaitId);
             var response = new UserTaskResponse(taskId, "accepted-event", "Approve", JsonSerializer.SerializeToElement(new { }));
             var accepted = opened with
             {
@@ -192,17 +184,11 @@ public sealed class ModuleUserTaskWaitTests
             Assert.Empty(waits.Acknowledged);
 
             waits.Statuses[firstWait] = new(WaitState.Resumed, response.CompletionId);
-            ActivityWorkContext Settlement(string waitId, string completionId) => openingWork with
-            {
-                EffectKey = "physical-settle",
-                WaitId = waitId,
-                Arguments = JsonSerializer.SerializeToElement(new { taskId, completionId }, Json)
-            };
             Assert.Equal(JsonValueKind.Null,
-                (await settle.RunAsync(Settlement("stale", response.CompletionId), default))!.Value.GetProperty("value").ValueKind);
+                (await SettleAsync("stale", response.CompletionId)).GetProperty("value").ValueKind);
             Assert.Equal(JsonValueKind.Null,
-                (await settle.RunAsync(Settlement(firstWait.Handle, "different-completion"), default))!.Value.GetProperty("value").ValueKind);
-            var settled = (await settle.RunAsync(Settlement(firstWait.Handle, response.CompletionId), default))!.Value
+                (await SettleAsync(firstWait.Handle, "different-completion")).GetProperty("value").ValueKind);
+            var settled = (await SettleAsync(firstWait.Handle, response.CompletionId))
                 .GetProperty("value").Deserialize<UserTaskResponse>(Json);
             Assert.NotNull(settled);
             Assert.Equal(response.CompletionId, settled.CompletionId);
@@ -218,17 +204,10 @@ public sealed class ModuleUserTaskWaitTests
             var otherWait = (Run: "terminated-run", Handle: firstWait.Handle);
             var otherId = $"t{new string('b', 63)}";
             var other = creation with { WorkflowExecutionId = otherWait.Run, InvocationId = otherId, OperationKey = otherId };
-            var otherWork = openingWork with
-            {
-                RunId = otherWait.Run,
-                WaitId = otherWait.Handle,
-                EffectKey = "other-physical-open",
-                Arguments = JsonSerializer.SerializeToElement(other, Json)
-            };
             var pendingReceipt = new WaitStatus(WaitState.Resumed, response.CompletionId);
             waits.Statuses[firstWait] = pendingReceipt;
             waits.Statuses[otherWait] = new(WaitState.Opening);
-            Assert.True((await open.RunAsync(otherWork, default))!.Value.GetProperty("value").GetBoolean());
+            Assert.True((await OpenAsync(new(otherWait.Run, "review", otherWait.Handle, "other-physical-open", 1), other)).GetProperty("value").GetBoolean());
             var orphan = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, otherId));
             Assert.Equal(otherWait.Run, orphan.ActorRecipient!.ActorId);
             Assert.Equal(otherWait.Handle, orphan.ActorRecipient.WaitId);
@@ -260,6 +239,14 @@ public sealed class ModuleUserTaskWaitTests
             Assert.Equal(UserTaskStatus.Cancelled, stillClosed.Status);
             Assert.Equal(closed.Revision, stillClosed.Revision);
             Assert.Equal(closed.History.ToArray(), stillClosed.History.ToArray());
+
+            Task<JsonElement> OpenAsync(JobContext context, UserTaskCreation request) => RunAsync("user-task.open", context, Payload(request));
+
+            Task<JsonElement> SettleAsync(string waitId, string completionId) =>
+                RunAsync("user-task.settle", opening with { WaitId = waitId, EffectKey = "physical-settle" }, Payload(new { taskId, completionId }));
+
+            async Task<JsonElement> RunAsync(string job, JobContext context, JsonElement arguments) =>
+                (await jobs[job].RunAsync(scope.ServiceProvider, arguments, context, CancellationToken.None))()!.Value;
         }
         finally
         {

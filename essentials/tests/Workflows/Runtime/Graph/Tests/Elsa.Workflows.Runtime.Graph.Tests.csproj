@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
-    <IsPackable>false</IsPackable>
     <AssemblyName>Kernel.Graph.Tests</AssemblyName>
     <RootNamespace>Kernel.Graph.Tests</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>

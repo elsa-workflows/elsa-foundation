@@ -125,7 +125,7 @@ public sealed class RunTerminalReceipt(int incidentCount, IReadOnlyList<string> 
 [JsonDerivedType(typeof(Wait.Delay), "delay")]
 [JsonDerivedType(typeof(Wait.Deadline), "deadline")]
 [JsonDerivedType(typeof(Wait.Run), "run")]
-[JsonDerivedType(typeof(Wait.Work), "work")]
+[JsonDerivedType(typeof(Wait.Job), "job")]
 public abstract record Wait
 {
     private Wait() { }
@@ -139,9 +139,9 @@ public abstract record Wait
     public sealed record Delay(TimeSpan Duration) : Wait;
     public sealed record Deadline(DateTimeOffset Instant) : Wait;
     public sealed record Run(RunRequest Request) : Wait;
-    public sealed record Work(string Name, JsonElement? Arguments, TimeSpan? Timeout) : Wait
+    public sealed record Job(string Name, JsonElement? Arguments, TimeSpan? Timeout) : Wait
     {
-        /// <summary>Exposes the work as an opening wait and carries its handle into the next tracked event wait on the same activity.</summary>
+        /// <summary>Exposes the job as an opening wait and carries its handle into the next tracked event wait on the same activity.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool OpensTrackedWait { get; init; }
     }
@@ -152,18 +152,21 @@ public abstract record Wait
     public static Wait For(TimeSpan delay) => new Delay(delay);
     public static Wait Until(DateTimeOffset instant) => new Deadline(instant);
     public static Wait ForRun(RunRequest request) => new Run(request);
-    /// <summary>Waits for work using a positive explicit timeout or the host's default budget.</summary>
-    /// <remarks>The budget includes time queued for a worker and is preserved on restart.</remarks>
-    public static Wait ForWork(string name, JsonElement? arguments, TimeSpan? timeout = null) => new Work(name, arguments, timeout);
-    public static Wait ForWork(string name, JsonElement? arguments, TimeSpan? timeout, bool opensTrackedWait) =>
-        new Work(name, arguments, timeout) { OpensTrackedWait = opensTrackedWait };
+    /// <summary>Starts a background job and waits for its result, which <see cref="JobType{TArguments,TResult}.ReadResult"/> reads.</summary>
+    /// <param name="timeout">
+    /// The time from now until the job must have finished, five minutes by default. It includes the time in the queue and every retry.
+    /// </param>
+    /// <param name="opensTrackedWait">See <see cref="Job.OpensTrackedWait"/>.</param>
+    public static Wait ForJob<TArguments, TResult>(JobType<TArguments, TResult> type, TArguments arguments, TimeSpan? timeout = null,
+        bool opensTrackedWait = false) =>
+        new Job(type.Name, ActivityValues.ToJson(arguments), timeout) { OpensTrackedWait = opensTrackedWait };
 }
 
 /// <summary>A request for the engine to act beyond the immediate activity result.</summary>
 [JsonDerivedType(typeof(Effect.Publication), "publish")]
 [JsonDerivedType(typeof(Effect.DetachedRun), "start-run")]
 [JsonDerivedType(typeof(Effect.Response), "reply")]
-[JsonDerivedType(typeof(Effect.BackgroundWork), "work")]
+[JsonDerivedType(typeof(Effect.Job), "job")]
 [JsonDerivedType(typeof(Effect.BodyExit), "exit")]
 public abstract record Effect
 {
@@ -190,7 +193,7 @@ public abstract record Effect
         public string? RunIdResultMember { get; init; }
     }
     public sealed record Response(JsonElement? Item) : Effect;
-    public sealed record BackgroundWork(string Name, JsonElement? Arguments) : Effect;
+    public sealed record Job(string Name, JsonElement? Arguments, TimeSpan? Timeout) : Effect;
     public sealed record BodyExit(string Outcome) : Effect
     {
         /// <summary>The original computed selection, used by the boundary when resolving names and reporting faults.</summary>
@@ -203,6 +206,9 @@ public abstract record Effect
     public static Effect StartRun(RunRequest request, string? runIdResultMember) =>
         new DetachedRun(request) { RunIdResultMember = runIdResultMember };
     public static Effect Reply(JsonElement? item) => new Response(item);
-    public static Effect Work(string name, JsonElement? arguments) => new BackgroundWork(name, arguments);
+    /// <summary>Starts a background job that nothing waits for. It goes on when the workflow ends.</summary>
+    /// <param name="timeout">How long each attempt may run, five minutes by default. The time in the queue does not count.</param>
+    public static Effect StartJob<TArguments, TResult>(JobType<TArguments, TResult> type, TArguments arguments, TimeSpan? timeout = null) =>
+        new Job(type.Name, ActivityValues.ToJson(arguments), timeout);
     public static Effect Exit(string outcome) => new BodyExit(outcome);
 }

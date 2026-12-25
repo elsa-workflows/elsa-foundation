@@ -1,7 +1,7 @@
 using Anthropic;
 using CShells.Features;
 using Elsa.Agent.Connections;
-using Elsa.Agent.Core.Contracts;
+using Elsa.Agent.Core;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;

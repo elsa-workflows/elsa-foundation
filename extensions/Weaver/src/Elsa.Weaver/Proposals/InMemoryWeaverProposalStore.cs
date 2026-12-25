@@ -18,7 +18,7 @@ internal sealed class InMemoryWeaverProposalStore
     public ConcurrentDictionary<string, WeaverToolResult> Results { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, string> Acknowledgements { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, SemaphoreSlim> Gates { get; } = new(StringComparer.Ordinal);
-    /// <summary>The recorded version of each proposal record this process read or wrote (<see cref="WeaverProposalRecord.Version"/>).</summary>
+    /// <summary>The recorded version of each proposal record this process read or wrote (<see cref="Core.Storage.WeaverProposalRecord.Version"/>).</summary>
     public ConcurrentDictionary<string, long> Versions { get; } = new(StringComparer.Ordinal);
     /// <summary>
     /// Dispatched operations whose outcome this process could not record, by proposal id (value: session id). Each is brought

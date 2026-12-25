@@ -275,7 +275,7 @@ public sealed partial class KernelPublishedExecuteTests
                     JOIN "elsa_engine_actor" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
                     JOIN "elsa_engine_journal" journal ON journal."Actor" = birth."Actor" AND journal."Partition" = birth."Partition" AND journal.xmin = birth.xmin
                     WHERE birth."Reference" = {next.WorkflowExecutionId} AND instance."Revision" = 1
-                        AND NOT EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
+                        AND NOT EXISTS (SELECT 1 FROM elsa_runtime_kernel_executable_pin pin WHERE pin.xmin = birth.xmin)
                     """).SingleAsync(token));
                 // The owner of the start's partition, read right after its commit was acknowledged. It counts as the
                 // committing owner only when the partition's epoch is still the one of that read at the end of the loop.
@@ -649,7 +649,7 @@ public sealed partial class KernelPublishedExecuteTests
                 SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" birth
                 JOIN "elsa_engine_actor" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
                 WHERE birth."Reference" = ANY({committed})
-                    AND NOT EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
+                    AND NOT EXISTS (SELECT 1 FROM elsa_runtime_kernel_executable_pin pin WHERE pin.xmin = birth.xmin)
                 """).SingleAsync(token));
             // The two kinds of work alternated on the owner: in some partition the journal row just before a shared
             // start's row belongs to one of the durable runs and was written by another transaction.
@@ -826,7 +826,7 @@ public sealed partial class KernelPublishedExecuteTests
                 JOIN "elsa_engine_journal" history ON history."Actor" = birth."Actor" AND history."Partition" = birth."Partition" AND history.xmin = birth.xmin
                 WHERE birth."Reference" = {actor.Id} AND instance."Revision" = 1 AND instance."TerminalRevision" IS NULL
                     AND timer."Due" > 0 AND timer."Sender" = birth."Actor" AND timer."Seen" > 0
-                    AND NOT EXISTS (SELECT 1 FROM "RuntimeKernelExecutablePins" pin WHERE pin.xmin = birth.xmin)
+                    AND NOT EXISTS (SELECT 1 FROM elsa_runtime_kernel_executable_pin pin WHERE pin.xmin = birth.xmin)
                 """).SingleAsync(token));
             Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) < TimeSpan.FromSeconds(5), "The test read the timer row too late to tell.");
             while (await reads.GetAsync(bound, actor, token) is not { Header.Status: Contract.ActorStatus.Finished })

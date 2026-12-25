@@ -55,10 +55,9 @@ public sealed class Elsa3MigrationCodeTableTests
         Assert.Equal(
             new[]
             {
-                Elsa3ImportDiagnosticCodes.CustomStorageDriverUnsupported,
+                Elsa3ImportDiagnosticCodes.StorageDriverRequired,
                 Elsa3ActivityDiagnosticCodes.UnmappedType,
                 Elsa3ImportDiagnosticCodes.HostFunctionMissing,
-                Elsa3ImportDiagnosticCodes.MemoryStorageUnsupported,
                 Elsa3ImportDiagnosticCodes.VariableTypeUnregistered,
             }.Order(StringComparer.Ordinal),
             components);
