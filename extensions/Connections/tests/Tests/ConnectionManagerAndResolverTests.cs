@@ -108,7 +108,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         Assert.True(updated.Version > created.Version);
         await using var resolved = await _resolver.ResolveAsync(new ConnectionResolveRequest
         {
-            TenantId = Tenant, Name = "observed", ExpectedIncarnationId = updated.IncarnationId, ExpectedVersion = updated.Version
+            TenantId = Tenant, Name = "observed"
         });
         Assert.Equal(updated.IncarnationId, resolved.IncarnationId);
         Assert.Equal(updated.Version, resolved.Version);
@@ -116,61 +116,6 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         Assert.Equal(updated.IncarnationId, revoked!.IncarnationId);
         Assert.True(revoked.Version > updated.Version);
         Assert.Equal(revoked.Version, (await _manager.FindAsync(Tenant, "observed"))!.Version);
-    }
-
-    [Fact]
-    public async Task Retained_creation_identity_allows_rotation_but_a_stale_preview_revision_refuses()
-    {
-        var created = await CreateConnectionAsync("retained-mapping");
-        var updated = await _operations.UpdateAsync(Tenant, "retained-mapping", new UpdateConnectionRequest
-        {
-            Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "rotated.example" }
-        });
-        await using var current = await _resolver.ResolveAsync(new ConnectionResolveRequest
-        {
-            TenantId = Tenant, Name = "retained-mapping", ExpectedIncarnationId = created.IncarnationId
-        });
-        Assert.Equal(updated!.Version, current.Version);
-        Assert.Equal("rotated.example", current.Settings[HttpConnectionSettingKeys.AllowedHosts]);
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => _resolver.ResolveAsync(new ConnectionResolveRequest
-        {
-            TenantId = Tenant, Name = "retained-mapping", ExpectedIncarnationId = created.IncarnationId, ExpectedVersion = created.Version
-        }).AsTask());
-        Assert.Equal(ConnectionFaultCodes.RevisionChanged, refused.Code);
-    }
-
-    [Fact]
-    public async Task Retained_mapping_refuses_delete_recreate_even_when_the_revision_repeats()
-    {
-        var created = await CreateConnectionAsync("mapping-recreated");
-        await _manager.DeleteAsync(Tenant, "mapping-recreated");
-        var replacement = await CreateConnectionAsync("mapping-recreated");
-        Assert.Equal(created.Version, replacement.Version);
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => _resolver.ResolveAsync(new ConnectionResolveRequest
-        {
-            TenantId = Tenant, Name = "mapping-recreated", ExpectedIncarnationId = created.IncarnationId, ExpectedVersion = created.Version
-        }).AsTask());
-        Assert.Equal(ConnectionFaultCodes.IdentityChanged, refused.Code);
-    }
-
-    [Fact]
-    public async Task Legacy_unknown_creation_identity_is_visible_and_cannot_satisfy_a_mapping_guard()
-    {
-        var repository = _scope.ServiceProvider.GetRequiredService<IConnectionRepository>();
-        Assert.True(await repository.TryAddAsync(new ConnectionDocument
-        {
-            Definition = new()
-            {
-                TenantId = Tenant, Name = "legacy-mapping", TypeName = ConnectionTypeNames.Http,
-                Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "api.example" }
-            }
-        }));
-        Assert.Null((await _manager.FindAsync(Tenant, "legacy-mapping"))!.IncarnationId);
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => _resolver.ResolveAsync(new ConnectionResolveRequest
-        {
-            TenantId = Tenant, Name = "legacy-mapping", ExpectedIncarnationId = "expected-creation"
-        }).AsTask());
-        Assert.Equal(ConnectionFaultCodes.IdentityChanged, refused.Code);
     }
 
     [Fact]
@@ -189,11 +134,6 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         Assert.Equal(replacement!.IncarnationId, current.IncarnationId);
         Assert.Equal(original.Version, current.Version);
         Assert.NotEqual(original.IncarnationId, current.IncarnationId);
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => _resolver.ResolveAsync(new ConnectionResolveRequest
-        {
-            TenantId = Tenant, Name = "mapping-save-race", ExpectedIncarnationId = original.IncarnationId
-        }).AsTask());
-        Assert.Equal(ConnectionFaultCodes.IdentityChanged, refused.Code);
     }
 
     [Fact]

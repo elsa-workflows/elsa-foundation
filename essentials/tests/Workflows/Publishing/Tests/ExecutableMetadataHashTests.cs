@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
-using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Xunit;
 
@@ -129,7 +128,7 @@ public sealed class ExecutableMetadataHashTests
         new("parent", "parent", "test.container", "1", "test", Json("{}"), new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(),
             childSlots: [new("body", [child])]);
 
-    private static string Template(ExecutableNode node) => ExecutableActivityTemplateBehaviorHasher.Compute(node,
+    private static string Template(ExecutableNode node) => ActivityTemplateHasher.Compute(node,
         [], [], [], [], "provider", new Dictionary<string, string>());
 
     private static JsonElement Json(string raw)

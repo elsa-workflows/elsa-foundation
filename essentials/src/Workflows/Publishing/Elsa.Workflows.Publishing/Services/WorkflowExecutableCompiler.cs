@@ -1,5 +1,4 @@
 using Elsa.Activities;
-using System.Text.Json;
 using System.Collections.Immutable;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
@@ -10,12 +9,9 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Publishing.Core.Contracts;
-using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Services.Executables;
 
@@ -242,7 +238,7 @@ public sealed class WorkflowExecutableCompiler(
             }
 
             var compiledRoot = policyNodeCompiler.WithOutputDeclarations(state.Outputs).CompileRoot(rootActivity, projection, activityRows, placedActivities, state.Variables, state.Inputs);
-            var sourceRevision = ExecutableActivityTemplateBehaviorHasher.ComputeCanonicalValueHash(new
+            var sourceRevision = ActivityTemplateHasher.ComputeCanonicalValueHash(new
             {
                 source.SourceKind, source.SourceId, source.SourceVersion, source.DefinitionId,
                 source.DefinitionVersionId, state

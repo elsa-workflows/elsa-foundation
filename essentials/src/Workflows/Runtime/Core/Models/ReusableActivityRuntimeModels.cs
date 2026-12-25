@@ -1,7 +1,6 @@
 using Elsa.Workflows.Runtime.Core.Models;
 using System.Buffers.Binary;
 using System.Collections.ObjectModel;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -218,8 +217,6 @@ public sealed record ActivityInvocationOrigin(IReadOnlyList<ActivityInvocationOr
 
         return stream.ToArray();
     }
-
-    public string ComputePlacementNamespace() => Convert.ToHexStringLower(SHA256.HashData(ToCanonicalBytes()));
 }
 
 public sealed record ActivityInvocationOriginSegment(ActivityInvocationOriginSegmentKind Kind, string Id);

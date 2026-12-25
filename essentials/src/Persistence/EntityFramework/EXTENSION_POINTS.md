@@ -435,10 +435,7 @@ per connection string, through `EfSqliteSerialOpenInterceptor` (#2209). Microsof
 connection to two opens of the same connection string that check out at once (dotnet/efcore#39008, fixed upstream in
 10.0.13). The two then share one handle, and a host start whose module migrators, finalization gates and backfills open
 connections to `elsa.db` together fails with "unable to delete/modify user-function due to active statements". Only the
-checkout waits, not the connection's use, and the other providers do not carry the interceptor. An ordinary consumer
-using its own SQLite options can call `EfRelationalProviderBinding.ConfigureSqliteConnectionSafety(builder)` to join
-that same gate without changing its provider, connection or migration settings. Every opener sharing a pool must use
-the binding or helper; an unmitigated context must not share that connection string while this pinned version remains.
+checkout waits, not the connection's use, and the other providers do not carry the interceptor.
 The gate is removed once the fixed version is pinned (#2220); a test fails as soon as it is.
 
 ## Shared transactions

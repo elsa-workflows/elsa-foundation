@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Runtime.Tests;
 public sealed class ReusableActivityRuntimeStoreTests
 {
     [Fact]
-    public void InvocationOrigin_Uses_LengthFramed_KindAware_FullSha256_Namespaces()
+    public void Invocation_origin_bytes_separate_segment_boundaries_and_kinds()
     {
         var left = new ActivityInvocationOrigin(
         [
@@ -27,12 +27,8 @@ public sealed class ReusableActivityRuntimeStoreTests
             new(ActivityInvocationOriginSegmentKind.NestedPlacement, "c")
         ]);
 
-        var placementNamespace = left.ComputePlacementNamespace();
-
-        Assert.Equal(64, placementNamespace.Length);
-        Assert.Equal(placementNamespace.ToLowerInvariant(), placementNamespace);
-        Assert.NotEqual(placementNamespace, right.ComputePlacementNamespace());
-        Assert.NotEqual(placementNamespace, otherKind.ComputePlacementNamespace());
+        Assert.NotEqual(left.ToCanonicalBytes(), right.ToCanonicalBytes());
+        Assert.NotEqual(left.ToCanonicalBytes(), otherKind.ToCanonicalBytes());
     }
 
     [Fact]

@@ -13,10 +13,4 @@ public sealed class ConnectionResolveRequest
     /// and receive <see cref="ConnectionUnavailableException"/>.
     /// </summary>
     public bool AllowNeedsAuthorization { get; init; }
-
-    /// <summary>When supplied, refuse a different or unknown creation identity from the same document read.</summary>
-    public string? ExpectedIncarnationId { get; init; }
-
-    /// <summary>Optional preview observation guard. Omit for ordinary point-of-use rotation on a retained mapping.</summary>
-    public int? ExpectedVersion { get; init; }
 }

@@ -18,7 +18,7 @@ warning codes. The kernel's left-out list does not hold Log. No new project, fea
 
 ## Design
 
-### Activity (`essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Activities/Log.cs`)
+### Activity (`essentials/src/Activities/Primitives/Activities/Log.cs`)
 
 - Inputs `message`, `level`, `category`, `arguments` (`JsonElement?`), `attributes`
   (`IReadOnlyDictionary<string, JsonElement>?`). Outcome `Done`. Not background-safe, default side-effect profile.
