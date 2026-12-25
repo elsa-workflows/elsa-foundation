@@ -39,7 +39,7 @@ export function PackageFeedsPage({ api, navigate }: { api: ElsaStudioModuleApi; 
     if (switched.current) hostsRef.current?.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
     switched.current = false;
   }, [hostId]);
-  const hosts = <div ref={hostsRef} className="studio-collection-views">
+  const hosts = <div ref={hostsRef}>
     <PeerViewSwitch ariaLabel="Hosts" views={hostViews} value={hostId}
       onChange={next => { switched.current = true; navigate(`${packageFeedsPath}?host=${next}`); }} />
   </div>;
@@ -110,7 +110,9 @@ function StudioPackages({ api, hosts }: { api: ElsaStudioModuleApi; hosts: React
     setSaving(true);
     setSaveError(null);
     try {
-      await saveRetention(api.host.http, count === "" ? null : Number(count));
+      const keep = count === "" ? null : Number(count);
+      await saveRetention(api.host.http, keep);
+      update({ retentionPolicy: { status: "Supported", keepNewestInactiveVersionsPerPackage: keep } });
       await reload();
       setEditedCount(null);
       api.notifications?.notify({ level: "success", title: "Package feeds saved." });
@@ -132,7 +134,7 @@ function StudioPackages({ api, hosts }: { api: ElsaStudioModuleApi; hosts: React
     </StudioDetailPage>
     {/* Outside the page's own form: React passes a submit on to the form around a dialog. */}
     {editedFeed ? <FeedDialog api={api} feed={editedFeed === "new" ? undefined : editedFeed} onClose={() => setEditedFeed(null)}
-      onSaved={async () => { needRestart(); await reload(); }} /> : null}
+      onSaved={async feed => { needRestart(); update({ feeds: [...registry!.feeds.filter(item => item.name !== feed.name), feed] }); await reload(); }} /> : null}
   </>;
 }
 

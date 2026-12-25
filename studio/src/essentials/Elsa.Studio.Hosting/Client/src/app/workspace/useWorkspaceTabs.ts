@@ -331,8 +331,12 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
       }
       const nextPath = locationPathname(location);
       const origin = acceptedLocationRef.current;
-      // A screen can keep its choices in the query, such as whose settings it shows. Those of its filters change without an event.
-      if (defaultLocationKey(location) !== defaultLocationKey(locationBeforePushRef.current ?? activeLocationRef.current)) {
+      // Back can change only the query, such as whose settings a page shows. A screen that pushes such an address itself
+      // has already decided that its changes may go.
+      const leaves = locationBeforePushRef.current === null
+        ? defaultLocationKey(location) !== defaultLocationKey(activeLocationRef.current)
+        : nextPath !== locationPathname(unqualifyLocation(origin));
+      if (leaves) {
         const destination = currentRelativeLocation();
         const decision = reviewStudioNavigation(origin, destination);
         if (decision !== true) {

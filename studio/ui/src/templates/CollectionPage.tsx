@@ -141,7 +141,7 @@ export function StudioCollectionPage<T>({
       {selection.actions}
       <StudioButton variant="ghost" onClick={() => selection.onChange(new Set())}>Clear selection</StudioButton>
     </div> : null}
-    {notice ? <div ref={noticeRef}>{notice}</div> : null}
+    {notice ? <div ref={noticeRef} tabIndex={-1}>{notice}</div> : null}
     {error && hasItems ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
     <div ref={resultsRef} role="group" aria-labelledby={titleId} tabIndex={-1}>
       {hasItems || loading ? <CollectionTable {...{ title, items, getKey, columns, onOpen, rowActions, selection }} loadingLabel={`Loading ${plural}`} />

@@ -7,8 +7,8 @@ import type { PackageActions } from "./PackageFeedsPage";
 export function ServerCleanupSection({ policy }: { policy: RetentionPolicy }) {
   if (policy.status !== undefined) return null;
   const rules = [
-    policy.retainLastNVersions === null ? null : `the last ${versions(policy.retainLastNVersions)} of each package`,
-    policy.retainYoungerThanDays === null ? null : `every version younger than ${policy.retainYoungerThanDays} days`
+    policy.retainLastNVersions === null ? null : policy.retainLastNVersions === 1 ? "the last version of each package" : `the last ${policy.retainLastNVersions} versions of each package`,
+    policy.retainYoungerThanDays === null ? null : `every version younger than ${policy.retainYoungerThanDays === 1 ? "a day" : `${policy.retainYoungerThanDays} days`}`
   ].filter(Boolean);
   return <StudioPageSection title="Cleanup"><p className="package-note">The server keeps {rules.length ? rules.join(", and ") : "all versions"}.</p></StudioPageSection>;
 }

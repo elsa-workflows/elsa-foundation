@@ -56,12 +56,14 @@ describe("StudioDetailPage", () => {
     expect(document.activeElement?.className).toBe("studio-detail-sections");
   });
 
-  it("scrolls to a notice when it appears", () => {
-    const scrollIntoView = vi.fn();
-    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  it("moves to a notice that appears out of view, because Studio scrolls back to a focused button", () => {
+    let top = -100;
+    HTMLElement.prototype.scrollIntoView = () => { top = 0; };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ top }) as DOMRect);
     const { update } = render({ children: section });
     update({ children: section, notice: "The test failed." });
-    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(document.activeElement?.textContent).toBe("The test failed.");
+    vi.restoreAllMocks();
   });
 
   it("keeps the content when a refresh fails", () => {

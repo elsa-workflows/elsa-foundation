@@ -170,6 +170,14 @@ describe("workspace tabs", () => {
     expect(currentLocation()).toBe("/settings?host=studio");
   });
 
+  it("lets a screen with unsaved changes open another query of its own page", async () => {
+    await mount("/settings?host=server");
+    window.history.pushState({}, "", "/settings?host=studio");
+    await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(currentLocation()).toBe("/settings?host=studio");
+    expect(controller.activeTab.location).toBe("/settings?host=studio");
+  });
+
   it("keeps a background editor's unsaved edits while tearing down its effects", async () => {
     await mount("/editor?definition=a");
     await act(async () => click("Edit"));

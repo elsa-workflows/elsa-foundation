@@ -211,11 +211,11 @@ describe("package feeds", () => {
     expect(page.container.contains(document.activeElement)).toBe(true);
   });
 
-  it("asks for the scheme of an online address, which would else be taken for a folder", async () => {
+  it.each(["api.nuget.org/v3/index.json", "localhost:5000/v3/index.json"])("asks for the scheme of %s, which would else be taken for a folder", async address => {
     const page = await open(studioFeeds);
     await page.click("New feed");
     await page.fill("Name (required)", "Nightly");
-    await page.fill("Address (required)", "api.nuget.org/v3/index.json");
+    await page.fill("Address (required)", address);
     await page.click("Create");
     expect(page.text()).toContain("Start an online address with https://");
     expect(sent("POST", "/feeds")).toEqual([]);

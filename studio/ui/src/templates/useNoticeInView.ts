@@ -4,6 +4,13 @@ import { useEffect, useRef, type ReactNode } from "react";
 export function useNoticeInView(notice: ReactNode) {
   const noticeRef = useRef<HTMLDivElement>(null);
   const hasNotice = Boolean(notice);
-  useEffect(() => { if (hasNotice) noticeRef.current?.scrollIntoView?.({ block: "nearest" }); }, [hasNotice]);
+  useEffect(() => {
+    const element = noticeRef.current;
+    if (!hasNotice || !element?.scrollIntoView) return;
+    const { top } = element.getBoundingClientRect();
+    element.scrollIntoView({ block: "nearest" });
+    // Studio keeps the focused control in view, and would scroll back to the button that the user pressed.
+    if (element.getBoundingClientRect().top !== top) element.focus({ preventScroll: true });
+  }, [hasNotice]);
   return noticeRef;
 }

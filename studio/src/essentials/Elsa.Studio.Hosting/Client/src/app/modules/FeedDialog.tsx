@@ -4,7 +4,7 @@ import { useStudioUnsavedChanges, type ElsaStudioModuleApi } from "@elsa-workflo
 import { addFeed, describeFailure, updateFeed, type PackageFeed } from "./moduleManagementApi";
 
 /** Creates a feed, or edits the given one. */
-export function FeedDialog({ api, feed, onSaved, onClose }: { api: ElsaStudioModuleApi; feed?: PackageFeed; onSaved(): Promise<void>; onClose(): void }) {
+export function FeedDialog({ api, feed, onSaved, onClose }: { api: ElsaStudioModuleApi; feed?: PackageFeed; onSaved(feed: PackageFeed): Promise<void>; onClose(): void }) {
   const saved = { name: feed?.name ?? "", address: feed?.serviceIndex || feed?.directoryPath || "", trusted: feed?.trust === "Trusted", all: feed?.includeAll ?? true, patterns: feed?.includePatterns.join("\n") ?? "" };
   const [values, setValues] = useState(saved);
   const [saving, setSaving] = useState(false);
@@ -17,7 +17,7 @@ export function FeedDialog({ api, feed, onSaved, onClose }: { api: ElsaStudioMod
   const patterns = values.patterns.split("\n").map(line => line.trim()).filter(Boolean);
   const missing = { name: !values.name.trim(), address: !values.address.trim(), patterns: !values.all && patterns.length === 0 };
   // Without this check it would be taken for a folder.
-  const incomplete = /^[\w-]+(\.[\w-]+)+(:\d+)?(\/|$)/.test(values.address.trim());
+  const incomplete = values.address !== saved.address && /^[\w-]+((\.[\w-]+)+|(\.[\w-]+)*:\d+)(\/|$)/.test(values.address.trim());
   const required = (isMissing: boolean, text: string) => ({ errorRole: "alert" as const, error: showInvalid && isMissing ? text : undefined });
 
   async function save(event: React.FormEvent) {
@@ -37,7 +37,7 @@ export function FeedDialog({ api, feed, onSaved, onClose }: { api: ElsaStudioMod
       api.notifications?.notify({ level: "success", title: feed ? `Feed “${next.name}” saved.` : `Feed “${next.name}” created.` });
       endProtection();
       onClose();
-      await onSaved();
+      await onSaved(next);
     } catch (cause) {
       setError(`The feed could not be ${feed ? "saved" : "created"}. ${describeFailure(cause)}`);
       setSaving(false);
