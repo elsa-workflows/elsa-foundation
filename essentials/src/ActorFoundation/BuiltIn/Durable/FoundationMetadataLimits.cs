@@ -15,8 +15,11 @@ internal static class FoundationMetadataLimits
     internal const int SenderBytes = NameBytes + 160;
     /// <summary>The most characters in the id of an activity in a run. Playback uses it as a key.</summary>
     internal const int ActivityIdLength = 64;
-    /// <summary>The id of a message that the engine issues. The message table keeps no longer one.</summary>
-    internal const int IssuedIdBytes = 2 * NameBytes;
+    /// <summary>
+    /// The id of a message that the engine issues: an actor's id, a name and what tells two messages apart. The in-memory store
+    /// needs all of it, since an actor's id holds the caller's key there. A database keeps a digest, so its ids fit in 512.
+    /// </summary>
+    internal const int IssuedIdBytes = 2 * NameBytes + 160;
     internal const int TypeDataBytes = 16 * 1_024;
     internal const int MessageContentBytes = 16 * 1_024 * 1_024 - 2 * 24 * 1_024;
     internal const int StartContentBytes = MessageContentBytes - (TypeDataBytes - NameBytes);

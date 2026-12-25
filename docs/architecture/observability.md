@@ -1038,7 +1038,7 @@ Park decision.
   |---|---|
   | A name an application or model supplies: an actor id (instance id or caller key), an ordinary wire id, an operation id, a job key, a wait id, a subscription key, an event id | `N` = 256 bytes each, before qualification, without a space at the end (#6906; it was 1,024) |
   | `Kind` | 256 bytes |
-  | `Id` of an issued message or a ticket (qualified origin, key, creation, generation and ordinal) | At most 2`N`, from bounded parts |
+  | `Id` of an issued message or a ticket (qualified origin, key, creation, generation and ordinal) | At most 2`N` + 160, from bounded parts |
   | `Id` of an event delivery | 67 bytes: `ev:` and a 64-digit digest ("The event match is a fixed digest", below) |
   | `Match` | 64 bytes: a digest (below) |
   | `Sender` (a qualified actor id, or an address the instance received) | At most `N` + 160 |
@@ -1541,7 +1541,7 @@ calls one new model hook.
     restart and restored subscription in one commit. So a plan's restorable bytes are bounded too: the encoded `Payload` of every timer, as
     `Send` encodes it, plus the encoded payload of every job ticket a restart would write (its `JobSpec`'s arguments
     and effect key), plus 5,406 bytes per timer or job
-    for the fields every re-armed or restarted row stores, at their admission limits: `Id` 2`N`, `Sender` `N` +
+    for the fields every re-armed or restarted row stores, at their admission limits: `Id` 2`N` + 160, `Sender` `N` +
     160, `Target` `N` + 70 (a qualified actor id), `Kind` 256, the fixed fields 64, `TargetCreation`, `SenderCreation`
     and `Due` 24, and the trace 576 (a 55-byte `traceparent` and a `tracestate` of at most 512 bytes, rounded up).
     Each subscription counts 7,168 bytes, its restore write at the admission limits. The Open writes each restored
