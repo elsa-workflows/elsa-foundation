@@ -304,7 +304,7 @@ public static partial class PostgresPreviewHosting
         async Task RunJobWorkersAsync(JobWorkers workers, CancellationToken stop)
         {
             await workersReady!.Task.WaitAsync(stop);
-            await workers.RunAsync(store, adapter, workerResults!.AcceptStagedAsync, partitions,
+            await workers.RunAsync(store.WorkerJobs, adapter, workerResults!.AcceptStagedAsync, partitions,
                 scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
                 RecordLoopError, options.PollInterval, stop);
         }
