@@ -16,9 +16,9 @@ function notifyRestored(definition: WorkflowDefinitionSummary) {
 
 /** The actions of the definitions list that change workflows, and what to tell the user when one fails. */
 export function useDefinitionActions(context: StudioEndpointContext, { onRemoved, onChanged }: {
-  /** These workflows left the list. */
+  /** These workflows were deleted or restored, so they left the list that showed them. */
   onRemoved(ids: readonly string[]): void;
-  /** A workflow changed or came back. */
+  /** A workflow changed. */
   onChanged(): void;
 }) {
   const [failure, setFailure] = useState<ReactNode>(null);
@@ -64,7 +64,7 @@ export function useDefinitionActions(context: StudioEndpointContext, { onRemoved
   const undoRemove = async (definition: WorkflowDefinitionSummary) => {
     await restoreDefinition(context, definition.id);
     notifyRestored(definition);
-    onChanged();
+    onRemoved([definition.id]);
   };
 
   const restore = async (definition: WorkflowDefinitionSummary) => {

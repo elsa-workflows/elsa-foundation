@@ -199,6 +199,13 @@ it("takes a deleted workflow off the list although the list can't be loaded agai
   await vi.waitFor(() => expect(host.textContent).toContain("Server busy."));
   expect(row("Order intake")).toBeUndefined();
   expect(row("Invoice evaluator")).toBeDefined();
+  expect(host.textContent).toContain("1 workflow");
+  // It is still gone after a look at another view.
+  click(tab("Recycle bin"));
+  await vi.waitFor(() => expect(lastList().searchParams.get("state")).toBe("deleted"));
+  click(tab("All"));
+  await vi.waitFor(() => expect(row("Invoice evaluator")).toBeDefined());
+  expect(row("Order intake")).toBeUndefined();
 });
 
 it("shows a workflow in the Recycle bin when its deletion ends after the user went there", async () => {
@@ -210,6 +217,21 @@ it("shows a workflow in the Recycle bin when its deletion ends after the user we
   click(tab("Recycle bin"));
   await vi.waitFor(() => expect(lastList().searchParams.get("state")).toBe("deleted"));
   finish();
+  await vi.waitFor(() => expect(row("Order intake")).toBeDefined());
+});
+
+it("doesn't take over what the Recycle bin read from before a deletion", async () => {
+  let finish!: () => void, answer!: () => void;
+  deleteJson.mockImplementation(() => new Promise<void>(resolve => { finish = () => { markDeleted("order", true); resolve(); }; }));
+  await open();
+  await choose("Order intake", "Delete");
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  answers["/definitions/page"] = () => { delete answers["/definitions/page"]; return new Promise(resolve => { answer = () => resolve({ items: [], totalCount: 0 }); }); };
+  click(tab("Recycle bin"));
+  await vi.waitFor(() => expect(answer).toBeDefined());
+  finish();
+  await vi.waitFor(() => expect(answers).toEqual({}));
+  answer();
   await vi.waitFor(() => expect(row("Order intake")).toBeDefined());
 });
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star, Workflow } from "lucide-react";
 import { qualifyStudioBackendPath, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioWeaverRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import { CopyableIdentifier, StatusChip, StudioAlert, StudioButton, StudioCheckboxField, StudioCollectionPage, StudioField, StudioTimestamp, type OverflowMenuItem, type StudioCollectionPageColumn, type StudioCollectionPageFilter } from "@elsa-workflows/studio-ui";
@@ -15,7 +15,7 @@ import { getWorkflowFolder, listDefinitions } from "../workflow-model/workflowDe
 import type { WorkflowDefinitionSummary } from "../workflow-model/workflowTypes";
 import { useCreateWorkflow } from "./create/useCreateWorkflow";
 import { WorkflowFolderPanel } from "./folders/WorkflowFolderPanel";
-import { definitionListKey, useDefinitionLists, type DefinitionListPage, type DefinitionListView } from "./definitionLists";
+import { definitionListKey, useDefinitionLists, type DefinitionListPage } from "./definitionLists";
 import { SavedViewPicker, useWorkflowViews } from "./SavedViewPicker";
 import { useDefinitionActions } from "./useDefinitionActions";
 import { parseWorkflowDefinitionBrowseLocation, updateWorkflowDefinitionBrowseUrl, workflowBrowseKey, workflowBrowseQuery, type WorkflowDefinitionBrowseLocation } from "./workflowDefinitionBrowseLocation";
@@ -48,6 +48,7 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
   runInputEditors?: StudioWorkflowRunInputEditorContribution[];
 }) {
   useStudioTimeZone();
+  const client = useQueryClient();
   const address = useStudioRouteLocation();
   const whenActive = useStudioWorkspaceWhenActive();
   const [location, setLocation] = useState(() => parseWorkflowDefinitionBrowseLocation(address.search));
@@ -79,12 +80,13 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
   const permissions = tagCatalog.data?.permissions ?? {};
   const savedViews = useWorkflowViews(context, organized);
   const folderId = typeof location.folderSelection === "object" ? location.folderSelection.id : null;
+  const folderKey = ["workflow-folder", context.baseUrl];
   const folder = useQuery({
-    queryKey: ["workflow-folder", context.baseUrl, folderId], enabled: organized && folderId !== null, staleTime: 0, retry: false, queryFn: () => getWorkflowFolder(context, folderId!)
+    queryKey: [...folderKey, folderId], enabled: organized && folderId !== null, staleTime: 0, retry: false, queryFn: () => getWorkflowFolder(context, folderId!)
   });
 
   const inRecycleBin = location.listState === "deleted";
-  const view: DefinitionListView = inRecycleBin ? "deleted" : location.favoritesOnly ? "favorites" : "all";
+  const view = inRecycleBin ? "deleted" : location.favoritesOnly ? "favorites" : "all";
   const query = workflowBrowseQuery(location);
   const { pages, ...list } = useStudioPagedCollection<DefinitionListPage>([...definitionListKey(context), view, JSON.stringify(location.folderSelection), JSON.stringify(query)], async (cursor, signal) => {
     const page = await listDefinitions(context, { ...query, search: query.searchTerm ?? "", page: 1, pageSize: partSize, continuationToken: cursor }, signal);
@@ -95,7 +97,7 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
 
   const lists = useDefinitionLists(context);
   const actions = useDefinitionActions(context, {
-    onRemoved: ids => { lists.remove(ids, inRecycleBin ? "recycle-bin" : "active"); void lists.refresh(); },
+    onRemoved: ids => { lists.remove(ids); void lists.refresh(); },
     onChanged: () => void lists.refresh()
   });
   const create = useCreateWorkflow({ context, ai, weaver, folderId, onOpen });
@@ -152,10 +154,10 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
       level: "success", title: `Moved ${count === 1 ? dialog!.definitions[0].name : `${count} workflows`}`,
       link: { label: "Open folder", path: `/workflows/definitions?${target ? `folderId=${encodeURIComponent(target)}` : "unfiled=true"}` }
     });
-    void list.onRefresh();
+    void lists.refresh();
   };
   // The dialog can also create tags.
-  const tagged = () => { notifySuccess("Tags saved"); void tagCatalog.refetch(); void list.onRefresh(); };
+  const tagged = () => { notifySuccess("Tags saved"); void tagCatalog.refetch(); void lists.refresh(); };
 
   return <>
     <StudioCollectionPage title="Workflow definitions" description="The workflows you design. Open one to edit it."
@@ -179,7 +181,7 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
         content: close => <WorkflowFolderPanel key={context.baseUrl} context={context} selection={location.folderSelection} selected={folder.data ?? null}
           canManage={permissions.canManageFolders === true} includeDescendants={location.includeDescendants === true}
           onSelect={folderSelection => { change({ folderSelection }, "push"); close(); }} onIncludeDescendants={includeDescendants => change({ includeDescendants })}
-          onChanged={() => { void folder.refetch(); void list.onRefresh(); }} />
+          onChanged={() => { void client.invalidateQueries({ queryKey: folderKey }); void lists.refresh(); }} />
       } : undefined}
       onOpen={definition => onOpen(definition.id)}
       rowActions={{ getLabel: definition => definition.name, getItems: menu }}

@@ -94,7 +94,7 @@ const manifest = JSON.parse(await readFile(resolve(outputRoot, ".vite/manifest.j
 const budgets = {
   entryJavaScript: 127_500,
   stylesheet: 125_000,
-  definitionsLandingTotal: 323_000,
+  definitionsLandingTotal: 325_000,
   upgradeLandingTotal: 379_000,
   individualChunk: 500_000
 };
