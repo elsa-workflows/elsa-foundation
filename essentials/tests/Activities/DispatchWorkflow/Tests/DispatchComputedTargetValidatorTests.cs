@@ -20,7 +20,7 @@ public sealed class DispatchComputedTargetValidatorTests
     private readonly DispatchComputedTargetValidator _validator = new(
         new DefaultActivityStructureService([]),
         new TypeKeyActivityCatalog()
-            .Add(DispatchVersion, typeof(DispatchWorkflowActivity).FullName!)
+            .Add(DispatchVersion, "Elsa.DispatchWorkflow")
             .Add(LeafVersion, "Test.Leaf"));
 
     [Theory]
@@ -63,8 +63,8 @@ public sealed class DispatchComputedTargetValidatorTests
         var validator = new DispatchComputedTargetValidator(
             new DefaultActivityStructureService([new BulkDispatchWorkflowsStructureHandler()]),
             new TypeKeyActivityCatalog()
-                .Add(DispatchVersion, typeof(DispatchWorkflowActivity).FullName!)
-                .Add("activity-version-bulk", typeof(Runtime.Activities.BulkDispatchWorkflows).FullName!));
+                .Add(DispatchVersion, "Elsa.DispatchWorkflow")
+                .Add("activity-version-bulk", "Elsa.BulkDispatchWorkflows"));
         var bulk = new ActivityNode("bulk", "activity-version-bulk", [], [], new ActivityNodeStructure(
             BulkDispatchWorkflowsConstants.StructureKind,
             BulkDispatchWorkflowsConstants.StructureSchemaVersion,

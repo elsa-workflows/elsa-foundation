@@ -27,8 +27,8 @@ public sealed class CompensationTargetValidatorTests
     private readonly CompensationTargetValidator _validator = new(
         new DefaultActivityStructureService([new CompensationScopeStructureHandler(), new ContainerStructureHandler()]),
         new TypeKeyActivityCatalog()
-            .Add(ConfirmVersion, typeof(Confirm).FullName!)
-            .Add(CompensateVersion, typeof(Compensate).FullName!)
+            .Add(ConfirmVersion, "Elsa.Confirm")
+            .Add(CompensateVersion, "Elsa.Compensate")
             .Add("activity-version-leaf", "Test.Leaf"));
 
     [Fact]
