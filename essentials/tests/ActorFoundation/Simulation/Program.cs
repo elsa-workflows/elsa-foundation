@@ -6,7 +6,7 @@ if (args is ["--park-operator-demo"]) return await ParkOperatorDemo.RunAsync();
 
 // Usage:
 //   dotnet run -c Release --project essentials/tests/ActorFoundation/Simulation -- --seeds 10000 [--from 1] [--actions 300] [--flaw Name[,Name]] [--count 1024|4096] [--digests file]
-//   dotnet run -c Release --project essentials/tests/ActorFoundation/Simulation -- --seed 42 [--actions 300] [--flaw Name]      replay one seed; prints a shrunk trace if it fails
+//   dotnet run -c Release --project essentials/tests/ActorFoundation/Simulation -- --seed 42 [--actions 300] [--flaw Name] [--trace file]      replay one seed; prints a shrunk trace if it fails
 //   dotnet run -c Release --project essentials/tests/ActorFoundation/Simulation -- --mutations [--seeds 2000]                   break the kernel on purpose and see who notices
 //   dotnet run -c Release --project essentials/tests/ActorFoundation/Simulation -- --node-lease-mutations                       the node lease's mutations, each against its witnesses
 
@@ -403,10 +403,10 @@ return Sweep(int.Parse(Arg("--from") ?? "1"), int.Parse(Arg("--seeds") ?? "10000
 Config ConfigOf(int seed, Flaw flaws) => (flaws.HasFlag(Flaw.StableNodeName) ? new(1, Placed, flaws) : seed % 5 == 0 ? new(2 + seed % 2, Placed, flaws, Attempts: 5, Group: 4) : new Config(2 + seed % 2, Placed, flaws))
     with { Upgrade = seed % 3 == 0, Native = NativeSwitch.On, NativeFlaws = NativeSwitch.Flaws, Count = count, Set = seed % 7 != 0 };
 
-(string? Violation, List<Act> Acts, string Digest) Run(int seed, Flaw flaws, int? length = null)
+// A run that is given a digest adds to it what it did. A mutation run gives none: it only asks whether a check fails.
+(string? Violation, List<Act> Acts) Run(int seed, Flaw flaws, int? length = null, RunDigest? digest = null)
 {
-    var digest = new RunDigest();
-    var world = new World(ConfigOf(seed, flaws)) { Log = digest.Add };
+    var world = new World(ConfigOf(seed, flaws)) { Log = digest is null ? null : digest.Add };
     var generator = new Generator(seed, world);
     var acts = new List<Act>();
     string? violation = null;
@@ -415,29 +415,52 @@ Config ConfigOf(int seed, Flaw flaws) => (flaws.HasFlag(Flaw.StableNodeName) ? n
         var act = generator.Next();
         if (world.Apply(act) is not { } outcome) continue;     // not enabled now: choose again
         acts.Add(act);
-        digest.Add($"{act} => {outcome}");
+        digest?.Add($"{act} => {outcome}");
         generator.Applied(act);
         violation = world.Check();
     }
     violation ??= world.Settle();
-    return (violation, acts, digest.Close(world.Store, violation));
+    digest?.AddEnd(world, violation);
+    return (violation, acts);
 }
 
-// The digest's two rules. A run repeated gives the same digest. And an engine that behaves differently gives another
-// one, also where no invariant breaks and the totals are the same.
+// The digest's rules. A run repeated gives the same digest. An engine that behaves differently gives another one where
+// no invariant breaks and the totals are the same, also on a seed whose acts stay the same and only its workers' calls
+// differ. And a row in the store changes it.
 int DigestCheck()
 {
     var failed = false;
     void Check(bool ok, string name) { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; }
+    (string? Violation, List<Act> Acts, string Digest) Digested(int seed, Flaw flaws)
+    {
+        var digest = new RunDigest();
+        var (violation, acts) = Run(seed, flaws, digest: digest);
+        return (violation, acts, digest.Close());
+    }
     var seeds = Enumerable.Range(1, 20).ToList();
-    var first = seeds.Select(seed => Run(seed, Flaw.None)).ToList();
-    var again = seeds.Select(seed => Run(seed, Flaw.None)).ToList();
-    var changed = seeds.Select(seed => Run(seed, DigestWitness)).ToList();
-    Check(first.Concat(changed).All(run => run.Violation is null && run.Acts.Count == actions), "no invariant breaks in these runs, and each counts the same actions");
+    var first = seeds.Select(seed => Digested(seed, Flaw.None)).ToList();
+    var again = seeds.Select(seed => Digested(seed, Flaw.None)).ToList();
+    Check(first.All(run => run.Violation is null), "no invariant breaks in these runs");
     Check(first.Zip(again).All(pair => pair.First.Digest == pair.Second.Digest), "a seed run twice gives the same digest");
     Check(first.Select(run => run.Digest).Distinct().Count() == seeds.Count, "every seed has its own digest");
-    var differ = first.Zip(changed).Count(pair => pair.First.Digest != pair.Second.Digest);
-    Check(differ > 0, $"an engine with {DigestWitness} gives another digest on {differ} of {seeds.Count} seeds, though no check fails");
+
+    // Only the seeds on which the mutation breaks no invariant count: there the totals of both engines are the same.
+    var silent = first.Zip(seeds.Select(seed => Digested(seed, DigestWitness))).Where(pair => pair.Second.Violation is null).ToList();
+    var differ = silent.Count(pair => pair.First.Digest != pair.Second.Digest);
+    Check(differ > 0, $"an engine with {DigestWitness} gives another digest on {differ} of the {silent.Count} seeds where no check fails");
+    var sameActs = silent.Where(pair => pair.First.Acts.Select(act => act.ToString()).SequenceEqual(pair.Second.Acts.Select(act => act.ToString()))).ToList();
+    var seen = sameActs.Count(pair => pair.First.Digest != pair.Second.Digest);
+    Check(seen > 0, $"and on {seen} of the {sameActs.Count} seeds whose acts are the same, where only the workers' calls differ");
+
+    string End(Action<World> change)
+    {
+        var world = new World(ConfigOf(1, Flaw.None));
+        change(world);
+        var digest = new RunDigest();
+        digest.AddEnd(world, null);
+        return digest.Close();
+    }
+    Check(End(_ => { }) != End(world => world.Store.AddAsync(new Message("m", InstanceRef.In(0, "c"), "add")).AsTask().Wait()), "a row in the store changes the digest");
     return failed ? 1 : 0;
 }
 
@@ -477,10 +500,13 @@ static List<Act> Shrink(Config config, List<Act> acts, string code)
 
 bool Replay(int seed, Flaw flaws)
 {
-    var (violation, acts, digest) = Run(seed, flaws);
+    // The lines behind the digest, to compare two versions of the engine on a seed whose digests differ.
+    using var trace = Arg("--trace") is { } file ? new StreamWriter(file) : null;
+    var digest = new RunDigest(trace);
+    var (violation, acts) = Run(seed, flaws, digest: digest);
     if (violation is null)
     {
-        Console.WriteLine($"seed {seed}: {acts.Count} actions, then idle: all invariants held; digest {digest}");
+        Console.WriteLine($"seed {seed}: {acts.Count} actions, then idle: all invariants held; digest {digest.Close()}");
         return true;
     }
     Console.WriteLine($"seed {seed} (flaws: {flaws}) fails after {acts.Count} actions:\n  {violation}\n");
@@ -502,12 +528,13 @@ bool Sweep(int from, int seeds, Flaw flaws)
     var digests = new string[seeds];
     Parallel.For(from, from + seeds, seed =>
     {
-        var (violation, done, digest) = Run(seed, flaws);
+        var digest = new RunDigest();
+        var (violation, done) = Run(seed, flaws, digest: digest);
         Interlocked.Add(ref acts, done.Count);
-        digests[seed - from] = digest;
+        digests[seed - from] = digest.Close();
         if (violation is not null) failures.Add((seed, violation));
     });
-    // One line per seed, so that two versions of the engine are compared with diff, which names the seeds that differ.
+    // One line per seed, so that diff names the seeds on which two versions of the engine differ.
     if (Arg("--digests") is { } file) File.WriteAllLines(file, digests.Select((digest, i) => $"{from + i} {digest}"));
     var all = new RunDigest();
     foreach (var digest in digests) all.Add(digest);
@@ -568,7 +595,7 @@ int NativeMutations(int seeds)
         const int witness = 14396;
         if (mutation == Kernel.Native.NativeFlaw.FreshTurnSwapsLoopKeys && seeds < witness)
         {
-            var (violation, done, _) = Run(witness, Flaw.None);
+            var (violation, done) = Run(witness, Flaw.None);
             acts += done.Count;
             if (violation is not null) caught = (witness, violation);
         }
@@ -577,7 +604,7 @@ int NativeMutations(int seeds)
             var found = new ConcurrentBag<(int Seed, string Violation)>();
             Parallel.For(from, Math.Min(from + 64, seeds + 1), seed =>
             {
-                var (violation, done, _) = Run(seed, Flaw.None);
+                var (violation, done) = Run(seed, Flaw.None);
                 Interlocked.Add(ref acts, done.Count);
                 if (violation is not null) found.Add((seed, violation));
             });
@@ -624,7 +651,7 @@ int Mutations(int seeds)
             var found = new ConcurrentBag<(int Seed, string Violation)>();
             Parallel.For(from, Math.Min(from + 64, seeds + 1), seed =>
             {
-                var (violation, done, _) = Run(seed, mutation, Longer.Contains(mutation) ? 1000 : null);
+                var (violation, done) = Run(seed, mutation, Longer.Contains(mutation) ? 1000 : null);
                 Interlocked.Add(ref acts, done.Count);
                 if (violation is not null) found.Add((seed, violation));
             });
@@ -661,6 +688,6 @@ partial class Program
 {
     // The virtual partitions a world places: four, so a node of two or three holds several in its set.
     const int Placed = 4;
-    // A rule of the worker that the first seeds do not need: without it they break no invariant, yet every one runs differently.
+    // A rule of the worker that the first seeds do not need: without it they break no invariant, yet they run differently.
     const Flaw DigestWitness = Flaw.HandOverWhileBehind;
 }
