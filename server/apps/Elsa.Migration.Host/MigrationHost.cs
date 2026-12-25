@@ -13,13 +13,13 @@ using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 namespace Elsa.Migration.Host;
 
 /// <summary>
-/// The temporary Elsa 3 migration host (spec 1236): a plain CShells host that runs the migration CLI's <c>migrated/</c> folder.
+/// The Elsa 3 migration host (spec 1236): a plain CShells host that runs the migration CLI's <c>migrated/</c> folder.
 /// <see cref="Program"/> and the host tests both build it through <see cref="CreateBuilder"/> and <see cref="Build"/>, so a test
 /// can put a test server on the builder before the app is built.
 /// </summary>
 /// <remarks>
 /// Naming exception (constitution §E6 R2): the type repeats its namespace because specs 1236 (T005) and 1237 (T004a, the
-/// migration CLI that composes what this host composes) name it <c>MigrationHost</c>. The host is temporary (#5800).
+/// migration CLI that composes what this host composes) name it <c>MigrationHost</c>.
 /// </remarks>
 public static class MigrationHost
 {

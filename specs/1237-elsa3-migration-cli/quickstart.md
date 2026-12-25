@@ -1,13 +1,13 @@
 # Quickstart: Elsa 3 workflows migration CLI
 
-The CLI runs from a clone of this repository, next to the Elsa 3 migration host of specification 1236. You need the
-.NET SDK the repository pins. The migration skill normally starts these commands for you. Run them from the
-repository root.
+Install the .NET tool `Elsa3.Migration.Cli` for `inventory`. `assess` with your own features runs from a clone of this
+repository, next to the Elsa 3 migration host of specification 1236, and needs the .NET SDK the repository pins. Run
+that one from the repository root. The migration skill normally starts these commands for you.
 
 ## Inventory
 
 ```bash
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory ../my-elsa3-export --out ../migration
+elsa3-migration workflows inventory ../my-elsa3-export --out ../migration
 ```
 
 The last line printed is the output path. Open `../migration/report.html`, or read `../migration/report.json`.

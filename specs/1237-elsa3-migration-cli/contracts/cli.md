@@ -2,11 +2,12 @@
 
 ## Commands
 
-The commands run from a clone of this repository, through the console project `Elsa3.Migration.Cli`:
+The commands run through the .NET tool `Elsa3.Migration.Cli`, or in a clone with
+`dotnet run --project extensions/Elsa3/src/Migration/Cli --` in place of `elsa3-migration`:
 
 ```text
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows inventory <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>]
-dotnet run --project extensions/Elsa3/src/Migration/Cli -- workflows assess <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>]
+elsa3-migration workflows inventory <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>]
+elsa3-migration workflows assess <export> [--out <dir>] [--all-versions] [--source-time-zone <iana-zone>] [--source-http-timeout <time>]
 ```
 
 `inventory` composes the migration host's committed composition plus the Elsa 3 addition list. `assess` adds the

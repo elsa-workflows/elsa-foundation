@@ -13,6 +13,8 @@ the CLI. See [Apply the migrations](#apply-the-migrations).
 To run this image with Studio and PostgreSQL on one machine, use [`docker-compose.yml`](docker-compose.yml) as
 [Try a preview](../../../docs/try-a-preview.md) describes.
 
+The image can also [run converted Elsa 3 workflows](converted-workflows.md).
+
 ## Database presets
 
 Set `ELSA_VERSION` to the release you want and pull its image. Use the preset files from the commit that the image was
