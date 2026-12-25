@@ -50,32 +50,31 @@ public sealed partial class EfWorkflowExecutableStore
         context.ChangeTracker.Clear();
         try
         {
-            if (await LoadPairAsync(scope, artifactId, cancellationToken) is { } current)
+            await Save.RunAsync(context, async () =>
             {
-                EnsureEquivalent(current.Artifact);
-                return;
-            }
-            await using var transaction = await RuntimeArtifactEfPersistenceBoundary.QueryAsync(context, "saving model material", artifactId,
-                () => context.Database.BeginTransactionAsync(cancellationToken));
-            var incarnation = NewIncarnationId();
-            context.WorkflowExecutables.Add(new WorkflowExecutableEntity
-            {
-                Id = id, ScopeKey = Encode(scope), ScopeKeyHash = Hash(scope), IsModelMaterial = true,
-                ArtifactId = Encode(artifactId), ArtifactIdHash = Hash(artifactId), ArtifactIdOrderKey = OrderKey(artifactId),
-                ArtifactHash = material.Identity.ArtifactHash, IncarnationId = incarnation,
-                ContentJson = RuntimeArtifactJson.Serialize(new ModelMaterialDocument(1, DateTimeOffset.UtcNow, material)),
-                SchemaVersion = RuntimeSchemaWriteVersion.Artifact(context)
-            });
-            context.WorkflowExecutableCoordinations.Add(ToCoordinationEntity(artifactId, scope, id, incarnation));
-            await RuntimeArtifactEfPersistenceBoundary.ExecuteAsync(context, "saving model material", artifactId, () => context.SaveChangesAsync(cancellationToken));
-            await RuntimeArtifactEfPersistenceBoundary.ExecuteAsync(context, "saving model material", artifactId, () => transaction.CommitAsync(cancellationToken));
-        }
-        catch (Exception exception) when (EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.UniqueKey | EfWriteConflict.Transient))
-        {
-            context.ChangeTracker.Clear();
-            var winner = await LoadPairAsync(scope, artifactId, cancellationToken);
-            if (winner is null) throw NormalizeProviderFailure("saving model material", artifactId, exception);
-            EnsureEquivalent(winner.Value.Artifact);
+                context.ChangeTracker.Clear();
+                if (await LoadPairAsync(scope, artifactId, cancellationToken) is { } current)
+                {
+                    EnsureEquivalent(current.Artifact);
+                    StageSavedAgain(current.Coordination, scope, artifactId);
+                }
+                else
+                {
+                    var incarnation = NewIncarnationId();
+                    context.WorkflowExecutables.Add(new WorkflowExecutableEntity
+                    {
+                        Id = id, ScopeKey = Encode(scope), ScopeKeyHash = Hash(scope), IsModelMaterial = true,
+                        ArtifactId = Encode(artifactId), ArtifactIdHash = Hash(artifactId), ArtifactIdOrderKey = OrderKey(artifactId),
+                        ArtifactHash = material.Identity.ArtifactHash, IncarnationId = incarnation,
+                        ContentJson = RuntimeArtifactJson.Serialize(new ModelMaterialDocument(1, DateTimeOffset.UtcNow, material)),
+                        SchemaVersion = RuntimeSchemaWriteVersion.Artifact(context)
+                    });
+                    context.WorkflowExecutableCoordinations.Add(ToCoordinationEntity(artifactId, scope, id, incarnation));
+                    await StageDependenciesAsync(scope, artifactId, material.Dependencies.Select(child => child.Executable.ArtifactId), cancellationToken);
+                }
+                await RuntimeArtifactEfPersistenceBoundary.ExecuteAsync(context, "saving model material", artifactId,
+                    () => context.SaveChangesAsync(cancellationToken));
+            }, conflict => throw NormalizeProviderFailure("saving model material", artifactId, conflict!), cancellationToken);
         }
         catch (RuntimeArtifactEntityFrameworkPersistenceException) { throw; }
         catch (Exception exception) when (EfRelationalExceptionClassifier.IsProviderFailure(exception) || exception is IOException or OperationCanceledException)

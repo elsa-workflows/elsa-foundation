@@ -201,7 +201,7 @@ public sealed partial class KernelPublishedExecuteTests
             }
 
             async Task<AtomicRows> RowsAsync() => await stores.GetRequiredService<RuntimeDbContext>().Database.SqlQueryRaw<AtomicRows>("""
-                SELECT (SELECT count(*) FROM "RuntimeKernelExecutablePins") AS "Pins",
+                SELECT (SELECT count(*) FROM elsa_runtime_kernel_executable_pin) AS "Pins",
                     (SELECT count(*) FROM "elsa_engine_root") AS "Births",
                     (SELECT count(*) FROM "elsa_engine_prepared_start") AS "Prepared"
                 """).SingleAsync(token);
@@ -294,7 +294,7 @@ public sealed partial class KernelPublishedExecuteTests
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (FailPinReads && command.CommandText.Contains("RuntimeKernelExecutablePins", StringComparison.Ordinal))
+            if (FailPinReads && command.CommandText.Contains("elsa_runtime_kernel_executable_pin AS", StringComparison.Ordinal))
                 throw new TimeoutException("Fixture: the pin store cannot be read.");
             // Only the shared admission saves the search path before it calls the Actor Foundation write.
             if (LoseNextAdmissionCommit && command.CommandText.Contains("current_setting('search_path')", StringComparison.Ordinal))

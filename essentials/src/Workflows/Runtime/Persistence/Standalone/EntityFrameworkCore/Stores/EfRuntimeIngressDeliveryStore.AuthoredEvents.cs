@@ -84,7 +84,7 @@ internal sealed partial class EfRuntimeIngressDeliveryStore
                     StageSource(request);
                 context.AuthoredEventCohorts.Add(new()
                 {
-                    Id = id, SourceFingerprint = fingerprint,
+                    Id = id, SourceFingerprint = fingerprint, AcceptedAtUtcTicks = time.GetUtcNow().UtcTicks,
                     SchemaVersion = RuntimeSchemaWriteVersion.For(context, RuntimeAuthoredEventCohortEfModule.SchemaFamily,
                         RuntimeAuthoredEventCohortEfModule.SchemaVersion),
                     ContentJson = JsonSerializer.Serialize(new AuthoredEventReceipt(1, source.Occurrence, source.PublisherActor,
