@@ -4,7 +4,8 @@
 
 A step that overwrites a change it did not see is reported, or, if the node asks for it, refused. The decision is
 [ADR 0092](adr/0092-variable-reads-and-writes-share-one-versioned-lifecycle.md). The engine implements the commit
-rule and the warning; it keeps no write history.
+rule and the warning. It keeps no write history; a run that
+[records values](adr/0100-a-run-records-the-values-of-its-steps-when-asked.md) keeps each change of a workflow variable.
 
 ## Words
 
