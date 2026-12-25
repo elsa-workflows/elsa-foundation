@@ -25,6 +25,12 @@ not another physical schema.
 
 The owner accepted recording a send atomically with sender state, with deduplicated later delivery when cross-partition transactions are unavailable. That future outbox path permits delivery lag; it does not promise exactly-once external effects. The current EF/Mongo shared-store transaction still inserts destination inbox rows atomically, as documented below. Non-owner queries, including lists and counts, belong on read models in the proposed design. The paper does not change today's tables, query paths or APIs.
 
+**The storage contract is experimental in Elsa 4.0.** `IKernelStore`, `IEngineStore` and `ITransactionSharingEngineStore` carry
+`[Experimental("ELSAEXP001")]`: they are public, but may change in a minor release, and a project that uses them must accept that diagnostic
+(`<NoWarn>$(NoWarn);ELSAEXP001</NoWarn>`). The reason is the paragraph above. Today a commit may write to several partitions at once, and a
+start may commit together with the Runtime store. A store that spreads partitions over several databases, or a Log provider, cannot keep
+those two promises, so the contract will change before it becomes stable.
+
 ## Physical records
 
 EF Core maps nine **model tables**. Initialization also creates allocator and serialization objects described below:

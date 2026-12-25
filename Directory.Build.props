@@ -156,6 +156,16 @@
   </PropertyGroup>
 
   <!--
+    Experimental API. ELSAEXP001 marks the engine's storage contract (IKernelStore, IEngineStore,
+    ITransactionSharingEngineStore): public, but free to change in a minor release. The compiler refuses its use
+    outside the declaring assembly unless the project accepts the diagnostic. Elsa's own projects do; a project
+    outside this repository has to accept it itself.
+  -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);ELSAEXP001</NoWarn>
+  </PropertyGroup>
+
+  <!--
     Naming analyzer. Every production project (essentials/src, apps and extensions/<name>/src)
     compiles with essentials/build/Analyzers, which refuses retired terms in type and namespace names. Which
     terms apply is configured per domain in the root .editorconfig (key elsa_naming.retired_terms); a file no

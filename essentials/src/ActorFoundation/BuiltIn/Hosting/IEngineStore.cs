@@ -1,4 +1,5 @@
 using JobWorkerSettings = Kernel.Durable.JobWorkerSettings;
+using System.Diagnostics.CodeAnalysis;
 using Kernel.Foundation.Contracts;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -28,6 +29,11 @@ public sealed record EngineStoreHost(string Node, string ActorType, string Sched
 /// <summary>
 /// One engine store as a host uses it. Call <see cref="InstallAsync"/> before every other operation except <see cref="PrepareAsync"/>.
 /// </summary>
+/// <remarks>
+/// Experimental in Elsa 4.0: the storage contract may change in a minor release. It still promises one transaction over
+/// several partitions, which a store that spreads partitions over several databases cannot keep.
+/// </remarks>
+[Experimental("ELSAEXP001")]
 public interface IEngineStore
 {
     /// <summary>Whether several hosts can use this store at the same time.</summary>
@@ -71,6 +77,8 @@ public interface IEngineStore
 }
 
 /// <summary>An engine store that can write in the Runtime store's transaction when both use the same connection.</summary>
+/// <remarks>Experimental in Elsa 4.0, as <see cref="IEngineStore"/> is.</remarks>
+[Experimental("ELSAEXP001")]
 public interface ITransactionSharingEngineStore : IEngineStore
 {
     /// <summary>The connection string of this store, or null until <see cref="UseConnection"/> gives it one.</summary>
