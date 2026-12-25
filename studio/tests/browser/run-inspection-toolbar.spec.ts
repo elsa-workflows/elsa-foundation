@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { inspectorOpener } from "../workflowEditor";
-import { openExecutionInputs, openExecutionOutputs, openActivityValues } from "./executionDetails";
+import { openExecutionInputs, openExecutionOutputs } from "./executionDetails";
 import axe from "axe-core";
 
 for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]) for (const width of [320, 390, 1440]) {
@@ -67,10 +67,7 @@ for (const theme of ["light", "dark"]) test(`retains expanded evidence through p
   await page.goto(`/?mode=activity-duplicate-editor&run-canvas=repeated&execution-motion=causal&theme=${theme}`);
   await page.getByRole("button", { name: "Test run", exact: true }).click();
   await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
-  await page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
-  await openActivityValues(page);
-  await page.locator(".wf-execution-choice").click();
-  await page.getByRole("list", { name: "Recorded activity executions", exact: true }).getByRole("button", { name: /^Execution 4 (Running|Completed)/ }).click();
+  await page.getByRole("region", { name: "What ran", exact: true }).getByRole("button", { name: /Notify buyer 4 of 10$/ }).click();
   await openExecutionInputs(page);
   await expect(page.getByText("Current: 4", { exact: true })).toBeVisible();
   await page.getByRole("tablist", { name: "Activity execution details", exact: true }).getByRole("tab", { name: "Overview", exact: true }).click();

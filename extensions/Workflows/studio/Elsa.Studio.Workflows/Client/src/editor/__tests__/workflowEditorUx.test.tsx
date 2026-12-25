@@ -376,67 +376,7 @@ describe("WorkflowAlert", () => {
   });
 });
 
-describe("accepted test runs with incidents", () => {
-  it("reports accepted dispatch with incidents and links directly to the Run", () => {
-    const onOpenRun = vi.fn();
-    const testRun: WorkflowTestRunView = {
-      testRunId: "test-run-1",
-      definitionId: "definition-1",
-      definitionVersionId: "draft:1",
-      workflowExecutionId: "run-1",
-      artifactId: "artifact-1",
-      status: "DispatchAccepted",
-      commandDispatchStatus: "Accepted",
-      incidentCount: 1
-    };
-    flushSync(() => root.render(<TestRunPanel testRun={testRun} onOpenRun={onOpenRun} />));
-
-    expect(container.querySelector(".wf-runtime-summary")?.getAttribute("data-state")).toBe("accepted-with-incidents");
-    expect(container.textContent).toContain("The run recorded 1 incident.");
-    const review = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Review incidents");
-    expect(review).toBeTruthy();
-    flushSync(() => review?.click());
-    expect(onOpenRun).toHaveBeenCalledWith("run-1", "issues");
-  });
-
-  it("warns from an AcceptedButFaulted receipt even when the incident count is unavailable", () => {
-    const onOpenRun = vi.fn();
-    const testRun: WorkflowTestRunView = {
-      testRunId: "test-run-legacy",
-      definitionId: "definition-1",
-      definitionVersionId: "draft:1",
-      workflowExecutionId: "run-legacy",
-      status: "DispatchAccepted",
-      commandDispatchStatus: "AcceptedButFaulted"
-    };
-    flushSync(() => root.render(<TestRunPanel testRun={testRun} onOpenRun={onOpenRun} />));
-
-    expect(container.querySelector(".wf-runtime-summary")?.getAttribute("data-state")).toBe("accepted-with-incidents");
-    expect(container.textContent).toContain("The run has a runtime issue.");
-    const review = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Review incidents");
-    flushSync(() => review?.click());
-    expect(onOpenRun).toHaveBeenCalledWith("run-legacy", "issues");
-  });
-
-  it("keeps Open run on the default timeline destination", () => {
-    const onOpenRun = vi.fn();
-    const testRun: WorkflowTestRunView = {
-      testRunId: "test-run-generic",
-      definitionId: "definition-1",
-      definitionVersionId: "draft:1",
-      workflowExecutionId: "run-generic",
-      status: "DispatchAccepted",
-      commandDispatchStatus: "Accepted"
-    };
-    flushSync(() => root.render(<TestRunPanel testRun={testRun} onOpenRun={onOpenRun} />));
-
-    const runLink = [...container.querySelectorAll<HTMLButtonElement>("button")]
-      .find(button => button.textContent === "Open run");
-    flushSync(() => runLink?.click());
-
-    expect(onOpenRun).toHaveBeenCalledWith("run-generic");
-  });
-
+describe("test run results", () => {
   it("rewrites a VF-ACT-003 rejection into user terms and keeps the code secondary", () => {
     const writeLine: ActivityCatalogItem = {
       activityVersionId: "write-line-v1",

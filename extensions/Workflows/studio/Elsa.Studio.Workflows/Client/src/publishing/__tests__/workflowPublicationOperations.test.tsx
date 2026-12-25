@@ -118,7 +118,7 @@ describe("workflow publication operations", () => {
     const fixture = renderOperations();
     await prepare(fixture);
     await publish(fixture);
-    expect(fixture.setStatus).toHaveBeenLastCalledWith("Published to default");
+    expect(fixture.setStatus).toHaveBeenLastCalledWith("Workflow published");
 
     flushSync(() => fixture.current().openPublishedExecutable());
 
@@ -126,7 +126,7 @@ describe("workflow publication operations", () => {
     expect(fixture.current().publicationReview).toBeNull();
     expect(fixture.setStatus).toHaveBeenLastCalledWith(expect.any(Function));
     const clearFeedback = fixture.setStatus.mock.lastCall![0] as (status: string) => string;
-    expect(clearFeedback("Published to default")).toBe("");
+    expect(clearFeedback("Workflow published")).toBe("");
     expect(clearFeedback("Autosaving...")).toBe("Autosaving...");
   });
 
@@ -387,7 +387,7 @@ describe("workflow publication operations", () => {
     expect(fixture.postJson.mock.calls.filter(([url]) => url.endsWith("/promote"))).toHaveLength(1);
     expect(fixture.postJson.mock.calls.filter(([url]) => url.endsWith("/publish"))).toHaveLength(1);
     expect(fixture.current().publicationReview).toBeNull();
-    expect(notifySuccess.mock.calls).toEqual([["Published to default"]]);
+    expect(notifySuccess.mock.calls).toEqual([["Workflow published"]]);
     expect(fixture.setStatus).toHaveBeenLastCalledWith("");
   });
 

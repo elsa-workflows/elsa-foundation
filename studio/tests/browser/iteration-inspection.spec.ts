@@ -1,24 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectRunDiagram, openExecutionInputs, openActivityValues } from "./executionDetails";
+import { expectRunDiagram, openExecutionInputs } from "./executionDetails";
 import axe from "axe-core";
 
-for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
-  test(`selects exact occurrences without redundant controls (${host}, ${theme}, ${width}px)`, async ({ page }) => {
+for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
+  test(`selects exact occurrences without redundant controls (${theme}, ${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
-    await page.goto(`/?mode=activity-duplicate-editor&host=${host}&run-canvas=repeated&theme=${theme}`);
-    if (host === "editor") {
-      await page.getByRole("button", { name: "Test run", exact: true }).click();
-      await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
-    }
-    const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true })
-      : page.getByLabel("Workflow canvas", { exact: true });
-    if (host === "instance") await expectRunDiagram(page, width === 390 ? "tabs" : "docked");
+    await page.goto(`/?mode=activity-duplicate-editor&host=instance&run-canvas=repeated&theme=${theme}`);
+    const canvas = page.getByRole("region", { name: "Workflow run canvas", exact: true });
+    await expectRunDiagram(page, width === 390 ? "tabs" : "docked");
     await expect(canvas).toBeVisible();
     await canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
-    const details = host === "instance" ? page.getByRole("complementary", { name: "Run details panel", exact: true })
-      : page.getByRole("complementary", { name: "Inspector", exact: true });
-    if (host === "editor") await openActivityValues(page);
-    if (host === "editor") await expect(details).toContainText("Choose a recorded execution");
+    const details = page.getByRole("complementary", { name: "Run details panel", exact: true });
     const chooser = details.locator(".wf-execution-choice");
     await expect(chooser).toContainText("10 recorded executions");
     await chooser.press("Enter");
@@ -26,9 +18,7 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     await list.getByRole("button", { name: /^Execution 1 (Completed|Running)/ }).press("Enter");
     await expect(list).toBeHidden();
     await expect(chooser).toBeFocused();
-    if (host === "instance") {
-      await expect(details.getByRole("tab", { name: "Activity", exact: true })).toHaveAttribute("aria-selected", "true");
-    }
+    await expect(details.getByRole("tab", { name: "Activity", exact: true })).toHaveAttribute("aria-selected", "true");
     const tabs = details.getByRole("tablist", { name: "Activity execution details", exact: true });
     const inputs = tabs.getByRole("tab", { name: "Inputs", exact: true });
     await inputs.press("Enter");
@@ -44,8 +34,7 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     await expect(page.getByText("Current: 2", { exact: true })).toBeVisible();
     await expect(chooser).toContainText("Execution 2 of 10");
     const writeLine = canvas.getByRole("button", { name: /^Write Line\. Node ID: write-two/ });
-    if (host === "editor") await canvas.getByRole("button", { name: "Fit View", exact: true }).click();
-    else if (width === 390) await page.getByRole("button", { name: "Back to workflow run canvas", exact: true }).click();
+    if (width === 390) await page.getByRole("button", { name: "Back to workflow run canvas", exact: true }).click();
     else {
       // Occurrence navigation can zoom in around the previous node.
       await canvas.getByRole("button", { name: "Fit View", exact: true }).click();
@@ -61,18 +50,37 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
   });
 }
 
-for (const host of ["editor", "instance"]) test(`keeps the occurrence chooser scrollable on a short ${host} screen`, async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 600 });
-  await page.goto(`/?mode=activity-duplicate-editor&host=${host}&run-canvas=repeated`);
-  if (host === "editor") {
+for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
+  test(`opens the rounds of a test run in the list of what ran (${theme}, ${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto(`/?mode=activity-duplicate-editor&run-canvas=repeated&theme=${theme}`);
     await page.getByRole("button", { name: "Test run", exact: true }).click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
-  }
-  const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true }) : page.getByLabel("Workflow canvas", { exact: true });
-  if (host === "instance") await expectRunDiagram(page, "tabs");
+    const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
+    const round = (number: number) => inspector.getByRole("button", { name: `Ran Write Line ${number} of 10`, exact: true });
+    const values = (number: number) => inspector.getByText(`Current: ${number}`, { exact: true });
+    for (const number of [1, 10]) {
+      await round(number).press("Enter");
+      await expect(round(number)).toHaveAttribute("aria-expanded", "true");
+      await expect(values(number)).toBeInViewport();
+      await expect(round(number)).toBeFocused();
+    }
+    await round(10).press("Enter");
+    await expect(values(10)).toHaveCount(0);
+    await round(10).press("Enter");
+    await expect(values(10)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+    await expectAccessibleInspection(page);
+  });
+}
+
+test("keeps the occurrence chooser scrollable on a short screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto("/?mode=activity-duplicate-editor&host=instance&run-canvas=repeated");
+  const canvas = page.getByRole("region", { name: "Workflow run canvas", exact: true });
+  await expectRunDiagram(page, "tabs");
   await expect(canvas).toBeVisible();
   await canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ }).press("Enter");
-  if (host === "editor") await openActivityValues(page);
   const chooser = page.locator(".wf-execution-choice");
   await chooser.press("Enter");
   await page.getByRole("list", { name: "Recorded activity executions", exact: true }).getByRole("button", { name: /^Execution 1 / }).press("Enter");

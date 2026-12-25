@@ -69,7 +69,7 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
   const latestId = latestVersionId ?? versions[0]?.id ?? null;
   const workingDraftNote = workingDraft ? <div className="wf-version-working-draft">
     <StatusChip tone="warning">Working draft</StatusChip>
-    <p>Changes in the editor are separate from these immutable saved versions.</p>
+    <p>Your changes go into the draft. Saved versions stay as they are.</p>
     {workingDraftSourceVersion ? <small>Based on saved version {workingDraftSourceVersion}.</small> : null}
   </div> : null;
   const detail = snapshot && selected ? <div className="wf-version-snapshot">
@@ -104,7 +104,7 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
         selectedId={selectedId}
         onSelect={selectVersion}
         emptyState="No published versions yet."
-        selectionHint="Choose a saved version to inspect its read-only snapshot."
+        selectionHint="Choose a version to look at it."
         detail={detail}
         listFooter={workingDraftNote}
       />

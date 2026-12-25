@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, RotateCcw, ScanSearch, Sparkles } from "lucide-react";
 import { qualifyStudioBackendPath, useStudioTimeZone, type StudioEndpointContext, type StudioWeaverRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
-import { StudioButton } from "@elsa-workflows/studio-ui";
+import { CopyableIdentifier, StatusChip, StudioButton, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { compareExecutablesByPublishedDate, formatExecutableRoot, formatExecutableSourceKind } from "../editor/editorHelpers";
 import type { ExecutableRunState } from "../editor/editorTypes";
 import { describeActivationSource, getPublicationSlotLifecycleSupport, listPublicationSlots, restorePublicationSlot, unpublishSlot, type PublicationSlot } from "../publishing/publishingApi";
@@ -15,7 +15,7 @@ import { formatDate } from "../shared/workflowFormatting";
 import type { WorkflowExecutableSummary } from "../workflow-model/workflowTypes";
 import { ExecutableExportButton } from "./ExecutableExportButton";
 import { ExecutableRunButton } from "./ExecutableRunButton";
-import { CopyValueButton, ExecutableRunNotice, openExecutableInspector } from "./executableShared";
+import { ExecutableRunNotice, openExecutableInspector } from "./executableShared";
 import { useExecutableArtifactDownload } from "./useExecutableArtifactExport";
 
 export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitionId, definitionName, publishedArtifactId, onPublicationChanged }: {
@@ -87,15 +87,18 @@ export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitio
   };
 
   const captureNotificationGuard = useNotificationGuard(context);
+  // Most workflows are published in one place only, and it needs no name then.
+  const showsSlotName = (slot: PublicationSlot) => slots.length > 1 || slot.slotName !== "default";
+  const fromSlot = (slot: PublicationSlot) => showsSlotName(slot) ? ` from slot ${slot.slotName}` : "";
   const unpublish = async (slot: PublicationSlot) => {
     const canNotify = captureNotificationGuard();
-    if (!(await getDialogs().confirm({ message: `Unpublish slot ${slot.slotName}? Existing workflow runs keep their pinned executable, but this slot will stop starting new runs.`, confirmLabel: "Unpublish", tone: "danger" }))) return;
+    if (!(await getDialogs().confirm({ message: `Unpublish this version${fromSlot(slot)}? Runs that already started continue, but no new runs can start from it.`, confirmLabel: "Unpublish", tone: "danger" }))) return;
     setStatus("");
     setLastRun(null);
     setError("");
     try {
       await unpublishSlot(context, definitionId, slot.slotName);
-      if (canNotify()) getNotifications().notify({ level: "success", title: `Unpublished ${slot.slotName}` });
+      if (canNotify()) getNotifications().notify({ level: "success", title: `Workflow unpublished${fromSlot(slot)}` });
       await Promise.all([load(), onPublicationChanged()]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -109,7 +112,7 @@ export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitio
     setError("");
     try {
       await restorePublicationSlot(context, definitionId, slot.slotName);
-      if (canNotify()) getNotifications().notify({ level: "success", title: `Restored ${slot.slotName}` });
+      if (canNotify()) getNotifications().notify({ level: "success", title: "Published version restored" });
       await Promise.all([load(), onPublicationChanged()]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -126,18 +129,6 @@ export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitio
     window.dispatchEvent(new PopStateEvent("popstate"));
   };
 
-  const markCopied = (label: string) => {
-    setError("");
-    setLastRun(null);
-    setStatus(""); getNotifications().notify({ level: "success", title: `Copied ${label}` });
-  };
-
-  const markCopyFailed = (label: string) => {
-    setStatus("");
-    setLastRun(null);
-    setError(`Could not copy ${label}.`);
-  };
-
   return (
     <div className="wf-artifacts-panel">
       {executableRun.pending ? (
@@ -151,29 +142,46 @@ export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitio
         />
       ) : null}
       <div className="wf-artifacts-toolbar">
-        <span>{artifacts.length} artifact{artifacts.length === 1 ? "" : "s"}</span>
         <StudioButton type="button" onClick={() => void Promise.all([load(), onPublicationChanged()])}><RotateCcw size={13} /> Refresh</StudioButton>
-        <StudioButton type="button" onClick={openExecutablePage}>Open list</StudioButton>
+        <StudioButton type="button" onClick={openExecutablePage}>Show in Executables</StudioButton>
       </div>
       {state === "failed" || error ? <div className="wf-alert compact"><AlertCircle size={14} /> {error}</div> : null}
       {status ? <ExecutableRunNotice status={status} run={lastRun} /> : null}
-      {state === "loading" ? <p className="wf-muted">Loading artifacts...</p> : null}
+      {state === "loading" ? <p className="wf-muted">Loading what is published…</p> : null}
       {state === "ready" && slots.length > 0 ? (
-        <div className="wf-artifact-list" role="list" aria-label="Publication slots">
-          {slots.map(slot => (
-            <article className="wf-artifact-card" role="listitem" key={slot.slotName}>
+        <div className="wf-artifact-list" role="list" aria-label="Published versions">
+          {slots.map(slot => {
+            const artifact = artifacts.find(item => item.artifactId === slot.publication?.artifactId);
+            return <article className="wf-artifact-card" role="listitem" key={slot.slotName}>
               <div className="wf-artifact-card-heading">
-                <strong>Slot {slot.slotName}</strong>
-                <span className="wf-chip">{slot.publication?.status ?? (slot.activeActivationId ? "active" : "inactive")}</span>
+                <div>
+                  <span className="wf-artifact-version">{artifact ? `Version ${artifact.artifactVersion}`
+                    : slot.publication ? "Published version" : slot.activeActivationId ? "In use elsewhere" : "Not published"}</span>
+                  {slot.activeActivationId ? <StatusChip tone="success">Live</StatusChip> : null}
+                </div>
+                {artifact ? <span>Published {formatDate(artifact.publishedAt ?? artifact.createdAt)}</span> : null}
               </div>
-              {slot.publication ? (
-                <p><code>{slot.publication.artifactId}</code></p>
-              ) : slot.activeActivationId ? (
-                <p className="wf-muted">Occupied by {describeActivationSource(slot)}, not by a Studio publication</p>
-              ) : (
-                <p className="wf-muted">No active publication</p>
-              )}
+              {showsSlotName(slot) ? <p>Slot: {slot.slotName}</p> : null}
+              {!slot.publication && slot.activeActivationId ? <p className="wf-muted">Occupied by {describeActivationSource(slot)}, not by a Studio publication</p> : null}
               <div className="wf-row-actions">
+                {artifact ? <>
+                  <ExecutableRunButton
+                    target={createExecutableWorkflowRunTarget(artifact)}
+                    runningArtifactId={executableRun.runningArtifactId}
+                    ariaLabel={`Run executable ${artifact.artifactId}`}
+                    onRequest={executableRun.request}
+                  />
+                  <StudioButton type="button" aria-label={`Inspect executable ${artifact.artifactId}`} onClick={() => openExecutableInspector(artifact.artifactId)}><ScanSearch size={13} /> Inspect</StudioButton>
+                  {artifactExport.supported ? (
+                    <ExecutableExportButton
+                      executable={artifact}
+                      exportingArtifactId={artifactExport.exportingArtifactId}
+                      ariaLabel={`Export executable artifact ${artifact.artifactId}`}
+                      onRequest={artifactExport.exportArtifact}
+                    />
+                  ) : null}
+                  {explainExecutableAction ? <StudioButton type="button" onClick={() => explain(artifact)}><Sparkles size={13} /> Explain</StudioButton> : null}
+                </> : null}
                 {/* Restore is offered for every inactive slot, not just ones known to have been published: Runtime
                     clears the activation source on deactivation, so Studio cannot tell which owner last held the
                     slot. The backend answers with a 404 (surfaced above as an error) when there is nothing to
@@ -184,67 +192,27 @@ export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitio
                   <StudioButton type="button" aria-label={`Unpublish publication slot ${slot.slotName}`} disabled={!lifecycleSupport.unpublish} onClick={() => void unpublish(slot)}>Unpublish</StudioButton>
                 ) : null}
               </div>
-            </article>
-          ))}
+              {slot.publication ? <TechnicalDetails>
+                <CopyableIdentifier label="Executable ID" value={slot.publication.artifactId} />
+                {artifact ? <>
+                  <CopyableIdentifier label="Executable hash" value={artifact.artifactHash} />
+                  <dl>
+                    <div><dt>Source</dt><dd>{formatExecutableSourceKind(artifact.sourceKind)} {artifact.sourceVersion ? `v${artifact.sourceVersion}` : ""}</dd></div>
+                    <div><dt>Root</dt><dd>{formatExecutableRoot(artifact)}</dd></div>
+                  </dl>
+                </> : null}
+              </TechnicalDetails> : null}
+            </article>;
+          })}
         </div>
       ) : null}
       {state === "ready" && unavailableLifecycleCommands.length ? (
         <p className="wf-muted" role="note">
-          This backend does not advertise the publication slot {unavailableLifecycleCommands.join(" and ")} command{unavailableLifecycleCommands.length === 1 ? "" : "s"}. No fallback route is used.
+          This server can't {unavailableLifecycleCommands.join(" or ")} a published version.
         </p>
       ) : null}
       {state === "ready" && slotsUnavailableReason ? <p className="wf-muted" role="note">{slotsUnavailableReason}</p> : null}
-      {state === "ready" && !slotsUnavailableReason && artifacts.length === 0 ? <p className="wf-muted">No published artifacts for this workflow yet.</p> : null}
-      {state === "ready" && artifacts.length > 0 ? (
-        <div className="wf-artifact-list" role="list" aria-label="Workflow artifacts">
-          {artifacts.map(artifact => {
-            const runTarget = createExecutableWorkflowRunTarget(artifact);
-            return (
-              <article className="wf-artifact-card" role="listitem" key={artifact.artifactId} data-active={artifact.artifactId === publishedArtifactId ? "true" : undefined}>
-              <div className="wf-artifact-card-heading">
-                <div>
-                  <span className="wf-artifact-version">Version {artifact.artifactVersion}</span>
-                  {artifact.artifactId === publishedArtifactId ? <span className="wf-chip">Latest publish</span> : null}
-                </div>
-                <span>{formatDate(artifact.publishedAt ?? artifact.createdAt)}</span>
-              </div>
-              <div className="wf-artifact-card-values">
-                <span className="wf-cell-line">
-                  <code title={artifact.artifactId}>{artifact.artifactId}</code>
-                  <CopyValueButton scope={context} value={artifact.artifactId} ariaLabel={`Copy executable ID ${artifact.artifactId}`} copiedLabel="executable ID" onCopied={markCopied} onCopyFailed={markCopyFailed} />
-                </span>
-                <span className="wf-cell-line wf-cell-line-muted">
-                  <code title={artifact.artifactHash}>{artifact.artifactHash}</code>
-                  <CopyValueButton scope={context} value={artifact.artifactHash} ariaLabel={`Copy executable hash ${artifact.artifactHash}`} copiedLabel="executable hash" onCopied={markCopied} onCopyFailed={markCopyFailed} />
-                </span>
-              </div>
-              <dl>
-                <div><dt>Source</dt><dd>{formatExecutableSourceKind(artifact.sourceKind)} {artifact.sourceVersion ? `v${artifact.sourceVersion}` : ""}</dd></div>
-                <div><dt>Root</dt><dd>{formatExecutableRoot(artifact)}</dd></div>
-              </dl>
-              <div className="wf-row-actions">
-                <StudioButton type="button" aria-label={`Inspect executable ${artifact.artifactId}`} onClick={() => openExecutableInspector(artifact.artifactId)}><ScanSearch size={13} /> Inspect</StudioButton>
-                <ExecutableRunButton
-                  target={runTarget}
-                  runningArtifactId={executableRun.runningArtifactId}
-                  ariaLabel={`Run executable ${artifact.artifactId}`}
-                  onRequest={executableRun.request}
-                />
-                {artifactExport.supported ? (
-                  <ExecutableExportButton
-                    executable={artifact}
-                    exportingArtifactId={artifactExport.exportingArtifactId}
-                    ariaLabel={`Export executable artifact ${artifact.artifactId}`}
-                    onRequest={artifactExport.exportArtifact}
-                  />
-                ) : null}
-                {explainExecutableAction ? <StudioButton type="button" onClick={() => explain(artifact)}><Sparkles size={13} /> Explain</StudioButton> : null}
-              </div>
-              </article>
-            );
-          })}
-        </div>
-      ) : null}
+      {state === "ready" && !slotsUnavailableReason && slots.length === 0 ? <p className="wf-muted">This workflow isn't published yet.</p> : null}
     </div>
   );
 }

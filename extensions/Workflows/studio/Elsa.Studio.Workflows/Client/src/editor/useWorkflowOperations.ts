@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type SetStateAction } from "react";
-import { getNotifications, notifySuccess, useNotificationGuard } from "../shared/notifications";
+import { notifySuccess, useNotificationGuard } from "../shared/notifications";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem, ValidationError, WorkflowDefinitionDetails, WorkflowDraft, WorkflowExecutionInputs, WorkflowTestRunStart, WorkflowTestRunView } from "../workflow-model/workflowTypes";
 import { isCurrentPublicationSnapshot, readTriggerPlacementErrors } from "../validation/triggerPlacementValidation";
@@ -362,9 +362,9 @@ export function useWorkflowOperations({
       } : current);
       if (direct) {
         setStatus("");
-        if (canNotify()) notifySuccess(`Published to ${published.slotName}`);
+        if (canNotify()) notifySuccess(publishedMessage(published.slotName));
       } else {
-        setStatus(`Published to ${published.slotName}`);
+        setStatus(publishedMessage(published.slotName));
       }
       try {
         // Direct publication leaves the editor usable. Refresh only if the author has not made
@@ -568,8 +568,9 @@ export function useWorkflowOperations({
     publicationReviewRequest.current += 1;
     setPublicationReview(null);
     setAutosavePaused(false);
-    if (publicationReview?.phase === "success") {
-      setStatus(current => current === `Published to ${publicationReview.published?.slotName}` ? "" : current);
+    if (publicationReview?.phase === "success" && publicationReview.published) {
+      const message = publishedMessage(publicationReview.published.slotName);
+      setStatus(current => current === message ? "" : current);
     }
   }, [publicationReview, setAutosavePaused, setStatus]);
 
@@ -597,7 +598,6 @@ export function useWorkflowOperations({
     onStarted?: (view: WorkflowTestRunView) => Promise<void>,
     acknowledgeUnavailableExpressionValidation = false
   ): Promise<WorkflowTestRunView | null> => {
-    const canNotify = captureOperationFeedback();
     draftSnapshot = structuredClone(draftSnapshot);
     const draftSignature = getDraftSignature(draftSnapshot);
     setStatus("");
@@ -623,17 +623,6 @@ export function useWorkflowOperations({
       }
       startTestRun({ draftSignature, startedHere: true, snapshot: draftSnapshot, endpointContext: context, view: nextTestRun, startLabel, workflowInputNames });
       showTestRun("result");
-      const rejected = isRejectedTestRun(nextTestRun);
-      const runtimeIssue = nextTestRun.commandDispatchStatus === "AcceptedButFaulted" || (nextTestRun.incidentCount ?? 0) > 0;
-      const prepared = nextTestRun.status === "Prepared" && !nextTestRun.workflowExecutionId;
-      const deferred = nextTestRun.status === "DispatchDeferred";
-      const duplicate = nextTestRun.status === "DispatchDuplicate";
-      // Runtime and the attached-run status retain progress and problems after this confirmation fades.
-      if (canNotify() && !rejected && !runtimeIssue) getNotifications().notify({
-        level: deferred || duplicate ? "info" : "success",
-        title: prepared ? "Test trigger prepared" : deferred ? "Test run dispatch deferred" : duplicate ? "Test run already dispatched" : "Test run started",
-        message: prepared ? "Waiting for a test event." : undefined
-      });
       if (onStarted && !isRejectedTestRun(nextTestRun)) await onStarted(nextTestRun);
       return nextTestRun;
     } catch (e) {
@@ -643,7 +632,7 @@ export function useWorkflowOperations({
     } finally {
       setOperation("idle");
     }
-  }, [captureOperationFeedback, context, startTestRun, showTestRun, setOperation, setStatus, setError]);
+  }, [context, startTestRun, showTestRun, setOperation, setStatus, setError]);
 
   const run = useCallback(() => {
     if (!draft?.state.rootActivity || busy) return;
@@ -699,6 +688,11 @@ export function useWorkflowOperations({
     runTestDrive,
     updateTestDriveResult
   };
+}
+
+// The server's own slot needs no name: most workflows are published only there.
+function publishedMessage(slotName: string) {
+  return slotName === "default" ? "Workflow published" : `Published to ${slotName}`;
 }
 
 function isExpressionValidationUnavailable(testRun: { status: string; reason?: string | null }) {

@@ -32,31 +32,13 @@ beforeEach(() => {
 });
 afterEach(() => { flushSync(() => root.unmount()); setNotifications(undefined); });
 
-const cases: { patch: Partial<WorkflowTestRunView>; level: string; title: string }[] = [
-  { patch: {}, level: "success", title: "Test run started" },
-  { patch: { status: "Prepared", workflowExecutionId: null }, level: "success", title: "Test trigger prepared" },
-  { patch: { status: "Rejected", reason: "Invalid input" }, level: "error", title: "Test run rejected" },
-  { patch: { commandDispatchStatus: "AcceptedButFaulted" }, level: "error", title: "Test run needs attention" },
-  { patch: { incidentCount: 2 }, level: "error", title: "Test run needs attention" },
-  { patch: { status: "DispatchDeferred" }, level: "info", title: "Test run dispatch deferred" },
-  { patch: { status: "DispatchDuplicate" }, level: "info", title: "Test run already dispatched" }
-];
-
-describe("Test Run notifications", () => {
-  it.each(cases)("retains $title on the appropriate feedback surface", async ({ patch, level, title }) => {
-    const result = { ...view, ...patch };
-    start.mockResolvedValue(result);
+describe("Starting a Test Run", () => {
+  it("shows the result in the Test run tab and needs no message for it", async () => {
+    start.mockResolvedValue(view);
     await operations.runTestDrive(draft, {}, { kind: "direct" }, "Direct start", []);
-    expect(startTestRun).toHaveBeenCalledWith(expect.objectContaining({ view: result }));
+    expect(startTestRun).toHaveBeenCalledWith(expect.objectContaining({ view }));
     expect(showTestRun).toHaveBeenCalledWith("result");
-    if (level === "error") {
-      expect(notify).not.toHaveBeenCalled();
-      return;
-    }
-    expect(notify).toHaveBeenCalledOnce();
-    const notification = notify.mock.calls[0][0];
-    expect(notification).toMatchObject({ level, title });
-    expect(notification.link).toBeUndefined();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it("retains dispatch failures inline with their error details", async () => {

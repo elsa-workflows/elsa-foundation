@@ -1,9 +1,13 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
+/** The workflow editor opens the values of an activity that ran under its name in the list of what ran. */
+function activityValues(scope: Page | Locator) {
+  return scope.locator(".wf-ran-activities button[aria-current]").or(scope.getByRole("button", { name: /^Values of / })).first();
+}
+
 /** Wait for the actual inspector surface before deciding which nested data tab to open. */
 async function openExecutionData(scope: Page | Locator) {
-  // The workflow editor folds the values of an activity away until they are asked for.
-  const values = scope.getByRole("button", { name: /^Values of / });
+  const values = activityValues(scope);
   const historyViews = scope.getByRole("tablist", { name: "Activity execution views", exact: true });
   const details = scope.getByRole("tablist", { name: "Activity execution details", exact: true });
   await expect(values.or(historyViews).or(details).first()).toBeVisible();
@@ -21,7 +25,7 @@ export async function openExecutionInputs(scope: Page | Locator) {
 
 /** Opens what the test run recorded for the activity that is selected in the workflow editor. */
 export async function openActivityValues(page: Page) {
-  const values = page.getByRole("button", { name: /^Values of / });
+  const values = activityValues(page);
   if (await values.getAttribute("aria-expanded") !== "true") await values.click();
 }
 

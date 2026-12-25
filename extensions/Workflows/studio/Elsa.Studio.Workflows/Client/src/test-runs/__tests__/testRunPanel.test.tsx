@@ -53,7 +53,7 @@ describe("Test run panel information hierarchy", () => {
   it("prefers observed runtime counts and incidents over an earlier dispatch receipt", () => {
     flushSync(() => root.render(<TestRunPanel testRun={{ ...receipt, activityCount: 0, incidentCount: 0 }}
       observation={observation("Completed", {}, { activityCount: 9, incidentCount: 3 })} onOpenRun={() => {}} />));
-    expect(container.querySelector(".wf-runtime-incident-warning")?.textContent).toContain("3 incidents");
+    expect(container.textContent).toContain("3 incidents");
     expect(container.textContent).toContain("9 activities");
     expect(container.textContent).not.toContain("0 incidents");
   });
@@ -97,7 +97,17 @@ describe("Test run panel information hierarchy", () => {
   it.each(["Faulted", "Cancelled", "Suspended", "Running"])("uses confirmed %s execution rather than the dispatch receipt", status => {
     flushSync(() => root.render(<TestRunPanel testRun={receipt} observation={observation(status)} onOpenRun={() => {}} />));
     expect(container.querySelector(".wf-runtime-summary .studio-status-chip")?.textContent).toBe(status === "Suspended" ? "Waiting" : status);
-    if (status === "Faulted") expect(container.querySelector(".wf-runtime-incident-warning")).not.toBeNull();
+  });
+
+  it("leads with why the run failed and opens the step that failed first", () => {
+    const show = vi.fn();
+    const incident = (message: string) => ({ incidentId: message, message });
+    const failed = observation("Faulted");
+    flushSync(() => root.render(<TestRunPanel testRun={receipt} onOpenRun={() => {}} onShowFailedStep={show}
+      observation={{ ...failed, details: { ...failed.details, incidents: [incident("The address is empty."), incident("A step inside failed.")] } } as TestRunObservation} />));
+    expect(container.querySelector(".wf-runtime-summary [role=alert]")?.textContent).toContain("The address is empty.");
+    flushSync(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Show the failed step")!.click());
+    expect(show).toHaveBeenCalledOnce();
   });
 
   it("keeps an earlier draft warning outside the disclosure", () => {
@@ -109,7 +119,7 @@ describe("Test run panel information hierarchy", () => {
 
   it("does not imply a missing incident count is zero when Runtime reports a fault", () => {
     flushSync(() => root.render(<TestRunPanel testRun={receipt} observation={observation("Faulted")} onOpenRun={() => {}} />));
-    expect(container.querySelector(".wf-runtime-incident-warning")?.textContent).toContain("runtime issue");
+    expect(container.querySelector(".wf-runtime-summary [role=alert]")?.textContent).toContain("Something went wrong in this run.");
     expect(container.textContent).not.toContain("0 incidents");
   });
 
@@ -125,21 +135,20 @@ describe("Test run panel information hierarchy", () => {
     expect(container.querySelector(".wf-runtime-outcome")?.textContent).toContain("expired");
   });
 
-  it("stops offering the run page and incident review once the Test Run's expiry passes", async () => {
+  it("stops offering the run page and the failed step once the Test Run's expiry passes", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-08T12:00:00Z") });
     try {
       const buttons = () => [...container.querySelectorAll("button")].map(button => button.textContent);
       const opened = vi.fn();
       flushSync(() => root.render(<TestRunPanel testRun={{ ...receipt, expiresAt: "2026-12-08T12:30:00Z" }}
-        observation={observation("Faulted", {}, { incidentCount: 1 })} onOpenRun={opened} />));
-      expect(buttons()).toEqual(expect.arrayContaining(["Open run", "Review incidents"]));
+        observation={observation("Faulted", {}, { incidentCount: 1 })} onOpenRun={opened} onShowFailedStep={() => {}} />));
+      expect(buttons()).toEqual(expect.arrayContaining(["Open run", "Show the failed step"]));
 
       await vi.advanceTimersByTimeAsync(30 * 60_000);
       await vi.waitFor(() => expect(container.querySelector(".wf-runtime-summary .studio-status-chip")?.textContent).toBe("Expired"));
       expect(buttons()).not.toContain("Open run");
-      expect(buttons()).not.toContain("Review incidents");
+      expect(buttons()).not.toContain("Show the failed step");
       expect(container.querySelector(".wf-runtime-outcome")?.textContent).toContain("Start a new Test Run");
-      expect(container.querySelector(".wf-runtime-incident-warning")?.textContent).toContain("recorded 1 incident.");
       expect(opened).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); }
   });

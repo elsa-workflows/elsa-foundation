@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { Node, ReactFlowInstance } from "@xyflow/react";
 import { graphFitViewOptions } from "./useGraphViewport";
 
@@ -10,24 +10,35 @@ function showNode<TNode extends Node>(instance: CanvasInstance<TNode>, id: strin
 }
 
 /**
- * Shows a node on a canvas that can still be opening, or becoming smaller above the sheet of a phone. A node that isn't
- * on the canvas, such as the container it shows, changes nothing.
+ * Brings a node into view when the canvas doesn't show all of it. The canvas can still be opening, moving to another
+ * scope, or becoming smaller above the sheet of a phone. A node that isn't on the canvas, such as the container it
+ * shows, changes nothing.
  */
-export function showNodeWhenSettled<TNode extends Node>(canvas: HTMLElement, instance: CanvasInstance<TNode> & Pick<ReactFlowInstance<TNode>, "getNode">, id: string) {
-  // A canvas that the user left again never gets a size.
-  const deadline = performance.now() + 1000;
-  let previous = "";
-  const check = () => {
-    const { width, height } = canvas.getBoundingClientRect();
-    const size = `${width}x${height}`;
-    if (width && height && size === previous) {
-      if (instance.getNode(id)) showNode(instance, id);
-    } else if (performance.now() < deadline) {
-      previous = size;
-      requestAnimationFrame(check);
-    }
-  };
-  requestAnimationFrame(check);
+export function useShowNode<TNode extends Node>(canvasRef: RefObject<HTMLElement | null>, instance: CanvasInstance<TNode> | null) {
+  const latestInstance = useRef(instance);
+  latestInstance.current = instance;
+  return useCallback((id: string) => {
+    const deadline = performance.now() + 1000;
+    let previous = "", unchangedFrames = 0;
+    const check = () => {
+      const canvas = canvasRef.current;
+      const node = canvas?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"], .wf-sequence-step[data-id="${CSS.escape(id)}"]`);
+      if (canvas && node) {
+        const view = canvas.getBoundingClientRect(), box = node.getBoundingClientRect();
+        const position = JSON.stringify([view, box]);
+        unchangedFrames = view.width && view.height && position === previous ? unchangedFrames + 1 : 0;
+        previous = position;
+        if (unchangedFrames === 3) {
+          if (box.left >= view.left && box.right <= view.right && box.top >= view.top && box.bottom <= view.bottom) return;
+          if (node.classList.contains("wf-sequence-step")) node.scrollIntoView({ block: "center" });
+          else if (latestInstance.current) showNode(latestInstance.current, id);
+          return;
+        }
+      }
+      if (performance.now() < deadline) requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  }, [canvasRef]);
 }
 
 /**

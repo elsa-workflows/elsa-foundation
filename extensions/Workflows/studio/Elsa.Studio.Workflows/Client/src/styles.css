@@ -3152,6 +3152,12 @@
   gap: 12px;
 }
 
+.wf-runtime-summary > .studio-alert {
+  display: grid;
+  justify-items: start;
+  gap: var(--studio-space-2);
+}
+
 .wf-test-run-controls {
   display: grid;
   justify-items: start;
@@ -3235,6 +3241,12 @@
   color: var(--studio-text);
   font-size: var(--studio-body-size);
   line-height: 1.5;
+}
+
+.wf-runtime-reason {
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+  line-height: 1.45;
 }
 
 .wf-runtime-reason {
@@ -3328,6 +3340,12 @@
   }
 }
 
+.wf-version-snapshot-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--studio-space-1);
+}
+
 .wf-artifacts-panel {
   display: grid;
   gap: 10px;
@@ -3337,13 +3355,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.wf-artifacts-toolbar span {
-  margin-right: auto;
-  color: var(--wf-muted-text);
-  font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 700);
 }
 
 .wf-artifact-list {
@@ -3361,13 +3372,9 @@
   padding: 10px;
 }
 
-.wf-artifact-card[data-active="true"] {
-  border-color: color-mix(in srgb, var(--wf-success) 34%, var(--wf-border));
-  background: var(--wf-success-soft);
-}
-
 .wf-artifact-card-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
@@ -3392,21 +3399,7 @@
   font-weight: var(--wf-label-weight, 600);
 }
 
-.wf-artifact-card-values {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-}
-
-.wf-artifact-card-values code {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--wf-text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-  font-size: var(--studio-label-size);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.wf-artifact-card p { margin: 0; }
 
 .wf-artifact-card dl {
   display: grid;

@@ -14,19 +14,20 @@ import type { TestRunObservation } from "./useTestRunObservation";
 import { useTestRunExpired } from "../shared/useHasExpired";
 import { StudioLink } from "../shared/StudioLink";
 
-export function TestRunPanel({ testRun, context, currentDraftSignature, stimulusEditors, publishedEquivalent, onOpenRun, activityLabels, onRunViewUpdated, onWaitDraftUpdated, observation, executionControls, onRunAgain, children }: {
+export function TestRunPanel({ testRun, context, currentDraftSignature, stimulusEditors, publishedEquivalent, onOpenRun, activityLabels, onRunViewUpdated, onWaitDraftUpdated, observation, executionControls, onShowFailedStep, onNewRun, children }: {
   testRun: WorkflowTestRunState | WorkflowTestRunView;
   context?: StudioEndpointContext;
   currentDraftSignature?: string;
   stimulusEditors?: StudioTestStimulusEditorContribution[];
   publishedEquivalent?: WorkflowExecutableSummary | null;
-  onOpenRun(workflowExecutionId: string, initialTab?: "issues"): void;
+  onOpenRun(workflowExecutionId: string): void;
   activityLabels?: ValidationActivityLabels;
   onRunViewUpdated?(view: WorkflowTestRunView): void;
   onWaitDraftUpdated?(waitId: string, draftState: WorkflowTestRunWaitDraftState): void;
   observation?: TestRunObservation;
   executionControls?: ReactNode;
-  onRunAgain?(): void;
+  onShowFailedStep?(): void;
+  onNewRun?(): void;
   /** What the run recorded, between its status and its technical details. */
   children?: ReactNode;
 }) {
@@ -50,6 +51,8 @@ export function TestRunPanel({ testRun, context, currentDraftSignature, stimulus
   const canOpenRun = !observation || Boolean(execution);
   const activityCount = execution?.activityCount ?? view.activityCount;
   const incidentCount = execution?.incidentCount ?? view.incidentCount;
+  // A failing step fails the containers around it too. The run lists the incident of the step first.
+  const incident = observation?.details?.incidents?.[0];
   const acceptedWithIncidents = !rejected && (hasAcceptedRuntimeIssue({ ...view, incidentCount }) || execution?.status === "Faulted");
   const summary = runtimeSummary(view, expired, observation, triggerPrepared, acceptedWithIncidents);
   // The equivalence signal resolves asynchronously; re-check the artifact id so a match computed for an
@@ -71,23 +74,18 @@ export function TestRunPanel({ testRun, context, currentDraftSignature, stimulus
           <WorkflowStatusBadge status={summary.status} />
           <span className="wf-runtime-outcome" aria-live="polite">{summary.description}</span>
         </div>
+        {acceptedWithIncidents ? <StudioAlert tone="danger">
+          {incident?.message ?? "Something went wrong in this run."}
+          {onShowFailedStep && !expired ? <StudioButton size="sm" onClick={onShowFailedStep}>Show the failed step</StudioButton> : null}
+        </StudioAlert> : null}
         <div className="wf-runtime-actions">
           {workflowExecutionId && !expired ? <StudioButton disabled={!canOpenRun} onClick={() => onOpenRun(workflowExecutionId)}>Open run</StudioButton> : null}
-          {onRunAgain ? <StudioButton onClick={onRunAgain}><Play size={14} aria-hidden="true" /> Run again</StudioButton> : null}
+          {onNewRun ? <StudioButton onClick={onNewRun}><Play size={14} aria-hidden="true" /> New test run</StudioButton> : null}
         </div>
         {stale ? <StudioAlert>The workflow has changed since this test run.</StudioAlert> : null}
         {executionControls}
         {runState.driverActionError ? <StudioAlert tone="danger">{runState.driverActionError}</StudioAlert> : null}
         {rejected && view.reason ? <RejectedReason reason={view.reason} activityLabels={activityLabels} /> : null}
-        {acceptedWithIncidents ? (
-          <div className="wf-runtime-incident-warning" role="status">
-            <AlertCircle size={14} aria-hidden="true" />
-            <span>{incidentCount != null && incidentCount > 0
-              ? `The run recorded ${incidentCount} incident${incidentCount === 1 ? "" : "s"}.`
-              : "The run has a runtime issue."}</span>
-            {workflowExecutionId && !expired ? <StudioButton size="sm" disabled={!canOpenRun} onClick={() => onOpenRun(workflowExecutionId, "issues")}>Review incidents</StudioButton> : null}
-          </div>
-        ) : null}
         {ActionResult && runState.driverActionResult ? (
           <Suspense fallback={<p role="status">Loading Test Run response…</p>}>
             <ActionResult action={view.driverAction ?? { kind: runState.driverActionResult.value.kind }} result={runState.driverActionResult.value} />
@@ -150,7 +148,7 @@ function runtimeSummary(view: WorkflowTestRunView, expired: boolean, observation
     const status = ["Completed", "Faulted", "Cancelled"].includes(execution.status) ? execution.status
       : observation?.waits.length || execution.status === "Suspended" ? "Waiting" : execution.status;
     const descriptions: Record<string, string> = {
-      Completed: "Workflow execution completed.", Faulted: "Workflow execution needs attention.",
+      Completed: "Workflow execution completed.", Faulted: "The workflow failed.",
       Cancelled: "Workflow execution was cancelled.", Waiting: "Execution is waiting for input.",
       Running: "Workflow execution is running.", Pending: "Workflow execution is pending."
     };

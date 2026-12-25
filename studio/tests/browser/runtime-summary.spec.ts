@@ -46,7 +46,7 @@ test("runtime summary preserves waiting, faults and observation warnings", async
   await expect(panel.locator(".studio-status-chip")).toHaveText("Waiting");
   await expect(panel.getByRole("heading", { name: "Waiting triggers", exact: true })).toBeVisible();
   await state.selectOption("Faulted");
-  await expect(panel.getByRole("button", { name: "Review incidents", exact: true })).toBeVisible();
+  await expect(panel.getByRole("alert")).toHaveText("Something went wrong in this run.");
   await expect(panel.getByRole("heading", { name: "Waiting triggers", exact: true })).toBeHidden();
   await state.selectOption("Accepted");
   await expect(panel.locator(".wf-runtime-outcome")).toContainText("Waiting for execution status");

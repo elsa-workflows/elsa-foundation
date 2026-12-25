@@ -675,9 +675,6 @@ describe("workflows module", () => {
       unobserve() {}
       disconnect() {}
     });
-    const writeText = vi.fn(async () => undefined);
-    const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (init?.method === "POST" && url.endsWith("/executables/artifact-current/execute")) {
@@ -723,18 +720,12 @@ describe("workflows module", () => {
     try {
       await waitForText(container, "Write Line");
       await click(buttonByText(container, "Versions"));
-      await waitForText(container, "artifact-current");
+      await waitForText(container, "Version 2.0.0");
 
-      expect(container.textContent).toContain("Version 2.0.0");
-      expect(container.textContent).not.toContain("artifact-other");
+      expect(buttonByLabel(container, "Run executable artifact-other")).toBeNull();
       const unavailableRun = buttonByLabel(container, "Run executable artifact-no-live") as HTMLButtonElement;
       expect(unavailableRun.disabled).toBe(true);
       expect(unavailableRun.title).toContain("No live published reference");
-
-      await click(buttonByLabel(container, "Copy executable ID artifact-current"));
-      expect(writeText).toHaveBeenCalledWith("artifact-current");
-      expect(getNotifications().notify).toHaveBeenCalledWith(expect.objectContaining({ level: "success", title: "Copied executable ID" }));
-      expect(container.textContent).not.toContain("Copied executable ID");
 
       await click(buttonByLabel(container, "Run executable artifact-current"));
       await waitForText(document.body, "Provide the workflow inputs for this run.");
@@ -750,13 +741,11 @@ describe("workflows module", () => {
         sourceReferenceId: "reference-current"
       });
 
-      await click(buttonByText(container, "Open list"));
+      await click(buttonByText(container, "Show in Executables"));
       expect(window.location.pathname).toBe("/workflows/executables");
       expect(window.location.search).toBe("?definition=definition-1");
     } finally {
       await unmount();
-      if (clipboardDescriptor) Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
-      else Reflect.deleteProperty(navigator, "clipboard");
     }
   });
 
@@ -1284,7 +1273,7 @@ describe("workflows module", () => {
     await click(buttonByLabel(container, "Unpublish publication slot default"));
     await flushPromises();
 
-    expect(api.dialogs.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("Existing workflow runs keep their pinned executable") }));
+    expect(api.dialogs.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("Runs that already started continue") }));
     expect(fetchMock).toHaveBeenCalledWith(
       "https://server.example/publishing/workflows/definition-1/slots/default",
       expect.objectContaining({ method: "DELETE" })
@@ -1298,8 +1287,7 @@ describe("workflows module", () => {
       [{ view: deactivatedActivationSlot("default") }],
       publicationSlotLifecycleCapabilities());
 
-    await waitForText(container, "No active publication");
-    expect(container.textContent).toContain("inactive");
+    await waitForText(container, "Not published");
     await click(buttonByLabel(container, "Restore publication slot default"));
     await flushPromises();
 
@@ -1333,7 +1321,7 @@ describe("workflows module", () => {
       [{ view: deactivatedActivationSlot("default") }],
       publicationSlotLifecycleCapabilities());
 
-    await waitForText(container, "No active publication");
+    await waitForText(container, "Not published");
     fetchMock.mockImplementationOnce(async () => response(
       { title: "No retired publication", detail: "Slot 'default' has no retired publication to restore.", status: 404 },
       404
@@ -1342,7 +1330,7 @@ describe("workflows module", () => {
     await flushPromises();
 
     await waitForText(container, "Slot 'default' has no retired publication to restore.");
-    expect(container.textContent).not.toContain("Restored default");
+    expect(container.textContent).not.toContain("Published version restored");
 
     await unmount();
   });
@@ -1353,7 +1341,7 @@ describe("workflows module", () => {
       { view: activationSlot("canary") }
     ]);
 
-    await waitForText(container, "does not advertise the publication slot unpublish and restore commands");
+    await waitForText(container, "This server can't unpublish or restore a published version.");
     const unpublish = buttonByLabel(container, "Unpublish publication slot default") as HTMLButtonElement;
     const restore = buttonByLabel(container, "Restore publication slot canary") as HTMLButtonElement;
     expect(unpublish.disabled).toBe(true);
@@ -1388,7 +1376,7 @@ describe("workflows module", () => {
     const { container, fetchMock, unmount } = await renderArtifactsPanel([publishedSlot("artifact-current")], capabilities);
 
     await waitForText(container, activationSlotReadsUnavailableReason);
-    expect(container.textContent).not.toContain("No published artifacts for this workflow yet.");
+    expect(container.textContent).not.toContain("This workflow isn't published yet.");
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/activation-slots/"))).toBe(false);
 
     await unmount();
@@ -2473,7 +2461,7 @@ describe("workflows module", () => {
 
     await click(manageChoices[0]);
     await waitForEditor(container);
-    await waitForText(container, "Slot default");
+    await vi.waitFor(() => expect(container.querySelector("[aria-label='Published versions'] [role='listitem']")).not.toBeNull());
     expect(window.location.pathname).toBe("/workflows/definitions");
     expect(new URLSearchParams(window.location.search).get("backend")).toBe("selected");
     expect(new URLSearchParams(window.location.search).get("definition")).toBe(definitionId);
@@ -2584,10 +2572,7 @@ describe("workflows module", () => {
     await waitForEnabledButton(container, "Start Test Run");
     await click(buttonByText(container, "Start Test Run"));
     await waitForText(container, "test-run-1");
-    expect(api.notifications!.notify).toHaveBeenCalledWith(expect.objectContaining({
-      level: "success", title: "Test run started"
-    }));
-    expect(vi.mocked(api.notifications!.notify).mock.calls[0]?.[0].link).toBeUndefined();
+    expect(api.notifications!.notify).not.toHaveBeenCalled();
     expect(container.querySelector(".wf-editor-run-status")).toBeNull();
     expect(buttonByText(container, "Open run")).not.toBeNull();
 
