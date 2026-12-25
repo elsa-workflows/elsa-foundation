@@ -1,4 +1,5 @@
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 
@@ -9,6 +10,9 @@ internal static class SecretPayloads
 {
     public static SecretPayload Create(string? value, string? configurationKey, IDictionary<string, string> metadata)
     {
+        if (metadata is null)
+            throw new InvalidSecretException("Secret metadata cannot be null.");
+
         var payload = new SecretPayload
         {
             Value = value,

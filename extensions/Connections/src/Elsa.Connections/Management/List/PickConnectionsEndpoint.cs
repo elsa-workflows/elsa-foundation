@@ -1,38 +1,28 @@
-using Elsa.Api.AspNetCore;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Foundation.Identity.Core.Authorization;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using MinimalEndpoints;
-using static Elsa.Connections.ConnectionsHttp;
 
 namespace Elsa.Connections.Management.List;
 
-internal static class PickConnectionsEndpoint
+[Post("/connections/picker")]
+[RequireAnyPermission(ConnectionsApi.WorkflowDesignRead, ConnectionsPermissions.Manage)]
+[RequireTenant]
+internal sealed class PickConnectionsEndpoint(ListConnections list) : ApiEndpoint<ConnectionPickerRequest, ConnectionPickerResponse>
 {
-    public static void Map(EndpointGroup api) =>
-        api.MapUnboundOperation("POST", $"{ConnectionsRoute}/picker", "ConnectionsPicker",
-                typeof(ConnectionPickerResponse), StatusCodes.Status200OK, null, HandleAsync, containFailures: false)
-            .RequireAnyPermission(PermissionKey.Wildcard, WorkflowDesignRead, ConnectionsPermissions.Manage);
-
-    private static async Task HandleAsync(HttpContext context)
+    public override void Configure(ApiEndpointOptions options)
     {
-        var tenantId = await RequireTenantAsync(context);
-        if (tenantId is null)
-            return;
+        options.Operation = "ConnectionsPicker";
+    }
 
-        var request = await ReadBodyAsync<ConnectionPickerRequest>(context);
-        if (request is null)
-            return;
-
-        var items = await context.RequestServices.GetRequiredService<ListConnections>().HandleAsync(tenantId, new ConnectionQuery
+    public override async Task<ConnectionPickerResponse> HandleAsync(ConnectionPickerRequest request, CancellationToken cancellationToken)
+    {
+        var items = await list.HandleAsync(HttpContext.User.RequireTenantId(), new ConnectionQuery
         {
             Search = request.Search,
             TypeName = request.TypeName,
             PageSize = 50
-        }, context.RequestAborted);
-        await Json(new ConnectionPickerResponse { Items = items }).ExecuteAsync(context);
+        }, cancellationToken);
+        return new ConnectionPickerResponse { Items = items };
     }
 }

@@ -3,7 +3,7 @@ namespace Elsa.Secrets.Core.Resolution;
 
 /// <summary>
 /// The runtime value-resolution boundary: resolves a <see cref="SecretReference"/> into a value at
-/// point of use. Deliberately separate from <see cref="ISecretManager"/> (the CRUD/lifecycle facade)
+/// point of use. Deliberately separate from <see cref="Management.ISecretManager"/> (the CRUD/lifecycle facade)
 /// so hosts can override resolution and lifecycle independently (the store-vs-resolver split).
 /// </summary>
 public interface ISecretValueResolver

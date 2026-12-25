@@ -31,6 +31,7 @@ public class ConnectionsApiFeature : IWebShellFeature
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddElsaEndpoints();
+        services.TryAddKeyedSingleton<IEndpointExceptionTranslator, ConnectionsExceptionTranslator>(ConnectionsApi.OwnerId);
         services.AddApiCapability(new ApiCapabilityDeclaration(
             "elsa.api.connections", 1,
             [new("connections", "connections"), new("connection-picker", "connections/picker")],

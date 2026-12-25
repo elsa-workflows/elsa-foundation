@@ -110,7 +110,7 @@ public sealed class SecretManagerTests : IDisposable
 
         Assert.NotNull(revoked);
         Assert.Equal(SecretStatus.Revoked, (await _manager.FindAsync(TenantId, "payments.api"))!.Status);
-        Assert.Equal(SecretStatus.Revoked, Assert.Single((await Operations.ListAsync(TenantId, new SecretQuery { Status = SecretStatus.Revoked })).Items).Status);
+        Assert.Equal(SecretStatus.Revoked, Assert.Single((await Operations.ListAsync(TenantId, new SecretQuery(Status: SecretStatus.Revoked))).Items).Status);
         Assert.False(resolved.Succeeded);
         Assert.Equal(SecretResolutionFailureCode.Revoked, resolved.FailureCode);
     }
@@ -122,7 +122,7 @@ public sealed class SecretManagerTests : IDisposable
 
         Assert.True(await _manager.DeleteAsync(TenantId, "payments.api"));
         Assert.Empty((await Operations.ListAsync(TenantId, new SecretQuery())).Items);
-        Assert.Empty((await Operations.ListAsync(TenantId, new SecretQuery { Status = SecretStatus.Deleted })).Items);
+        Assert.Empty((await Operations.ListAsync(TenantId, new SecretQuery(Status: SecretStatus.Deleted))).Items);
         Assert.Null(await _manager.FindAsync(TenantId, "payments.api"));
         Assert.False(await _manager.DeleteAsync(TenantId, "payments.api"));
         Assert.Equal("not-found", (await Operations.TestAsync(TenantId, "payments.api")).Code);
@@ -138,7 +138,7 @@ public sealed class SecretManagerTests : IDisposable
         await CreateEncryptedAsync("payments.api");
         await _manager.DeleteAsync(TenantId, "payments.api");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        await Assert.ThrowsAsync<SecretNotFoundException>(async () =>
             await Operations.UpdateAsync(TenantId, "payments.api", "Updated"));
 
         var tombstone = (await _repository.FindAsync(TenantId, "payments.api"))!;
@@ -154,7 +154,7 @@ public sealed class SecretManagerTests : IDisposable
         await CreateEncryptedAsync("payments.api");
         await _manager.DeleteAsync(TenantId, "payments.api");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        await Assert.ThrowsAsync<SecretNotFoundException>(async () =>
             await _manager.RotateAsync(TenantId, "payments.api", new RotateSecretRequest { Value = "new-value" }));
 
         var tombstone = (await _repository.FindAsync(TenantId, "payments.api"))!;
@@ -208,7 +208,7 @@ public sealed class SecretManagerTests : IDisposable
         SecretKeyLimit.AssertFillsKey(atLimit.Name, atLimit.Id);
         Assert.True(await _manager.DeleteAsync(tenantId, atLimit.Name));
 
-        var refused = await Assert.ThrowsAsync<ArgumentException>(async () =>
+        var refused = await Assert.ThrowsAsync<InvalidSecretException>(async () =>
             await CreateEncryptedAsync(new string('b', limit + 1), tenantId: tenantId));
 
         Assert.Contains($"Secret name cannot exceed {limit} characters in this tenant", refused.Message, StringComparison.Ordinal);
@@ -476,11 +476,11 @@ public sealed class SecretManagerDeterministicClockTests : IDisposable
             Value = "value"
         });
 
-        Assert.Single((await Operations.ListAsync(TenantId, new SecretQuery { ActiveOnly = true })).Items);
+        Assert.Single((await Operations.ListAsync(TenantId, new SecretQuery(ActiveOnly: true))).Items);
 
         _timeProvider.SetUtcNow(CreatedNow.AddHours(1));
 
-        Assert.Empty((await Operations.ListAsync(TenantId, new SecretQuery { ActiveOnly = true })).Items);
+        Assert.Empty((await Operations.ListAsync(TenantId, new SecretQuery(ActiveOnly: true))).Items);
     }
 
     public void Dispose() => _provider.Dispose();

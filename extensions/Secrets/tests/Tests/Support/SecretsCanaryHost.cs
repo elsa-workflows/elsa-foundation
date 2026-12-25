@@ -8,7 +8,6 @@ using Elsa.Secrets.Core.Encryption;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
-using FastEndpoints;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -21,7 +20,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
-using Xunit.Abstractions;
 
 namespace Elsa.Secrets.Tests.Support;
 
@@ -62,13 +60,10 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
     public static int PermissionEvaluatorCallsFor(string path) =>
         RecordingPermissionEvaluator.CallsFor(path);
 
-    public static Task<SecretsCanaryHost> StartMigratedAsync(
-        ITestOutputHelper? output = null,
-        Action<IServiceCollection>? configureServices = null) => StartAsync(output, configureServices);
+    public static Task<SecretsCanaryHost> StartMigratedAsync(Action<IServiceCollection>? configureServices = null) =>
+        StartAsync(configureServices);
 
-    private static async Task<SecretsCanaryHost> StartAsync(
-        ITestOutputHelper? output,
-        Action<IServiceCollection>? configureServices)
+    private static async Task<SecretsCanaryHost> StartAsync(Action<IServiceCollection>? configureServices)
     {
         IReadOnlyList<EndpointDataSource>? endpointDataSources = null;
         var host = new HostBuilder()
@@ -106,33 +101,6 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
                     {
                         context.TraceIdentifier = "secrets-canary-trace";
                         await next(context);
-                    });
-                    // The real host supplies the outer exception-to-HTTP boundary. Keep the plain
-                    // TestServer deterministic as well so domain validation/conflict cases become
-                    // observable ProblemDetails instead of escaping through TestServer. The mapped
-                    // exception is written to the test output because the host has no logging, so a
-                    // 500 would otherwise hide its cause.
-                    app.Use(async (context, next) =>
-                    {
-                        try
-                        {
-                            await next(context);
-                        }
-                        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-                        {
-                            var statusCode = exception is ArgumentException ? StatusCodes.Status400BadRequest : StatusCodes.Status500InternalServerError;
-                            output?.WriteLine($"SecretsCanaryHost mapped {context.Request.Method} {context.Request.Path} to {statusCode}: {exception}");
-                            context.Response.Clear();
-                            context.Response.StatusCode = statusCode;
-                            context.Response.ContentType = "application/problem+json";
-                            await context.Response.WriteAsJsonAsync(new
-                            {
-                                type = "about:blank",
-                                title = exception is ArgumentException ? "Bad Request" : "Internal Server Error",
-                                status = context.Response.StatusCode,
-                                traceId = context.TraceIdentifier
-                            });
-                        }
                     });
                     app.UseRouting();
                     app.UseAuthentication();
