@@ -128,6 +128,19 @@ it("shows a folder that the address names, and goes back to it with the browser"
   expect(window.history.length).toBe(length + 1);
 });
 
+it("announces a new history entry, which the shell keeps as the address of the workspace tab", async () => {
+  await open();
+  const announced: string[] = [];
+  const listen = () => announced.push(window.location.search);
+  window.addEventListener("popstate", listen);
+  click(tab("Recycle bin"));
+  select(field("Sort"), "modified");
+  window.removeEventListener("popstate", listen);
+  expect(announced).toEqual(["?state=deleted"]);
+  await vi.waitFor(() => expect(lastList().searchParams.get("sort")).toBe("modified"));
+  expect(lastList().searchParams.get("state")).toBe("deleted");
+});
+
 it("empties the list while another folder or view loads, and keeps it while a search does", async () => {
   await open();
   answers = { "/definitions/page": () => new Promise(() => {}) };

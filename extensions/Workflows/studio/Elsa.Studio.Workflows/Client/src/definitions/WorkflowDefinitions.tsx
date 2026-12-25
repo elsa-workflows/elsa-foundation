@@ -72,7 +72,9 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
     // Choosing what the list already shows is not a step to go back over.
     if (url.href === window.location.href) return;
     window.history[`${history}State`](window.history.state, "", `${url.pathname}${url.search}`);
-    follow(next);
+    // The shell takes a new entry for the address of this workspace tab only when it hears of it. The page follows it too.
+    if (history === "push") window.dispatchEvent(new PopStateEvent("popstate"));
+    else follow(next);
   });
 
   const hasOrganization = useQuery({
