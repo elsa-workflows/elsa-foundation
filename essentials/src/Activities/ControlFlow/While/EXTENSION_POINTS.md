@@ -4,8 +4,6 @@ This module does not expose replaceable service contracts in v1. Its activity-ow
 
 - `While.Body` child slot (at most one body activity)
 - A `Done` composite outcome emitted once the condition no longer holds
-- A distinct engine `IterationId` per pass, threaded through the body child's
-  `ActivitySchedulingProvenance.IterationId` (ADR 0028 / #259)
 
 ## Cross-domain contributions
 

@@ -445,7 +445,7 @@ public sealed class KernelRunListTests
     {
         public Task<WorkflowExecutionStartDispatchView> ExecuteAsync(ExecuteWorkflow request, CancellationToken cancellationToken) =>
             Task.FromResult(new WorkflowExecutionStartDispatchView("fixture-run", request.ArtifactId, "1.0.0", "fixture-integrity",
-                nameof(WorkflowExecutionCommandDispatchStatus.Accepted), "fixture-envelope", null, "fixture", null));
+                nameof(WorkflowExecutionCommandDispatchStatus.Accepted), "fixture-envelope", null));
     }
 
     [Fact]
@@ -1082,7 +1082,7 @@ public sealed class KernelRunListTests
         Assert.Equal(["f2", "f3"], children.Items.Select(item => item.Execution.ActivityExecutionId));
         Assert.Equal(["Faulted", "Cancelled"], children.Items.Select(item => item.Execution.Status.ToString()));
         Assert.Equal(900L, children.Items[1].Execution.StartedAt!.Value.ToUnixTimeMilliseconds());
-        Assert.All(children.Items, item => Assert.Equal("f1", item.Execution.Provenance.ParentActivityExecutionId));
+        Assert.All(children.Items, item => Assert.Equal("f1", item.Execution.ParentActivityExecutionId));
         Assert.Null(await run.BrowseAsync(new("other-run", 10), null, CancellationToken.None));
 
         var point = services.GetRequiredService<IActivityExecutionInspectionService>();

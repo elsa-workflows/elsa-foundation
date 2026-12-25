@@ -31,7 +31,7 @@ public sealed record ActivityExecutionBrowseQuery : RuntimeStorePageRequest
 
 /// <summary>Position and adjacent identities in the entire matching collection, before pagination.</summary>
 public sealed record ActivityExecutionBrowseEntry(ActivityExecutionInspectionSummaryProjection Execution,
-    long Position, string? PreviousActivityExecutionId, string? NextActivityExecutionId, long? IterationPosition = null);
+    long Position, string? PreviousActivityExecutionId, string? NextActivityExecutionId);
 
 /// <summary>Count and bounded entries observed in one consistent read; no cross-request snapshot is promised.</summary>
 public sealed record ActivityExecutionBrowsePage(long TotalCount, long Offset,

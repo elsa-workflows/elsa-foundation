@@ -31,7 +31,6 @@ public sealed class Endpoint(IActivityExecutionBrowseSource source,
         var workflow = await source.FindWorkflowAsync(request.WorkflowExecutionId, cancellationToken);
         if (workflow is null || !await authorization.CanInspectStructureAsync(workflow.State, cancellationToken))
             throw new ActivityExecutionMissingSignal();
-        if (!workflow.SupportsExecutionBrowsing) throw new NotSupportedException("This host does not support activity execution browsing.");
         RuntimeStorePageRequest.ValidateLimit(request.Limit, nameof(request.Limit));
         RuntimeStorePageRequest.ValidateContinuationToken(request.Cursor, nameof(request.Cursor));
         if (request.Cursor is not null && request.AnchorActivityExecutionId is not null)
@@ -67,7 +66,7 @@ public sealed class Endpoint(IActivityExecutionBrowseSource source,
         string Cursor(long position) => codec.EncodeJson(Purpose, JsonSerializer.SerializeToUtf8Bytes(new BrowserCursor(binding, position, result.JournalHeadRevision)));
         return new ActivityExecutionBrowsePageView(page.Items.Select(item => new ActivityExecutionBrowseEntryView(
                 ActivityExecutionInspectionSummaryView.From(item.Execution), item.Position,
-                item.PreviousActivityExecutionId, item.NextActivityExecutionId, ActivityExecutionAttemptView.From(item.Execution.Attempt), item.IterationPosition)).ToArray(),
+                item.PreviousActivityExecutionId, item.NextActivityExecutionId)).ToArray(),
             page.TotalCount,
             page.Items.Count > 0 && page.Offset > 0 ? Cursor(Math.Max(0, page.Offset - request.Limit)) : null,
             page.Items.Count > 0 && page.Offset + page.Items.Count < page.TotalCount ? Cursor(page.Offset + page.Items.Count) : null);

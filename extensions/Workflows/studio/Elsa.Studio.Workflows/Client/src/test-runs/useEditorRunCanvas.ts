@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Edge, Node } from "@xyflow/react";
+import type { Node } from "@xyflow/react";
 import { authSessionEndedEvent, authSessionStartedEvent, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { getExecutable, getExecutableInputSources, getWorkflowInstance, type ActivityExecutionBrowseEntry } from "../runs/runtimeApi";
 import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError } from "../shared/capabilities";
 import { buildExecutableActivityGraph, type ExecutableActivityGraph } from "../executables/executableGraph";
 import type { ActivityCatalogItem, ActivityExecutionStateSummary, WorkflowInstanceDetails } from "../workflow-model/workflowTypes";
-import type { WorkflowEdgeData, WorkflowNodeData } from "../workflow-model/workflowAdapter";
+import type { WorkflowNodeData } from "../workflow-model/workflowAdapter";
 import { applyRuntimeOverlays } from "../runs/workflowRuntimeOverlays";
 import { decorateWorkflowCanvasElements } from "../canvas/workflowAccessibility";
 import { decorateExecutionMotion, useConfirmedExecutionMotion } from "../runs/activities/executionMotion";
@@ -31,7 +31,7 @@ interface RunCanvasEvidence {
 }
 
 /** Adds observation to the existing canvas without changing its document, selection or viewport. */
-export function useEditorRunCanvas({ context, definitionId, testRun, draftSignature, catalog, nodes, edges = [], mode, selectedNodeId, onOpenIncident, ancestorId, selectedExecution, observation, snapshotView = false, prepared }: {
+export function useEditorRunCanvas({ context, definitionId, testRun, draftSignature, catalog, nodes, selectedNodeId, onOpenIncident, ancestorId, selectedExecution, observation, snapshotView = false, prepared }: {
   prepared?: PreparedAttachedExecution["canvas"];
   context: StudioEndpointContext;
   definitionId: string;
@@ -39,8 +39,6 @@ export function useEditorRunCanvas({ context, definitionId, testRun, draftSignat
   draftSignature: string;
   catalog: ActivityCatalogItem[];
   nodes: Node<WorkflowNodeData>[];
-  edges?: Edge<WorkflowEdgeData>[];
-  mode?: string;
   selectedNodeId: string | null;
   onOpenIncident?: WorkflowNodeData["onIncidentClick"];
   ancestorId?: string;
@@ -162,12 +160,10 @@ export function useEditorRunCanvas({ context, definitionId, testRun, draftSignat
 
   const motion = useConfirmedExecutionMotion({ identity: key, enabled: attached && !current?.error, observationStatus: observation?.status ?? "unavailable",
     observationRevision: observation?.revision ?? 0, confirmedRevision: current?.observationRevision ?? null,
-    ready: !!current?.details && !current.loading, animateInitial: !!testRun?.startedHere, workflowExecutionId: executionId ?? "", mode,
-    nodes: shownNodes, edges, observations: current?.observations ?? [] });
-  const decorated = decorateExecutionMotion(shownNodes, edges, motion);
+    ready: !!current?.details && !current.loading, animateInitial: !!testRun?.startedHere, workflowExecutionId: executionId ?? "",
+    nodes: shownNodes, observations: current?.observations ?? [] });
   return {
-    nodes: decorated.nodes,
-    edges: decorated.edges,
+    nodes: decorateExecutionMotion(shownNodes, motion),
     eligible,
     graph: current?.graph ?? null,
     details: current?.details ?? null,

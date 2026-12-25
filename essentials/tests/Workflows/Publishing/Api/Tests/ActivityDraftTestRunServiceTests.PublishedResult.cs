@@ -181,9 +181,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
             var admittedId = request.TestScope!.ScopeId;
             return ValueTask.FromResult(new WorkflowExecutionStartDispatchResult(
                 admittedId, new(request.ArtifactId, "def", "version", "1.0", "hash"),
-                new("accepted-envelope", admittedId, WorkflowExecutionCommandDispatchStatus.Accepted, DateTimeOffset.UtcNow),
-                new(admittedId, "test-agent", "test-provider", WorkflowExecutionActorStatus.Active,
-                    WorkflowExecutionActorCapabilities.None, DateTimeOffset.UtcNow)));
+                new("accepted-envelope", admittedId, WorkflowExecutionCommandDispatchStatus.Accepted, DateTimeOffset.UtcNow)));
         }
 
         public ValueTask<PublishedActivityTestRunEvidence?> ReadAsync(WorkflowTestScopeRecord scope, ActivityTestRunSource source,

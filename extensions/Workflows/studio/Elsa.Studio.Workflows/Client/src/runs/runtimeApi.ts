@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type {
   ActivityExecutionInspection,
-  ActivityExecutionAttempt,
   WorkflowExecutableDetails,
   WorkflowExecutableInputSources,
   WorkflowExecutableListScope,
@@ -272,8 +271,6 @@ export function supportsActivityExecutionInspection(context: StudioEndpointConte
 }
 
 export interface ActivityExecutionBrowseEntry {
-  iterationPosition?: number | null;
-  attempt?: Pick<ActivityExecutionAttempt, "attemptNumber"> & Partial<ActivityExecutionAttempt> | null;
   execution: import("../workflow-model/workflowTypes").ActivityExecutionStateSummary & { executionSequence: number };
   position: number;
   previousActivityExecutionId: string | null;
@@ -305,10 +302,5 @@ export async function browseActivityExecutions(context: StudioEndpointContext, w
   const path = await resolveCapabilityLink(context, capabilityIds.runtime, "activity-executions", { workflowExecutionId });
   const parameters = new URLSearchParams({ limit: String(request.limit ?? 50) });
   for (const [key, value] of Object.entries(request)) if (value !== undefined) parameters.set(key, String(value));
-  const page = await context.http.getJson<ActivityExecutionBrowsePage>(`${path}?${parameters}`, { signal });
-  return { ...page, items: page.items.map(item => ({ ...item, execution: {
-    ...item.execution,
-    parentActivityExecutionId: item.execution.provenance?.parentActivityExecutionId,
-    iterationId: item.execution.provenance?.iterationId
-  } })) };
+  return context.http.getJson<ActivityExecutionBrowsePage>(`${path}?${parameters}`, { signal });
 }

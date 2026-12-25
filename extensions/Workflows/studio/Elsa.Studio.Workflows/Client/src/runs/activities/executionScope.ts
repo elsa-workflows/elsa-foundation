@@ -1,5 +1,5 @@
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { browseActivityExecutions, getActivityExecutionInspection, type ActivityExecutionBrowsePage } from "../runtimeApi";
+import { getActivityExecutionInspection } from "../runtimeApi";
 import { findExecutableGraphNodeId, findExecutableNodeFacts, type ExecutableActivityGraph } from "../../executables/executableGraph";
 import { findActivityNode, type ActivityCatalogLookup } from "../../workflow-model/workflowAdapter";
 import type { ActivityExecutionInspection, ActivityExecutionStateSummary, ActivityNode } from "../../workflow-model/workflowTypes";
@@ -171,7 +171,7 @@ export function resolveKnownExecutionScope(
     const activeIndex = options.currentScopes.findIndex(scope => scope.execution.activityExecutionId === id);
     if (activeIndex >= 0) return [...options.currentScopes.slice(0, activeIndex + 1), ...tail];
     const item = knownById.get(id);
-    if (!item || item.parentActivityExecutionId === undefined || item.iterationId) return null;
+    if (!item || item.parentActivityExecutionId === undefined) return null;
     tail.unshift({ execution: item, label: options.labelFor(item) });
     id = item.parentActivityExecutionId;
   }
@@ -186,10 +186,11 @@ export type IncidentActivityInspection = Pick<ActivityExecutionInspection,
   | "activityType"
   | "activityTypeVersion"
   | "status"
-  | "subStatus"
   | "scheduledAt"
   | "startedAt"
   | "completedAt"
+  | "parentActivityExecutionId"
+  | "executionSequence"
   | "incidents"
   | "metadata"
   | "workflowStateEffects"
@@ -206,10 +207,11 @@ export function activityExecutionSummaryFromInspection(inspection: IncidentActiv
     activityType: inspection.activityType,
     activityTypeVersion: inspection.activityTypeVersion,
     status: inspection.status,
-    subStatus: inspection.subStatus,
     scheduledAt: inspection.scheduledAt,
     startedAt: inspection.startedAt,
     completedAt: inspection.completedAt,
+    parentActivityExecutionId: inspection.parentActivityExecutionId,
+    executionSequence: inspection.executionSequence,
     incidentCount: incidents?.length ?? null,
     incidentIds: incidents?.map(incident => incident.incidentId),
     metadata: inspection.metadata,
@@ -236,7 +238,6 @@ export async function loadExecutionScope(context: StudioEndpointContext, workflo
   const scopes: ExecutionScopeEntry[] = [];
   const activities: ActivityExecutionStateSummary[] = [];
   const inspections: ActivityExecutionInspection[] = [];
-  const pages = new Map<string, ActivityExecutionBrowsePage>();
   let id: string | null | undefined = execution.activityExecutionId;
   const visited = new Set<string>();
   while (id) {
@@ -247,23 +248,12 @@ export async function loadExecutionScope(context: StudioEndpointContext, workflo
     check();
     if (inspection.activityExecutionId !== id || inspection.workflowExecutionId !== workflowExecutionId) throw new Error("Execution context identity did not match.");
     inspections.push(inspection);
-    const item = { ...activityExecutionSummaryFromInspection(inspection), executionSequence: inspection.executionSequence,
-      provenance: inspection.provenance, parentActivityExecutionId: inspection.provenance.parentActivityExecutionId,
-      iterationId: inspection.provenance.iterationId };
+    const item = activityExecutionSummaryFromInspection(inspection);
     activities.push(item);
-    let label = id === execution.activityExecutionId && options.label ? options.label : options.labelFor(item);
-    if (item.iterationId && !(inspection.attempt?.attemptNumber && inspection.attempt.attemptNumber > 1) && !options.label) {
-      const siblings = await browseActivityExecutions(context, workflowExecutionId, { executableNodeId: item.executableNodeId,
-        parentActivityExecutionId: item.parentActivityExecutionId ?? undefined, anchorActivityExecutionId: item.activityExecutionId, limit: 1 }, signal);
-      check();
-      pages.set(item.activityExecutionId, siblings);
-      const entry = siblings.items.find(value => value.execution.activityExecutionId === item.activityExecutionId
-        && value.execution.workflowExecutionId === workflowExecutionId && value.execution.executableNodeId === item.executableNodeId);
-      if (entry?.iterationPosition) label += ` · Iteration ${entry.iterationPosition}`;
-    }
+    const label = id === execution.activityExecutionId && options.label ? options.label : options.labelFor(item);
     if (options.includeSelf || id !== execution.activityExecutionId) scopes.unshift({ execution: item, label });
-    id = inspection.provenance.parentActivityExecutionId;
+    id = inspection.parentActivityExecutionId;
   }
   check();
-  return { scopes, activities, inspections, pages };
+  return { scopes, activities, inspections };
 }

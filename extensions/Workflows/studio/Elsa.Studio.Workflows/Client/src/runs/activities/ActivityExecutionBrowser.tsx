@@ -80,9 +80,8 @@ function ExecutionRow({ entry, selected, label, onSelect, onIncident }: {
   const duration = durationMs !== null && durationMs >= 0 && durationMs < 1000 ? `${durationMs} ms` : formatDuration(execution.startedAt, execution.completedAt) || "Duration unavailable";
   return <li className="wf-execution-row" data-selected={selected || undefined}>
     <StudioButton type="button" aria-current={selected ? "true" : undefined} onClick={onSelect}>
-      <span className="wf-execution-row-title">{label}<WorkflowStatusBadge status={execution.status} subStatus={execution.subStatus} /></span>
+      <span className="wf-execution-row-title">{label}<WorkflowStatusBadge status={execution.status} /></span>
       <span className="wf-execution-row-meta"><time dateTime={execution.startedAt ?? execution.scheduledAt}>{formatDate(execution.startedAt ?? execution.scheduledAt)}</time><span>{duration}</span></span>
-      {entry.attempt ? <span className="wf-execution-row-meta">Attempt {entry.attempt.attemptNumber}</span> : null}
     </StudioButton>
     {(execution.incidentCount ?? 0) > 0 ? <StudioButton className="wf-execution-incident" type="button" onClick={() => onIncident?.(execution)} aria-label={`Open issues for ${label}`}>{execution.incidentCount} issues</StudioButton> : null}
   </li>;
@@ -99,8 +98,7 @@ function PageNavigation({ page, onPage }: { page: ActivityExecutionBrowsePage; o
 }
 
 function occurrenceLabel(entry: ActivityExecutionBrowseEntry) {
-  return entry.execution.iterationId && entry.iterationPosition && !entry.attempt
-    ? `Iteration ${entry.iterationPosition}` : `Execution ${entry.position}`;
+  return `Execution ${entry.position}`;
 }
 
 export function ActivityExecutionNavigator({ context, workflowExecutionId, executableNodeId, ancestorActivityExecutionId,
@@ -237,7 +235,6 @@ export function ActivityExecutionNavigator({ context, workflowExecutionId, execu
   if (hideSingleton && pageState.status === "ready" && page?.totalCount === 1 && selected && !neighbor
     && !page.previousCursor && !page.nextCursor) return null;
   const currentLabel = selected ? occurrenceLabel(selected) : pageState.status === "ready" ? `${page?.totalCount ?? 0} recorded executions` : "Executions";
-  const iteration = selected && Boolean(selected.execution.iterationId && selected.iterationPosition && !selected.attempt);
   return <section className="wf-execution-browser" aria-label={contextLabel ? `${contextLabel} occurrences` : "Activity executions"}>
     <div className="wf-execution-navigator">
       <StudioButton ref={previousRef} type="button" aria-label={contextLabel ? `Previous occurrence of ${contextLabel}` : "Previous activity execution"} disabled={!selected?.previousActivityExecutionId || Boolean(neighbor)} onClick={() => { requestFocus(selected?.previousActivityExecutionId, "previous"); void navigate(selected?.previousActivityExecutionId); }}><ChevronLeft size={16} /></StudioButton>
@@ -245,8 +242,8 @@ export function ActivityExecutionNavigator({ context, workflowExecutionId, execu
         if (collapseOnSelect) setPopupHeight(Math.max(120, Math.min(360, window.innerHeight - (triggerRef.current?.getBoundingClientRect().bottom ?? 0) - 20)));
         setExpanded(value => !value);
       }}>
-        <span className="wf-execution-choice-copy">{contextLabel ? <span className="wf-execution-context" title={contextLabel}>{contextLabel}</span> : null}<span>{currentLabel}{selected && !iteration && page ? ` of ${page.totalCount}` : null}</span></span>
-        {selected && iteration && page ? <span className="wf-execution-position" aria-label={`Recorded execution ${selected.position} of ${page.totalCount}`}>{selected.position} / {page.totalCount}</span> : null}<ChevronDown size={14} />
+        <span className="wf-execution-choice-copy">{contextLabel ? <span className="wf-execution-context" title={contextLabel}>{contextLabel}</span> : null}<span>{currentLabel}{selected && page ? ` of ${page.totalCount}` : null}</span></span>
+        <ChevronDown size={14} />
       </StudioButton>
       <StudioButton ref={nextRef} type="button" aria-label={contextLabel ? `Next occurrence of ${contextLabel}` : "Next activity execution"} disabled={!selected?.nextActivityExecutionId || Boolean(neighbor)} onClick={() => { requestFocus(selected?.nextActivityExecutionId, "next"); void navigate(selected?.nextActivityExecutionId); }}><ChevronRight size={16} /></StudioButton>
     </div>
@@ -307,7 +304,7 @@ function ChildExecutionGroup({ context, execution, node, label, refreshKey, onEn
   const state = useExecutionPage(context, execution.workflowExecutionId, { parentActivityExecutionId: execution.activityExecutionId, executableNodeId: node, cursor }, true, refreshKey);
   return <div className="wf-execution-child-group"><h5>{label}{state.page ? <span>{state.page.totalCount} recorded</span> : null}</h5><PageFeedback state={state} />
     <ol className="wf-execution-list" aria-label={`${label} child executions`}>{state.page?.items.map(entry => <ExecutionRow key={entry.execution.activityExecutionId} entry={entry}
-      label={entry.execution.iterationId && entry.iterationPosition && !entry.attempt ? `Iteration ${entry.iterationPosition}` : `Execution ${entry.position}`} onSelect={() => onEnter(entry)} onIncident={onIncident} />)}</ol>
+      label={occurrenceLabel(entry)} onSelect={() => onEnter(entry)} onIncident={onIncident} />)}</ol>
     {state.page ? <PageNavigation page={state.page} onPage={setCursor} /> : null}
   </div>;
 }

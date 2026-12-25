@@ -1,34 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import type { Edge, Node } from "@xyflow/react";
+import type { Node } from "@xyflow/react";
 import type { ActivityExecutionBrowseEntry } from "../runtimeApi";
-import type { WorkflowEdgeData, WorkflowNodeData } from "../../workflow-model/workflowAdapter";
-import type { ActivityExecutionStateSummary } from "../../workflow-model/workflowTypes";
+import type { WorkflowNodeData } from "../../workflow-model/workflowAdapter";
 import type { ExecutionObservationStatus } from "../useExecutionObservation";
 
 const maxVisibleMotionNodes = 512;
 export const maxExecutionPulses = 48;
 export const executionPulseDuration = 900;
-interface MotionNode { nodeId: string; occurrenceId: string; signature: string }
-interface MotionTransition { edgeId: string; targetNodeId: string; targetOccurrenceId: string }
-interface MotionFrame { nodes: MotionNode[]; transitions: MotionTransition[] }
+interface MotionNode { nodeId: string; signature: string }
 interface MotionInput {
   workflowExecutionId: string;
-  mode: string | undefined;
   nodes: Node<WorkflowNodeData>[];
-  edges: Edge<WorkflowEdgeData>[];
   observations: ActivityExecutionBrowseEntry[];
 }
-function parentOf(execution: ActivityExecutionStateSummary) {
-  return execution.parentActivityExecutionId ?? execution.provenance?.parentActivityExecutionId;
-}
-function isFirstAttempt(entry: ActivityExecutionBrowseEntry) {
-  // Absence on an older host does not establish attempt fidelity. Current browsing projects null for no retry lineage.
-  return entry.attempt === null || !!entry.attempt && entry.attempt.attemptNumber === 1
-    && entry.attempt.firstAttemptActivityExecutionId === entry.execution.activityExecutionId && !entry.attempt.previousAttemptActivityExecutionId;
-}
-
-/** A conservative mapping of committed exact occurrences to visible nodes and supported connections. */
-export function confirmedExecutionMotionFrame({ workflowExecutionId, mode, nodes, edges, observations }: MotionInput): MotionFrame {
+/** A conservative mapping of committed exact occurrences to visible nodes. */
+export function confirmedExecutionMotionFrame({ workflowExecutionId, nodes, observations }: MotionInput): MotionNode[] {
   const occurrences = new Map<string, ActivityExecutionBrowseEntry>();
   const duplicates = new Set<string>();
   for (const entry of observations) {
@@ -41,49 +27,19 @@ export function confirmedExecutionMotionFrame({ workflowExecutionId, mode, nodes
     const id = node.data.runtime.activityExecutionId;
     visibleOccurrences.set(id, (visibleOccurrences.get(id) ?? 0) + 1);
   }
-  const visible = new Map<string, { nodeId: string; entry: ActivityExecutionBrowseEntry }>();
-  const frame: MotionFrame = { nodes: [], transitions: [] };
+  const frame: MotionNode[] = [];
   for (const node of nodes.slice(0, maxVisibleMotionNodes)) {
     const id = node.data.runtime?.activityExecutionId;
     const entry = id && !duplicates.has(id) && visibleOccurrences.get(id) === 1 ? occurrences.get(id) : undefined;
     const runtimeId = node.data.runtimeNodeId ?? node.id;
     if (!entry || entry.execution.executableNodeId !== runtimeId && entry.execution.authoredActivityId !== runtimeId) continue;
-    const execution = entry.execution;
-    visible.set(execution.activityExecutionId, { nodeId: node.id, entry });
-    frame.nodes.push({ nodeId: node.id, occurrenceId: execution.activityExecutionId,
-      signature: JSON.stringify([execution.activityExecutionId, execution.status, execution.subStatus, entry.attempt?.attemptNumber]) });
-  }
-  if (mode !== "sequence" && mode !== "flowchart") return frame;
-  const candidatesByPair = new Map<string, Edge<WorkflowEdgeData>[]>();
-  for (const edge of edges) {
-    const key = JSON.stringify([edge.source, edge.target]);
-    candidatesByPair.set(key, [...candidatesByPair.get(key) ?? [], edge]);
-  }
-  const nodePositions = new Map(nodes.map((node, index) => [node.id, index]));
-  for (const target of visible.values()) {
-    const execution = target.entry.execution;
-    const scheduler = execution.schedulingActivityExecutionId ?? execution.provenance?.schedulingActivityExecutionId;
-    const source = scheduler ? visible.get(scheduler) : undefined;
-    if (!source || source.entry.execution.status !== "Completed" || !isFirstAttempt(source.entry) || !isFirstAttempt(target.entry)
-      || !parentOf(execution) || parentOf(execution) !== parentOf(source.entry.execution)) continue;
-    const sourceBranch = source.entry.execution.branchId ?? source.entry.execution.provenance?.branchId ?? null;
-    const targetBranch = execution.branchId ?? execution.provenance?.branchId ?? null;
-    if (sourceBranch !== targetBranch) continue;
-    const cause = execution.provenance?.schedulingCause;
-    if (cause !== (mode === "sequence" ? "ActivityCompletion" : "continuation")) continue;
-    const candidates = candidatesByPair.get(JSON.stringify([source.nodeId, target.nodeId])) ?? [];
-    if (candidates.length !== 1) continue;
-    if (mode === "sequence") {
-      const sourceIndex = nodePositions.get(source.nodeId) ?? -1;
-      if (sourceIndex < 0 || nodes[sourceIndex + 1]?.id !== target.nodeId) continue;
-    } else if (!source.entry.execution.outcomeNames?.includes(candidates[0].sourceHandle ?? "Done")) continue;
-    frame.transitions.push({ edgeId: candidates[0].id, targetNodeId: target.nodeId, targetOccurrenceId: execution.activityExecutionId });
+    frame.push({ nodeId: node.id, signature: JSON.stringify([id, entry.execution.status]) });
   }
   return frame;
 }
 
-type MotionState = { identity: string; token: number; expiresAt: number; nodePulses: Record<string, string>; edgePulses: Record<string, string>; incomingPulses: Record<string, string> };
-const emptyMotion: MotionState = { identity: "", token: 0, expiresAt: 0, nodePulses: {}, edgePulses: {}, incomingPulses: {} };
+type MotionState = { identity: string; token: number; expiresAt: number; nodePulses: Record<string, string> };
+const emptyMotion: MotionState = { identity: "", token: 0, expiresAt: 0, nodePulses: {} };
 
 /** Pulses newly confirmed updates; it is neither a history queue nor a clock for workflow execution. */
 export function useConfirmedExecutionMotion({ identity, enabled, ready, animateInitial = false, observationStatus = "connected", observationRevision, confirmedRevision, workflowExecutionId, ...input }: MotionInput & {
@@ -92,7 +48,7 @@ export function useConfirmedExecutionMotion({ identity, enabled, ready, animateI
 }) {
   const observing = enabled && observationStatus === "connected";
   const frame = JSON.stringify(confirmedExecutionMotionFrame({ ...input, workflowExecutionId }));
-  const tracker = useRef<{ identity: string; signatures: Map<string, string>; occurrences: Set<string>; eligibleTargets: Set<string> } | null>(null);
+  const tracker = useRef<{ identity: string; signatures: Map<string, string> } | null>(null);
   const continuity = useRef<{ identity: string; minimumRevision: number; suspendedAt: number | null } | null>(null);
   const [state, setState] = useState(emptyMotion);
   const sequence = useRef(0);
@@ -116,25 +72,18 @@ export function useConfirmedExecutionMotion({ identity, enabled, ready, animateI
     // Reconnection can publish Runtime before the retained canvas batch has caught up. Baseline only
     // a read started after that observation boundary; it need not catch every later polling tick.
     if (!ready || confirmedRevision === null || confirmedRevision < connection.minimumRevision) return;
-    const current = JSON.parse(frame) as MotionFrame;
+    const current = JSON.parse(frame) as MotionNode[];
     const previous = tracker.current;
     const firstBatch = animateInitial && initialRun.current !== workflowExecutionId;
     initialRun.current = workflowExecutionId;
-    const eligibleTargets = new Set([...(previous?.eligibleTargets ?? [])].filter(id => current.nodes.some(node => node.occurrenceId === id)));
-    const changedNodes = current.nodes.filter(node => previous ? previous.signatures.get(node.nodeId) !== node.signature : firstBatch);
-    for (const node of current.nodes) if (previous ? !previous.occurrences.has(node.occurrenceId) : firstBatch) eligibleTargets.add(node.occurrenceId);
-    const changedEdges = current.transitions.filter(edge => eligibleTargets.has(edge.targetOccurrenceId));
+    const changedNodes = current.filter(node => previous ? previous.signatures.get(node.nodeId) !== node.signature : firstBatch);
     // Consume the whole confirmed batch, including entries beyond the visual cap; never queue a later replay.
-    for (const edge of changedEdges) eligibleTargets.delete(edge.targetOccurrenceId);
-    tracker.current = { identity, signatures: new Map(current.nodes.map(node => [node.nodeId, node.signature])),
-      occurrences: new Set(current.nodes.map(node => node.occurrenceId)), eligibleTargets };
-    if (!changedNodes.length && !changedEdges.length) return;
+    tracker.current = { identity, signatures: new Map(current.map(node => [node.nodeId, node.signature])) };
+    if (!changedNodes.length) return;
     const token = ++sequence.current;
     const pulse = `${identity}:${token}`;
     setState({ identity, token, expiresAt: Date.now() + executionPulseDuration,
-      nodePulses: Object.fromEntries(changedNodes.slice(0, maxExecutionPulses).map(node => [node.nodeId, pulse])),
-      edgePulses: Object.fromEntries(changedEdges.slice(0, maxExecutionPulses).map(edge => [edge.edgeId, pulse])),
-      incomingPulses: Object.fromEntries(changedEdges.slice(0, maxExecutionPulses).map(edge => [edge.targetNodeId, pulse])) });
+      nodePulses: Object.fromEntries(changedNodes.slice(0, maxExecutionPulses).map(node => [node.nodeId, pulse])) });
   }, [animateInitial, confirmedRevision, frame, identity, observationRevision, observationStatus, observing, ready, workflowExecutionId]);
   useEffect(() => {
     if (!state.identity) return;
@@ -147,11 +96,8 @@ export function useConfirmedExecutionMotion({ identity, enabled, ready, animateI
   return state.identity === identity && observing && state.expiresAt > Date.now() ? state : emptyMotion;
 }
 
-export function decorateExecutionMotion(nodes: Node<WorkflowNodeData>[], edges: Edge<WorkflowEdgeData>[], motion: ReturnType<typeof useConfirmedExecutionMotion>) {
-  const decoratedNodes = nodes.map(node => node.data.executionPulse === motion.nodePulses[node.id] && node.data.incomingExecutionPulse === motion.incomingPulses[node.id] ? node
-    : { ...node, data: { ...node.data, executionPulse: motion.nodePulses[node.id], incomingExecutionPulse: motion.incomingPulses[node.id] } });
-  const decoratedEdges = edges.map(edge => edge.data?.executionPulse === motion.edgePulses[edge.id] ? edge
-    : { ...edge, data: { ...edge.data, executionPulse: motion.edgePulses[edge.id] } });
-  return { nodes: decoratedNodes.every((node, index) => node === nodes[index]) ? nodes : decoratedNodes,
-    edges: decoratedEdges.every((edge, index) => edge === edges[index]) ? edges : decoratedEdges };
+export function decorateExecutionMotion(nodes: Node<WorkflowNodeData>[], motion: ReturnType<typeof useConfirmedExecutionMotion>) {
+  const decorated = nodes.map(node => node.data.executionPulse === motion.nodePulses[node.id] ? node
+    : { ...node, data: { ...node.data, executionPulse: motion.nodePulses[node.id] } });
+  return decorated.every((node, index) => node === nodes[index]) ? nodes : decorated;
 }

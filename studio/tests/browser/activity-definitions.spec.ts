@@ -3702,17 +3702,12 @@ async function mockActivityDefinitionAuthoring(page: Page) {
     if (state.testRunInspectionMode === "unavailable") {
       return route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Activity inspection unavailable" }) });
     }
-    const outputs = state.testRunInspectionMode === "empty" ? [] : Array.from({ length: state.testRunOutputCount }, (_, index) => ({
-      name: index === 0 ? "Greeting" : `Output ${index + 1}`,
-      subject: "ActivityOutput",
-      type: { typeName: "System.String" },
-      captureMode: "DiagnosticSnapshot",
-      capturedAt: "2026-07-19T12:00:02Z",
-      snapshot: { kind: "string", preview: index === 0 ? "Hello, Ada!" : `recorded output ${index + 1}`, length: index === 0 ? 12 : 22 },
-      captureReason: "TestRun",
-      isSensitive: false,
-      metadata: {}
-    }));
+    const recorded = (name: string, subject: string, value: string) => ({
+      evidenceId: value, name, subject, type: { typeName: "System.String" }, captureMode: "Payload", accessState: "resolutionAvailable",
+      capturedAt: "2026-07-19T12:00:02Z", captureReason: "TestRun", isSensitive: false, metadata: {}
+    });
+    const outputs = state.testRunInspectionMode === "empty" ? [] : Array.from({ length: state.testRunOutputCount }, (_, index) =>
+      recorded(index === 0 ? "Greeting" : `Output ${index + 1}`, "ActivityOutput", index === 0 ? "Hello, Ada!" : `recorded output ${index + 1}`));
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
       activityExecutionId,
       workflowExecutionId,
@@ -3725,22 +3720,16 @@ async function mockActivityDefinitionAuthoring(page: Page) {
       scheduledAt: "2026-07-19T12:00:00Z",
       startedAt: "2026-07-19T12:00:01Z",
       completedAt: "2026-07-19T12:00:02Z",
-      provenance: { parentActivityExecutionId: null, schedulingActivityExecutionId: null, branchId: null, iterationId: null, invocationOrigin: [] },
+      parentActivityExecutionId: null,
       outcomeNames: ["Done"],
       incidents: [],
-      valueSnapshots: [...outputs, {
-        name: "Reference",
-        subject: "ActivityInput",
-        type: { typeName: "System.String" },
-        captureMode: "DiagnosticSnapshot",
-        capturedAt: "2026-07-19T12:00:02Z",
-        snapshot: { kind: "string", preview: "invoice-42", length: 10 },
-        captureReason: "TestRun",
-        isSensitive: false,
-        metadata: {}
-      }],
+      valueSnapshots: [...outputs, { ...recorded("Reference", "ActivityInput", "invoice-42"), inputKey: "reference" }],
       metadata: {}
     }) });
+  });
+  await page.route("**/fixture-values/*", route => {
+    const evidenceId = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-1)!);
+    return route.fulfill({ json: { evidenceId, payload: evidenceId } });
   });
   await page.route("**/design/activities/drafts/activity-draft-recovery", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(state.draft) }));
   return state;
@@ -3920,25 +3909,12 @@ function reusableActivityInspection() {
     activityType: "Contoso.InvoiceEvaluator",
     activityTypeVersion: "2.0.0",
     status: "Completed",
-    subStatus: null,
     executionSequence: 1,
     scheduledAt: "2026-07-17T10:00:00Z",
     startedAt: "2026-07-17T10:00:01Z",
     completedAt: "2026-07-17T10:00:02Z",
-    firstCheckpointId: "checkpoint:start",
-    lastCheckpointId: "checkpoint:complete",
     lastCommittedAt: "2026-07-17T10:00:02Z",
-    provenance: {
-      parentActivityExecutionId: null,
-      schedulingActivityExecutionId: null,
-      schedulingWorkflowExecutionId: "workflow-execution-1",
-      branchId: null,
-      iterationId: null,
-      executionPathId: null,
-      executionScopeId: "scope-invoice",
-      schedulingCause: null,
-      metadata: {}
-    },
+    parentActivityExecutionId: null,
     outcomeNames: [],
     incidents: [],
     valueSnapshots: [],
@@ -3976,7 +3952,8 @@ function authoringApiCapabilities() {
     { rel: "activity-draft-test-run-cancel", href: "publishing/activity-test-runs/{testRunId}/cancel", templated: true }
   ] }, { id: "elsa.api.runtime", contractVersion: "1", links: [
     { rel: "activity-executions", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions", templated: true },
-    { rel: "activity-execution", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}", templated: true }
+    { rel: "activity-execution", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}", templated: true },
+    { rel: "activity-execution-value-payload", href: "fixture-values/{evidenceId}", templated: true }
   ] }] };
 }
 

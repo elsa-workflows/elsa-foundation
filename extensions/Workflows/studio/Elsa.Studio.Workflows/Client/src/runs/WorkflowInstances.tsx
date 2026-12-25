@@ -85,7 +85,6 @@ import {
 import { isTerminalExecution, readObservedExecution, useExecutionObservation, type ExecutionObservationStatus } from "./useExecutionObservation";
 import type { WorkflowWeaverController } from "../weaver/workflowWeaver";
 import { useWorkflowInspectionContext } from "./useWorkflowInspectionContext";
-export { formatSnapshotPayload } from "./activities/RuntimeValueEvidence";
 import type { InstanceInspectorTab, WorkflowInstanceInspectionData } from "../editor/editorTypes";
 import {
   activityNodeKey,
@@ -951,8 +950,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     const node = root ? findActivityNode(root, nodeId, data?.activityCatalog) : null;
     const firstChild = node ? getChildSlots(node, data?.activityCatalog)[0]?.activities[0] : null;
     focusNodePath(firstChild?.nodeId ?? nodeId);
-    const occurrence = execution.iterationId && entry.iterationPosition && !entry.attempt ? `Iteration ${entry.iterationPosition}` : `Execution ${entry.position}`;
-    void restoreExecutionContext(execution, Boolean(firstChild) || !node, `${labelForExecution(execution)} · ${occurrence}`);
+    void restoreExecutionContext(execution, Boolean(firstChild) || !node, `${labelForExecution(execution)} · Execution ${entry.position}`);
     if (playback.window) void playback.inspectOccurrence(execution.activityExecutionId, Boolean(firstChild) || !node);
   };
 
@@ -1019,7 +1017,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
           selected.authoredActivityId, controller.signal, owner?.authoredActivityId, undefined, data.activityCatalog, false);
       }
       if (!isCurrent()) return;
-      const scopePage = scope.pages.get(execution.activityExecutionId) ?? await browseActivityExecutions(context, workflowExecutionId,
+      const scopePage = await browseActivityExecutions(context, workflowExecutionId,
         { executableNodeId: execution.executableNodeId, parentActivityExecutionId: execution.parentActivityExecutionId ?? undefined,
           anchorActivityExecutionId: execution.activityExecutionId }, controller.signal);
       prepared = { ...prepared, scopePage: { executionId: execution.activityExecutionId, page: scopePage } };
@@ -1195,9 +1193,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       if (!current()) throw new DOMException("Obsolete playback selection", "AbortError");
       if (inspection.workflowExecutionId !== workflowExecutionId || inspection.activityExecutionId !== entry.activityExecutionId)
         throw new ActivityPlaybackIdentityError();
-      execution = { ...activityExecutionSummaryFromInspection(inspection), provenance: inspection.provenance,
-        parentActivityExecutionId: inspection.provenance.parentActivityExecutionId, iterationId: inspection.provenance.iterationId,
-        executionSequence: inspection.executionSequence };
+      execution = activityExecutionSummaryFromInspection(inspection);
       prepared = { contextIdentity: runtimeValueContextId(context), workflowExecutionId, execution, inspection, values: new Map() };
       try {
         scope = await loadExecutionScope(context, workflowExecutionId, execution, { graph: data?.executableGraph,
@@ -2085,9 +2081,8 @@ function WorkflowInstanceCanvas({
     observationStatus, enabled: !inactive && !scopeLoading && !scoped.failed,
     observationRevision: refreshKey, confirmedRevision: scoped.confirmedRevision,
     ready: !scoped.loading && !scoped.anchoring, workflowExecutionId: details.instance.workflowExecutionId,
-    mode: canvas.mode === "sequence" ? "sequence" : (definitionVersion?.state.rootActivity ? resolveScope(definitionVersion.state.rootActivity, frames, activityCatalog)?.slot.mode : undefined),
-    nodes: canvas.nodes, edges: canvas.edges, observations: scoped.observations });
-  const animatedCanvas = decorateExecutionMotion(canvas.nodes, canvas.edges, motion);
+    nodes: canvas.nodes, observations: scoped.observations });
+  const animatedNodes = decorateExecutionMotion(canvas.nodes, motion);
   const focusCanvasNodeId = focusNodeId
     ? canvas.nodes.find(node => nodeRuntimeId(node) === focusNodeId)?.id ?? null
     : null;
@@ -2155,7 +2150,7 @@ function WorkflowInstanceCanvas({
         {definitionVersion && canvas.mode === "sequence" ? (
           <ReadOnlyWorkflowSequence
             key={scopeKey}
-            nodes={animatedCanvas.nodes}
+            nodes={animatedNodes}
             onSelectActivity={onSelectActivity}
             onSelectEvidence={onSelectEvidence}
             focusNodeId={visible && !scoped.loading ? focusCanvasNodeId : null}
@@ -2166,8 +2161,8 @@ function WorkflowInstanceCanvas({
         ) : canvas.nodes.length > 0 ? (
           <ReadOnlyWorkflowFlow
             key={`${details.instance.workflowExecutionId}:${scopeKey}`}
-            nodes={animatedCanvas.nodes}
-            edges={animatedCanvas.edges}
+            nodes={animatedNodes}
+            edges={canvas.edges}
             onInit={setFlowInstance}
             onSelectActivity={onSelectActivity}
             onSelectEvidence={onSelectEvidence}
@@ -2603,7 +2598,7 @@ function WorkflowInstanceInspector({
                         {Object.entries(details.outputs).map(([name, output]) => (
                           <article className="wf-runtime-input wf-workflow-output" role="listitem" key={name}>
                             <header><strong>{name}</strong><small>Captured <StudioTimestamp value={output.capturedAt} fallback="—" /></small></header>
-                            {output.isRedacted ? <p>{output.redactionReason || "This output is redacted."}</p> : <RuntimeCapturedValue value={output.value} captureMode={output.captureMode} />}
+                            {output.isRedacted ? <p>{output.redactionReason || "This output is redacted."}</p> : <RuntimeCapturedValue value={output.value} />}
                           </article>
                         ))}
                       </div>

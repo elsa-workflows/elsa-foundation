@@ -19,7 +19,7 @@ const summary = (id = "write-4", node = "write", parent: string | null = "body-4
   parentActivityExecutionId: parent, metadata: {}
 });
 const inspection = (value: ActivityExecutionStateSummary): ActivityExecutionInspection => ({ ...value,
-  executionSequence: 1, provenance: { parentActivityExecutionId: value.parentActivityExecutionId, iterationId: value.iterationId, metadata: {} },
+  executionSequence: 1, parentActivityExecutionId: value.parentActivityExecutionId,
   outcomeNames: [], valueSnapshots: [], incidents: []
 });
 const graph = { factsByNodeId: new Map(["root", "do", "body", "write"].map(node => [node, { authoredActivityId: node, executableNodeId: node }])) } as unknown as ExecutableActivityGraph;
@@ -29,26 +29,19 @@ const options = (extra = {}) => ({ graph, includeSelf: false, labelFor, signal: 
 
 beforeEach(() => {
   vi.resetAllMocks(); tree.clear();
-  for (const value of [summary(), { ...summary("body-4", "body", "do-1"), iterationId: "iteration-4" }, summary("do-1", "do", "root-1"), summary("root-1", "root", null)]) tree.set(value.activityExecutionId, inspection(value));
+  for (const value of [summary(), summary("body-4", "body", "do-1"), summary("do-1", "do", "root-1"), summary("root-1", "root", null)]) tree.set(value.activityExecutionId, inspection(value));
   api.inspect.mockImplementation(async (_context, _run, id) => { const value = tree.get(id); if (!value) throw new Error("Unavailable"); return value; });
   api.supported.mockResolvedValue(true);
-  api.browse.mockImplementation(async (_context, _run, query) => ({ totalCount: 10, items: [{ execution: summary(query.anchorActivityExecutionId, query.executableNodeId), iterationPosition: 4 }] }));
+  api.browse.mockImplementation(async (_context, _run, query) => ({ totalCount: 10, items: [{ execution: summary(query.anchorActivityExecutionId, query.executableNodeId) }] }));
 });
 
-it("resolves exact nested ancestry and reads an iteration position inside its exact parent", async () => {
+it("resolves exact nested ancestry from the recorded parents", async () => {
   const result = await loadExecutionScope(context, "run", summary(), options());
   expect(result.scopes.map(item => [item.execution.activityExecutionId, item.label])).toEqual([
-    ["root-1", "root"], ["do-1", "do"], ["body-4", "body · Iteration 4"]
+    ["root-1", "root"], ["do-1", "do"], ["body-4", "body"]
   ]);
-  expect(api.browse).toHaveBeenCalledWith(context, "run", { executableNodeId: "body", parentActivityExecutionId: "do-1", anchorActivityExecutionId: "body-4", limit: 1 }, expect.any(AbortSignal));
-  expect(result.activities[0].activityExecutionId).toBe("write-4");
-});
-
-it("keeps retry attempts distinct from iteration numbering", async () => {
-  tree.set("body-4", { ...tree.get("body-4")!, attempt: { attemptNumber: 2, firstAttemptActivityExecutionId: "body-first" } });
-  const result = await loadExecutionScope(context, "run", summary(), options());
-  expect(result.scopes.at(-1)?.label).toBe("body");
   expect(api.browse).not.toHaveBeenCalled();
+  expect(result.activities[0].activityExecutionId).toBe("write-4");
 });
 
 it("does not cross from one parallel parent into another", async () => {
@@ -282,7 +275,7 @@ it("waits for the destination's visible captured values and never prefetches sen
   mount(); await current.choose(summary(), graph, labelFor); mount();
   const next = summary("write-5");
   const captured = { name: "Value", inputKey: "Value", evidenceId: "value-5", subject: "ActivityInput" as const,
-    captureMode: "Payload", captureState: "payloadCaptured", accessState: "resolutionAvailable", isSensitive: false,
+    captureMode: "Payload", accessState: "resolutionAvailable" as const, isSensitive: false,
     capturedAt: "2026-11-02T09:00:00Z", captureReason: "Diagnostic policy", metadata: {} };
   tree.set(next.activityExecutionId, { ...inspection(next), valueSnapshots: [captured, { ...captured, name: "Secret", inputKey: "Secret", evidenceId: "secret-5", isSensitive: true }] });
   let release!: (value: { payload: string }) => void;
@@ -292,19 +285,19 @@ it("waits for the destination's visible captured values and never prefetches sen
   mount(); expect(current.execution?.activityExecutionId).toBe("write-4");
   expect(current.loading).toBe(true);
   expect(api.payload).toHaveBeenCalledTimes(1);
-  expect(api.payload).toHaveBeenCalledWith(context, "run", "write-5", "value-5", "Payload", expect.any(AbortSignal));
+  expect(api.payload).toHaveBeenCalledWith(context, "run", "write-5", "value-5", expect.any(AbortSignal));
   release({ payload: "Current: 5" }); await task; mount();
   expect(current.execution?.activityExecutionId).toBe("write-5");
   expect([...current.prepared!.values.values()]).toEqual([{ status: "ready", payload: "Current: 5" }]);
 });
 
 it("stages a nested scope's selected child and overlays before committing its breadcrumb", async () => {
-  const nextBody = { ...summary("body-5", "body", "do-1"), iterationId: "iteration-5" };
+  const nextBody = summary("body-5", "body", "do-1");
   const nextWrite = summary("write-5", "write", "body-5");
   tree.set(nextBody.activityExecutionId, inspection(nextBody)); tree.set(nextWrite.activityExecutionId, inspection(nextWrite));
   api.browse.mockImplementation(async (_context, _run, query) => query.executableNodeId === "write"
     ? { totalCount: 1, items: [{ execution: query.ancestorActivityExecutionId === "body-5" ? nextWrite : summary(), position: 1 }] }
-    : { totalCount: 10, items: [{ execution: nextBody, iterationPosition: 5, position: 5 }] });
+    : { totalCount: 10, items: [{ execution: nextBody, position: 5 }] });
   mount({ canvasOwnerId: "body", visibleNodeIds: ["write"] });
   await current.choose(summary(), graph, labelFor); mount();
   const previous = current.prepared;
@@ -325,7 +318,7 @@ it("stages a nested scope's selected child and overlays before committing its br
 it.each(["password", "declaration", "authored", "compiled"])("does not prefetch values protected by %s sensitivity", async sensitivity => {
   const next = summary("write-5");
   tree.set(next.activityExecutionId, { ...inspection(next), valueSnapshots: [{ name: "Token", inputKey: "token", evidenceId: "secret",
-    subject: "ActivityInput", captureMode: "Payload", captureState: "payloadCaptured", accessState: "resolutionAvailable", isSensitive: false,
+    subject: "ActivityInput", captureMode: "Payload", accessState: "resolutionAvailable" as const, isSensitive: false,
     capturedAt: "2026-11-02T09:00:00Z", captureReason: "Diagnostic policy", metadata: {} }] });
   const protectedGraph = { ...graph, factsByNodeId: new Map(graph.factsByNodeId) };
   protectedGraph.factsByNodeId.set("write", { ...graph.factsByNodeId.get("write")!,
@@ -341,7 +334,7 @@ it.each(["password", "declaration", "authored", "compiled"])("does not prefetch 
 it("commits valid run data when an individual captured value is unavailable", async () => {
   const next = summary("write-5");
   tree.set(next.activityExecutionId, { ...inspection(next), outcomeNames: ["Done"], valueSnapshots: [{ name: "Value", inputKey: "Value", evidenceId: "unavailable",
-    subject: "ActivityInput", captureMode: "Payload", captureState: "payloadCaptured", accessState: "resolutionAvailable", isSensitive: false,
+    subject: "ActivityInput", captureMode: "Payload", accessState: "resolutionAvailable" as const, isSensitive: false,
     capturedAt: "2026-11-02T09:00:00Z", captureReason: "Diagnostic policy", metadata: {} }] });
   api.payload.mockRejectedValue(Object.assign(new Error("Captured payload is unavailable"), { status: 409 }));
   mount(); expect(await current.choose(next, graph, labelFor)).toBe(true); mount();
@@ -366,7 +359,7 @@ it("keeps exact attached selection when incidents are unavailable in selected an
 it("prepares Journal execution identity without reading hidden captured-value payloads", async () => {
   const selected = summary();
   const captured = { name: "Result", evidenceId: "journal-output", subject: "ActivityOutput" as const,
-    captureMode: "Payload", captureState: "payloadCaptured", accessState: "resolutionAvailable", isSensitive: false,
+    captureMode: "Payload", accessState: "resolutionAvailable" as const, isSensitive: false,
     capturedAt: "2026-11-02T09:00:00Z", captureReason: "Diagnostic policy", metadata: {} };
   tree.set(selected.activityExecutionId, { ...inspection(selected), valueSnapshots: [captured] });
   const scope = await loadExecutionScope(context, "run", selected, options());
@@ -377,7 +370,7 @@ it("prepares Journal execution identity without reading hidden captured-value pa
   expect(prepared.values.size).toBe(0); expect(api.payload).not.toHaveBeenCalled();
 });
 
-it("resolves known outer-graph execution scopes synchronously and falls back when async metadata is needed", () => {
+it("resolves known outer-graph execution scopes synchronously and falls back when the ancestry is unknown", () => {
   const rootExec = summary("root-1", "root", null);
   const doExec = summary("do-1", "do", "root-1");
   const bodyExec = summary("body-1", "body", "do-1");
@@ -396,40 +389,37 @@ it("resolves known outer-graph execution scopes synchronously and falls back whe
     ["root-1", "root"], ["do-1", "do"], ["body-1", "body"]
   ]);
 
-  // Sibling in the same active scope preserves existing scope chain (including iteration labels).
-  const iterScopes: ExecutionScopeEntry[] = [
+  // Sibling in the same active scope preserves existing scope chain (including its labels).
+  const activeScopes: ExecutionScopeEntry[] = [
     { execution: rootExec, label: "root" },
     { execution: doExec, label: "do" },
-    { execution: { ...bodyExec, iterationId: "iter-1" }, label: "body · Iteration 1" }
+    { execution: bodyExec, label: "body · Execution 1" }
   ];
   const siblingScopes = resolveKnownExecutionScope("run", writeB, {
     graph,
     includeSelf: false,
-    currentScopes: iterScopes,
+    currentScopes: activeScopes,
     knownActivities: known,
     labelFor
   });
   expect(siblingScopes).toBeTruthy();
-  expect(sameExecutionScopes(iterScopes, siblingScopes!)).toBe(true);
+  expect(sameExecutionScopes(activeScopes, siblingScopes!)).toBe(true);
 
   // Clicking an ancestor crumb or root resolves synchronously.
   expect(resolveKnownExecutionScope("run", rootExec, {
-    graph, includeSelf: false, currentScopes: iterScopes, knownActivities: known, labelFor
+    graph, includeSelf: false, currentScopes: activeScopes, knownActivities: known, labelFor
   })).toEqual([]);
   expect(resolveKnownExecutionScope("run", doExec, {
-    graph, includeSelf: true, currentScopes: iterScopes, knownActivities: known, labelFor
+    graph, includeSelf: true, currentScopes: activeScopes, knownActivities: known, labelFor
   })?.map(item => item.execution.activityExecutionId)).toEqual(["root-1", "do-1"]);
 
-  // Falls back to async load when ancestry is unknown, unlabelled iteration, or outside the outer graph.
+  // Falls back to async load when ancestry is unknown or outside the outer graph.
   const unknownParent = { ...writeA, parentActivityExecutionId: undefined };
   expect(resolveKnownExecutionScope("run", unknownParent, {
     graph, includeSelf: false, currentScopes: [], knownActivities: known, labelFor
   })).toBeNull();
-  expect(resolveKnownExecutionScope("run", writeA, {
-    graph, includeSelf: false, currentScopes: [], knownActivities: [rootExec, doExec, { ...bodyExec, iterationId: "iter-1" }], labelFor
-  })).toBeNull();
   expect(resolveKnownExecutionScope("run", summary("private-1", "private-child", "body-1"), {
-    graph, includeSelf: false, currentScopes: iterScopes, knownActivities: known, labelFor
+    graph, includeSelf: false, currentScopes: activeScopes, knownActivities: known, labelFor
   })).toBeNull();
 
   // Scope membership check validates run, node, and ancestor ancestry without guessing unknown parents.

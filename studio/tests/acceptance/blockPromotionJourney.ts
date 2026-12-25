@@ -71,16 +71,16 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     // A step inside a reusable activity call reports the call's template root as its authored id, and the kernel host
     // serves no layout to name it (#6704). Its parents lead to the call that ran it. The kernel host keeps no activity
     // input values (#5647), so the text each call passed to its body is not read back here.
-    type Execution = { activityExecutionId: string; executableNodeId: string; authoredActivityId: string; activityType: string; status: string; provenance: { parentActivityExecutionId: string | null } };
+    type Execution = { activityExecutionId: string; executableNodeId: string; authoredActivityId: string; activityType: string; status: string; parentActivityExecutionId: string | null };
     const executions = (await api<{ items: { execution: Execution }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions`)).items.map(item => item.execution);
     const byId = new Map(executions.map(execution => [execution.activityExecutionId, execution]));
     const inside: { call: string; status: string; path: string[] }[] = [];
     for (const execution of executions.filter(item => item.activityType === "Elsa.WriteLine" && item.authoredActivityId === "root" && item.executableNodeId !== "root")) {
       const path: string[] = [];
-      let parent = execution.provenance.parentActivityExecutionId ? byId.get(execution.provenance.parentActivityExecutionId) : undefined;
+      let parent = execution.parentActivityExecutionId ? byId.get(execution.parentActivityExecutionId) : undefined;
       while (parent && parent.authoredActivityId === "root" && parent.executableNodeId !== "root") {
         path.push(parent.executableNodeId);
-        parent = parent.provenance.parentActivityExecutionId ? byId.get(parent.provenance.parentActivityExecutionId) : undefined;
+        parent = parent.parentActivityExecutionId ? byId.get(parent.parentActivityExecutionId) : undefined;
       }
       expect(parent, `The call that ran ${execution.activityExecutionId}`).toBeTruthy();
       inside.push({ call: parent!.authoredActivityId, status: execution.status, path });

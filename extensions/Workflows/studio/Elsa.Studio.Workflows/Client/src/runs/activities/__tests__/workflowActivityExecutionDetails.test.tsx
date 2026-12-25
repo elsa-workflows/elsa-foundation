@@ -13,7 +13,6 @@ import {
   buildInstanceCanvas,
   combineActivityExecutions,
   activityExecutionSummaryFromInspection,
-  formatSnapshotPayload,
   getIncidentStackTrace,
   loadActiveIncidentActivitySummaries
 } from "../../WorkflowInstances";
@@ -30,7 +29,7 @@ import type {
   WorkflowExecutableNode
 } from "../../../workflow-model/workflowTypes";
 import { bpmnStructureKind } from "../../../bpmn/bpmnTypes";
-import { runtimeValueContextId, runtimeValuePayloadKey } from "../RuntimeValueEvidence";
+import { formatCapturedPayload, runtimeValueContextId } from "../RuntimeValueEvidence";
 import type { PreparedAttachedExecution } from "../../../test-runs/prepareAttachedExecution";
 import { buildExecutableActivityGraph, type ExecutableGraphNodeFacts } from "../../../executables/executableGraph";
 import { ifActivity, ifNode, bpmnActivity, flowchartActivity, flowchartNode, forEachActivity, forEachNode, leafNode, writeLine } from "../../../__tests__/fixtures";
@@ -129,18 +128,11 @@ const activity: ActivityExecutionStateSummary = {
   activityType: "Elsa.WriteLine",
   activityTypeVersion: "1.0.0",
   status: "Completed",
-  subStatus: null,
   scheduledAt: "2026-07-09T10:00:00Z",
   startedAt: "2026-07-09T10:00:01Z",
   completedAt: "2026-07-09T10:00:02Z",
-  schedulingActivityExecutionId: null,
   parentActivityExecutionId: null,
-  branchId: null,
-  iterationId: null,
-  callStackDepth: null,
   incidentIds: [],
-  faultCount: 0,
-  aggregateFaultCount: 0,
   metadata: {}
 };
 
@@ -184,25 +176,11 @@ function inspection(valueSnapshots: ActivityExecutionInspection["valueSnapshots"
     activityType: activity.activityType,
     activityTypeVersion: activity.activityTypeVersion,
     status: activity.status,
-    subStatus: activity.subStatus,
     executionSequence: 1,
     scheduledAt: activity.scheduledAt,
     startedAt: activity.startedAt,
     completedAt: activity.completedAt,
-    firstCheckpointId: "checkpoint:start",
-    lastCheckpointId: "checkpoint:complete",
     lastCommittedAt: activity.completedAt,
-    provenance: {
-      parentActivityExecutionId: null,
-      schedulingActivityExecutionId: null,
-      schedulingWorkflowExecutionId: activity.workflowExecutionId,
-      branchId: null,
-      iterationId: null,
-      executionPathId: null,
-      executionScopeId: null,
-      schedulingCause: null,
-      metadata: {}
-    },
     outcomeNames,
     incidents: [],
     valueSnapshots,
@@ -215,19 +193,22 @@ function valueEvidence(overrides: Partial<ActivityExecutionInspectionValueSnapsh
     evidenceId: "evidence-1",
     name: "Captured value",
     subject: "ActivityInput",
-    captureMode: "DiagnosticSnapshot",
-    captureState: "diagnosticSnapshotCaptured",
-    state: "captured",
+    inputKey: "value",
+    captureMode: "Payload",
     type: { kind: "alias", id: "Int32", schema: null },
     capturedAt: "2026-07-09T10:00:01Z",
-    payload: null,
-    snapshot: null,
-    captureReason: "Diagnostic snapshot captured.",
+    captureReason: "The run recorded this value.",
     isSensitive: false,
     accessState: "resolutionAvailable",
     metadata: {},
     ...overrides
   };
+}
+
+/** Serves the recorded values by evidence id, as the payload relation does. */
+function resolveValues(values: Record<string, unknown>) {
+  vi.mocked(getActivityExecutionValuePayload).mockImplementation(async (_context, _workflowExecutionId, _activityExecutionId, evidenceId) =>
+    ({ evidenceId, payload: values[evidenceId] }));
 }
 
 const notifications = { notify: vi.fn((_input: { level: string; title: string; message?: string }) => ({ id: "test", update() {}, dismiss() {} })), track: <T,>(work: Promise<T>) => work };
@@ -363,44 +344,21 @@ describe("WorkflowActivityExecutionDetails", () => {
     expect(container.textContent).not.toContain("Renamed live catalog label");
   });
 
-  it("loads and renders diagnostic snapshots for selected execution inputs and outputs", async () => {
+  it("loads the recorded inputs and outputs of the selected execution", async () => {
     vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([
-      {
-        name: "Message",
-        subject: "ActivityInput",
-        captureMode: "DiagnosticSnapshot",
-        state: "captured",
-        type: { typeName: "System.String" },
-        capturedAt: "2026-07-09T10:00:01Z",
-        snapshot: { kind: "string", typeName: "String", preview: "Hello at runtime", length: 16, truncated: false },
-        captureReason: "Diagnostic snapshot captured.",
-        isSensitive: false,
-        metadata: {}
-      },
-      {
-        name: "Result",
-        subject: "ActivityOutput",
-        captureMode: "DiagnosticSnapshot",
-        state: "captured",
-        type: { typeName: "System.String" },
-        capturedAt: "2026-07-09T10:00:02Z",
-        snapshot: { kind: "object", typeName: "Result", properties: [{ name: "id", value: { kind: "string", preview: "customer-1", length: 10, truncated: false } }], truncated: false },
-        captureReason: "Diagnostic snapshot captured.",
-        isSensitive: false,
-        metadata: {}
-      }
+      valueEvidence({ evidenceId: "message", inputKey: "message", name: "Message", type: { typeName: "System.String" } }),
+      valueEvidence({ evidenceId: "result", name: "Result", subject: "ActivityOutput" })
     ]));
+    resolveValues({ message: "Hello at runtime", result: { id: "customer-1" } });
 
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
 
     await waitFor(() => expect(container.textContent).toContain("Hello at runtime"));
+    await waitFor(() => expect(container.textContent).toContain("customer-1"));
     expect(getActivityExecutionInspection).toHaveBeenCalledWith(context, "wf-1", "ae-1", expect.any(AbortSignal));
-    expect(container.textContent).toContain("Inputs");
-    expect(container.textContent).toContain("Outputs");
-    expect(container.textContent).toContain("Message");
-    expect(container.textContent).toContain("Result");
-    expect(container.textContent).toContain("customer-1");
+    expect(getActivityExecutionValuePayload).toHaveBeenCalledWith(context, "wf-1", "ae-1", "message", expect.any(AbortSignal));
     expect(container.textContent).toContain("System.String");
+    expect(container.textContent).toContain("Int32");
 
     const inputSection = [...container.querySelectorAll<HTMLElement>(".wf-instance-section")]
       .find(section => section.querySelector("h4")?.textContent?.includes("Inputs"));
@@ -431,17 +389,13 @@ describe("WorkflowActivityExecutionDetails", () => {
         evidenceId: "output-1",
         name: "Primary result",
         subject: "ActivityOutput",
-        captureMode: "DiagnosticSnapshot",
-        accessState: "visible",
-        snapshot: { kind: "string", preview: "first", length: 5, truncated: false }
+        captureMode: "Payload"
       }),
       valueEvidence({
         evidenceId: "output-2",
         name: "Secondary result",
         subject: "ActivityOutput",
-        captureMode: "DiagnosticSnapshot",
-        accessState: "visible",
-        snapshot: { kind: "string", preview: "second", length: 6, truncated: false }
+        captureMode: "Payload"
       })
     ], ["Approved", "Completed"]));
 
@@ -450,49 +404,13 @@ describe("WorkflowActivityExecutionDetails", () => {
 
     const outputs = [...container.querySelectorAll<HTMLElement>(".wf-instance-section")]
       .find(section => section.querySelector("h4")?.textContent?.includes("Outputs"));
-    expect((outputs?.textContent?.match(/Diagnostic Snapshot/g) ?? [])).toHaveLength(1);
+    expect((outputs?.textContent?.match(/Payload/g) ?? [])).toHaveLength(1);
     expect(outputs?.querySelectorAll("[role=listitem]")).toHaveLength(2);
 
     const outcomes = [...container.querySelectorAll<HTMLElement>(".wf-instance-section")]
       .find(section => section.querySelector("h4")?.textContent?.includes("Outcomes"));
     expect([...(outcomes?.querySelectorAll<HTMLElement>("[role=listitem]") ?? [])]
       .map(item => item.textContent?.trim())).toEqual(["Approved", "Completed"]);
-  });
-
-  it("starts Activity object values compact and preserves empty and falsy members on expansion", async () => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({
-      subject: "ActivityOutput",
-      name: "Result",
-      accessState: "visible",
-      snapshot: {
-        kind: "object",
-        typeName: "Result",
-        properties: [
-          { name: "empty", value: { kind: "string", preview: "", length: 0, truncated: false } },
-          { name: "enabled", value: { kind: "scalar", value: false } },
-          { name: "attempts", value: { kind: "number", value: 0 } },
-          { name: "missing", value: { kind: "null" } }
-        ],
-        truncated: false
-      }
-    })]));
-
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-    await waitFor(() => expect(container.textContent).toContain("Result"));
-
-    const output = [...container.querySelectorAll<HTMLElement>(".wf-instance-section")]
-      .find(section => section.querySelector("h4")?.textContent?.includes("Outputs"));
-    const snapshot = output?.querySelector<HTMLDetailsElement>(".wf-runtime-snapshot-node");
-    expect(snapshot?.open).toBe(false);
-
-    snapshot?.querySelector("summary")?.click();
-    await waitFor(() => {
-      expect(snapshot?.open).toBe(true);
-      expect(snapshot?.textContent).toContain('""');
-      expect(snapshot?.textContent).toContain("false");
-      expect(snapshot?.textContent).toContain("0");
-      expect(snapshot?.textContent).toContain("null");
-    });
   });
 
   it("explains when runtime inspection recorded no outcomes", async () => {
@@ -503,68 +421,14 @@ describe("WorkflowActivityExecutionDetails", () => {
     await waitFor(() => expect(container.textContent).toContain("No runtime outcomes were recorded for this execution."));
   });
 
-  it("resolves metadata-only detail evidence through the payload capability and renders its diagnostic tree", async () => {
-    const snapshot = valueEvidence();
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([snapshot]));
-    vi.mocked(getActivityExecutionValuePayload).mockResolvedValue({
-      evidenceId: "evidence-1",
-      captureMode: "DiagnosticSnapshot",
-      payload: {
-        kind: "object",
-        typeName: "Result",
-        properties: [
-          { name: "status", value: { kind: "string", preview: "diagnostic tree readable value", length: 28, truncated: false } },
-          { name: "empty", value: { kind: "string", preview: "", length: 0, truncated: false } }
-        ],
-        truncated: false
-      }
-    });
-
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-
-    await waitFor(() => expect(container.textContent).toContain("diagnostic tree readable value"));
-    expect(getActivityExecutionValuePayload).toHaveBeenCalledWith(
-      context,
-      "wf-1",
-      "ae-1",
-      "evidence-1",
-      "DiagnosticSnapshot",
-      expect.any(AbortSignal)
-    );
-    expect(container.textContent).toContain("Int32");
-    expect(container.textContent).toContain('""');
-    expect(container.querySelector(".wf-runtime-snapshot-node")).not.toBeNull();
-    expect(container.textContent).not.toContain('"kind": "object"');
-  });
-
-  it("renders a resolved Payload as raw data even when the object has a kind property", async () => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({
-      captureMode: "Payload",
-      captureState: "payloadCaptured"
-    })]));
-    vi.mocked(getActivityExecutionValuePayload).mockResolvedValue({
-      evidenceId: "evidence-1",
-      captureMode: "Payload",
-      payload: { kind: "string", preview: "This is raw payload data." }
-    });
-
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-
-    await waitFor(() => expect(container.textContent).toContain('"kind": "string"'));
-    expect(container.textContent).toContain("This is raw payload data.");
-    expect(container.querySelector(".wf-runtime-snapshot-node")).toBeNull();
-  });
-
   it("requires a fresh explicit action for sensitive evidence after a selection change with slash-containing IDs", async () => {
     vi.mocked(getActivityExecutionInspection).mockImplementation(async (_context, workflowExecutionId, activityExecutionId) => ({ ...inspection([valueEvidence({
       name: "Secret",
       captureMode: "Payload",
-      captureState: "payloadCaptured",
       isSensitive: true
     })]), workflowExecutionId, activityExecutionId }));
     vi.mocked(getActivityExecutionValuePayload).mockResolvedValue({
       evidenceId: "evidence-1",
-      captureMode: "Payload",
       payload: "TOP_SECRET_RAW_VALUE"
     });
 
@@ -592,28 +456,23 @@ describe("WorkflowActivityExecutionDetails", () => {
     nextShowButton.click();
     await waitFor(() => expect(getActivityExecutionValuePayload).toHaveBeenCalledTimes(2));
     expect(getActivityExecutionValuePayload).toHaveBeenLastCalledWith(
-      context, "wf", "a/b", "evidence-1", "Payload", expect.any(AbortSignal));
+      context, "wf", "a/b", "evidence-1", expect.any(AbortSignal));
   });
 
-  it("does not request redacted, unavailable, metadata-only, off, or permission-required evidence", async () => {
+  it("does not request redacted, unavailable or permission-required values", async () => {
     vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([
-      valueEvidence({ evidenceId: "redacted", name: "Redacted", captureMode: "Payload", captureState: "payloadCaptured", payload: "REDACTED_INLINE_SECRET", accessState: "redacted" }),
-      valueEvidence({ evidenceId: "permission", name: "Needs permission", captureMode: "Payload", captureState: "payloadCaptured", payload: "NO_PERMISSION_INLINE_SECRET", accessState: "resolutionPermissionRequired" }),
-      valueEvidence({ evidenceId: "permission-hidden", name: "Permission hidden", captureMode: "Payload", captureState: "payloadCaptured", payload: "PERMISSION_HIDDEN_INLINE_SECRET", accessState: "permissionHidden" }),
-      valueEvidence({ evidenceId: "sensitive-permission", name: "Sensitive permission", captureMode: "Payload", captureState: "payloadCaptured", payload: "SENSITIVE_PERMISSION_SECRET", accessState: "resolutionPermissionRequired", isSensitive: true }),
-      valueEvidence({ evidenceId: "metadata", name: "Metadata only", captureMode: "Metadata", captureState: "metadataOnly", payload: "METADATA_INLINE_SECRET", accessState: "unavailable", captureReason: "Policy is set to Metadata." }),
-      valueEvidence({ evidenceId: "off", name: "Off", captureMode: "None", captureState: "notCaptured", payload: "OFF_INLINE_SECRET", accessState: "unavailable", captureReason: "Input capture is off." })
+      valueEvidence({ evidenceId: "redacted", inputKey: "redacted", accessState: "redacted" }),
+      valueEvidence({ evidenceId: "permission", inputKey: "permission", accessState: "resolutionPermissionRequired" }),
+      valueEvidence({ evidenceId: "withheld", inputKey: "withheld", captureMode: "MetadataOnly", accessState: "unavailable", isSensitive: true, captureReason: "The run did not record this value." }),
+      valueEvidence({ evidenceId: "too-large", inputKey: "too-large", captureMode: "MetadataOnly", accessState: "unavailable", captureReason: "This value was too large to record." })
     ]));
 
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
 
     await waitFor(() => expect(container.textContent).toContain("Additional permission is required"));
-    expect(container.textContent).toContain("Captured run data is hidden by permissions.");
-    expect(container.textContent).toContain("Policy is set to Metadata.");
-    expect(container.textContent).toContain("Input capture is off.");
-    expect(container.textContent).not.toContain("INLINE_SECRET");
-    expect(container.textContent).not.toContain("SENSITIVE_PERMISSION_SECRET");
-    expect(container.textContent).not.toContain("PERMISSION_HIDDEN_INLINE_SECRET");
+    expect(container.textContent).toContain("Captured run data is redacted.");
+    expect(container.textContent).toContain("The run did not record this value.");
+    expect(container.textContent).toContain("This value was too large to record.");
     expect(container.textContent).not.toContain("Show captured value");
     expect(getActivityExecutionValuePayload).not.toHaveBeenCalled();
   });
@@ -623,9 +482,9 @@ describe("WorkflowActivityExecutionDetails", () => {
     vi.mocked(getActivityExecutionInspection).mockImplementation(async (_context, _workflowExecutionId, activityExecutionId) =>
       ({ ...inspection(activityExecutionId === "ae-1" ? [oldSnapshot] : []), activityExecutionId }));
 
-    let resolvePayload!: (value: { evidenceId: string; captureMode: string; payload: unknown }) => void;
+    let resolvePayload!: (value: { evidenceId: string; payload: unknown }) => void;
     let payloadSignal: AbortSignal | undefined;
-    vi.mocked(getActivityExecutionValuePayload).mockImplementation((_context, _workflowExecutionId, _activityExecutionId, _evidenceId, _captureMode, signal) => {
+    vi.mocked(getActivityExecutionValuePayload).mockImplementation((_context, _workflowExecutionId, _activityExecutionId, _evidenceId, signal) => {
       payloadSignal = signal;
       return new Promise(resolve => { resolvePayload = resolve; });
     });
@@ -637,7 +496,7 @@ describe("WorkflowActivityExecutionDetails", () => {
     rerender(<WorkflowActivityExecutionDetails context={context} activity={{ ...activity, activityExecutionId: "ae-2" }} activityCatalog={catalog} />);
     await waitFor(() => expect(getActivityExecutionInspection).toHaveBeenCalledWith(context, "wf-1", "ae-2", expect.any(AbortSignal)));
     expect(payloadSignal?.aborted).toBe(true);
-    resolvePayload({ evidenceId: "old-evidence", captureMode: "DiagnosticSnapshot", payload: "STALE_OLD_ACTIVITY_VALUE" });
+    resolvePayload({ evidenceId: "old-evidence", payload: "STALE_OLD_ACTIVITY_VALUE" });
     await new Promise(resolve => setTimeout(resolve, 0));
 
     expect(container.textContent).not.toContain("STALE_OLD_ACTIVITY_VALUE");
@@ -649,15 +508,14 @@ describe("WorkflowActivityExecutionDetails", () => {
     vi.mocked(getActivityExecutionInspection)
       .mockResolvedValueOnce(inspection([valueEvidence()]))
       .mockResolvedValueOnce(inspection([valueEvidence({
-        snapshot: { kind: "redacted", reason: "permission-changed" },
         accessState: "redacted",
         captureReason: "Captured run data is redacted."
       })]));
 
     let payloadSignal: AbortSignal | undefined;
-    vi.mocked(getActivityExecutionValuePayload).mockImplementation(async (_context, _workflowExecutionId, _activityExecutionId, _evidenceId, _captureMode, signal) => {
+    vi.mocked(getActivityExecutionValuePayload).mockImplementation(async (_context, _workflowExecutionId, _activityExecutionId, _evidenceId, signal) => {
       payloadSignal = signal;
-      return { evidenceId: "evidence-1", captureMode: "DiagnosticSnapshot", payload: "VALUE_BEFORE_PERMISSION_CHANGE" };
+      return { evidenceId: "evidence-1", payload: "VALUE_BEFORE_PERMISSION_CHANGE" };
     });
 
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
@@ -671,83 +529,28 @@ describe("WorkflowActivityExecutionDetails", () => {
     expect(getActivityExecutionValuePayload).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ["metadata-only detail", "DiagnosticSnapshot", false],
-    ["inline diagnostic", "DiagnosticSnapshot", true],
-    ["inline payload", "Payload", true]
-  ] as const)("handles loading and retry for %s evidence without using unauthorized inline fields", async (_label, captureMode, inline) => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({
-      subject: "ActivityOutput", captureMode,
-      captureState: captureMode === "Payload" ? "payloadCaptured" : "diagnosticSnapshotCaptured",
-      ...(inline ? {
-        payload: "INLINE_UNAUTHORIZED_VALUE",
-        snapshot: { kind: "string", preview: "INLINE_UNAUTHORIZED_VALUE" }
-      } : {})
-    })]));
-    let rejectPending!: (reason: unknown) => void;
-    const pending = new Promise<{ evidenceId: string; captureMode: string; payload: unknown }>((_resolve, reject) => {
-      rejectPending = reject;
-    });
+  it("retries a value that could not be loaded", async () => {
+    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({ subject: "ActivityOutput" })]));
     vi.mocked(getActivityExecutionValuePayload)
-      .mockImplementationOnce(() => pending)
-      .mockResolvedValueOnce({ evidenceId: "evidence-1", captureMode, payload: "retried value" });
+      .mockRejectedValueOnce(new Error("temporary payload service failure"))
+      .mockResolvedValueOnce({ evidenceId: "evidence-1", payload: "retried value" });
 
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
 
-    await waitFor(() => expect(container.textContent).toContain("Resolving captured value..."));
-    expect(container.textContent).not.toContain("INLINE_UNAUTHORIZED_VALUE");
-    rejectPending(new Error("temporary payload service failure"));
     await waitFor(() => expect(container.textContent).toContain("temporary payload service failure"));
-    expect(container.textContent).not.toContain("INLINE_UNAUTHORIZED_VALUE");
-    const retryButton = [...container.querySelectorAll<HTMLButtonElement>("button")]
-      .find(button => button.textContent === "Retry");
-    expect(retryButton).toBeDefined();
-    retryButton!.click();
+    [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Retry")!.click();
 
     await waitFor(() => expect(container.textContent).toContain("retried value"));
     expect(getActivityExecutionValuePayload).toHaveBeenCalledTimes(2);
-    expect(container.textContent).not.toContain("INLINE_UNAUTHORIZED_VALUE");
   });
 
-  it.each(["visible", "allowed"])("preserves an authorized inline null payload with %s access", async accessState => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({
-      captureMode: "Payload",
-      captureState: "payloadCaptured",
-      accessState,
-      payload: null
-    })]));
+  it.each([[null, "null"], ["", '""'], [false, "false"], [0, "0"]])("shows a captured %j instead of an absent value", async (payload, text) => {
+    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence()]));
+    resolveValues({ "evidence-1": payload });
 
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
 
-    await waitFor(() => expect(container.querySelector(".wf-runtime-input-value")?.textContent).toBe("null"));
-    expect(getActivityExecutionValuePayload).not.toHaveBeenCalled();
-  });
-
-  it("wraps compact resolved Payload strings so narrow inspectors can show the entire value", async () => {
-    const payload = "A compact captured value with enough content to span multiple lines in the narrow activity inspector.";
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({
-      subject: "ActivityOutput", captureMode: "Payload", captureState: "payloadCaptured"
-    })]));
-    vi.mocked(getActivityExecutionValuePayload).mockResolvedValue({
-      evidenceId: "evidence-1", captureMode: "Payload", payload
-    });
-
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-
-    await waitFor(() => expect(container.querySelector(".wf-runtime-input-value")?.textContent).toBe(payload));
-    expect(container.querySelector(".wf-runtime-input-value")?.classList.contains("wf-runtime-snapshot-value")).toBe(true);
-  });
-
-  it.each([undefined, "captured"] as const)("uses metadata-only captureState in the input summary with legacy state %s", async state => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({
-      captureMode: "Metadata", captureState: "metadataOnly", state,
-      accessState: "visible", payload: undefined, snapshot: null, captureReason: ""
-    })]));
-
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-
-    await waitFor(() => expect([...container.querySelectorAll(".wf-input-inspection-content .wf-instance-note")].map(node => node.textContent).join(" ")).toContain("Metadata only"));
-    expect(container.querySelector(".wf-input-inspection-value")?.textContent).toContain("Captured run data is metadata-only.");
+    await waitFor(() => expect(container.querySelector(".wf-runtime-input-value")?.textContent).toBe(text));
   });
 
   it("reports absent input data without claiming a completed execution did not evaluate it", async () => {
@@ -900,49 +703,11 @@ describe("WorkflowActivityExecutionDetails", () => {
     expect(document.getElementById(ids[1]!)?.hidden).toBe(false);
   });
 
-  it("shows the capture reason when input values were omitted by policy", async () => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([
-      {
-        name: "Message",
-        subject: "ActivityInput",
-        captureMode: "None",
-        state: "notCaptured",
-        type: { typeName: "System.String" },
-        capturedAt: "2026-07-09T10:00:01Z",
-        payload: null,
-        captureReason: "Input and output snapshots are omitted by default.",
-        isSensitive: false,
-        metadata: {}
-      }
-    ]));
-
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-
-    await waitFor(() => expect(container.textContent).toContain("Input and output snapshots are omitted by default."));
-    expect(container.textContent).toContain("None");
-    expect(container.textContent).not.toContain("null");
-  });
-
   it("pairs run data with pinned authored source and structured compiled behavior", async () => {
     vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([
-      {
-        name: "Message",
-        subject: "ActivityInput",
-        inputKey: "message-key",
-        evaluationId: "invoke-1",
-        phase: "invoke",
-        sequence: 1,
-        captureMode: "DiagnosticSnapshot",
-        state: "captured",
-        type: { typeName: "System.String" },
-        capturedAt: "2026-07-09T10:00:01Z",
-        snapshot: { kind: "string", preview: "Hello at runtime", length: 16, truncated: false },
-        captureReason: "Diagnostic snapshot captured.",
-        isSensitive: false,
-        access: "visible",
-        metadata: {}
-      }
+      valueEvidence({ name: "Message", inputKey: "message-key" })
     ]));
+    resolveValues({ "evidence-1": "Hello at runtime" });
     const executableNodeFacts: ExecutableGraphNodeFacts = {
       executableNodeId: "node-1",
       authoredActivityId: "write-line",
@@ -1071,23 +836,8 @@ describe("WorkflowActivityExecutionDetails", () => {
   });
 
   it("keeps authored source hidden when source access is denied while run data remains visible", async () => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([{
-      name: "Message",
-      subject: "ActivityInput",
-      inputKey: "message-key",
-      evaluationId: "invoke-1",
-      phase: "invoke",
-      sequence: 1,
-      captureMode: "DiagnosticSnapshot",
-      state: "captured",
-      type: { typeName: "System.String" },
-      capturedAt: "2026-07-09T10:00:01Z",
-      snapshot: { kind: "string", preview: "Allowed run data", length: 24, truncated: false },
-      captureReason: "Captured.",
-      isSensitive: false,
-      access: "visible",
-      metadata: {}
-    }]));
+    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({ name: "Message", inputKey: "message-key" })]));
+    resolveValues({ "evidence-1": "Allowed run data" });
 
     const sourceCanary = "permission-hidden-portable-source";
     const metadataCanary = "permission-hidden-portable-metadata";
@@ -1262,15 +1012,13 @@ describe("WorkflowActivityExecutionDetails", () => {
   it.each([{ isSensitive: true }, { uiHint: "password" }, { isCredential: true }])(
     "protects captured values for a masked declaration even without the runtime sensitivity flag: %s", async declared => {
       vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({
-        subject: "ActivityInput", inputKey: "token-key", name: "Token", isSensitive: false,
-        accessState: "visible", snapshot: { kind: "string", preview: "PRIVATE_RUNTIME_VALUE", length: 21, truncated: false }
+        subject: "ActivityInput", inputKey: "token-key", name: "Token", isSensitive: false
       })]));
       const container = render(<WorkflowActivityExecutionDetails
         context={context} activity={activity}
         activityCatalog={[{ ...catalog[0]!, inputs: [{ referenceKey: "token-key", name: "Token", typeName: "System.String", ...declared }] }]}
       />);
       await waitFor(() => expect(container.querySelector(".wf-input-inspection-value")?.textContent).toContain("Protected value"));
-      expect(container.innerHTML).not.toContain("PRIVATE_RUNTIME_VALUE");
       expect(getActivityExecutionValuePayload).not.toHaveBeenCalled();
     }
   );
@@ -1281,7 +1029,7 @@ describe("WorkflowActivityExecutionDetails", () => {
         inputKey: "token-key", name: "Token", isSensitive: false
       })]));
       vi.mocked(getActivityExecutionValuePayload).mockResolvedValue({
-        evidenceId: "evidence-1", captureMode: "DiagnosticSnapshot", payload: { kind: "string", preview: "REVEALED_ON_REQUEST" }
+        evidenceId: "evidence-1", payload: "REVEALED_ON_REQUEST"
       });
       const container = render(<WorkflowActivityExecutionDetails
         context={context} activity={activity}
@@ -1303,52 +1051,6 @@ describe("WorkflowActivityExecutionDetails", () => {
     }
   );
 
-  it("keeps safe evaluation failure details visible on a sensitive input without exposing its value", async () => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({
-      inputKey: "token-key", name: "Token", isSensitive: false, captureState: "captureFailed",
-      failure: { code: "InputFailed", message: "The token could not be evaluated.", incidentId: "incident-token" },
-      snapshot: { kind: "string", preview: "PRIVATE_RUNTIME_VALUE" }, payload: "PRIVATE_RUNTIME_VALUE"
-    })]));
-    const container = render(<WorkflowActivityExecutionDetails
-      context={context} activity={activity}
-      activityCatalog={[{ ...catalog[0]!, inputs: [{ referenceKey: "token-key", name: "Token", typeName: "System.String", isSensitive: true }] }]}
-    />);
-    await waitFor(() => expect(container.querySelector(".wf-input-inspection-value")?.textContent).toContain("The token could not be evaluated. Incident incident-token."));
-    expect(container.innerHTML).not.toContain("PRIVATE_RUNTIME_VALUE");
-    expect(getActivityExecutionValuePayload).not.toHaveBeenCalled();
-  });
-
-  it.each(["captureState", "state"])("blocks resolution for a failed sensitive capture reported through %s without a failure object", async stateField => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({
-      captureState: undefined, state: undefined, [stateField]: "captureFailed",
-      captureReason: "Capturing this value failed.", isSensitive: true
-    })]));
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-    await waitFor(() => expect(container.querySelector(".wf-input-inspection-value")?.textContent).toContain("Capturing this value failed."));
-    expect(getActivityExecutionValuePayload).not.toHaveBeenCalled();
-    expect(container.textContent).not.toContain("Show captured value");
-  });
-
-  it.each(["unavailable", "redacted", "permissionHidden", "resolutionPermissionRequired"])(
-    "preserves a failed capture incident only when its %s access permits a safe diagnostic", async accessState => {
-      vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({
-        captureState: "captureFailed", accessState,
-        failure: { code: "CaptureFailed", message: "The capture failed.", incidentId: "incident-capture" },
-        snapshot: { kind: "string", preview: "PRIVATE_RUNTIME_VALUE" }, payload: "PRIVATE_RUNTIME_VALUE"
-      })]));
-      const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-      await waitFor(() => expect(container.querySelector(".wf-input-inspection-value")).not.toBeNull());
-      if (accessState === "unavailable") {
-        expect(container.querySelector(".wf-input-inspection-value")?.textContent).toContain("The capture failed. Incident incident-capture.");
-      } else {
-        expect(container.textContent).not.toContain("incident-capture");
-        expect(container.textContent).not.toContain("The capture failed.");
-      }
-      expect(container.innerHTML).not.toContain("PRIVATE_RUNTIME_VALUE");
-      expect(getActivityExecutionValuePayload).not.toHaveBeenCalled();
-    }
-  );
-
   it("shows an empty state when no input snapshots exist", async () => {
     vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([]));
 
@@ -1367,7 +1069,7 @@ describe("WorkflowActivityExecutionDetails", () => {
 
     vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({ name: "Message" })]));
     vi.mocked(getActivityExecutionValuePayload).mockResolvedValue({
-      evidenceId: "evidence-1", captureMode: "DiagnosticSnapshot", payload: { kind: "string", preview: "Hello", length: 5, truncated: false }
+      evidenceId: "evidence-1", payload: "Hello"
     });
     const recorded = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={withInput} />);
     await waitFor(() => expect(recorded.querySelector(".wf-input-inspection-value")).not.toBeNull());
@@ -1409,89 +1111,12 @@ describe("WorkflowActivityExecutionDetails", () => {
       expect(overview.querySelector(".wf-copy-status")).toBeNull();
     });
   });
-
-  it("keeps the execution detail value count in sync when an attempt row is present", async () => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue({
-      ...inspection([]),
-      attempt: {
-        attemptNumber: 2,
-        firstAttemptActivityExecutionId: "ae-first",
-        totalAttempts: 3
-      }
-    });
-
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-    const executionDetails = container.querySelector<HTMLElement>(".wf-activity-execution-details")!;
-
-    await waitFor(() => expect(executionDetails.querySelector("summary small")?.textContent).toBe("5 values"));
-    expect(executionDetails.querySelectorAll(".wf-activity-meta-item")).toHaveLength(5);
-    expect(metadataValue(container, "Attempt")).toBe("2 of 3");
-  });
-
-  it("renders redaction, truncation, permission-hidden, and payload reference markers", async () => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([
-      {
-        name: "Secret",
-        subject: "ActivityInput",
-        captureMode: "DiagnosticSnapshot",
-        state: "captured",
-        type: { typeName: "System.String" },
-        capturedAt: "2026-07-09T10:00:01Z",
-        snapshot: { kind: "redacted", reason: "sensitive-name", displayName: "Protected value" },
-        captureReason: "Diagnostic snapshot captured.",
-        isSensitive: true,
-        metadata: {}
-      },
-      {
-        name: "Archive",
-        subject: "ActivityOutput",
-        captureMode: "DiagnosticSnapshot",
-        state: "captured",
-        type: { typeName: "System.Byte[]" },
-        capturedAt: "2026-07-09T10:00:02Z",
-        snapshot: {
-          kind: "payloadReference",
-          referenceKind: "blob",
-          referenceId: "rpr_1",
-          displayName: "Large file",
-          contentType: "application/zip",
-          size: 128,
-          resolution: { canResolve: false, reason: "Reference resolution is not available in this release." }
-        },
-        captureReason: "Diagnostic snapshot captured.",
-        isSensitive: false,
-        metadata: {}
-      },
-      {
-        name: "Hidden",
-        subject: "ActivityOutput",
-        captureMode: "DiagnosticSnapshot",
-        state: "captured",
-        type: { typeName: "System.String" },
-        capturedAt: "2026-07-09T10:00:03Z",
-        snapshot: { kind: "permissionHidden", reason: "missing-permission", requiredPermission: "workflows.runtimeEvidence.viewSnapshots" },
-        captureReason: "Hidden.",
-        isSensitive: false,
-        metadata: {}
-      }
-    ]));
-
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-
-    await waitFor(() => expect(container.textContent).toContain("redacted: sensitive-name"));
-    expect(container.querySelector(".wf-input-inspection-value")?.textContent).toContain("redacted");
-    expect(container.textContent).toContain("Large file");
-    expect(container.textContent).toContain("application/zip");
-    expect(container.textContent).toContain("Reference resolution is not available in this release.");
-    expect(container.textContent).toContain("permission Hidden: missing-permission");
-  });
 });
 
 it("rejects mismatched run data before resolving any value payload", async () => {
-  vi.mocked(getActivityExecutionInspection).mockResolvedValue({ ...inspection([valueEvidence({ payload: "FOREIGN_VALUE" })]), activityExecutionId: "foreign" });
+  vi.mocked(getActivityExecutionInspection).mockResolvedValue({ ...inspection([valueEvidence()]), activityExecutionId: "foreign" });
   const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
   await waitFor(() => expect(container.textContent).toContain("identity did not match"));
-  expect(container.textContent).not.toContain("FOREIGN_VALUE");
   expect(getActivityExecutionValuePayload).not.toHaveBeenCalled();
 });
 
@@ -1563,23 +1188,23 @@ it.each([false, true])("keeps other evidence available when a partial response o
 it("uses the next occurrence's prepared value immediately after retrying a previous value", async () => {
   const snapshot = valueEvidence({ inputKey: "Value" });
   const prepared: PreparedAttachedExecution = { contextIdentity: runtimeValueContextId(context), workflowExecutionId: activity.workflowExecutionId,
-    execution: activity, inspection: inspection([snapshot]), values: new Map([[runtimeValuePayloadKey(snapshot), { status: "failed", error: "Unavailable" }]]) };
+    execution: activity, inspection: inspection([snapshot]), values: new Map([[snapshot.evidenceId, { status: "failed", error: "Unavailable" }]]) };
   const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} prepared={prepared} />);
-  vi.mocked(getActivityExecutionValuePayload).mockResolvedValue({ evidenceId: snapshot.evidenceId!, captureMode: snapshot.captureMode,
-    payload: { kind: "string", preview: "Retried previous value" } });
+  vi.mocked(getActivityExecutionValuePayload).mockResolvedValue({ evidenceId: snapshot.evidenceId,
+    payload: "Retried previous value" });
   const retry = [...container.querySelectorAll("button")].find(button => button.textContent === "Retry")!;
   flushSync(() => retry.click());
   await waitFor(() => expect(container.textContent).toContain("Retried previous value"));
   const next = { ...activity, activityExecutionId: "next-occurrence" };
   const nextPrepared: PreparedAttachedExecution = { ...prepared, execution: next,
     inspection: { ...inspection([snapshot]), activityExecutionId: next.activityExecutionId },
-    values: new Map([[runtimeValuePayloadKey(snapshot), { status: "ready", payload: { kind: "string", preview: "Prepared next value" } }]]) };
+    values: new Map([[snapshot.evidenceId, { status: "ready", payload: "Prepared next value" }]]) };
   rerender(<WorkflowActivityExecutionDetails context={context} activity={next} activityCatalog={catalog} prepared={nextPrepared} />);
   expect(container.textContent).toContain("Prepared next value");
   expect(container.textContent).not.toContain("Resolving captured value");
   expect(getActivityExecutionValuePayload).toHaveBeenCalledTimes(1);
-  const returningPrepared: PreparedAttachedExecution = { ...prepared, values: new Map([[runtimeValuePayloadKey(snapshot),
-    { status: "ready", payload: { kind: "string", preview: "Prepared returning value" } }]]) };
+  const returningPrepared: PreparedAttachedExecution = { ...prepared, values: new Map([[snapshot.evidenceId,
+    { status: "ready", payload: "Prepared returning value" }]]) };
   rerender(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} prepared={returningPrepared} />);
   expect(container.textContent).toContain("Prepared returning value");
   expect(container.textContent).not.toContain("Resolving captured value");
@@ -1593,8 +1218,8 @@ it("requires a fresh sensitive reveal after navigating away and back with prepar
     inspection: { ...inspection([snapshot]), activityExecutionId: value.activityExecutionId }, values: new Map() });
   const next = { ...activity, activityExecutionId: "next-occurrence" };
   const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} prepared={prepare(activity)} />);
-  vi.mocked(getActivityExecutionValuePayload).mockResolvedValue({ evidenceId: snapshot.evidenceId!, captureMode: snapshot.captureMode,
-    payload: { kind: "string", preview: "TOP_SECRET_RAW_VALUE" } });
+  vi.mocked(getActivityExecutionValuePayload).mockResolvedValue({ evidenceId: snapshot.evidenceId,
+    payload: "TOP_SECRET_RAW_VALUE" });
   const show = [...container.querySelectorAll("button")].find(button => button.textContent === "Show captured value")!;
   flushSync(() => show.click());
   await waitFor(() => expect(container.textContent).toContain("TOP_SECRET_RAW_VALUE"));
@@ -1643,9 +1268,9 @@ describe("getIncidentStackTrace", () => {
   });
 });
 
-describe("formatSnapshotPayload", () => {
+describe("formatCapturedPayload", () => {
   it("formats structured payloads as readable JSON", () => {
-    expect(formatSnapshotPayload({ message: "hello", count: 2 })).toBe("{\n  \"message\": \"hello\",\n  \"count\": 2\n}");
+    expect(formatCapturedPayload({ message: "hello", count: 2 })).toBe("{\n  \"message\": \"hello\",\n  \"count\": 2\n}");
   });
 });
 
@@ -1915,7 +1540,7 @@ describe("buildInstanceCanvas", () => {
 });
 
 it("keeps captured values unmounted while an activity journal is being inspected until Inputs is opened", async () => {
-  vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({ name: "Private input preview", captureMode: "DiagnosticSnapshot", accessState: "visible", snapshot: { kind: "string", preview: "permitted preview", length: 17, truncated: false } })]));
+  vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([valueEvidence({ name: "Private input preview", isSensitive: true })]));
   const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} initialView="events" />);
   await vi.waitFor(() => expect(container.querySelector("[aria-label='Activity journal']")).toBeTruthy());
   expect(container.textContent).not.toContain("Private input preview"); expect(container.textContent).not.toContain("permitted preview");

@@ -5,7 +5,6 @@ using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHost;
-using Elsa.Workflows.Runtime.Services.ActivityExecutions;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
 using Kernel.WorkflowActor;
@@ -18,7 +17,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
     internal const string ChildFault = "child-fault";
 
     /// <param name="Incidents">Each incident of <paramref name="Activities"/> with the step it is on, in the order the journal records them.</param>
-    internal sealed record Snapshot(InMemoryActivityExecutionInspectionStore Activities, long? Revision, IReadOnlyList<StepIncident> Incidents);
+    internal sealed record Snapshot(RunActivities Activities, long? Revision, IReadOnlyList<StepIncident> Incidents);
 
     internal sealed record StepIncident(string ActivityExecutionId, string ExecutableNodeId, ActivityExecutionIncidentSummary Incident);
 
@@ -28,10 +27,9 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
     internal async Task<Snapshot?> OpenAsync(KernelRunReader.Run run, long? upperRevision, string? activity, CancellationToken cancellationToken)
     {
         var actor = new ActorRef(run.State.WorkflowExecutionId);
-        var result = new InMemoryActivityExecutionInspectionStore(browseByExecutionSequence: true);
         var header = run.Header;
         if (!Supports(header))
-            return upperRevision is null ? new Snapshot(result, null, []) : null;
+            return upperRevision is null ? new Snapshot(new([]), null, []) : null;
 
         var source = run.IsolatedReads ?? runs;
         var frames = new Dictionary<string, JournalFrame>(StringComparer.Ordinal);
@@ -108,22 +106,22 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             current.Run.Workflow != header.Workflow || current.Run.TestStart != header.TestStart)
             return null;
 
-        foreach (var recorded in frames.Values)
+        return new Snapshot(new(frames.Values.Select(Execution)), upperRevision, incidents);
+
+        ActivityExecutionInspectionProjection Execution(JournalFrame recorded)
         {
             var frame = recorded.CompletedAt is null && cancelledAt is { } terminal
                 ? recorded with { Status = ActivityExecutionStatus.Cancelled, CompletedAt = terminal }
                 : recorded;
             var node = run.Executable?.NodesById.GetValueOrDefault(frame.Node);
-            var provenance = ActivitySchedulingProvenance.Empty with { ParentActivityExecutionId = frame.Parent };
-            await result.SaveAsync(new ActivityExecutionInspectionProjection(
+            return new ActivityExecutionInspectionProjection(
                 frame.Id, actor.Id, frame.Node, node?.AuthoredActivityId ?? frame.Node, node?.ActivityType ?? "", node?.ActivityTypeVersion ?? "",
-                frame.Status, null, frame.Sequence, frame.ScheduledAt, frame.StartedAt, frame.CompletedAt, null, null,
-                frame.CompletedAt ?? frame.StartedAt ?? frame.ScheduledAt, provenance, frame.OutcomeNames ?? [], frame.Incidents ?? [], [], WorkflowStateMetadata(frame.WorkflowStateReceipt))
+                frame.Status, frame.Sequence, frame.ScheduledAt, frame.StartedAt, frame.CompletedAt,
+                frame.CompletedAt ?? frame.StartedAt ?? frame.ScheduledAt, frame.Parent, frame.OutcomeNames ?? [], frame.Incidents ?? [], [], WorkflowStateMetadata(frame.WorkflowStateReceipt))
             {
                 Warnings = frame.Warnings is { Count: > 0 } warnings ? warnings : null
-            }, cancellationToken);
+            };
         }
-        return new Snapshot(result, upperRevision, incidents);
 
         bool Apply(string entry)
         {

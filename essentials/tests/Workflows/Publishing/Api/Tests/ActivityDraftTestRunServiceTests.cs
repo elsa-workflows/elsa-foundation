@@ -14,7 +14,6 @@ using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Services.ActivityExecutions;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Microsoft.Extensions.Time.Testing;
@@ -735,9 +734,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
                 executionId,
                 executable.Identity,
                 new WorkflowExecutionCommandDispatchResult("accepted-envelope", executionId,
-                    WorkflowExecutionCommandDispatchStatus.Accepted, now),
-                new WorkflowExecutionActorDescriptor(executionId, "test-agent", "test-provider",
-                    WorkflowExecutionActorStatus.Active, WorkflowExecutionActorCapabilities.InProcessMailbox, now));
+                    WorkflowExecutionCommandDispatchStatus.Accepted, now));
         }
     }
 }
