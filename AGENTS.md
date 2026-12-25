@@ -18,7 +18,7 @@ The repo still supports feature development, but the operating model is shaped s
 
 ## Current focus
 
-For 4.0, prioritize reliable workflow execution on the new kernel over Studio-only improvements or new features. Protect persistence, restart, recovery, cancellation, concurrency, replay and isolation. Follow [ADR 0101](docs/adr/0101-unobtrusive-activities-on-the-kernel.md) for activity work. Prefer small, verifiable changes that reuse existing code and fixtures. Preserve distinct failure coverage and support performance claims with measurements.
+For 4.0, protect persistence, restart, recovery, cancellation, concurrency, replay and isolation. Follow [ADR 0101](docs/adr/0101-unobtrusive-activities-on-the-kernel.md) for activity work. Prefer small, verifiable changes that reuse existing code and fixtures. Preserve distinct failure coverage and support performance claims with measurements.
 
 [ADR 0080](docs/adr/0080-elsa-4-simplification-decisions.md) sets the current direction: risk-based tests, internal-by-default types, Balanced persistence by default, pre-GA cleanup, plain-language renames and a smaller meta footprint. The owner's 11 October amendment makes Foundation/Studio consolidation the first priority and reactivates Foundation-owned GitBook documentation in parallel; see [program goals](docs/program-goals/README.md). Work that contradicts an ADR 0080 decision needs the owner's explicit go-ahead.
 
