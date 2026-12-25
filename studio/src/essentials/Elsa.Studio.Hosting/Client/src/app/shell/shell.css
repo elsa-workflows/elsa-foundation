@@ -397,6 +397,17 @@
     gap: var(--studio-space-1);
   }
 
+  /* There is room for one name. The page above this one leads back; without one, the area says where the page is. */
+  .topbar-location:has(> .topbar-breadcrumbs:not(:empty)) > .topbar-area,
+  .topbar-breadcrumbs :is(li:not(:last-child), .studio-breadcrumb-separator) { display: none; }
+
+  .topbar-breadcrumbs .studio-breadcrumbs::before { content: "‹" / ""; }
+
+  .topbar-breadcrumbs :is(a, .studio-breadcrumb-action) {
+    min-height: 44px;
+    line-height: 44px;
+  }
+
   .topbar-actions { gap: 0; }
 
   .topbar-actions > :is(a, button, button:not(.shell-search)) {

@@ -87,3 +87,12 @@ test("a phone gives navigation one bar at the bottom and lets the top bar scroll
   await expect(page.locator(".topbar")).not.toBeInViewport();
   await expect(areas(page)).toBeInViewport();
 });
+
+test("a phone's top bar leads back to the page above", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/studio-shell.html?composition=sequence");
+  const back = page.locator(".topbar").getByRole("link", { name: "Definitions", exact: true });
+  await expect(back).toBeInViewport({ ratio: 1 });
+  expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await back.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+});

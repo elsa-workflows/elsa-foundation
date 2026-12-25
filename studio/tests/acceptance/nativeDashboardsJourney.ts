@@ -314,7 +314,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await capture(page, info, "question-navigation-cancelled");
       const questionTabLabel = await readActiveTab(page);
       await openPage(page, "Operate", "Dashboards", { modifiers: ["Alt"] }); await expect(page.getByRole("heading", { name: "Dashboards", level: 2, exact: true })).toBeVisible();
-      await expectTabCount(page, 2);
+      await expectTabCount(page, 3);
       await switchToTab(page, questionTabLabel); await questionBuild(page);
       await expect(page.getByRole("combobox", { name: "Query form", exact: true })).toHaveValue("records");
       await expect(page.getByRole("group", { name: "Columns", exact: true }).getByLabel("Run", { exact: true })).toBeChecked();

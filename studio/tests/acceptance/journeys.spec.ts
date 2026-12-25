@@ -625,7 +625,7 @@ test("area navigation and page search", async ({ page }, info) => {
   await expect(page.getByRole("main").getByRole("heading", { name: "Workflow tags", exact: true })).toBeVisible();
   await expectCurrentPage(page, "Build", "Workflows");
   await capture(page, info, "tags-list");
-  await page.getByRole("button", { name: "New tag", exact: true }).click();
+  await page.getByRole("button", { name: "New tag", exact: true }).first().click();
   await expect(page).toHaveURL(/\/workflows\/tags\/new(?:\?|$)/);
   await page.getByRole("textbox", { name: "Tag name", exact: true }).fill(`navigation-${info.project.name}-${Date.now()}`);
   await capture(page, info, "tags-create");
