@@ -20,16 +20,16 @@ internal enum Elsa3PassReadKind
 
 /// <summary>
 /// The outcome of a read of the per-pass variable <paramref name="Name"/>: for <see cref="Elsa3PassReadKind.Loop"/>, the loop
-/// node that owns it and the Elsa 4 loop variable that holds its value; for <see cref="Elsa3PassReadKind.Ambiguous"/>, why.
+/// node that owns it and the Elsa 4 loop variable that holds its value; for <see cref="Elsa3PassReadKind.Ambiguous"/>, why,
+/// and what to do about it when copying the value at the start of the body is no way out.
 /// </summary>
-internal sealed record Elsa3PassRead(Elsa3PassReadKind Kind, string Name, string? ScopeNodeId = null, string? LoopVariable = null, string? Reason = null)
+internal sealed record Elsa3PassRead(Elsa3PassReadKind Kind, string Name, string? ScopeNodeId = null, string? LoopVariable = null, string? Reason = null, string? Guidance = null)
 {
     public static Elsa3PassRead None(string name) => new(Elsa3PassReadKind.None, name);
 }
 
 /// <summary>
-/// Which value an Elsa 3 script read when it named a loop's per-pass variable (#5873; spec 1243 FR-013, PR #5841, specifies
-/// the same rule for ParallelForEach, which adds its row to <see cref="Elsa3LoopVariableReferencesRewrite.PassVariables"/>).
+/// Which value an Elsa 3 script read when it named a loop's per-pass variable (#5873, #5832).
 /// It models Elsa 3.6.3:
 /// <list type="bullet">
 /// <item>A loop creates each pass's variable (<c>Variable(name, value)</c>, id <c>{camelName}Variable</c>) through
@@ -44,6 +44,8 @@ internal sealed record Elsa3PassRead(Elsa3PassReadKind Kind, string Name, string
 /// <item>Nothing removes a block: a loop whose body is no container leaves its last pass's variable in the enclosing
 /// container, where a later read finds it.</item>
 /// <item>A declared variable whose id is <c>{camelName}Variable</c> shares the block.</item>
+/// <item>A ParallelForEach starts every pass before the first one goes on. Passes that share a block leave the last item
+/// in it for everything below the body; only the body itself runs right after its pass wrote it.</item>
 /// </list>
 /// The read binds to the loop only where the pass value wins on every run; where a variable of that name wins on every
 /// run, the read binds to that variable; anything else is refused rather than guessed. The refusals for an inner loop and
@@ -106,6 +108,14 @@ internal static class Elsa3LoopPassVariables
         // block further up, which the pass then overwrites in place.
         var top = declaring[^1];
         var (topContainer, topFresh) = Location(plan, top);
+        if (declaring.FirstOrDefault(loop => loop.Type == "Elsa.ParallelForEach" && !ReferenceEquals(Body(plan, loop), read) && !(topFresh && ReferenceEquals(loop, top))) is { } parallel)
+            return Ambiguous(name, $"every pass of loop '{NodeId(parallel)}' wrote one Elsa 3 variable before the first pass went on") with
+            {
+                Guidance = ReferenceEquals(parallel, top)
+                    ? $"In Elsa 3, put the body of loop '{NodeId(parallel)}' in a Sequence, which gives each pass a variable of its own, and run the migration again."
+                    : $"In Elsa 3, move loop '{NodeId(parallel)}' into a workflow of its own, start that with an Execute Workflow that passes the items as an input, and run the migration again."
+            };
+
         var locations = new List<(Elsa3Activity? Container, bool Fresh, Elsa3Activity? Writer)> { (topContainer, topFresh, null) };
         foreach (var earlier in others.Where(node => !IsDescendant(plan, node, top)))
         {
@@ -333,7 +343,7 @@ internal static class Elsa3LoopPassVariables
     private static readonly HashSet<string> NonSuspendingTypes = new(
     [
         "Elsa.WriteLine", "Elsa.SetVariable", "Elsa.RunJavaScript", "Elsa.If", "Elsa.Switch", "Elsa.FlowDecision",
-        "Elsa.FlowSwitch", "Elsa.Sequence", "Elsa.Flowchart", "Elsa.For", "Elsa.ForEach", "Elsa.Break", "Elsa.SetName",
+        "Elsa.FlowSwitch", "Elsa.Sequence", "Elsa.Flowchart", "Elsa.For", "Elsa.ForEach", "Elsa.ParallelForEach", "Elsa.Break", "Elsa.SetName",
     ], StringComparer.Ordinal);
 
     /// <summary>Whether anything under <paramref name="activity"/> may suspend the workflow (anything not known not to).</summary>

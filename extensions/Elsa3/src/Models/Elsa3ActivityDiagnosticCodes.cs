@@ -212,7 +212,7 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>For.Step 0 faults in Elsa 4.</summary>
     public const string ForZeroStepFaults = "ELS3-BEHAVIOUR-FOR-ZERO-STEP-FAULTS";
 
-    /// <summary>Break does not cross Parallel or Fork branches in Elsa 4.</summary>
+    /// <summary>Break does not leave a branch of a Parallel or Fork, or a pass of a ParallelForEach, in Elsa 4.</summary>
     public const string BreakStopsAtParallel = "ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL";
 
     /// <summary>A WaitAny Fork has a branch that may finish without waiting. Elsa 3 cancelled only waiting branches and still ran one whose turn had not come; Elsa 4 cancels both.</summary>
@@ -282,6 +282,15 @@ public static class Elsa3ActivityDiagnosticCodes
     /// one at a time; Elsa 4 runs them concurrently, so a shared value can lose updates (spec 1242 FR-020a).
     /// </summary>
     public const string BulkDispatchOuterWrite = "ELS3-BEHAVIOUR-BULK-DISPATCH-OUTER-WRITE";
+
+    /// <summary>
+    /// ParallelForEach: more than 1,000 items fault in Elsa 4, and at most 16 passes run at once, where Elsa 3 started a
+    /// pass for every item at once (#5832).
+    /// </summary>
+    public const string ParallelForEachBounded = "ELS3-BEHAVIOUR-PARALLEL-FOREACH-BOUNDED";
+
+    /// <summary>ParallelForEach without a body: Elsa 3 never completed it, Elsa 4 completes it at once (#5832).</summary>
+    public const string ParallelForEachNoBody = "ELS3-BEHAVIOUR-PARALLEL-FOREACH-NO-BODY";
 
     /// <summary>
     /// Switch / FlowSwitch: the mode is a JavaScript expression. With cases, the one Elsa 4 Switch runs as MatchAny and each

@@ -18,7 +18,6 @@ public sealed class Elsa3ConversionDiagnosticsTests
     {
         { "no-counterpart:StartAt", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:StateMachine", Elsa3ActivityDiagnosticCodes.NoCounterpart },
-        { "no-counterpart:ParallelForEach", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:ReadLine", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:RunTask", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:DownloadHttpFile", Elsa3ActivityDiagnosticCodes.NoCounterpart },

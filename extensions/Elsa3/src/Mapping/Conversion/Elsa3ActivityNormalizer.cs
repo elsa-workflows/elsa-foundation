@@ -43,6 +43,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// <summary>The deepest an activity may sit below the root in nested Sequence containers (4 levels each): 14.</summary>
     internal const int MaxSequenceNestingDepth = (MaxNodeJsonLevel - RootJsonLevel) / 4;
     private const string ParallelTypeKey = "Elsa.Parallel";
+    private const string ParallelForEachTypeKey = "Elsa.ParallelForEach";
 
     private static readonly JsonSerializerOptions Elsa3JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private static readonly JsonElement JsonNull = JsonSerializer.SerializeToElement<object?>(null, options: Elsa.Serialization.Core.JsonBaseline.Options);
@@ -786,13 +787,32 @@ internal sealed partial class Elsa3ActivityNormalizer(
     {
         foreach (var code in entry.BehaviourWarnings)
         {
-            if (code == BreakStopsAtParallel &&
-                !context.Ancestors().Any(ancestor => ancestor.Resolved?.ActivityTypeKey == ParallelTypeKey))
+            if (code == BreakStopsAtParallel)
+            {
+                WarnBreakStops(context);
+                continue;
+            }
+
+            if (code == ParallelForEachNoBody && context.TryGetProperty("Body", out _, out var body) && body.ValueKind != JsonValueKind.Null)
                 continue;
             if (code == WaitedChildCancelledWithParent && NeverWaits(context, entry))
                 continue;
             Warn(context, code, null);
         }
+    }
+
+    /// <summary>
+    /// A Break ends the nearest thing around it that takes one. A loop does so in both versions, a branch of a Parallel and
+    /// a pass of a ParallelForEach only in Elsa 4.
+    /// </summary>
+    private static void WarnBreakStops(Elsa3RewriteContext context)
+    {
+        var taker = context.Ancestors().Select(ancestor => ancestor.Resolved?.ActivityTypeKey)
+            .FirstOrDefault(type => type is ParallelTypeKey or ParallelForEachTypeKey or "Elsa.For" or "Elsa.ForEach" or "Elsa.While" or "Elsa.Do");
+        if (taker == ParallelTypeKey)
+            Warn(context, BreakStopsAtParallel, null);
+        else if (taker == ParallelForEachTypeKey)
+            context.Warning(BreakStopsAtParallel, BreakEndsPassMessage, BreakEndsPassGuidance);
     }
 
     /// <summary>
@@ -1074,6 +1094,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
     {
         if (rule.Contract == Elsa3ValueContract.ForEachCollection && IsElsa3CollectionValue(value))
             return CheckForEachCollection(context, propertyName, value);
+        if (rule.Contract == Elsa3ValueContract.ParallelForEachCollection && IsElsa3CollectionValue(value))
+            return CheckParallelForEachValue(context, propertyName, value);
         if (rule.Contract == Elsa3ValueContract.HttpHeaderMap)
             return CheckHttpHeaderMap(context, propertyName, value);
         if (rule.Contract == Elsa3ValueContract.DispatchInputs)
@@ -1563,6 +1585,14 @@ internal sealed partial class Elsa3ActivityNormalizer(
         context.Warning(code, WarningMessages.GetValueOrDefault(code, code),
             WarningGuidance.GetValueOrDefault(code, "Review the converted workflow's behaviour for this difference."), property);
 
+    private const string BreakEndsPassMessage =
+        "This Break is inside the body of a ParallelForEach. In Elsa 4 it ends its own pass only: the other passes keep running, and a loop around the ParallelForEach goes on. " +
+        "Elsa 3 let the other passes run too, but it ended every Sequence around the ParallelForEach and left the loop around it.";
+
+    private const string BreakEndsPassGuidance =
+        "No action is needed when the Break is meant to end only its own pass. To leave the loop around the ParallelForEach: in Elsa 3, set a variable in the body instead of the Break (for example 'AcmeStop' to true), " +
+        "put an If on that variable after the ParallelForEach with the Break inside it, and run the migration again.";
+
     private static readonly IReadOnlyDictionary<string, string> WarningGuidance = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         [LogDestination] = "In the Elsa 4 host's logging configuration, send this step's category ('Process' when the step sets none) to the destinations the Elsa 3 default sinks wrote to, with the same minimum level. " +
@@ -1585,6 +1615,10 @@ internal sealed partial class Elsa3ActivityNormalizer(
             "Example: Step is 'getAcmeBatchSize()', which is 0 for an empty order: in Elsa 4 the For fails there, and the workflow's incident handling decides what follows.",
         [BreakStopsAtParallel] = "No action is needed when the Break is meant to end only its own branch. To leave the loop around the Fork: in Elsa 3, set a variable in the branch instead of the Break (for example 'AcmeStop' to true), " +
             "put an If on that variable after the Fork with the Break inside it, and run the migration again.",
+        [ParallelForEachBounded] = "No action is needed for 1,000 items or fewer; a long list whose passes wait can take longer than in Elsa 3. " +
+            "To run up to 64 passes at once, set 'Max degree of parallelism' on the converted loop. " +
+            "For more than 1,000 items, split the list into batches in Elsa 3 and run the migration again: a ForEach over the batches that executes a workflow for each batch, with the ParallelForEach in that workflow. Example: 2,500 acme orders become three batches of at most 1,000.",
+        [ParallelForEachNoBody] = "Remove the ParallelForEach in Elsa 3, or give it a body, and run the migration again. No action is needed when the workflow may simply go on.",
         [HttpResponseJsonVariant] = "No action is needed when the receiver expects JSON. " +
             "Example: content type 'application/problem+json' with an object. Elsa 3 sent a type name such as 'System.Dynamic.ExpandoObject'; Elsa 4 sends '{\"title\":\"Order not found\"}'. " +
             "Check a receiver that was built around the Elsa 3 answer.",
@@ -1620,6 +1654,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
         [OutcomeUnreached] = "The reusable workflow declares an outcome that nothing completes with; it is left out of the converted contract.",
         [BulkDispatchCapped] = "Elsa 4 limits a bulk dispatch. It fails when Items holds more than 1,000 items, and it works on at most 16 items at the same time, starting the next when one is done. " +
             "(An item is done when its child has ended and its branch has run or, when the activity does not wait, when its child has been started.) Elsa 3 started a child for every item at once, with no limit.",
+        [ParallelForEachBounded] = "Elsa 4 limits a ParallelForEach. It fails when Items holds more than 1,000 items, and it runs at most 16 passes at the same time, starting the next when one is done. Elsa 3 started a pass for every item at once, with no limit.",
+        [ParallelForEachNoBody] = "This ParallelForEach has no body. With one item or more, Elsa 3 never completed it, so nothing after it ran. Elsa 4 completes it at once and goes on.",
         [LogDestination] = "Elsa 3 queued this entry and a background worker wrote it to the host's default log sinks, with the workflow definition's id, version id and version and the workflow instance id; " +
             "Elsa 4 writes it during the step to the host's own logging under the step's category, with the workflow instance id only.",
         [LogArgumentsByName] = "Elsa 3 filled the message's placeholders by position, and wrote each member of an object as a name and value pair; Elsa 4 fills an object's values by placeholder name.",
