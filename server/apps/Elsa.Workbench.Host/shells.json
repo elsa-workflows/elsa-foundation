@@ -22,9 +22,11 @@
           "ClrActivityReconciliation": {},
           "DiagnosticsOpenTelemetry": {},
           "DiagnosticsOpenTelemetryEntityFrameworkCore": {
+            "Provider": "Sqlite",
             "ConnectionString": "Data Source=elsa-diagnostics.db"
           },
           "DiagnosticsStructuredLogsEntityFrameworkCore": {
+            "Provider": "Sqlite",
             "ConnectionString": "Data Source=elsa-diagnostics.db"
           },
           "DiagnosticsStructuredLogs": {},
@@ -185,9 +187,7 @@
           "StandaloneEventTriggerAuthoring": {},
           "StandaloneScheduleTriggerAuthoring": {},
           "StudioDashboardApi": {},
-          "StudioDashboardEntityFrameworkCore": {
-            "ConnectionString": "Data Source=elsa-studio-dashboards.db"
-          },
+          "StudioDashboardEntityFrameworkCore": {},
           "StudioDashboardWeaver": {},
           "KernelWorkflowDashboardQueries": {},
           "KernelActivitiesHttp": {},
@@ -199,15 +199,12 @@
             "PreparedStandaloneStarts": true
           },
           "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {
-            "Provider": "SQLite",
             "CacheWorkflowExecutables": true,
             "WorkflowExecutableCacheCapacity": 256,
             "RecoveryContinuationSigningKey": "development-demo-only-recovery-continuation-key"
           },
           "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
-          "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {
-            "Provider": "SQLite"
-          },
+          "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
           "KernelActivitiesScheduling": {},
           "WorkflowsDashboardRetained": {},
           "WorkflowsDashboardPortfolioEntityFrameworkCore": {},

@@ -163,7 +163,6 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         var shell = WorkbenchShell.Development with { Settings = settings };
         await using var host = await WorkbenchProcess.StartAsync(shell, directory =>
         {
-            SharedPersistenceHostFixture.ConfigureNamedRuntimeTargets(directory);
             DeclareNamedResources(Path.Combine(directory, "appsettings.json"));
             WorkbenchConfigurationFile.PrepareReloadObservation(directory);
         });

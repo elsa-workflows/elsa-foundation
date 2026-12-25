@@ -13,6 +13,8 @@ public sealed class EfHostConfigurationReaderTests
 {
     private const string Store = "Elsa:Store";
 
+    private static readonly IConfiguration NoHost = new ConfigurationBuilder().Build();
+
     private readonly EfHostConfigurationReader _reader = new();
 
     [Fact]
@@ -20,7 +22,7 @@ public sealed class EfHostConfigurationReaderTests
     {
         var section = Section(new() { [$"{Store}:Pooling"] = "", [$"{Store}:Period"] = " " });
 
-        var options = _reader.ReadStore(section, new TestStoreOptions { Pooling = true });
+        var options = _reader.ReadStore(NoHost, section, new TestStoreOptions { Pooling = true });
 
         Assert.True(options.Pooling);
         Assert.Equal(EfProviderNames.Sqlite, options.Provider);
@@ -40,10 +42,25 @@ public sealed class EfHostConfigurationReaderTests
             [$"{Store}:Period"] = "00:00:30"
         });
 
-        var options = _reader.ReadStore(section, new TestStoreOptions());
+        var options = _reader.ReadStore(NoHost, section, new TestStoreOptions());
 
         Assert.Equal(("PostgreSql", "Host=db", "Named", "elsa", true), (options.Provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling));
         Assert.Equal(TimeSpan.FromSeconds(30), _reader.ReadTimeSpan(section, "Period"));
+    }
+
+    [Theory]
+    [InlineData(null, "PostgreSql")]
+    [InlineData(" ", "PostgreSql")]
+    [InlineData("SqlServer", "SqlServer")]
+    public void A_store_that_names_no_provider_uses_the_hosts(string? own, string expected)
+    {
+        var host = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [EfHostProvider.ConfigurationKey] = "PostgreSql",
+            [$"{Store}:Provider"] = own
+        }).Build();
+
+        Assert.Equal(expected, _reader.ReadStore(host, host.GetSection(Store), new TestStoreOptions()).Provider);
     }
 
     /// <summary>Each setting that is parsed, with the value it refuses, what it expected, and the read that parses it.</summary>
@@ -129,7 +146,7 @@ public sealed class EfHostConfigurationReaderTests
         reader.IsEnabled(section, "to enable it", "to leave it off");
 
     private static object? ReadStore(EfHostConfigurationReader reader, IConfigurationSection section) =>
-        reader.ReadStore(section, new TestStoreOptions());
+        reader.ReadStore(NoHost, section, new TestStoreOptions());
 
     private static object? ReadPeriod(EfHostConfigurationReader reader, IConfigurationSection section) =>
         reader.ReadTimeSpan(section, "Period");

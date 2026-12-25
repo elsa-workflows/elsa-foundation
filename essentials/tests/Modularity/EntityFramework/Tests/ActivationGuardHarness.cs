@@ -146,7 +146,7 @@ internal sealed class ActivationGuardHarness : IDisposable
     public static FeatureApplyItem Disabled(string feature, string provider = "Sqlite", string? connection = null) =>
         new(feature, false, Configuration(provider, connection, connectionName: null));
 
-    /// <summary>A feature with no persistence settings of its own: the dashboard shape.</summary>
+    /// <summary>A feature with no persistence settings of its own: the dashboard shape, or a module that follows the host.</summary>
     public static FeatureApplyItem EnabledWithoutSettings(string feature) =>
         new(feature, true, JsonSerializer.SerializeToElement(new Dictionary<string, string?>()));
 

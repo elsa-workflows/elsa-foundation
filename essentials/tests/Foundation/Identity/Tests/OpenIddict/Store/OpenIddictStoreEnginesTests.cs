@@ -129,9 +129,10 @@ public sealed class OpenIddictStoreEnginesTests
 
     /// <summary>
     /// The store moves off its per-node SQLite only when its own setting says so, so a platform on another engine is warned of, however
-    /// the platform selects it: the root default resource, the shell's own, a feature's binding, or its own <c>Provider</c> setting.
+    /// the platform selects it: the root default resource, the shell's own, a feature's binding, its own <c>Provider</c> setting, or the host's.
     /// </summary>
     [Theory]
+    [InlineData(PlatformSelection.HostProvider, "PostgreSql")]
     [InlineData(PlatformSelection.RootDefaultResource, "PostgreSql")]
     [InlineData(PlatformSelection.ShellDefaultResource, "SqlServer")]
     [InlineData(PlatformSelection.FeatureBinding, "PostgreSql")]
@@ -280,7 +281,8 @@ public sealed class OpenIddictStoreEnginesTests
         RootDefaultResource,
         ShellDefaultResource,
         FeatureBinding,
-        LegacyFeatureProvider
+        LegacyFeatureProvider,
+        HostProvider
     }
 
     private static ServiceProvider CreateProvider(
@@ -323,6 +325,9 @@ public sealed class OpenIddictStoreEnginesTests
                     settings.Remove("Elsa:Persistence:Resources:primary:Provider");
                     settings.Remove("Elsa:Persistence:Resources:primary:ConnectionName");
                     settings[$"{shell}:Features:{Feature}:Provider"] = selected.Provider;
+                    break;
+                case PlatformSelection.HostProvider:
+                    settings[EfHostProvider.ConfigurationKey] = selected.Provider;
                     break;
             }
         }

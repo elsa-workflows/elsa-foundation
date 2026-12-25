@@ -79,7 +79,8 @@ etc.). Secrets should come from a secret store, not source control.
 | `SeedAdminRoleName` | Role granted to the seeded administrator. | Optional; defaults to `administrator`. |
 
 The EF Core module owns the identity tables and their migrations; set its `Provider` and `ConnectionString`
-(or let it fall back to `ConnectionStrings:Elsa`) to configure the storage connection. The seed account
+(or let it use the host's `Elsa:Persistence:EntityFramework:Provider` and `ConnectionStrings:Elsa`) to configure the storage
+connection. The seed account
 is defined **entirely by the `SeedAdmin*` settings** on both the dev/demo and production
 paths — there are no credential constants in code. The committed `admin` / `Password123!` values apply only
 under `IsDevelopmentOrDemo`. In production, either provision users through your own onboarding, or seed a first
@@ -125,8 +126,8 @@ The store moves off SQLite only when `Provider` is set, so an existing store nev
 the default shell's EF consumers are on another engine, the host warns once it has started that the token store is still a
 per-node SQLite file, and names the setting to change (or, when that engine is MySQL, says the store needs a SQL Server or
 PostgreSQL database to be shared). The engine is the one the platform resolves for those consumers: the root
-`Elsa:Persistence:DefaultResource`, the shell's own default resource, a feature's `Bindings` entry, or a feature's own `Provider`
-setting. The warning reads the default shell's consumers at the host's start only; a consumer a shell enables later, or a setting
+`Elsa:Persistence:DefaultResource`, the shell's own default resource, a feature's `Bindings` entry, a feature's own `Provider`
+setting, or the host's `Elsa:Persistence:EntityFramework:Provider`. The warning reads the default shell's consumers at the host's start only; a consumer a shell enables later, or a setting
 changed after the start, is not seen.
 
 A node also needs the **same Data Protection keys** as the others, so a token or cookie one node protects the others can read. That
@@ -217,7 +218,7 @@ deployment still read each other's payloads when they share a key ring, wherever
 |---|---|---|
 | `ApplicationName` | `Elsa` | The name every protected payload is bound to. Give every host of one deployment the same name, and each deployment that must not read another's payloads a name of its own; see below. |
 | `EntityFrameworkCore:Enabled` | `false` | Keeps the key ring in the platform database, in the `DataProtection.Keys` EF module's `elsa_data_protection_keys` table, so every host on that database shares it and a recreated host keeps it. `false` leaves it where ASP.NET Core keeps it by default, on this machine. |
-| `EntityFrameworkCore:Provider` | `Sqlite` | `Sqlite`, `SqlServer`, `PostgreSql` or `MySql`. SQLite serves several processes on one machine only. |
+| `EntityFrameworkCore:Provider` | `Elsa:Persistence:EntityFramework:Provider`, else `Sqlite` | `Sqlite`, `SqlServer`, `PostgreSql` or `MySql`. SQLite serves several processes on one machine only. |
 | `EntityFrameworkCore:ConnectionString`, `ConnectionName` | `ConnectionStrings:Elsa` | As for every other EF module. `Schema` and `Pooling` are accepted too. |
 | `Certificate:Path`, `Certificate:Password` | — | A PKCS#12 certificate with its private key, the same on every host, that encrypts every key at rest. A relative path is read from the content root. |
 

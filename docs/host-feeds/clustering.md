@@ -26,7 +26,7 @@ Elsa__Cluster__Membership__EntityFrameworkCore__ConnectionString="Host=db;Databa
 
 - **The keys.** Under `Elsa:Cluster:Membership`: `HostId`, `HeartbeatInterval` (default 10 s), `ExpiryPeriod` (30 s) and
   `SkewAllowance` (5 s); under its `EntityFrameworkCore` subsection: `Enabled`, `Provider` (`Sqlite`, `SqlServer`,
-  `PostgreSql` or `MySql`; default `Sqlite`), `ConnectionString`, or `ConnectionName` naming an entry under
+  `PostgreSql` or `MySql`; default the host's `Elsa:Persistence:EntityFramework:Provider`, else `Sqlite`), `ConnectionString`, or `ConnectionName` naming an entry under
   `ConnectionStrings` (with `ConnectionStrings:Elsa` as the fallback), `Schema`, `Pooling` and `CleanupPeriod` (10 min;
   it must exceed the expiry period plus the skew allowance). `ClusterMembershipConfigurationExtensions` in
   `essentials/src/Cluster/EntityFrameworkCore` is the reference.

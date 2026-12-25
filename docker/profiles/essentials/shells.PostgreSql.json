@@ -1,42 +1,16 @@
 {
+  "Elsa": {
+    "Persistence": {
+      "EntityFramework": {
+        "Provider": "PostgreSql"
+      }
+    }
+  },
   "CShells": {
     "Shells": {
       "default": {
         "Features": {
-          "ActivitiesDesignEntityFrameworkCore": {
-            "Provider": "PostgreSql"
-          },
-          "WorkflowsDesignEntityFrameworkCore": {
-            "Provider": "PostgreSql"
-          },
-          "WorkflowsPublishingEntityFrameworkCore": {
-            "Provider": "PostgreSql"
-          },
-          "SecretsEntityFrameworkCore": {
-            "Provider": "PostgreSql"
-          },
-          "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore": {
-            "Provider": "PostgreSql"
-          },
-          "IdentityIamEntityFrameworkCore": {
-            "Provider": "PostgreSql"
-          },
-          "IdentityProviderConfigurationEntityFrameworkCore": {
-            "Provider": "PostgreSql"
-          },
           "FoundationIdentityOpenIddict": {
-            "Provider": "PostgreSql"
-          },
-          "StudioPreferencesEntityFrameworkCore": {
-            "Provider": "PostgreSql"
-          },
-          "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {
-            "Provider": "PostgreSql"
-          },
-          "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {
-            "Provider": "PostgreSql"
-          },
-          "WorkflowsDashboardPortfolioEntityFrameworkCore": {
             "Provider": "PostgreSql"
           },
           "WorkflowsRuntimeKernelHosting": {

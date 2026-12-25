@@ -1,3 +1,5 @@
+using Elsa.Persistence.EntityFramework;
+using Microsoft.Extensions.Configuration;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Xunit;
@@ -291,11 +293,8 @@ public sealed partial class ArchitectureGuardTests
             Assert.True(features.ContainsKey(feature), $"Docker shell must explicitly enable {feature}.");
         }
 
-        // No separate provider feature supplies the connection: each module selects its provider
-        // and resolves ConnectionStrings:Elsa, which docker-compose.yml supplies.
-        Assert.Equal(
-            "PostgreSql",
-            Assert.IsType<JsonObject>(features["WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence"])["Provider"]?.GetValue<string>());
+        // One key selects the provider of every module, and each resolves ConnectionStrings:Elsa, which docker-compose.yml supplies.
+        Assert.Equal("PostgreSql", EfHostProvider.Read(new ConfigurationBuilder().AddJsonFile(path).Build()));
     }
 
     [Fact]

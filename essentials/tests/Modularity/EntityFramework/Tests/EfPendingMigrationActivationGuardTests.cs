@@ -67,6 +67,20 @@ public sealed class EfPendingMigrationActivationGuardTests : IDisposable
         Assert.True(decision.IsAllowed);
     }
 
+    /// <summary>
+    /// The guard inspects the database the module will use, so a module that names no provider is inspected on the host's. This
+    /// project has no PostgreSQL provider, so the refusal names it.
+    /// </summary>
+    [Fact]
+    public async Task Inspects_a_module_that_names_no_provider_on_the_hosts()
+    {
+        var decision = await _harness.Guard(EfMigratePolicy.Validate, new Dictionary<string, string?> { [EfHostProvider.ConfigurationKey] = "PostgreSql" })
+            .EvaluateAsync(Request(EnabledWithoutSettings(SecretsFeature)));
+
+        Assert.Contains(
+            EfRelationalProviderBinding.DescribeBindingFailure("PostgreSql")!, Assert.Single(decision.Refusals).Reason, StringComparison.Ordinal);
+    }
+
     /// <summary>The same request, retried after the operator applied the migrations.</summary>
     [Fact]
     public async Task Allows_the_same_feature_once_its_migrations_are_applied_out_of_process()

@@ -1436,8 +1436,8 @@ public sealed record WorkerSelection
 
 /// <summary>
 /// One feature a shell enables, reduced to what the provider-agreement check needs: the shell, the CShells
-/// feature name, and that feature's configured <c>Provider</c> setting (<c>null</c> when the shell sets
-/// none). A feature a shell disables never appears here — an unenabled feature is ignored.
+/// feature name, that feature's configured <c>Provider</c> setting (<c>null</c> when the shell sets none) and
+/// the host's. A feature a shell disables never appears here — an unenabled feature is ignored.
 /// </summary>
 public sealed record WorkerShellFeature
 {
@@ -1446,6 +1446,9 @@ public sealed record WorkerShellFeature
     public string? Feature { get; init; }
 
     public string? Provider { get; init; }
+
+    /// <summary>The provider the host names for the features that name none, or <c>null</c> when it names none.</summary>
+    public string? HostProvider { get; init; }
 }
 
 /// <summary>One response from the worker to the front end.</summary>
