@@ -100,6 +100,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
 
         async Task<Contract.Admission> AdmitAsync(IRootScheduleTransaction transaction, CancellationToken token)
         {
+            attempt?.RolledBack(); // The store may run this again.
             await transaction.RequireOwnerAsync(_actorType, token);
             if ((await FindRootAsync(transaction, tenant, occurrence.Schedule, token))?.Reference != occurrence.ScheduleReference)
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch);

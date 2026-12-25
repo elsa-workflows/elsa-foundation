@@ -2,7 +2,6 @@ using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Kernel.Durable;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
-using Contract = Kernel.Foundation.Contracts;
 using StoredMessage = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Kernel.EntityFramework;

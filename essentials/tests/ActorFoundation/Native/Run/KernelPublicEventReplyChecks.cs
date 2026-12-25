@@ -222,8 +222,7 @@ internal static partial class KernelAuthoredEventChecks
     private static async Task<long> ReplyClockAsync(Func<KernelDb> open, CancellationToken token)
     {
         await using var db = open();
-        return db.Database.IsSqlite() ? await EngineDialect.For(db).ReadTimeAsync(db, token) :
-            await EngineDialect.For(db).ReadTimeAsync(db, token);
+        return await EngineDialect.For(db).ReadTimeAsync(db, token);
     }
 
     private static Task WaitForReplySubscriptionsAsync(Func<KernelDb> open, Contract.BoundScope scope, string topic,

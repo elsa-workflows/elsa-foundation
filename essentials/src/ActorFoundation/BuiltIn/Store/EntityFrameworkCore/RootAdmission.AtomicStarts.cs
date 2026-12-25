@@ -45,6 +45,7 @@ internal sealed partial class RootAdmission
             if (await FindStartedAsync(caller) != root.Reference) throw;
             accepted = true;
         }
+        if (!accepted && refusal is null) started ??= await FindStartedAsync(token);
         // A retry whose earlier attempt committed finds its own receipt.
         if (accepted || started == root.Reference)
         {
@@ -53,7 +54,7 @@ internal sealed partial class RootAdmission
             return new(Contract.AdmissionOutcome.Accepted, new(root.Reference));
         }
         if (refusal is not null) return refusal.Admission;
-        if ((started ?? await FindStartedAsync(token)) is { } winner) return Duplicate(winner);
+        if (started is not null) return Duplicate(started);
         throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
 
         Task<string?> FindStartedAsync(CancellationToken ct) =>

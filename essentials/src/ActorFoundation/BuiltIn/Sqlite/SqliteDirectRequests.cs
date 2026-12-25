@@ -259,7 +259,8 @@ public static partial class SqliteEmbeddedHosting
                     try
                     {
                         return await admission.OnWriteWorkerAsync(() => admission.WithFileAsync(file => file.ReplyWrites, () => { },
-                            (file, ct) => ((IProtectedStartStore)file.Store).ProveAsync(work, writing, ct), bounded.Token), bounded.Token);
+                            (file, ct) => writing ? ((IProtectedStartStore)file.Store).WriteAsync(work, ct, ct)
+                                : ((IProtectedStartStore)file.Store).ReadAsync(work, ct), bounded.Token), bounded.Token);
                     }
                     catch (OperationCanceledException error) when (!token.IsCancellationRequested)
                     {

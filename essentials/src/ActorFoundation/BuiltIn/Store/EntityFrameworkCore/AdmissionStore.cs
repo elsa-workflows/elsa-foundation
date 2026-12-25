@@ -22,16 +22,16 @@ internal sealed partial class AdmissionStore(Func<KernelDb> create, OwnerWake? w
     {
         for (var attempt = 1; ; attempt++)
         {
-            await using var store = await StoreTransaction.OpenAsync(create, token, readOnly);
-            try
-            {
-                var result = await work(store, token);
-                token.ThrowIfCancellationRequested();
-                await store.CommitAsync(caller ?? token);
-                wake?.Send(store.Db.InboxWrites);
-                return result;
-            }
-            catch (Exception error) when (attempt < Attempts && store.Dialect.IsConflict(error)) { }
+            await using (var store = await StoreTransaction.OpenAsync(create, token, readOnly))
+                try
+                {
+                    var result = await work(store, token);
+                    token.ThrowIfCancellationRequested();
+                    await store.CommitAsync(caller ?? token);
+                    wake?.Send(store.Db.InboxWrites);
+                    return result;
+                }
+                catch (Exception error) when (attempt < Attempts && store.Dialect.IsConflict(error)) { }
             // The other transaction may still have to end.
             await Task.Delay(TimeSpan.FromMilliseconds(10 * attempt), token);
         }

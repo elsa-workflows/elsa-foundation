@@ -30,8 +30,7 @@ internal static class RootSelfTimedUnionChecks
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using var db = Open();
             const string tenant = "mixed-sends";
-            var postgresAdmission = new RootAdmission(Open, TimeSpan.Zero);
-            var sqliteAdmission = new RootAdmission(Open, TimeSpan.Zero);
+            var admission = new RootAdmission(Open, TimeSpan.Zero);
             await ProductStore.PrepareAsync(db, token);
 
             var actor = new Probe();
@@ -95,9 +94,8 @@ internal static class RootSelfTimedUnionChecks
                 "each root applies one durable result and timer, consumes its result self-send, and settles every private row");
             return 0;
 
-            async Task<string> StartAsync(string id) => postgres
-                ? (await postgresAdmission.AdmitAsync(tenant, id, new StartSpec(Probe.ActorType, id), cancellationToken: token)).Reference
-                : (await sqliteAdmission.StartAsync(tenant, id, new StartSpec(Probe.ActorType, id), null, null, token)).Actor!.Value.Id;
+            async Task<string> StartAsync(string id) =>
+                (await admission.AdmitAsync(tenant, id, new StartSpec(Probe.ActorType, id), cancellationToken: token)).Reference;
 
             Task<MessageEntity[]> RowsAsync(string actorId) => db.Messages.AsNoTracking().Where(message => message.Target == actorId &&
                 (message.InboxScope == EfStore.RootSelfScope || message.InboxScope == EfStore.RootTimedJobScope)).ToArrayAsync(token);
