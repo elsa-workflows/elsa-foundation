@@ -154,8 +154,10 @@ function OrderEditor({ order }: { order: Order }) {
   a `probe` when the screen holds unsaved or pending work, but never prompt or change UI for it; the
   host uses it to mark background tabs.
 - Effects mount again when a tab returns. An effect that loads data and seeds editable state (a draft,
-  undo history, a form) must do so once per resource, not on every mount, or returning to the tab
-  replaces unsaved edits with the server copy. Refetching read-only data on return is fine.
+  undo history, a form) uses `useStudioWorkspaceRetainedEffect(effect, deps, onReturn?)`, or returning to
+  the tab replaces unsaved edits with the server copy. It runs once per resource and keeps running in the
+  background, so a save that finishes there still reaches the editor. Refetching read-only data on return
+  is fine, in `onReturn` or in an ordinary effect.
 - React Flow canvases render `RetainFlowViewport` (Workflows) so the viewport survives the return;
   React Flow otherwise rebuilds its pan-zoom from `defaultViewport`.
 - Write history from user actions or effects. Navigation that follows async work (a create that opens

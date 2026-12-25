@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { notifyStudioNavigationGuardReleased, qualifyStudioBackendPath, studioNavigationRequestedEvent, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { notifyStudioNavigationGuardReleased, qualifyStudioBackendPath, studioNavigationRequestedEvent, useStudioWorkspaceRetainedEffect, useStudioWorkspaceWhenActive, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { SkeletonRows, StudioTimestamp, StudioNewResourceDialog, type StudioResourceMetadata, StudioShellBreadcrumbs, OverflowMenu, studioRowInteraction, StatusChip, StudioAlert, StudioButton, StudioCollectionEmptyState, StudioCollectionFooter, StudioPage, StudioPageHeader, StudioResultState, StudioTableContainer, StudioVersionHistory, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
 import { AlertTriangle, Check, LoaderCircle, Save as SaveIcon } from "lucide-react";
 import { FormDesigner } from "./FormDesigner";
@@ -89,7 +89,7 @@ export function FormLifecyclePage({ api, formId, navigate }: { api: ElsaStudioMo
     }
   }, [api, owner]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useStudioWorkspaceRetainedEffect(() => { void refresh(); }, [refresh], () => { if (!editing || error) void refresh(); });
 
   const upsertDefinition = (definition: FormDefinition) => setDefinitions(previous =>
     [...previous.filter(item => item.id !== definition.id), definition].sort((left, right) => left.id.localeCompare(right.id)));
@@ -164,11 +164,12 @@ export function FormLifecyclePage({ api, formId, navigate }: { api: ElsaStudioMo
 
   const openFromAddress = useRef(openDefinition);
   openFromAddress.current = openDefinition;
-  useEffect(() => {
+  useStudioWorkspaceRetainedEffect(() => {
     if (formId && (identity?.canReadForms || identity?.canManageForms)) void openFromAddress.current(formId);
-  }, [formId, identity?.canReadForms, identity?.canManageForms]);
+  }, [formId, identity?.canReadForms, identity?.canManageForms], () => { if (formId && formError && !editing) void openFromAddress.current(formId); });
   const selectDefinition = (id: string) => { if (navigate) navigate(formsPath(id)); else void openDefinition(id); };
   const returningToCollection = useRef(false);
+  const whenActive = useStudioWorkspaceWhenActive();
 
   const [creating, setCreating] = useState(false);
   const createForm = ({ name, description }: StudioResourceMetadata) => {
@@ -330,7 +331,7 @@ export function FormLifecyclePage({ api, formId, navigate }: { api: ElsaStudioMo
     }
     const id = currentId;
     closeEditor(false);
-    if (formId && navigate) { returningToCollection.current = true; navigate(formsPath()); return; }
+    if (formId && navigate) { returningToCollection.current = true; whenActive(() => navigate(formsPath())); return; }
     if (!restoreFocus) return;
     requestAnimationFrame(() => { if (id) formRows.current.get(id)?.focus(); else createButton.current?.focus(); });
   };

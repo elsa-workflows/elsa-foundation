@@ -89,7 +89,8 @@
 .decision-comparison, .decision-history-row { border-bottom: 1px solid var(--studio-border); padding: .55rem 0; overflow-wrap: anywhere; }
 .decision-comparison h4, .decision-comparison p { margin: .25rem 0; }
 .decision-history { margin-top: auto; padding-top: .75rem; border-top: 1px solid var(--studio-border); }
-.decision-history-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+/* Contains the visually hidden run names, which would otherwise stretch the page. */
+.decision-history-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .decision-history-meta, .decision-history-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; min-width: 0; }
 .decision-test-result code, .decision-test-result > p { overflow-wrap: anywhere; }
 .decision-provenance { margin-block: .75rem; color: var(--studio-text-muted); font-size: var(--studio-body-size); font-weight: 400; }

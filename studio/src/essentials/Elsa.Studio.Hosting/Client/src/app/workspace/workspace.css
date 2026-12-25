@@ -201,6 +201,8 @@
 .studio-workspace-notice {
   display: flex;
   grid-column: 1 / -1;
+  /* Keeps a long notice from widening the columns, which would squeeze out the tabs above it. */
+  contain: inline-size;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
