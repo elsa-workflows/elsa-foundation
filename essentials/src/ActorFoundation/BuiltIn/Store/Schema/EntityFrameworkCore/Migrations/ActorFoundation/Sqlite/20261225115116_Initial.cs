@@ -775,7 +775,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     Actor = table.Column<string>(type: "TEXT", maxLength: 191, nullable: false),
                     Wait = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
                     Partition = table.Column<int>(type: "INTEGER", nullable: false),
-                    Start = table.Column<string>(type: "TEXT", nullable: true),
                     Tenant = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
                     Registration = table.Column<string>(type: "TEXT", nullable: true),
                     RetainFrom = table.Column<long>(type: "INTEGER", nullable: true),

@@ -1743,10 +1743,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<long?>("RetainFrom")
                         .HasColumnType("bigint");
 
-                    b.Property<string>("Start")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
                     b.Property<string>("Tenant")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")

@@ -51,7 +51,7 @@ internal static partial class KernelAuthoredEventChecks
                     subscribers.Add(await StartAsync("waiter", "waiter-" + subscribers.Count));
 
                 await UntilAsync(initialOwner, async db =>
-                    await db.Subscriptions.CountAsync(row => row.Key == qualified && row.Start == null, token) == next * Sb7WaitsPerActor,
+                    await db.Subscriptions.CountAsync(row => row.Key == qualified, token) == next * Sb7WaitsPerActor,
                     TimeSpan.FromMilliseconds(35));
             }
             Contract.ActorRef? publisher = authored ? await StartAsync("publisher", "publisher") : null;

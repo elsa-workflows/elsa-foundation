@@ -22,7 +22,7 @@ internal abstract class CommonLiveEventStatements : LiveEventStatements
             JOIN "elsa_engine_actor" i ON i."Id" = s."Actor" AND i."Partition" = s."Partition"
             JOIN "elsa_engine_root" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
                 AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference" AND b."Creation" = 1
-            WHERE s."Key" = {qualified} AND s."Start" IS NULL AND i."Tenant" = {tenant}
+            WHERE s."Key" = {qualified} AND i."Tenant" = {tenant}
                 AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."ParkAt" IS NULL
                 /*exclude-skipped*/
             ORDER BY i."Partition", i."Id", s."Wait" LIMIT {FoundationMetadataLimits.MaxTurnSends + 1}
@@ -55,7 +55,7 @@ internal abstract class CommonLiveEventStatements : LiveEventStatements
             JOIN "elsa_engine_actor" i ON i."Id" = s."Actor" AND i."Partition" = s."Partition"
             JOIN "elsa_engine_root" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
                 AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference" AND b."Creation" = 1
-            WHERE s."Key" = {key} AND s."Start" IS NULL AND i."Tenant" = {tenant}
+            WHERE s."Key" = {key} AND i."Tenant" = {tenant}
                 AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."ParkAt" IS NULL /*event-cursor*/
             ORDER BY s."Actor", s."Wait" LIMIT {InMemoryStore.ParkPageLimit}
             /*lock-waits*/

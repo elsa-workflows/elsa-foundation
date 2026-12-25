@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.Sqlite
 {
     [DbContext(typeof(ActorFoundationSqliteDbContext))]
-    [Migration("20261225103625_Initial")]
+    [Migration("20261225115116_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -1593,9 +1593,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<long?>("RetainFrom")
                         .HasColumnType("INTEGER");
-
-                    b.Property<string>("Start")
-                        .HasColumnType("TEXT");
 
                     b.Property<string>("Tenant")
                         .HasMaxLength(64)

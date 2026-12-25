@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.PostgreSql
 {
     [DbContext(typeof(ActorFoundationPostgreSqlDbContext))]
-    [Migration("20261225103618_Initial")]
+    [Migration("20261225115109_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -1745,10 +1745,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<long?>("RetainFrom")
                         .HasColumnType("bigint");
-
-                    b.Property<string>("Start")
-                        .HasColumnType("text")
-                        .UseCollation("C");
 
                     b.Property<string>("Tenant")
                         .HasMaxLength(64)

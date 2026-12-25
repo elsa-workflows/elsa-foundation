@@ -1591,9 +1591,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<long?>("RetainFrom")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("Start")
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("Tenant")
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");

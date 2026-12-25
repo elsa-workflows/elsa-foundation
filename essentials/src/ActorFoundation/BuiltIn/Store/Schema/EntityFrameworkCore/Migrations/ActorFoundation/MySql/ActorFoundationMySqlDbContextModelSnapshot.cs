@@ -1871,11 +1871,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<long?>("RetainFrom")
                         .HasColumnType("bigint");
 
-                    b.Property<string>("Start")
-                        .HasColumnType("longtext")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
                     b.Property<string>("Tenant")
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)")

@@ -37,7 +37,7 @@ internal abstract class CommonLiveWaitStatements : LiveWaitStatements
             FROM proposed w, "elsa_engine_actor" i
             WHERE s."Key" = w."Key" AND s."Actor" = w."Actor" AND s."Wait" = w."Wait"
                 AND i."Id" = s."Actor" AND i."Partition" = s."Partition"
-                AND s."Registration" IS NULL AND s."Start" IS NULL AND i."Tenant" = {tenant} AND i."Reference" IS NOT NULL
+                AND s."Registration" IS NULL AND i."Tenant" = {tenant} AND i."Reference" IS NOT NULL
                 AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."ParkAt" IS NULL
             """;
         return db.Database.ExecuteSqlInterpolatedAsync(BindProposed(query, packed), token);
@@ -69,7 +69,7 @@ internal abstract class CommonLiveWaitStatements : LiveWaitStatements
                 AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference" AND b."Creation" = 1
             WHERE s."Tenant" = {candidate.Tenant} AND s."Key" = {candidate.Key} AND s."Actor" = {candidate.Actor}
                 AND s."Wait" = {candidate.Wait} AND s."Registration" = {candidate.Registration}
-                AND s."CatchThrough" IS NOT NULL AND s."Start" IS NULL AND i."Tenant" = s."Tenant"
+                AND s."CatchThrough" IS NOT NULL AND i."Tenant" = s."Tenant"
                 AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."ParkAt" IS NULL
             /*lock-wait*/
             """;
