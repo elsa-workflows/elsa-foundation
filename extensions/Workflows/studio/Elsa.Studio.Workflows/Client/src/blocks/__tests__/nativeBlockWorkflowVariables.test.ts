@@ -8,8 +8,8 @@ import { WORKFLOW_SCOPE_ID } from "../../variables/scopedVariables";
 import type { ActivityCatalogItem, ActivityNode, VariableDefinition, WorkflowDefinitionState } from "../../workflow-model/workflowTypes";
 import { flowchartActivity, sequenceActivity, writeLine } from "../../__tests__/fixtures";
 
-// #6707: a block extracted from the workflow root declares its transferred result on the workflow, since the
-// kernel maps workflow variables only. Nested extraction keeps the owning container's declaration.
+// #6707: a block extracted from the workflow root declares its transferred result on the workflow.
+// Nested extraction keeps the owning container's declaration.
 const action: ActivityCatalogItem = { ...writeLine, ports: [{ name: "Done", isBrowsable: true }] };
 const outcomes = (item: ActivityCatalogItem) => ({ ...item, ports: [{ name: "Done" }], designFacets: [...item.designFacets ?? [], { kind: "elsa.outcomes", schemaVersion: "1", payload: { ports: [{ name: "Done" }] } }] });
 const setVariable: ActivityCatalogItem = { ...action, activityVersionId: "elsa.intrinsic.set@1", intrinsic: { kind: "Set", valueInputKey: "value" } };

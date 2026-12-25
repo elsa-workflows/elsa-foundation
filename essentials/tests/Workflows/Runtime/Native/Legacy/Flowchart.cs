@@ -23,8 +23,6 @@ public sealed class Flowchart : CompositeActivity, IPrototypeCompositeDefinition
     {
         var node = context.Node;
         var structure = context.ReadStructure<PrototypeFlowchartStructure>("Flowchart", "elsa.flowchart.structure", "1.0.0");
-        if (structure.Variables is { Count: > 0 })
-            throw context.Refuse("The container declares its own variables, which this host does not map yet. Declare them on the workflow.");
 
         var connections = (structure.Connections ?? []).Select(connection => new Connection(
             connection.Source.NodeId, connection.Target.NodeId,
@@ -78,7 +76,7 @@ public sealed class Flowchart : CompositeActivity, IPrototypeCompositeDefinition
     }
 
     private sealed record PrototypeFlowchartStructure(IReadOnlyList<PrototypeConnection>? Connections, string? StartNodeId,
-        IReadOnlyDictionary<string, PrototypeFlowchartNode>? NodeMetadata, IReadOnlyList<JsonElement>? Variables);
+        IReadOnlyDictionary<string, PrototypeFlowchartNode>? NodeMetadata);
     private sealed record PrototypeConnection(PrototypeEndpoint Source, PrototypeEndpoint Target);
     private sealed record PrototypeEndpoint(string NodeId, string? Port);
     private sealed record PrototypeFlowchartNode(string? PolicyKind);

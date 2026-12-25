@@ -135,10 +135,11 @@ function New-IfStructure {
     @{ kind = "elsa.if.structure"; schemaVersion = "1.0.0"; payload = @{ then = $Then; "else" = $Else } }
 }
 
-# Switch structure: ordered cases (each @{ match = "<value>"; activity = <node> }) plus an optional default node.
+# Switch structure: ordered cases (each @{ match = "<value>"; activity = <node> }) that match the Value input, plus an optional default node.
 function New-SwitchStructure {
     param([Parameter(Mandatory)][array] $Cases, $Default)
-    @{ kind = "elsa.switch.structure"; schemaVersion = "1.0.0"; payload = @{ cases = $Cases; "default" = $Default } }
+    $identified = @($Cases | ForEach-Object { @{ caseId = $_.match; match = $_.match; activity = $_.activity } })
+    @{ kind = "elsa.switch.structure"; schemaVersion = "2.0.0"; payload = @{ cases = $identified; "default" = $Default } }
 }
 
 # For / ForEach / While loop structures (single body node), and Parallel (fork/join) branches.

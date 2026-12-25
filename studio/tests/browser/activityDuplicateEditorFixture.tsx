@@ -46,16 +46,7 @@ const WorkflowEditor = lazy(() => import("../../../extensions/Workflows/studio/E
 const bpmnDecisionFixture = new URLSearchParams(window.location.search).get("bpmn-decision");
 const adaptivePorts = new URLSearchParams(window.location.search).get("adaptive-ports");
 const collectionSlotsFixture = new URLSearchParams(window.location.search).get("collection-slots");
-function collectionFixtureCatalog(conditions = collectionSlotsFixture === "switch-conditions" || collectionSlotsFixture === "switch-ports") {
-  const catalog = collectionActivity(collectionSlotsFixture === "parallel" ? "parallel" : "switch");
-  if (conditions) {
-    catalog.activityVersionId = "activity-switch-4.1";
-    const facet = catalog.designFacets![0] as { schemaVersion: string; payload: { slots: Record<string, unknown>[] } };
-    facet.schemaVersion = "2.0.0";
-    Object.assign(facet.payload.slots[0], { itemIdProperty: "caseId", conditionProperty: "condition" });
-  }
-  return catalog;
-}
+const collectionFixtureCatalog = () => collectionActivity(collectionSlotsFixture === "parallel" ? "parallel" : "switch");
 const staleValidationsFixture = new URLSearchParams(window.location.search).get("stale-validations");
 const persistFixture = Boolean(adaptivePorts || collectionSlotsFixture || bpmnDecisionFixture || staleValidationsFixture
   || new URLSearchParams(window.location.search).has("runtime-summary"));
@@ -173,9 +164,7 @@ function editorDraft(): WorkflowDraft {
   if (collectionSlotsFixture) {
     const activity = collectionFixtureCatalog();
     const collectionOwner = createActivityNode(activity, "collection-owner");
-    if (collectionSlotsFixture === "switch-upgrade") collectionOwner.structure!.payload.cases = [{ match: "Approved", activity: null }];
-    if (collectionSlotsFixture === "switch-upgrade" && new URLSearchParams(window.location.search).has("secret-value"))
-      collectionOwner.inputs = [{ referenceKey: "Value", value: { expressionType: "Secret", value: { name: "preserved-secret" } } }];
+    if (collectionSlotsFixture === "switch-value-cases") collectionOwner.structure!.payload.cases = [{ caseId: "approved", match: "Approved", activity: null }];
     if (collectionSlotsFixture === "switch-conditions" && new URLSearchParams(window.location.search).has("read-only"))
       collectionOwner.structure!.payload.cases = [{ caseId: "readonly", match: "Approved", condition: { referenceKey: "Case:readonly:Condition", value: { expressionType: "JavaScript", value: "true" } }, activity: null }];
     root.structure!.payload.activities = [collectionOwner];
@@ -368,7 +357,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
     }], paletteHints: { containerModes: ["bpmn"], description: "BPMN Decision is intended for a gateway in a BPMN Process." } },
     { ...writeLineCatalog, activityVersionId: "complete-v1", activityTypeKey: "Elsa.Complete", displayName: "Complete", paletteHints: { resourceKinds: ["activity-definition-graph"] } }
   ] : [];
-  const catalog = [writeLineCatalog, ...(staleValidationsFixture ? [runEtlCatalog] : []), flowchartActivity, sequenceActivity, forEachActivity, ...(slotAssignment ? [whileActivity] : []), ...(rootSlots ? [ifActivity] : []), ...paletteFixtures, ...((adaptivePorts || collectionSlotsFixture || runLayoutFixture) && !bpmnDecisionFixture ? [bpmnActivity] : []), ...(adaptivePorts === "dense" ? [denseOutcomeCatalog] : []), ...(workflowStartFixture ? [httpEndpointCatalog] : []), ...(collectionSlotsFixture ? [collectionFixtureCatalog(), ...(collectionSlotsFixture === "switch-upgrade" ? [collectionFixtureCatalog(true)] : [])] : [])];
+  const catalog = [writeLineCatalog, ...(staleValidationsFixture ? [runEtlCatalog] : []), flowchartActivity, sequenceActivity, forEachActivity, ...(slotAssignment ? [whileActivity] : []), ...(rootSlots ? [ifActivity] : []), ...paletteFixtures, ...((adaptivePorts || collectionSlotsFixture || runLayoutFixture) && !bpmnDecisionFixture ? [bpmnActivity] : []), ...(adaptivePorts === "dense" ? [denseOutcomeCatalog] : []), ...(workflowStartFixture ? [httpEndpointCatalog] : []), ...(collectionSlotsFixture ? [collectionFixtureCatalog()] : [])];
   const validationReads: boolean[] = [];
   (window as Window & { staleValidationReads?: boolean[] }).staleValidationReads = validationReads;
   const hasEtl = () => !!draft.state.rootActivity && collectActivityNodeIds(draft.state.rootActivity, catalog).has("write-one");
@@ -459,8 +448,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
               {
                 id: "elsa.api.activity-design",
                 contractVersion: "1",
-                links: [{ rel: "activity-catalog", href: "design/activities/catalog" },
-                  ...(collectionSlotsFixture === "switch-upgrade" ? [{ rel: "recommended-activity-definitions", href: "design/activities/definitions/picker" }] : [])]
+                links: [{ rel: "activity-catalog", href: "design/activities/catalog" }]
               },
               {
                 id: "elsa.api.expressions",
@@ -490,16 +478,6 @@ export function createEditorContext(live?: { status: string; disconnected: boole
             },
             draft,
             versions: []
-          };
-        }
-        if (collectionSlotsFixture === "switch-upgrade" && url.startsWith("/design/activities/definitions/picker?")) {
-          return {
-            items: catalog.filter(item => item.activityVersionId !== "activity-switch-4.1").map(item => ({
-              definitionId: `recommended-${item.activityVersionId}`, activityTypeKey: item.activityTypeKey,
-              tenantId: null, category: item.category, displayName: item.displayName, description: null,
-              versionId: item.activityVersionId, version: "1.0.0", isAvailable: true, unavailableReason: null
-            })),
-            nextOffset: null
           };
         }
         if (url === "/design/activities/catalog") {

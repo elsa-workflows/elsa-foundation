@@ -172,8 +172,7 @@ public sealed class MappingStructureTests
             },
             startNodeId = "start",
             nodeMetadata = new Dictionary<string, object> { ["join"] = new { policyKind = "merge" }, ["check"] = new { policyKind = "decision" } },
-            connectionMetadata = new Dictionary<string, object>(),
-            variables = Array.Empty<object>(),
+            connectionMetadata = new Dictionary<string, object>()
         });
         // The start node is last in the slot; Native starts at the first child nothing leads to.
         var root = Node("flow", Types.Flowchart, structure: structure, slots:

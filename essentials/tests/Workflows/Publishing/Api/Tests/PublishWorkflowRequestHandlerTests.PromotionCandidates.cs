@@ -124,7 +124,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             var scope = setter.IntrinsicVariable!.DeclaringScopeId;
             scopes.Add(scope);
             var owner = Assert.Single(nodes, node => node.ExecutableNodeId == scope);
-            var declaration = Assert.Single(owner.Structure!.Payload.GetProperty("variables").Deserialize<RuntimeVariableDeclaration[]>(PublishedDeclarationOptions)!);
+            var declaration = Assert.Single(owner.Structure!.ScopeDeclarations!);
             Assert.Equal(("local", "String"), (declaration.VariableKey, declaration.Type.Alias));
             Assert.NotNull(declaration.InitialBinding);
             Assert.Equal(DurableValueStorage.Inline, declaration.Policy.Storage);

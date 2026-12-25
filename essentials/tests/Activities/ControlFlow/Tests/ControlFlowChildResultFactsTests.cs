@@ -19,7 +19,7 @@ public sealed class ControlFlowChildResultFactsTests
         new ActivitiesControlFlowFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         var handlers = provider.GetServices<IActivityStructureHandler>().ToArray();
-        Assert.Equal(8, handlers.Length);
+        Assert.Equal(7, handlers.Length);
 
         foreach (var handler in handlers)
         {

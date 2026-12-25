@@ -13,12 +13,10 @@ public sealed class Sequence : CompositeActivity, IInterventionParent, IPrototyp
     void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
     {
         var structure = context.StructureVersion is null ? null : context.ReadStructure<PublishedSequence>("Sequence", "elsa.sequence.structure", "1.0.0");
-        if (structure?.Variables is { Count: > 0 })
-            throw context.Refuse("The container declares its own variables, which this host does not map yet. Declare them on the workflow.");
         foreach (var child in structure?.Activities ?? context.Children("Sequence.Activities")) context.Place(child);
     }
 
-    private sealed record PublishedSequence(IReadOnlyList<string>? Activities, IReadOnlyList<JsonElement>? Variables);
+    private sealed record PublishedSequence(IReadOnlyList<string>? Activities);
 
     IEnumerable<Node> IPrototypeStartChildren.StartChildren(Node node) => node.Children.Take(1);
 
@@ -120,8 +118,7 @@ public sealed class Switch : CompositeActivity, IPrototypeCompositeDefinition
 {
     void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
     {
-        var version = context.StructureVersion is "1.0.0" ? "1.0.0" : "2.0.0";
-        var structure = context.ReadStructure<PublishedSwitch>("Switch", "elsa.switch.structure", version);
+        var structure = context.ReadStructure<PublishedSwitch>("Switch", "elsa.switch.structure", "2.0.0");
         switch (structure.Mode)
         {
             case null or MatchFirst: break;

@@ -205,6 +205,40 @@ public sealed class RegisteredFlowchartTests
         Assert.DoesNotContain(finished.Recorded, entry => entry.ToString().Contains(joinEntry, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task A_flowchart_keeps_its_own_variable_across_a_wait_and_restart()
+    {
+        using var services = RegisteredParallelTests.Host.BuildServices(collection => new ActivitiesFlowchartFeature().ConfigureServices(collection));
+        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        var flow = Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
+        {
+            startNodeId = "write",
+            connections = new[] { Edge("write", "Done", "wait"), Edge("wait", "Done", "after") }
+        }) with { ScopeDeclarations = [Variable("message", "Message", "initial")] }, slots: [Slot("Flowchart.Activities",
+            Intrinsic("write", WorkflowIntrinsicKind.Set, new RuntimeVariableReference("message", "flow"),
+                Literal(WorkflowIntrinsicInputKeys.Value, "saved-local", "String")),
+            EventWait("wait"),
+            WriteLine("after", VariableRead("text", "message", "flow")))]);
+        var root = Sequence("root", flow, WriteLine("outer", VariableRead("text", "message", WorkflowScope)));
+        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("message", "Message", "outer-value")),
+            KernelHostCapabilities.All, null, activityRegistry: registry);
+        using var output = new StringWriter();
+        Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            ConsoleOutput = output,
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
+        });
+
+        var waiting = await NativeTurn.StartAsync(Reopen(), workflow);
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Single(waiting.Native.LexicalScopes!);
+
+        var finished = await waiting.DeliverAsync(Reopen(), Resume("wait"));
+        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        Assert.Equal(string.Join(Environment.NewLine, "saved-local", "outer-value", ""), output.ToString());
+        Assert.Null(finished.Native.LexicalScopes);
+    }
+
     private static WorkflowExecutable ForkedFlowchart() =>
         Executable(Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
         {

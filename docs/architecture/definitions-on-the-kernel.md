@@ -460,8 +460,6 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 
 - Secrets in bindings (refused, as above, except on an installed activity's credential input), and the conversions listed as refused under "Conversions". A connection
   reference binds as a literal (#6396).
-- A Flowchart's own variables
-  ([#6684](https://github.com/elsa-workflows/elsa-foundation/issues/6684)).
 - The null contract of an enum-typed or other registered value-type workflow variable, of a reusable activity's own
   variables and of a Set Output's value (spec 1232, #6794): the mapper reads no type registry, so these accept `null`.
   Activity inputs, Sets and captures into `Boolean`, number, date, time, `TimeSpan` and `Guid` variables apply

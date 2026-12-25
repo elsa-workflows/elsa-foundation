@@ -995,12 +995,7 @@ public sealed class ExecutableNodeCompiler(
         var authored = activityStructureService.ProjectScopedVariables(activity);
         var declarations = inputBindingCompiler.CompileVariableDeclarations(nodeId, authored);
         var iterationValues = activityStructureService.ProjectIterationVariables(activity).Select(value => value.ReferenceKey).ToArray();
-        // Preserve the frozen compiled representation of the historical scope-owning structures.
-        var legacyDeclarations = CompiledStructureFields.UsesLegacyScopeEncoding(structure) &&
-            (declarations.Length != 0 || structure.Payload.TryGetProperty("variables", out var previous) && previous.ValueKind != JsonValueKind.Null)
-            ? JsonSerializer.SerializeToElement(declarations, DescriptorPayloadSerializer.Options)
-            : (JsonElement?)null;
-        return CompiledStructureFields.Compile(structure, declarations, iterationValues, DescriptorPayloadSerializer.Options, legacyDeclarations);
+        return CompiledStructureFields.Compile(structure, declarations, iterationValues, DescriptorPayloadSerializer.Options);
     }
 
     /// <summary>

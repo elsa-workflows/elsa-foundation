@@ -218,7 +218,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       item.blockId = blockId; item.saved = persisted;
       if (profile === "expression-results") {
         const draft = persisted as Content;
-        // The kernel maps workflow variables only, so a root block's result is declared on the workflow (#6707).
+        // A root block's result is declared on the workflow (#6707).
         expect(draft.state.variables).toHaveLength(1);
         expect(draft.state.rootActivity.structure!.payload.variables ?? []).toHaveLength(0);
         const consumer = (draft.state.rootActivity.structure!.payload.activities as Node[]).find(node => node.nodeId === "after")!;

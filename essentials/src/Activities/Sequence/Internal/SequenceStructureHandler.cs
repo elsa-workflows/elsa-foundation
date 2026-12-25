@@ -84,8 +84,7 @@ internal sealed class SequenceStructureHandler : IActivityStructureHandler
     {
         var authoredStructure = ReadAuthoredStructure(activity);
         var executableStructure = new SequenceExecutableStructure(
-            authoredStructure.Activities.Select(child => child.NodeId).ToArray(),
-            authoredStructure.Variables);
+            authoredStructure.Activities.Select(child => child.NodeId).ToArray());
 
         return new ActivityNodeStructure(
             SequenceActivity.StructureKind,
@@ -100,8 +99,7 @@ internal sealed class SequenceStructureHandler : IActivityStructureHandler
         var executable = structure.Payload.Deserialize<SequenceExecutableStructure>(SerializerOptions)
                          ?? throw new InvalidOperationException("Sequence executable structure payload is invalid.");
         var remapped = new SequenceExecutableStructure(
-            executable.Activities.Select(nodeId => Remap(nodeId, authoredToExecutableNodeIds)).ToArray(),
-            executable.Variables);
+            executable.Activities.Select(nodeId => Remap(nodeId, authoredToExecutableNodeIds)).ToArray());
         return new ActivityNodeStructure(Kind, SchemaVersion, JsonSerializer.SerializeToElement(remapped, SerializerOptions));
     }
 
