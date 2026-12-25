@@ -29,7 +29,7 @@ Each slice is one PR that says "Refs #3442", and slice G's PR closes the issue. 
 - [x] T015 SHA-256 content revision, and compare-and-replace on definition, revision, binding and selection (FR-008, R2).
 - [x] T016 History flush, one history entry per batch, and a review-card Undo that uses designer history (FR-009, R3).
 - [x] T017 Autosave hold keyed to the history position, held again on Redo (FR-010).
-- [x] T018 Scope frame, selection, test-run result and published-artifact handling, and a receipt before the binding rotates. Outcomes distinguish proposed, approved, applied locally, persisted, refused and uncertain, and Weaver never saves (FR-008, FR-011).
+- [x] T018 Scope frame, selection, test-run result handling, and a receipt before the binding rotates. Outcomes distinguish proposed, approved, applied locally, persisted, refused and uncertain, and Weaver never saves (FR-008, FR-011).
 - [x] T019 Studio risk recheck that fails closed (FR-012).
 - [x] T020 `workflows.batch-result` renderer (Weaver Workflows).
 - [x] T021 [P] Server and Vitest tests: the armed capture timer, a hand edit inside the capture delay, autosave across Undo and Redo, the 50-entry history cap, and the NIST vectors for the hash (SC-002, SC-004).

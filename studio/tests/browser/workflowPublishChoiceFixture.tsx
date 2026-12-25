@@ -45,7 +45,6 @@ export function WorkflowPublishChoiceFixture() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState<WorkflowErrorInput>("");
   const [autosavePaused, setAutosavePaused] = useState(false);
-  const [publishedArtifact, setPublishedArtifact] = useState<string | null>(null);
   const [publicationStatus, setPublicationStatus] = useState<WorkflowPublicationStatus>();
   const [startedAction, setStartedAction] = useState<string | null>(null);
   const [apiCalls, setApiCalls] = useState<ApiCall[]>([]);
@@ -82,7 +81,7 @@ export function WorkflowPublishChoiceFixture() {
       setPublicationStatus({ status: "active", slots: [{ slotName: publication.slotName, version }] });
     },
     startTestRun: (_testRun: WorkflowTestRunState) => undefined,
-    setPublishedArtifact,
+    onPublished: () => undefined,
     setOperation,
     setStatus,
     setError: clearError,
@@ -102,7 +101,6 @@ export function WorkflowPublishChoiceFixture() {
       <section className="browser-toolbar-controls" aria-label="Publication fixture state">
         {errorMessage ? <p role="alert">{errorMessage}</p> : null}
         <p>Autosave {autosavePaused ? "paused" : "enabled"}</p>
-        {publishedArtifact ? <p>Published artifact: {publishedArtifact}</p> : null}
         {startedAction ? <p>Started {startedAction}</p> : null}
         <details>
           <summary>Fixture API request log</summary>

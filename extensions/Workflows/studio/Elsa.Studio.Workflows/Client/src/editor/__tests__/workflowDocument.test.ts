@@ -52,7 +52,7 @@ describe("workflowDocumentReducer", () => {
     expect(next.draft).toBe(draft);
     expect(next.frames).toEqual([]);
     expect(next.selectedNodeId).toBeNull();
-    // Preserved so a post-promote reload keeps the just-published artifact and a stale run self-invalidates.
+    // Preserved through a post-promote reload; a stale run self-invalidates.
     expect(next.testRun).toBe(testRun);
   });
 
@@ -70,7 +70,7 @@ describe("workflowDocumentReducer", () => {
     expect(next.testRun).toBeNull();
   });
 
-  it("draftEdited applies the recipe and preserves scope, selection, testRun and artifact", () => {
+  it("draftEdited applies the recipe and preserves scope, selection and testRun", () => {
     const start = dirtyState();
     const edited = makeDraft("draft-a", "root-edited");
     const next = workflowDocumentReducer(start, { type: "draftEdited", recipe: () => edited });

@@ -97,7 +97,7 @@ describe("weaver workflows module", () => {
       expect(text).toContain("Destructive");
       expect(text).toContain("Review required");
       expect(text).toContain("High complexity");
-      expect(text).toContain("Undo does not restore them");
+      expect(text).toContain("Undo does not restore it");
       expect(text).toContain("Saving and publishing remain your explicit actions");
     });
 

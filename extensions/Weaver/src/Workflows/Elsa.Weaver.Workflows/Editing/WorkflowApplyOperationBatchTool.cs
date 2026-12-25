@@ -124,7 +124,7 @@ internal sealed class WorkflowApplyOperationBatchTool(IWeaverToolAuthorizer auth
             historyEntry = true, risk = WorkflowWeaverSnapshot.Text(preview, "risk"),
             highComplexity = preview.TryGetProperty("highComplexity", out var complexity) && complexity.ValueKind == JsonValueKind.True,
             operations = preview.TryGetProperty("operations", out var labels) ? labels : default(JsonElement?),
-            clears = new[] { "testRunResult", "publishedArtifactAssociation" }
+            clears = new[] { "testRunResult" }
         }, JsonOptions));
         var observedTarget = new WeaverResourceTarget(before.ModuleId, before.ResourceType, before.ResourceId, after.Revision);
         return Task.FromResult(WeaverResult<WeaverToolResult>.Success(new(invocation.ToolCallId, Descriptor.Name, true,

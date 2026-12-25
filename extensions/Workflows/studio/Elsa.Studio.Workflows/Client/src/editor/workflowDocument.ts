@@ -62,7 +62,6 @@ export interface WorkflowDocumentState {
   selectedNodeId: string | null;
   // Last transient test run; rendered only while its signature still matches the live draft.
   testRun: WorkflowTestRunState | null;
-  // Artifact id of the most recent promote/publish, surfaced by the Artifacts panel.
 }
 
 export const initialWorkflowDocumentState: WorkflowDocumentState = {
@@ -87,8 +86,8 @@ export type WorkflowDocumentAction =
   // Wholesale draft load: initial load, post-promote reload and JSON apply. Resets
   // scope + selection but leaves testRun (it self-invalidates against the new draft).
   | { type: "draftLoaded"; draft: WorkflowDraft | null }
-  // Weaver batch apply/undo replaces the whole design, so scope, selection, the pending test run and the
-  // last published artifact are all invalidated together.
+  // Weaver batch apply/undo replaces the whole design, so scope, selection and the pending test run
+  // are all invalidated together.
   | { type: "draftReplacedByBatch"; draft: WorkflowDraft; selectedNodeId: string | null }
   // In-place edit that keeps the current scope + selection (property edits, canvas commit, activity update,
   // debounced save merge).
@@ -195,7 +194,7 @@ export function useWorkflowDocument() {
     loadDraft(draft: WorkflowDraft | null) {
       dispatch({ type: "draftLoaded", draft });
     },
-    // Replace the draft from a Weaver batch apply/undo, invalidating scope, selection, run and artifact.
+    // Replace the draft from a Weaver batch apply/undo, invalidating scope, selection and run.
     replaceDraftByBatch(draft: WorkflowDraft, selectedNodeId: string | null) {
       dispatch({ type: "draftReplacedByBatch", draft, selectedNodeId });
     },
