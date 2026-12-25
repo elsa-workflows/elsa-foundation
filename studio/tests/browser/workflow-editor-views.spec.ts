@@ -14,7 +14,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     const views = page.getByRole("tablist", { name: "Editor view tabs" });
     await expect(views.getByRole("tab")).toHaveText(["Designer", "Code", "Properties", "Variables", "Inputs", "Outputs", "Versions"]);
     await views.getByRole("tab", { name: "Properties", exact: true }).click();
-    await expect(page.locator(".wf-canvas-shell .wf-properties-view h3")).toHaveText(["Information", "Failure handling", "Persistence"]);
+    await expect(page.locator(".wf-canvas-shell .wf-properties-view h3")).toHaveText(["Information", "Failure handling", "Persistence", "Recorded values"]);
     const declarations = [
       { tab: "Variables", add: "Add variable", field: "Variable name", value: "Customer" },
       { tab: "Inputs", add: "Add input", field: "Input name", value: "Order" },
