@@ -67,7 +67,7 @@ internal sealed class BurstRun(WorkflowExecutable executable, NativeExecutionMod
     public static WorkflowExecutable Compile(Options options, ExecutableNode root, params RuntimeVariableDeclaration[] variables)
     {
         var plain = Compiled.Executable(root, variables);
-        return new WorkflowExecutable(plain.Identity, root, plain.ResumeTargets, plain.CreatedAt,
+        return new WorkflowExecutable(plain.Identity, root, plain.CreatedAt,
             options.TestsPublishedActivity ? new Dictionary<string, string> { ["runtime.scope"] = IPublishedActivityTestRunReader.ExecutableScope } : plain.CompatibilityMetadata,
             new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, options.Inputs), dependencies: null,
             runtimeRequirements: null, storageDriverRequirements: null, plain.IncidentStrategy, options.Mode, variables, valuePolicies: null,

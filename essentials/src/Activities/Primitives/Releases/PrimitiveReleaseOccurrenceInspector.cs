@@ -12,7 +12,7 @@ namespace Elsa.Activities.Primitives.Releases;
 
 internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteReader sites) : IReleaseOccurrenceInspector
 {
-    private readonly ConditionalWeakTable<IReleaseContentReader, ConcurrentDictionary<ReleaseMemberKey, Lazy<MemberIndex>>> _members = new();
+    private readonly ConditionalWeakTable<IReleaseContentReader, ConcurrentDictionary<ReleaseMemberKey, Lazy<HashSet<string>>>> _members = new();
     private const string WriteLineKey = "Elsa.WriteLine";
     public ReleaseSemanticAdapterIdentity Identity { get; } = new("elsa.primitive-release-profile", "1");
     public IReadOnlyCollection<ReleaseSiteKey> SupportedSites { get; } = Array.AsReadOnly(new[]
@@ -31,9 +31,7 @@ internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteRea
                 node.ExecutionPlacement != ActivityExecutionPlacement.Inline || node.Descriptor.ConsumerKey != ActivityRegistry.CatalogConsumer ||
                 node.Metadata.TryGetValue(TriggerNodeMetadata.ExecutionTypeKey, out var executionType) && executionType != "Action")
                 return ValueTask.FromResult(Failed("primitive_activity_shape_mismatch"));
-            var index = Index(context, content);
-            if (index.DependencyNodes.Contains(node.ExecutableNodeId)) return ValueTask.FromResult(Failed("primitive_dependency_inventory_mismatch"));
-            if (index.ByNode.ContainsKey(node.ExecutableNodeId)) return ValueTask.FromResult(Failed("primitive_resume_target_mismatch"));
+            if (DispatchNodes(context, content).Contains(node.ExecutableNodeId)) return ValueTask.FromResult(Failed("primitive_dependency_inventory_mismatch"));
             var contract = node.ActivityContract;
             if (contract is null) return ValueTask.FromResult(Failed("primitive_contract_unsupported", ReleaseSemanticStatus.Unsupported));
             const string inputKey = "text";
@@ -81,12 +79,7 @@ internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteRea
 
     private static bool Text(JsonElement value, bool nullable) => value.ValueKind == JsonValueKind.Null ? nullable : value.ValueKind == JsonValueKind.String;
 
-    private MemberIndex Index(ReleaseRuntimeNodeContext context, IReleaseContentReader content) => _members.GetValue(content, _ => new())
-        .GetOrAdd(context.Member.Key, _ => new(() => new(context.Workflow?.ResumeTargets ?? context.Template!.ResumeTargets, context.Workflow?.Dependencies ?? []), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
-    private sealed class MemberIndex(IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> targets, IReadOnlyCollection<WorkflowExecutableDependency> dependencies)
-    {
-        public HashSet<string> DependencyNodes { get; } = dependencies.SelectMany(dependency => dependency.DispatchNodeIds).ToHashSet(StringComparer.Ordinal);
-        public Dictionary<string, KeyValuePair<string, WorkflowExecutableResumeTarget>[]> ByNode { get; } = targets
-            .GroupBy(pair => pair.Value.ExecutableNodeId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
-    }
+    private HashSet<string> DispatchNodes(ReleaseRuntimeNodeContext context, IReleaseContentReader content) => _members.GetValue(content, _ => new())
+        .GetOrAdd(context.Member.Key, _ => new(() => (context.Workflow?.Dependencies ?? [])
+            .SelectMany(dependency => dependency.DispatchNodeIds).ToHashSet(StringComparer.Ordinal), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 }

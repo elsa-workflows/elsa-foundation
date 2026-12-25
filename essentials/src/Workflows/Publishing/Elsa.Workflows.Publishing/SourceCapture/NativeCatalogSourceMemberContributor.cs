@@ -104,7 +104,7 @@ internal sealed class NativeCatalogSourceMemberContributor(IReleaseRuntimeArtifa
                     schemaVersion = 1, publicationId = details.PublicationId, originalResolutionKind = publication.ResolutionKind.ToString(),
                     sourceDraftId = publication.SourceDraftId, sourceVersionId = details.SourceVersionId, lifecycle = publication.Lifecycle.ToString(),
                     publishedAt = details.PublishedAt, directDependencyCount = details.DirectDependencyCount, closedTemplateCount = details.ClosedTemplateCount,
-                    resumeTargetCount = details.ResumeTargetCount, runtimeRequirementsJson = Encoding.UTF8.GetString(requirementsBytes),
+                    runtimeRequirementsJson = Encoding.UTF8.GetString(requirementsBytes),
                     resourceMeasurementsJson = Encoding.UTF8.GetString(measurementsBytes)
                 }, options: Elsa.Serialization.Core.JsonBaseline.Options);
                 var resolution = publication.ResolutionKind == ActivityDefinitionVersionResolutionKind.Unspecified

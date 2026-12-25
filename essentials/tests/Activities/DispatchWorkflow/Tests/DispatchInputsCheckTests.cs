@@ -82,7 +82,7 @@ public sealed class DispatchInputsCheckTests
     {
         var child = new WorkflowExecutable(
             new WorkflowExecutableIdentity("child-artifact", "child", "child-version", "1.0.0", "sha256:child"),
-            Node("child-root", "Test.Root", []), new Dictionary<string, WorkflowExecutableResumeTarget>(), Now, new Dictionary<string, string>(),
+            Node("child-root", "Test.Root", []), Now, new Dictionary<string, string>(),
             new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, declared), [], IncidentStrategyBuiltIns.FaultReference);
         var executables = new InMemoryWorkflowExecutableStore();
         var references = new InMemoryWorkflowExecutableSourceReferenceStore();

@@ -50,7 +50,7 @@ public sealed class ActivityPublicationSnapshotTests
         var copy = snapshot.GetContractBytes(); copy[0] ^= 1; Assert.Equal(contract, Encoding.UTF8.GetString(snapshot.GetContractBytes()));
         var details = Assert.IsType<ActivityPublicationSnapshotDetails>(snapshot.Details);
         Assert.Equal("publication", details.PublicationId); Assert.Equal("source-version", details.SourceVersionId);
-        Assert.Equal(7, details.DirectDependencyCount); Assert.Equal(11, details.ClosedTemplateCount); Assert.Equal(3, details.ResumeTargetCount);
+        Assert.Equal(7, details.DirectDependencyCount); Assert.Equal(11, details.ClosedTemplateCount);
         Assert.Equal(publishedAt, details.PublishedAt); Assert.Equal("source-draft", snapshot.SourceDraftId);
         Assert.Equal(requirements, Encoding.UTF8.GetString(details.GetRuntimeRequirementsBytes()));
         Assert.Equal(measurements, Encoding.UTF8.GetString(details.GetResourceMeasurementsBytes()));
@@ -147,7 +147,7 @@ public sealed class ActivityPublicationSnapshotTests
         ResolutionKind = ActivityDefinitionVersionResolutionKind.AuthorableActivity, Contract = new("1", [], [], []),
         Provider = new("fixture", "1", JsonSerializer.SerializeToElement(new { })), TemplateId = "template", TemplateHash = "hash", SourceReferenceId = "source",
         ProviderFingerprint = "fingerprint", SourceDraftId = "source-draft", SourceVersionId = "source-version",
-        DirectDependencyCount = 7, ClosedTemplateCount = 11, ResumeTargetCount = 3, RuntimeRequirements = [], PublishedAt = DateTimeOffset.UnixEpoch
+        DirectDependencyCount = 7, ClosedTemplateCount = 11, RuntimeRequirements = [], PublishedAt = DateTimeOffset.UnixEpoch
     };
     private sealed class Accessor : IPersistenceAccessContextAccessor
     { public PersistenceAccessContext Current { get; } = PersistenceAccessContext.Scoped(new("partition")); }

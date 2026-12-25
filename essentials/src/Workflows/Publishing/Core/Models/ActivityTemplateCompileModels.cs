@@ -25,7 +25,6 @@ public sealed record ActivityTemplateCompilationRequest(
 
 public sealed record ActivityTemplateCompilation(
     ExecutableNode? ExecutableRoot,
-    IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> TemplateLocalResumeTargets,
     IReadOnlyList<ActivityResolvedDependency> DirectDependencies,
     IReadOnlyList<RuntimeRequirement> RuntimeRequirements,
     IReadOnlyList<RuntimeStorageDriverRequirement> StorageDriverRequirements,

@@ -9,8 +9,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 
 internal static class RuntimeEventExecutableTestFixture
 {
-    private const string LocalResumeTargetId = "resume-target:event";
-
     /// <summary>
     /// An executable whose root waits on an event. A later <paramref name="version"/> is another artifact of the same workflow
     /// definition with the same node, as a republish produces.
@@ -18,7 +16,6 @@ internal static class RuntimeEventExecutableTestFixture
     public static WorkflowExecutable Create(string prefix, int version = 1)
     {
         var nodeId = $"{prefix}-event";
-        var resumeTargetId = WorkflowExecutableResumeTarget.ComposeScopedId(nodeId, LocalResumeTargetId);
         var node = new ExecutableNode(
             executableNodeId: nodeId,
             authoredActivityId: $"authored-{nodeId}",
@@ -38,10 +35,6 @@ internal static class RuntimeEventExecutableTestFixture
                 ? new WorkflowExecutableIdentity($"{nodeId}-artifact", $"{prefix}-definition", $"{prefix}-version", "1.0.0", $"{prefix}-hash")
                 : new WorkflowExecutableIdentity($"{nodeId}-artifact-v{version}", $"{prefix}-definition", $"{prefix}-version-{version}", $"{version}.0.0", $"{prefix}-hash-v{version}"),
             node,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal)
-            {
-                [resumeTargetId] = new(resumeTargetId, nodeId, "ResumeAsync", new Dictionary<string, string>(), LocalResumeTargetId)
-            },
             DateTimeOffset.UtcNow,
             new Dictionary<string, string>(),
             IncidentStrategyBuiltIns.FaultReference);

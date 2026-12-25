@@ -569,8 +569,6 @@ function WorkflowExecutablePanelContent({ activeTab, detail, activityCatalog, gr
               </dd>
               <dt>Nodes</dt>
               <dd>{detail.nodeCount}</dd>
-              <dt>Resume targets</dt>
-              <dd>{detail.resumeTargetCount}</dd>
               <dt>Created</dt>
               <dd><StudioTimestamp value={detail.createdAt} format="date-time" fallback="—" /></dd>
             </dl>

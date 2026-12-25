@@ -15,7 +15,7 @@ internal sealed class GraphReleaseOccurrenceInspector(IReleaseRuntimeSiteReader 
     private const string ProviderKey = "elsa.activity-graph";
     // This release fact is part of the immutable manifest. Shell feature activation uses ActivitiesGraphRuntimeHosting.
     private const string GraphRuntimePrerequisite = "ActivitiesGraphRuntime";
-    private const string CompilerFingerprint = "elsa.activity-graph/compiler/5.6.0";
+    private const string CompilerFingerprint = "elsa.activity-graph/compiler/5.7.0";
     private static readonly string[] PlanFields = ["planSchemaVersion", "entryOccurrenceId", "occurrences", "variables", "outputMappings", "inputs", "outputs",
         "inputReferenceKeys", "outputReferenceKeys", "requiredInputReferenceKeys", "requiredOutputReferenceKeys", "scopeModel", "outcomeMappings", "completeOutcomes"];
     private static readonly string[] PlacedFields = ["definitionId", "definitionVersionId", "version", "templateHash", "sourceReferenceId", "entryNodeId"];

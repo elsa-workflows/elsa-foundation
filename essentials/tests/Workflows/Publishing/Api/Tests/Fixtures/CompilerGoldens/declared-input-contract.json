@@ -35,7 +35,6 @@
     ],
     "version": 1
   },
-  "resumeTargets": [],
   "rootActivity": {
     "activityType": "Test.WriteLine",
     "activityTypeVersion": "1.0.0",

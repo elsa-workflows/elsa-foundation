@@ -5,10 +5,11 @@
 #   bash tools/ef/generate-module-migrations.sh [context-regex]
 #   bash tools/ef/generate-module-migrations.sh --runtime-incremental MigrationName
 #   bash tools/ef/generate-module-migrations.sh --design-incremental MigrationName
+#   bash tools/ef/generate-module-migrations.sh --activities-incremental MigrationName
 #
 # Elsa is pre-release and ships no production data, so each module keeps one Initial migration
 # per provider that is regenerated whenever its model changes. Secrets keeps its historical
-# migration chain. Runtime and Workflows Design retain saved-execution and authoring history.
+# migration chain. Runtime, Workflows Design and Activities Design retain saved-execution and authoring history.
 #
 # Regeneration ends when 4.0 ships as a stable release (ADR 0078, issue #1976): each Initial is
 # then frozen as its module's baseline and later model changes add incremental migrations. A
@@ -22,7 +23,7 @@ cd "$root"
 mode="regenerate"
 filter="${1:-.*}"
 migration_name="Initial"
-if [[ "$filter" == "--runtime-incremental" || "$filter" == "--design-incremental" ]]; then
+if [[ "$filter" == "--runtime-incremental" || "$filter" == "--design-incremental" || "$filter" == "--activities-incremental" ]]; then
   mode="incremental"
   selected_mode="$filter"
   migration_name="${2:-}"
@@ -32,11 +33,13 @@ if [[ "$filter" == "--runtime-incremental" || "$filter" == "--design-incremental
   fi
   if [[ "$selected_mode" == "--runtime-incremental" ]]; then
     filter='Runtime(Sqlite|SqlServer|PostgreSql|MySql)DbContext'
+  elif [[ "$selected_mode" == "--activities-incremental" ]]; then
+    filter='ActivitiesDesign(Sqlite|SqlServer|PostgreSql|MySql)DbContext'
   else
     filter='WorkflowsDesign(Sqlite|SqlServer|PostgreSql|MySql)DbContext'
   fi
 elif [[ "$filter" == --* || $# -gt 1 ]]; then
-  echo "Usage: $0 [context-regex] | --runtime-incremental MigrationName | --design-incremental MigrationName" >&2
+  echo "Usage: $0 [context-regex] | --runtime-incremental MigrationName | --design-incremental MigrationName | --activities-incremental MigrationName" >&2
   exit 2
 fi
 tooling="tools/ef/Elsa.EntityFrameworkCore.Tooling/Elsa.EntityFrameworkCore.Tooling.csproj"
@@ -82,7 +85,7 @@ build_tooling() {
 
 # Old migrations can stop the tooling from building, so find the matching sets by snapshot name
 # and delete them before the first build. Secrets keeps its historical chain.
-retained_history='^(Runtime|WorkflowsDesign)(Sqlite|SqlServer|PostgreSql|MySql)DbContext$'
+retained_history='^(Runtime|WorkflowsDesign|ActivitiesDesign)(Sqlite|SqlServer|PostgreSql|MySql)DbContext$'
 while IFS= read -r snapshot; do
   name="$(basename "$snapshot" ModelSnapshot.cs)"
   [[ "$name" =~ ^($filter)$ ]] || continue
@@ -111,7 +114,7 @@ for row in "${rows[@]}"; do
   project="$(module_project "$assembly")"
   dir="$(dirname "$project")/$(output_dir "$context" "$provider" "$assembly")"
   if [[ "$mode" != "incremental" && "$context" =~ $retained_history ]]; then
-    echo "skip $context: retained Runtime/Design history requires the corresponding incremental mode"
+    echo "skip $context: retained history requires the corresponding incremental mode"
     continue
   fi
   if [[ "$assembly" == "Elsa.Secrets.Persistence.EntityFrameworkCore" && -d "$dir" ]]; then

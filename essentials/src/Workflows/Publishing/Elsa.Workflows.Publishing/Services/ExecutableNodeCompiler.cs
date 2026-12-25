@@ -225,7 +225,7 @@ public sealed class ExecutableNodeCompiler(
             outputCaptures: outputCaptures,
             metadata: ScriptResultMetadata.Pin(scriptInputKey, inputBindings, WithBodyReadPlan(
                 StepVariableWriteMetadata.Pin(
-                    CompileNodeMetadata(activity.NodeId, activityVersion.ExecutionType.ToString(), activity.LostUpdateMode, activity.DisableBackgroundInputRefresh),
+                    CompileNodeMetadata(activity.NodeId, activityVersion.ExecutionType.ToString(), activity.LostUpdateMode),
                     projectedInputs.Definitions,
                     inputBindings,
                     activityContract,
@@ -407,7 +407,7 @@ public sealed class ExecutableNodeCompiler(
         }
     }
 
-    private static Dictionary<string, string> CompileNodeMetadata(string nodeId, string executionType, LostUpdateMode nodeLostUpdateMode, bool disableBackgroundInputRefresh = false)
+    private static Dictionary<string, string> CompileNodeMetadata(string nodeId, string executionType, LostUpdateMode nodeLostUpdateMode)
     {
         var metadata = new Dictionary<string, string>
         {
@@ -419,9 +419,6 @@ public sealed class ExecutableNodeCompiler(
         // pinned by the key's absence.
         if (nodeLostUpdateMode == LostUpdateMode.Fault)
             metadata[RuntimeMetadataKeys.LostUpdateMode] = RuntimeMetadataKeys.LostUpdateModeFault;
-        // Spec 1221 FR-019: the node's opt-out of the background admission refresh; refresh on is pinned by absence.
-        if (disableBackgroundInputRefresh)
-            metadata[RuntimeMetadataKeys.BackgroundInputRefresh] = RuntimeMetadataKeys.BackgroundInputRefreshOff;
 
         return metadata;
     }

@@ -1769,7 +1769,6 @@ function executable(): WorkflowExecutableDetails {
     rootActivityType: sequenceActivity.activityTypeKey,
     rootActivityVersion: sequenceActivity.version,
     nodeCount: 3,
-    resumeTargetCount: 0,
     rootActivity,
     chosenReference: { sourceReferenceId: "reference-1", selection: "requested", layout: [] },
     references: []

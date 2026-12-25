@@ -35,6 +35,11 @@ describe("StudioCollectionPage", () => {
     expect(host.textContent).toContain("2 secrets");
   });
 
+  it("takes the focus that the page before it lost", () => {
+    const host = render({});
+    expect(document.activeElement).toBe(host.querySelector("section"));
+  });
+
   it("clears the search and every filter when they match nothing", () => {
     const search = { value: "s", onChange: vi.fn() };
     const status = { label: "Status", value: "Revoked", options: [{ value: "Revoked", label: "Revoked" }], onChange: vi.fn() };
@@ -127,11 +132,11 @@ describe("StudioCollectionPage", () => {
     expect(scrolled).toHaveBeenCalledOnce();
   });
 
-  it("keeps focus in the page when an action removes or disables the row or button that had it, and not when nothing had it", () => {
+  it("keeps focus in the page when an action removes or disables the row or button that had it, and leaves it alone otherwise", () => {
     const host = render({ items: secrets, onOpen() {} });
     const results = host.querySelector("[role=group][tabindex='-1']");
     update({ items: secrets.slice(1) });
-    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement).toBe(host.querySelector("section"));
     update({ items: secrets });
 
     const selection = { selected: new Set(["2"]), onChange() {}, getLabel: (secret: Secret) => secret.name, actions: null };
