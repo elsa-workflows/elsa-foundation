@@ -12,7 +12,7 @@ import secrets
 import subprocess
 import tempfile
 import time
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 from uuid import uuid4
 
 from profile_acceptance import (
@@ -77,7 +77,7 @@ if [ -n "${ELSA_PROFILE_SMOKE_HTTPS:-}" ]; then
 fi
 exec curl "$@" "http://127.0.0.1:8080$path"'''
     args = ["exec", "-i", container, "sh", "-ec", script, "sh", path, "-sS", "--max-time", "5",
-            "-w", "\n%{http_code}\n%{redirect_url}"]
+            "-w", "\n%{http_code}"]
     if method:
         args.extend(["-X", method])
     if authenticated:
@@ -87,12 +87,12 @@ exec curl "$@" "http://127.0.0.1:8080$path"'''
     if data is not None:
         args.extend(["-H", "Content-Type: application/json", "--data-binary", "@-"])
     response = docker(*args, input_text=json.dumps(data) if data is not None else None, strip=False)
-    body, status, redirect = response.rsplit("\n", 2)
-    return int(status), body, redirect
+    body, status = response.rsplit("\n", 1)
+    return int(status), body
 
 
 def read_json(container, path, data=None, *, authenticated=True):
-    status, body, _ = request(container, path, data, authenticated=authenticated)
+    status, body = request(container, path, data, authenticated=authenticated)
     if not 200 <= status < 300:
         raise ProfileRequestError(path, status, body)
     return json.loads(body)
@@ -102,7 +102,7 @@ def wait_ready(container, started, timeout):
     last_response = "no HTTP response"
     while time.monotonic() - started < timeout:
         try:
-            status, body, _ = request(container, "/health/ready", authenticated=False)
+            status, body = request(container, "/health/ready", authenticated=False)
             if status == 200:
                 return round(time.monotonic() - started, 3), json.loads(body)
             last_response = f"HTTP {status}: {body}"
@@ -137,9 +137,8 @@ awk -v now="$3" -v https="${ELSA_PROFILE_SMOKE_HTTPS:-}" -F '\t' '
 
 def authenticate(container, args):
     path = "/design/activities/definitions"
-    unauthenticated_status, _, redirect = request(container, path, authenticated=False)
-    cookie_challenge = unauthenticated_status == 302 and urlsplit(redirect).path == LOGIN_PATH
-    if unauthenticated_status not in (401, 403) and not cookie_challenge:
+    unauthenticated_status, _ = request(container, path, authenticated=False)
+    if unauthenticated_status != 401:
         raise RuntimeError(f"Unauthenticated {path} returned HTTP {unauthenticated_status}")
     docker("exec", container, "mkdir", "-p", "-m", "700", COOKIE_DIRECTORY)
     login = read_json(container, LOGIN_PATH, {"username": args.username, "password": args.password}, authenticated=False)
@@ -172,7 +171,7 @@ def verify_curated_profile(container, args):
     if request(container, registry, authenticated=False)[0] != 401:
         raise RuntimeError("The module registry must challenge requests missing the configured management key")
     management = write_header(container, "management-header", f"X-Elsa-Module-Management-Key: {args.management_key}")
-    status, body, _ = request(container, registry, header_file=management)
+    status, body = request(container, registry, header_file=management)
     if status != 200:
         raise RuntimeError(f"The module registry returned HTTP {status}")
     feeds = [feed["name"] for feed in json.loads(body)["feeds"]]
@@ -232,7 +231,7 @@ def run_workflow(container, args):
     trigger_types = None
     if args.expect_trigger or args.omit_trigger:
         path = "/runtime/standalone-trigger-types"
-        status, body, _ = request(container, path)
+        status, body = request(container, path)
         if (status == 404 and not args.expect_trigger and all(
                 item["id"] != STANDALONE_TRIGGER_CAPABILITY
                 for item in read_json(container, "/capabilities")["capabilities"])):
@@ -269,7 +268,7 @@ def run_workflow(container, args):
     execution = run["workflowExecutionId"]
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
-        status, body, _ = request(container, f"/runtime/workflows/instances/{execution}")
+        status, body = request(container, f"/runtime/workflows/instances/{execution}")
         if status == 200:
             details = json.loads(body)
             instance = details["instance"]
@@ -376,7 +375,7 @@ def verify_core_profile(container):
     catalogs = {availability: {value["activityTypeKey"]: value["available"] for value in read_json(
         container, f"/design/activities/catalog?availability={availability}")["activities"]}
         for availability in ("Addable", "All")}
-    status, _, _ = request(container, "/runtime/standalone-trigger-types")
+    status, _ = request(container, "/runtime/standalone-trigger-types")
     return check_core_profile(capabilities, expression_types, set(catalogs["Addable"]), catalogs["All"], status)
 
 
@@ -584,7 +583,7 @@ def verify_delayed_run_after_restart(container, args):
     path = f"/runtime/workflows/instances/{execution}"
     observed = None
     while time.monotonic() - started < 16:
-        status, body, _ = request(container, path)
+        status, body = request(container, path)
         if status == 200:
             instance = json.loads(body)["instance"]
             observed = (instance["status"], instance.get("subStatus"), instance["incidentCount"])

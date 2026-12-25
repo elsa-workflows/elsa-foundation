@@ -66,10 +66,9 @@ Capability `elsa.api.identity.external-authentication` version1 advertises `exte
 | `GET /lookups/users` | User read plus provider manage; bounded tenant user lookup. |
 | `GET /lookups/roles` | Role read plus provider manage; bounded saved-role lookup with current delegation eligibility. |
 
-Endpoint metadata supplies API denials rather than cookie redirects. Handlers independently re-read current
-canonical eligibility and saved permissions. Mutation requests carry the current catalog revision and respect
-source ownership, deployment policy and the existing role-permission delegation boundary. Enable/restore use
-the saved policy, so omitting its roles from the submitted body cannot bypass delegation checks.
+Handlers independently re-read current canonical eligibility and saved permissions. Mutation requests carry the
+current catalog revision and respect source ownership, deployment policy and the existing role-permission
+delegation boundary. Enable/restore use the saved policy, so omitting its roles from the submitted body cannot bypass delegation checks.
 
 The catalog reports read-only status when the selected store cannot coordinate IAM revision guards. Assessment
 and save use the same guarded writer. Retiring an effective path rechecks protected administrative recovery or

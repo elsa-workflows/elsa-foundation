@@ -161,7 +161,7 @@ def prove_trigger(container, kind, configuration, marker):
     admission_status_path = None
     producer = None
     if kind == "http":
-        status, body, _ = request(container, f"/workflows/http/{marker}", {}, authenticated=False)
+        status, body = request(container, f"/workflows/http/{marker}", {}, authenticated=False)
         require(status == 202, f"HTTP fixture returned {status} instead of accepted delivery")
         # The HTTP admission returns the physical source ID. The delivery API returns a resource-scoped ID.
         admission_status_path = f"/runtime/standalone-trigger-deliveries/{quote(json.loads(body)['deliveryId'], safe='')}"

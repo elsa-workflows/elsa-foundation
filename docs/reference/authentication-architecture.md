@@ -192,7 +192,8 @@ the scheme provider before use, so the OpenIddict module composes with — but n
 
 The cookie scheme answers refused callers with `401` or `403` too, so no Elsa route redirects a script to an
 HTML page. Only a route that starts a sign-in redirects to the login page: `_elsa/identity/challenge/{provider}`
-declares that with `AllowCookieRedirect()`. A page of your own that relies on the Elsa cookie needs the same.
+declares that with `AllowCookieRedirect()`. A page of your own that relies on the Elsa cookie needs the same. A
+signed-in caller without permission gets `403` there too.
 
 ---
 

@@ -1,5 +1,8 @@
 using System.Net;
-using Elsa.Foundation.Identity.AspNetCoreIdentity;
+using Elsa.Foundation.Identity.AspNetCoreIdentity.Models;
+using Elsa.Foundation.Identity.Tests.AspNetCoreIdentity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Foundation.Identity.Tests.Api;
 
@@ -26,10 +29,11 @@ public sealed class IdentityCookieResponseTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_caller_whose_cookie_is_no_longer_valid_gets_401()
+    public async Task A_caller_whose_session_has_ended_gets_401()
     {
         var client = _fixture.Client;
-        client.DefaultRequestHeaders.Add("Cookie", $"{AspNetCoreIdentityDefaults.CookieScheme}=expired");
+        await LoginTestHelper.LoginAsync(client);
+        await EndSessionsAsync(TestAdmin.UserName);
 
         var response = await client.GetAsync("/protected");
 
@@ -44,5 +48,13 @@ public sealed class IdentityCookieResponseTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal("/_elsa/identity/login?ReturnUrl=%2Fstudio", response.Headers.Location?.PathAndQuery);
+    }
+
+    private async Task EndSessionsAsync(string userName)
+    {
+        await using var scope = _fixture.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AspNetCoreIdentityUser>>();
+        var user = await users.FindByNameAsync(userName);
+        Assert.True((await users.UpdateSecurityStampAsync(user!)).Succeeded);
     }
 }
