@@ -6,7 +6,9 @@ This file is the AI-provider-neutral front door for AI agents and engineers work
 
 **Owner exception (Sipke, 14 December 2026):** For [Elsa 4.0 GA delivery](https://github.com/elsa-workflows/elsa-foundation/milestone/1) in this repository, use GitHub issues and PRs directly instead of Issue Bus Lite for pickup, handoff and progress reporting. This overrides conflicting coordination instructions in the [org AGENTS.md][org-agents], linked guides and older session instructions. Do not start or restart polling, heartbeats, claim renewals, registration routines or automated status posts.
 
-The exception grants no new permissions. Verified identities, scope limits, holds, freeze windows, independent review, CI, merge and release authority remain unchanged. The org rules apply outside this exception.
+**Self-merge (Sipke, 25 December 2026):** For GA delivery, authors may review and merge their own PRs. Review the whole diff, fix what you find and record the result on the PR. Once CI is green on that commit, add the PR to the [merge queue](docs/contributing/merging.md#landing-through-the-queue). The review bot is an optional reviewer, not a requirement.
+
+The exception grants no other permissions. Verified identities, scope limits, holds, freeze windows, required CI, UX acceptance, architecture approvals and release authority remain unchanged. The org rules apply outside this exception.
 
 ## Repository intent
 
@@ -87,7 +89,7 @@ For visible UI or interaction changes, follow [Studio UX acceptance](docs/contri
 
 For GA work, record material progress, blockers, decisions, handoffs and completion on the existing issue or PR. Link the PR and verification evidence rather than repeating updates. Mark checks that failed or did not run. For other work, follow [program bookkeeping](docs/contributing/merging.md#program-bookkeeping).
 
-Every PR carries this repo's gate evidence as a PR comment; that evidence is required for review, not permission to merge. Merging follows the [org review and merge rules][org-agents-review]: request review using the [canonical exact-head receipt](docs/contributing/merging.md#review-and-merge); registered independent Code Review approves, and the existing merge actor (`elsa-workflows-review-bot[bot]`) merges under the canonical gates and recorded exceptions. Reviewer registration alone grants no merge authority. An initiative proposal (a PR whose base is an `initiative/*` branch, or the branch of a proposal stacked on one) is the exception: the initiative's coordinator merges it after the [pre-merge gate](docs/contributing/initiatives.md#the-pre-merge-gate). See [PR evidence](docs/contributing/merging.md#pr-evidence).
+Every PR carries this repo's gate evidence as a PR comment; that evidence is required for review, not permission to merge. GA PRs may be [self-merged](#agent-protocol). Outside GA delivery, merging follows the [org review and merge rules][org-agents-review]: request review using the [canonical exact-head receipt](docs/contributing/merging.md#review-and-merge); registered independent Code Review approves, and the existing merge actor (`elsa-workflows-review-bot[bot]`) merges under the canonical gates and recorded exceptions. Reviewer registration alone grants no merge authority. An initiative proposal (a PR whose base is an `initiative/*` branch, or the branch of a proposal stacked on one) is the exception: the initiative's coordinator merges it after the [pre-merge gate](docs/contributing/initiatives.md#the-pre-merge-gate). See [PR evidence](docs/contributing/merging.md#pr-evidence).
 
 ## Post-merge gates
 
