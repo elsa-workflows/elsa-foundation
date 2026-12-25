@@ -18,6 +18,8 @@ test("upgrades an activity and the workflow that uses it, across a reload and a 
   await expect(page).toHaveURL(/plan=plan-1/);
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Publish before you continue" })).toBeVisible();
+  // The applied button is gone; the keyboard goes on from the steps.
+  await expect(page.locator(".activity-upgrade-steps")).toBeFocused();
 
   await page.reload();
   const draftLink = page.getByRole("region", { name: "Publish before you continue" }).getByRole("link", { name: "Open the draft" });

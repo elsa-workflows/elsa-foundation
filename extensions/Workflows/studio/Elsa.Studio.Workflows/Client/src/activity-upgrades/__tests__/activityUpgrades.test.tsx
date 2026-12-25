@@ -151,6 +151,7 @@ describe("Activity upgrade plan", () => {
 
     click(button(container, "Apply"));
     await waitForText(container, "Not published yet");
+    expect(document.activeElement?.className).toBe("activity-upgrade-steps");
     const draftLinks = [...container.querySelectorAll("a")].filter(link => link.textContent === "Open the draft");
     expect(draftLinks[0].getAttribute("href")).toBe("/workflows/activity-definitions?definition=activity-child&draft=activity-child-draft&returnPlan=plan-1&section=editor");
     expect(button(container, "Continue").getAttribute("aria-disabled")).toBe("true");

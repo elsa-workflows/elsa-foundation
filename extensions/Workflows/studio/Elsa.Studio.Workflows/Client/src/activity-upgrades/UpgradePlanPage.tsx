@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { formatStudioDate, useStudioTimeZone, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import {
   StatusChip, StudioAlert, StudioButton, StudioDetailPage, StudioFactList, StudioPageSection, StudioShellBreadcrumbs, TechnicalDetails,
@@ -35,18 +35,15 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
   const next = plan && blocked.length === 0 && problem?.kind !== "outdated" ? nextReadyActivityUpgradeStage(plan) : null;
   const awaiting = finished || next ? [] : results.filter(result => result.awaitingPublications.length > 0);
   const drafts = results.flatMap(result => result.drafts.map(draft => ({ ...draft, stageId: result.stageId })));
-  const headingRef = useRef<HTMLDivElement>(null);
-  const [appliedStep, setAppliedStep] = useState(false);
-  // The button that applied a step goes away with it. The steps then get the focus, so that the next one is near.
-  useEffect(() => {
-    if (!appliedStep || busy) return;
-    setAppliedStep(false);
-    if (document.activeElement === document.body) headingRef.current?.focus();
-  }, [appliedStep, busy]);
+  const stepsRef = useRef<HTMLDivElement>(null);
 
   const first = plan?.replacements[0];
   const restart = plan?.replacements.length === 1 && first ? newUpgradePath(first.from.definitionId, first.from.versionId, first.to.versionId) : upgradesPath;
-  const run = (work: Promise<void>) => { setAppliedStep(true); void work; };
+  const run = (work: Promise<void>) => {
+    // The button goes away with its step. The steps take the focus, so that the next one is near.
+    stepsRef.current?.focus({ preventScroll: true });
+    void work;
+  };
 
   return <StudioDetailPage title="Upgrade plan" subject="upgrade plan"
     description="Each step changes one draft. Nothing is published for you."
@@ -65,7 +62,7 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
         </StudioFactList>
       </StudioPageSection>
       <StudioPageSection title="Steps">
-        <div ref={headingRef} tabIndex={-1} className="activity-upgrade-steps">
+        <div ref={stepsRef} tabIndex={-1} className="activity-upgrade-steps">
           {problem ? <Problem problem={problem} busy={busy} onRestart={() => navigate(restart)} onApply={id => run(apply(id))} onCheck={id => run(check(id))} /> : null}
           {blocked.map(text => <StudioAlert key={text} tone="danger">{text}</StudioAlert>)}
           {stages.length === 0 ? <p>There is nothing to upgrade.</p> : <ol>
@@ -130,7 +127,7 @@ function Step({ stage, plan, names, drafts, navigate, onApply, busy }: {
       {drafts.map(draft => <StudioLink key={draft.draftId} className="studio-button" data-variant="default" data-size="sm" href={draftPath(draft, plan.planId)} navigateToStudioPath={navigate}>Open the draft</StudioLink>)}
     </div>
     {onApply
-      ? <StudioButton variant="primary" aria-disabled={busy} onClick={() => { if (!busy) onApply(); }}>{busy ? "Applying…" : "Apply"}</StudioButton>
+      ? <StudioButton variant="primary" disabled={busy} onClick={onApply}>{busy ? "Applying…" : "Apply"}</StudioButton>
       : <StatusChip tone={status.tone}>{status.label}</StatusChip>}
   </div></li>;
 }

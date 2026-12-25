@@ -20,6 +20,8 @@ const report = {
 };
 
 async function open(page: Page, path: string, theme: string) {
+  // A button fades from busy to enabled, and halfway its colors have too little contrast for axe.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route("**/_elsa/module-management/registry", route => route.fulfill({ json: registry }));
   await page.route("**/_elsa/module-management/prune", route => route.fulfill({ json: report }));
   await page.goto(`/module-management.html?theme=${theme}&open=${encodeURIComponent(path)}`);
