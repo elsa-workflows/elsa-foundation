@@ -97,7 +97,7 @@ internal sealed class KernelScheduleReconciliationWorker
             var header = await KernelScheduleAuthority.BindAsync(control, _controlScope, _actors,
                 services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(), services.GetRequiredService<IWorkflowExecutableStore>(),
                 _capabilities, _selectSchedules, services.GetRequiredService<IPersistenceAccessContextAccessor>(), _clock, token,
-                services.GetService<Elsa.Activities.IActivityRegistry>(), executable => KernelPersistenceMode.Resolve(services, executable));
+                services.GetService<Elsa.Activities.IActivityRegistry>(), services.GetRequiredService<IRuntimePersistenceModeResolver>().Resolve);
             if (header?.Authority is not { } authority ||
                 KernelScheduleAuthority.ReadOffer(job with { Authority = authority }, _controlScope, _actors, out _, out var material) is not { } successor ||
                 material is null)
@@ -182,7 +182,7 @@ internal sealed class KernelScheduleReconciliationWorker
             header = await WithRuntimeAsync(services => KernelScheduleAuthority.BindAsync(control, _controlScope, _actors,
                 services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(), services.GetRequiredService<IWorkflowExecutableStore>(),
                 _capabilities, _selectSchedules, services.GetRequiredService<IPersistenceAccessContextAccessor>(), _clock, token,
-                services.GetService<Elsa.Activities.IActivityRegistry>(), executable => KernelPersistenceMode.Resolve(services, executable)));
+                services.GetService<Elsa.Activities.IActivityRegistry>(), services.GetRequiredService<IRuntimePersistenceModeResolver>().Resolve));
             if (header is null)
             {
                 _logger.LogDebug("Schedule {ScheduleKey} revision {Revision} no longer has its exact publication source.", control.ScheduleKey, control.Revision);

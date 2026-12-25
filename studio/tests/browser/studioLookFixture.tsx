@@ -3,11 +3,11 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@xyflow/react/dist/style.css";
 import type { ElsaStudioModuleApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { UserMenu } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/UserMenu";
 import { AuthContext } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/auth/AuthContext";
-import { AppearancePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/AppearancePage";
-import { SettingsShell } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/SettingsShell";
+import { SettingsRoute } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/SettingsRoute";
 import { WorkflowInstancesPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/pages";
 import { StructuredLogsPage, StructuredLogsPanel, register as registerLogs } from "../../../extensions/Diagnostics.StructuredLogs/studio/Elsa.Studio.Diagnostics.StructuredLogs/Client/src/module";
 import { WorkflowDefinitionBrowseFixture } from "./workflowDefinitionBrowseFixture";
@@ -15,18 +15,16 @@ import { ActivityDuplicateEditorFixture } from "./activityDuplicateEditorFixture
 import { WorkflowTemplatesFixture } from "./workflowTemplatesFixture";
 import { WorkflowLibraryFixture } from "./workflowLibraryFixture";
 import { minimalWorkflowNames } from "./minimalStudioData";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/settings.css";
 import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 startAppearance();
 
-// Theme/layout fixture: Workflows and Runs stay direct `main` links so the selected-nav accent is always rendered; this is not the product grouping (see studio/docs/module-ui.md#navigation).
 const navigation = getStudioNavigation([
-  { id: "home", label: "Home", path: "/dashboard", placement: "main", order: 10 },
-  { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "main", order: 20 },
-  { id: "runs", label: "Runs", path: "/workflows/instances", placement: "main", order: 30 },
-  { id: "templates", label: "Templates", path: "/workflows/templates", placement: "build" },
-  { id: "diagnostics", label: "Diagnostics", path: "/diagnostics", placement: "build" }
+  { id: "home", label: "Home", path: "/dashboard", placement: "home", order: 10 },
+  { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "build", order: 20 },
+  { id: "runs", label: "Runs", path: "/workflows/instances", placement: "operate", order: 30 },
+  { id: "templates", label: "Templates", path: "/workflows/templates", placement: "library" },
+  { id: "diagnostics", label: "Diagnostics", path: "/diagnostics", placement: "operate" }
 ]);
 
 registerLogs({
@@ -60,9 +58,8 @@ function Runs() {
 function Fixture() {
   const [view, setView] = useState(new URLSearchParams(location.search).get("screen") ?? new URLSearchParams(location.search).get("view") ?? "appearance");
   const path = view === "appearance" ? "/settings/appearance" : view === "runs" || view === "inspection" ? "/workflows/instances" : view === "templates" ? "/workflows/templates" : view === "logs" ? "/diagnostics/structured-logs" : "/workflows/definitions";
-  return <ShellFrame navigation={navigation} panels={[]} path={path} title={view === "appearance" ? "Appearance" : view === "runs" || view === "inspection" ? "Runs" : "Workflows"}
-    backendBaseUrl="https://backend.example/" accountAction={<AuthContext.Provider value={{ session: { status: "authenticated", displayName: "Administrator", roles: [], permissions: [] }, capabilities: null, login: async () => undefined, logout: async () => undefined, refresh: async () => ({ status: "authenticated", roles: [], permissions: [] }) }}><UserMenu /></AuthContext.Provider>} onNavigate={next => setView(next.startsWith("/settings") ? "appearance" : next.includes("instances") ? "runs" : next.includes("templates") ? "templates" : next.includes("diagnostics") ? "logs" : "list")}>
-    {view === "appearance" ? <SettingsShell activeId="appearance" groups={[{ id: "studio", label: "Studio", sections: [{ id: "appearance", label: "Appearance", path: "/settings/appearance" }] }]} onNavigate={() => undefined}><AppearancePage /></SettingsShell> : view === "list" ? <WorkflowDefinitionBrowseFixture /> : view === "library" ? <WorkflowLibraryFixture /> : view === "runs" ? <Runs /> : view === "templates" ? <WorkflowTemplatesFixture /> : view === "logs" ? <StructuredLogsPage /> : view === "logs-panel" ? <StructuredLogsPanel /> : <ActivityDuplicateEditorFixture />}
+  return <ShellFrame navigation={navigation} panels={[]} path={path} title={view === "appearance" ? "Appearance" : view === "runs" || view === "inspection" ? "Runs" : "Workflows"} accountAction={<AuthContext.Provider value={{ session: { status: "authenticated", displayName: "Administrator", roles: [], permissions: [] }, capabilities: null, login: async () => undefined, logout: async () => undefined, refresh: async () => ({ status: "authenticated", roles: [], permissions: [] }) }}><UserMenu /></AuthContext.Provider>} onNavigate={next => setView(next.startsWith("/settings") ? "appearance" : next.includes("instances") ? "runs" : next.includes("templates") ? "templates" : next.includes("diagnostics") ? "logs" : "list")}>
+    {view === "appearance" ? <SettingsRoute path={path} navigation={navigation} renderSection={() => null} /> : view === "list" ? <WorkflowDefinitionBrowseFixture /> : view === "library" ? <WorkflowLibraryFixture /> : view === "runs" ? <Runs /> : view === "templates" ? <WorkflowTemplatesFixture /> : view === "logs" ? <StructuredLogsPage /> : view === "logs-panel" ? <StructuredLogsPanel /> : <ActivityDuplicateEditorFixture />}
   </ShellFrame>;
 }
 

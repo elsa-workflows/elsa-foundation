@@ -63,23 +63,16 @@ for (const host of ["workflow", "activity"]) for (const theme of ["light", "dark
 }
 
 for (const appearance of ["light", "dark"]) {
-  test(`${appearance} Settings section selector keeps current content near the top and carries navigation focus`, async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`/settings/appearance?mode=settings&appearance=${appearance}`);
-    await page.getByRole("navigation", { name: "Settings sections", exact: true }).getByRole("link", { name: "Appearance", exact: true }).focus();
+  test(`${appearance} Settings keeps the current page near the top of a phone and lists the others in the area bar`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    const select = page.getByRole("combobox", { name: "Settings section", exact: true });
-    await expect(select).toBeFocused();
-    await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toHaveCount(0);
-    expect((await page.getByRole("heading", { name: "Appearance", exact: true }).boundingBox())!.y).toBeLessThan(700);
-    await select.selectOption({ label: "Modules" });
+    await page.goto(`/settings/appearance?mode=settings&appearance=${appearance}`);
+    expect((await page.getByRole("heading", { name: "Appearance", exact: true }).boundingBox())!.y).toBeLessThan(200);
+    await page.getByRole("navigation", { name: "Areas", exact: true }).getByRole("button", { name: "Settings", exact: true }).click();
+    const settings = page.getByRole("navigation", { name: "Settings", exact: true });
+    await expect(settings.getByRole("link", { name: "Appearance", exact: true })).toBeFocused();
+    await settings.getByRole("link", { name: "Modules", exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/modules/);
     await expect(page.getByRole("heading", { name: "Modules", exact: true })).toBeVisible();
-    for (const width of [768, 1280]) {
-      await select.focus(); await page.setViewportSize({ width, height: 900 });
-      if (width === 1280) await expect(page.getByRole("navigation", { name: "Settings sections", exact: true }).getByRole("link", { name: "Modules", exact: true })).toBeFocused();
-    }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
-

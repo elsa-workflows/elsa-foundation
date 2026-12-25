@@ -1,5 +1,5 @@
 import type { StudioNavigationContribution } from "../../sdk";
-import { isSettingsSectionActive, settingsPathFor } from "../settings/settingsSections";
+import { settingsPathFor } from "../settings/settingsPaths";
 
 export function isDashboardPath(path: string) {
   return path === "/" || path === "/dashboard" || path === "/overview";
@@ -13,7 +13,7 @@ export function isExactSegmentPrefix(path: string, prefix: string | null | undef
 }
 
 export function navigationMatchScore(item: StudioNavigationContribution, path: string) {
-  if ((item.id === "dashboard" || item.id === "home") && isDashboardPath(path)) {
+  if (item.id === "home" && isDashboardPath(path)) {
     return 1;
   }
 

@@ -194,7 +194,7 @@ public sealed class RegisteredParallelTests
     private static int Completions(NativeTurn turn) => turn.Recorded.Count(entry => entry.ValueKind == JsonValueKind.String &&
         entry.GetString() is { } line && line.StartsWith("c:", StringComparison.Ordinal) && line.EndsWith(":parallel", StringComparison.Ordinal));
 
-    private static ExecutableNode Fork(int? threshold, params ExecutableNode[] children) =>
+    internal static ExecutableNode Fork(int? threshold, params ExecutableNode[] children) =>
         Node("parallel", "Elsa.Parallel",
             structure: Structure(Parallel.StructureKind, new
             {

@@ -329,7 +329,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             await RunTurnAsync();
             await DeliverCancellationNoticesAsync();
             PruneVariableVersions();
-            await KeepStoredValuesAsync();
+            if (!KeepOnlyFault()) await KeepStoredValuesAsync();
         }
         catch
         {
@@ -1355,7 +1355,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         // The script's writes first and the captures last, so a capture of the same variable wins (ADR 0090 decision 6).
         foreach (var (variable, value) in script?.Writes ?? []) Assign(frame, variable, value);
         foreach (var (variable, value) in captured) Assign(frame, variable, value);
-        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, outcomes ?? [outcome]);
+        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, WithoutSensitiveText(outcomes ?? [outcome]));
         RecordOutputs(frame, result, MissingCapture);
         NotifyParent(frame, outcome, result, outcomes, explicitNull: explicitNull);
     }
@@ -1451,6 +1451,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Fail(Frame frame, ActivityFault fault)
     {
+        fault = WithoutSensitiveText(frame, fault);
         RecordStarting();
         TakeStepState(frame);
         if (CaptureIntervention(frame, fault) || RaiseIncident(frame, fault)) return;
@@ -1654,7 +1655,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 
     /// <summary>Records a warning on the frame's execution (#6795). A warning raised before the frame starts is read with it.</summary>
-    internal void Warn(Frame frame, NativeWarning warning) => turn.RecordWarning(frame, warning);
+    internal void Warn(Frame frame, NativeWarning warning) => turn.RecordWarning(frame, WithoutSensitiveText(warning));
 
     /// <summary>The record of a DefaultOnNull substitution (spec 1232 FR-013, <c>VF-NULL-001</c>), as the designer's runtime words it.</summary>
     internal static NativeWarning NullDefaulted(string target) =>

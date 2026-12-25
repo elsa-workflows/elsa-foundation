@@ -38,6 +38,7 @@
     <Compile Include="..\..\..\Tests\Fixtures\ForwardingActivationSwitch.cs" Link="ForwardingActivationSwitch.cs" />
     <Compile Include="..\Tests\RecurringOccurrenceClaimContract.cs" Link="RecurringOccurrenceClaimContract.cs" />
     <Compile Include="..\Tests\KernelExecutablePinContract.cs" Link="KernelExecutablePinContract.cs" />
+    <Compile Include="..\Tests\HeldExecutables.cs" Link="HeldExecutables.cs" />
     <Compile Include="..\Tests\KernelExecutableProtectionContract.cs" Link="KernelExecutableProtectionContract.cs" />
     <Compile Include="..\Tests\UnusedExecutableContract.cs" Link="UnusedExecutableContract.cs" />
     <Compile Include="..\Tests\KernelScheduleOccurrenceContract.cs" Link="KernelScheduleOccurrenceContract.cs" />

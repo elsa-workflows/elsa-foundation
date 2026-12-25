@@ -28,7 +28,7 @@ describe("Home widget contract", () => {
   it("registers the shell's Home navigation entry and routes", () => {
     const api = stubApi();
     registerHome(api);
-    expect(api.navigation.list().map(item => [item.id, item.path, item.placement])).toEqual([["home", "/dashboard", "main"]]);
+    expect(api.navigation.list().map(item => [item.id, item.path, item.placement])).toEqual([["home", "/dashboard", "home"]]);
     expect(api.routes.list().map(item => item.path)).toEqual([...homePaths]);
     expect(api.routes.list().every(item => item.label === "Home" && !item.requiresBackend)).toBe(true);
   });

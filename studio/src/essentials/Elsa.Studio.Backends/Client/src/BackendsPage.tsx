@@ -8,7 +8,7 @@ import { backendPath, backendsPath, backendStatus, managedBy } from "./backendPr
 import type { BackendConnections } from "./connections";
 import "./backends.css";
 
-export const backendNavigation = {id:"backends",label:"Backends",path:backendsPath,activePathPrefix:backendsPath,placement:"settings" as const,order:20};
+export const backendNavigation = {id:"backends",label:"Backends",path:backendsPath,icon:Server,activePathPrefix:backendsPath,placement:"settings" as const,order:20};
 
 export function BackendSwitcher({connections,onNavigate}:{connections:BackendConnections;onNavigate:(path:string)=>void}) {
   const snapshot = useSyncExternalStore(connections.subscribe,connections.getSnapshot);
@@ -17,8 +17,8 @@ export function BackendSwitcher({connections,onNavigate}:{connections:BackendCon
   const button = useRef<HTMLButtonElement>(null);
   const active = snapshot.active;
   return <div className="backend-switcher" ref={container} onKeyDown={event => { if (event.key === "Escape") { setOpen(false); button.current?.focus(); } }}>
-    <StudioButton ref={button} type="button" className="backend-switcher-trigger" aria-label={`Select backend. Current: ${active?.profile.name ?? "No connection"}`} aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      <Server size={17} aria-hidden="true" /><span><strong>{active?.profile.name ?? "Choose backend"}</strong><small>{active?.profile.environment === "Production" ? "Production · " : ""}{active ? new URL(active.profile.baseUrl).host : "Not connected"}</small></span><ChevronDown size={14} aria-hidden="true" />
+    <StudioButton ref={button} type="button" variant="ghost" className="backend-switcher-trigger" title={active ? new URL(active.profile.baseUrl).host : undefined} aria-label={`Select backend. Current: ${active?.profile.name ?? "No connection"}`} aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      <Server size={17} aria-hidden="true" /><span>{active?.profile.name ?? "Choose backend"}{active?.profile.environment === "Production" ? " · Production" : ""}</span><ChevronDown size={14} aria-hidden="true" />
     </StudioButton>
     <AnchoredPopover open={open} anchorRef={button} className="backend-switcher-popover" minWidth={260} maxHeight={420} onDismiss={() => setOpen(false)}>
       <div aria-label="Backend connections" className="backend-switcher-popover-content">

@@ -12,7 +12,6 @@ internal interface IRootDispatchHeaders
     Func<Durable.StartSpec, object, bool>? ValidateInlineMaterial => null;
     object? InlineIssuer => null;
     bool SupportsInlineStarts => ValidateInlineMaterial is not null;
-    bool HoldsInlineCaller(string tenant) => false;
     bool AllowsWriteFreeInlineCompletion(string tenant) => true;
     bool SupportsChildren => false;
     Func<string, string>? ChildMessageHandle => null;
@@ -423,7 +422,7 @@ internal sealed partial class ActorAdapter
                 message.Start is { Ephemeral: true, Parent: null, Creation: { Generation: 1, Previous: 0 } } &&
                 message is { Kind: Durable.Kinds.Start, TargetCreation: 1, Sender: null, Due: null, KeepUntil: null,
                     Operator: null, ActorAuthored: false, BindFoundationChild: false } &&
-                (message.ReplyTo is null || rootHeldReplies && roots.HoldsInlineCaller(tenant) && delivery.ReplyTenant == tenant))
+                (message.ReplyTo is null || rootHeldReplies && delivery.ReplyTenant == tenant))
                 continue;
             if (issueSelf is not null && input.Row is { } issuer &&
                 (delivery.Durable || roots?.SupportsInlineStarts == true && issuer.FoundationInlineBirth is not null) &&

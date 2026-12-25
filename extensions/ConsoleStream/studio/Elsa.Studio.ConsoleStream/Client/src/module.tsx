@@ -166,8 +166,7 @@ export function register(api: ElsaStudioModuleApi) {
     path: "/diagnostics/console",
     activePathPrefix: "/diagnostics/console",
     parentId: "diagnostics",
-    order: 840,
-    iconColor: "var(--studio-success-fg)"
+    order: 840
   });
 
   api.routes.add({

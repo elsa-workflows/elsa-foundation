@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { openPage } from "../areaNavigation";
 
 export async function phoneContentJourney(page: Page, info: TestInfo, capture: (page: Page, info: TestInfo, name: string) => Promise<void>) {
   const original = page.viewportSize()!;
@@ -59,14 +60,8 @@ export async function phoneContentJourney(page: Page, info: TestInfo, capture: (
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto(editorUrl); await expectCanvas();
   await expect(page.locator("#activity-draft-title")).toHaveText(activityName);
 
-  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/settings/appearance");
-  const sections = page.getByRole("navigation", { name: "Settings sections", exact: true });
-  await sections.getByRole("link", { name: "Appearance", exact: true }).focus();
-  await page.setViewportSize({ width: 390, height: 844 });
-  const sectionSelect = page.getByRole("combobox", { name: "Settings section", exact: true });
-  await expect(sectionSelect).toBeFocused();
-  await sectionSelect.selectOption({ label: "Features" });
+  await openPage(page, "Settings", "Features");
   await expect(page.getByRole("heading", { name: "Features", level: 2, exact: true })).toBeVisible();
   await capture(page, info, "phone-settings-navigation");
   await page.setViewportSize(original);

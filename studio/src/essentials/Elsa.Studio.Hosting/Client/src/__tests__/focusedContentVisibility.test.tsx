@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createNotificationController, type StudioNotificationController } from "../sdk";
-import { useCompactNavigation } from "../app/navigation/useCompactNavigation";
+import { observeFocusedContent } from "../app/focusedContentVisibility";
 import { StudioField } from "@elsa-workflows/studio-ui";
 import { ToastHost } from "../app/feedback/ToastHost";
 
@@ -13,8 +13,10 @@ async function update(action: () => void) {
   for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 0));
 }
 function Content({ children }: { children: React.ReactNode }) {
-  const { contentRef } = useCompactNavigation();
-  return <div ref={contentRef}>{children}</div>;
+  return <div ref={observeContent}>{children}</div>;
+}
+function observeContent(element: HTMLDivElement | null) {
+  return element ? observeFocusedContent(element) : undefined;
 }
 function Fixture({ controller, nested, supporting }: { controller: StudioNotificationController; nested?: boolean; supporting?: "hint" | "error" | "child" }) {
   const fields = <Content><Content><StudioField label="Primary" description={supporting === "hint" ? "Keep this instruction readable." : undefined}

@@ -149,7 +149,19 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private sealed record QueuedInlineRoot(long Generation, Message Creator, int Partition, long Epoch, object Material,
         TaskCompletionSource<InlineRootResult> Receipt);
     private sealed record PendingInlineRoot(int Partition, TaskCompletionSource<InlineRootResult> Receipt,
-        InlineRootCreatorWitness? Witness, long Bytes);
+        InlineRootCreatorWitness? Witness, long Bytes)
+    {
+        /// <summary>The start ended Faulted, and only the save of that fault is still under way (<see cref="TurnOutcome.SavesOnlyFault"/>).</summary>
+        public bool SavingFault { get; set; }
+
+        public void Complete(InlineRootResult result)
+        {
+            if (SavingFault && result.Disposition != InlineRootDisposition.Committed) AnswerUnsavedFault();
+            else Receipt.TrySetResult(result);
+        }
+
+        public void AnswerUnsavedFault() => Receipt.TrySetResult(new(InlineRootDisposition.WriteFree, InstanceStatus.Faulted));
+    }
     private const long MaxPendingInlineRootBytes = 64 * 1024 * 1024;
     private const int InlineRootCaptureOverheadBytes = 8 * 1024;
     private readonly ConcurrentQueue<(long Generation, Message Creator)> _inlineStarts = new();
@@ -591,7 +603,10 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             while (_queuedInlineRoots.TryDequeue(out var inline))
                 if (inline.Generation != _generation || EpochOf(inline.Partition) != inline.Epoch ||
                     !Post(inline.Creator, fresh: true, ambient: inline.Material))
+                {
+                    LoseInlineStart(inline.Creator);
                     CompleteInlineRoot(inline.Creator.Target.Id, new(InlineRootDisposition.OwnershipLost), inline.Receipt);
+                }
         // Retry once per pass. A scheduler that keeps refusing cannot make the publication drain spin.
         if (_schedulerRetries.Count > 0)
             foreach (var ticket in _schedulerRetries.ToArray())
@@ -1455,6 +1470,10 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     {
         var items = _items.Values.Where(i => handedOver(i.Message.Target.Id)).ToList();
         var slots = _slots.Where(s => handedOver(s.Key)).ToList();
+        var gone = leaving.Select(f => f.Partition).ToHashSet();
+        // A run that ended Faulted still has its end to tell, so its receipt goes before its caller hears that it was lost.
+        foreach (var pending in _pendingInlineRoots.Where(entry => gone.Contains(entry.Value.Partition)).ToArray())
+            CompleteInlineRoot(pending.Key, new(InlineRootDisposition.OwnershipLost));
         LoseCallers(slots.Select(entry => entry.Value), items);
         foreach (var item in items)
         {
@@ -1463,15 +1482,13 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         }
         // Rows sent to these partitions that the poll would have read back: it no longer reads them, so they must not
         // keep the worker from catching up (F1).
-        var gone = leaving.Select(f => f.Partition).ToHashSet();
         RefuseLostWorkerResults(gone);
         for (var remaining = _queuedInlineRoots.Count; remaining > 0; remaining--)
         {
             var inline = _queuedInlineRoots.Dequeue();
-            if (!gone.Contains(inline.Partition)) _queuedInlineRoots.Enqueue(inline);
+            if (gone.Contains(inline.Partition)) LoseInlineStart(inline.Creator);
+            else _queuedInlineRoots.Enqueue(inline);
         }
-        foreach (var pending in _pendingInlineRoots.Where(entry => gone.Contains(entry.Value.Partition)).ToArray())
-            CompleteInlineRoot(pending.Key, new(InlineRootDisposition.OwnershipLost));
         foreach (var key in _behind.Where(b => gone.Contains(b.Value)).Select(b => b.Key).ToList()) _behind.Remove(key);
         foreach (var (id, slot) in slots)
         {
@@ -1506,10 +1523,10 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             _jobPublications = new();
             _schedulerRetries.Clear();
             while (_inlineStarts.TryDequeue(out var inline)) LoseInlineStart(inline.Creator);
-            _queuedInlineRoots.Clear();
+            while (_queuedInlineRoots.TryDequeue(out var inline)) LoseInlineStart(inline.Creator);
             RefuseLostWorkerResults();
             foreach (var pending in _pendingInlineRoots.Values)
-                pending.Receipt.TrySetResult(new(InlineRootDisposition.OwnershipLost));
+                pending.Complete(new(InlineRootDisposition.OwnershipLost));
             _pendingInlineRoots.Clear();
             _pendingInlineRootBytes = 0;
             Volatile.Write(ref _jobsDeferredByCancellation, 0);
@@ -1737,7 +1754,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             _pendingInlineRoots.Remove(actor);
             _pendingInlineRootBytes -= pending.Bytes;
             if (appliedSlot is not null) (appliedSlot.Ambient, appliedSlot.Starting) = (null, null);
-            pending.Receipt.TrySetResult(result);
+            pending.Complete(result);
         }
     }
 
@@ -3294,6 +3311,9 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         if (writeFree) Apply(unit, null, true, cancellationToken, release);
         else
         {
+            if (unit.SavesOnlyFault)
+                lock (_turnSync)
+                    if (_pendingInlineRoots.TryGetValue(unit.Instance, out var pending)) pending.SavingFault = true;
             StageHeldJobResults(unit);
             Promote(unit);
             _queue.Add(unit);
@@ -3388,6 +3408,12 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     ReleaseJobRestriction(unit);
                     outcome = await CommitAsync([refusal], marks, trial, generation, cancellationToken);
                 }
+                else if (outcome == Outcome.Refused && unit.SavesOnlyFault)
+                {
+                    // The run is over and its caller learns its end. A Park would keep its input for a retry that nothing needs.
+                    DropInlineRoot(unit, new(InlineRootDisposition.Refused));
+                    outcome = await CommitAsync([], marks, trial, generation, cancellationToken);
+                }
                 else if (outcome == Outcome.Refused && unit.FoundationCascade?.Input is null &&
                     (unit.FoundationCascade is null || !unit.CreationRefused) && unit.Slot is { } slot)
                 {
@@ -3409,6 +3435,25 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             if (outcome == Outcome.Refused && generation == _generation) Reset();   // nothing left to set apart
         }
         if (generation == _generation) _flushing = false;
+    }
+
+    // The save is tried again for as long as the lease allows, which is longer than a caller waits.
+    private void AnswerUnsavedFaults(List<TurnOutcome> units)
+    {
+        lock (_turnSync)
+            foreach (var unit in units)
+                if (unit.SavesOnlyFault && _pendingInlineRoots.TryGetValue(unit.Instance, out var pending)) pending.AnswerUnsavedFault();
+    }
+
+    private void DropInlineRoot(TurnOutcome unit, InlineRootResult result)
+    {
+        lock (_turnSync)
+        {
+            ForgetInMemory(unit.Instance);
+            ReleaseJobRestriction(unit);
+            RemoveSlot(unit.Instance);
+            CompleteInlineRoot(unit.Instance, result);
+        }
     }
 
     private TurnOutcome ParkRefusedTurn(TurnOutcome unit, Slot slot, bool preserve, string? fault = null)
@@ -3552,7 +3597,11 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     Reset();
                     return Outcome.Lost;
                 }
-                if (e.Failure == Failure.Transient && !units.Exists(unit => unit.FoundationCatchUpStep is not null)) continue;
+                if (e.Failure == Failure.Transient && !units.Exists(unit => unit.FoundationCatchUpStep is not null))
+                {
+                    AnswerUnsavedFaults(units);
+                    continue;
+                }
                 _refusal = e.Message;
                 return Outcome.Refused;
             }
@@ -3630,13 +3679,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             {
                 if (result.InlineRefusals?.TryGetValue(unit.Instance, out var inlineRefusal) == true)
                 {
-                    lock (_turnSync)
-                    {
-                        ForgetInMemory(unit.Instance);
-                        ReleaseJobRestriction(unit);
-                        RemoveSlot(unit.Instance);
-                        CompleteInlineRoot(unit.Instance, inlineRefusal);
-                    }
+                    DropInlineRoot(unit, inlineRefusal);
                     continue;
                 }
                 if (unit.Row is { } row) unit.Row = CommitClockFacts.Stamp(row, result.Now);
