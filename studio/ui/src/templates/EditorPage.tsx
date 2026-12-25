@@ -102,6 +102,8 @@ export function StudioEditorPage({
   const { retryRef, resultsRef, onFocus, keepFocus } = useFocusAfterLoad(loading);
   const visited = useVisited(activeView);
   const [issuesOpen, setIssuesOpen] = useState(false);
+  // The next problem must not open the list by itself.
+  if (issuesOpen && !issues?.length) setIssuesOpen(false);
   const issueList = useRef<HTMLUListElement>(null);
   const failure = `The ${subject} could not be loaded`;
 

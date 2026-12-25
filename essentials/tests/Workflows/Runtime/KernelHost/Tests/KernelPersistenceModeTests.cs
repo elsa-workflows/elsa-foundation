@@ -40,6 +40,8 @@ public sealed class KernelPersistenceModeTests
 
     private sealed class CustomResolver : IRuntimePersistenceModeResolver
     {
+        public PersistenceMode Default => PersistenceMode.Durable;
+
         public PersistenceMode Resolve(WorkflowExecutable executable) => PersistenceMode.Durable;
     }
 }

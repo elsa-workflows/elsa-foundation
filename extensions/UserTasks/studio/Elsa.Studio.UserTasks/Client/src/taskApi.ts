@@ -56,4 +56,6 @@ export async function publishForm(api: ElsaStudioModuleApi, id: string, form: Ta
 export async function deleteForm(api: ElsaStudioModuleApi, id: string, revision: number) { return api.backend.http.postJson<FormDefinition>(await route(api, "delete-form", { id }), { revision }); }
 export async function targets(api: ElsaStudioModuleApi, skip = 0) { return api.backend.http.getJson<TaskTargets>(`${await route(api, "targets")}?skip=${skip}&take=100`); }
 export function statusOf(error: unknown) { return typeof error === "object" && error !== null && "status" in error ? Number(error.status) : 0; }
+/** Someone else changed the item, or took its ID. */
+export const isConflict = (error: unknown) => statusOf(error) === 409;
 export function message(error: unknown) { return error instanceof Error ? error.message : "This request could not be completed."; }

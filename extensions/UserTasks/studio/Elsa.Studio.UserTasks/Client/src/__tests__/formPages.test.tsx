@@ -40,7 +40,8 @@ function createServer() {
     const [, id, resource] = path.split("?")[0].match(/^\/forms\/([^/]+)(?:\/(.+))?$/) ?? [];
     if (path === "/identity") return identity;
     if (id === "definitions") return { items: [...definitions.values()], next: null };
-    const definition = definitions.get(decodeURIComponent(id))!;
+    const definition = definitions.get(decodeURIComponent(id));
+    if (!definition) throw new StudioHttpError(404, "The form was not found.");
     return resource === "versions" ? { items: definition.latestPublished ? [definition.latestPublished] : [], next: null } : definition;
   });
   const post = vi.fn(async (path: string, { form, revision }: { form?: TaskForm; revision: number }): Promise<unknown> => {
@@ -119,14 +120,30 @@ describe("the list of task forms", () => {
     expect(server.navigate).toHaveBeenCalledWith("/user-tasks/forms/purchase-request-eu");
   });
 
+  it("can't be cancelled while the form is being created", async () => {
+    await open();
+    await click("New form");
+    await enter(field("Name")!, "Purchase");
+    let finish!: () => void;
+    const store = server.post.getMockImplementation()!;
+    server.post.mockImplementationOnce(async (path, body) => { await new Promise<void>(resolve => { finish = resolve; }); return store(path, body); });
+    await click("Create");
+    expect(button("Cancel")!.disabled).toBe(true);
+    expect(button("Close dialog")!.disabled).toBe(true);
+    await act(() => finish());
+    expect(server.navigate).toHaveBeenCalledWith("/user-tasks/forms/purchase");
+  });
+
   it("asks for another ID when the ID is taken", async () => {
-    server.add({ ...published(formOf("purchase", "Purchase")), revision: 1 });
+    server.add(published(formOf("purchase", "Purchase")));
     await open();
     await click("New form");
     await enter(field("Name")!, "Purchase");
     await click("Create");
+    expect(server.post).not.toHaveBeenCalled();
     expect(field("Form ID")!.getAttribute("aria-invalid")).toBe("true");
-    await enter(field("Form ID")!, "purchase-2");
+    await enter(field("Name")!, "Purchase 2");
+    expect(field("Form ID")!.getAttribute("aria-invalid")).not.toBe("true");
     await click("Create");
     expect(server.navigate).toHaveBeenCalledWith("/user-tasks/forms/purchase-2");
   });
@@ -187,6 +204,58 @@ describe("the form editor", () => {
     expect(field("Name")!.value).toBe("Purchase approval");
     await click("Reload");
     await vi.waitFor(() => expect(field("Name")?.value).toBe("Changed elsewhere"));
+    await click("More form actions");
+    expect(document.querySelector("[role=menuitemcheckbox]")!.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it.each(["Publish", "Discard draft"])("offers the other user's version when %s meets a conflict", async action => {
+    const draft = formOf("purchase", "Draft name");
+    server.add({ ...published(formOf("purchase", "Purchase")), revision: 1, draft: { tenantId: "tenant", id: "purchase", form: draft, revision: 1, updatedAt: "2026-11-20T00:00:00Z", updatedBy: "alice" } });
+    await render(editor());
+    await vi.waitFor(() => expect(field("Name")).toBeTruthy());
+    server.add({ ...published(formOf("purchase", "Changed elsewhere")), revision: 5 });
+    if (action !== "Publish") await click("More form actions");
+    await click(action);
+    expect(container.querySelectorAll("[role=alert]")).toHaveLength(1);
+    await click("Reload");
+    await vi.waitFor(() => expect(field("Name")?.value).toBe("Changed elsewhere"));
+  });
+
+  it("keeps the edits and says why when the form could not be published", async () => {
+    await open();
+    await turnOffAutosave();
+    await enter(field("Name")!, "Purchase approval");
+    server.post.mockRejectedValueOnce(new StudioHttpError(503, "The server is not reachable."));
+    await click("Publish");
+    expect(container.querySelector("[role=alert]")!.textContent).toContain("The form could not be published. The server is not reachable.");
+    expect(field("Name")!.value).toBe("Purchase approval");
+    await click("Publish");
+    expect(container.querySelector("[role=alert]")).toBeNull();
+    expect(server.definitions.get("purchase")!.latestPublished!.form.name).toBe("Purchase approval");
+  });
+
+  it("forgets a failed save when the user undoes the edit", async () => {
+    await open();
+    await turnOffAutosave();
+    await enter(field("Name")!, "Purchase approval");
+    server.post.mockRejectedValueOnce(new StudioHttpError(503, "The server is not reachable."));
+    await click("Save");
+    expect(container.querySelector("[role=alert]")).toBeTruthy();
+    await enter(field("Name")!, "Purchase");
+    expect(container.querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("does not report a failed save of an edit that the user undid meanwhile", async () => {
+    await open();
+    await turnOffAutosave();
+    await enter(field("Name")!, "Purchase approval");
+    let fail!: () => void;
+    server.post.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new StudioHttpError(503, "The server is not reachable.")); }));
+    await click("Save");
+    await enter(field("Name")!, "Purchase");
+    await act(() => fail());
+    expect(container.querySelector("header")!.textContent).not.toContain("Not saved");
+    expect(container.querySelector("[role=alert]")).toBeNull();
   });
 
   it("publishes the form without what the user tried in the preview, and only when it changed", async () => {
@@ -253,6 +322,25 @@ describe("the form editor", () => {
     expect(server.confirm).toHaveBeenCalledOnce();
   });
 
+  it("asks before leaving when nothing saves the edits by itself", async () => {
+    await open();
+    await turnOffAutosave();
+    await enter(field("Name")!, "Last edit");
+    server.confirm.mockResolvedValue(false);
+    expect(await reviewStudioNavigation("/user-tasks/forms/purchase", "/user-tasks/forms")).toBe(false);
+    expect(server.confirm).toHaveBeenCalledOnce();
+    expect(server.post).not.toHaveBeenCalled();
+  });
+
+  it("asks before leaving when an edit and unapplied source wait at the same time", async () => {
+    await open();
+    await enter(field("Name")!, "Last edit");
+    await click("Source");
+    await enter(container.querySelector<HTMLTextAreaElement>("[aria-label='Form JSON']")!, "{");
+    expect(await reviewStudioNavigation("/user-tasks/forms/purchase", "/user-tasks/forms")).toBe(true);
+    expect(server.confirm).toHaveBeenCalledOnce();
+  });
+
   it("only shows the form to a user who may not change it", async () => {
     server.identity.canManageForms = false;
     await open();
@@ -279,6 +367,9 @@ describe("the form editor", () => {
     expect(selected()).toBe("Select Bravo");
     await click("Remove Bravo");
     expect(selected()).toBe("Select Alpha");
+    await click("Remove Alpha");
+    await click("Remove Charlie");
+    await vi.waitFor(() => expect(document.activeElement!.textContent).toContain("Your form is empty."));
   });
 
   it("stops at 100 fields", async () => {
@@ -302,15 +393,31 @@ describe("the form editor", () => {
       </Activity></QueryClientProvider>));
     };
 
-    it("keeps its edits while it is in the background", async () => {
+    it("saves and keeps its edits while it is in the background", async () => {
       server.add(published(formOf("purchase", "Purchase")));
       await show(true);
       await vi.waitFor(() => expect(field("Name")).toBeTruthy());
       await enter(field("Name")!, "Purchase approval");
       await show(false);
+      await vi.waitFor(() => expect(requests("draft")).toMatchObject([{ form: { name: "Purchase approval" } }]), 3000);
       server.get.mockRejectedValue(new Error("Offline"));
       await show(true);
       expect(field("Name")!.value).toBe("Purchase approval");
+    });
+
+    it("waits with leaving a discarded form until the user returns", async () => {
+      server.add({ tenantId: "tenant", id: "purchase", latestPublished: null, draft: { tenantId: "tenant", id: "purchase", form: formOf("purchase", "Purchase"), revision: 1, updatedAt: "2026-11-20T00:00:00Z", updatedBy: "alice" }, revision: 1 });
+      await show(true);
+      let finish!: () => void;
+      const store = server.post.getMockImplementation()!;
+      server.post.mockImplementationOnce(async (path, body) => { await new Promise<void>(resolve => { finish = resolve; }); return store(path, body); });
+      await click("More form actions");
+      await click("Discard draft");
+      await show(false);
+      await act(() => finish());
+      expect(server.navigate).not.toHaveBeenCalled();
+      await show(true);
+      await vi.waitFor(() => expect(server.navigate).toHaveBeenCalledWith("/user-tasks/forms"));
     });
 
     it("loads again on return when the first load failed", async () => {

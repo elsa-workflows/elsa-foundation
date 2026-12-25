@@ -10,23 +10,24 @@ import { FieldProperties, FormProperties } from "./FormProperties";
 import { FormSourceEditor } from "./FormSourceEditor";
 import { FormVersions } from "./FormVersions";
 import { ContributedTaskForm } from "./TaskForm";
-import { message, type FormDefinition, type TaskField, type TaskForm } from "./taskApi";
+import { isConflict, message, type FormDefinition, type TaskField, type TaskForm } from "./taskApi";
 import { formsPath } from "./taskNavigation";
 import { useFormDraft } from "./useFormDraft";
 import "./formDesigner.css";
 
 /** Edits an opened form. Mount it again for another form or another revision. */
-export function FormDesigner({ api, opened, canEdit, navigate, onReload, onReopen }: {
+export function FormDesigner({ api, opened, canEdit, autosave, onAutosaveChange, navigate, onReload, onReopen }: {
   api: ElsaStudioModuleApi;
   opened: FormDefinition;
   canEdit: boolean;
+  autosave: boolean;
+  onAutosaveChange(autosave: boolean): void;
   navigate(path: string): void;
   onReload(): void;
   /** Continues with a definition that the server returned, such as the published form after its draft was discarded. */
   onReopen(definition: FormDefinition): void;
 }) {
   const fieldControls = api.userTaskFieldControls ?? builtInTaskFieldControls;
-  const [autosave, setAutosave] = useState(true);
   const [busy, setBusy] = useState<"publish" | "discard" | null>(null);
   const draft = useFormDraft(api, opened, autosave && !busy);
   const { definition, form, failure } = draft;
@@ -83,7 +84,8 @@ export function FormDesigner({ api, opened, canEdit, navigate, onReload, onReope
     try {
       await operation((title, message) => { if (visit.current === started) api.notifications?.notify({ level: "success", title, message }); });
     } catch (cause) {
-      setActionError(`${failed} ${message(cause)}`);
+      // The page shows a conflict itself, with the way on.
+      if (!isConflict(cause)) setActionError(`${failed} ${message(cause)}`);
     } finally {
       setBusy(null);
     }
@@ -117,14 +119,14 @@ export function FormDesigner({ api, opened, canEdit, navigate, onReload, onReope
     })))
   ];
   const save: StudioEditorSaveState | undefined = !canEdit || busy ? undefined
-    : draft.saving ? { state: "saving" }
+    : draft.saving || draft.saveSoon ? { state: "saving" }
     : failure?.conflict ? { state: "conflict", onReload }
     : failure ? { state: "failed", message: failure.message, onRetry: () => void draft.save() }
     : unappliedSource ? { state: "unsaved" }
     : draft.dirty ? { state: "unsaved", onSave: () => void draft.save() }
     : definition.draft ? { state: "saved", at: definition.draft.updatedAt } : undefined;
   const menu: OverflowMenuItem[] = [
-    { id: "autosave", label: "Autosave", checked: autosave, value: autosave ? "On" : "Off", onSelect: () => setAutosave(!autosave) },
+    { id: "autosave", label: "Autosave", checked: autosave, value: autosave ? "On" : "Off", onSelect: () => onAutosaveChange(!autosave) },
     ...(definition.draft ? [{ id: "discard", label: "Discard draft", destructive: true, disabled: busy !== null, onSelect: () => void discard() }] : [])
   ];
   const live = definition.latestPublished?.form.version;

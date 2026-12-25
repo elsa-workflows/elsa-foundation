@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { discardFormDraft, message, publishForm, saveFormDraft, statusOf, type FormDefinition, type TaskForm } from "./taskApi";
+import { useCallback, useRef, useState } from "react";
+import { useStudioWorkspaceRetainedEffect, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { discardFormDraft, isConflict, message, publishForm, saveFormDraft, type FormDefinition, type TaskForm } from "./taskApi";
 
 const autosaveDelayMs = 1200;
 const same = (left: TaskForm, right: TaskForm) => JSON.stringify(left) === JSON.stringify(right);
@@ -24,10 +24,15 @@ export function useFormDraft(api: ElsaStudioModuleApi, opened: FormDefinition, a
   const change = useCallback((update: Partial<TaskForm>) => {
     latest.current.form = { ...latest.current.form, ...update };
     setForm(latest.current.form);
+    // The user undid the edit that could not be saved.
+    if (same(latest.current.form, latest.current.saved)) setFailure(current => current?.conflict ? current : null);
   }, []);
 
   const write = useCallback(<T>(operation: () => Promise<T>) => {
-    const result = lastWrite.current.then(operation);
+    const result = lastWrite.current.then(operation).catch(cause => {
+      if (isConflict(cause)) setFailure({ message: message(cause), conflict: true });
+      throw cause;
+    });
     lastWrite.current = result.catch(() => undefined);
     return result;
   }, []);
@@ -47,7 +52,9 @@ export function useFormDraft(api: ElsaStudioModuleApi, opened: FormDefinition, a
       try {
         accept(await saveFormDraft(api, id, sent, latest.current.revision), sent);
       } catch (cause) {
-        setFailure({ message: message(cause), conflict: statusOf(cause) === 409 });
+        // The user undid the edit in the meantime, so nothing is left to save.
+        if (!isConflict(cause) && same(latest.current.form, latest.current.saved)) continue;
+        setFailure({ message: message(cause), conflict: isConflict(cause) });
         return false;
       } finally {
         setSaving(false);
@@ -67,11 +74,12 @@ export function useFormDraft(api: ElsaStudioModuleApi, opened: FormDefinition, a
 
   const dirty = !same(form, saved);
   const saveSoon = autosave && dirty && !failure;
-  useEffect(() => {
+  // Also saves an edit made just before the user went to another tab.
+  useStudioWorkspaceRetainedEffect(() => {
     if (!saveSoon) return;
     const timer = window.setTimeout(() => void save(), autosaveDelayMs);
     return () => window.clearTimeout(timer);
   }, [form, save, saveSoon]);
 
-  return { definition, form, change, dirty, saving: saving || saveSoon, failure, save, publish, discard };
+  return { definition, form, change, dirty, saving, saveSoon, failure, save, publish, discard };
 }

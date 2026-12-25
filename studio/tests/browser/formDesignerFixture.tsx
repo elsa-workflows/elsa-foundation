@@ -34,7 +34,7 @@ const versionOf = (form: TaskForm): FormVersion => ({ tenantId: "fixture", form,
 /** Newest first. */
 const versions: FormVersion[] = [versionOf(existingForm)];
 if (fixtureSearch.has("history")) versions.unshift(versionOf({ ...existingForm, version: "2", fields: [{ ...existingForm.fields[0], label: "Work email" }] }));
-const definitions: FormDefinition[] = fixtureSearch.has("empty") ? [] : [{ tenantId: "fixture", id: existingForm.id, latestPublished: versions[0], draft: null, revision: 0 }];
+const definitions: FormDefinition[] = [{ tenantId: "fixture", id: existingForm.id, latestPublished: versions[0], draft: null, revision: 0 }];
 const formRequests: { path: string; body: unknown }[] = [];
 Object.assign(window, { formRequests });
 
@@ -67,7 +67,11 @@ function createFixtureApi() {
         return { items: after ? own.slice(1) : own.slice(0, 1), next: !after && own.length > 1 ? own[0].form.version : null } as T;
       }
       const definitionMatch = path.match(/\/forms\/([^/]+)\/definition/);
-      if (definitionMatch) return definitions.find(item => item.id === decodeURIComponent(definitionMatch[1])) as T;
+      if (definitionMatch) {
+        const definition = definitions.find(item => item.id === decodeURIComponent(definitionMatch[1]));
+        if (!definition) throw Object.assign(new Error("The form was not found."), { status: 404 });
+        return definition as T;
+      }
       throw new Error(`Unexpected fixture request: ${path}`);
     },
     async postJson<T>(path: string, value: unknown): Promise<T> {
@@ -76,9 +80,6 @@ function createFixtureApi() {
       const current = definitions.find(item => item.id === id);
       if (path.endsWith("/draft")) {
         if (search.has("save-fails")) throw new Error("Draft save failed in fixture.");
-        if (search.has("save-conflicts")) throw Object.assign(new Error("The form changed. Reload the latest draft."), { status: 409 });
-        const delay = Number(search.get("save-delay") ?? 0);
-        if (delay > 0) await new Promise(resolve => window.setTimeout(resolve, delay));
         const request = value as { form: TaskForm; revision: number };
         if (current && current.revision !== request.revision) throw Object.assign(new Error("The form changed. Reload the latest draft."), { status: 409 });
         const draft = { tenantId: "fixture", id, form: structuredClone(request.form), revision: request.revision + 1, updatedAt: "2026-11-20T00:00:00Z", updatedBy: identity.userId };
