@@ -37,6 +37,8 @@ internal interface INativeTurn
     bool CapturesPublishedAssignments => false;
     ExactWorkflowStart? ExactStart => null;
     long Now { get; }
+    /// <summary><see cref="Now"/>, plus the time that passed since this turn began.</summary>
+    long StepTime { get; }
     NativeState State { get; }
     object? Ambient { get; }
     IReadOnlyList<Contract.Message> Items { get; }

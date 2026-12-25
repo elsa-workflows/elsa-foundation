@@ -29,7 +29,7 @@ public sealed class ExplicitOutcomesKernelTests
     private const string RegisteredBackgroundChoice = "Tests.RegisteredBackgroundChoice";
 
     [Fact]
-    public async Task A_step_is_recorded_when_it_ran_within_its_turn()
+    public async Task A_step_is_recorded_and_a_delay_starts_when_it_ran_within_its_turn()
     {
         var services = new ServiceCollection();
         Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredChoiceActivity>(services);
@@ -37,7 +37,8 @@ public sealed class ExplicitOutcomesKernelTests
         using var scope = provider.CreateScope();
         var registry = new KernelActivityRegistry(
             [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", Choice("single"), SetOutput("after", "after", Literal("Value", true)))),
+        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", Choice("single"), SetOutput("after", "after", Literal("Value", true)),
+                Node("delay", Types.Delay, [Literal("Duration", "00:00:05", "TimeSpan")]))),
             KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         var clock = new FakeTimeProvider();
         var invoker = new RegisteredLeafInvocation();
@@ -52,9 +53,10 @@ public sealed class ExplicitOutcomesKernelTests
             }
         }), workflow);
 
-        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal([0, 2_000], Times("choice"));
         Assert.Equal([2_000, 2_000], Times("after"));
+        Assert.Equal([2_000], Times("delay"));
+        Assert.Equal(NativeTurn.DefaultNow + 2_000 + 5_000, Assert.Single(((NativeState)turn.State).Waits.Values).Due);
 
         long[] Times(string node) => [.. turn.Recorded
             .Where(entry => entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("Node", out var path) && path.GetString() == node)
