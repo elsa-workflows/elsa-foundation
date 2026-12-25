@@ -112,7 +112,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     // editor waits for the top-level activity that holds the first observed consumer.
     const [first] = Object.keys(consumers);
     const top = state.rootActivity.structure!.payload.activities!.find(child => nodes(child).some(item => item.nodeId === first))!;
-    await page.reload(); await expect(node(top.nodeId)).toBeAttached();
+    await s.settleContext(); await page.reload(); await expect(node(top.nodeId)).toBeAttached();
     await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
   }
   async function outputs(instance: string) {
