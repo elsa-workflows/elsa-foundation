@@ -148,16 +148,19 @@ internal static partial class PlaybackChecks
                 using var rows = System.Text.Json.JsonDocument.Parse(ParityCorpus[index]);
                 await SequencedThroughAsync(expected += rows.RootElement.GetArrayLength());
             }
-            string[] malformedDiagnostics =
+            string[] unplayable =
             [
                 """[{"NativeStructure":1,"Kind":6,"At":1003,"Frame":"f1","Node":"n","Code":""}]""",
                 """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Message":"m","Severity":"Error"}]""",
                 """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Message":"m","Severity":"Warning","Details":{"bad":42}}]""",
                 """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Code":"other","Message":"m","Severity":"Warning"}]""",
-                """[{"NativeStructure":1,"Kind":8,"At":1003,"Frame":"f1","Node":"n","Code":"test.future"}]"""
+                """[{"NativeStructure":1,"Kind":8,"At":1003,"Frame":"f1","Node":"n","Code":"test.future"}]""",
+                // An activity id is a key of at most 64 characters. A longer one must not fail the commit.
+                $$"""[{"NativeStructure":1,"Kind":2,"At":1003,"Frame":"{{new string('f', 65)}}","Node":"n"}]""",
+                $$"""[{"NativeStructure":1,"Kind":2,"At":1003,"Frame":"long-parent","Node":"n","Parent":"{{new string('p', 65)}}"}]"""
             ];
-            for (var index = 0; index < malformedDiagnostics.Length; index++)
-                await RecordDiagnosticRowAsync($"malformed-diagnostic-{index}", malformedDiagnostics[index], 1);
+            for (var index = 0; index < unplayable.Length; index++)
+                await RecordDiagnosticRowAsync($"unplayable-{index}", unplayable[index], 1);
             await owner.StopAsync(token);
             await VerifyDiagnosticPlaybackAsync();
             Require(await ReadPlaybackAsync(expected) is
@@ -196,7 +199,7 @@ internal static partial class PlaybackChecks
                 Require(await db.Database.SqlQueryRaw<int>("""
                     SELECT CAST(COUNT(*) AS integer) AS "Value" FROM "elsa_engine_journal" WHERE "EntryBytes" <> octet_length("Entries")
                     """).SingleAsync(token) == 0, "each journal row records the size of its entries");
-                Require(invalid.Length == malformedDiagnostics.Length + 1 && invalid[0] == rowStarts[1] + 1,
+                Require(invalid.Length == unplayable.Length + 1 && invalid[0] == rowStarts[1] + 1,
                     "each row with an invalid entry has one mark, at its first invalid entry");
                 Console.WriteLine($"ok the writer stores the expected steps, scopes and marks of {ParityCorpus.Length} corpus rows");
 

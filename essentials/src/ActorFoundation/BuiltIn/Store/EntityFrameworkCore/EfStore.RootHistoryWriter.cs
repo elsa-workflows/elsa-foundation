@@ -26,7 +26,7 @@ public sealed partial class EfStore
     /// The Playback facts of one journal row: an array's elements, or the one value, each at its place. An object without a
     /// NativeStructure field is no structure. One that has it is valid when NativeStructure is 1, Kind is an integer, At is a
     /// timestamp, none of the six fields repeats, and Frame, Node and Parent fit the Kind: 0 none, 1 a frame, 2 to 5 (an
-    /// outcome) and 6 or 7 (a diagnostic) a frame, a node and a string or no parent. Frame and Parent hold no NUL. Diagnostics
+    /// outcome) and 6 or 7 (a diagnostic) a frame, a node and a string or no parent. Frame and Parent fit a key and hold no NUL. Diagnostics
     /// must also have their known shape. Only the first outcome of each activity is a candidate. The first invalid entry marks the row.
     /// </summary>
     internal static (List<PlaybackCandidate> Candidates, PlaybackInvalidSlot? Invalid) ClassifyPlayback(int partition, long position, string entries)
@@ -58,7 +58,7 @@ public sealed partial class EfStore
             return PlaybackEntry.Invalid;
         var (frame, node, parentField) = (fields.GetValueOrDefault("Frame"), fields.GetValueOrDefault("Node"), fields.GetValueOrDefault("Parent"));
         bool HasActivity() => IsActivity(frame) && IsText(node) &&
-            (IsAbsent(parentField) || parentField.ValueKind == JsonValueKind.String && !parentField.GetString()!.Contains('\0'));
+            (IsAbsent(parentField) || FitsKey(parentField));
         var outcome = kind is >= 2 and <= 5;
         var shaped = kind switch
         {
@@ -110,7 +110,10 @@ public sealed partial class EfStore
     private static bool IsText(JsonElement value) => value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 };
 
     /// <summary>A nonempty string without a NUL. An activity gets a column of its own, and PostgreSQL text cannot hold a NUL.</summary>
-    private static bool IsActivity(JsonElement value) => IsText(value) && !value.GetString()!.Contains('\0');
+    private static bool IsActivity(JsonElement value) => IsText(value) && FitsKey(value);
+
+    private static bool FitsKey(JsonElement value) =>
+        value.ValueKind == JsonValueKind.String && value.GetString() is { Length: <= FoundationMetadataLimits.ActivityIdLength } id && !id.Contains('\0');
 
     /// <summary>A number written without a fraction or an exponent, within 64 bits.</summary>
     private static bool IsInteger(JsonElement value, out long number)
