@@ -107,7 +107,8 @@ it("continues at the task the user comes back from, or at the search once it lef
 
 it("comes back to a task beyond the first part of the list", async () => {
   const list = (query: URLSearchParams) => query.has("after") ? { items: [task({ id: "second", title: "Travel" })] } : { items: [task()], next: "more" };
-  const client = new QueryClient();
+  // The host's client takes an answer for fresh for a while.
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
   render(list, alice, client);
   await shows("Purchase");
   click("Load more");

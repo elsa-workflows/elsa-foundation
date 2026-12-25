@@ -29,8 +29,8 @@ export function useStudioPagedCollection<Page extends { items: { id: string }[];
     queryFn: ({ pageParam, signal }) => load(pageParam, signal),
     getNextPageParam: page => page.next || undefined,
     placeholderData: keepPreviousData,
-    // Coming back shows every part that was loaded before, at once, while it reloads.
-    refetchOnMount: "always",
+    // Coming back to the page or to a view shows every part that was loaded before while it reloads.
+    staleTime: 0,
     retry: false
   });
   const { denied, message } = useStudioListError(query);
