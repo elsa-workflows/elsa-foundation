@@ -10,7 +10,8 @@
     "./tokens.css": "./src/tokens.css",
     "./internal/useNoticeTimer": "./src/feedback/useNoticeTimer.ts",
     "./eslint": "./src/lint/eslint.mjs",
-    "./stylelint": "./src/lint/stylelint.mjs"
+    "./stylelint": "./src/lint/stylelint.mjs",
+    "./testing": "./src/testing/checkStudioPage.mjs"
   },
   "publishConfig": {
     "types": "./dist/index.d.ts",
@@ -22,7 +23,8 @@
       "./styles.css": "./dist/styles.css",
       "./tokens.css": "./dist/tokens.css",
       "./eslint": "./dist/lint/eslint.mjs",
-      "./stylelint": "./dist/lint/stylelint.mjs"
+      "./stylelint": "./dist/lint/stylelint.mjs",
+      "./testing": "./dist/testing/checkStudioPage.mjs"
     }
   },
   "scripts": {
@@ -33,7 +35,9 @@
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0",
     "react-dom": "^18.0.0 || ^19.0.0",
-    "stylelint": "^17.0.0"
+    "stylelint": "^17.0.0",
+    "@playwright/test": "^1.61.1",
+    "axe-core": "^4.12.1"
   },
   "devDependencies": {
     "@radix-ui/react-dialog": "^1.1.6",
@@ -47,6 +51,12 @@
   },
   "peerDependenciesMeta": {
     "stylelint": {
+      "optional": true
+    },
+    "@playwright/test": {
+      "optional": true
+    },
+    "axe-core": {
       "optional": true
     }
   }

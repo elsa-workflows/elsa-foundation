@@ -1,0 +1,37 @@
+import { expect, type Page, test } from "@playwright/test";
+import { checkStudioPage } from "../../ui/src/testing/checkStudioPage.mjs";
+
+async function openSampleModule(page: Page) {
+  await page.route("**/samples/weather-forecast", route => route.fulfill({ json: [{ date: "2026-10-31", summary: "Sunny", temperatureC: 20, temperatureF: 68 }] }));
+  await page.goto("/module-ui.html");
+  await expect(page.getByRole("cell", { name: "Sunny", exact: true })).toBeVisible();
+}
+
+test("the sample module passes the page check", async ({ page }) => {
+  await openSampleModule(page);
+  const root = page.locator("html");
+  const mode = await root.getAttribute("data-theme-mode");
+  const size = page.viewportSize();
+  await checkStudioPage(page);
+  expect(await root.getAttribute("data-theme-mode")).toBe(mode);
+  expect(page.viewportSize()).toEqual(size);
+});
+
+test("the page check names the mode, the width and the element of each problem", async ({ page }) => {
+  await openSampleModule(page);
+  await page.addStyleTag({ content: `
+    html[data-theme-mode="light"] #faint { color: #eee; background: #fff; }
+    @media (max-width: 400px) { #wide { width: 600px; } }` });
+  await page.locator(".studio-page").first().evaluate(element => element.insertAdjacentHTML("beforeend", '<p id="faint">Faint</p><div id="wide">Wide</div>'));
+  const message = await checkStudioPage(page).then(() => "", error => String(error));
+  expect(message).toMatch(/light, 1440 px: .*contrast.*#faint/);
+  expect(message).toMatch(/dark, 390 px: the page scrolls sideways by \d+ px/);
+  expect(message).not.toMatch(/dark, \d+ px: .*contrast/);
+  expect(message).not.toMatch(/1440 px: the page scrolls/);
+});
+
+test("the secrets list passes the page check", async ({ page }) => {
+  await page.goto("/secret-scopes.html?scenario=inventory");
+  await expect(page.getByRole("table").getByRole("cell").first()).toBeVisible();
+  await checkStudioPage(page);
+});
