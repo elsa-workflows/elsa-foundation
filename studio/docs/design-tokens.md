@@ -14,7 +14,9 @@ Studio has one look. A user picks the mode, a host picks a brand color, and nobo
    tokens, and the keywords `transparent`, `currentColor`, `inherit`, `unset`, `initial` and `none`.
    `pnpm lint:css` enforces this with `elsa/no-raw-color-literal`.
 2. **Use only the variables defined in `tokens.css`.** Another module's variables, such as `--wf-*` or
-   `--otel-*`, are private to that module.
+   `--otel-*`, are private to that module. Text in a status color uses the `-fg` token, such as
+   `--studio-warning-fg`; `--studio-warning` is a fill and too light to read. `elsa/studio-tokens` in
+   `pnpm lint:css` checks both.
 3. **Don't write rules per mode.** The tokens already change with it. The exception is something a token
    can't express, such as a thicker line in high contrast; key that on
    `html[data-theme-appearance="high-contrast"]`.

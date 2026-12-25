@@ -3,10 +3,10 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Position } from "@xyflow/react";
-import { WorkflowFlowEdge } from "../canvas/graph";
-import { WorkflowEdgeActionsContext } from "../canvas/contexts";
-import { GraphAuthoringWorkbench } from "../canvas/GraphAuthoringWorkbench";
-import type { useSidePanelLayout } from "../shared/useSidePanelLayout";
+import { WorkflowFlowEdge } from "../graph";
+import { WorkflowEdgeActionsContext } from "../contexts";
+import { GraphAuthoringWorkbench } from "../GraphAuthoringWorkbench";
+import type { useSidePanelLayout } from "../../shared/useSidePanelLayout";
 
 vi.mock("@xyflow/react", async importOriginal => {
   const actual = await importOriginal<typeof import("@xyflow/react")>();
@@ -29,48 +29,9 @@ beforeEach(() => {
 afterEach(() => {
   flushSync(() => root.unmount());
   container.remove();
-  document.documentElement.removeAttribute("data-theme-layout");
 });
 
-function renderEdge() {
-  flushSync(() => root.render(
-    <WorkflowFlowEdge
-      id="connection-1"
-      source="a"
-      target="b"
-      sourceX={0}
-      sourceY={0}
-      targetX={200}
-      targetY={80}
-      sourcePosition={Position.Right}
-      targetPosition={Position.Left}
-    />
-  ));
-  return container.querySelector("[data-edge-path]")!.getAttribute("d")!;
-}
-
-describe("theme layouts in the designer", () => {
-  it.each([
-    ["classic", false],
-    ["workbench", false],
-    ["floating", true],
-    ["editorial", true]
-  ] as const)("draws %s connections %s", (layout, curved) => {
-    document.documentElement.setAttribute("data-theme-layout", layout);
-
-    // A bezier path is a single cubic segment; the squared smooth-step path has none.
-    expect(renderEdge().includes("C")).toBe(curved);
-  });
-
-  it("redraws connections when the theme's layout changes", async () => {
-    const squared = renderEdge();
-
-    document.documentElement.setAttribute("data-theme-layout", "floating");
-    await new Promise(resolve => setTimeout(resolve, 0));
-
-    expect(container.querySelector("[data-edge-path]")!.getAttribute("d")).not.toBe(squared);
-  });
-
+describe("graph authoring workbench", () => {
   it("gives the palette's columns to the canvas when a resource has no left panel", () => {
     flushSync(() => root.render(
       <GraphAuthoringWorkbench

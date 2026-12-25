@@ -7,7 +7,6 @@ import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Wor
 import { WorkflowInstances } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
 import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 setDialogs(dialogs);

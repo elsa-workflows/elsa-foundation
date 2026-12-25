@@ -1122,11 +1122,6 @@
   background: var(--studio-surface);
 }
 
-html[data-theme-material] .wf-run-history-workspace > .wf-side-resize-handle.right {
-  background: var(--studio-material-panel-bg);
-  background-size: var(--studio-material-panel-bg-size);
-}
-
 .wf-run-history-workspace.inspector-maximized {
   grid-template-columns: minmax(0, 1fr) 10px var(--wf-run-inspector-width, 400px);
 }

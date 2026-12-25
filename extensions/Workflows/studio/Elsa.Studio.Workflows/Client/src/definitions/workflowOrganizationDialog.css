@@ -45,7 +45,6 @@
 .wf-tag-create { justify-content: start; }
 .wf-tag-suggestions > p { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px; color: var(--studio-text-muted); line-height: 1.5; }
 .wf-tag-suggestions > button { justify-self: start; }
-html[data-workspace-style="minimal"] .wf-organization-dialog .wf-tag-input > input { border-radius: 0; }
 .wf-organization-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; border-top: 1px solid var(--studio-border); padding-top: 16px; }
 .wf-organization-actions { display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 
