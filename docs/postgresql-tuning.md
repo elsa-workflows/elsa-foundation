@@ -20,7 +20,7 @@ At startup the host logs one line that names the path it chose. In a database it
 
 ## One database for the module stores
 
-In Foundation Host and Workbench, one persistence resource can select the database of the Runtime, Design, Publishing and Decisions stores:
+In Foundation Host and Workbench, one persistence resource can select the database of the Runtime, Design, Publishing, Decisions, Structured Logs and OpenTelemetry stores:
 
 ```json
 {
@@ -36,7 +36,9 @@ In Foundation Host and Workbench, one persistence resource can select the databa
 }
 ```
 
-Leave `Provider`, `ConnectionName` and `ConnectionString` unset on those features: a shell that sets both refuses to start. The [persistence README](../essentials/src/Persistence/EntityFramework/README.md#shared-persistence-resources) names the features that take part. The kernel still needs its own `Provider`, as above.
+Remove `Provider`, `ConnectionName` and `ConnectionString` from those features: a shell that sets both refuses to start. Workbench's own `shells.json` sets a connection string on the Structured Logs and OpenTelemetry stores, so remove those too.
+
+While a shell uses a resource, Studio's feature editor refuses to change its features. Edit the configuration and reload the shell instead. The [persistence README](../essentials/src/Persistence/EntityFramework/README.md#shared-persistence-resources) names the features that take part. The kernel still needs its own `Provider`, as above.
 
 ## A separate kernel database
 
