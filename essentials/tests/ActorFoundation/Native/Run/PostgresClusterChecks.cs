@@ -247,7 +247,8 @@ internal static class PostgresClusterChecks
             var finished = (await Image(target))!;
             state = PurchaseFlowchart.State(finished);
             var suffix = await api.TailAsync(scope, target.Ref, birth.Next, stop);
-            Check(finished.Revision == waiting.Revision + 1 &&
+            // One turn completes finance and opens the join, the next runs it: Durable saves before a step it may not repeat.
+            Check(finished.Revision == waiting.Revision + 2 &&
                 state.Results["risk"]?.GetValue<string>() == "Risk accepted" &&
                 state.Results["finance"]?.GetValue<string>() == "Finance accepted" &&
                 state.Variables["ready"]?.GetValue<bool>() == true && suffix.Items.Count(PurchaseFlowchart.IsJoin) == 1 &&
@@ -262,7 +263,7 @@ internal static class PostgresClusterChecks
             Check(journal is [1L, ..] && journal[^1] == finished.Revision && journal.SequenceEqual(journal.Distinct().Order()) && positions.SequenceEqual(Enumerable.Range(1, positions.Count).Select(i => (long)i)) &&
                 !await final.Messages.AnyAsync(m => m.Target == target.Actor.Id && m.InboxScope == EfStore.RootSelfScope, stop),
                 "the partition journal is gapless through the last revision and no private message is left");
-            Console.WriteLine($"ok PostgreSQL Durable Flowchart Cluster: {partitions} partitions, processes {Environment.ProcessId} and {peerProcess.Id}, partition {target.Actor.Partition}, peer epoch {before.Epoch}, successor epoch {after.Epoch}, original continuation applied once, revisions 1/2/3/6/7, one join.");
+            Console.WriteLine($"ok PostgreSQL Durable Flowchart Cluster: {partitions} partitions, processes {Environment.ProcessId} and {peerProcess.Id}, partition {target.Actor.Partition}, peer epoch {before.Epoch}, successor epoch {after.Epoch}, original continuation applied once, revisions 1/2/3/6/7/8, one join.");
         }
 
         async Task Start(Models.WorkflowStart? spec = null)
