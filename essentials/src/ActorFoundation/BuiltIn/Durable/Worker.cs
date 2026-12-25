@@ -2265,9 +2265,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         _store.HasActorAliases && slot.Unwritten || slot.PendingReferences > 0;
 
     // The slots a lookup names. A root this owner is about to create has no row and no birth until its first commit.
-    // There is nothing to look up for it, and a root store refuses a lookup that names a birth it does not know, which
-    // would fail the lookup for every other actor in it. A store with actor aliases still compares such a name with the
-    // persisted ones.
+    // There is nothing to look up for it. A store with actor aliases still compares such a name with the persisted ones.
     private IEnumerable<KeyValuePair<string, Slot>> SlotsToLookUp()
     {
         HashSet<string>? unborn = null;

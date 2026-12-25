@@ -12,7 +12,7 @@ public sealed partial class EfStore
         await using var db = create();
         await using var transaction = await BeginPinnedRootOperationAsync(db, token);
         return await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (
+            SELECT NOT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {reference}) OR EXISTS (
                 SELECT 1 FROM "elsa_engine_root" b JOIN "elsa_engine_actor" i
                     ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
                     AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant"

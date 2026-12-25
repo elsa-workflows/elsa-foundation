@@ -701,6 +701,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("text")
                         .UseCollation("C");
 
+                    b.Property<long?>("KeepUntil")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Model")
                         .IsRequired()
                         .HasColumnType("text")
@@ -710,7 +713,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("bigint");
 
                     b.Property<string>("Parent")
-                        .HasColumnType("text")
+                        .HasMaxLength(191)
+                        .HasColumnType("character varying(191)")
                         .UseCollation("C");
 
                     b.Property<long?>("ParkAt")
@@ -788,6 +792,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex(new[] { "KeepUntil" }, "IX_elsa_engine_actor_KeepUntil")
+                        .HasFilter("\"KeepUntil\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "Parent" }, "IX_elsa_engine_actor_Parent")
+                        .HasFilter("\"Parent\" IS NOT NULL");
 
                     b.ToTable("elsa_engine_actor", null, t =>
                         {

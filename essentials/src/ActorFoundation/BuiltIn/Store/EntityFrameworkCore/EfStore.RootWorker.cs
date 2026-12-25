@@ -194,10 +194,9 @@ public sealed partial class EfStore
         History? History, InstanceStatus? Status, bool? Suspended, long? TerminalRevision, long? TerminalAt, long AsOf,
         string? Jobs, long? NextJobGeneration, string? Fault, long? ParkAt, string? Parent, string? Children);
 
-    private IReadOnlyList<InstanceRow> MaterializeWorkerRoots(WorkerRoots scope,
-        IReadOnlyList<WorkerRootLoad> rows, int requestedCount)
+    // An actor without a birth is absent, as a pending or retired one is: an owner can still remember an actor whose last rows are deleted.
+    private IReadOnlyList<InstanceRow> MaterializeWorkerRoots(WorkerRoots scope, IReadOnlyList<WorkerRootLoad> rows)
     {
-        if (rows.Count != requestedCount) throw RootShape();
         var result = new List<InstanceRow>(rows.Count);
         foreach (var row in rows)
         {
