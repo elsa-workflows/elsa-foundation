@@ -154,6 +154,7 @@ public sealed record WorkflowValueView(
     public const string Present = "present";
     public const string Null = "null";
     public const string Absent = "absent";
+    internal const string Sensitive = "The value is sensitive.";
 
     /// <summary>
     /// The view of one value for a reader: redacted without the sensitive-inspect permission (the outputs' rule), and
@@ -162,7 +163,7 @@ public sealed record WorkflowValueView(
     public static WorkflowValueView From(string key, string name, ValueEnvelope value, bool canInspectSensitiveValues)
     {
         if (value.Policy.HidesValue() || value.Presence == ValuePresence.Withheld)
-            return new(key, name, null, null, true, "The value is sensitive.");
+            return new(key, name, null, null, true, Sensitive);
         if (!canInspectSensitiveValues)
             return new(key, name, null, null, true, "Caller is not authorized to inspect sensitive values.");
         return value.Presence switch

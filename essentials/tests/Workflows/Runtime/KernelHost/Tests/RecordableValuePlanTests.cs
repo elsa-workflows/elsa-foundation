@@ -140,6 +140,84 @@ public sealed class RecordableValuePlanTests
     }
 
     [Fact]
+    public void Only_the_workflow_output_that_a_withheld_value_reaches_is_sensitive()
+    {
+        var values = Plan(Sequence("root",
+                Set("copy", "v-copy", VariableRead("value", "v-token")),
+                SetOutput("leak", "Leak", VariableRead("value", "v-copy")),
+                SetOutput("total", "Total", Literal("value", 3, "Int32"))),
+            Variable("v-copy", "Copy"), new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive));
+
+        Assert.True(values.IsOutputSensitive("Leak"));
+        Assert.False(values.IsOutputSensitive("Total"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Every_workflow_output_is_sensitive_when_a_script_that_reads_a_withheld_value_can_set_outputs(bool usesWorkflowState)
+    {
+        var values = Plan(Sequence("root",
+                Script("workflowState.setOutput(names.next(), variables.Token);", usesWorkflowState: usesWorkflowState),
+                SetOutput("total", "Total", Literal("value", 3, "Int32"))),
+            new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive));
+
+        Assert.Equal(usesWorkflowState, values.IsOutputSensitive("Total"));
+        Assert.Equal(usesWorkflowState, values.IsOutputSensitive("Named by the script"));
+    }
+
+    [Fact]
+    public void A_variable_named_output_that_holds_a_sensitive_value_is_not_the_workflows_output()
+    {
+        var values = Plan(Sequence("root", SetOutput("total", "Total", Literal("value", 3, "Int32"))),
+            new RuntimeVariableDeclaration("v-output", "output", new ValueTypeDescriptor("String"), Sensitive));
+
+        Assert.False(values.IsOutputSensitive("Total"));
+    }
+
+    [Fact]
+    public void An_activity_that_can_set_outputs_makes_them_sensitive_when_it_receives_a_withheld_value()
+    {
+        var values = Plan(Sequence("root", Publish("safe", Literal("Value", "x", "String")), Publish("leaks", VariableRead("Value", "v-token"))),
+            new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive));
+
+        Assert.True(values.IsOutputSensitive("Named by the activity"));
+        Assert.False(Plan(Sequence("root", Publish("safe", Literal("Value", "x", "String")))).IsOutputSensitive("Named by the activity"));
+    }
+
+    [Fact]
+    public void An_activity_that_can_read_a_sensitive_output_can_copy_it_to_every_other_output()
+    {
+        var values = Plan(Sequence("root", SetOutput("leak", "Leak", VariableRead("value", "v-token")), Publish("copies", Literal("Value", "x", "String"))),
+            new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive));
+
+        Assert.True(values.IsOutputSensitive("Copy"));
+    }
+
+    [Fact]
+    public void An_activity_that_can_set_the_correlation_id_supplies_the_protected_input_that_reads_it()
+    {
+        var correlation = new Dictionary<string, ExpressionParameterBinding> { ["id"] = new WorkflowInstanceExpressionParameterBinding(WorkflowInstanceExpressionParameterBinding.Members.CorrelationId) };
+        var values = Plan(Sequence("root",
+                Publish("correlate", VariableRead("Value", "v-order")),
+                Connect(Expression("Password", "JavaScript", "id", "String", correlation))),
+            Variable("v-order", "Order"));
+
+        Assert.Equal(["v-order"], Withheld(values.Variables.Values));
+    }
+
+    [Fact]
+    public void A_script_that_can_read_a_sensitive_output_withholds_what_it_returns()
+    {
+        var values = Plan(Sequence("root",
+                SetOutput("leak", "Leak", VariableRead("value", "v-token")),
+                Script("return workflowState.getOutput('Leak');", usesWorkflowState: true)),
+            new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive));
+
+        Assert.Equal(["result"], Withheld(values.Steps["script"].Outputs));
+    }
+
+    [Fact]
     public void A_correlation_id_that_supplies_a_protected_input_is_withheld_where_it_is_set()
     {
         var correlation = new Dictionary<string, ExpressionParameterBinding> { ["id"] = new WorkflowInstanceExpressionParameterBinding(WorkflowInstanceExpressionParameterBinding.Members.CorrelationId) };
@@ -344,6 +422,7 @@ public sealed class RecordableValuePlanTests
             new ActivitiesScriptingFeature().ConfigureServices(collection);
             Declared.ActivityServiceCollectionExtensions.AddActivity<ConnectActivity>(collection);
             Declared.ActivityServiceCollectionExtensions.AddActivity<EchoActivity>(collection);
+            Declared.ActivityServiceCollectionExtensions.AddActivity<PublishActivity>(collection);
         });
         var registry = services.GetRequiredService<Declared.IActivityRegistry>();
         return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All with { HasStorageDriver = key => key == RememberingStorageDriver.Key },
@@ -364,6 +443,20 @@ public sealed class RecordableValuePlanTests
 
     private static ExecutableNode Echo(string id, RuntimeInputBinding value) =>
         Node(id, EchoActivity.Type, [value], descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+
+    private static ExecutableNode Publish(string id, RuntimeInputBinding value) =>
+        Node(id, PublishActivity.Type, [value], descriptorType: Declared.ActivityRegistry.CatalogConsumer, descriptor: new { accessesWorkflowState = true });
+
+    [Declared.Activity(Type, AccessesWorkflowState = true), Declared.Version("1.0.0")]
+    private sealed class PublishActivity : Declared.Activity<bool>
+    {
+        internal const string Type = "Tests.Publish";
+
+        [Declared.ActivityInput]
+        public string Value { get; set; } = "";
+
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) => new(Complete(true));
+    }
 
     [Declared.Activity(Type), Declared.Version("1.0.0")]
     [Declared.RefusesSecretBinding(nameof(Value), Declared.SecretBindingRefusalReason.EchoedToOutput)]
