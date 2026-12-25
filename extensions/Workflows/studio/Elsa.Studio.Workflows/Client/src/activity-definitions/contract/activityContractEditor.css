@@ -5,6 +5,9 @@
 
 .ad-contract-editor .wf-properties-table {
   table-layout: fixed;
+  /* Preserve the rounded border of the expanded details cell. */
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 .ad-contract-editor.is-input .wf-properties-table th:nth-child(1),
