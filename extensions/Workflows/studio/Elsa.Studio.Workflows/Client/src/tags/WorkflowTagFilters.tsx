@@ -5,6 +5,8 @@ import "./workflowTags.css";
 
 /** The server reads at most this many conditions. */
 const conditionLimit = 16;
+/** And at most this many values in one of them. */
+const valueLimit = 32;
 const operatorLabels: Record<WorkflowTagFilter["operator"], string> = {
   exists: "Has the tag", missing: "Doesn't have the tag", any: "Has any of the values", all: "Has all of the values", none: "Has none of the values"
 };
@@ -38,6 +40,7 @@ export function WorkflowTagFilters({ tags, filters, onChange }: { tags: readonly
         </StudioField>
         {comparesTagValues(filter.operator) && valueIds.length === 0 ? <small>Choose a value to apply this condition.</small> : null}
         {comparesTagValues(filter.operator) ? tag?.values.map(value => <StudioCheckboxField key={value.id} label={retired(value)} checked={valueIds.includes(value.id)}
+          disabled={valueIds.length >= valueLimit && !valueIds.includes(value.id)}
           onChange={checked => replace(index, { ...filter, valueIds: checked ? [...valueIds, value.id] : valueIds.filter(id => id !== value.id) })} />) : null}
         <StudioButton variant="ghost" onClick={() => replace(index)}>Remove condition</StudioButton>
       </div>;

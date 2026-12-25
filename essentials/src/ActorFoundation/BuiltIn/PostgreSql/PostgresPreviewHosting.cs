@@ -102,19 +102,13 @@ public static partial class PostgresPreviewHosting
     /// the node (<see cref="StartAsync"/>, its <c>requests</c>) and to the Foundation its edge requests through
     /// (<see cref="OpenFoundationAsync"/>).
     /// </summary>
-    public static PostgresDirectRequests CreateRequests(Func<KernelDb> create, string node, string actorType, TimeSpan? deduplicationWindow = null)
-        => CreateRequests(create, node, actorType, deduplicationWindow, null);
-
-    /// <summary>Creates held requests that protect each exact prepared root before admitting its creator.</summary>
-    public static PostgresDirectRequests CreateRequestsWithRootStartProtection(Func<KernelDb> create, string node, string actorType,
-        ProtectRootStartAsync protectRootStart, TimeSpan? deduplicationWindow = null)
-    {
-        ArgumentNullException.ThrowIfNull(protectRootStart);
-        return CreateRequests(create, node, actorType, deduplicationWindow, null, protectRootStart);
-    }
+    /// <param name="protectRootStart">Protects each exact prepared root before its creator is admitted.</param>
+    public static PostgresDirectRequests CreateRequests(Func<KernelDb> create, string node, string actorType,
+        TimeSpan? deduplicationWindow = null, ProtectRootStartAsync? protectRootStart = null) =>
+        CreateRequests(create, node, actorType, deduplicationWindow, RootAdmissionPressure.CreateDefault(), protectRootStart);
 
     internal static PostgresDirectRequests CreateRequests(Func<KernelDb> create, string node, string actorType,
-        TimeSpan? deduplicationWindow, RootAdmissionPressure? pressure, ProtectRootStartAsync? protectRootStart = null)
+        TimeSpan? deduplicationWindow, RootAdmissionPressure pressure, ProtectRootStartAsync? protectRootStart = null)
     {
         ArgumentNullException.ThrowIfNull(create);
         PostgresRootAdmission.RequireActorType(actorType);
@@ -123,7 +117,6 @@ public static partial class PostgresPreviewHosting
         using var db = create();
         if (db.PublicEventHost is { } host && !host.MatchesEventAuthority(new(actorType)))
             throw new ArgumentException("Held requests must match the public Event host actor type.");
-        pressure ??= RootAdmissionPressure.CreateDefault();
         var admission = new PostgresRootAdmission(create, window, pressure: pressure, wake: new OwnerWake());
         return new PostgresDirectRequests(admission, new EfStore(create, postgres: true), node, actorType, protectRootStart) { DeduplicationWindow = window };
     }

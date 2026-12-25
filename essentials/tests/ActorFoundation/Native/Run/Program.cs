@@ -17,6 +17,8 @@ if (args is ["playback-writer-parity", var parityProvider and ("sqlite" or "post
     return await PlaybackChecks.RunWriterParityAsync(parityProvider == "postgres");
 if (args is ["playback-observations", var observationProvider and ("sqlite" or "postgres")])
     return await PlaybackChecks.RunAsync(observationProvider == "postgres");
+if (args is ["long-history-reads", var historyProvider and ("sqlite" or "postgres")])
+    return await LongHistoryReadChecks.RunAsync(historyProvider == "postgres");
 if (args is ["terminal-output-encoding", var outputProvider and ("sqlite" or "postgres")])
     return await TerminalOutputEncodingChecks.RunAsync(outputProvider == "postgres");
 if (args is ["workbench-http-waits", var waitsProvider and ("sqlite" or "postgres"), var waitsWorkbench])
@@ -395,7 +397,7 @@ Console.Error.WriteLine("smoke | variants <mode> | replay-variants | join-varian
     "shipped-write-budget <sqlite|postgres> <checked|in-batch> [--require-budget] | root-sequenced-journal <sqlite|postgres> <checked|in-batch> | " +
     "shipped-foreach-budget <sqlite|postgres> <balanced|durable> <100|1000> | " +
     "playback-writer-parity <sqlite|postgres> | " +
-    "playback-observations <sqlite|postgres> | terminal-output-encoding <sqlite|postgres> | " +
+    "playback-observations <sqlite|postgres> | long-history-reads <sqlite|postgres> | terminal-output-encoding <sqlite|postgres> | " +
     "workbench-http-waits <sqlite|postgres> <executable> | workbench-children <sqlite|postgres> <executable> | " +
     "workbench-recorded-values <sqlite|postgres> <executable> | " +
     "memory [runs] | pg-runtime-cluster [partitions] [wake] | pg-wake-sender");

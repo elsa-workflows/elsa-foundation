@@ -128,7 +128,7 @@ public sealed partial class EfStore
         return db.Database.IsNpgsql() ? sql : sql.Replace('"', '`');
     }
 
-    private static bool MissingVersionTable(Exception error) => error switch
+    internal static bool MissingVersionTable(Exception error) => error switch
     {
         PostgresException { SqlState: PostgresErrorCodes.UndefinedTable } => true,
         SqlException { Number: 208 } => true,

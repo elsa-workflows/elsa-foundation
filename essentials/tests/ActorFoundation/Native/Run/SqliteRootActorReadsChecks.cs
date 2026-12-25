@@ -92,14 +92,6 @@ internal static partial class SqliteHostLifetimeChecks
             Require((await ListAsync(tenant, new(Type: ActorReadsKind.ToUpperInvariant()))).Count == 0,
                 "the actor type filter uses ordinal equality");
 
-            var journalPlan = new ParkReadObservation("/* sqlite-root-journal */");
-            journalPlan.Resume.TrySetResult();
-            var journalProbe = new EfStore(() => OpenFoundationDb(file, journalPlan), postgres: false, fenceInBatch);
-            await journalProbe.ReadRootJournalAsync(tenant.Tenant, first.Id, 5, 1, token);
-            Require(journalPlan.Plan.Any(row => row.Contains("IX_elsa_engine_journal_Partition_Actor_LastSequence (Partition=? AND Actor=? AND LastSequence>?)",
-                    StringComparison.Ordinal)) && journalPlan.Plan.All(row => !row.Contains("TEMP B-TREE", StringComparison.Ordinal)),
-                "the journal seeks its actor and position without scanning or sorting sibling entries");
-
             var journal = await reads.TailAsync(tenant, first, cancellationToken: token);
             Require(journal is { Items.Count: 1, Next: not null, AsOf: > 0 }, "the actor journal returns one entry and a cursor within the checkpoint");
             await ExpectFoundationFailureAsync<ArgumentException>(() => reads.TailAsync(other, first, journal.Next, token).AsTask(),

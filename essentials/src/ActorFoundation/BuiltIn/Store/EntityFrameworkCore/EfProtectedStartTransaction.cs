@@ -28,6 +28,8 @@ internal abstract class EfProtectedStartTransaction(KernelDb db, IRootStartTrans
     public Task SettleEventAsync(string tenant, string target, StartSpec start, PreparedRootStart prepared, CancellationToken token) =>
         RootEventStarts.SettleAsync(db, tenant, target, start, prepared, token);
 
+    public Task DropEventAsync(string tenant, string target, CancellationToken token) => RootEventStarts.DropAsync(db, tenant, target, token);
+
     public async Task RecordPreparationAsync(PreparedRootStart prepared, string? executable, CancellationToken token)
     {
         if (!await _statements.RecordAsync(db, prepared, executable, token))

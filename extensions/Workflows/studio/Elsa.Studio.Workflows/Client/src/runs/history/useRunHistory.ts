@@ -20,13 +20,11 @@ interface HistoryWindow {
 interface HistoryState { key: string; status: HistoryReadStatus; loading: boolean; value: HistoryWindow | null; error: string }
 type ReadIntent = "initial" | "more" | "poll" | "refresh";
 
-const immutableEventFields = ["historyEventId", "workflowExecutionId", "sequence", "schemaVersion", "name", "category", "authority", "occurredAt", "occurredAtKnown", "activityAncestryKnown", "recordedAt",
-  "activityExecutionId", "executableNodeId", "checkpointId", "checkpointOrdinal", "physicalCommitId", "bookmarkId", "incidentId", "attemptId",
-  "parentActivityExecutionId", "executionScopeId", "iterationId"] as const;
+const immutableEventFields = ["historyEventId", "workflowExecutionId", "sequence", "name", "occurredAt", "recordedAt",
+  "activityExecutionId", "executableNodeId", "commitId", "commitOrdinal", "parentActivityExecutionId"] as const;
 function immutableEventContent(event: RuntimeHistoryEvent) {
   return JSON.stringify([immutableEventFields.map(key => event[key] ?? null),
-    ["historyEventId", "workflowExecutionId", "deliveryId", "commandId", "schedulerWorkItemId"].map(key => event.causation?.[key as keyof NonNullable<RuntimeHistoryEvent["causation"]>] ?? null),
-    Object.entries(event.metadata ?? {}).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)]);
+    Object.entries(event.metadata).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)]);
 }
 
 function assertUnchangedEvent(previous: RuntimeHistoryEvent, incoming: RuntimeHistoryEvent) {

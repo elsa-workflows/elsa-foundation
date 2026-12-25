@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { StudioAlert, StudioButton, StudioCheckboxField, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
-import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { notifySuccess } from "../shared/notifications";
 import { StudioLink } from "../shared/StudioLink";
 import { workflowBrowseKey, workflowBrowseLocationFromQuery, workflowBrowseQuery, type WorkflowDefinitionBrowseLocation } from "./workflowDefinitionBrowseLocation";
@@ -52,12 +52,19 @@ function SaveViewDialog({ context, location, applied, canShare, onClose, onFaile
   const [shared, setShared] = useState(canShare && applied?.shared === true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The button that had the focus was disabled while the view was saved.
+  useEffect(() => { if (error) nameRef.current?.focus(); }, [error]);
   const canSave = !busy && name.trim() !== "";
   const save = async (existing?: WorkflowLibraryView) => {
     setBusy(true); setError(null);
     try {
       onSaved(await saveWorkflowView(context, { name: name.trim(), query: workflowBrowseQuery(location), shared, columns: location.columns ?? [], revision: existing?.revision }, existing?.id));
-    } catch (caught) { setError(`The view could not be saved. ${caught instanceof Error ? caught.message : "Check your access and try again."}`); setBusy(false); onFailed(); }
+    } catch (caught) {
+      setError(existing && caught instanceof StudioHttpError && caught.status === 409 ? "Someone else changed this view. Update it again to replace their version, or save a new view."
+        : `The view could not be saved. ${caught instanceof Error ? caught.message : "Check your access and try again."}`);
+      setBusy(false);
+      onFailed();
+    }
   };
   return <StudioDialog open title="Save view" description="Keeps the folder, filters, sorting and columns of the list under a name."
     onClose={onClose} initialFocusRef={nameRef} dismissDisabled={busy} dismissOnOutsideClick={false}

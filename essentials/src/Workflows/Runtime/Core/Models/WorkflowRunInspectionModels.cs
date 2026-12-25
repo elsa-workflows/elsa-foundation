@@ -159,7 +159,6 @@ public sealed record WorkflowRunInspectionActivitySummary(
     DateTimeOffset? StartedAt,
     DateTimeOffset? CompletedAt,
     IReadOnlyList<string> OutcomeNames,
-    int BookmarkCount,
     int IncidentCount);
 
 /// <summary>
@@ -171,19 +170,15 @@ public sealed record WorkflowRunInspectionSelection(
     WorkflowRunInspectionActivityExecution? Execution,
     WorkflowRunUnavailableReason? UnavailableReason);
 
-/// <summary>One exact activity execution, with its bookmarks, incidents, value evidence and state view.</summary>
+/// <summary>One exact activity execution, with its incidents, value evidence and state view.</summary>
 public sealed record WorkflowRunInspectionActivityExecution(
     WorkflowRunInspectionActivitySummary Summary,
     string? ParentActivityExecutionId,
     string? SchedulingActivityExecutionId,
     int? AttemptNumber,
-    IReadOnlyList<WorkflowRunInspectionBookmark> Bookmarks,
     IReadOnlyList<WorkflowRunInspectionIncident> Incidents,
     IReadOnlyList<WorkflowRunInspectionValue> Values,
     WorkflowRunInspectionStateView StateView);
-
-/// <summary>One bookmark the activity execution waits on.</summary>
-public sealed record WorkflowRunInspectionBookmark(string BookmarkId, string StimulusType, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt);
 
 /// <summary>
 /// One value evidence record (an input, an output or a container variable) of the selected activity execution. Its

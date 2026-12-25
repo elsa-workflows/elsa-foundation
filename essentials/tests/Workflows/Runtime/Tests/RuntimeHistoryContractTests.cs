@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
@@ -7,30 +6,6 @@ namespace Elsa.Workflows.Runtime.Tests;
 
 public sealed class RuntimeHistoryContractTests
 {
-    private static readonly DateTimeOffset At = DateTimeOffset.UnixEpoch;
-
-    [Fact]
-    public void Legacy_envelope_keeps_its_constructor_payload_and_unspecified_authority()
-    {
-        Assert.NotNull(typeof(RuntimeHistoryEvent).GetConstructor([
-            typeof(string), typeof(string), typeof(long), typeof(RuntimeHistoryEventCategory), typeof(string),
-            typeof(DateTimeOffset), typeof(string), typeof(string), typeof(string), typeof(string),
-            typeof(JsonElement?), typeof(IReadOnlyDictionary<string, string>)]));
-        using var document = JsonDocument.Parse("{\"legacy\":true}");
-        var legacy = new RuntimeHistoryEvent("event", "run", 3, RuntimeHistoryEventCategory.ActivityLifecycle,
-            "ActivityStarted", At, payload: document.RootElement);
-        document.Dispose();
-
-        Assert.True(legacy.Payload!.Value.GetProperty("legacy").GetBoolean());
-        Assert.Equal(RuntimeHistoryAuthority.Unspecified, legacy.Authority);
-        Assert.Null(legacy.PhysicalCommitId);
-        Assert.Null(legacy.CheckpointOrdinal);
-        Assert.Equal(1, legacy.SchemaVersion);
-        // New categories are appended so persisted numeric categories retain their meaning.
-        Assert.Equal(6, (int)RuntimeHistoryEventCategory.OperationalLifecycle);
-        Assert.Equal(7, (int)RuntimeHistoryEventCategory.DeliveryObservation);
-    }
-
     [Fact]
     public void Opaque_identity_and_access_fields_do_not_alias_at_nulls_or_invalid_utf16()
     {

@@ -2,17 +2,15 @@ import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { getNotifications } from "../../shared/notifications";
 import { workflowStateEffectLabels } from "../workflowInstanceInspection";
 import { Component, lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Activity as ActivityIcon, ChevronRight, Info, Undo2 } from "lucide-react";
+import { Activity as ActivityIcon, ChevronRight, Info } from "lucide-react";
 import { StudioButton, StudioTabPanel, StudioTabs, type StudioTabItem } from "@elsa-workflows/studio-ui";
-import type { StudioBackendSession, StudioEndpointContext, StudioExpressionEditorContribution, StudioExpressionSourceRendererContext, StudioWorkflowRunRelatedLinkContribution } from "@elsa-workflows/studio-sdk";
-import { WorkflowRunRelatedLinks } from "../WorkflowRunRelatedLinks";
+import type { StudioEndpointContext, StudioExpressionEditorContribution, StudioExpressionSourceRendererContext } from "@elsa-workflows/studio-sdk";
 import { getActivityExecutionInspection } from "../runtimeApi";
 import type { ActivityCatalogItem, ActivityExecutionInspection, ActivityExecutionInspectionValueSnapshot, ActivityExecutionStateSummary } from "../../workflow-model/workflowTypes";
 import type { ExecutableGraphNodeFacts } from "../../executables/executableGraph";
 import { resolveRuntimeActivityLabel as resolveActivityLabel } from "./runtimeActivityDisplay";
 import { readPortableExpressionDefinition } from "../../activity-properties/activityProperties";
 import { isMaskedInput, readSecretReference } from "../../activity-properties/maskedInput";
-import { isCompensationHandlerExecution } from "../../compensation/compensationRuntime";
 import { buildInputInspectionRows, evaluationPhase, evaluationSequence, inputRuntimeSnapshot, readDeclaredActivityInputs, type InputInspectionRow, type InputInspectionState } from "./inputInspectionRows";
 import { formatActivityVersion, formatDate, formatDuration, shortTypeName } from "../../shared/workflowFormatting";
 import { CopyValueButton } from "../../executables/executableShared";
@@ -20,20 +18,15 @@ import { WorkflowStatusBadge } from "../../shared/WorkflowStatusBadge";
 import { formatCaptureMode, formatSnapshotPayload, runtimeValueContextId, RuntimeValueEvidenceCard, RuntimeValueEvidenceContent, RuntimeValueEvidenceResolutionProvider } from "./RuntimeValueEvidence";
 import "./activityInspection.css";
 import type { PreparedAttachedExecution } from "../../test-runs/prepareAttachedExecution";
-import { InputRefreshHistory, LostUpdateBadge, VariableWriteDiagnosticsSection } from "../../variables/VariableLifecycleEvidence";
 import { ExecutionWarningBadge, ExecutionWarningsSection } from "../ExecutionWarnings";
-import { countLostUpdates, lostUpdateBadgeLabel } from "../../variables/variableLifecycle";
-import type { RunHistorySelection } from "../history/runtimeHistoryTypes";
 
 const ActivityHistoryJournal = lazy(async () => ({ default: (await import("../history/HistoryInspection")).ActivityHistoryJournal }));
-const ActivityBookmarkHistory = lazy(async () => ({ default: (await import("../history/HistoryInspection")).ActivityBookmarkHistory }));
-const HistoryInspection = lazy(async () => ({ default: (await import("../history/HistoryInspection")).HistoryInspection }));
 
 const ReusableBoundaryInspector = lazy(async () => ({ default: (await import("./ReusableBoundaryInspector")).ReusableBoundaryInspector }));
 
 const valueRecordingHint = "A published workflow records step values only when its author turns that on, under Recorded values in the workflow's properties.";
 
-export type ActivityExecutionDetailView = "overview" | "inputs" | "outputs" | "events" | "bookmarks";
+export type ActivityExecutionDetailView = "overview" | "inputs" | "outputs" | "events";
 export type ActivityExecutionInitialView = ActivityExecutionDetailView | "journal" | "data";
 
 function normalizeInitialView(view: ActivityExecutionInitialView): ActivityExecutionDetailView {
@@ -55,24 +48,6 @@ function resolveReportedCount(count: number | null | undefined, legacyIds: reado
   return count !== undefined ? count : Array.isArray(legacyIds) ? legacyIds.length : null;
 }
 
-// A compensation handler occurrence names the forward occurrence it undid, linked so the operator can go to it.
-function CompensatesRow({ forwardActivityExecutionId, stepName, onSelectEvidence }: {
-  forwardActivityExecutionId: string;
-  stepName?: string;
-  onSelectEvidence?(evidenceId: string): void;
-}) {
-
-  const target = stepName ? `${stepName} (occurrence ${forwardActivityExecutionId})` : `occurrence ${forwardActivityExecutionId}`;
-  return (
-    <p className="wf-activity-compensates">
-      <Undo2 size={14} aria-hidden="true" /> <span>Compensation · Compensates </span>
-      {onSelectEvidence ? (
-        <button type="button" className="wf-activity-compensates-link" onClick={() => onSelectEvidence(forwardActivityExecutionId)}>{target}</button>
-      ) : <code>{target}</code>}
-    </p>
-  );
-}
-
 export function WorkflowActivityExecutionDetails({
   executionNavigation,
   childExecutions,
@@ -81,30 +56,19 @@ export function WorkflowActivityExecutionDetails({
   activityCatalog,
   executableNodeFacts,
   expressionEditors = [],
-  backendSession,
-  runRelatedLinks = [],
   focusInputKey = null,
   onSelectEvidence,
   refreshKey = 0,
   compact = false,
   prepared,
-  nodeLabelOf,
   initialView = "overview",
   historyRefreshKey,
-  onSelectHistory,
-  onFocusHistory,
-  onOpenIncident,
-  navigate
+  onFocusHistory
 }: {
   prepared?: PreparedAttachedExecution;
-  /** The authored label of an executable node, so a lost-update warning names the other writer by name. */
-  nodeLabelOf?(executableNodeId: string): string | undefined;
   initialView?: ActivityExecutionInitialView;
   historyRefreshKey?: string | number;
-  onSelectHistory?(selection: RunHistorySelection): void;
   onFocusHistory?(activityExecutionId: string): void;
-  onOpenIncident?(incidentId: string): void;
-  navigate?(path: string): void;
   compact?: boolean;
   refreshKey?: number;
   executionNavigation?: ReactNode;
@@ -114,8 +78,6 @@ export function WorkflowActivityExecutionDetails({
   activityCatalog: ActivityCatalogItem[];
   executableNodeFacts?: ExecutableGraphNodeFacts;
   expressionEditors?: StudioExpressionEditorContribution[];
-  backendSession?: StudioBackendSession;
-  runRelatedLinks?: StudioWorkflowRunRelatedLinkContribution[];
   focusInputKey?: string | null;
   onSelectEvidence?(evidenceId: string): void;
 }) {
@@ -135,23 +97,14 @@ export function WorkflowActivityExecutionDetails({
     error: ""
   });
   const [copyStatus, setCopyStatus] = useState("");
-  const bookmarkRefreshKey = historyRefreshKey ?? JSON.stringify([activity?.status, activity?.completedAt, activity?.bookmarkCount, activity?.bookmarkIds]);
+  const journalRefreshKey = historyRefreshKey ?? JSON.stringify([activity?.status, activity?.completedAt]);
   const historyIdentity = JSON.stringify([selectedContextIdentity, selectedWorkflowExecutionId, selectedActivityExecutionId]);
   const normalizedInitialView = normalizeInitialView(initialView);
-  const [inlineHistorySelection, setInlineHistorySelection] = useState<{ identity: string; selection: RunHistorySelection } | null>(null);
-  const activeHistorySelection = inlineHistorySelection?.identity === historyIdentity ? inlineHistorySelection.selection : null;
-  const selectHistory = (selection: RunHistorySelection) => {
-    if (onSelectHistory) onSelectHistory(selection);
-    else setInlineHistorySelection({ identity: historyIdentity, selection });
-  };
   const [activeDetailTab, setActiveDetailTab] = useState<ActivityExecutionDetailView>(() => focusInputKey ? "inputs" : normalizedInitialView);
   const detailTabsId = useId();
 
   useEffect(() => {
-    if (focusInputKey) {
-      setInlineHistorySelection(null);
-      setActiveDetailTab("inputs");
-    }
+    if (focusInputKey) setActiveDetailTab("inputs");
   }, [focusInputKey, historyIdentity]);
 
   const requestedRevision = useRef(refreshKey); requestedRevision.current = refreshKey;
@@ -253,9 +206,7 @@ export function WorkflowActivityExecutionDetails({
   const startedLabel = formatDate(activity.startedAt);
   const completedLabel = formatDate(activity.completedAt);
   const durationLabel = formatDuration(activity.startedAt, activity.completedAt) || "Unknown";
-  const bookmarkCount = resolveReportedCount(activity.bookmarkCount, activity.bookmarkIds);
   const incidentCount = resolveReportedCount(activity.incidentCount, activity.incidentIds);
-  const showBookmarksTab = (bookmarkCount ?? 0) > 0 || activity.status === "Suspended" || normalizedInitialView === "bookmarks";
   const detailTabs: StudioTabItem[] = [
     { id: "overview", label: "Overview" },
     {
@@ -268,12 +219,7 @@ export function WorkflowActivityExecutionDetails({
       label: "Outputs",
       trailing: outputCount > 0 ? <span className="wf-activity-tab-count" aria-hidden="true">{outputCount}</span> : undefined
     },
-    { id: "events", label: "Events" },
-    ...(showBookmarksTab ? [{
-      id: "bookmarks",
-      label: "Bookmarks",
-      trailing: (bookmarkCount ?? 0) > 0 ? <span className="wf-activity-tab-count" aria-hidden="true">{bookmarkCount}</span> : undefined
-    }] : [])
+    { id: "events", label: "Events" }
   ];
   const effectiveDetailTab: ActivityExecutionDetailView = detailTabs.some(tab => tab.id === activeDetailTab) ? activeDetailTab : "overview";
   const executionAttempt = currentInspectionState.status === "ready" ? currentInspectionState.inspection?.attempt : null;
@@ -287,7 +233,6 @@ export function WorkflowActivityExecutionDetails({
     { label: "Authored Activity ID", value: activity.authoredActivityId, copiedLabel: "authored activity ID", code: true },
     { label: "Activity type", value: `${activity.activityType}@${activity.activityTypeVersion}`, copiedLabel: "activity type", code: true },
     { label: "Completed", value: completedLabel, copiedLabel: "completion time" },
-    { label: "Current bookmarks", value: bookmarkCount == null ? "Unavailable" : String(bookmarkCount), copiedLabel: "bookmark count" },
     ...(executionAttempt ? [{
       label: "Attempt",
       value: `${executionAttempt.attemptNumber} of ${executionAttempt.totalAttempts ?? "?"}`,
@@ -309,7 +254,6 @@ export function WorkflowActivityExecutionDetails({
             <span className="wf-activity-overview-eyebrow">Selected activity</span>
             <div className="wf-activity-copy-line">
               <h4 title={activityLabel}>{activityLabel}</h4>
-              {currentInspectionState.status === "ready" ? <LostUpdateBadge count={countLostUpdates(currentInspectionState.inspection?.variableWrites)} label={lostUpdateBadgeLabel(currentInspectionState.inspection?.variableWrites)} /> : null}
               {currentInspectionState.status === "ready" ? <ExecutionWarningBadge warnings={currentInspectionState.inspection?.warnings} /> : null}
               <CopyValueButton
                 scope={copyScope}
@@ -342,26 +286,11 @@ export function WorkflowActivityExecutionDetails({
           </span>
         </div>
 
-        {isCompensationHandlerExecution(activity) && activity.provenance?.schedulingActivityExecutionId ? (
-          <CompensatesRow
-            forwardActivityExecutionId={activity.provenance.schedulingActivityExecutionId}
-            stepName={currentInspectionState.status === "ready" ? currentInspectionState.inspection?.provenance?.metadata?.["compensation.step"] : undefined}
-            onSelectEvidence={onSelectEvidence}
-          />
-        ) : null}
-
         {copyStatus ? <p className="wf-copy-status" role="status" aria-live="polite">{copyStatus}</p> : null}
       </section>
       {executionNavigation}
       {childExecutions}
-      <WorkflowRunRelatedLinks context={context} session={backendSession} activity={activity} contributions={runRelatedLinks} refreshKey={refreshKey} />
-      {activeHistorySelection ? <Suspense fallback={<p role="status">Loading recorded history…</p>}><HistoryInspection context={context}
-        workflowExecutionId={activity.workflowExecutionId} selection={activeHistorySelection} refreshKey={bookmarkRefreshKey} onSelect={selectHistory}
-        onBack={() => setInlineHistorySelection(null)} onFocusTimeline={onFocusHistory} /></Suspense> : (
       <RuntimeValueEvidenceResolutionProvider scope={resolutionScope}>
-        {currentInspectionState.status === "ready" && currentInspectionState.inspection ? (
-          <VariableWriteDiagnosticsSection inspection={currentInspectionState.inspection} labelOf={nodeLabelOf} />
-        ) : null}
         {currentInspectionState.status === "ready" && workflowStateEffectLabels(currentInspectionState.inspection?.workflowStateEffects).length > 0 ? (
           <section className="wf-instance-section" aria-label="Committed workflow changes">
             <h4>Committed workflow changes</h4>
@@ -422,7 +351,7 @@ export function WorkflowActivityExecutionDetails({
           </section>
         </StudioTabPanel>
         <StudioTabPanel baseId={detailTabsId} index={1} hidden={effectiveDetailTab !== "inputs"} className="wf-activity-inspection-tab-panel">
-          {effectiveDetailTab !== "events" && effectiveDetailTab !== "bookmarks" ? (
+          {effectiveDetailTab !== "events" ? (
             <WorkflowActivityInputEvidence
               state={currentInspectionState}
               rows={inputRows}
@@ -433,7 +362,7 @@ export function WorkflowActivityExecutionDetails({
           ) : null}
         </StudioTabPanel>
         <StudioTabPanel baseId={detailTabsId} index={2} hidden={effectiveDetailTab !== "outputs"} className="wf-activity-inspection-tab-panel">
-          {effectiveDetailTab !== "events" && effectiveDetailTab !== "bookmarks" ? (
+          {effectiveDetailTab !== "events" ? (
             <WorkflowActivityValueEvidence
               state={currentInspectionState}
               subject="ActivityOutput"
@@ -452,34 +381,14 @@ export function WorkflowActivityExecutionDetails({
                 context={context}
                 workflowExecutionId={activity.workflowExecutionId}
                 activityExecutionId={activity.activityExecutionId}
-                refreshKey={bookmarkRefreshKey}
-                onSelectHistory={selectHistory}
+                refreshKey={journalRefreshKey}
                 onOpenTimeline={onFocusHistory}
                 onActivity={onSelectEvidence}
-                onIncident={onOpenIncident}
-                navigate={navigate}
               />
             </Suspense>
           ) : null}
         </StudioTabPanel>
-        {showBookmarksTab ? (
-          <StudioTabPanel baseId={detailTabsId} index={4} hidden={effectiveDetailTab !== "bookmarks"} className="wf-activity-inspection-tab-panel wf-activity-inspection-tab-panel--flush">
-            {effectiveDetailTab === "bookmarks" ? (
-              <Suspense fallback={<p className="wf-instance-note" role="status">Loading recorded bookmarks…</p>}>
-                <ActivityBookmarkHistory
-                  key={historyIdentity}
-                  context={context}
-                  workflowExecutionId={activity.workflowExecutionId}
-                  activityExecutionId={activity.activityExecutionId}
-                  refreshKey={bookmarkRefreshKey}
-                  onSelect={selectHistory}
-                />
-              </Suspense>
-            ) : null}
-          </StudioTabPanel>
-        ) : null}
       </RuntimeValueEvidenceResolutionProvider>
-      )}
     </>
   );
 }
@@ -618,7 +527,6 @@ function WorkflowActivityInputEvidence({
           ))}
         </div>
       ) : null}
-      {state.status === "ready" ? <InputRefreshHistory refreshes={state.inspection?.inputRefreshes} /> : null}
     </section>
   );
 }

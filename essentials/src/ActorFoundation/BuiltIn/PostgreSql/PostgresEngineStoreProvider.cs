@@ -60,7 +60,7 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
         }
 
         private PostgresDirectRequests CreateRequests(string node, ProtectRootStartAsync protectRootStart) =>
-            PostgresPreviewHosting.CreateRequestsWithRootStartProtection(OpenDatabase, node, _host.ActorType, protectRootStart);
+            PostgresPreviewHosting.CreateRequests(OpenDatabase, node, _host.ActorType, protectRootStart: protectRootStart);
 
         public ValueTask<long> ReadClockAsync(CancellationToken token) => Requests.ReadClockAsync(token);
 
@@ -93,6 +93,9 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
         public ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(BoundScope scope, ActorRef actor, string issuance,
             CancellationToken token) => PostgresPreviewHostedService.ConfirmChildBirthAsync(OpenDatabase, scope, actor, issuance, token);
 
+        public Task<ActorRef?> ClaimExclusiveKeyAsync(BoundScope scope, ActorRef actor, string exclusiveKey, CancellationToken token) =>
+            Requests.ClaimExclusiveKeyAsync(scope, actor, exclusiveKey, token);
+
         public IEventStartAdmissions BindEventStarts(BoundScope scope) => PostgresPreviewHosting.BindEventStarts(OpenDatabase, scope, Requests);
 
         public IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) =>
@@ -120,13 +123,12 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
             }
             return new LocalOwners(owners, workers);
 
-            PostgresPreviewHostedService Create(string node, PostgresDirectRequests requests)
-            {
-                var owner = PostgresPreviewHostedService.CreateInlineQualification(OpenDatabase, node, settings.Actor, settings.Schedule,
-                    requests, settings.ProtectChildBirths, settings.InlineStarts, settings.EndProcess, logger);
-                owner.JobWorkers = workers;
-                return owner;
-            }
+            PostgresPreviewHostedService Create(string node, PostgresDirectRequests requests) =>
+                new(OpenDatabase, node, settings.Actor, settings.EndProcess, logger: logger, requests: requests,
+                    auxiliaryActor: settings.Schedule, protectChildBirths: settings.ProtectChildBirths, inlineStarts: settings.InlineStarts)
+                {
+                    JobWorkers = workers
+                };
         }
     }
 }

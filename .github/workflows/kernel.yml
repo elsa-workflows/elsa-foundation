@@ -104,7 +104,7 @@ jobs:
             $MIGRATION "$mode"
           done
           $SIM --landed-check
-          # K5: tenancy case T12, host-admin release and drain, then a kill and a takeover after lease expiry.
+          # K5: tenancy case T12, a stop and its drain, then a kill and a takeover after lease expiry.
           $SIM --host-t12-check
           # The placement check witnesses the balancer's fewest moves, and must fail under its placement-cost mutation.
           $SIM --placement-check
@@ -383,8 +383,8 @@ jobs:
           $RTC semantic-broken
           $RTC stress-broken 10 1000
 
-      # K5 (#4229): graceful stop and host administration of ownership, tenancy case T12 among them.
-      - name: K5, graceful stop and host administration
+      # K5 (#4229): graceful stop, tenancy case T12 among it.
+      - name: K5, graceful stop
         run: |
           SIM="dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
           $SIM --host-job-drain-check
@@ -748,7 +748,7 @@ jobs:
           failed=()
           for run in "pg-shipped-format" "shipped-child-workflows postgres in-batch" "shipped-delay-recovery postgres checked" "shipped-delay-recovery postgres in-batch" \
               "kernel-http-waits postgres checked" "kernel-http-waits postgres in-batch" "pg-http-event-owner-loss in-batch" \
-              "playback-observations postgres" "playback-writer-parity postgres" "terminal-output-encoding postgres" \
+              "playback-observations postgres" "long-history-reads postgres" "playback-writer-parity postgres" "terminal-output-encoding postgres" \
               "pg-root-worker atomic-admission" "root-managed-schedules postgres in-batch" "root-auxiliary-owner postgres in-batch" \
               "pg-protected-held-start" "pg-held-operator owned in-batch" "pg-preview-host-watchdog" "kernel-event-starts postgres in-batch" "worker-index-startup postgres"; do
             db="shipped_$(tr -c 'a-z0-9' '_' <<<"$run")"

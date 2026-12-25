@@ -9,7 +9,7 @@ const activity: ActivityExecutionStateSummary = {
   activityType: "Contoso.RegisterRenewal", activityTypeVersion: "1.0.0",
   status: "Completed", subStatus: null,
   scheduledAt: "2026-10-04T10:00:00Z", startedAt: "2026-10-04T10:00:00Z", completedAt: "2026-10-04T10:00:01Z",
-  bookmarkIds: [], incidentIds: [], faultCount: 0, aggregateFaultCount: 0, metadata: {}
+  incidentIds: [], faultCount: 0, aggregateFaultCount: 0, metadata: {}
 };
 const inputs = [
   { referenceKey: "policy", name: "PolicyReference", displayName: "Policy reference", typeName: "System.String" },

@@ -11,6 +11,9 @@ starting the process with its default Validate policy. Use the same preset and c
 for the migration CLI and the running containers. The workflow engine has its own database and needs its own run of
 the CLI. See [Apply the migrations](#apply-the-migrations).
 
+To run this image with Studio and PostgreSQL on one machine, use [`docker-compose.yml`](docker-compose.yml) as
+[Try a preview](../../../docs/try-a-preview.md) describes.
+
 ## Database presets
 
 Set `ELSA_VERSION` to the release tag suffix and pull the canonical Essentials image.

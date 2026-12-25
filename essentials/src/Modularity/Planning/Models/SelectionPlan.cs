@@ -42,23 +42,3 @@ public sealed record SelectionPlan(
 {
     public ImmutableArray<DependencyEvidence> DependencyEvidence { get; init; } = [];
 }
-
-public sealed record SelectionDifference<T>(T? Old, T? Candidate);
-
-public sealed record SelectionInputs(
-    SelectionCatalog Catalog,
-    AuthoredComposition Authored,
-    HostInventory? Inventory = null,
-    IReadOnlyCollection<WorkspaceProfile>? WorkspaceProfiles = null,
-    PersistenceEvidence? Persistence = null);
-
-public sealed record ReresolutionDiff(
-    SelectionPlan OldPlan,
-    SelectionPlan CandidatePlan,
-    ImmutableArray<string> AddedFeatureIds,
-    ImmutableArray<string> RemovedFeatureIds,
-    ImmutableArray<SelectionDifference<SelectionReason>> ChangedReasons,
-    ImmutableArray<SelectionDifference<DependencyExplanation>> ChangedReviewedExplanations,
-    ImmutableArray<SelectionDifference<SelectionFinding>> ChangedDependencyFindings,
-    ImmutableArray<SelectionDifference<FeatureLock>> ChangedLocks,
-    string SettingsResourceImpact);

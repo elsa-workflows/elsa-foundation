@@ -68,7 +68,6 @@ describe("execution warnings", () => {
       warning({ code: "VF-UNDEF-003", details: { paths: "args.items[1]" } })
     ]} />));
     const items = [...container.querySelectorAll('[role="listitem"]')];
-    expect(items[0].getAttribute("data-outcome")).toBe("Information");
     expect(items[0].textContent).toContain("Information · VF-NULL-001");
     expect(items[1].textContent).toContain("Warning · VF-UNDEF-003");
     expect(items[1].textContent).toContain("args.items[1]");

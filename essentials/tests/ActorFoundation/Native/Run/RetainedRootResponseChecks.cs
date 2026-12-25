@@ -36,7 +36,7 @@ internal static class RetainedRootResponseChecks
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
             await ProductStore.PrepareAsync(Open, token);
 
-            var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, Node, ActorType, Allow);
+            var requests = PostgresPreviewHosting.CreateRequests(Open, Node, ActorType, protectRootStart: Allow);
             var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, ActorType, requests, cancellationToken: token);
             var hosted = new PostgresPreviewHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
@@ -50,7 +50,7 @@ internal static class RetainedRootResponseChecks
                     PostgresPreviewHosting.BindPreparedRootStartQualification(Open, requests, ContractScopes.Bind("other")),
                     () =>
                     {
-                        var peer = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, "retained-response-peer", ActorType, Allow);
+                        var peer = PostgresPreviewHosting.CreateRequests(Open, "retained-response-peer", ActorType, protectRootStart: Allow);
                         return PostgresPreviewHosting.BindPreparedRootStartQualification(Open, peer, Scope);
                     }, token);
             await CheckExactPostgresBirthAsync(Open, handoff, accepted, token);
@@ -68,8 +68,8 @@ internal static class RetainedRootResponseChecks
                 var path = Path.Combine(folder.FullName, "response.db");
                 var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Node, ActorType, Allow);
                 await foundation.InstallAsync(token);
-                var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
-                    loop, fenceInBatch);
+                var hosted = foundation.CreateHostedService(actor, Refused, loop, fenceInBatch,
+                    auxiliaryActor: new Kernel.WorkflowActor.ScheduleActor());
                 await using (hosted)
                     await CheckAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
                         new(foundation, actor, Scope, () => SqliteHostLifetimeChecks.OpenFoundationDb(path), token),

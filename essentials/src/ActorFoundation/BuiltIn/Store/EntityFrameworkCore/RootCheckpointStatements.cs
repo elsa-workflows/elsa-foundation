@@ -1,15 +1,11 @@
 using Microsoft.EntityFrameworkCore;
-using Contract = Kernel.Foundation.Contracts;
 using Response = Kernel.Foundation.Hosting.PreparedRootResponse;
 
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The database operations a root checkpoint adds after its turn for one engine (#6350 step 3): the workflow terminal output
-/// and the retained root response with their reads; the key locks and clock of a public event publication page;
-/// the shared inline commit; the settlement of a turn's due inputs; the first root image and physical root reads; and the
-/// terminal output and value table checks.
-/// A member owns one operation's statements, parameters and result reading.
+/// What a workflow's checkpoint adds to its turn, in the SQL of one database: the output of a workflow that ended, the response it keeps,
+/// and the first turns that share one commit.
 /// </summary>
 internal abstract class RootCheckpointStatements
 {
@@ -24,10 +20,6 @@ internal abstract class RootCheckpointStatements
     /// </summary>
     internal abstract Task<int> InsertTerminalOutputAsync(KernelDb db, EfStore.WorkerRoot root, long revision, TerminalOutput output,
         CancellationToken token);
-
-    /// <summary>The terminal output captured at <paramref name="endedAt"/> for the root, with its values when requested.</summary>
-    internal abstract Task<Contract.ActorTerminalOutput?> ReadTerminalOutputAsync(KernelDb db, string tenant, string reference,
-        long endedAt, bool includeValues, CancellationToken token);
 
     /// <summary>Whether the root's first birth and its actor checkpoint at <paramref name="revision"/> are in place.</summary>
     internal abstract Task<bool> HasCheckpointedBirthAsync(KernelDb db, EfStore.WorkerRoot root, long revision, bool retired,

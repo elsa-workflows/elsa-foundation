@@ -7,7 +7,7 @@ from profile_acceptance import ProfileRequestError, execute
 from smoke import docker, read_json
 
 
-HISTORY_FIELDS = ("name", "executableNodeId", "activityExecutionId", "historyEventId", "physicalCommitId", "sequence")
+HISTORY_FIELDS = ("name", "executableNodeId", "activityExecutionId", "historyEventId", "commitId", "sequence")
 TERMINAL_SUCCESS = ("Completed", "Finished")
 
 
@@ -30,8 +30,7 @@ def inspect_run(container, fixture):
             and not history.get("nextContinuationToken"), "Incomplete or unexpected Actor History for the short fixture")
     events = []
     for item in history["items"]:
-        require(item["workflowExecutionId"] == run and item["authority"] == "CommittedTransition"
-                and item["historyEventId"] and item["physicalCommitId"] and item["sequence"] > 0,
+        require(item["workflowExecutionId"] == run and item["historyEventId"] and item["commitId"] and item["sequence"] > 0,
                 "Actor fixture history item was not a committed transition for the retained run")
         events.append({key: item[key] for key in HISTORY_FIELDS})
     return {"status": instance["status"], "history": events}

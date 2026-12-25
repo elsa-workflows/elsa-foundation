@@ -48,6 +48,10 @@ public sealed class PostgresDirectRequests : IReplyTransport
     /// <summary>The database time, in milliseconds, that a request's deadline is measured against.</summary>
     public ValueTask<long> ReadClockAsync(CancellationToken cancellationToken = default) => admission.ReadReplyTimeAsync(cancellationToken);
 
+    internal async Task<Contract.ActorRef?> ClaimExclusiveKeyAsync(Contract.BoundScope scope, Contract.ActorRef actor, string exclusiveKey,
+        CancellationToken token) =>
+        await admission.ClaimExclusiveKeyAsync(scope.Tenant, actor.Id, exclusiveKey, token) is { } holder ? new(holder) : null;
+
     /// <summary>Binds one-way protected starts to this PostgreSQL store and the host's selected tenant.</summary>
     public IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope)
     {

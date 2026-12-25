@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Publish the files a release manifest names, without rebuilding any (spec 150 GA-003, GA-005).
+"""Publish the files a release manifest names, without rebuilding any (spec 150 GA-003, GA-005). The preview step
+publishes only images, and takes the images.json of the Release images workflow instead of a manifest.
 
 Every step first asks the destination what it already holds. The same content is skipped and other content is refused,
 so a stopped promotion is resumed by running it again with the same manifest.
@@ -86,6 +87,15 @@ def dependency_order(rows, files):
     return [by_id[name] for name in TopologicalSorter(graph).static_order()]
 
 
+def image_conflicts(entries, images):
+    return [f"{entry['repository']}:{tag}" for entry in entries for tag in entry["tags"]
+            if tag != "latest" and images.digest(entry["repository"], tag) not in (None, entry["digest"])]
+
+
+def refuse(conflicts):
+    check(not conflicts, "Already published with other content: " + ", ".join(conflicts))
+
+
 def preflight(manifest, files, nuget_org, feedz, npm, images):
     """Refuse the whole release before the first write when a destination holds other content or a newer npm latest."""
     conflicts = []
@@ -98,9 +108,7 @@ def preflight(manifest, files, nuget_org, feedz, npm, images):
             conflicts.append(f"{name} on Feedz")
     conflicts += [f"{row['id']} {row['version']} on npm" for row in manifest["npm"]
                   if npm.integrity(row) not in (None, row["integrity"])]
-    conflicts += [f"{entry['repository']}:{tag}" for entry in manifest["images"] for tag in entry["tags"]
-                  if tag != "latest" and images.digest(entry["repository"], tag) not in (None, entry["digest"])]
-    check(not conflicts, "Already published with other content: " + ", ".join(conflicts))
+    refuse(conflicts + image_conflicts(manifest["images"], images))
     for row in manifest["npm"]:
         npm.check_latest(row)
 
@@ -124,8 +132,8 @@ def promote_nuget(manifest, files, nuget_org, feedz):
         print(f"Published {name}", flush=True)
 
 
-def promote_images(manifest, files, images):
-    targets = [(entry, tag) for entry in manifest["images"] for tag in entry["tags"]]
+def promote_images(entries, files, images):
+    targets = [(entry, tag) for entry in entries for tag in entry["tags"]]
     # latest moves only when every version tag is in place.
     for entry, tag in sorted(targets, key=lambda target: target[1] == "latest"):
         repository, digest = entry["repository"], entry["digest"]
@@ -137,9 +145,16 @@ def promote_images(manifest, files, images):
         print(f"Published {repository}:{tag} {digest}", flush=True)
 
 
+def promote_preview(rows, files, images):
+    entries = [{**row, "file": row["archive"]} for row in rows]
+    check(all("-" in tag for entry in entries for tag in entry["tags"]), "A preview publishes only prerelease tags")
+    refuse(image_conflicts(entries, images))
+    promote_images(entries, files, images)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("step", choices=["preflight", "nuget", "images"])
+    parser.add_argument("step", choices=["preflight", "nuget", "images", "preview"])
     parser.add_argument("manifest", type=Path)
     parser.add_argument("files", type=Path)
     args = parser.parse_args()
@@ -150,5 +165,7 @@ if __name__ == "__main__":
         preflight(release, args.files, nuget_org, feedz, NpmRegistry(), ImageRegistry())
     elif args.step == "nuget":
         promote_nuget(release, args.files, nuget_org, feedz)
+    elif args.step == "images":
+        promote_images(release["images"], args.files, ImageRegistry())
     else:
-        promote_images(release, args.files, ImageRegistry())
+        promote_preview(release, args.files, ImageRegistry())

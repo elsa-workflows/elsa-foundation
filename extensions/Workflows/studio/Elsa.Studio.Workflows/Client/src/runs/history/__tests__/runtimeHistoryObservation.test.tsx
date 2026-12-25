@@ -25,7 +25,7 @@ afterEach(() => { flushSync(() => root.unmount()); container.remove(); vi.restor
 
 it("continues bounded catch-up after a settled prefix and queues late events without replacing the reader's rows", async () => {
   render(); await settle();
-  api.getWorkflowHistoryPage.mockResolvedValue(historyPage([historyEvent(4, { name: "DeliveryReceived", authority: "DeliveryObservation" })],
+  api.getWorkflowHistoryPage.mockResolvedValue(historyPage([historyEvent(4)],
     { upperSequence: 4, scannedThroughSequence: 4, catchUpToken: "tail-4" }));
   await vi.advanceTimersByTimeAsync(2000); await settle();
   expect(observed.value?.items.map(item => item.historyEventId)).toEqual(["event-1"]);
@@ -52,7 +52,7 @@ it("invalidates the run summary once when the committed kernel head advances, be
 it("accepts empty searched windows with an advancing next cursor and retains incomplete ancestry across later pages", async () => {
   api.getWorkflowHistoryPage.mockResolvedValueOnce(historyPage([], { nextContinuationToken: "window-2", scopeComplete: false, scopeLimitation: "Ancestry unavailable" }))
     .mockResolvedValueOnce(historyPage([historyEvent(2)], { scopeComplete: true }));
-  request = { search: "bookmark" }; render(); await settle();
+  request = { search: "order" }; render(); await settle();
   expect(observed.value?.items).toEqual([]); expect(observed.value?.next).toBe("window-2");
   flushSync(() => observed.loadMore()); await settle();
   expect(api.getWorkflowHistoryPage.mock.calls[1][2].continuationToken).toBe("window-2"); expect(observed.value?.items[0].sequence).toBe(2);
@@ -118,21 +118,18 @@ it("invalidates contradictory event identities across separately loaded windows"
   render(); await settle(); flushSync(() => observed.loadMore()); await settle();
   expect(observed.status).toBe("unavailable"); expect(observed.value).toBeNull(); expect(observed.error).toContain("same recorded position");
 });
-it("compares immutable common event content while accepting equivalent nullable fields and reordered metadata", () => {
-  const original = historyEvent(1, { recordedAt: null, causation: { deliveryId: "delivery" }, metadata: { "history.status": "Waiting", "history.reasonCode": "wait" } });
-  const equivalent = historyEvent(1, { recordedAt: undefined, causation: { deliveryId: "delivery", historyEventId: null }, metadata: { "history.reasonCode": "wait", "history.status": "Waiting" } });
+it("compares immutable event content while accepting equivalent nullable fields and reordered metadata", () => {
+  const original = historyEvent(1, { parentActivityExecutionId: null, metadata: { first: "1", second: "2" } });
+  const equivalent = historyEvent(1, { parentActivityExecutionId: undefined, metadata: { second: "2", first: "1" } });
   expect(mergeHistoryEvents([original], [equivalent])).toHaveLength(1);
-  expect(() => mergeHistoryEvents([original], [{ ...equivalent, authority: "DeliveryObservation" }])).toThrow("changed its recorded content");
-  expect(() => mergeHistoryEvents([original], [{ ...equivalent, metadata: { "history.status": "Completed" } }])).toThrow("changed its recorded content");
-  expect(() => mergeHistoryEvents([original], [{ ...equivalent, occurredAtKnown: false }])).toThrow("changed its recorded content");
-  expect(() => mergeHistoryEvents([original], [{ ...equivalent, activityAncestryKnown: false }])).toThrow("changed its recorded content");
+  expect(() => mergeHistoryEvents([original], [{ ...equivalent, commitId: "other" }])).toThrow("changed its recorded content");
+  expect(() => mergeHistoryEvents([original], [{ ...equivalent, metadata: { first: "2", second: "2" } }])).toThrow("changed its recorded content");
 });
 it("rejects changed content in a live duplicate even when that event is already among the reader's loaded rows", async () => {
-  render(); await settle(); api.getWorkflowHistoryPage.mockResolvedValueOnce(historyPage([historyEvent(1, { name: "BookmarkConsumed" })]));
+  render(); await settle(); api.getWorkflowHistoryPage.mockResolvedValueOnce(historyPage([historyEvent(1, { name: "ActivityCompleted" })]));
   await vi.advanceTimersByTimeAsync(2000); await settle();
   expect(observed.status).toBe("unavailable"); expect(observed.value).toBeNull(); expect(observed.error).toContain("changed its recorded content");
 });
-
 
 it("refreshes from catch-up while paused without discarding manually loaded snapshot rows or its remaining cursor", async () => {
   api.getWorkflowHistoryPage.mockResolvedValueOnce(historyPage([historyEvent(1)], { nextContinuationToken: "snapshot-2", catchUpToken: "after-5", upperSequence: 5 }))

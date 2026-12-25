@@ -77,10 +77,14 @@ A client that may retry a start, for example after a timeout or a `429`, sends a
 #### Allowing one active run
 
 A workflow can name an activation strategy, such as `Singleton`. A start through the Execute API, an HTTP request, a
-schedule or a standalone trigger then carries a key, and the transaction that creates the run also claims that key in
+schedule, an event or a standalone trigger then carries a key, and the transaction that creates the run also claims that key in
 `elsa_engine_exclusive_start`. A start whose key belongs to an active run is refused with `409`,
-`commandDispatchStatus: "Rejected"`, `reason: "AlreadyRunning"` and the active run in `activeWorkflowExecutionId`. A schedule skips that time, and
-a standalone trigger records the start as refused.
+`commandDispatchStatus: "Rejected"`, `reason: "AlreadyRunning"` and the active run in `activeWorkflowExecutionId`. A schedule skips that time,
+an event does not start the workflow, and a standalone trigger records the start as refused.
+
+A run that another workflow starts is created together with its parent's turn, which must not fail because of the child. So it
+claims its key in its own first turn, before the first step, and ends as faulted when another run holds the key.
+
 Nothing releases the key when a run ends: the next start sees that the holder ended and takes the key over. See
 [activation strategies](../website/docs/essentials/activation-strategies.md) for the rules and for writing your own.
 

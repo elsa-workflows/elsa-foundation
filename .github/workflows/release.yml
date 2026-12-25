@@ -97,8 +97,9 @@ jobs:
         run: |
           commit=$(jq -r .commit release/release-manifest.json)
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$IMAGES_RUN" | jq -e --arg commit "$commit" \
-            '(.path | split("@")[0]) == ".github/workflows/release-images.yml" and .head_sha == $commit and .conclusion == "success"' > /dev/null ||
-            { echo "::error::Run $IMAGES_RUN is not a successful release-images.yml run of $commit."; exit 1; }
+            '(.path | split("@")[0]) == ".github/workflows/release-images.yml" and .head_branch == env.GITHUB_REF_NAME
+              and .head_sha == $commit and .conclusion == "success"' > /dev/null ||
+            { echo "::error::Run $IMAGES_RUN is not a successful release-images.yml run of $commit on $GITHUB_REF_NAME."; exit 1; }
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
