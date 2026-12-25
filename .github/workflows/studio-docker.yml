@@ -212,30 +212,10 @@ jobs:
           ref: ${{ steps.source.outputs.sha }}
           persist-credentials: false
 
-      - name: Resolve Studio paths at the verified source commit
-        id: layout
-        env:
-          FLAVOR_DOCKERFILE: ${{ steps.flavor.outputs.dockerfile }}
-        run: |
-          set -euo pipefail
-          if git cat-file -e HEAD:studio/package.json 2>/dev/null; then
-            studio_root=studio
-          elif git cat-file -e HEAD:Studio/package.json; then
-            studio_root=Studio
-          else
-            echo "::error::The verified source commit has no supported Studio product root."
-            exit 1
-          fi
-          dockerfile="$studio_root/${FLAVOR_DOCKERFILE#studio/}"
-          git cat-file -e "HEAD:$dockerfile"
-          echo "root=$studio_root" >> "$GITHUB_OUTPUT"
-          echo "dockerfile=$dockerfile" >> "$GITHUB_OUTPUT"
-          echo "STUDIO_ROOT=$studio_root" >> "$GITHUB_ENV"
-
       - name: Require the Essentials profile at the verified source
         if: matrix.flavor == 'essentials'
         run: |
-          profile="$GITHUB_WORKSPACE/$STUDIO_ROOT/docker/profiles/essentials"
+          profile="$GITHUB_WORKSPACE/studio/docker/profiles/essentials"
           if [[ ! -f "$profile/Dockerfile" || ! -f "$profile/packages.txt" || ! -d "$profile/settings" ]]; then
             echo "::error::Verified source $(git rev-parse HEAD) predates the source-owned Studio Essentials profile. Select a Studio Packages run from a commit that includes the profile Dockerfile, package list and settings."
             exit 1
@@ -257,7 +237,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: elsa-foundation-studio-nuget-packages
-          path: ${{ steps.layout.outputs.root }}/packages/nuget
+          path: studio/packages/nuget
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           run-id: ${{ steps.source.outputs.run_id }}
@@ -270,7 +250,6 @@ jobs:
           EXPECTED_RUN_NUMBER: ${{ steps.source.outputs.run_number }}
           EXPECTED_HEAD_BRANCH: ${{ steps.source.outputs.head_branch }}
           EXPECTED_SHA: ${{ steps.source.outputs.sha }}
-          STUDIO_ROOT: ${{ steps.layout.outputs.root }}
           PUBLISH_IMAGE: ${{ inputs.publish }}
           PREVIEW_IMAGE_TAG: ${{ inputs.preview_image_tag }}
           PUBLISHING_ENABLED: ${{ vars.ELSA_STUDIO_CONSOLIDATED_PUBLISHING }}
@@ -288,7 +267,7 @@ jobs:
           from studio_docker_publish import read_repository_preview_floor, require_preview_above_floor
           from verify_studio_nuget_packages import verify_packages
 
-          artifact = Path(os.environ["STUDIO_ROOT"]) / "packages/nuget"
+          artifact = Path("studio/packages/nuget")
           manifest_path = artifact / "studio-package-build.json"
           if not manifest_path.is_file():
               raise SystemExit("Studio package provenance manifest is missing from the selected artifact.")
@@ -308,7 +287,7 @@ jobs:
           if os.environ["PUBLISH_IMAGE"] == "true" and manifest.get("ref") != expected_ref:
               raise SystemExit("Studio artifact ref does not match the selected Actions run ref.")
 
-          package_ids = verify_packages(Path.cwd(), artifact, manifest["version"], verify_payload=False, historical_source=True)
+          package_ids = verify_packages(Path.cwd(), artifact, manifest["version"], verify_payload=False)
 
           target = manifest.get("publish_target")
           gate_enabled = manifest.get("publisher_gate_enabled") is True
@@ -335,22 +314,22 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
-          package_json_file: ${{ steps.layout.outputs.root }}/package.json
+          package_json_file: studio/package.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: ${{ steps.layout.outputs.root }}/pnpm-lock.yaml
+          cache-dependency-path: studio/pnpm-lock.yaml
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
-        working-directory: ${{ steps.layout.outputs.root }}
+        working-directory: studio
 
       - name: Build frontend assets
         run: pnpm build
-        working-directory: ${{ steps.layout.outputs.root }}
+        working-directory: studio
 
       - name: Verify Studio frontend assets
         run: python3 tools/ci/verify-studio-assets.py
@@ -360,7 +339,7 @@ jobs:
           STUDIO_VERSION: ${{ steps.manifest.outputs.studio_version }}
         run: >-
           python3 "$STUDIO_IMAGE_VALIDATORS/verify_studio_nuget_packages.py"
-          --packages "$STUDIO_ROOT/packages/nuget" --version "$STUDIO_VERSION" --historical-source
+          --packages "studio/packages/nuget" --version "$STUDIO_VERSION"
 
       - name: Prepare the pinned Studio Essentials packages
         if: matrix.flavor == 'essentials'
@@ -372,7 +351,7 @@ jobs:
           set -euo pipefail
           root="$RUNNER_TEMP/studio-profile-release"
           profile="$STUDIO_IMAGE_VALIDATORS/profile"
-          packages="$GITHUB_WORKSPACE/$STUDIO_ROOT/packages/nuget"
+          packages="$GITHUB_WORKSPACE/studio/packages/nuget"
           mkdir -p "$root/evidence"
           python3 "$profile/prepare.py" "$packages" --profile-source "$STUDIO_PROFILE_SOURCE" \
             --version "$STUDIO_VERSION" --output "$root/context"
@@ -403,7 +382,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ${{ steps.layout.outputs.dockerfile }}
+          file: ${{ steps.flavor.outputs.dockerfile }}
           platforms: ${{ inputs.publish == true && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
           push: ${{ inputs.publish == true }}
           tags: ${{ steps.manifest.outputs.image_tags }}

@@ -3,8 +3,8 @@
 
 Every rule compares the head with the base, so existing mess never fails a pull request and there is no baseline file to
 maintain. The C# rules read production code only and work on names, not symbols: a type counts as used when its name
-appears anywhere else in production code, a project or configuration file, or an EXTENSION_POINTS.md catalog. That
-misses some unused types, but reports few that are in use.
+appears anywhere else in production code, a project or configuration file, or an EXTENSION_POINTS.md catalog. Files under
+docs, specs, prototypes, tools and tests don't count. That misses some unused types, but reports few that are in use.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ MIN_COPIED_CHARACTERS = 200
 PRODUCTION = re.compile(r"^(?!(tools|samples|specs|e2e-tests)/)([^/]+/)*?(src|studio|apps)/")
 NOT_PRODUCTION = re.compile(r"/(tests?|Migrations|[Tt]emplates|Testing)/|\.Testing/|\.Designer\.cs$|\.g\.cs$")
 MENTIONS = re.compile(r"\.(csproj|props|targets|json|razor)$|/EXTENSION_POINTS\.md$")
-NOT_MENTIONS = re.compile(r"/tests?/|/packages\.lock\.json$|^(docs|specs)/")
+NOT_MENTIONS = re.compile(r"/tests?/|/packages\.lock\.json$|^(docs|specs|tools)/")
 
 COMMENT = r'//[^\n]*|/\*[\s\S]*?\*/'
 LITERAL = r'"""[\s\S]*?"""|@"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\''
@@ -40,6 +40,7 @@ METHOD = re.compile(
 EXTENSION_METHOD = re.compile(r"\(\s*this\s")
 # Found by reflection, so nothing in production names them.
 DISCOVERED = re.compile(r"\b\w*(Feature|FeatureBase|Endpoint\w*|Activity|ActivityBase|DbContext\w*|Module|Upcaster)\b"
+                        r"|\bI(Command|Event|Request)Handler\b"
                         r"|\bIEntityTypeConfiguration\b|\bIDesignTimeDbContextFactory\b|\bJsonSerializerContext\b")
 
 
