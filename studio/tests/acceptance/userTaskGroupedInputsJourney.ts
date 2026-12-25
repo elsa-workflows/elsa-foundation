@@ -155,9 +155,9 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
   await expect.poll(() => stored("FormVersion")).toEqual(literal("2"));
   await formSummary.press("Enter");
   await expect(formPicker.getByRole("button", { name: `Select ${formName} version 2`, exact: true })).toHaveAttribute("aria-pressed", "true");
-  await formPicker.getByRole("button", { name: "Other versions", exact: true }).click();
-  await expect(formPicker.getByRole("button", { name: `Select ${formName} version 1`, exact: true })).toBeVisible();
   const formRow = formPicker.locator(".user-task-form-picker__form-row").filter({ has: page.getByRole("button", { name: `Select ${formName} version 2`, exact: true }) });
+  await formRow.getByRole("button", { name: "Other versions", exact: true }).click();
+  await expect(formPicker.getByRole("button", { name: `Select ${formName} version 1`, exact: true })).toBeVisible();
   await expect.poll(() => formRow.evaluate(row => {
     const name = row.querySelector(".studio-button:first-child > span")!;
     const versions = row.querySelector(".studio-button:last-child")!.getBoundingClientRect();

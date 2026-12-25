@@ -47,6 +47,3 @@ anything has been written. If the deadline interrupts an already-started respons
 
 Studio's test-request dialog has a 35-second client timeout. Use another HTTP client if you configure
 a longer server deadline and need to observe the full interval.
-
-The [classic HTTP compatibility guide](../contributing/workbench-compatibility-tests.md#classic-executable-import-and-http-response-replay)
-points to the pinned source for the earlier async response modes and durable endpoint bookmarks.

@@ -7,10 +7,6 @@ The per-project catalog of `Elsa.Workflows.Runtime.KernelApi`. The [README](READ
 `WorkflowsRuntimeKernelRetainedApiFeature` (`WorkflowsRuntimeKernelRetainedApi`) depends on
 `WorkflowsRuntimeKernel` and `ApiCapabilities`. Its post-configuration requires the host's
 `KernelRuns` and selects one retained workflow read implementation for each contract.
-The earlier mixed-preview feature and its classic read fallback remain in the
-[pinned Workbench compatibility source](../../../../../docs/contributing/workbench-compatibility-tests.md).
-Run the archived mixed reader tests from source `ef70e5acd7fa8b07cfad4a6c0ca9a229a039f20a`
-with the locked `Elsa.Workflows.Runtime.KernelHost.Tests.csproj`.
 
 ## Implemented replacement contracts
 

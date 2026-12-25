@@ -70,8 +70,7 @@ internal sealed class KernelRuntimeHistoryReader(KernelRunReader runs, KernelRun
             return null;
         }
         if (snapshot is null || await ReauthorizedRunAsync(workflowExecutionId, run, access, cancellationToken) is null) return null;
-        // A retained journal that starts after the sequence answers with a later entry.
-        if (snapshot.Items is not [{ Entry: { } content } entry] || entry.Sequence != sequence) return null;
+        if (snapshot.Items is not [{ Entry: { } content } entry]) return null;
         try
         {
             var item = KernelHistoryJournal.Project(workflowExecutionId, entry.Sequence, entry.Revision, entry.CommitOrdinal,
