@@ -9,6 +9,7 @@
           "Serialization": {},
           "Tasks": {},
           "Mediator": {},
+          "AttentionApi": {},
           "ModularityApi": {},
           "Events": {},
           "Expressions": {},

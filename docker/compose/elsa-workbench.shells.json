@@ -102,6 +102,7 @@
           "JavaScriptJintEngine": {},
           "JavaScriptWorkflowsDesign": {},
           "Mediator": {},
+          "AttentionApi": {},
           "ModularityApi": {},
           "Primitives": {},
           "Secrets": {},
