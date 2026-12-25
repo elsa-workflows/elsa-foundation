@@ -10,8 +10,9 @@ internal interface IWorkerJobStore
     ValueTask<int[]?> ReadSparseWorkerScopesAsync(string tenant, WorkerScan scan, CancellationToken token) => new((int[]?)null);
     Task<int[]> ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token);
     /// <summary>Counts the jobs of all hosts, each kind up to <paramref name="limit"/>.</summary>
-    Task<WorkerJobCount> CountWorkerJobsAsync(string tenant, int limit, CancellationToken token);
-    Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
+    /// <param name="jobsPerWorkflow">When set, only the waiting jobs count that a free worker could start under this limit.</param>
+    Task<WorkerJobCount> CountWorkerJobsAsync(JobQueue queue, int limit, int? jobsPerWorkflow, CancellationToken token);
+    Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(JobQueue queue, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
     /// <summary>Reads what a host needs to choose the code of a waiting job. Only an actor of <paramref name="scheduleType"/> also brings its state.</summary>
     Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? scheduleType, CancellationToken token);
     /// <summary>As <see cref="ReadQueuedWorkerDispatchAsync"/>, for a job that was offered to another scheduler and not taken since.</summary>
@@ -41,7 +42,22 @@ internal interface IWorkerJobStore
 /// <summary>Whether a failed job runs again. <c>TooLate</c> means that its deadline comes before the next attempt.</summary>
 internal enum RetryWorkerJob { Refused, Retried, TooLate }
 
-internal enum WorkerScan { Queued, Staged, Assigned }
+/// <summary>The jobs of one tenant that one worker pool runs.</summary>
+internal readonly record struct JobQueue(string Tenant, string Pool);
+
+/// <summary>The jobs that a sweep looks for: the waiting ones of a pool, those with a saved result, or those that a worker has.</summary>
+internal readonly record struct WorkerScan
+{
+    internal enum Jobs { Queued, Staged, Assigned }
+
+    internal static WorkerScan Queued(string pool) => new() { Kind = Jobs.Queued, Pool = pool };
+    internal static WorkerScan Staged => new() { Kind = Jobs.Staged };
+    internal static WorkerScan Assigned => new() { Kind = Jobs.Assigned };
+
+    internal Jobs Kind { get; private init; }
+    /// <summary>The pool of the waiting jobs. The other scans look at every pool.</summary>
+    internal string? Pool { get; private init; }
+}
 
 internal delegate Task<WorkerResultDisposition> AcceptStagedResult(WorkerJobGrant grant, TimeSpan receiptRetention, CancellationToken token);
 
@@ -99,7 +115,7 @@ internal sealed record WorkerJobCount(int Waiting, int Running);
 internal sealed record QueuedWorkerJob(WorkerJobIdentity Job, int PriorAttempt, long OccupiedSlots = 0);
 internal sealed record QueuedWorkerJobPage(QueuedWorkerJob[] Jobs, WorkerJobIdentity? Next);
 internal sealed record QueuedWorkerDispatch(QueuedWorkerJob Queued, string Model, string? Arguments, string TicketPayload,
-    WorkerCallbackBinding Binding, long Deadline, string? ScheduleState, WorkerJobOrigin? DetachedOrigin = null);
+    WorkerCallbackBinding Binding, long Deadline, string? ScheduleState, WorkerJobOrigin? DetachedOrigin = null, string Pool = JobPool.Default);
 internal sealed record ActiveWorkerCursor(string Origin, long Creation, int Slot);
 internal sealed record ExpiredWorkerGrantPage(WorkerJobGrant[] Grants, ActiveWorkerCursor? Next);
 internal enum StageWorkerCompletion { Refused, Staged, AlreadyStaged, AlreadyAccepted }

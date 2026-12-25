@@ -32,18 +32,26 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         return store.ReadAsync((jobs, ct) => jobs.FindPartitionsAsync(tenant, scopes, scan, ct), token);
     }
 
-    public Task<WorkerJobCount> CountWorkerJobsAsync(string tenant, int limit, CancellationToken token) =>
-        store.ReadAsync((jobs, ct) => jobs.CountAsync(tenant, limit, ct), token);
+    public Task<WorkerJobCount> CountWorkerJobsAsync(JobQueue queue, int limit, int? jobsPerWorkflow, CancellationToken token) =>
+        store.ReadAsync(async (jobs, ct) => new WorkerJobCount(
+            jobsPerWorkflow is { } most ? await CountStartableAsync(jobs, queue, limit, most, ct) : await jobs.CountWaitingAsync(queue, limit, ct),
+            await jobs.CountRunningAsync(queue, limit, ct)), token);
+
+    private static async Task<int> CountStartableAsync(IWorkerAssignmentTransaction jobs, JobQueue queue, int limit, int jobsPerWorkflow, CancellationToken token)
+    {
+        var workflows = await jobs.ReadStartableAsync(queue, await jobs.ReadTimeAsync(token), limit, token);
+        return workflows.Sum(workflow => Math.Clamp(jobsPerWorkflow - workflow.TakenSlots, 0, workflow.Waiting));
+    }
 
     // This only finds candidates. The grant checks the job again.
-    public Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit,
+    public Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(JobQueue queue, int partition, WorkerJobIdentity? after, int limit,
         CancellationToken token)
     {
-        RequirePage(tenant, partition, after, limit);
+        RequirePage(queue.Tenant, partition, after, limit);
         return store.ReadAsync(async (jobs, ct) =>
         {
             var now = await jobs.ReadTimeAsync(ct);
-            var page = await jobs.ReadWaitingAsync(tenant, partition, after, limit, ct);
+            var page = await jobs.ReadWaitingAsync(queue, partition, after, limit, ct);
             return new QueuedWorkerJobPage(page.Where(row => row.Deadline > now && !(row.AvailableAt > now) && row.AttemptNumber < int.MaxValue)
                 .Select(row => new QueuedWorkerJob(row.Job, row.AttemptNumber, row.TakenSlots)).ToArray(),
                 page.Length == limit ? page[^1].Job : null);
@@ -84,7 +92,8 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
                 RootJobTicket.Read(message, job.Actor, actor.Model, timed: true) is not { } ticket ||
                 ticket.Key != job.Key || ticket.Deadline != stored.Deadline) return null;
             var state = actor.Model == scheduleType ? await jobs.ReadActorStateAsync(job, ct) : null;
-            return new(new(job, stored.AttemptNumber), actor.Model, ticket.Arguments, message.Payload!, Binding(actor, generated), stored.Deadline, state, detachedFrom);
+            return new(new(job, stored.AttemptNumber), actor.Model, ticket.Arguments, message.Payload!, Binding(actor, generated), stored.Deadline, state, detachedFrom,
+                ticket.Pool ?? JobPool.Default);
         }, token);
 
     public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease,

@@ -110,7 +110,7 @@ internal static partial class WorkerPickupRouteChecks
                 var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                     { DataSource = path, Pooling = false }.ToString()).Options;
                 var jobs = new EfStore(() => KernelDb.ForRoots(options, new RootPublicEventHost(Kind, true)), false, fenceInBatch).WorkerJobs;
-                var page = await jobs.ReadQueuedWorkerJobsAsync(scope.Tenant, 0, null, 24, token);
+                var page = await jobs.ReadQueuedWorkerJobsAsync(new(scope.Tenant, JobPool.Default), 0, null, 24, token);
                 Check(page.Jobs.Length == RefillKeys.Length - limit && page.Jobs.All(row => row.OccupiedSlots == limit),
                     $"queued siblings remain visible with the exact count of {limit} occupied slots");
                 var other = await StartAsync("held");

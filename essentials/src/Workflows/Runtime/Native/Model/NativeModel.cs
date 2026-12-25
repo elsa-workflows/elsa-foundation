@@ -147,8 +147,10 @@ public class NativeExecutionOptions
     /// <summary>How long a background activity waits before it runs again after a retryable fault, by its earlier faults, or null when it doesn't.</summary>
     internal Func<HostedActivityRef, int, TimeSpan?>? RetryDelay { get; init; }
     internal bool DetachedRegisteredWork { get; init; }
-    /// <summary>Whether too many jobs wait for a worker. A run then waits before it starts another background activity.</summary>
-    internal Func<bool>? JobQueueIsFull { get; init; }
+    /// <summary>The worker pool for the jobs of a name, or null for the default pool.</summary>
+    internal Func<string, string?>? JobPool { get; init; }
+    /// <summary>Whether too many jobs wait for a worker of a pool. A run then waits before it starts another background activity there.</summary>
+    internal Func<string?, bool>? JobQueueIsFull { get; init; }
     internal Func<string, Contract.ActorRef, IReadOnlyDictionary<string, string>, CancellationToken,
         ValueTask<IReadOnlySet<string>>>? ReadAcknowledgedRegisteredWaits { get; init; }
     internal Func<Contract.IJob, RegisteredWorkRequest, CancellationToken, ValueTask<object?>>? RunRegisteredWork { get; init; }
@@ -626,14 +628,16 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             turn.RecordFrameStart(frame);
             RecordInputs(frame, jobInputs);
             var jobTimeout = node.JobTimeout ?? NoDeadline;
+            var pool = JobPool(node);
             _s.Waits[wait] = new WaitEntry(frame.Id, "job", wait)
             {
                 Job = turn.SavesWaitRecipes ? new Contract.JobSpec(wait, System.Text.Json.JsonSerializer.Serialize(arguments))
                 {
-                    Deadline = checked(turn.Now + (long)jobTimeout.TotalMilliseconds)
+                    Deadline = checked(turn.Now + (long)jobTimeout.TotalMilliseconds),
+                    Pool = pool
                 } : null
             };
-            turn.StartJob(wait, arguments, jobTimeout);
+            turn.StartJob(wait, arguments, jobTimeout, pool);
             return;
         }
         if (node.Type == typeof(RegisteredLeaf))

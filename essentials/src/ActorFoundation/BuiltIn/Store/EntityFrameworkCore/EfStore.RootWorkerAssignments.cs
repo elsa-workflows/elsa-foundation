@@ -75,9 +75,9 @@ public sealed partial class EfStore
                 var ticket = message.Read<JobTicket>();
                 if (await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO "elsa_engine_worker_assignment" ("Tenant", "Partition", "Actor", "Creation", "Generation", "JobKey", "Deadline",
-                        "OriginPartition", "OriginActor", "OriginCreation")
+                        "OriginPartition", "OriginActor", "OriginCreation", "Pool")
                     VALUES ({tenant}, {partition}, {actor.Id}, {actor.Creation}, {message.JobGeneration}, {DurableKeyJson.Write(ticket.Key)}, {ticket.Deadline},
-                        {origin.Partition}, {origin.Actor}, {origin.Creation}) ON CONFLICT DO NOTHING
+                        {origin.Partition}, {origin.Actor}, {origin.Creation}, {ticket.Pool ?? JobPool.Default}) ON CONFLICT DO NOTHING
                     """, token) != 1) return false;
             }
         }

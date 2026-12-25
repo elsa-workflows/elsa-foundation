@@ -595,13 +595,13 @@ public sealed class DurableTurn
     public void StartJob(string key, object? arguments = null) =>
         StartJobWithPayload(key, arguments is null ? null : Json.Write(arguments));
 
-    internal void StartJobWithPayload(string key, string? arguments, long? deadline = null, bool boundMessage = false)
+    internal void StartJobWithPayload(string key, string? arguments, long? deadline = null, string? pool = null, bool boundMessage = false)
     {
         if (_jobs.Exists(job => job.Key == key)) throw new InvalidOperationException($"Job '{key}' is in flight already.");
         if (boundMessage) FoundationMetadataLimits.RequireContent(arguments, nameof(arguments));
         var generation = _allocateJobGenerations ? _nextJobGeneration!.Value : 0;
         var timer = deadline is null ? null : _allocateJobGenerations ? FoundationJobDeadlineId(Id, _input.Creation, generation) : IssuedAt(_ordinal).Id;
-        var ticket = Json.Write(new JobTicket(_input.Model, key, arguments, deadline, timer));
+        var ticket = Json.Write(new JobTicket(_input.Model, key, arguments, deadline, timer, pool));
         if (boundMessage) FoundationMetadataLimits.RequireContent(ticket, nameof(arguments));
 
         if (_allocateJobGenerations) _nextJobGeneration = checked(generation + 1);
