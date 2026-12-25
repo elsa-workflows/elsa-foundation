@@ -175,7 +175,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     table.PrimaryKey("PK_elsa_engine_child_cascade", x => x.Reference);
                     table.CheckConstraint("CK_elsa_engine_child_cascade_Children", "json_type(`Children`) = 'ARRAY' AND `Cursor` < json_length(`Children`) + coalesce(json_length(`Jobs`, '$.Entries'), 0)");
                     table.CheckConstraint("CK_elsa_engine_child_cascade_Cursor", "`Cursor` > 0");
-                    table.CheckConstraint("CK_elsa_engine_child_cascade_Jobs", "`Jobs` IS NULL OR coalesce(json_length(`Jobs`, '$.Entries') > 0, false)");
+                    table.CheckConstraint("CK_elsa_engine_child_cascade_Jobs", "`Jobs` IS NULL OR coalesce(json_type(json_extract(`Jobs`, '$.Entries')) = 'ARRAY' AND json_length(`Jobs`, '$.Entries') > 0, false)");
                     table.CheckConstraint("CK_elsa_engine_child_cascade_Revision", "`Revision` > 0");
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");

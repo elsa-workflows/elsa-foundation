@@ -75,7 +75,7 @@ public sealed class ActorFoundationMySqlDbContext(DbContextOptions<ActorFoundati
         modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_child_cascade_Children",
             "json_type(`Children`) = 'ARRAY' AND `Cursor` < json_length(`Children`) + coalesce(json_length(`Jobs`, '$.Entries'), 0)"));
         modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_child_cascade_Jobs",
-            "`Jobs` IS NULL OR coalesce(json_length(`Jobs`, '$.Entries') > 0, false)"));
+            "`Jobs` IS NULL OR coalesce(json_type(json_extract(`Jobs`, '$.Entries')) = 'ARRAY' AND json_length(`Jobs`, '$.Entries') > 0, false)"));
         ApplyOrdinalCollation(modelBuilder, ExpectedProviderName);
         MapDocuments(modelBuilder, "json");
 

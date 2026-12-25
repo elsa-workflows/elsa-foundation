@@ -30,6 +30,7 @@ public sealed class StoreConstraintTests(TestServers servers)
         ("two columns are set together", [Dispatch("a", "actor", "wait")], [Dispatch("b", "actor", null)]),
         ("starts wait for live deliveries", [Dispatch("c", null, null, live: true, starts: true)], [Dispatch("d", null, null, starts: true)]),
         ("jobs hold at least one entry", [Cascade("a", """{"Entries":[{}]}""")], [Cascade("b", """{"Entries":[]}""")]),
+        ("jobs are an array", [Cascade("e", null)], [Cascade("f", """{"Entries":"x"}""")]),
         ("children are an array", [Cascade("c", null)], [Cascade("d", null, "{}")]),
         ("an operation has one receipt", [Publication("a", 1), Publication("b", null)], [Publication("c", 2)]),
         ("a start is accepted once", [Target("a", null), Target("b", null), Target("c", Digest)], [Target("d", Digest)]),

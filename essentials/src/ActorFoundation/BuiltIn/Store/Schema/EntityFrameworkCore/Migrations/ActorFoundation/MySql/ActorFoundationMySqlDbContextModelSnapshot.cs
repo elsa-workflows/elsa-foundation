@@ -200,7 +200,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                             t.HasCheckConstraint("CK_elsa_engine_child_cascade_Cursor", "`Cursor` > 0");
 
-                            t.HasCheckConstraint("CK_elsa_engine_child_cascade_Jobs", "`Jobs` IS NULL OR coalesce(json_length(`Jobs`, '$.Entries') > 0, false)");
+                            t.HasCheckConstraint("CK_elsa_engine_child_cascade_Jobs", "`Jobs` IS NULL OR coalesce(json_type(json_extract(`Jobs`, '$.Entries')) = 'ARRAY' AND json_length(`Jobs`, '$.Entries') > 0, false)");
 
                             t.HasCheckConstraint("CK_elsa_engine_child_cascade_Revision", "`Revision` > 0");
                         });

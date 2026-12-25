@@ -362,7 +362,7 @@ public sealed class EfSchemaVersionStampGuardTests
     private static string[] FindInDeclaredSnapshots(Func<string, string[]> detector) =>
         DeclaredSnapshots().Values
             .SelectMany(snapshot => detector(File.ReadAllText(snapshot))
-                .Select(table => $"{Path.GetRelativePath(RepoRoot, snapshot)}: {table}"))
+                .Select(table => $"{Path.GetRelativePath(RepoRoot, snapshot).Replace('\\', '/')}: {table}"))
             .Order(StringComparer.Ordinal)
             .ToArray();
 
