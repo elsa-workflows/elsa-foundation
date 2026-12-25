@@ -255,7 +255,8 @@
   color: var(--wf-accent);
 }
 
-.wf-data-reference-problem {
+/* Outranks the muted text of a property row, so that a problem stands out from the notes around it. */
+.wf-data-reference .wf-data-reference-problem {
   color: var(--wf-warning-text);
 }
 

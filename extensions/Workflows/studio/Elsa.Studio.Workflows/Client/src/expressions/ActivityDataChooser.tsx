@@ -739,9 +739,9 @@ function ActivityDataMemberReferenceEditor({ descriptor, syntax, value, disabled
   const problem = focusedProblem ?? host?.findingsFor(target).map(describeReferenceFinding).find(text => text != null) ?? unnameable;
   return <StudioField label={descriptor.displayName || descriptor.name}><div className="wf-data-reference">
     {text ? <p className="wf-data-reference-source"><ActivityOutputIcon size={14} aria-hidden="true" /><span><span className="wf-visually-hidden">Source: </span>{text}</span></p>
-      : <p className="wf-data-reference-problem">This reference is not supported here. Its value is preserved.</p>}
+      : <p className="wf-data-reference-problem"><AlertTriangle size={13} aria-hidden="true" /><span>This reference is not supported here. Its value is preserved.</span></p>}
     {description?.typeLabel ? <p className="wf-data-chooser-note">{description.typeLabel}</p> : member && member.kind !== "ActivityResultMember" ? <p className="wf-data-chooser-note">The member type is checked when the workflow runs.</p> : null}
-    {problem ? <p className="wf-data-reference-problem">{problem}</p> : null}
+    {problem ? <p className="wf-data-reference-problem"><AlertTriangle size={13} aria-hidden="true" /><span>{problem}</span></p> : null}
     {!host || !changeBinding ? <p className="wf-data-chooser-note">Source selection is unavailable in this editor. The reference is preserved.</p> : null}
     {canBrowse ? <div className="wf-data-reference-actions">
       {member?.producerNodeId && host.describeActivity(member.producerNodeId) && host.revealActivity ? <StudioButton type="button" onClick={() => host.revealActivity?.(member.producerNodeId!)}>Go to</StudioButton> : null}
