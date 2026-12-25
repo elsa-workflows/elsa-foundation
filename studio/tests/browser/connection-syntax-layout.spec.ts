@@ -65,6 +65,8 @@ for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
 
     await syntax.focus();
     await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Connection is sensitive" })).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: /^Connection conversion:/ })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(retry).toBeFocused();
@@ -85,6 +87,7 @@ for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
     await select.focus();
     await page.keyboard.press("Shift+Tab");
     await expect(page.getByRole("button", { name: /^Connection conversion:/ })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Shift+Tab");
     await expect(syntax).toBeFocused();
     await page.keyboard.press("Enter");
