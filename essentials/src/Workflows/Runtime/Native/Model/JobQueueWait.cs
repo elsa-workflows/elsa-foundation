@@ -18,13 +18,22 @@ public sealed partial class NativeState
 internal sealed partial class Burst
 {
     private static readonly TimeSpan LongestJobQueueWait = TimeSpan.FromSeconds(30);
-    private bool? _jobQueueIsFull;
+    private readonly Dictionary<string, bool> _queueIsFull = new(StringComparer.Ordinal);
 
-    // One answer for the whole turn. A resume never starts a job, and other branches go on. This wait would end the burst, and
+    // One answer per pool for the whole turn. A resume never starts a job, and other branches go on. This wait would end the burst, and
     // the activity would then read the default of a memory-only value. A workflow that has one starts its jobs at once.
     private bool WaitsForJobQueue(Work work) => !work.Resume && options.SelfSends && _wf.Nodes[work.Node!].Background &&
         !_wf.Storages.Contains(NativeValueStorage.Memory) &&
-        (_jobQueueIsFull ??= options.JobQueueIsFull?.Invoke() == true);
+        QueueIsFull(JobPool(_wf.Nodes[work.Node!]));
+
+    private string? JobPool(Node node) => node.Hosted is { } hosted ? options.JobPool?.Invoke(hosted.Activity) : null;
+
+    private bool QueueIsFull(string? pool)
+    {
+        if (options.JobQueueIsFull is not { } isFull) return false;
+        if (_queueIsFull.TryGetValue(pool ?? "", out var full)) return full;
+        return _queueIsFull[pool ?? ""] = isFull(pool);
+    }
 
     private void ReceiveContinue(Contract.Message message)
     {

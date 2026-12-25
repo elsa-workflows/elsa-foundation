@@ -6,7 +6,7 @@
 # configuration (Directory.Build.props, Directory.Packages.props, NuGet.config).
 # Every feature still arrives at runtime as a .nupkg through the Nuplane
 # directory feed at /app/packages. The host has one compile-time infrastructure
-# reference for shared endpoint metadata, plus Line A, the ten cross-cutting
+# reference for shared endpoint metadata, plus Line A, the cross-cutting
 # contract projects every host shares with every feature (ADR 0067, #2126), plus
 # the cluster membership it composes on its own container, whose contracts
 # (Elsa.Cluster.Core, Elsa.Persistence.Schema) it shares too (#2143), and the
@@ -51,7 +51,6 @@ COPY *.props *.targets .editorconfig NuGet.config ./
 COPY server/apps/ComputedProductionSettings.targets server/apps/
 COPY server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj server/apps/Elsa.Foundation.Host/packages.lock.json server/apps/Elsa.Foundation.Host/
 COPY essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj essentials/src/Api/AspNetCore/packages.lock.json essentials/src/Api/AspNetCore/
-COPY essentials/src/Caching/Core/Elsa.Caching.Core.csproj essentials/src/Caching/Core/packages.lock.json essentials/src/Caching/Core/
 COPY essentials/src/Cluster/Core/Elsa.Cluster.Core.csproj essentials/src/Cluster/Core/packages.lock.json essentials/src/Cluster/Core/
 COPY essentials/src/Cluster/EntityFrameworkCore/Elsa.Cluster.EntityFrameworkCore.csproj essentials/src/Cluster/EntityFrameworkCore/packages.lock.json essentials/src/Cluster/EntityFrameworkCore/
 COPY essentials/src/Cluster/InProcess/Elsa.Cluster.InProcess.csproj essentials/src/Cluster/InProcess/packages.lock.json essentials/src/Cluster/InProcess/
@@ -88,7 +87,6 @@ RUN dotnet restore server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj 
 # Now the host and shared infrastructure sources.
 COPY server/apps/Elsa.Foundation.Host/ server/apps/Elsa.Foundation.Host/
 COPY essentials/src/Api/AspNetCore/ essentials/src/Api/AspNetCore/
-COPY essentials/src/Caching/Core/ essentials/src/Caching/Core/
 COPY essentials/src/Cluster/Core/ essentials/src/Cluster/Core/
 COPY essentials/src/Cluster/EntityFrameworkCore/ essentials/src/Cluster/EntityFrameworkCore/
 COPY essentials/src/Cluster/InProcess/ essentials/src/Cluster/InProcess/

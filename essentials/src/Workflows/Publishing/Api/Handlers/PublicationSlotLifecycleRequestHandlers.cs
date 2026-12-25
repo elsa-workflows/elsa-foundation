@@ -111,21 +111,14 @@ public sealed class UnpublishPublicationSlotRequestHandler(
         }
 
         var now = timeProvider.GetUtcNow();
-        // The record may still be a candidate, if a process stopped after the runtime's switch and nothing has completed
-        // it since (#2223), and the publication it replaced may still be active. Only a sibling the runtime has recorded
-        // as replaced is retired: a publish that won the slot after the deactivation owns a live reference and stays.
-        await PublicationRecordRetirement.RetireAsync(publicationStore, publication, now, cancellationToken);
-        await PublicationRecordRetirement.RetireReplacedAsync(publicationStore, sourceReferenceStore, slot.SlotId, publicationId, now, cancellationToken);
         if (publication.SourceReferenceId is { } sourceReferenceId)
-        {
             logger?.LogInformation(
                 "Unpublish: retiring source reference {SourceReferenceId} of workflow definition {DefinitionId} because publication {PublicationId} was unpublished from slot {SlotName}",
                 sourceReferenceId,
                 publication.WorkflowDefinitionId,
                 publicationId,
                 slotName);
-            await sourceReferenceStore.RetireAsync(sourceReferenceId, now, "publication-unpublished", cancellationToken);
-        }
+        await PublicationRecordRetirement.RetireUnpublishedAsync(publicationStore, sourceReferenceStore, publication, now, cancellationToken);
 
         if (awaitingAcknowledgment)
             throw new PublicationActivationException(new(PublicationFailureCodes.ProjectionActivationFailed, deactivation.Diagnostic!));
@@ -153,7 +146,7 @@ public sealed class UnpublishPublicationSlotRequestHandler(
     };
 }
 
-/// <summary>Restores publishing's most recently retired record through one runtime activation call.</summary>
+/// <summary>Restores the publication that was unpublished last through one runtime activation call.</summary>
 public sealed class RestorePublicationSlotRequestHandler(
     IWorkflowActivationAuthority activationAuthority,
     IPublicationRecordStore publicationStore,
@@ -173,12 +166,11 @@ public sealed class RestorePublicationSlotRequestHandler(
         if (slot.ActiveActivationId is not null)
             return slot;
 
-        var prior = (await publicationStore.ListBySlotAsync(slot.SlotId, cancellationToken))
-            .Where(publication => publication.Status == PublicationStatus.Retired)
-            .OrderByDescending(publication => publication.RetiredAt ?? publication.CreatedAt)
-            .ThenByDescending(publication => publication.PublicationId, StringComparer.Ordinal)
-            .FirstOrDefault()
-            ?? throw new PublicationSlotNotFoundException($"Publication slot '{request.SlotName}' has no retired publication to restore.");
+        // The slot knows what was unpublished last, also when the journal does not (yet). Only that version's executable is
+        // sure to be stored still.
+        var prior = slot.UnpublishedActivationId is { } unpublishedId ? await publicationStore.FindAsync(unpublishedId, cancellationToken) : null;
+        if (prior is null)
+            throw new PublicationSlotNotFoundException($"Publication slot '{request.SlotName}' has no unpublished publication to restore.");
         if (prior.WorkflowDefinitionId != slot.WorkflowDefinitionId || prior.SlotId != slot.SlotId || prior.SlotName != slot.SlotName)
             throw new PublicationSlotNotFoundException("The retired publication does not belong to the selected logical slot.");
         var material = await PublicationSlotMaterialReader.FindAsync(executableStore, prior.ArtifactId, cancellationToken);

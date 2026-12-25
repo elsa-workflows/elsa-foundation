@@ -85,7 +85,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         // host choice for ordinary workflow Test Runs.
         var mode = IPublishedActivityTestRunReader.IsActivitySource(source.SourceKind)
             ? PersistenceMode.Balanced
-            : KernelPersistenceMode.Resolve(services, executable);
+            : services.GetRequiredService<IRuntimePersistenceModeResolver>().Resolve(executable);
         var inline = mode == PersistenceMode.Ephemeral;
         var requestDriver = request.TriggerNodeId is { } triggerNode &&
             executable.NodesById.GetValueOrDefault(triggerNode) is { } selectedTriggerNode

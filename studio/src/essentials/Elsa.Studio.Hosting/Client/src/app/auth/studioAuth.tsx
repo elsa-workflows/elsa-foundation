@@ -95,7 +95,7 @@ export function createStudioEndpointContext(
 function StudioSignInStatus({ failed = false, onRetry }: { failed?: boolean; onRetry?: () => void }) {
   const branding = getStudioBranding();
   return (
-    <main className="studio-shell studio-auth-signing-in">
+    <main className="studio-auth-signing-in">
       <div
         className={`studio-auth-card${failed ? " studio-auth-card--error" : ""}`}
         role={failed ? "alert" : "status"}

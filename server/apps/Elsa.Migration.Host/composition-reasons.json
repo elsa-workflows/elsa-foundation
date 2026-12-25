@@ -2,7 +2,6 @@
   "Primitives": "host need: the shared primitives every feature resolves (clock, identifiers)",
   "Serialization": "host need: the System.Text.Json payload serializer the runtime and the APIs use",
   "Mediator": "host need: the in-process mediator the design, publishing and runtime features send through",
-  "MemoryCache": "host need: the cache the runtime and design features read through",
   "Events": "required by WorkflowDesignValidations, WorkflowsPublishing, WorkflowsRuntimeScheduling and ActivitiesDispatchWorkflowRuntime",
   "Tasks": "required by WorkflowsRuntimeResumption, WorkflowsRuntimeScheduling and WorkflowsRuntimeHttp; runs the reconciliation startup tasks",
   "FileSystemDistributedLocking": "host need: the lock provider Tasks resolves (TaskExecutor needs an IDistributedLockProvider)",

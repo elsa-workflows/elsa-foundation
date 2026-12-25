@@ -70,7 +70,6 @@ internal sealed class InstanceEntity
     public long? ParkRevision { get; set; }
     public long ParkGeneration { get; set; }
     public string? ParkJobResult { get; set; }
-    public string? ParkLiveJob { get; set; }
     public string? ParkClearing { get; set; }
     public string? ParkClearingKind { get; set; }
     public long? ParkCleared { get; set; }

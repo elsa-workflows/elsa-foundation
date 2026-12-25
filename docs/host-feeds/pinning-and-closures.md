@@ -90,11 +90,11 @@ builds their images
 [#2126](https://github.com/elsa-workflows/elsa-foundation/issues/2126)). Such a build records each Elsa package
 in its `deps.json` at the version the feed carries, and ships `ComputedVersions/appsettings.Production.json` as
 its `appsettings.Production.json`: the committed file plus a `Nuplane:HostProvidedPackages` list naming every
-share. `Elsa.Foundation.Host` shares Line A's ten contracts (`Elsa.Primitives`, `Elsa.Events.Core` and the rest),
+share. `Elsa.Foundation.Host` shares Line A's contracts (`Elsa.Primitives`, `Elsa.Events.Core` and the rest),
 the two host-composed ones, `Elsa.Cluster.Core` and `Elsa.Persistence.Schema`, and what it carries for its EF cluster
 membership provider, `Elsa.Persistence.EntityFramework` and EF Core's `Microsoft.EntityFrameworkCore`, `.Abstractions`
 and `.Relational` (see [Cluster membership and EF module packages](#cluster-membership-and-ef-module-packages)),
-beside its three `CShells.*.Abstractions` ones; `Elsa.Workbench` shares the ten and the two plus the domain `.Core`
+beside its three `CShells.*.Abstractions` ones; `Elsa.Workbench` shares those and the two plus the domain `.Core`
 packages its own features need, `Elsa.Workflows.Runtime.Core` among them. So each image refuses a feed
 package that needs a newer shared Elsa package than it carries. A host built from source records its Elsa
 packages at their line's dev version (`4.0.0-dev` today), which every Elsa feed package's range excludes, so

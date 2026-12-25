@@ -11,7 +11,6 @@ Elsa.Activities.Primitives
 Elsa.Activities.Runtime.Hosting
 Elsa.Activities.Sequence
 Elsa.Api.Capabilities
-Elsa.Caching.Memory
 Elsa.Events
 Elsa.Expressions
 Elsa.Expressions.JavaScript.Jint

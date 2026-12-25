@@ -4017,6 +4017,35 @@
         "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6TUFOQUdF"
       },
       "sourceIdentity": "RecoverWorkflowRun"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
+        "application/json"
+      ],
+      "displayName": "HTTP: GET runtime/workflows/persistence-mode",
+      "methods": [
+        "GET"
+      ],
+      "owner": "WorkflowsRuntimeKernelApi",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "Elsa.Workflows.Runtime.KernelApi.KernelPersistenceMode\u002BHostDefault",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        }
+      ],
+      "route": {
+        "value": "/runtime/workflows/persistence-mode"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6UkVBRA"
+      },
+      "sourceIdentity": "ReadDefaultPersistenceMode"
     }
   ]
 }

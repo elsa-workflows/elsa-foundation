@@ -112,6 +112,12 @@ record.
 
 ## Decision
 
+**Not in 4.0** ([#7346](https://github.com/elsa-workflows/elsa-foundation/issues/7346)): the write history and the kept overwritten value (decisions 6 and 13;
+a run that records values keeps each change of a workflow variable, per
+[ADR 0100](0100-a-run-records-the-values-of-its-steps-when-asked.md)), its inspection views, re-execute and accept
+(decisions 7 and 8), the background input refresh (decision 9), `ModifyVariable` (decision 12) and the activity-type
+opt-in to `Fault` (decision 6).
+
 ### 1. Two authoring surfaces, one mechanism
 
 Authors keep two ways to work with variables:

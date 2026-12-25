@@ -564,7 +564,7 @@ public sealed class Elsa3ExpressionCapabilityConversionTests
         params Elsa3Variable[] variables) =>
         ConversionServices.ConvertAsync(
             RealActivityCatalog.Create(),
-            ConversionServices.Definition(Sequence("root", Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", expression)))), variables: variables),
+            ConversionServices.Definition(Sequence("root", Activity("node", "Elsa.WriteHttpResponse", ("content", Expression("JavaScript", expression, "Object")))), variables: variables),
             feature: new Elsa3MappingFeature { DateInterpretation = interpretation, SourceTimeZone = zone });
 
     private static async Task<JsonElement> EvaluateAsync(string expression)
@@ -576,7 +576,7 @@ public sealed class Elsa3ExpressionCapabilityConversionTests
 
     private static ExpressionDefinition ReadExpression(Elsa3MigrationResult<Elsa3ConvertedDefinition> result)
     {
-        var argument = Input(Node(result.Value!.State, "node"), "text");
+        var argument = Input(Node(result.Value!.State, "node"), "Body");
         return (argument.Value.Value is JsonElement element ? element : JsonSerializer.SerializeToElement(argument.Value.Value))
             .Deserialize<ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!;
     }

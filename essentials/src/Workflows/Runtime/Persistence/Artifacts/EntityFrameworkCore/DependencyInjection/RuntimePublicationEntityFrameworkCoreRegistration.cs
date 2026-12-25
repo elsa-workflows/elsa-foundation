@@ -30,7 +30,6 @@ internal static class RuntimePublicationEntityFrameworkCoreRegistration
             services.TryAddScoped<IRuntimeKernelScheduleOccurrenceStore>(provider => provider.GetRequiredService<EfRuntimeKernelScheduleOccurrenceStore>());
             services.TryAddScoped<IRuntimeKernelScheduleOccurrenceDeliveryStore>(provider => provider.GetRequiredService<EfRuntimeKernelScheduleOccurrenceStore>());
             services.TryAddScoped<IRuntimeKernelScheduleOccurrenceRetirementStore>(provider => provider.GetRequiredService<EfRuntimeKernelScheduleOccurrenceStore>());
-            services.TryAddScoped<IRuntimeKernelScheduleRetentionRoots>(provider => provider.GetRequiredService<EfRuntimeKernelScheduleOccurrenceStore>());
             services.TryAddScoped<IRuntimeKernelScheduleControlReader, EfRuntimeKernelScheduleControlStore>();
             services.TryAddScoped<IRuntimeKernelScheduleControlScanStore, EfRuntimeKernelScheduleControlStore>();
             services.TryAddScoped<IRuntimeKernelEventPublicationStore, EfRuntimeKernelEventPublicationStore>();

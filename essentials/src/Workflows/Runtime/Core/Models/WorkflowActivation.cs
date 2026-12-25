@@ -29,7 +29,13 @@ public sealed record WorkflowActivationSlot(
     string? ActiveActivationId,
     WorkflowActivationSource? Source,
     long Revision,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt)
+{
+    /// <summary>
+    /// The activation that the last deactivation took out of the slot. An activation that failed and was undone is not one.
+    /// </summary>
+    public string? UnpublishedActivationId { get; init; }
+}
 
 public static class WorkflowActivationSlotIdentity
 {

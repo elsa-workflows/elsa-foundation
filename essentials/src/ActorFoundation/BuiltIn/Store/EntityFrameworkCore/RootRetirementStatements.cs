@@ -5,22 +5,13 @@ using static Kernel.EntityFramework.EfStore;
 
 namespace Kernel.EntityFramework;
 
-/// <summary>
-/// The root retirement statements for one engine (#6350 step 3): the retirement binder and the row lock of the live compound
-/// root read. A member owns one operation's statements, parameters and result reading.
-/// </summary>
+/// <summary>Deletes what a deleted run leaves behind: its data at once, and its last rows when their time has passed.</summary>
 internal abstract class RootRetirementStatements
 {
     internal static RootRetirementStatements For(KernelDb db) =>
         db.Database.IsNpgsql() ? PostgresRootRetirementStatements.Instance
         : db.Database.IsSqlite() ? SqliteRootRetirementStatements.Instance
         : throw new NotSupportedException("Root retirement has no statements for this database engine.");
-
-    /// <summary>
-    /// Binds the root's retirement in the turn's transaction: checks the exact checkpoint, settles the command, retires the
-    /// Instances row and the root's rows, and writes the deletion marker. False rolls the turn back.
-    /// </summary>
-    internal abstract Task<bool> BindRetirementAsync(KernelDb db, EfStore.RootRetirement retirement, CancellationToken token);
 
     /// <summary>Ends the remaining inputs of <paramref name="roots"/>, takes them off the actor list and deletes their history, outputs and recorded values.</summary>
     internal static Task<int> DeleteRootDataAsync(KernelDb db, IReadOnlyCollection<RetiredRoot> roots, CancellationToken token)
@@ -70,138 +61,12 @@ internal abstract class RootRetirementStatements
         """;
 }
 
-/// <summary>The PostgreSQL root retirement: row locks and the database clock.</summary>
+/// <summary>One statement on PostgreSQL. Several hosts can run it at once.</summary>
 internal sealed class PostgresRootRetirementStatements : RootRetirementStatements
 {
     internal static readonly PostgresRootRetirementStatements Instance = new();
 
     private PostgresRootRetirementStatements() { }
-
-    internal override async Task<bool> BindRetirementAsync(KernelDb db, EfStore.RootRetirement retirement, CancellationToken token)
-    {
-        var running = retirement.Current.Status == InstanceStatus.Running;
-        var ending = running || retirement.Park is not null;
-        var occurrence = InboxKey.FoundationOccurrenceScope;
-        var clearsPrivate = retirement.Park is null;
-        var rows = await db.Database.SqlQuery<long>($"""
-            SELECT i."Revision" AS "Value" FROM "elsa_engine_actor" i
-            JOIN "elsa_engine_root" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
-            WHERE b."Tenant" = {retirement.Root.Tenant} AND b."Reference" = {retirement.Root.Reference} AND b."Creation" = {retirement.Current.Actor.Creation}
-                AND i."Id" = {retirement.Root.Actor} AND i."Partition" = {retirement.Root.Partition} AND i."Revision" = {retirement.Current.Revision}
-                AND i."Status" = {(int)retirement.Current.Status} AND NOT i."Retired"
-                AND i."Suspended" = {retirement.Current.Suspended}
-                AND i."TerminalRevision" IS NOT DISTINCT FROM {retirement.Current.TerminalRevision}
-                AND i."TerminalAt" IS NOT DISTINCT FROM {retirement.Current.TerminalAt}
-                AND i."Jobs" IS NULL AND i."Children" IS NULL AND i."CustomHandles" IS NULL
-                AND (i."Parent" IS NULL OR {!ending} AND i."TerminalRevision" = i."Revision")
-                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" s WHERE s."Actor" = i."Id")
-                AND ({clearsPrivate} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_message" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
-                    AND NOT m."Done" AND (m."InboxScope" <> {occurrence} OR m."KeepUntil" IS NULL OR m."EventMatch" IS NOT NULL)))
-            FOR UPDATE OF i
-            """).ToListAsync(token);
-        var thenDelete = retirement.Command.Operator?.RootThenDelete == true;
-        if (rows.Count != 1 || retirement.Park is { } parked && (!await ClearParkedAsync(parked))) return false;
-        if (!await WorkflowInbox.SettleCommandAsync(db, retirement.Root, retirement.Command, null,
-                commandsOnly: running && (retirement.Current.Suspended || retirement.WithheldInputs), token))
-            return false;
-
-        if (clearsPrivate && (!await ClearTerminalRootSelfAsync(db, retirement.Current.Actor, retirement.Root.Partition, retirement.Current.Revision, retirement.SelfIssuer, includeImmediate: true, token) ||
-            await HasRootRetirementInboxResidueAsync(db, retirement.Root, token)))
-            return false;
-
-        var revision = checked(retirement.Current.Revision + 1);
-        var status = running || retirement.Park is not null && thenDelete ? InstanceStatus.Cancelled : retirement.Current.Status;
-        var terminalRevision = ending ? revision : retirement.Current.TerminalRevision;
-        FormattableString retire = $"""
-            WITH terminal AS MATERIALIZED (
-                SELECT CASE WHEN {ending} THEN floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-                    ELSE {retirement.Current.TerminalAt} END AS "At")
-            UPDATE "elsa_engine_actor" i SET /*retired*/,
-                "Status" = {(int)status}, /*park*/
-                "TerminalRevision" = CASE WHEN {ending} THEN {revision} ELSE "TerminalRevision" END,
-                "TerminalAt" = terminal."At"
-            FROM terminal
-            WHERE i."Id" = {retirement.Root.Actor} AND i."Partition" = {retirement.Root.Partition} AND i."Revision" = {retirement.Current.Revision}
-            RETURNING terminal."At" AS "Value"
-            """;
-        var updated = await db.Database.SqlQuery<long>(FormattableStringFactory.Create(retire.Format.Replace("/*retired*/", RetiredColumns(db)).Replace("/*park*/", retirement.Park is null ? "" : """
-            "ParkAt" = NULL, "ParkRevision" = NULL, "ParkClearing" = NULL,
-            "ParkClearingKind" = NULL, "ParkCleared" = NULL,
-            """, StringComparison.Ordinal), retire.GetArguments())).ToListAsync(token);
-        if (updated is not [var terminalAt]) return false;
-
-        // Admission holds a shared lock on this root. The retirement lock fixes the set of remaining callers.
-        var waiting = await db.Messages.FromSqlInterpolated($"""
-            SELECT * FROM "elsa_engine_message" WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor}
-                AND "Partition" = {retirement.Root.Partition} AND NOT "Done" AND "ReplyTo" IS NOT NULL
-                AND "Id" >= 'operator/' AND "Id" < 'operator0' AND "Payload" IS NULL
-            ORDER BY "Seq" FOR UPDATE
-            """).AsNoTracking().ToListAsync(token);
-        foreach (var row in waiting)
-        {
-            var message = OperatorRows.Decode(row, retirement.Root.Reference);
-            if (message.ReplyTo is { } route)
-                (db.RetiredReplies ??= []).Add(new(row.Id, new(route, retirement.Root.Tenant)));
-        }
-
-        // #5756: a held direct input still pending here is answered once, as an operator command is: the in-memory
-        // reference refuses an input that reaches a retired row (RetiredCreation), which its caller reads as "missing".
-        // Direct admission also share-locks the root, so this lock fixes these callers too.
-        var held = await db.Messages.FromSqlInterpolated($"""
-            SELECT * FROM "elsa_engine_message" WHERE "InboxScope" = {occurrence} AND "Target" = {retirement.Root.Actor}
-                AND "Partition" = {retirement.Root.Partition} AND NOT "Done" AND "ReplyTo" IS NOT NULL
-                AND NOT ("Id" >= 'operator/' AND "Id" < 'operator0')
-            ORDER BY "Seq" FOR UPDATE
-            """).AsNoTracking().ToListAsync(token);
-        foreach (var row in held)
-        {
-            var message = PostgresRootAdmission.DecodeDirect(row, retirement.Root.Reference, replies: true, liveEventWaits: true, scheduleControls: true,
-                authoredEvents: true, publicEvents: true, keyedStarts: true);
-            if (message.ReplyTo is { } route)
-                (db.RetiredReplies ??= []).Add(new(row.Id, new(route, retirement.Root.Tenant)));
-        }
-
-        await DeleteRootDataAsync(db, [new(retirement.Root.Tenant, retirement.Root.Reference, retirement.Root.Actor, retirement.Root.Partition)], token);
-        var marked = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "elsa_engine_journal" ("Actor", "Partition", "Position", "Revision", "Entries")
-            SELECT {retirement.Root.Actor}, {retirement.Root.Partition}, {retirement.Position}, -1, '["delete"]'
-            WHERE EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
-                AND "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference}
-                AND "Revision" = {revision} AND "WriteRevision" = {revision}
-                AND "Retired" AND "Status" = {(int)status} AND "State" = 'null'
-                AND "Header" IS NULL AND "StateWire" IS NULL
-                AND "TerminalRevision" = {terminalRevision} AND "TerminalAt" = {terminalAt})
-                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_actor_list" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference})
-                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition})
-                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
-                    AND (NOT "Done" OR "Payload" IS NOT NULL OR "Start" IS NOT NULL OR "ReplyTo" IS NOT NULL))
-            """, token);
-        return marked == 1;
-
-        // The Park, its clearing and its kept set as decided; the last kept rows are cleared as format 22 clears them.
-        async Task<bool> ClearParkedAsync(ParkedRetirement parked)
-        {
-            if (!await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
-                    AND "Revision" = {retirement.Current.Revision} AND "Status" = {(int)InstanceStatus.Faulted} AND "Fault" IS NOT NULL
-                    AND "ParkAt" = {parked.Mark.At} AND "ParkRevision" = {parked.Mark.Revision}
-                    AND "ParkClearing" IS NOT DISTINCT FROM {parked.Clearing}::text
-                    AND ({parked.Clearing}::text IS NULL OR "ParkClearingKind" = {retirement.Command.Kind})
-                    AND coalesce("ParkCleared", 0) = {parked.Cleared}) AS "Value"
-                """).SingleAsync(token)) return false;
-            var kept = await ParkCheckpointStatements.For(db).ReadKeptAsync(db, retirement.Root.Actor, retirement.Root.Partition, true, token,
-                parked.Clearing is null ? int.MaxValue : InMemoryStore.ParkPageLimit + 1);
-            if (KeptSetDigest(kept) != parked.KeptDigest || kept.Count != parked.Count || PageLength(kept) != kept.Count) return false;
-            var ids = kept.Select(row => row.Id).ToArray();
-            return await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "elsa_engine_message" SET "KeptBy" = NULL, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL,
-                    "KeepUntil" = floor(extract(epoch from transaction_timestamp()) * 1000)::bigint + {retirement.Command.Operator!.RootParkWindow!.Value}
-                WHERE "Id" = ANY({ids}) AND "Target" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
-                    AND "InboxScope" = -4 AND "EventMatch" IS NULL AND "Done" AND "KeptBy" IS NOT NULL
-                """, token) == ids.Length && await AbandonParkPublicationsAsync(db, retirement.Root, token);
-        }
-    }
 
     internal override string DeleteExpiredRuns(int count) => $"""
         WITH expired AS (
@@ -230,9 +95,6 @@ internal sealed class SqliteRootRetirementStatements : RootRetirementStatements
     internal static readonly SqliteRootRetirementStatements Instance = new();
 
     private SqliteRootRetirementStatements() { }
-
-    internal override Task<bool> BindRetirementAsync(KernelDb db, EfStore.RootRetirement retirement, CancellationToken token) =>
-        BindSqliteRootRetirementAsync(db, retirement, token);
 
     // Each statement commits alone and reads the clock again, so an actor row goes only once its other rows are gone.
     internal override string DeleteExpiredRuns(int count)

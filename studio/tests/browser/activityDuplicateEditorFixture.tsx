@@ -506,6 +506,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
           instance: { workflowExecutionId: "editor-execution", artifactId: "editor-artifact", definitionId: "definition-1", definitionVersionId: "draft-1",
             createdAt: "2026-10-27T10:00:00Z", status: live?.status ?? "Completed", activityCount: 3 },
           activities: new URLSearchParams(window.location.search).has("timeline-entries") ? observedRecords() : [],
+          ...(new URLSearchParams(window.location.search).has("run-variables") ? { variables: [] } : {}),
           incidents: runCanvas === "incident" ? [incident] : [], persistenceMode: "Balanced", inspectionGranularity: "boundary-level"
         };
         if (runCanvas && url === "/runtime/workflows/executables/editor-artifact") return {

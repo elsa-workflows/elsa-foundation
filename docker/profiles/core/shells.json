@@ -7,7 +7,6 @@
           "Primitives": {},
           "Serialization": {},
           "Mediator": {},
-          "MemoryCache": {},
           "Events": {},
           "Tasks": {},
           "FileSystemDistributedLocking": {},

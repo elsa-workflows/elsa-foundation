@@ -87,7 +87,12 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
                 ExpressionCapabilityProfiles.BindingReadonlyV1);
             // Only an expression publication marked gets the lookup; any other reads its parameters alone (FR-013).
             var reads = expression.VariableReads is { } candidates ? new KernelVariableReads(candidates, variables) : null;
-            var pending = evaluator.EvaluateAsync(new ExpressionEvaluationRequest(definition, values, reads, cancellationToken) { UndefinedAsNull = expression.UndefinedAsNull });
+            var step = expression.Warn is { } warn ? new StepWarnings(warn) : null;
+            var pending = evaluator.EvaluateAsync(new ExpressionEvaluationRequest(definition, values, reads, cancellationToken)
+            {
+                UndefinedAsNull = expression.UndefinedAsNull,
+                Warnings = step
+            });
             if (!pending.IsCompleted)
             {
                 // Observe the abandoned evaluation so that its failure is not left unobserved.
@@ -107,7 +112,7 @@ public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, I
                         $"{MissingNameWarning}: a script read variable '{name}' by a computed name, and no visible variable has that name; it read undefined (nil in Liquid).",
                         Details: new Dictionary<string, string>(StringComparer.Ordinal) { ["variable"] = name });
                     warnings?.Report(warning);
-                    expression.Warn?.Invoke(new NativeWarning(warning.Code, warning.Message, warning.Severity == ExecutionWarningSeverity.Information, warning.Details));
+                    step?.Report(warning);
                 }
             }
             if (expression.BoundaryResultType.HasValue)
@@ -205,9 +210,22 @@ internal sealed class KernelVariableReads : IExpressionVariableReader
 }
 
 /// <summary>
-/// Writes a kernel expression's warnings to the host's log. The kernel keeps no warning record on an activity execution
-/// yet, so the log is where an operator finds them. A line names no instance or node, which the sink is not given, and
-/// an expression evaluated again, such as a loop's condition, writes its line again.
+/// Records an expression's warnings on the execution of the step that evaluates it. An expression does not tell whether a
+/// value it read is protected, so a warning that has a protected form is kept in that form.
+/// </summary>
+internal sealed class StepWarnings(Action<NativeWarning> warn) : IExecutionWarningSink
+{
+    public void Report(ExecutionWarning warning)
+    {
+        ArgumentNullException.ThrowIfNull(warning);
+        var kept = warning.ProtectedForm ?? warning;
+        warn(new NativeWarning(kept.Code, kept.Message, kept.Severity == ExecutionWarningSeverity.Information, kept.Details));
+    }
+}
+
+/// <summary>
+/// Writes the names a kernel expression missed to the host's log, beside the record on the step. A line names no instance
+/// or node, which the sink is not given, and an expression evaluated again, such as a loop's condition, writes its line again.
 /// </summary>
 internal sealed class LoggedExecutionWarnings(ILogger logger) : IExecutionWarningSink
 {

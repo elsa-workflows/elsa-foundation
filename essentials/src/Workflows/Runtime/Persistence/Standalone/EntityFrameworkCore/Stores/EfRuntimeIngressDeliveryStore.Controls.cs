@@ -77,9 +77,22 @@ internal sealed partial class EfRuntimeIngressDeliveryStore : IRuntimeIngressTra
             if (resource is null || resource.Trigger.TenantId != request.Scope.TenantId || resource.Trigger.Revision != request.ExpectedTriggerRevision)
                 throw new TriggerOperationException("conflict", "The current resource or deletion tombstone is unavailable.");
             result = RuntimeIngressControlRules.Apply(current, request, time.GetUtcNow());
+            await RequireExecutablesAsync(result, token);
             return result.Item;
         }, cancellationToken);
         return result ?? throw new InvalidOperationException("The source control operation did not produce a committed result.");
+    }
+
+    /// <summary>A failed delivery keeps its executables only for a while, so a late retry can find them deleted.</summary>
+    private async ValueTask RequireExecutablesAsync(RuntimeIngressControlResult control, CancellationToken cancellationToken)
+    {
+        var retried = control.Receipt.Recipients.Where(recipient => recipient.Outcome == RuntimeIngressControlOutcome.RetryScheduled)
+            .Select(recipient => recipient.RecipientId).ToHashSet(StringComparer.Ordinal);
+        var material = (EfWorkflowExecutableStore)executables.GetMaterialStore();
+        foreach (var artifactId in control.Item.SubscriptionDelivery.Recipients.Where(recipient => retried.Contains(recipient.RecipientId))
+            .Select(recipient => recipient.Material.ArtifactId).Distinct(StringComparer.Ordinal))
+            if (!await material.StageNeededAsync(artifactId, cancellationToken))
+                throw new TriggerOperationException("conflict", "The workflow version that this delivery starts was deleted, so it cannot be retried.");
     }
 
     private async ValueTask RecordAsyncCore(TriggerScope scope, RuntimeIngressTransportObservation observation, CancellationToken cancellationToken = default)

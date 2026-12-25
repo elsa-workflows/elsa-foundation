@@ -18,6 +18,9 @@ public sealed record KernelServedSlot(string SlotId, string DefinitionId, string
     internal IReadOnlyDictionary<string, TriggerStart>? PublishStarts { get; init; }
     internal IReadOnlyDictionary<string, TriggerStart>? RequestStarts { get; init; }
     internal IReadOnlyDictionary<string, TriggerStart>? RecurrenceStarts { get; init; }
+
+    internal bool IsNamedBy(WorkflowActivationSlot? stored) =>
+        stored is not null && stored.SlotId == SlotId && stored.ActiveActivationId == ActivationId && stored.Revision == Revision;
 }
 
 /// <summary>

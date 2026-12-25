@@ -837,9 +837,9 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                 }
                 var page = await db.Database.SqlQueryRaw<GeneratedPollRow>(sql, args).ToListAsync(cancellationToken);
                 var result = ToGeneratedPoll(page, root, db);
-                return await WithRootParkFactsAsync(db, result, cancellationToken);
+                return await ParkReader.WithParkFactsAsync(db, result, RootSelfIssuer, cancellationToken);
             }
-            return await WithRootParkFactsAsync(db, ToPolled(await db.Database.SqlQueryRaw<PollRow>(sql, at, epochs, (long)horizon.TotalMilliseconds, limit, root.Actors).ToListAsync(cancellationToken), root, db), cancellationToken);
+            return await ParkReader.WithParkFactsAsync(db, ToPolled(await db.Database.SqlQueryRaw<PollRow>(sql, at, epochs, (long)horizon.TotalMilliseconds, limit, root.Actors).ToListAsync(cancellationToken), root, db), RootSelfIssuer, cancellationToken);
         }
         return ToPolled(await db.Database.SqlQueryRaw<PollRow>(sql, at, epochs, (long)horizon.TotalMilliseconds, limit).ToListAsync(cancellationToken));
     }

@@ -22,6 +22,8 @@ import {
   type StudioDiagnosticsWidgetContribution,
   type StudioModuleDiagnostic,
   type StudioNavigationContribution,
+  type StudioNavigationPlacement,
+  type CreateStudioContributionRegistryOptions,
   type StudioRuntimeSettings,
   type StudioRouteContribution
 } from "../sdk";
@@ -51,7 +53,7 @@ export function createStudioRegistry(
   const hostContext = options.hostHttp ? { ...host, http: options.hostHttp } : host;
   const backend = createBackendContext(hostContext, options);
   const hostPolicy = ({contribution}:{contribution:unknown}) => evaluateBackendRequirements(options.backendSession,(contribution as StudioBackendAwareContribution)?.requiresBackend);
-  const navigation = createContributionRegistry<StudioNavigationContribution>({ slot: studioSlots.navigation,hostPolicy });
+  const navigation = createNavigationRegistry(hostPolicy);
   const routes = createContributionRegistry<StudioRouteContribution>({ slot: studioSlots.routes,hostPolicy });
   const featureAreas = createFeatureAreaRegistry(navigation, routes);
   const dashboardWidgets = createDashboardWidgetRegistry({hostPolicy});
@@ -115,6 +117,24 @@ function createBackendContext(host: ElsaStudioHostContext, options: CreateStudio
   };
 }
 
+const navigationPlacements: Record<StudioNavigationPlacement, true> = {
+  home: true, build: true, operate: true, library: true, settings: true, authoring: true, runtime: true, admin: true
+};
+
+/** Modules load at run time, so the compiler can't stop a placement that no area shows. */
+function createNavigationRegistry(hostPolicy: CreateStudioContributionRegistryOptions<StudioNavigationContribution>["hostPolicy"]): StudioContributionRegistry<StudioNavigationContribution> {
+  const registry = createContributionRegistry<StudioNavigationContribution>({ slot: studioSlots.navigation, hostPolicy });
+  return {
+    ...registry,
+    add(item) {
+      if (item.placement && !Object.hasOwn(navigationPlacements, item.placement)) {
+        throw new Error(`Navigation entry "${item.id}" has an unknown placement "${item.placement}". Use one of: ${Object.keys(navigationPlacements).join(", ")}.`);
+      }
+      registry.add(item);
+    }
+  };
+}
+
 function createFeatureAreaRegistry(
   navigation: StudioContributionRegistry<StudioNavigationContribution>,
   routes: StudioContributionRegistry<StudioRouteContribution>
@@ -154,7 +174,6 @@ function createNavigationContributions(featureArea: StudioFeatureAreaContributio
         path: item.path,
         activePathPrefix: item.path,
         order: item.order ?? (featureArea.order ?? 500) + index + 1,
-        iconColor: item.iconColor ?? parent.iconColor,
         icon: item.icon,
         parentId: item.parentId ?? (item.placement ? undefined : parent.id),
         ...copyPlacementMetadata(item)
@@ -176,7 +195,6 @@ function createNavigationContribution(
     path: nav.path,
     activePathPrefix,
     order: nav.order ?? featureArea.order,
-    iconColor: nav.iconColor,
     icon: nav.icon,
     ...copyPlacementMetadata(nav)
   };

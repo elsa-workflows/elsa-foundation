@@ -3,11 +3,7 @@ using System.Security.Cryptography;
 
 namespace Kernel.Durable;
 
-internal sealed record FoundationSelfIssuer(Func<string, string> Handle,
-    Func<string, int, IReadOnlyList<ParkTimerRecipe>, CancellationToken, ValueTask<bool>>? CheckTimerRearms = null)
-{
-    internal bool RearmsTimers => CheckTimerRearms is not null;
-}
+internal sealed record FoundationSelfIssuer(Func<string, string> Handle);
 
 internal static class FoundationSelfSend
 {

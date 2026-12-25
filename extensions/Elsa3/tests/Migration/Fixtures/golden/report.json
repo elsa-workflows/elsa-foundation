@@ -1431,7 +1431,6 @@
       "KernelActivitiesHttp",
       "KernelActivitiesScheduling",
       "Mediator",
-      "MemoryCache",
       "Primitives",
       "Serialization",
       "Tasks",

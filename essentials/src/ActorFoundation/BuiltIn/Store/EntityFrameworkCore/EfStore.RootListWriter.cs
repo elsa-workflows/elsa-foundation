@@ -1,10 +1,7 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
-// FirstTurnWriter and RootTurnWriter write the list themselves. Every other statement that changes a workflow's status, end or park
-// is followed in its transaction by one statement that projects the workflow's row into the list.
 public sealed partial class EfStore
 {
     /// <summary>What the list keeps of a header: its type and labels as the readers compare them, and the keys of its definition and correlation id.</summary>
@@ -34,14 +31,5 @@ public sealed partial class EfStore
         }
         catch (JsonException error) { throw new StoreFormatException("A root header is not valid JSON.", error); }
         throw new StoreFormatException("A root header has no Model or Labels for the actor list.");
-    }
-
-    /// <summary>
-    /// Projects one root's checkpoint row through EF's connection after a statement changed it. <paramref name="header"/> is
-    /// the header the statement wrote, or null when it left the header as it was.
-    /// </summary>
-    internal static async Task WriteRootListAsync(KernelDb db, string actor, string? header, CancellationToken token)
-    {
-        await RootListStatements.For(db).WriteAsync(db, actor, header, token);
     }
 }

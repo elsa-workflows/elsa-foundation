@@ -45,7 +45,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             ?? throw new WorkflowExecutableNotFoundException(request.ArtifactId);
         var sources = new WorkflowExecutableStartSourceResolver(services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(), clock);
         var authority = services.GetRequiredService<IWorkflowActivationAuthority>();
-        var mode = KernelPersistenceMode.Resolve(services, executable);
+        var mode = services.GetRequiredService<IRuntimePersistenceModeResolver>().Resolve(executable);
         // Atomic admission re-checks the exact source and slot under FOR SHARE in its commit (#6350): this route takes the
         // slot from the served snapshot and the source from the cache while that snapshot is current, and reads neither here.
         var atomic = fencesPublicationAtAdmission && mode != PersistenceMode.Ephemeral;
@@ -139,8 +139,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         {
             var served = Served(reference);
             var current = await authority.FindAsync(reference.DefinitionId, served.SlotName, cancellationToken);
-            if (current is null || current.SlotId != served.SlotId || current.ActiveActivationId != served.ActivationId ||
-                current.Revision != served.Revision || serving.Find(served.SlotId) != served)
+            if (!served.IsNamedBy(current) || serving.Find(served.SlotId) != served)
                 throw Rejected();
             return served;
         }

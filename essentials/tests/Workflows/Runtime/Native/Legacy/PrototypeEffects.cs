@@ -86,7 +86,7 @@ public sealed class PrototypeEffectModel(NativeExecutionModel model, Action<Nati
         public string Send(Contract.ActorRef target, string kind, object? payload, long? dueAt) => turn.Send(target, kind, payload, dueAt);
         public void Recall(string id) => turn.Recall(id);
         public Contract.ActorRef Start(Models.WorkflowStart start, Contract.Placement placement, bool detached) => turn.Start(start, placement, detached);
-        public void StartJob(string key, object? arguments, TimeSpan? timeout) => turn.StartJob(key, arguments, timeout);
+        public void StartJob(string key, object? arguments, TimeSpan? timeout, string? pool) => turn.StartJob(key, arguments, timeout, pool);
         public void CancelJob(string key) => turn.CancelJob(key);
         public void Hold(Contract.Message message) => turn.Hold(message);
         public void Subscribe(string key, string wait, bool keep) => turn.Subscribe(key, wait, keep);

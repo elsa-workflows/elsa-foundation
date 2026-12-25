@@ -46,7 +46,6 @@ public sealed class ActorFoundationSqlServerDbContext(DbContextOptions<ActorFoun
         // A table without a clustered index keeps the pages that its deleted rows leave empty, so another index orders these.
         Order<MessageEntity>(nameof(MessageEntity.Seq)).IsUnique();
         Order<SubscriptionEntity>(nameof(SubscriptionEntity.Actor));
-        Order<ProtectedTimedJobEntity>(nameof(ProtectedTimedJobEntity.Actor));
         Order<ParkSkippedEventEntity>(nameof(ParkSkippedEventEntity.Reference));
         Order<EventLiveReceiptEntity>(nameof(EventLiveReceiptEntity.Occurrence));
         Order<PagedEventStartEntity>(nameof(PagedEventStartEntity.Occurrence));

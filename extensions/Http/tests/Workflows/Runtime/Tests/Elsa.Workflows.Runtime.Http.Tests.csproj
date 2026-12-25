@@ -18,7 +18,6 @@
     <!-- CShells core: a composition test activates a real shell (AddCShells + IShellRegistry) to prove the Tasks
          feature schedules the route-table convergence pump and that it runs (#2190). -->
     <PackageReference Include="CShells" />
-    <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
   </ItemGroup>
 
   <ItemGroup>

@@ -60,7 +60,7 @@ internal static partial class SqliteHostLifetimeChecks
                     "the original Delete operation stays replayable after retirement");
 
                 var ended = (await reader.ReadFirstRootAsync(scope.Tenant, leftovers.Id, token))!;
-                using (var probed = new SqliteLeftoverProbe(ended.Actor.Id, "i.\"Parent\" IS NULL OR"))
+                using (var probed = new SqliteLeftoverProbe(ended.Actor.Id))
                 {
                     Require(await DeleteAsync(leftovers, "leftovers", Seal(ended, leftovers)) is { Outcome: Contract.AdmissionOutcome.Accepted },
                         "a Delete is admitted for the run that gets leftovers");
@@ -109,7 +109,7 @@ internal static partial class SqliteHostLifetimeChecks
                 { Outcome: Contract.AdmissionOutcome.Accepted }, "the ready job-issuing input precedes the admitted compound operation");
 
             await using var successor = OpenHost();
-            using (var probed = new SqliteLeftoverProbe(before.Actor.Id, "i.\"Parent\" IS NULL OR", SqliteLeftoverProbe.RunningLeftovers))
+            using (var probed = new SqliteLeftoverProbe(before.Actor.Id, SqliteLeftoverProbe.RunningLeftovers))
             {
                 await successor.StartAsync(token);
                 await WaitForRetirementAsync(before.Actor.Id, InstanceStatus.Cancelled);

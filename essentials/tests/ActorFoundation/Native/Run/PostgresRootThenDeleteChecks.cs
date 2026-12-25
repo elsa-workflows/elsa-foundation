@@ -86,9 +86,7 @@ internal static class PostgresRootThenDeleteChecks
             "the earlier Terminate and the selected ThenDelete are admitted before the owner runs");
 
         await CheckWireFraming(removable);
-        await VerifyRollback(removable, RollbackFault.SuppressMarker);
-        await VerifyRollback(removable, RollbackFault.RetainWire);
-        await VerifyRollback(removable, RollbackFault.ChangeTerminalTime);
+        await VerifyRollback(removable);
         EfStore.RootImage endedBeforeDelivery;
         EfStore.RootImage finishedBeforeAdmission;
         await using (var owner = await Own("successor"))
@@ -161,7 +159,7 @@ internal static class PostgresRootThenDeleteChecks
                 "the combined command has its own envelope and the reader recognizes it");
         }
 
-        async Task VerifyRollback(EfStore.RootImage current, RollbackFault fault)
+        async Task VerifyRollback(EfStore.RootImage current)
         {
             var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, remove.Id, stop))!;
             var store = Store();
@@ -177,41 +175,16 @@ internal static class PostgresRootThenDeleteChecks
             try
             {
                 await using var db = Open();
-                if (fault == RollbackFault.SuppressMarker)
-                    await db.Database.ExecuteSqlRawAsync("""
-                        CREATE FUNCTION fixture_skip_termination_marker() RETURNS trigger LANGUAGE plpgsql AS $fn$
-                        BEGIN RETURN NULL; END
-                        $fn$;
-                        CREATE TRIGGER fixture_skip_termination_marker BEFORE INSERT ON "elsa_engine_journal"
-                        FOR EACH ROW WHEN (NEW."Revision" = -1) EXECUTE FUNCTION fixture_skip_termination_marker();
-                        """, stop);
-                else
-                {
-                    await db.Database.ExecuteSqlRawAsync("""
-                        CREATE FUNCTION fixture_change_retirement_marker() RETURNS trigger LANGUAGE plpgsql AS $fn$
-                        BEGIN
-                            IF TG_ARGV[0] = 'time' THEN
-                                NEW."TerminalAt" = NEW."TerminalAt" + 1000;
-                            ELSE
-                                NEW."StateWire" = OLD."StateWire";
-                            END IF;
-                            RETURN NEW;
-                        END
-                        $fn$;
-                        """, stop);
-                    await db.Database.ExecuteSqlRawAsync(fault switch
-                    {
-                        RollbackFault.RetainWire => """
-                            CREATE TRIGGER fixture_change_retirement_marker BEFORE UPDATE ON "elsa_engine_actor"
-                            FOR EACH ROW WHEN (NEW."Retired") EXECUTE FUNCTION fixture_change_retirement_marker('wire');
-                            """,
-                        _ => """
-                            CREATE TRIGGER fixture_change_retirement_marker BEFORE UPDATE ON "elsa_engine_actor"
-                            FOR EACH ROW WHEN (NEW."Retired") EXECUTE FUNCTION fixture_change_retirement_marker('time');
-                            """
-                    }, stop);
-                }
-                var stopped = !(await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []), stop)).Landed;
+                await db.Database.ExecuteSqlRawAsync("""
+                    CREATE FUNCTION fixture_refuse_deletion_marker() RETURNS trigger LANGUAGE plpgsql AS $fn$
+                    BEGIN RAISE EXCEPTION 'fixture refused deletion marker' USING ERRCODE = '23514'; END
+                    $fn$;
+                    CREATE TRIGGER fixture_refuse_deletion_marker BEFORE INSERT ON "elsa_engine_journal"
+                        FOR EACH ROW WHEN (NEW."Revision" = -1) EXECUTE FUNCTION fixture_refuse_deletion_marker();
+                    """, stop);
+                var stopped = false;
+                try { await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []), stop); }
+                catch (StoreException error) when (error.Failure == Failure.Definite) { stopped = true; }
                 var after = await cold.ReadFirstRootAsync(tenant.Tenant, remove.Id, stop);
                 Check(stopped && after is { Status: InstanceStatus.Running, TerminalRevision: null, TerminalAt: null } &&
                     after.Revision == current.Revision && after.State == current.State &&
@@ -219,17 +192,15 @@ internal static class PostgresRootThenDeleteChecks
                     (await admission.ReadDueRootOperatorAsync(tenant.Tenant, remove.Id, stop)) == command &&
                     (await cold.ReadJournalOfAsync(0, current.Actor.Id, 0, stop)).SequenceEqual(history) &&
                     await db.Partitions.Select(partition => partition.Position).SingleAsync(stop) == lease.Position,
-                    $"{fault} rolls back termination, checkpoint, operator input, journal, projection and fence");
+                    "a refused deletion rolls back termination, checkpoint, operator input, journal, projection and fence");
             }
             finally
             {
                 using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
                 await using var db = Open();
                 await db.Database.ExecuteSqlRawAsync("""
-                    DROP TRIGGER IF EXISTS fixture_skip_termination_marker ON "elsa_engine_journal";
-                    DROP FUNCTION IF EXISTS fixture_skip_termination_marker();
-                    DROP TRIGGER IF EXISTS fixture_change_retirement_marker ON "elsa_engine_actor";
-                    DROP FUNCTION IF EXISTS fixture_change_retirement_marker();
+                    DROP TRIGGER IF EXISTS fixture_refuse_deletion_marker ON "elsa_engine_journal";
+                    DROP FUNCTION IF EXISTS fixture_refuse_deletion_marker();
                     """, cleanup.Token);
                 await store.ReleaseAsync(0, lease.Epoch, cleanup.Token);
             }
@@ -271,8 +242,6 @@ internal static class PostgresRootThenDeleteChecks
             FROM "elsa_engine_actor" WHERE "Id" = {id}
             """).SingleAsync(stop);
     }
-
-    private enum RollbackFault { SuppressMarker, RetainWire, ChangeTerminalTime }
 
     private sealed record PhysicalMarker(string State, int? WireBytes, string? Header, bool Retired, InstanceStatus Status, long Revision, long? TerminalRevision, long? TerminalAt);
 

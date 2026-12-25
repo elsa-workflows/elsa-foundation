@@ -101,7 +101,7 @@ public sealed class Elsa3MemoryReferenceImportTests
             }),
             variables:
             [
-                new Elsa3Variable { Id = "variable-total", Name = "total", TypeName = "Int32", Value = "0" },
+                new Elsa3Variable { Id = "variable-total", Name = "total", TypeName = "String", Value = "0" },
             ]);
 
         return Case(definition, [Consumer()], [memoryId], version =>
@@ -165,14 +165,14 @@ public sealed class Elsa3MemoryReferenceImportTests
     {
         var definition = Workflow("javascript", Activity("javascript-node", "Elsa.Consumer", new Dictionary<string, JsonElement>
         {
-            ["Value"] = Argument("JavaScript", "40 + 2"),
+            ["Value"] = Argument("JavaScript", "'40' + 2"),
         }));
 
         return Case(definition, [Consumer()], [], version =>
         {
             var expression = ReadPortableExpression(ReadValue(FindInput(version, "javascript-node", ValueInputKey)));
             Assert.Equal("JavaScript", expression.Language);
-            Assert.Equal("40 + 2", expression.Source);
+            Assert.Equal("'40' + 2", expression.Source);
             Assert.Empty(expression.Parameters);
             Assert.Equal(ExpressionCapabilityProfiles.BindingReadonlyV1, expression.CapabilityProfile);
         });

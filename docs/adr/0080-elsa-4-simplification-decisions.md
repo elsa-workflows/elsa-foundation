@@ -352,13 +352,12 @@ Studio:
 |---|---|---|
 | `Durable` | After every activity | Resumes at the last completed activity |
 | `Balanced` (default) | On suspend, fault, completion, end of burst, and every N activities | Activities since the last commit run again (at-least-once) |
-| `Ephemeral` | Only on suspend or fault, plus a completion record unless `RecordCompletion` is off | A run that never suspended leaves only its completion record, or no trace with `RecordCompletion` off |
+| `Ephemeral` | On fault, and once the run starts a background activity or a child, sends or waits for an event, or waits longer than a short time (ADR 0099 section 6) | A run without a commit is lost; it is not started again |
 
 `Immediate`/`Coalesced` and `CommitStrategyType` are removed. Suspend, bookmark and fault checkpoints are flushed
-in every mode (ADR 0032). The completion checkpoint is flushed in every mode, with one opt-in exception: under
-`Ephemeral` with `RecordCompletion` off, a run that completes without ever having been persisted writes no
-record at all. A run that already has a record (because it suspended or faulted earlier) always gets its
-completion flushed, so no stored run is left looking suspended.
+in every mode (ADR 0032). The completion checkpoint is flushed in every mode, with one exception: under `Ephemeral`,
+a run that completes without ever having been persisted writes no record at all. A run that already has a record
+always gets its completion flushed, so no stored run is left looking suspended.
 
 ADR 0073 D7 is amended: **deterministic** budgets on EF command counts per reference workflow are correctness
 gates, not performance measurement, and run in CI. Wall-clock timing stays retired. The Runtime Throughput

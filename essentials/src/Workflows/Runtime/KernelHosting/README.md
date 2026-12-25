@@ -32,7 +32,7 @@ Not covered: the owner's commit, which writes partition, position, epoch and rev
 
 ## Background jobs
 
-Every host runs background jobs, also those of workflows that another host owns. `JobsPerHost` (64) limits how many this host runs at once, and `JobsPerWorkflow` (2) how many of one workflow run at once over all hosts. Raise `JobsPerHost` when the host has CPU and memory left and the log says that the job queue is full. `JobAttempts` and `Jobs` limit how often [failed jobs](../../../../../docs/architecture/job-workers.md#a-job-that-fails) run again. See [what is built](../../../../../docs/architecture/job-workers.md#what-is-built) for failures, shutdown and the full queue.
+Every host runs background jobs, also those of workflows that another host owns. With `JobPools` it runs only the jobs of the [worker pools](../../../../../docs/architecture/job-workers.md#worker-pools) that it names. `JobsPerHost` (64) limits how many this host runs at once, and `JobsPerWorkflow` (2) how many of one workflow run at once over all hosts. Raise `JobsPerHost` when the host has CPU and memory left and the log says that the job queue is full. `JobAttempts` and `Jobs` limit how often [failed jobs](../../../../../docs/architecture/job-workers.md#a-job-that-fails) run again. See [what is built](../../../../../docs/architecture/job-workers.md#what-is-built) for failures, shutdown and the full queue.
 
 ## Published starts on PostgreSQL reach their owner at once
 

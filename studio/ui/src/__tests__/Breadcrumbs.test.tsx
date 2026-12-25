@@ -59,8 +59,9 @@ describe("StudioBreadcrumbs", () => {
     expect(host.querySelector("nav")).toBeNull();
     expect(outlet.querySelectorAll("nav")).toHaveLength(1);
     expect(outlet.querySelector("a")?.getAttribute("href")).toBe("/definitions");
-    expect(outlet.querySelector('[aria-current="page"]')?.textContent).toBe("Saved views");
-    expect(render(trail).querySelector("nav")).not.toBeNull();
+    // The page's own title names it in the shell; a standalone host shows the whole trail.
+    expect(outlet.textContent).not.toContain("Saved views");
+    expect(render(trail).querySelector('[aria-current="page"]')?.textContent).toBe("Saved views");
   });
 
   it("places an opt-in trail above the page title and apart from header actions", () => {

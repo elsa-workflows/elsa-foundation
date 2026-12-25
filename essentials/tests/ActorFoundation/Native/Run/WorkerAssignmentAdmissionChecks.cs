@@ -545,6 +545,11 @@ internal static class WorkerAssignmentAdmissionChecks
                 var (job, sibling) = (JobOf(siblings[0]), JobOf(siblings[1]));
                 var result = new JobFinished(JobKey, Json.Write("late value"), null);
 
+                // A pool of their own keeps the jobs of earlier checks out of the counts.
+                var queue = new JobQueue(Tenant, "retry");
+                await UpdateAsync($"""UPDATE "elsa_engine_worker_assignment" SET "Pool" = {queue.Pool} WHERE "Actor" IN ({job.Actor}, {sibling.Actor})""");
+                Check(await CountStartableAsync(jobsPerWorkflow: 2) == 2 && await CountStartableAsync(jobsPerWorkflow: 1) == 1, "a free worker cannot start more jobs of a workflow than its limit");
+
                 // The only slot of the origin.
                 Task<Grant?> AssignAsync(Identity target, int priorAttempt, TimeSpan lease) =>
                     retryStore.TryGrantWorkerJobAsync(target, "retry-worker", 1, lease, token, priorAttempt);
@@ -568,14 +573,19 @@ internal static class WorkerAssignmentAdmissionChecks
                     await workers.StageWorkerCompletionAsync(first, result, token) == Stage.Refused &&
                     await RetryStateAsync(job) is { FailedAttempts: 1, AvailableAt: not null, Slot: null, EnteredAt: null },
                     "a failure counts once however often it is reported, and its attempt can report nothing else");
-                Check((await workers.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.All(queued => queued.Job != job) &&
-                    await AssignAsync(job, 1, TimeSpan.FromSeconds(1)) is null, "no worker gets the job during the delay");
+                Check((await workers.ReadQueuedWorkerJobsAsync(queue, 0, null, 24, token)).Jobs.All(queued => queued.Job != job) &&
+                    await AssignAsync(job, 1, TimeSpan.FromSeconds(1)) is null &&
+                    await CountStartableAsync(jobsPerWorkflow: 2) == 1, "no worker gets the job during the delay");
                 var other = await AssignAsync(sibling, 0, TimeSpan.FromSeconds(30)) ?? throw new InvalidOperationException("The delayed job kept its slot.");
+                Check(await CountStartableAsync(jobsPerWorkflow: 1) == 0, "a workflow without a free slot has no job to start");
                 Check(await workers.TryReleaseWorkerGrantAsync(other, token), "the sibling used the slot during the delay");
+                await UpdateAsync($"""UPDATE "elsa_engine_actor" SET "Suspended" = TRUE WHERE "Id" = {sibling.Actor}""");
+                Check(await CountStartableAsync(jobsPerWorkflow: 2) == 0, "a suspended workflow has no job to start");
+                await UpdateAsync($"""UPDATE "elsa_engine_actor" SET "Suspended" = FALSE WHERE "Id" = {sibling.Actor}""");
 
                 var available = (await RetryStateAsync(job)).AvailableAt!.Value;
                 while (await retryStore.ReadRootTimedJobPublicationTimeAsync(token) < available) await Task.Delay(20, token);
-                Check((await workers.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.Any(queued => queued.Job == job),
+                Check((await workers.ReadQueuedWorkerJobsAsync(queue, 0, null, 24, token)).Jobs.Any(queued => queued.Job == job),
                     "the job waits for a worker again after the delay");
                 var second = await AssignAsync(job, 1, TimeSpan.FromSeconds(1)) ?? throw new InvalidOperationException("Missing second grant.");
                 Check(second.AttemptNumber == 2 && second.Deadline == first.Deadline && await retryStore.TryEnterWorkerJobAsync(second, token) is not null,
@@ -586,6 +596,15 @@ internal static class WorkerAssignmentAdmissionChecks
                     await RetryStateAsync(job) is { FailedAttempts: 1, AvailableAt: null, Slot: null },
                     "a lost worker is no failure, and the job is available at once");
                 await owner.ReleaseAsync(token);
+
+                async Task<int> CountStartableAsync(int jobsPerWorkflow) =>
+                    (await workers.CountWorkerJobsAsync(queue, 1_000, jobsPerWorkflow, token)).Waiting;
+
+                async Task UpdateAsync(FormattableString sql)
+                {
+                    await using var db = Open();
+                    await db.Database.ExecuteSqlAsync(sql, token);
+                }
 
                 static Identity JobOf(AdmissionRow row) => new(Tenant, row.Partition, row.Actor, row.Creation, JobKey, row.Generation);
 
@@ -1326,11 +1345,10 @@ internal static class WorkerAssignmentAdmissionChecks
                             "ordinary unrelated input was admitted to the attached actor");
                     await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { ParkAt: not null });
                     var parked = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
-                    var protectedRows = await ProtectedAsync();
                     Check(parked is { Status: InstanceStatus.Faulted, TerminalRevision: null, Revision: 3 } &&
                         parked.Jobs == parent.Jobs && parked.Children == parent.Children && (await TimedAsync(read)).SequenceEqual(rows) &&
-                        (await ReadOwnAssignmentsAsync()).SequenceEqual(entered) && protectedRows.SequenceEqual(rows.Select(row => row.Id).Order(StringComparer.Ordinal)),
-                        "ordinary Park keeps exact timed rows, protections and the entered grant");
+                        (await ReadOwnAssignmentsAsync()).SequenceEqual(entered),
+                        "ordinary Park keeps exact timed rows and the entered grant");
                     if (retainReceipt && !brokenResult)
                     {
                         var receipt = store.QueueWorkerJobResultAsync(owner, grant!, outcome, TimeSpan.FromSeconds(35), TimeSpan.FromMinutes(2), token);
@@ -1338,11 +1356,9 @@ internal static class WorkerAssignmentAdmissionChecks
                         Check(await receipt == ResultDisposition.Accepted, "timely result exchanged while Park stays selected");
                         rows = await TimedAsync(read);
                         entered = await ReadOwnAssignmentsAsync();
-                        protectedRows = await ProtectedAsync();
                         Check(rows.Count(row => row.JobGeneration == last.Generation && row.Kind == Kinds.JobFinished) == 1 &&
-                            entered[^1] is { Slot: null, ReceiptUntil: not null } &&
-                            protectedRows.SequenceEqual(rows.Select(row => row.Id).Order(StringComparer.Ordinal)),
-                            "the result replaced its pair, transferred protection and kept the exact receipt");
+                            entered[^1] is { Slot: null, ReceiptUntil: not null },
+                            "the result replaced its pair and kept the exact receipt");
                     }
 
                     var parkRevision = await read.Database.SqlQuery<long>($"""
@@ -1493,13 +1509,10 @@ internal static class WorkerAssignmentAdmissionChecks
                         var page = await LedgerAsync();
                         Check(page.Length == (pending ? 1 : 0) && (!pending || page[0] == new CascadeLedger(terminalRevision, CascadeProtocol.PageLimit)),
                             "exact jobs-first continuation and cursor");
-                        // The consumed result takes the first position of the first page.
-                        var settled = brokenResult && settledJobs > 0 ? settledJobs - 1 : settledJobs;
-                        var live = rows.Where(row => row.JobGeneration >= settled).ToArray();
+                        var live = rows.Where(row => row.JobGeneration >= settledJobs).ToArray();
                         Check((await TimedAsync(read)).SequenceEqual(live) &&
-                            (await ProtectedAsync()).SequenceEqual(live.Select(row => row.Id).Order(StringComparer.Ordinal)) &&
-                            (await ReadOwnAssignmentsAsync()).SequenceEqual(entered.Where(row => row.Generation >= settled || row.ReceiptUntil is not null)),
-                            $"exact protected timed and assignment suffix after {settledJobs} logical jobs");
+                            (await ReadOwnAssignmentsAsync()).SequenceEqual(entered.Where(row => row.Generation >= settledJobs || row.ReceiptUntil is not null)),
+                            $"exact timed and assignment suffix after {settledJobs} logical jobs");
                         if (sentChildren is { } sent)
                         {
                             var dispatched = await read.Database.SqlQuery<string>($"""
@@ -1509,10 +1522,6 @@ internal static class WorkerAssignmentAdmissionChecks
                             Check(dispatched.SequenceEqual(children.Take(sent).Select(child => child.Id)), "exact ordered descendant commands");
                         }
                     }
-
-                    async Task<string[]> ProtectedAsync() => (await read.Database.SqlQuery<string>($"""
-                        SELECT "Id" AS "Value" FROM "elsa_engine_protected_timed_job" WHERE "Actor" = {parent.Actor.Id}
-                        """).ToArrayAsync(token)).Order(StringComparer.Ordinal).ToArray();
                 }
 
                 async Task<AdmissionRow[]> ReadOwnAssignmentsAsync() => (await ReadAssignmentsAsync()).Where(row => !parkAttached || row.Actor == parent.Actor.Id)
@@ -2683,7 +2692,8 @@ internal static class WorkerAssignmentAdmissionChecks
                 AbortAdmission = false;
                 throw new InvalidOperationException(Injected);
             }
-            if (AbortRemoval && command.CommandText.StartsWith("DELETE FROM \"elsa_engine_worker_assignment\"", StringComparison.Ordinal))
+            if (AbortRemoval && command.CommandText.StartsWith("DELETE FROM", StringComparison.Ordinal) &&
+                command.CommandText.Contains("elsa_engine_worker_assignment", StringComparison.Ordinal))
             {
                 Check(command.Transaction is not null && result == 1, "terminal grant removal is staged inside the fenced checkpoint transaction");
                 AbortRemoval = false;
