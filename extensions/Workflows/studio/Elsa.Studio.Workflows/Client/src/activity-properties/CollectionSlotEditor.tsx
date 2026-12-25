@@ -81,7 +81,7 @@ export function CollectionSlotEditor({ activity, collection, readOnly, onChange,
           removeLabel={`Remove ${collection.itemName} ${index + 1}`}
         >
           {collection.itemName === "case" && !(item[collection.labelProperty] as string).trim()
-            ? <p className="wf-muted" role="note">A non-blank case label is needed to expose an outcome port.</p> : null}
+            ? <p className="wf-muted" role="note">A case with a blank label continues through the Done port.</p> : null}
           {collection.conditionProperty && collection.itemIdProperty ? <>
             {item[collection.conditionProperty] != null ? renderCondition?.(item) : <div className="wf-slot-collection-priority">
               <p className="wf-muted">Matches Value against this case label.</p>

@@ -23,7 +23,7 @@ internal static class Elsa3SwitchSafety
             foreach (var slot in owner.Slots.Where(slot => slot.SlotName is CaseSlot or "Switch.Default"))
             {
                 var branch = slot.SlotName == CaseSlot ? $"Case '{slot.Label}'" : "Default";
-                if (slot.SlotName == CaseSlot && slot.Label is "Break" or "Done")
+                if (slot.SlotName == CaseSlot && slot.Label?.Trim() is "Break" or "Done")
                     plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Error(plan, owner,
                         Elsa3ActivityDiagnosticCodes.UnsupportedMode,
                         $"A case of this Switch is named '{slot.Label}'. In Elsa 4 the names 'Break' and 'Done' have a fixed meaning as outcomes of an activity, so a case of a Switch that runs every matching case (mode MatchAny) cannot have that name.",
@@ -60,7 +60,7 @@ internal static class Elsa3SwitchSafety
             return names is null || !namedBreakConsumed && names.Contains("Break", StringComparer.Ordinal) ? node : null;
         }
 
-        if (!namedBreakConsumed && type == Switch && node.Slots.Any(slot => slot.SlotName == CaseSlot && slot.Label == "Break" && !IsProvenFalse(node, slot)))
+        if (!namedBreakConsumed && type == Switch && node.Slots.Any(slot => slot.SlotName == CaseSlot && slot.Label?.Trim() == "Break" && !IsProvenFalse(node, slot)))
             return node;
 
         var loop = type is "Elsa.For" or "Elsa.ForEach"
@@ -109,6 +109,6 @@ internal static class Elsa3SwitchSafety
         if (node.EffectiveScriptInvalidDoneSelection) return true;
         if (node.Resolved?.ActivityTypeKey != Switch || node.StructureFields.GetValueOrDefault("mode") is not "MatchAny") return false;
         var possible = node.Slots.Where(slot => slot.SlotName == CaseSlot && !IsProvenFalse(node, slot)).ToArray();
-        return possible.Any(slot => slot.Label == "Done") && possible.Any(slot => slot.Label != "Done");
+        return possible.Any(slot => slot.Label?.Trim() == "Done") && possible.Any(slot => slot.Label?.Trim() != "Done");
     }
 }

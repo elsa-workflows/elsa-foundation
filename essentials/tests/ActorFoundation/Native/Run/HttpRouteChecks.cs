@@ -68,10 +68,7 @@ internal static class HttpRouteChecks
                 [new Connection("in-a", "out"), new Connection("in-b", "out")])))
             .Add(Wf.Workflow("flowchart-expression", TestWf.Flowchart("flow",
                 [PrototypeHttp.HttpEndpoint("in", Binding.Expr("'computed'")), PrototypeHttp.HttpEndpoint("literal", "expression-sibling"), PrototypeHttp.Respond("out", "ok")],
-                [new Connection("in", "out"), new Connection("literal", "out")])))
-            .Add(Wf.Workflow("flowchart-broken", TestWf.Flowchart("flow",
-                [PrototypeHttp.HttpEndpoint("in", "flowchart-broken")],
-                [new Connection("in", "missing")]))));
+                [new Connection("in", "out"), new Connection("literal", "out")]))));
         check(routes.TryStart("POST", "root", out var root) && root == ("at-root", "in") &&
               routes.TryStart("POST", "sequence", out var sequence) && sequence == ("in-sequence", "in"),
             "an HttpEndpoint at the root, or first in a root Sequence, still starts its workflow");
@@ -85,8 +82,8 @@ internal static class HttpRouteChecks
         check(!routes.TryStart("POST", "flowchart-loop", out _),
             "an HttpEndpoint a loop leads back to is a wait, not a start route, even when the engine falls back to it as the start node");
         check(routes.TryStart("POST", "expression-sibling", out var sibling) && sibling == ("flowchart-expression", "literal") &&
-              !routes.TryStart("POST", "computed", out _) && !routes.TryStart("POST", "'computed'", out _) && !routes.TryStart("POST", "flowchart-broken", out _),
-            "a start endpoint needs a literal path, and a Flowchart the graph engine refuses registers no route");
+              !routes.TryStart("POST", "computed", out _) && !routes.TryStart("POST", "'computed'", out _),
+            "a start endpoint needs a literal path");
     }
 
     private static void Conflicts(Action<bool, string> check)

@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.KernelHost.TestSupport;
 using Kernel.Foundation.InMemory;
 using Kernel.Native;
 using System.Text.Json;
@@ -29,12 +30,15 @@ internal static class StructuredMigrationChecks
             var wait = checkpoint.Waits.Values.Single();
             Check(wait.Kind == "job" && checkpoint.Frames[wait.Frame].Node == "service" && withJob.HasPendingJob(wait.Key),
                 "the stored background wait has its exact pending ticket");
-            Check(StructuredMigration.Validate(job, job, checkpoint) == StructuredMigrationFinding.UnsupportedCheckpoint,
+            Check(Validate(job, job, checkpoint) == StructuredMigrationFinding.UnsupportedCheckpoint,
                 "an outstanding background job refuses migration even to the same definition");
         }
         await CheckQueuedWork(check);
         await CheckScopedOutputContract(check);
     }
+
+    private static StructuredMigrationFinding? Validate(Workflow source, Workflow target, NativeState state) =>
+        StructuredMigration.Validate(source, target, state, Compiled.Containers(), out _);
 
     private static async Task CheckScopedOutputContract(Action<bool, string> check)
     {
@@ -54,9 +58,9 @@ internal static class StructuredMigrationChecks
         await using var actor = await WaitingActor.StartAsync(source, Modes.Durable, singleTurn: true);
         var state = Json.Read<NativeState>(actor.Checkpoint());
         check(state.Agenda.Any(work => work.Node == "output"), "the scoped output is queued at the migration checkpoint");
-        check(StructuredMigration.Validate(source, source, state) == StructuredMigrationFinding.UnsupportedCheckpoint,
+        check(Validate(source, source, state) == StructuredMigrationFinding.UnsupportedCheckpoint,
             "an unchanged scoped Graph still requires its own migration support");
-        check(StructuredMigration.Validate(source, target, state) == StructuredMigrationFinding.AuthoredNode,
+        check(Validate(source, target, state) == StructuredMigrationFinding.AuthoredNode,
             "migration detects a different assignment contract on a live scoped output");
 
         static Workflow GraphWithOutput(GraphOutputAssignment? assignment)
@@ -75,13 +79,13 @@ internal static class StructuredMigrationChecks
         {
             var state = Json.Read<NativeState>(actor.Checkpoint());
             check(state.Waits.Values.Single().Key == "event:ready" &&
-                StructuredMigration.Validate(loop, Wf.Workflow("loop-same",
+                Validate(loop, Wf.Workflow("loop-same",
                     TestWf.ForEach("loop", Binding.Literal(new[] { 1, 2 }), Wait())), state) is null,
                 "ForEach can keep its current iteration and unchanged body slot");
-            check(StructuredMigration.Validate(loop, Wf.Workflow("loop-change-items",
+            check(Validate(loop, Wf.Workflow("loop-change-items",
                 TestWf.ForEach("loop", Binding.Literal(new[] { 2, 1 }), Wait())), state) == StructuredMigrationFinding.AuthoredNode,
                 "ForEach rejects a changed ordered items binding");
-            check(StructuredMigration.Validate(loop, Wf.Workflow("loop-change-body",
+            check(Validate(loop, Wf.Workflow("loop-change-body",
                 TestWf.ForEach("loop", Binding.Literal(new[] { 1, 2 }), TestWf.Event("replacement", "ready"))), state)
                 == StructuredMigrationFinding.LiveNode, "ForEach refuses a replacement for the live body ID");
         }
@@ -91,7 +95,7 @@ internal static class StructuredMigrationChecks
         {
             var state = Json.Read<NativeState>(actor.Checkpoint());
             check(state.Waits.Values.Single().Key == "event:ready" &&
-                StructuredMigration.Validate(graph, graph, state) == StructuredMigrationFinding.UnsupportedCheckpoint,
+                Validate(graph, graph, state) == StructuredMigrationFinding.UnsupportedCheckpoint,
                 "a live Flowchart requires its own token-state validator");
         }
 
@@ -100,15 +104,15 @@ internal static class StructuredMigrationChecks
         {
             var state = Json.Read<NativeState>(actor.Checkpoint());
             check(state.Waits.Values.Single().Key == "event:ready" &&
-                StructuredMigration.Validate(whileLoop, Wf.Workflow("while-same", TestWf.While("while", true, Wait())), state) is null,
+                Validate(whileLoop, Wf.Workflow("while-same", TestWf.While("while", true, Wait())), state) is null,
                 "While can keep its body and current iteration");
-            check(StructuredMigration.Validate(whileLoop, Wf.Workflow("while-different",
+            check(Validate(whileLoop, Wf.Workflow("while-different",
                 TestWf.While("while", true, TestWf.Event("other", "ready"))), state) == StructuredMigrationFinding.LiveNode,
                 "While cannot replace a live body");
             // Spec 1232: the UndefinedAsNull policy decides what the loop's later expressions yield.
             var otherPolicy = new Workflow("while-policy", TestWf.While("while", true, Wait())) { UndefinedAsNull = true };
-            check(StructuredMigration.Validate(whileLoop, otherPolicy, state) == StructuredMigrationFinding.ValuePolicy &&
-                StructuredMigration.Validate(otherPolicy, new Workflow("while-policy-same", TestWf.While("while", true, Wait())) { UndefinedAsNull = true }, state) is null,
+            check(Validate(whileLoop, otherPolicy, state) == StructuredMigrationFinding.ValuePolicy &&
+                Validate(otherPolicy, new Workflow("while-policy-same", TestWf.While("while", true, Wait())) { UndefinedAsNull = true }, state) is null,
                 "a version with another UndefinedAsNull policy is refused, and one with the same policy is not");
             // The policy is part of what a suspended activity recovers against, and a workflow without it describes as before.
             check(NativeRecoveryMaterial.Describe(whileLoop)["undefinedAsNull"] is null &&
@@ -118,13 +122,13 @@ internal static class StructuredMigrationChecks
             // Spec 1222 FR-008: what a live node's expression may read by a computed name is part of its binding.
             Workflow Reading(string id, params HostVariableRead[]? reads) => Wf.Workflow(id,
                 TestWf.While("while", new HostExpressionBinding("JavaScript", "variables[args.key]", [], "Boolean") { VariableReads = reads }, Wait()));
-            check(StructuredMigration.Validate(Reading("reads", new HostVariableRead("count", "count")), Reading("reads-same", new HostVariableRead("count", "count")), state) is null &&
-                StructuredMigration.Validate(Reading("reads", new HostVariableRead("count", "count")), Reading("reads-other", new HostVariableRead("count", "total")), state) == StructuredMigrationFinding.AuthoredNode &&
-                StructuredMigration.Validate(Reading("reads", null), Reading("reads-marked"), state) == StructuredMigrationFinding.AuthoredNode,
+            check(Validate(Reading("reads", new HostVariableRead("count", "count")), Reading("reads-same", new HostVariableRead("count", "count")), state) is null &&
+                Validate(Reading("reads", new HostVariableRead("count", "count")), Reading("reads-other", new HostVariableRead("count", "total")), state) == StructuredMigrationFinding.AuthoredNode &&
+                Validate(Reading("reads", null), Reading("reads-marked"), state) == StructuredMigrationFinding.AuthoredNode,
                 "a live node keeps a host expression whose computed variable reads are the same, and no other");
             // Why a read is refused is host wording: rewording it leaves a suspended run recoverable. Refusing a read that was served does not.
-            check(StructuredMigration.Validate(Reading("reads", new HostVariableRead("count", null, "old wording")), Reading("reads-reworded", new HostVariableRead("count", null, "new wording")), state) is null &&
-                StructuredMigration.Validate(Reading("reads", new HostVariableRead("count", "count")), Reading("reads-refused", new HostVariableRead("count", null, "refused")), state) == StructuredMigrationFinding.AuthoredNode,
+            check(Validate(Reading("reads", new HostVariableRead("count", null, "old wording")), Reading("reads-reworded", new HostVariableRead("count", null, "new wording")), state) is null &&
+                Validate(Reading("reads", new HostVariableRead("count", "count")), Reading("reads-refused", new HostVariableRead("count", null, "refused")), state) == StructuredMigrationFinding.AuthoredNode,
                 "a refused read compares by its name alone, and a read that turns refused is a change");
         }
     }
@@ -141,8 +145,8 @@ internal static class StructuredMigrationChecks
         Check(Definition("target", Prefix(), Wait(), Wf.Set("new-tail", "output", "target")), null,
             "a Sequence can replace its unstarted tail");
         Check(Definition("insert-prefix", Prefix(), Wf.Set("extra", "output", "extra"), Wait()),
-            StructuredMigrationFinding.SequencePrefix, "a new child inserted ahead of the waiting child is refused");
-        Check(Definition("move-prefix", Wait(), Prefix()), StructuredMigrationFinding.SequencePrefix,
+            StructuredMigrationFinding.UnsupportedCheckpoint, "a new child inserted ahead of the waiting child is refused");
+        Check(Definition("move-prefix", Wait(), Prefix()), StructuredMigrationFinding.UnsupportedCheckpoint,
             "a completed child cannot move behind the waiting child");
         Check(Definition("change-wait", Prefix(), TestWf.Event("wait", "other")), StructuredMigrationFinding.AuthoredNode,
             "a changed literal on the live wait is refused");
@@ -162,7 +166,7 @@ internal static class StructuredMigrationChecks
         check(actor.Status() == InstanceStatus.Finished && Json.Read<NativeState>(actor.Checkpoint()).Variables["output"]?.GetValue<string>() == "source",
             "the unchanged live instance consumes its original wait and executes the source tail");
         void Check(Workflow target, StructuredMigrationFinding? expected, string label) =>
-            check(StructuredMigration.Validate(source, target, state) == expected, label);
+            check(Validate(source, target, state) == expected, label);
     }
 
     private static async Task CheckContainers(string mode, Action<bool, string> check)
@@ -173,10 +177,10 @@ internal static class StructuredMigrationChecks
             var state = Json.Read<NativeState>(actor.Checkpoint());
             check(state.Frames.Values.Any(frame => frame.Node == "wait" && frame.Tag == "True"),
                 "the If checkpoint identifies the selected branch");
-            check(StructuredMigration.Validate(condition, Wf.Workflow("if-safe",
+            check(Validate(condition, Wf.Workflow("if-safe",
                 TestWf.If("if", true, Wait(), Wf.Set("changed-else", "output", 2))), state) is null,
                 "the untaken If branch can change");
-            check(StructuredMigration.Validate(condition, Wf.Workflow("if-unsafe",
+            check(Validate(condition, Wf.Workflow("if-unsafe",
                 TestWf.If("if", true, Wf.Set("added-then", "output", 2), Wait())), state) == StructuredMigrationFinding.AuthoredNode,
                 "an active branch cannot switch slots");
         }
@@ -186,12 +190,12 @@ internal static class StructuredMigrationChecks
         {
             var state = Json.Read<NativeState>(actor.Checkpoint());
             check(state.Waits.Count == 2, "both Parallel branches have live waits");
-            check(StructuredMigration.Validate(parallel, Wf.Workflow("parallel-safe",
+            check(Validate(parallel, Wf.Workflow("parallel-safe",
                 TestWf.Parallel("parallel", 2, TestWf.Event("second", "other"), Wait())), state) is null,
                 "Parallel accepts the same branch IDs in a different order");
-            check(StructuredMigration.Validate(parallel, Wf.Workflow("parallel-add",
+            check(Validate(parallel, Wf.Workflow("parallel-add",
                 TestWf.Parallel("parallel", 2, Wait(), TestWf.Event("second", "other"), TestWf.Event("third", "another"))), state)
-                == StructuredMigrationFinding.ChildLayout, "a live Parallel cannot add a branch");
+                == StructuredMigrationFinding.UnsupportedCheckpoint, "a live Parallel cannot add a branch");
         }
     }
 
@@ -204,7 +208,7 @@ internal static class StructuredMigrationChecks
             var state = Json.Read<NativeState>(actor.Checkpoint());
             check(state.Results.ContainsKey("first") && state.Frames.Values.All(frame => frame.Node != "first"),
                 "an event result keeps its source node after that frame is gone");
-            check(StructuredMigration.Validate(source, Definition("result-change", TestWf.Event("first", "changed"), Wait()), state)
+            check(Validate(source, Definition("result-change", TestWf.Event("first", "changed"), Wait()), state)
                 == StructuredMigrationFinding.AuthoredNode, "a saved result keeps the completed node's bindings live");
         }
 
@@ -216,7 +220,7 @@ internal static class StructuredMigrationChecks
             var state = Json.Read<NativeState>(actor.Checkpoint());
             check(state.Results.Count == 0 && state.Frames.Values.Single(frame => frame.Node == "body").Results!.ContainsKey("first"),
                 "a result in a loop pass is stored with that pass");
-            check(StructuredMigration.Validate(Loop("prelude"), Loop("changed"), state) == StructuredMigrationFinding.AuthoredNode,
+            check(Validate(Loop("prelude"), Loop("changed"), state) == StructuredMigrationFinding.AuthoredNode,
                 "a result saved in an open loop pass keeps the completed node's bindings live");
         }
 
@@ -226,7 +230,7 @@ internal static class StructuredMigrationChecks
             var state = Json.Read<NativeState>(actor.Checkpoint());
             check(state.TriggerNode == "future-trigger" && state.Frames.Values.All(frame => frame.Node != "future-trigger"),
                 "the pending trigger points to a node with no frame");
-            check(StructuredMigration.Validate(trigger, Definition("remove-trigger", Wait()), state)
+            check(Validate(trigger, Definition("remove-trigger", Wait()), state)
                 == StructuredMigrationFinding.LiveNode, "the queued trigger's target cannot be removed");
         }
     }
@@ -238,7 +242,7 @@ internal static class StructuredMigrationChecks
         var state = Json.Read<NativeState>(actor.Checkpoint());
         check(state.Agenda.Any(work => work.Node == "wait") && state.Frames.Values.All(frame => frame.Node != "wait"),
             "Durable persists a scheduled child before its frame starts");
-        check(StructuredMigration.Validate(source, Definition("remove-queued", Wf.Set("tail", "output", 1)), state)
+        check(Validate(source, Definition("remove-queued", Wf.Set("tail", "output", 1)), state)
             == StructuredMigrationFinding.LiveNode, "a scheduled child remains live even without a frame");
 
         // Every installed activity is a RegisteredLeaf node, so a live one may migrate only onto the same installed activity.
@@ -248,9 +252,9 @@ internal static class StructuredMigrationChecks
         {
             var hostedState = Json.Read<NativeState>(queued.Checkpoint());
             check(hostedState.Agenda.Any(work => work.Node == "hosted") &&
-                StructuredMigration.Validate(hosted, Definition("hosted-same", Hosted("Acme.Activities.Notify"), Wf.Set("tail", "output", 1)), hostedState) is null,
+                Validate(hosted, Definition("hosted-same", Hosted("Acme.Activities.Notify"), Wf.Set("tail", "output", 1)), hostedState) is null,
                 "a scheduled installed activity keeps its node onto the same installed activity");
-            check(StructuredMigration.Validate(hosted, Definition("hosted-other", Hosted("Acme.Activities.Escalate"), Wf.Set("tail", "output", 1)), hostedState)
+            check(Validate(hosted, Definition("hosted-other", Hosted("Acme.Activities.Escalate"), Wf.Set("tail", "output", 1)), hostedState)
                 == StructuredMigrationFinding.LiveNode, "a scheduled installed activity refuses another installed activity at its node");
         }
 
@@ -269,10 +273,10 @@ internal static class StructuredMigrationChecks
             var queued = checkpoint.Agenda.Single();
             check(!queued.Resume && queued.Node == scheduled.Id && queued.Parent is { } parent &&
                 checkpoint.Frames[parent].Node == "sequence" && !checkpoint.Frames.ContainsKey(queued.Frame),
-                $"{scheduled.Type.Name} has a pending start in its parent and no frame yet");
-            check(StructuredMigration.Validate(workflow, Definition("child-list", changed), checkpoint) is null, message);
-            check(StructuredMigration.Validate(workflow, Definition("parent-prefix", Wf.Set("inserted", "output", 1), changed), checkpoint)
-                == StructuredMigrationFinding.SequencePrefix, "the running parent still protects the scheduled child's position");
+                $"{scheduled.Hosted!.Activity} has a pending start in its parent and no frame yet");
+            check(Validate(workflow, Definition("child-list", changed), checkpoint) is null, message);
+            check(Validate(workflow, Definition("parent-prefix", Wf.Set("inserted", "output", 1), changed), checkpoint)
+                == StructuredMigrationFinding.UnsupportedCheckpoint, "the running parent still protects the scheduled child's position");
         }
     }
 
@@ -284,9 +288,9 @@ internal static class StructuredMigrationChecks
             await using var actor = await WaitingActor.StartAsync(source, mode);
             var state = Json.Read<NativeState>(actor.Checkpoint());
             check(state.Waits.Values.Single().Key == "event:ready" &&
-                StructuredMigration.Validate(source, WithLookup(ignoreCase), state) is null,
+                Validate(source, WithLookup(ignoreCase), state) is null,
                 $"a waiting custom leaf keeps its nested JSON lookup setting ({ignoreCase})");
-            check(StructuredMigration.Validate(source, WithLookup(!ignoreCase), state) == StructuredMigrationFinding.AuthoredNode,
+            check(Validate(source, WithLookup(!ignoreCase), state) == StructuredMigrationFinding.AuthoredNode,
                 "identical JSON text cannot change case lookup in a waiting leaf's nested object");
         }
 
@@ -312,10 +316,10 @@ internal static class StructuredMigrationChecks
             await using var actor = await WaitingActor.StartAsync(source, mode);
             var checkpoint = Json.Read<NativeState>(actor.Checkpoint());
             check(checkpoint.Waits.Values.Single().Key == "event:ready" &&
-                StructuredMigration.Validate(source, WithNumber(create()), checkpoint) is null,
+                Validate(source, WithNumber(create()), checkpoint) is null,
                 $"an independently constructed equal {name} scalar stays compatible");
             var changed = WithNumber(name == "Int32" ? JsonValue.Create(1L)! : JsonValue.Create(1)!);
-            check(StructuredMigration.Validate(source, changed, checkpoint) == StructuredMigrationFinding.AuthoredNode,
+            check(Validate(source, changed, checkpoint) == StructuredMigrationFinding.AuthoredNode,
                 $"the {name} scalar keeps its typed representation even when JSON text is identical");
         }
 
@@ -343,8 +347,8 @@ internal static class StructuredMigrationChecks
             var checkpoint = Json.Read<NativeState>(actor.Checkpoint());
             var same = WithLiteral(arrayOptions, objectOptions, scalarOptions, raw);
             var changed = name == "default" ? WithLiteral(caseSensitive, null, null, plain) : WithLiteral(null, null, null, plain);
-            check(StructuredMigration.Validate(source, same, checkpoint) is null &&
-                StructuredMigration.Validate(source, changed, checkpoint) == StructuredMigrationFinding.AuthoredNode,
+            check(Validate(source, same, checkpoint) is null &&
+                Validate(source, changed, checkpoint) == StructuredMigrationFinding.AuthoredNode,
                 $"the waiting leaf preserves distinct cloned JSON metadata and accepts equivalent clones ({name})");
         }
 
@@ -374,7 +378,7 @@ internal static class StructuredMigrationChecks
         var state = Json.Read<NativeState>(actor.Checkpoint());
         check(actor.Status() == InstanceStatus.Finished && state.Started && state.Results.Count == 0,
             "the completed Sequence retains its started marker and no live result nodes");
-        check(StructuredMigration.Validate(source, Definition("unrelated", Wf.Set("unrelated", "output", 2)), state)
+        check(Validate(source, Definition("unrelated", Wf.Set("unrelated", "output", 2)), state)
             == StructuredMigrationFinding.UnsupportedCheckpoint, "an empty completed checkpoint is refused");
     }
 

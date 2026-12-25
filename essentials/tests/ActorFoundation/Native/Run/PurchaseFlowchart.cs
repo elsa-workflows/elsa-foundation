@@ -20,5 +20,5 @@ internal static class PurchaseFlowchart
 
     internal static NativeState State(EfStore.RootImage image) => Json.Read<NativeState>(image.State!);
     internal static bool IsJoin(Contract.JournalEntry entry) =>
-        entry.Entry.StartsWith("\"j:", StringComparison.Ordinal) && entry.Entry.Contains(":join:", StringComparison.Ordinal);
+        entry.Entry.Contains(":j:", StringComparison.Ordinal) && entry.Entry.Contains(":join:", StringComparison.Ordinal);
 }

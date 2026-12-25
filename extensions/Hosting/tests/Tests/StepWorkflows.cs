@@ -47,6 +47,18 @@ public sealed class SwitchWorkflow : BasketWorkflow
         other => other.Return(workflow.Value("by post")));
 }
 
+public sealed class AddressWorkflow : BasketWorkflow
+{
+    protected override void Build(IWorkflowBuilder<Basket, string> workflow)
+    {
+        var address = workflow.Variable("Address", "known");
+        workflow.Switch(
+            workflow.From(basket => basket.To.City),
+            new() { [""] = empty => empty.Set(address, workflow.Value("no address")) });
+        workflow.Return(Text(workflow, "`${args.address}, no delivery`", ("address", address.Value)));
+    }
+}
+
 public sealed class WhileWorkflow : BasketWorkflow
 {
     protected override void Build(IWorkflowBuilder<Basket, string> workflow)

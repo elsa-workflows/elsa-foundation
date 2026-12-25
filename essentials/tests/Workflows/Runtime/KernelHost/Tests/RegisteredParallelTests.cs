@@ -222,7 +222,7 @@ public sealed class RegisteredParallelTests
                 ConsoleOutput = Output,
                 HostedComposites = new InstalledComposites(_services.GetRequiredService<IServiceScopeFactory>(),
                     flaw == Native.NativeFlaw.JoinWithoutGuard
-                        ? (native, context) => Elsa.Activities.Testing.CompositeMutations.RepeatJoin(context, native.Join)
+                        ? (native, context) => Elsa.Activities.Testing.CompositeMutations.RepeatJoin(context, native.NotifyWithoutEnding)
                         : null),
                 RunRegisteredLeaf = runLeaf
             });

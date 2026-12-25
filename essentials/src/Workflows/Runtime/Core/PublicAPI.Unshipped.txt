@@ -6012,6 +6012,7 @@ static Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormDefinitionPage.operator
 static Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormDraft.operator !=(Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormDraft? left, Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormDraft? right) -> bool
 static Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormDraft.operator ==(Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormDraft? left, Elsa.Workflows.Runtime.Core.UserTasks.UserTaskFormDraft? right) -> bool
 Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection
+static Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection.ForCase(string! label) -> string!
 static Elsa.Workflows.Runtime.Core.Models.ActivityOutcomeProjection.ForStructure(Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure? structure) -> System.Collections.Generic.IEnumerable<string!>!
 Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission
 Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.Applies.get -> bool

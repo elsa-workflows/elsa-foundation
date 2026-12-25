@@ -174,7 +174,7 @@ internal static class ContractNativeWorkload
         {
             Require(completed.Count(entry => entry[2] is "r1" or "r2") == 1,
                 "n-graph journal did not show exactly one race winner");
-            var finalJoin = entries.Select(entry => entry.Split('|')).Where(fields => fields is ["g", "f", _, "graph", "end", ..]).ToArray();
+            var finalJoin = entries.Select(entry => FlowchartReader.OwnEntry(entry).Split('|')).Where(fields => fields is ["g", "f", _, "graph", "end", ..]).ToArray();
             Require(finalJoin is [[_, _, _, _, _, _, "yes", "no"]],
                 "n-graph final join did not consume the live yes arrival and the dead no arrival");
         }

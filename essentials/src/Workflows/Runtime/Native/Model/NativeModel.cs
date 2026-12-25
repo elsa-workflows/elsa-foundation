@@ -303,16 +303,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     private bool Has(NativeFlaw flaw) => (options.Flaws & flaw) != 0;
 
-    private ActivityBase RestoreActivity(Frame frame, Node node)
-    {
-        // A standalone composite may pin its starting inputs into committed state. Other callbacks rebind normally.
-        return typeof(IPrototypeEntryOnlyInputs).IsAssignableFrom(node.Type)
-            ? (ActivityBase)Activator.CreateInstance(node.Type)!
-            : Hydrator.Create(node, b => Evaluate(b, new FrameScope(this, frame)), _wf.DefaultOnNull,
-                target => Warn(frame, NullDefaulted(target)));
-    }
+    private ActivityBase RestoreActivity(Frame frame, Node node) =>
+        Hydrator.Create(node, b => Evaluate(b, new FrameScope(this, frame)), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
 
-    internal bool Flawed(NativeFlaw flaw) => Has(flaw);
     private bool Durable => _s.Mode == Modes.Durable;
     private string NewId(string prefix) => prefix + ++_s.Next;
 
@@ -890,13 +883,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     // ---- the effect key (round 5 C) ----------------------------------------------------------------------------------
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, CompositeActivity> IterationProbes = new();
     private static long _unstableKeys;
     private readonly long _unstableStamp = Interlocked.Increment(ref _unstableKeys);   // MUTATION: one value per turn, so a resend in another turn carries another key
 
     /// <summary>
     /// Which activation of its node this frame is, within the instance: for every frame on the way from the root to it,
-    /// what its parent says the child's iteration is (<see cref="CompositeActivity.IterationOf"/>, from the parent's
+    /// what its parent says the child's iteration is (<see cref="INativeHostedComposites.IterationOf"/>, from the parent's
     /// committed state: a ForEach index, a While pass, a Flowchart round) and, for a retried activity, its retry
     /// generation. Root first, <c>parent=iteration</c> segments joined by dots; <see cref="Kernel.Model.Contracts.EffectKey.RootPath"/> when
     /// nothing repeats it. Frame numbers are not in it: a replay over a longer inbox mints them in another order
@@ -913,12 +905,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             if (f.Parent is not { } parentId || !_s.Frames.TryGetValue(parentId, out var parent)) continue;
             var parentNode = _wf.Nodes[parent.Node];
             // An installed composite answers through the host's runner, which knows the class its node pins (spec 1265).
-            var iteration = parentNode.Type == typeof(HostedComposite)
-                ? options.HostedComposites?.IterationOf(new HostedComposite { Ref = parentNode.Hosted! }.Composite, parent.State,
-                    new NativeChildActivation(f.Id, f.Node, f.Tag, f.Scope ?? f.LiveScope))
-                : IterationProbes.GetOrAdd(parentNode.Type, static t => (CompositeActivity)Activator.CreateInstance(t)!)
-                    .IterationOf(parent.State, f.Tag, f.Scope ?? f.LiveScope, f.LexicalScope);
-            if (iteration is not null) segments.Add($"{parent.Node}={iteration}");
+            if (parentNode.Type == typeof(HostedComposite) &&
+                options.HostedComposites?.IterationOf(new HostedComposite { Ref = parentNode.Hosted! }.Composite, parent.State,
+                    new NativeChildActivation(f.Id, f.Node, f.Tag, f.Scope ?? f.LiveScope)) is { } iteration) segments.Add($"{parent.Node}={iteration}");
         }
         if (segments.Count == 0) return Kernel.Model.Contracts.EffectKey.RootPath;
         segments.Reverse();
@@ -1341,21 +1330,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         return outputs;
     }
 
-    /// <summary>A threshold join fired: record it once, complete the composite, cancel what still runs under it.</summary>
-    internal void Join(Frame frame)
+    /// <summary>MUTATION (<see cref="NativeFlaw.JoinWithoutGuard"/>): the parent hears of a join, and the composite and its branches live on.</summary>
+    internal void NotifyWithoutEnding(Frame frame)
     {
         RecordStarting();
-        turn.Record($"j:{frame.Id}");
-        if (!Has(NativeFlaw.JoinWithoutGuard))
-        {
-            Complete(frame, "Done", null);
-            return;
-        }
-        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, ["Done"]);     // MUTATION: the parent hears of it, the frame and its branches live on
+        turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, ["Done"]);
         NotifyParent(frame, "Done", null);
     }
-
-    internal void RecordJoin(Frame frame, string node) => Record($"j:{frame.Id}:{node}");
 
     internal void Record(string entry)
     {
@@ -1419,10 +1400,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         _s.Agenda.Add(work);
         return work.Frame;
     }
-
-    /// <summary>The children of a frame that run or are scheduled, with the tags they were scheduled with.</summary>
-    internal IReadOnlyList<(string Frame, string? Tag)> RunningWithTags(string frame) =>
-        [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => (f.Id, f.Tag)), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => (w.Frame, w.Tag))];
 
     /// <summary>The node whose start trigger is still to be delivered, if any.</summary>
     internal string? PendingTrigger =>
@@ -1656,18 +1633,11 @@ public sealed partial class CompositeContext
     public string FrameId => _frame.Id;
     public IReadOnlyList<Node> Children => Node.Children;
     public IReadOnlyList<string> Running => _burst.Running(_frame.Id);
-    internal bool Flawed(NativeFlaw flaw) => _burst.Flawed(flaw);
-
-    public T GetState<T>() where T : new() => Values.To<T>(_frame.State) ?? new T();
     /// <summary>The private state, or null before the first <see cref="SetState{T}"/>.</summary>
     public T? ReadState<T>() where T : class => Values.To<T>(_frame.State);
-    /// <summary>The children that run or are scheduled, with their tags.</summary>
-    public IReadOnlyList<(string Frame, string? Tag)> RunningWithTags => _burst.RunningWithTags(_frame.Id);
     /// <summary>The node whose start trigger (an HTTP request, an event) is still to be delivered, if any.</summary>
     public string? PendingTrigger => _burst.PendingTrigger;
     public void SetState<T>(T state) => _frame.State = Values.From(state);
-    /// <summary>A binding of this node that is no input, evaluated where the node runs, when the composite needs it (a Switch case's condition).</summary>
-    internal JsonNode? Evaluate(Binding binding) => _burst.Evaluate(binding, new FrameScope(_burst, _frame));
 
     // ---- for an installed composite (spec 1265): what the host's runner reads and does through this context ----
 
@@ -1694,7 +1664,7 @@ public sealed partial class CompositeContext
         {
             try
             {
-                var value = Evaluate(binding);
+                var value = _burst.Evaluate(binding, new FrameScope(_burst, _frame));
                 return admit is null ? value : admit(value);
             }
             catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
@@ -1732,8 +1702,8 @@ public sealed partial class CompositeContext
     /// parent hears <c>Faulted</c> with an empty selection. A loop whose body faulted ends so, rather than start another pass.
     /// </summary>
     public void CompleteFaulted() => _burst.Complete(_frame, Burst.FaultedOutcome, null, [], faulted: true);
-    public void Join() => _burst.Join(_frame);
-    public void RecordJoin(string node) => _burst.RecordJoin(_frame, node);
+    /// <summary>MUTATION (<see cref="NativeFlaw.JoinWithoutGuard"/>): reports completion to the parent and does not end.</summary>
+    internal void NotifyWithoutEnding() => _burst.NotifyWithoutEnding(_frame);
     public void Record(string entry) => _burst.Record(entry);
     public void Fault(ActivityFault fault) => _burst.Fail(_frame, fault);
     public void Cancel(string childFrame) => _burst.Cancel(childFrame);

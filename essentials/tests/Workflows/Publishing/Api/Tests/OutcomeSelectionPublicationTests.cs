@@ -168,7 +168,24 @@ public sealed class OutcomeSelectionPublicationTests
         CompileAsync(root, [typeof(FlowchartActivity), .. activityTypes], structures: Structures);
 
     [Theory]
+    [InlineData("MatchFirst", "", "Done")]
+    [InlineData("MatchAny", "", "Done")]
+    [InlineData("MatchFirst", " a ", "a")]
+    public async Task A_connection_from_a_case_publishes_with_its_trimmed_label_or_Done(string mode, string label, string outcome)
+    {
+        var root = Flowchart(
+            [Switch("switch", mode, label, outcome), Leaf("after", typeof(PlainStep))],
+            [new(new("switch", label), new("after"))]);
+
+        var executable = await Compile(root, typeof(SwitchActivity), typeof(PlainStep));
+
+        var node = Assert.Single(executable.RootActivity.DescendantsAndSelf(), node => node.ExecutableNodeId == "switch");
+        Assert.Equal(["Break", "Default", outcome], node.ActivityContract!.Outcomes.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
     [InlineData("Approved", true)]
+    [InlineData("", false)]
     [InlineData("Done", false)]
     public async Task Populated_MatchAny_publishes_with_remapped_bodies_but_rejects_Done(string label, bool valid)
     {
@@ -198,10 +215,10 @@ public sealed class OutcomeSelectionPublicationTests
             new(FlowchartActivity.StructureKind, FlowchartActivity.StructureSchemaVersion,
                 Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new FlowchartAuthoredStructure(activities, connections, activities.First().NodeId))));
 
-    private static ActivityNode Switch(string nodeId, string? mode) =>
+    private static ActivityNode Switch(string nodeId, string? mode, string first = "a", string second = "b") =>
         new(nodeId, typeof(SwitchActivity).FullName!, [Literal(nameof(SwitchActivity.Value), "a")], [],
             new(SwitchActivity.StructureKind, SwitchActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(
-                new SwitchAuthoredStructure([new("a") { CaseId = "case-a" }, new("b") { CaseId = "case-b" }], mode: mode), Web)));
+                new SwitchAuthoredStructure([new(first) { CaseId = "case-a" }, new(second) { CaseId = "case-b" }], mode: mode), Web)));
 
     private static ArgumentState Literal(string key, object value) =>
         new(key, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(value), "Literal"), null, null, null, null);

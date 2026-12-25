@@ -211,22 +211,14 @@ internal static class NativeTerminalEnvelopeChecks
 
     private static Node[] Branches(string mode) =>
     [
-        TestWf.Node<Idle>("idle"),
+        TestWf.Node<Gate>("idle"),
         TestWf.Dispatch("attached", "grandchild", wait: true, mode: mode),
         TestWf.Sequence("old-creators", Spawn(1, mode), TestWf.Event("await-two", "batch-two"), Spawn(2, mode),
             TestWf.Event("await-three", "batch-three"), Spawn(3, mode)),
     ];
 
-    private static Node Spawn(int batch, string mode) => TestWf.Node<DetachBatch>($"spawns-{batch}", (nameof(DetachBatch.Mode), mode));
-
-    private sealed class DetachBatch : Activity
-    {
-        [Input] public string Mode { get; set; } = Modes.Balanced;
-
-        protected override ValueTask<Transition> ExecuteAsync(TestContext context) =>
-            new(Complete().With(Enumerable.Range(0, CreatorBatch)
-                .Select(_ => (Effect)new DispatchEffect("detached", null, Mode)).ToArray()));
-    }
+    private static Node Spawn(int batch, string mode) => TestWf.Node<DispatchBatch>($"spawns-{batch}",
+        (nameof(DispatchBatch.Workflow), "detached"), (nameof(DispatchBatch.Count), CreatorBatch), (nameof(DispatchBatch.Mode), mode));
 
     private sealed class Replies(Requests requests) : IReplyTransport
     {
