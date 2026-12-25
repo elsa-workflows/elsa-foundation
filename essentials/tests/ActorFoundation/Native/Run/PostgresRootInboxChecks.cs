@@ -25,7 +25,7 @@ internal static class PostgresRootInboxChecks
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the inbox fixture starts with a fresh database");
         var store = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var blue = EmbeddedTenant.Bind("inbox-blue");
         var red = ContractScopes.Bind("inbox-red");
         var probe = new Probe();

@@ -27,7 +27,7 @@ internal static class PostgresRootThenDeleteChecks
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the fixture uses an empty PostgreSQL database");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var tenant = EmbeddedTenant.Bind("then-delete");
         var reads = new RootReads(cold, await admission.OpenJournalCursorAsync(stop), 12);
         Contract.ActorRef? protectedTarget = null;

@@ -19,13 +19,9 @@ public sealed partial class EfStore
     /// <summary>Reads the store's issuer key, which every owner needs before it binds a partition.</summary>
     internal async Task PrepareOwnerAsync(CancellationToken token)
     {
-        await using var db = create();
-        if (!db.Database.IsNpgsql() && !db.Database.IsSqlite())
-            throw new StoreFormatException("The store of an owner needs PostgreSQL or SQLite.");
-        await using var pinned = await BeginPinnedRootOperationAsync(db, token);
-        if (pinned is null && db.Database.IsNpgsql()) await RequireStoreVersionsAsync(db, token);
-        var key = db.Database.IsNpgsql()
-            ? await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token) : await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
+        byte[] key;
+        await using (var snapshot = await StoreSnapshot.OpenAsync(create, token))
+            key = (await StoreIssuer.FindAsync(snapshot.Engine, token) ?? throw StoreIssuer.Missing()).Key;
         lock (_workerBinding)
         {
             if (_ordinaryRoots is not null)

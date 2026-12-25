@@ -22,10 +22,8 @@ internal interface IOperatorTransaction : IRootTargetTransaction
     /// <summary>What opens the selections that this store's reads sealed.</summary>
     Task<FoundationReadCursor> ReadSelectionCursorAsync(CancellationToken token);
 
-    /// <summary>
-    /// The workflow that the operation's receipt names, or null. With <paramref name="liveOnly"/>, only while the receipt lives.
-    /// </summary>
-    Task<string?> ReadReceiptAsync(string tenant, string digest, bool liveOnly, CancellationToken token);
+    /// <summary>The workflow that the operation's receipt names while it lives, or null.</summary>
+    Task<string?> ReadReceiptAsync(string tenant, string digest, CancellationToken token);
 
     /// <summary>Proof of the one delivery that parked the workflow at <paramref name="park"/>, or null when there is no such delivery.</summary>
     Task<string?> ReadFailedDeliveryAsync(string tenant, string reference, FoundationParkMark park, CancellationToken token);
@@ -34,8 +32,8 @@ internal interface IOperatorTransaction : IRootTargetTransaction
     Task<bool> HasHeldCallersAsync(CreationAddress root, int limit, CancellationToken token);
 
     /// <summary>
-    /// Writes the operation's receipt for <paramref name="windowMs"/> and returns when it ends. Null, and nothing written, when a live
-    /// receipt already holds the operation.
+    /// Adds a receipt that lives for <paramref name="windowMs"/> to the command that is enqueued next, and returns when it ends. Null when a
+    /// live receipt already holds the operation.
     /// </summary>
-    Task<long?> TryWriteReceiptAsync(string tenant, string digest, string reference, long windowMs, CancellationToken token);
+    Task<long?> TryAddReceiptAsync(string tenant, string digest, string reference, long windowMs, CancellationToken token);
 }

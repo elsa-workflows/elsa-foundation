@@ -28,7 +28,7 @@ internal static class PostgresHeldOperatorChecks
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the fixture uses an empty PostgreSQL database");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var reads = new RootReads(cold, await admission.OpenJournalCursorAsync(stop), 8);
         var tenant = EmbeddedTenant.Bind("held-operator");
         var requests = new Requests();
@@ -69,7 +69,7 @@ internal static class PostgresHeldOperatorChecks
             await Drive(owner, expire, InstanceStatus.Running);
             var selection = (await reads.GetAsync(tenant, remove, stop))!;
             var keptSelection = (await reads.GetAsync(tenant, keep, stop))!;
-            var now = await admission.ReadReplyTimeAsync(stop);
+            var now = await admission.ReadTimeAsync(stop);
             Check((await Call(selection, "remove", now + 15_000)).Error == "missing" && requests.All.Count == 0,
                 "a held ThenDelete still requires both permissions");
             allowDelete = true;
@@ -112,7 +112,7 @@ internal static class PostgresHeldOperatorChecks
             while (transport.Attempts < 2) await Next(owner);
             Check(prepared == 2 && transport.Attempts == 2 && transport.Committed == 2,
                 "both outgoing results observe settled operator rows and their final checkpoint on an independent connection");
-            var arrival = await admission.ReadReplyTimeAsync(stop);
+            var arrival = await admission.ReadTimeAsync(stop);
             var replies = transport.Deliver(requests, arrival);
             Check(replies == 2 && await removal is { Channel: "response", Item: "deleted" } &&
                 await kept is { Channel: "response", Item: "terminated and kept" } && requests.All.Count == 0,
@@ -123,11 +123,11 @@ internal static class PostgresHeldOperatorChecks
             var protectedInput = await ReadPending(keep);
             Remember(protectedInput);
             while (transport.Attempts < 3) await Next(owner);
-            Check(transport.Committed == 3 && transport.Deliver(requests, await admission.ReadReplyTimeAsync(stop)) == 1 &&
+            Check(transport.Committed == 3 && transport.Deliver(requests, await admission.ReadTimeAsync(stop)) == 1 &&
                 await protectedCall is { Error: "protected" }, "a protected qualified Delete returns a committed refusal");
 
             var expires = (await reads.GetAsync(tenant, expire, stop))!;
-            var elapsed = Call(expires, "timeout", await admission.ReadReplyTimeAsync(stop) + 900).AsTask();
+            var elapsed = Call(expires, "timeout", await admission.ReadTimeAsync(stop) + 900).AsTask();
             var expiredInput = await ReadPending(expire);
             Check(await elapsed is { Error: "timeout", Status: Contract.ActorStatus.Running } && requests.All.Count == 0 && transport.Attempts == 3,
                 "the waiting edge releases the caller at the deadline before the actor takes the command");
@@ -137,7 +137,7 @@ internal static class PostgresHeldOperatorChecks
 
             await Drive(owner, rollback, InstanceStatus.Running);
             var retrySelection = (await reads.GetAsync(tenant, rollback, stop))!;
-            rolledBack = Call(retrySelection, "rollback", await admission.ReadReplyTimeAsync(stop) + 15_000).AsTask();
+            rolledBack = Call(retrySelection, "rollback", await admission.ReadTimeAsync(stop) + 15_000).AsTask();
             var retryInput = await ReadPending(rollback);
             Remember(retryInput);
             await ForceRollback(owner, rollback, retryInput, rolledBack);
@@ -147,7 +147,7 @@ internal static class PostgresHeldOperatorChecks
         await using (var owner = await Own("after-rollback", open: () => ProductStore.OpenPostgres(retirementOptions)))
         {
             while (transport.Attempts < 4) await Next(owner);
-            Check(transport.Committed == 4 && transport.Deliver(requests, await admission.ReadReplyTimeAsync(stop)) == 1 &&
+            Check(transport.Committed == 4 && transport.Deliver(requests, await admission.ReadTimeAsync(stop)) == 1 &&
                 await rolledBack is { Channel: "response", Item: "deleted" },
                 "after rollback a new owner commits and replies to the original caller");
 
@@ -385,7 +385,7 @@ internal static class PostgresHeldOperatorChecks
         {
             while (transport.Attempts < count) await Next(owner);
             if (transport.Attempts != count || transport.Committed != count ||
-                transport.Deliver(requests, await admission.ReadReplyTimeAsync(stop)) == 0)
+                transport.Deliver(requests, await admission.ReadTimeAsync(stop)) == 0)
                 throw new InvalidOperationException("The transport did not deliver the expected committed operator replies.");
         }
 
@@ -480,7 +480,8 @@ internal static class PostgresHeldOperatorChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("""SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" """.TrimEnd(), StringComparison.Ordinal) &&
+            if (command.CommandText.StartsWith("SELECT count(*)", StringComparison.Ordinal) &&
+                command.CommandText.Contains("FROM elsa_engine_message", StringComparison.Ordinal) &&
                 Interlocked.Exchange(ref BeforeCount, null) is { } pause)
                 await pause();
             return result;

@@ -19,7 +19,7 @@ internal static class FirstTurnWriter
     {
         await using var engine = EngineDialect.For(db).Open(db);
         if (await ReadStartAsync(db, engine, first, token) is not { } start ||
-            !first.MatchesCreator(PostgresRootAdmission.DecodeCreator(WorkflowInbox.ToKernel(start), children: true))) return false;
+            !first.MatchesCreator(CreatorRows.Decode(WorkflowInbox.ToKernel(start), children: true))) return false;
         // A failed start stays, so that a recovery can run it again.
         if (first.Parks) WorkflowInbox.Keep(start, ParkKeepReason.Consumed);
         else engine.Remove(start);

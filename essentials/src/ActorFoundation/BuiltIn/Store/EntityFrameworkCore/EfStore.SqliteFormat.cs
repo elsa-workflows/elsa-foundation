@@ -7,7 +7,7 @@ public sealed partial class EfStore
 {
     internal static Task RequireSqliteOperationalFormatAsync(KernelDb db, CancellationToken token) =>
         !db.Database.IsSqlite() ? Task.CompletedTask
-        : db.HoldsRoots ? RequireSqliteRootAdmissionAsync(db, token) : RequireStoreVersionsAsync(db, token);
+        : db.HoldsRoots ? RequireSqliteStampAsync(db, token) : RequireStoreVersionsAsync(db, token);
 
     private sealed record SqliteDefinition(string Type, string Name, string Table, string Sql);
 
@@ -36,10 +36,10 @@ public sealed partial class EfStore
         LEFT JOIN main."{StoreVersionEntity.Table}" AS version ON version."Id" = {StoreVersionEntity.MarkerId}
         """);
 
-    internal static async Task RequireSqliteRootAdmissionAsync(KernelDb db, CancellationToken token)
+    internal static async Task RequireSqliteStampAsync(KernelDb db, CancellationToken token)
     {
         if (!db.Database.IsSqlite())
-            throw new NotSupportedException("Root admission requires the SQLite shipped context.");
+            throw new NotSupportedException("The store is not a SQLite database.");
 
         // A refusal reads again on the same connection, including outside a transaction.
         await db.Database.OpenConnectionAsync(token);

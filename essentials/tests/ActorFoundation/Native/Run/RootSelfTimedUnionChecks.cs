@@ -30,8 +30,8 @@ internal static class RootSelfTimedUnionChecks
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using var db = Open();
             const string tenant = "mixed-sends";
-            var postgresAdmission = new PostgresRootAdmission(Open, TimeSpan.Zero);
-            var sqliteAdmission = new SqliteRootAdmission(Open, TimeSpan.Zero);
+            var postgresAdmission = new RootAdmission(Open, TimeSpan.Zero);
+            var sqliteAdmission = new RootAdmission(Open, TimeSpan.Zero);
             await ProductStore.PrepareAsync(db, token);
 
             var actor = new Probe();

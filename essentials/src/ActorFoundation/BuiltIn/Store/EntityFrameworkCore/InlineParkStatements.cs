@@ -13,9 +13,6 @@ internal abstract class InlineParkStatements
         : db.Database.IsSqlite() ? SqliteInlineParkStatements.Instance
         : throw new NotSupportedException("Inline promotion has no statements for this database engine.");
 
-    /// <summary>The database clock in Unix milliseconds.</summary>
-    internal abstract Task<long> ReadClockAsync(KernelDb db, CancellationToken token);
-
     /// <summary>
     /// Enqueues the root's Park inputs <paramref name="inputs"/> (a JSON array of id, kind, payload, due and position) as private
     /// self rows in position order. Inputs due by

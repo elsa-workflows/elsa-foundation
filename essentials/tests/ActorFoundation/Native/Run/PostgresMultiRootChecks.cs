@@ -16,7 +16,7 @@ internal static class PostgresMultiRootChecks
         var birth = references.Length == 0;
         var open = Database();
         var store = new EfStore(open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-        var ingress = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
+        var ingress = new RootAdmission(open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
         if (birth)

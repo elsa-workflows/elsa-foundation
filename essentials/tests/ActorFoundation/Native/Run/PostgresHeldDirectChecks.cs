@@ -28,7 +28,7 @@ internal static class PostgresHeldDirectChecks
         await using var db = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "The fixture needs a fresh database.");
         var store = Store();
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
         var scope = EmbeddedTenant.Bind(Tenant);
         var api = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 16),
@@ -92,7 +92,7 @@ internal static class PostgresHeldDirectChecks
             Check((await api.InboxAsync(scope, actor, cancellationToken: stop)).Items is
                 [{ Id: Operation, Kind: CompositeSignal.Kind, State: Contract.DeliveryState.Pending, Sender: null }]
                 && !answer.IsCompleted, "Inspecting the pending input must leave its held reply registration untouched.");
-            var oldAdmission = new PostgresRootAdmission(() => new KernelDb(options), TimeSpan.FromHours(1));
+            var oldAdmission = new RootAdmission(() => new KernelDb(options), TimeSpan.FromHours(1));
             try
             {
                 await oldAdmission.ReadPendingDirectAsync(Tenant, actor.Id, stop);

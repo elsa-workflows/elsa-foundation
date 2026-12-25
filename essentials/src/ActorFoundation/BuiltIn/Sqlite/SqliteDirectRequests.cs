@@ -17,7 +17,7 @@ public static partial class SqliteEmbeddedHosting
         TimeSpan? deduplicationWindow = null, RootAdmissionPressure? pressure = null,
         ProtectRootStartAsync? protectRootStart = null, string? authoredStandaloneTenant = null)
     {
-        RequireFoundationActorType(actorType);
+        RootAdmission.RequireActorType(actorType);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
         if (node.Length > 256 || node.Contains('|') || node.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(node))
             throw new ArgumentException("Invalid SQLite reply node.", nameof(node));
@@ -206,7 +206,7 @@ public static partial class SqliteEmbeddedHosting
             public async ValueTask<long> ReadClockAsync(CancellationToken token)
             {
                 using var file = AcquireFile(path);
-                return await ForFile(file).ReadReplyTimeAsync(token);
+                return await ForFile(file).ReadTimeAsync(token);
             }
 
             public async Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token)
@@ -242,13 +242,13 @@ public static partial class SqliteEmbeddedHosting
             {
                 public Task<T> ReadAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
                     admission.WithFileAsync(_ => null, () => { },
-                        (file, ct) => file.InStartTransactionAsync(work, writing: false, ct), token);
+                        (file, ct) => ((IProtectedStartStore)file.Store).ReadAsync(work, ct), token);
 
                 // The file's writer decides alone, so a commit that has begun ends without waiting for anyone.
                 public Task<T> WriteAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token,
                     CancellationToken caller) =>
                     admission.WithFileAsync(file => file.ReplyWrites, () => { },
-                        (file, ct) => file.InStartTransactionAsync(work, writing: true, ct), token);
+                        (file, ct) => ((IProtectedStartStore)file.Store).WriteAsync(work, ct, ct), token);
 
                 public async Task<T> ProveAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, bool writing,
                     CancellationToken token)
@@ -259,7 +259,7 @@ public static partial class SqliteEmbeddedHosting
                     try
                     {
                         return await admission.OnWriteWorkerAsync(() => admission.WithFileAsync(file => file.ReplyWrites, () => { },
-                            (file, ct) => file.InStartTransactionAsync(work, writing, ct), bounded.Token), bounded.Token);
+                            (file, ct) => ((IProtectedStartStore)file.Store).ProveAsync(work, writing, ct), bounded.Token), bounded.Token);
                     }
                     catch (OperationCanceledException error) when (!token.IsCancellationRequested)
                     {
@@ -288,12 +288,12 @@ public static partial class SqliteEmbeddedHosting
             internal Task<IReadOnlyList<AuthoredStandaloneEvent>> ReadAuthoredStandaloneEventsAsync(Contract.BoundScope scope,
                 AuthoredStandaloneEventCursor? after, CancellationToken token) =>
                 OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.ReadAuthoredStandaloneEventsAsync(scope, after, ct), token), token);
+                    (admission, ct) => admission.BindAuthoredStandaloneEvents(scope).ReadAsync(after, ct).AsTask(), token), token);
 
             internal Task<bool> AcknowledgeAuthoredStandaloneEventAsync(Contract.BoundScope scope, string occurrence,
                 string fingerprint, CancellationToken token) =>
                 OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.AcknowledgeAuthoredStandaloneEventAsync(scope, occurrence, fingerprint, ct), token), token);
+                    (admission, ct) => admission.BindAuthoredStandaloneEvents(scope).AcknowledgeAsync(occurrence, fingerprint, ct).AsTask(), token), token);
 
             internal Task<IReadOnlyList<EventStartTarget>> ListEventStartsAsync(string tenant, string? after, CancellationToken token) =>
                 OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
@@ -322,7 +322,7 @@ public static partial class SqliteEmbeddedHosting
             internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(Contract.BoundScope scope, string operation, string sourceDigest,
                 IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token) =>
                 WriteAsync(scope.Tenant, RootAdmissionKind.Input, (admission, attempt, ct) =>
-                    admission.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, attempt, ct), token);
+                    admission.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, ct, attempt), token);
 
             public async Task<HeldRootAdmission> SendAsync(HeldRootRequest request, string reference, string kind, string? payload,
                 CancellationToken token)
@@ -350,7 +350,7 @@ public static partial class SqliteEmbeddedHosting
             internal async ValueTask<Contract.ActorStatus?> ReadOperatorStatusAsync(string tenant, string reference, CancellationToken token)
             {
                 using var file = AcquireFile(path);
-                return await ForFile(file).ReadOperatorStatusAsync(tenant, reference, token);
+                return await ForFile(file).ReadStatusAsync(tenant, reference, token);
             }
 
             internal async Task<string?> ReadRootBirthFingerprintAsync(string tenant, string reference, CancellationToken token)
@@ -359,11 +359,11 @@ public static partial class SqliteEmbeddedHosting
                 return await ForFile(file).ReadRootBirthFingerprintAsync(tenant, reference, token);
             }
 
-            private SqliteRootAdmission ForFile(FileLease file) =>
+            private RootAdmission ForFile(FileLease file) =>
                 CreateAdmission(file, window, owner.Pressure, owner.PublicEventHost);
 
             private Task<T> WriteAsync<T>(string tenant, RootAdmissionKind kind,
-                Func<SqliteRootAdmission, RootAdmissionPressure.Attempt?, CancellationToken, Task<T>> admit, CancellationToken token) =>
+                Func<RootAdmission, RootAdmissionPressure.Attempt?, CancellationToken, Task<T>> admit, CancellationToken token) =>
                 OnWriteWorkerAsync(async () =>
                 {
                     using var attempt = owner.Pressure?.Begin(tenant, kind);
@@ -371,7 +371,7 @@ public static partial class SqliteEmbeddedHosting
                 }, token);
 
             private Task<T> WriteWithFileAsync<T>(RootAdmissionKind kind, RootAdmissionPressure.Attempt? attempt,
-                Func<SqliteRootAdmission, CancellationToken, Task<T>> admit, CancellationToken token) =>
+                Func<RootAdmission, CancellationToken, Task<T>> admit, CancellationToken token) =>
                 WithFileAsync(file => attempt switch
                 {
                     { IsBusy: true } => null,
@@ -381,7 +381,7 @@ public static partial class SqliteEmbeddedHosting
 
             /// <summary>Runs the work on the file, in turn behind the selected lane, until SQLite gives it the lock.</summary>
             private async Task<T> WithFileAsync<T>(Func<FileLease, SemaphoreSlim?> selectLane, Action onRetry,
-                Func<SqliteRootAdmission, CancellationToken, Task<T>> admit, CancellationToken token)
+                Func<RootAdmission, CancellationToken, Task<T>> admit, CancellationToken token)
             {
                 while (true)
                 {

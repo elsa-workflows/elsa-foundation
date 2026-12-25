@@ -44,7 +44,7 @@ internal static class PostgresRootRetentionChecks
         Contract.ActorRef? protectedRun = null;
         var actor = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry), run => run.Ref == protectedRun)]);
         var policies = (Contract.IActorRetentionPolicies)new PostgresPreviewFoundation(
-            new PostgresRootAdmission(Open, TimeSpan.FromHours(1)), reads, PublicActor.ActorType);
+            new RootAdmission(Open, TimeSpan.FromHours(1)), reads, PublicActor.ActorType);
         var sweeps = new RetentionSweepChecks(policies, actor, blue, Open, stop);
 
         await using var owner = await OwnAsync();

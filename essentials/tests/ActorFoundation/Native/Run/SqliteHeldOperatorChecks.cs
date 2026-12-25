@@ -28,7 +28,7 @@ internal static partial class SqliteHostLifetimeChecks
             var reader = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
             var executor = new RetirementActor();
             await using var db = OpenFoundationDb(file);
-            var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
+            var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var plain = await StartAsync("plain");
             var compound = await StartAsync("compound");
             var expires = await StartAsync("expires");

@@ -24,13 +24,10 @@ public sealed partial class EfStore
         ArgumentOutOfRangeException.ThrowIfNegative(automaticNewlyEligibleLimit);
         RetentionPolicyStore.Require(proposed);
         RequireRetainedType(actorType);
-        await using var db = create();
-        var dialect = EngineDialect.For(db);
-        await using var transaction = await dialect.BeginWriteAsync(db, token);
-        await using var engine = dialect.Open(db);
-        var change = await new RetentionPolicyStore(db, engine, scope.Tenant, actorType)
+        await using var store = await StoreTransaction.OpenAsync(create, token);
+        var change = await new RetentionPolicyStore(store.Db, store.Engine, scope.Tenant, actorType)
             .TryApplyAsync(expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, token);
-        if (change.Outcome == ActorRetentionPolicyChangeOutcome.Applied) await transaction.CommitAsync(token);
+        if (change.Outcome == ActorRetentionPolicyChangeOutcome.Applied) await store.CommitAsync(token);
         return change;
     }
 
@@ -42,12 +39,9 @@ public sealed partial class EfStore
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         RequireRetainedType(actorType);
-        await using var db = create();
-        var dialect = EngineDialect.For(db);
-        await using var transaction = await dialect.BeginWriteAsync(db, token);
-        await using var engine = dialect.Open(db);
-        var page = await new RetentionSweep(db, engine, scope.Tenant, actorType, actor).DeletePageAsync(limit, from, token);
-        await transaction.CommitAsync(token);
+        await using var store = await StoreTransaction.OpenAsync(create, token);
+        var page = await new RetentionSweep(store.Db, store.Engine, scope.Tenant, actorType, actor).DeletePageAsync(limit, from, token);
+        await store.CommitAsync(token);
         return page;
     }
 

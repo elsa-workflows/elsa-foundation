@@ -59,7 +59,7 @@ internal static class PostgresRootStateFamilyChecks
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         await using var db = Open();
         await ProductStore.PrepareAsync(Open, ct);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
 
         // A running timed-job root reads back through the store's prefix with its jobs.
         var jobs = JobRegistry.Write([new("timer/approval", 0)]);
@@ -101,7 +101,7 @@ internal static class PostgresRootStateFamilyChecks
 
         // A direct held reply and a held operator reply wait on the same running root.
         var held = await Seed(db, "held", RootState.Prefix, """{"step":"held"}""", null, null, ct);
-        var now = await admission.ReadReplyTimeAsync(ct);
+        var now = await admission.ReadTimeAsync(ct);
         var requests = new Requests();
         var request = requests.OpenBound("approve", now + 60_000, Tenant, null);
         Check(await admission.AdmitDirectRequestAsync(Tenant, held.Reference, "signal", "\"Ada\"", Node, request, false, ct)
@@ -122,10 +122,10 @@ internal static class PostgresRootStateFamilyChecks
         Check(direct is { Id: "approve", Payload: "\"Ada\"" } && direct.ReplyTo == request.ReplyAddress(Node) &&
             command is { Kind: Kinds.Terminate, Operator.RootHeldReply: true } && command.ReplyTo == route,
             $"the direct request decodes with its route and the operator decodes as a held Terminate");
-        Check(PostgresRootAdmission.InspectDirectHeader(rows[0].Start, held.Reference, rows[0].Id, rows[0].Kind, rows[0].Due, true).Id == "approve" &&
+        Check(DirectRows.Inspect(rows[0].Start, held.Reference, rows[0].Id, rows[0].Kind, rows[0].Due, true).Id == "approve" &&
             OperatorRows.Inspect(rows[1].Start, held.Reference, rows[1].Id, rows[1].Kind, rows[1].Due, true).Id == "stop",
             $"inspection reads both held headers");
-        Refused(() => PostgresRootAdmission.DecodeDirect(rows[0], held.Reference, replies: false), $"a profile without direct replies refuses the held request");
+        Refused(() => DirectRows.Decode(rows[0], held.Reference, replies: false), $"a profile without direct replies refuses the held request");
     }
 
     // Timed jobs written by the store's own first-root bind and root turn. One workflow issues its job
@@ -137,7 +137,7 @@ internal static class PostgresRootStateFamilyChecks
     {
         var store = new EfStore(open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         await ProductStore.PrepareAsync(open, ct);
-        var admission = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(open, TimeSpan.FromHours(1));
         var scope = EmbeddedTenant.Bind(Tenant);
         var api = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(ct), 16),
             WorkflowActor.WorkflowActor.ActorType);

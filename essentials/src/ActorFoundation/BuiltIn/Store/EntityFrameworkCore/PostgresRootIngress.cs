@@ -5,7 +5,7 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
 
-internal sealed class PostgresRootIngress(PostgresRootAdmission admission, string actorType,
+internal sealed class PostgresRootIngress(RootAdmission admission, string actorType,
     Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeTerminate = null,
     Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeDelete = null,
     (Requests Requests, string Node, Func<long> Clock)? heldOperators = null,
@@ -204,7 +204,7 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
                 try
                 {
                     var status = await reading.WaitAsync(allowance, cancellationToken);
-                    return new(null, null, (Contract.ActorStatus?)status, answer.Error);
+                    return new(null, null, status, answer.Error);
                 }
                 catch (TimeoutException) { }
                 finally { ObserveFault(reading); }
@@ -214,13 +214,13 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
             return new(answer.Channel, answer.Item, (Contract.ActorStatus?)answer.Status, answer.Error);
         }
 
-        async Task<InstanceStatus?> ReadStatusAsync(TimeSpan allowance)
+        async Task<Contract.ActorStatus?> ReadStatusAsync(TimeSpan allowance)
         {
             using var observation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             observation.CancelAfter(allowance);
-            try { return await admission.ReadOperatorTimeoutStatusAsync(scope.Tenant, exact.Actor.Id, observation.Token); }
+            try { return await admission.ReadStatusAsync(scope.Tenant, exact.Actor.Id, observation.Token); }
             catch (OperationCanceledException) when (observation.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { return null; }
-            catch (Exception error) when ((error is NpgsqlException or StoreFormatException or TimeoutException) &&
+            catch (Exception error) when ((error is NpgsqlException or StoreFormatException || EngineDialect.IsUnavailable(error)) &&
                 !cancellationToken.IsCancellationRequested) { return null; }
         }
     }

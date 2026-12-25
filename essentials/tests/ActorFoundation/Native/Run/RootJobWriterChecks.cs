@@ -36,8 +36,8 @@ internal static class RootJobWriterChecks
             await ProductStore.PrepareAsync(Open, token);
 
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
-            var postgresAdmission = new PostgresRootAdmission(Open, TimeSpan.Zero);
-            var sqliteAdmission = new SqliteRootAdmission(Open, TimeSpan.Zero);
+            var postgresAdmission = new RootAdmission(Open, TimeSpan.Zero);
+            var sqliteAdmission = new RootAdmission(Open, TimeSpan.Zero);
             var spec = new StartSpec(JobStarter.ActorType, "root");
             var reference = postgres
                 ? (await postgresAdmission.AdmitAsync(Tenant, "root", spec, cancellationToken: token)).Reference

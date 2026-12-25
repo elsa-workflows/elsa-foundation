@@ -9,7 +9,7 @@ namespace Kernel.Native.Run;
 internal static class OperatorCalls
 {
     /// <summary>The admission's receipt, or null when it refused the command or its caller was late.</summary>
-    internal static async Task<Receipt?> AdmitRootOperatorAsync(this PostgresRootAdmission admission, string tenant,
+    internal static async Task<Receipt?> AdmitRootOperatorAsync(this RootAdmission admission, string tenant,
         string reference, string operation, string kind, long? due, TimeSpan? keepFor, CancellationToken token, string? selection = null,
         bool thenDelete = false, HeldReply? reply = null, bool requireExactTarget = false, bool retryFailedDelivery = false) =>
         await admission.OperateAsync(new(tenant, reference, operation, kind, selection)
@@ -20,7 +20,7 @@ internal static class OperatorCalls
             ? new(actor.Id, admitted.Outcome == Contract.AdmissionOutcome.Duplicate)
             : null;
 
-    internal static async Task<Contract.Admission> OperateAsync(this SqliteRootAdmission admission, string tenant, Contract.ActorRef reference,
+    internal static async Task<Contract.Admission> OperateAsync(this RootAdmission admission, string tenant, Contract.ActorRef reference,
         string operation, string kind, string selection, long? due, TimeSpan? keepFor, CancellationToken token, bool thenDelete = false,
         bool retryFailedDelivery = false) =>
         (await admission.OperateAsync(new(tenant, reference.Id, operation, kind, selection)

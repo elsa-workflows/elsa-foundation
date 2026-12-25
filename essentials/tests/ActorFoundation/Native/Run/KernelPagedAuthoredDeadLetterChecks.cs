@@ -72,14 +72,14 @@ internal static partial class KernelAuthoredEventChecks
                     WHERE "Tenant" = {scope.Tenant} AND "Reference" = {author.Id} AND "Creation" = 1
                     """).SingleAsync(token);
                 var key = scope.Tenant + "_dead-letter";
-                var now = db.Database.IsNpgsql() ? await RootAdmissionStatements.For(db).ReadClockAsync(db, token) :
-                    await SqliteRootAdmission.ReadClockAsync(db, token);
+                var now = db.Database.IsNpgsql() ? await EngineDialect.For(db).ReadTimeAsync(db, token) :
+                    await EngineDialect.For(db).ReadTimeAsync(db, token);
                 var publication = new EventRow(key, "~" + id, "an exact \"Event\" body\0after NUL", 0) { Tenant = scope.Tenant };
                 var ticket = RootPublicEventTicket.Authored(publication, new(id, new(address), Kinds.Publish), now - 1000);
                 if (db.Database.IsNpgsql())
                 {
-                    await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
-                    await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
+                    await EngineDialect.For(db).HoldFormatAsync(db, token);
+                    await EngineDialect.For(db).LockKeysAsync(db, [key], token);
                 }
                 await using var engine = EngineDialect.For(db).Open(db);
                 await RootEventAdmission.SendAsync(db, engine, [ticket.NewMessage()], token);
