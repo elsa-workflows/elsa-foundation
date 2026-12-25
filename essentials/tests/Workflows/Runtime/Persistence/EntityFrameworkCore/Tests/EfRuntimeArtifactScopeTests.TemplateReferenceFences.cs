@@ -281,7 +281,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         await using var database = await Database.CreateAsync(); await using var writer = database.Open("tenant-a");
         var leaf = Template("leaf", "leaf-hash"); await writer.Template.SaveAsync(leaf);
         var valid = TemplateParent(leaf, "closed");
-        var wrong = new ExecutableActivityTemplate(valid.TemplateId, valid.TemplateHash, valid.Root, valid.ResumeTargets,
+        var wrong = new ExecutableActivityTemplate(valid.TemplateId, valid.TemplateHash, valid.Root,
             valid.DirectDependencies, [new(leaf.TemplateId, "wrong-hash")], valid.RuntimeRequirements, valid.ProviderFingerprint,
             valid.CompatibilityMetadata, valid.CreatedAt);
         await Assert.ThrowsAsync<InvalidDataException>(() => new EfActivityPublicationRuntimeCommit(writer.Template, writer.Store)
@@ -344,7 +344,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
             basis.RootActivity.ActivityType, basis.RootActivity.ActivityTypeVersion, basis.RootActivity.Descriptor,
             new Dictionary<string, RuntimeInputBinding>(), values ?? new Dictionary<string, string>(), children.Length == 0 ? [] : [new ExecutableChildSlot("body", children)]);
         var root = route == "nested" ? Node("root", children: [Node("boundary", metadata)]) : Node("root", route == "node" ? metadata : null);
-        return new(basis.Identity, root, basis.ResumeTargets, basis.CreatedAt, route == "wrapper" ? metadata : new Dictionary<string, string>(), basis.IncidentStrategy);
+        return new(basis.Identity, root, basis.CreatedAt, route == "wrapper" ? metadata : new Dictionary<string, string>(), basis.IncidentStrategy);
     }
 
     private static ExecutableActivityTemplate TemplateParent(ExecutableActivityTemplate leaf, string route)
@@ -353,7 +353,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         var root = route == "nested" ? new ExecutableNode("root", "root", leaf.Root.ActivityType, leaf.Root.ActivityTypeVersion, leaf.Root.Descriptor,
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), [new ExecutableChildSlot("body", [new ExecutableNode("boundary", "boundary",
                 leaf.Root.ActivityType, leaf.Root.ActivityTypeVersion, leaf.Root.Descriptor, new Dictionary<string, RuntimeInputBinding>(), metadata)])]) : leaf.Root;
-        return new("parent", "parent-hash", root, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+        return new("parent", "parent-hash", root,
             route is "direct" or "shared" ? [new("definition", "version", "1", leaf.TemplateId, leaf.TemplateHash, "occurrence", ActivityInvocationOrigin.Empty)] : [],
             route is "closed" or "shared" ? [new(leaf.TemplateId, leaf.TemplateHash)] : [], [], "test/1",
             route is "metadata" or "shared" ? metadata : new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);

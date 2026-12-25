@@ -849,7 +849,7 @@ public sealed partial class WorkflowExecutableCompilerTests
                 new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>())])],
             activityContract: BoundaryRuntimeContract(hasValueInput: true, outputProjectionKey: "result"));
         var template = new ExecutableActivityTemplate(
-            "template-reusable", "hash-reusable", root, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+            "template-reusable", "hash-reusable", root,
             [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
         var publication = new ActivityDefinitionVersionPublication
         {
@@ -1159,7 +1159,7 @@ public sealed partial class WorkflowExecutableCompilerTests
                     defaultValue: null,
                     policy: ActivityValuePolicy.Default)).ToArray()));
         var template = new ExecutableActivityTemplate(
-            "template-greet", "hash-greet", root, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+            "template-greet", "hash-greet", root,
             [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
         var publication = new ActivityDefinitionVersionPublication
         {
@@ -1226,7 +1226,7 @@ public sealed partial class WorkflowExecutableCompilerTests
                 new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>())])],
             activityContract: BoundaryRuntimeContract(hasValueInput: false));
         var template = new ExecutableActivityTemplate(
-            "template-nested", "hash-nested", boundaryRoot, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+            "template-nested", "hash-nested", boundaryRoot,
             [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
         var publication = new ActivityDefinitionVersionPublication
         {
@@ -2384,20 +2384,6 @@ public sealed partial class WorkflowExecutableCompilerTests
         var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
 
         Assert.Equal(expected, executable.RootActivity.Metadata.GetValueOrDefault(RuntimeMetadataKeys.LostUpdateMode));
-    }
-
-    // Spec 1221 FR-019 (T030): the node's opt-out of the background admission refresh is pinned on the node; refresh on
-    // (the default) leaves no key.
-    [Theory]
-    [InlineData(false, null)]
-    [InlineData(true, RuntimeMetadataKeys.BackgroundInputRefreshOff)]
-    public async Task The_node_pins_its_background_input_refresh_opt_out(bool disable, string? expected)
-    {
-        var compiler = Compiler(WorkflowVersion(new ActivityNode("node", _triggerActivity.Id, [], []) { DisableBackgroundInputRefresh = disable }));
-
-        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-
-        Assert.Equal(expected, executable.RootActivity.Metadata.GetValueOrDefault(RuntimeMetadataKeys.BackgroundInputRefresh));
     }
 
     // Spec 1231 FR-022, FR-024, FR-026 (T017, T019, T020): a VariableReference<T> input pins the variable it names, never a

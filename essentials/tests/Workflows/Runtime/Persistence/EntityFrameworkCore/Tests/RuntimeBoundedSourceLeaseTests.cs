@@ -91,7 +91,7 @@ public sealed class RuntimeBoundedSourceLeaseTests
         WorkflowExecutable Stored(string id, params string[] children)
         {
             var original = Workflow(id); var edges = children.Select(child => new WorkflowExecutableDependency(child, "hash-" + child, ["node"])).ToArray();
-            return new(new(id, "producer", "version", "1.0.0", "hash-" + id), original.RootActivity, original.ResumeTargets, original.CreatedAt,
+            return new(new(id, "producer", "version", "1.0.0", "hash-" + id), original.RootActivity, original.CreatedAt,
                 original.CompatibilityMetadata, original.InputContract, edges, original.IncidentStrategy);
         }
         var items = profile == "cycle" ? new[] { Stored("root", "child"), Stored("child", "root") } :
@@ -242,7 +242,7 @@ public sealed class RuntimeBoundedSourceLeaseTests
         var node = new ExecutableNode("node", "node", "fixture.Module", "1.0.0", "fixture.consumer", JsonSerializer.SerializeToElement(new { z = "a" }),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
         var input = new WorkflowExecutableInputContract(1, []); var edges = dependencies ?? []; var hasher = new WorkflowExecutableHasher(); var hash = hasher.ComputeHash(node, input, edges);
-        return new(new(id + "-" + hash[7..], "producer", "producer-version", "1.0.0", hash), node, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+        return new(new(id + "-" + hash[7..], "producer", "producer-version", "1.0.0", hash), node,
             DateTimeOffset.UnixEpoch, new Dictionary<string, string>(), input, edges, IncidentStrategyBuiltIns.FaultReference);
     }
     private static WorkflowExecutableRootWriteLeaseManager Manager(IWorkflowExecutableStore store) => new(store,

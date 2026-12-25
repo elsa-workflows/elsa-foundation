@@ -228,7 +228,7 @@ public sealed class HttpSemanticReservationTests
         var metadata = Metadata(route, "POST"); if (legacyFanOut) metadata["test:legacyFanOut"] = "true"; if (alternativeRoute is not null) metadata["test:alternateRoute"] = alternativeRoute;
         var root = new ExecutableNode("root", "root", "test", "1", "test", JsonSerializer.SerializeToElement(new { }),
             new Dictionary<string, RuntimeInputBinding>(), metadata);
-        var executable = new WorkflowExecutable(identity, root, new Dictionary<string, WorkflowExecutableResumeTarget>(), Now,
+        var executable = new WorkflowExecutable(identity, root, Now,
             new Dictionary<string, string>(), new WorkflowExecutableInputContract(1, []), [], IncidentStrategyBuiltIns.FaultReference);
         var materials = services.GetRequiredService<IWorkflowExecutableStore>(); await materials.SaveAsync(executable);
         var material = (await materials.FindMaterialAsync(identity.ArtifactId))!;

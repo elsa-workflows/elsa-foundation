@@ -86,7 +86,6 @@ public sealed class ActivityTemplateProviderCompilerRegistry : IActivityTemplate
             {
                 return new(
                     null,
-                    new Dictionary<string, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableResumeTarget>(StringComparer.Ordinal),
                     [],
                     [],
                     [],

@@ -55,7 +55,6 @@ public sealed class InMemoryWorkflowExecutableStoreTests
                 new Dictionary<string, RuntimeInputBinding>(),
                 new Dictionary<string, string>(),
                 outputCaptures: new Dictionary<string, RuntimeOutputCapture>()),
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             DateTimeOffset.UnixEpoch,
             new Dictionary<string, string>(),
             IncidentStrategyBuiltIns.FaultReference);

@@ -203,7 +203,6 @@ public sealed class WorkflowExecutableModelTests
             : new WorkflowExecutable(
                 NewIdentity(),
                 root,
-                new Dictionary<string, WorkflowExecutableResumeTarget>(),
                 DateTimeOffset.UnixEpoch,
                 new Dictionary<string, string>(),
                 inputContract,
@@ -215,7 +214,6 @@ public sealed class WorkflowExecutableModelTests
         new(
             NewIdentity(),
             root,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             DateTimeOffset.UnixEpoch,
             new Dictionary<string, string>(),
             IncidentStrategyBuiltIns.FaultReference);

@@ -25,7 +25,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// Orchestrates workflow-executable compilation (#418): resolves the compile source, drives a single
 /// authored-tree walk, and assembles the durable <see cref="WorkflowExecutable"/> artifact. Per-phase work is
 /// delegated to focused collaborators — <see cref="ActivityTreeProjector"/> (walk + validate),
-/// <see cref="ExecutableNodeCompiler"/> (node/resume-target compilation), and
+/// <see cref="ExecutableNodeCompiler"/> (node compilation), and
 /// <see cref="WorkflowExecutableHasher"/> (content-addressable identity).
 /// </summary>
 public sealed class WorkflowExecutableCompiler(
@@ -178,7 +178,6 @@ public sealed class WorkflowExecutableCompiler(
             var placedActivities = new Dictionary<string, ExecutableNode>(StringComparer.Ordinal);
             // One collection for every reusable call of this compile, so their shared input-read index is built once.
             var callWorkflowInputs = state.Inputs.ToArray();
-            var resumeTargets = new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal);
             var placedStorageDriverRequirements = new HashSet<RuntimeStorageDriverRequirement>();
             var placedLayoutSegments = new List<ExecutableLayoutBoundarySegment>();
             var placedPresentation = new List<WorkflowExecutableActivityPresentationRecord>();
@@ -240,11 +239,6 @@ public sealed class WorkflowExecutableCompiler(
                 placedActivities.Add(activity.NodeId, placement.Root);
                 placedLayoutSegments.AddRange(placement.LayoutSidecar.BoundarySegments);
                 placedPresentation.AddRange(placement.ActivityPresentation);
-                foreach (var target in placement.ResumeTargets)
-                {
-                    if (!resumeTargets.TryAdd(target.Key, target.Value))
-                        throw new ArgumentException($"Placed reusable activities produced duplicate resume target '{target.Key}'.");
-                }
             }
 
             var compiledRoot = policyNodeCompiler.WithOutputDeclarations(state.Outputs).CompileRoot(rootActivity, projection, activityRows, placedActivities, state.Variables, state.Inputs);
@@ -340,7 +334,6 @@ public sealed class WorkflowExecutableCompiler(
                     ArtifactVersion: source.ArtifactVersion,
                     ArtifactHash: artifactHash),
                 rootActivity: compiledRoot,
-                resumeTargets: resumeTargets,
                 createdAt: request.CreatedAt,
                 compatibilityMetadata: metadata,
                 runtimeRequirements: runtimeRequirements,

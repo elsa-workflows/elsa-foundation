@@ -47,7 +47,7 @@ public sealed class EfActivityDraftTestRunServiceTests : IAsyncLifetime
         new("boundary", "boundary", "test.graph", "1",
             new(WellKnownRuntimeActivityConsumers.GraphActivity, "1", ActivityPublicationTestMaterial.Json("{}")),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>()),
-        new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [], "provider-fingerprint", new Dictionary<string, string>(),
+        [], [], [], "provider-fingerprint", new Dictionary<string, string>(),
         DateTimeOffset.UnixEpoch);
 
     public async Task InitializeAsync()

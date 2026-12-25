@@ -130,7 +130,7 @@ public sealed class ExecutableMetadataHashTests
             childSlots: [new("body", [child])]);
 
     private static string Template(ExecutableNode node) => ExecutableActivityTemplateBehaviorHasher.Compute(node,
-        new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [], [], "provider", new Dictionary<string, string>());
+        [], [], [], [], "provider", new Dictionary<string, string>());
 
     private static JsonElement Json(string raw)
     {

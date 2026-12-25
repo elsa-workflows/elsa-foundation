@@ -39,7 +39,6 @@ describe("Runtime-pinned workflow instance rendering", () => {
       rootActivityType: "Example.Root",
       rootActivityVersion: "1.0.0",
       nodeCount: 1,
-      resumeTargetCount: 0,
       rootActivity: {
         executableNodeId: "exec-root",
         authoredActivityId: "authored-root",
@@ -101,7 +100,6 @@ describe("Runtime-pinned workflow instance rendering", () => {
       rootActivityType: "Example.Root",
       rootActivityVersion: "1.0.0",
       nodeCount: 1,
-      resumeTargetCount: 0,
       rootActivity: {
         executableNodeId: "exec-root",
         authoredActivityId: "authored-root",
@@ -148,7 +146,6 @@ describe("Runtime-pinned workflow instance rendering", () => {
       rootActivityType: "Example.Root",
       rootActivityVersion: "1.0.0",
       nodeCount: 1,
-      resumeTargetCount: 0,
       rootActivity: {
         executableNodeId: "exec-root",
         authoredActivityId: "authored-root",

@@ -16,7 +16,7 @@ public sealed class WholeValueBindingHashTests
 {
     internal const string ExpectedNodePayloadHash = "sha256:116e8c7cccc8a3e2d2dda14a107922899a48ed0c18cf4ff42429e120909e97b2";
     internal const string ExpectedExecutableHash = "sha256:8ace1376d56d2ffa2fe41fc2c7942a58c2cc88f7ef747c3f60db2d86fc07f0e7";
-    internal const string ExpectedTemplateHash = "sha256:95d451915954781682c6559a3d201c92e058452366a8a8827b9fad22b34b5428";
+    internal const string ExpectedTemplateHash = "sha256:76ed438e2d5b8a849a08bdb82bd0884be0be0d68dd37785203dbaa719b42326a";
 
     [Fact]
     public void Every_whole_value_kind_keeps_its_node_payload_hash() =>

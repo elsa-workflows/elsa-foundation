@@ -75,7 +75,7 @@ public sealed class ActivityPublicationSnapshotDetails
     private readonly byte[] _requirements;
     private readonly byte[] _measurements;
     public ActivityPublicationSnapshotDetails(string publicationId, string? sourceVersionId, int directDependencyCount, int closedTemplateCount,
-        int resumeTargetCount, string publishedAt, ReadOnlyMemory<byte> runtimeRequirements, ReadOnlyMemory<byte> resourceMeasurements,
+        string publishedAt, ReadOnlyMemory<byte> runtimeRequirements, ReadOnlyMemory<byte> resourceMeasurements,
         ActivityPublicationSnapshotLimits limits)
     {
         ArgumentNullException.ThrowIfNull(limits); limits.Validate(); var utf8 = new UTF8Encoding(false, true);
@@ -84,7 +84,7 @@ public sealed class ActivityPublicationSnapshotDetails
             if (string.IsNullOrWhiteSpace(publicationId) || utf8.GetByteCount(publicationId) > limits.MaxIdentityBytes ||
                 sourceVersionId is not null && utf8.GetByteCount(sourceVersionId) > limits.MaxIdentityBytes ||
                 string.IsNullOrWhiteSpace(publishedAt) || utf8.GetByteCount(publishedAt) > limits.MaxIdentityBytes ||
-                directDependencyCount < 0 || closedTemplateCount < 0 || resumeTargetCount < 0 ||
+                directDependencyCount < 0 || closedTemplateCount < 0 ||
                 runtimeRequirements.Length is 0 || resourceMeasurements.Length is 0 || runtimeRequirements.Length > limits.MaxJsonBytes || resourceMeasurements.Length > limits.MaxJsonBytes)
                 throw new ActivityPublicationSnapshotException("activity_publication_projection_invalid");
             _ = utf8.GetCharCount(runtimeRequirements.Span); _ = utf8.GetCharCount(resourceMeasurements.Span);
@@ -92,13 +92,12 @@ public sealed class ActivityPublicationSnapshotDetails
         catch (Exception exception) when (exception is EncoderFallbackException or DecoderFallbackException)
         { throw new ActivityPublicationSnapshotException("activity_publication_snapshot_unicode_invalid"); }
         PublicationId = publicationId; SourceVersionId = sourceVersionId; DirectDependencyCount = directDependencyCount; ClosedTemplateCount = closedTemplateCount;
-        ResumeTargetCount = resumeTargetCount; PublishedAt = publishedAt; _requirements = runtimeRequirements.ToArray(); _measurements = resourceMeasurements.ToArray();
+        PublishedAt = publishedAt; _requirements = runtimeRequirements.ToArray(); _measurements = resourceMeasurements.ToArray();
     }
     public string PublicationId { get; }
     public string? SourceVersionId { get; }
     public int DirectDependencyCount { get; }
     public int ClosedTemplateCount { get; }
-    public int ResumeTargetCount { get; }
     public string PublishedAt { get; }
     public byte[] GetRuntimeRequirementsBytes() => _requirements.ToArray();
     public byte[] GetResourceMeasurementsBytes() => _measurements.ToArray();

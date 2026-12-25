@@ -435,7 +435,7 @@ public sealed class ReusableGraphRefusalFindingsTests
         public ValueTask<ActivityTemplateCompilation> CompileAsync(ActivityTemplateCompilationRequest request, CancellationToken cancellationToken = default)
         {
             Calls++;
-            return ValueTask.FromResult(new ActivityTemplateCompilation(null, new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [],
+            return ValueTask.FromResult(new ActivityTemplateCompilation(null, [], [], [],
                 new(0, 0, 0, 0, 0, 0, 0), CompilerFingerprint, [], diagnostics));
         }
     }

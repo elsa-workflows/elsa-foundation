@@ -116,7 +116,7 @@ public sealed partial class ExecutableActivityTemplateMaintenanceTests
         var metadata = new Dictionary<string, string> { ["activity.templateHash"] = template.TemplateHash };
         var node = route == "nested" ? Node("root", children: [Node("boundary", metadata)]) : Node("root", route == "node" ? metadata : null);
         await _artifacts.SaveAsync(new(new("artifact", "definition", "version", "1", "hash"), node,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(), Now,
+            Now,
             route == "wrapper" ? metadata : new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference));
 
         Assert.False(await _templates.TryDeleteDoomedReferenceAsync(retired, Now));
@@ -258,7 +258,7 @@ public sealed partial class ExecutableActivityTemplateMaintenanceTests
     private static ExecutableActivityTemplate Template(string id, string? hash = null,
         IReadOnlyCollection<ExecutableActivityTemplateIdentity>? closed = null, IReadOnlyCollection<ExecutableActivityTemplateDependency>? direct = null,
         IReadOnlyDictionary<string, string>? metadata = null, ExecutableNode? root = null) => new(id, hash ?? "hash-" + id, root ?? Node("root"),
-        new Dictionary<string, WorkflowExecutableResumeTarget>(), direct ?? [], closed ?? [], [], "test/1", metadata ?? new Dictionary<string, string>(), Now);
+        direct ?? [], closed ?? [], [], "test/1", metadata ?? new Dictionary<string, string>(), Now);
     private static ExecutableNode Node(string id, IReadOnlyDictionary<string, string>? metadata = null, params ExecutableNode[] children) => new(id, id,
         "test", "1", new RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
         new Dictionary<string, RuntimeInputBinding>(), metadata ?? new Dictionary<string, string>(), children.Length == 0 ? [] : [new ExecutableChildSlot("body", children)]);

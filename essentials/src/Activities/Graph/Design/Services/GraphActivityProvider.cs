@@ -387,7 +387,6 @@ public sealed class GraphActivityProvider(
 
         return new ActivityTemplateCompilation(
             executableRoot,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal),
             directDependencies,
             executableRoot.DescendantsAndSelf().Select(x => new RuntimeRequirement(x.Descriptor.ConsumerKey, x.Descriptor.SchemaVersion)).Distinct().ToArray(),
             request.Contract.Inputs.Select(x => x.StorageDriverKey)
@@ -1971,7 +1970,6 @@ public sealed class GraphActivityProvider(
         string providerFingerprint,
         IReadOnlyList<ActivityDiagnostic> diagnostics) => new(
         null,
-        new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal),
         [],
         [],
         [],

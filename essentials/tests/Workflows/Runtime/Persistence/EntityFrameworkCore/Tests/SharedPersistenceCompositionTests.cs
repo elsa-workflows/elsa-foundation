@@ -206,7 +206,7 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
         var root = new ExecutableNode("root", "root", "test", "1", "consumer", JsonSerializer.SerializeToElement(new { }),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
         return new(new WorkflowExecutableIdentity("artifact", "definition", "version", "1", "hash"),
-            root, new Dictionary<string, WorkflowExecutableResumeTarget>(), now, new Dictionary<string, string>(),
+            root, now, new Dictionary<string, string>(),
             IncidentStrategyBuiltIns.FaultReference);
     }
 }
