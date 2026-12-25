@@ -33,7 +33,7 @@ function loadProblem(error: unknown) {
 export function AgentsPage({ context, navigate }: { context: StudioEndpointContext; navigate(path: string): void }) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState<Pick<AgentPage, "items" | "totalCount" | "continuation">>({ items: [], totalCount: 0 });
+  const [page, setPage] = useState<Pick<AgentPage, "items" | "totalCount" | "continuation"> & { query?: string }>({ items: [], totalCount: 0 });
   const [loading, setLoading] = useState<"list" | "more" | null>("list");
   const [error, setError] = useState<string | null>(null);
   const [authoring, setAuthoring] = useState<AgentAuthoring | null>(null);
@@ -54,7 +54,7 @@ export function AgentsPage({ context, navigate }: { context: StudioEndpointConte
     try {
       const next = await listAgents(context, { limit: pageSize, search: query, cursor });
       if (current !== request.current) return;
-      setPage(previous => cursor ? { ...next, items: [...previous.items, ...next.items] } : next);
+      setPage(previous => ({ ...next, query, items: cursor ? [...previous.items, ...next.items] : next.items }));
     } catch (cause) {
       if (current !== request.current) return;
       if (isDenied(cause)) setPage({ items: [], totalCount: 0 });
@@ -73,7 +73,8 @@ export function AgentsPage({ context, navigate }: { context: StudioEndpointConte
     return () => abort.abort();
   }, [context]);
 
-  const { continuation } = page;
+  // The server accepts a cursor only with the search it came from.
+  const continuation = page.query === query ? page.continuation : undefined;
   return <>
     <StudioCollectionPage title="Agents"
       description="Each agent is a reusable activity with typed inputs and results. Define agents here or in configuration."
