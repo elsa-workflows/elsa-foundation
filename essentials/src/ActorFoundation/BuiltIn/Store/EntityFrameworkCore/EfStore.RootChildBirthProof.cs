@@ -17,9 +17,11 @@ public sealed partial class EfStore
         Contract.ActorRef child, string issuance, CancellationToken token)
     {
         await using var db = create();
-        await using var engine = EngineDialect.For(db).Open(db);
+        var dialect = EngineDialect.For(db);
         try
         {
+            await using var transaction = await dialect.BeginAsync(db, writes: false, token);
+            await using var engine = dialect.Open(db);
             var key = await engine.Set<ReferenceIssuerEntity>().Select(issuer => issuer.Key).SingleAsync(token);
             if (FoundationChildIssuance.Verify(key, scope.Tenant, child, issuance) is not { } birth) return FoundationChildBirthProof.Unresolved;
             // The commit that starts the child can't land once the partition has a new owner or the parent has moved on. That is read first,
@@ -33,7 +35,8 @@ public sealed partial class EfStore
             return fenced && !await births.AnyAsync(token) ? FoundationChildBirthProof.IssuanceFencedAbsent : FoundationChildBirthProof.Unresolved;
         }
         catch (Exception error) when (!token.IsCancellationRequested &&
-            error is TimeoutException or SqliteException { SqliteErrorCode: 5 or 6 } or NpgsqlException { IsTransient: true })
+            // EF wraps a failure that Npgsql calls temporary.
+            (error is InvalidOperationException { InnerException: { } cause } ? cause : error) is TimeoutException or SqliteException { SqliteErrorCode: 5 or 6 } or NpgsqlException { IsTransient: true })
         {
             return FoundationChildBirthProof.Unresolved;
         }

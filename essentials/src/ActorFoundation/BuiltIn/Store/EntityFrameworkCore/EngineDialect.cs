@@ -65,6 +65,31 @@ internal abstract class EngineDialect
         return context.Set<T>().FromSqlRaw($"SELECT * FROM {table} WHERE {where} {ForUpdate(table)}", values);
     }
 
+    /// <summary>
+    /// Begins a transaction that holds the format of the store. On a database with one writer at a time, only one that
+    /// <paramref name="writes"/> keeps other writers out.
+    /// </summary>
+    internal async Task<IDbContextTransaction> BeginAsync(KernelDb db, bool writes, CancellationToken token)
+    {
+        await db.Database.OpenConnectionAsync(token);
+        var transaction = await StartAsync(db, writes, token);
+        try
+        {
+            await HoldFormatAsync(db, token);
+            return transaction;
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
+    }
+
+    protected virtual Task<IDbContextTransaction> StartAsync(KernelDb db, bool writes, CancellationToken token) => db.Database.BeginTransactionAsync(token);
+
+    /// <summary>Refuses a store of another format, and keeps the format from changing until the transaction ends.</summary>
+    protected abstract Task HoldFormatAsync(KernelDb db, CancellationToken token);
+
     /// <summary>The time of the database, in Unix milliseconds.</summary>
     internal Task<long> ReadTimeAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<long>($"SELECT {Clock} AS \"Value\"").SingleAsync(token);
@@ -111,6 +136,8 @@ internal abstract class EngineDialect
 
         protected override string ForShare => "FOR SHARE";
 
+        protected override Task HoldFormatAsync(KernelDb db, CancellationToken token) => RootAdmissionStatements.For(db).LockFormatAsync(db, token);
+
         internal override bool IsDuplicateKey(DbException error) => error.SqlState == PostgresErrorCodes.UniqueViolation;
 
         internal override string DeleteJobReceipts => """
@@ -152,6 +179,15 @@ internal abstract class EngineDialect
         protected override string Clock => SqliteCommitDialect.MillisecondClock;
 
         protected override string ForShare => "";
+
+        // A deferred transaction reads one snapshot and never waits for the writer.
+        protected override async Task<IDbContextTransaction> StartAsync(KernelDb db, bool writes, CancellationToken token)
+        {
+            var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: !writes);
+            return (await db.Database.UseTransactionAsync(transaction, token))!;
+        }
+
+        protected override Task HoldFormatAsync(KernelDb db, CancellationToken token) => RequireSqliteOperationalFormatAsync(db, token);
 
         internal override bool IsDuplicateKey(DbException error) => error is SqliteException { SqliteExtendedErrorCode: UniqueViolation };
 

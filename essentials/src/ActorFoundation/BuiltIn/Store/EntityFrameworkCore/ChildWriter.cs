@@ -90,6 +90,8 @@ internal sealed class ChildWriter(KernelDb db, ActorFoundationDbContext engine, 
                     child.TerminalRevision == null && !child.Retired) ||
                  starts.Any(start => start.Id == birth.Creator && start.Partition == birth.Partition && start.Target == birth.Actor)))
             .Select(birth => birth.Actor).ToHashSetAsync(token);
+        // The children that this turn starts are not in the database yet.
+        reachable.UnionWith(_messages.Select(start => start.Target));
         foreach (var input in inputs)
         {
             var header = EncodeChildInput(input);

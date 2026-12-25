@@ -1,4 +1,3 @@
-using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 
