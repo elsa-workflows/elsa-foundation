@@ -173,7 +173,7 @@ public sealed class ActivityContract
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AccessesWorkflowState { get; }
 
-    /// <summary>Whether any input is a variable reference (<see cref="VariableReference{T}"/> or <see cref="ReadOnlyVariableReference{T}"/>).</summary>
+    /// <summary>Whether any input names a variable instead of taking a value.</summary>
     [JsonIgnore]
     public bool HasVariableReferenceInputs => Inputs.Values.Any(input => input.VariableReference is not null);
 

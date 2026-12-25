@@ -8,8 +8,8 @@ namespace Elsa.Persistence.EntityFramework.SchemaFinalization;
 /// </summary>
 /// <remarks>
 /// A write refusal, so it is unassignable to the types store catch filters and API fault ladders
-/// turn into corruption or a 400, and it carries the same stable code. <see cref="EfSchemaWriteRefusedException.WriteVersion"/>
-/// is the version this host last wrote, <see cref="EfSchemaWriteRefusedException.RequiredVersion"/> the finalized
+/// turn into corruption or a 400, and it carries the same stable code. <c>WriteVersion</c>
+/// is the version this host last wrote, <c>RequiredVersion</c> the finalized
 /// version it cannot read.
 /// </remarks>
 public sealed class EfSchemaFamilyWritesRefusedException : EfSchemaWriteRefusedException

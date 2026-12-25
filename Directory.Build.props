@@ -182,6 +182,19 @@
     <ElsaIsProductionProject Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '^(essentials/src|server/apps|extensions/[^/]+/src)/'))">true</ElsaIsProductionProject>
   </PropertyGroup>
 
+  <!--
+    Packages carry their documentation comments, so an editor shows them. A comment that links to a type, member or
+    parameter that isn't there fails the build. Three things are fine: no comment, a comment for only some of the
+    parameters, and a link to a method with overloads.
+  -->
+  <PropertyGroup Condition="'$(ElsaIsProductionProject)' == 'true'">
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- The files are for editors, not for a running host. -->
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <NoWarn>$(NoWarn);CS1591;CS1573;CS1712;CS0419</NoWarn>
+    <WarningsAsErrors>$(WarningsAsErrors);CS1570;CS1571;CS1572;CS1574;CS1580;CS1581;CS1584;CS1587;CS1710;CS1711;CS1734;CS1735</WarningsAsErrors>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(ElsaIsProductionProject)' == 'true'">
     <ProjectReference Include="$(_ElsaNamingAnalyzerProject)"
                       OutputItemType="Analyzer"

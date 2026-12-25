@@ -10,7 +10,7 @@ namespace Elsa.Cli.Worker;
 /// <remarks>
 /// <para>
 /// Deliberately the same mechanism the front end already uses for <c>shells.json</c>
-/// (<see cref="Elsa.Cli.ShellConfiguration"/>): two optional JSON files through the same configuration
+/// (<c>ShellConfiguration</c>): two optional JSON files through the same configuration
 /// providers a host composes at startup, so the two cannot disagree about what a file means. Nothing else
 /// is layered — no environment variables and no command line — because both would be facts about this
 /// process rather than about the host being restored for, exactly as <c>--environment</c> is read from the

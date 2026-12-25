@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Design.Validations.Core.Contracts;
 /// All ordering knowledge comes from the structures' own declarations
 /// (<see cref="IActivityStructureHandler.RelateChildren"/> and <see cref="IActivityStructureHandler.CompletesAfterItsChildren"/>);
 /// the analyzer knows no structure kind. A declared write is an output capture into a variable and, when
-/// <paramref name="includeIntrinsics"/> is set on <see cref="Analyze"/>, a Set, Merge or Reduce intrinsic.
+/// <c>includeIntrinsics</c> is set on <see cref="Analyze"/>, a Set, Merge or Reduce intrinsic.
 /// <para>
 /// A single-implementation replacement contract (framework §2.6.2): exactly one singleton is composed. A missing,
 /// duplicate or non-singleton registration is a composition error that fails shell Prepare

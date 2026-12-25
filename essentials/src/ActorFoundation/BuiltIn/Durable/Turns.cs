@@ -63,7 +63,7 @@ public interface IActorType
     ValueTask<TurnOutcome> TurnAsync(TurnInput input);
 
     /// <summary>
-    /// Park: the actor faults with the error, its messages are consumed, the partition goes on. <paramref name="pending"/>
+    /// Park: the actor faults with the error, its messages are consumed, the partition goes on. <c>pending</c>
     /// is the history its turns in memory left, for an actor that was never written (decision 4).
     /// </summary>
     TurnOutcome Park(InstanceRow? row, string actor, IReadOnlyList<Delivery> taken, StartSpec? spec, string error);

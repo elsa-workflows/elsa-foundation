@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 /// <see cref="ExecutableNode"/>'s compiled <see cref="ExecutableActivityStructure"/>. Each navigator
 /// owns its own structure payload type; this reader centralises the otherwise line-for-line-identical
 /// structure validation and single-slot-child resolution so those navigators do not each re-implement it.
-/// Callers pass an <paramref name="exceptionFactory"/> so each activity module keeps its own exception type
+/// Callers pass an exception factory so each activity module keeps its own exception type
 /// and every navigator keeps its exact message text.
 /// </summary>
 public static class ExecutableStructureReader

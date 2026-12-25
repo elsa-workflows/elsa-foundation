@@ -198,10 +198,10 @@ public class ActivityContext
     internal bool HasPublishedVariableAccess { get; init; }
     internal bool HasPublishedWorkflowStateAccess { get; init; }
 
-    /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <c>RunJavaScript</c> passes to <see cref="Scripts"/>.</summary>
+    /// <summary>The workflow's <c>UndefinedAsNull</c>, which <c>RunJavaScript</c> passes to <see cref="Scripts"/>.</summary>
     public bool UndefinedAsNull { get; internal init; }
 
-    /// <summary>The workflow's <see cref="Workflow.DefaultOnNull"/>, which a hosted activity's inputs are admitted under.</summary>
+    /// <summary>The workflow's <c>DefaultOnNull</c>, which a hosted activity's inputs are admitted under.</summary>
     public bool DefaultOnNull { get; internal init; }
 
     internal Action<NativeWarning>? OnWarning { get; init; }
@@ -453,7 +453,7 @@ internal static class RegisteredLeaf
 /// inside the turn is safe to repeat. While the token is cancelled, any exception it throws
 /// abandons the turn (an engine's own cancellation exception included). An invalid completion value throws
 /// <see cref="NativeScriptCompletionException"/>; any other exception faults the activity. With <c>undefinedAsNull</c>,
-/// the workflow's policy (<see cref="Workflow.UndefinedAsNull"/>), an <c>undefined</c> member of the result is null;
+/// the workflow's policy (<c>UndefinedAsNull</c>), an <c>undefined</c> member of the result is null;
 /// without it the member is dropped.
 /// </summary>
 public interface INativeScripts
@@ -690,5 +690,3 @@ public static class Values
         return false;
     }
 }
-
-/// <summary>Sets the bound inputs on a fresh activity object. Property lookups are cached per type.</summary>

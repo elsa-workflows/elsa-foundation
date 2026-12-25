@@ -24,7 +24,7 @@ public static class ManagementApiKeyAuthentication
 
     /// <summary>
     /// Validates the management API key on the incoming request.
-    /// Returns <c>null</c> when the request is authorized. Returns <see cref="Results.NotFound()"/>
+    /// Returns <c>null</c> when the request is authorized. Returns <see cref="Results.NotFound"/>
     /// when no key is configured (the management surface is effectively disabled), or
     /// <see cref="Results.Unauthorized()"/> when the supplied key is missing or does not match.
     /// </summary>

@@ -4,7 +4,7 @@ namespace Elsa.Serialization.Core;
 
 /// <summary>
 /// Registry of <see cref="JsonConverter"/> instances contributed by feature modules. The
-/// <see cref="JsonPayloadSerializer"/> reads from this registry synchronously while building
+/// <c>JsonPayloadSerializer</c> reads from this registry synchronously while building
 /// its <see cref="System.Text.Json.JsonSerializerOptions"/> — sync access is required because
 /// <see cref="System.Text.Json"/> converter callbacks can't await async dispatch.
 ///
@@ -21,7 +21,7 @@ internal sealed class JsonPayloadConverterRegistry
 
     /// <summary>
     /// Monotonically increasing revision that bumps on every mutation of the registry.
-    /// Consumers (notably <see cref="Elsa.Serialization.SystemText.Services.JsonPayloadSerializer"/>)
+    /// Consumers (notably <c>JsonPayloadSerializer</c>)
     /// cache derived state — such as a built <see cref="System.Text.Json.JsonSerializerOptions"/> —
     /// against the revision they last observed and rebuild only when it changes. Read via
     /// <see cref="System.Threading.Volatile"/> so a rebuild is never missed across threads.
@@ -52,7 +52,7 @@ internal sealed class JsonPayloadConverterRegistry
 
     /// <summary>
     /// Read-only view of the registered converters. Consumed by
-    /// <see cref="JsonPayloadSerializer"/> at sync-access time.
+    /// <c>JsonPayloadSerializer</c> at sync-access time.
     /// </summary>
     public IReadOnlyList<JsonConverter> Converters => _converters;
 }

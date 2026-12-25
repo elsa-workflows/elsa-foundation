@@ -12,12 +12,12 @@ using System.Text;
 
 namespace Elsa3.Activities.Design.Import.Models;
 
-/// <param name="alsoAsWorkflow">
-/// The Elsa 3 definition ids of the reusable workflows a caller also starts by that id. Each one imports as its activity
-/// and as a workflow of the same id that runs the activity (#6850).
-/// </param>
 public sealed class ReusableActivityImportCollection
 {
+    /// <param name="alsoAsWorkflow">
+    /// The Elsa 3 definition ids of the reusable workflows a caller also starts by that id. Each one imports as its activity
+    /// and as a workflow of the same id that runs the activity (#6850).
+    /// </param>
     public ReusableActivityImportCollection(
         string collectionId,
         IReadOnlyList<Elsa3WorkflowDefinition> definitions,
