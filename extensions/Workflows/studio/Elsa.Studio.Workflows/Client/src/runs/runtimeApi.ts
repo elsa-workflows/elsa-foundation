@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type {
   ActivityExecutionInspection,
@@ -29,14 +29,6 @@ export function useWorkflowExecutables(context: StudioEndpointContext) {
     queryKey: runtimeKeys.executables,
     queryFn: () => listExecutables(context),
     placeholderData: previous => previous
-  });
-}
-
-export function useRunWorkflowExecutable(context: StudioEndpointContext) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (artifactId: string) => runExecutable(context, artifactId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: runtimeKeys.all })
   });
 }
 

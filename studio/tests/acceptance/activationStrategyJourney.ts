@@ -2,6 +2,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { attachActivityDataJson } from "./activityDataJourneySupport";
 import { runStatus } from "./runStatus";
 import { studioBackendLink } from "./studioBackendLink";
+import { runLiveVersion } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
@@ -65,14 +66,10 @@ export async function activationStrategyJourney(page: Page, info: TestInfo, capt
 
   await publish(draftId);
   await page.goto(editor);
-  const run = async () => {
-    await page.getByRole("button", { name: "Test run options", exact: true }).click();
-    await page.getByRole("menuitem", { name: /^Run live version/ }).click();
-  };
   const executing = () => page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/execute"));
   const start = async () => {
     const response = executing();
-    await run();
+    await runLiveVersion(page);
     return await response;
   };
   const { workflowExecutionId: active } = await (await start()).json() as { workflowExecutionId: string };
@@ -92,13 +89,13 @@ export async function activationStrategyJourney(page: Page, info: TestInfo, capt
   const correlationId = dialog.getByRole("textbox", { name: /Correlation ID/ });
   const confirm = dialog.getByRole("button", { name: "Run workflow", exact: true });
   const startWith = async (value: string) => {
-    await run();
+    await runLiveVersion(page);
     await correlationId.fill(value);
     const response = executing();
     await confirm.click();
     return await response;
   };
-  await run();
+  await runLiveVersion(page);
   await expect(correlationId).toBeFocused();
   await confirm.click();
   await expect(dialog.getByRole("alert")).toHaveText("Correlation ID is required.");
