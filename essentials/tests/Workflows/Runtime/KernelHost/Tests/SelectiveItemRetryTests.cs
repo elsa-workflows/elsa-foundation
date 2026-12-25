@@ -78,7 +78,7 @@ public sealed class SelectiveItemRetryTests
             {
                 trace.Add("body:" + call.Node);
                 called.Add(call.Node);
-                return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete, Outcome: "Done"));
+                return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete, call.Node, Outcome: "Done"));
             }
         });
 
@@ -178,6 +178,7 @@ public sealed class SelectiveItemRetryTests
         Assert.NotEqual(originalSecond.Intervention!.Id, replacement.Intervention!.Id);
         Assert.Equal(completedChild?.Frame, replacement.InputEvaluation?.Composite?.CompletedChild?.Frame);
         Assert.Equal(originalSecond.InputEvaluation?.Id, replacement.InputEvaluation?.Id);
+        Assert.Equal(completedChild is null ? null : "second-body", replacement.Results?["second-body"]?.GetValue<string>());
         Assert.Equal(callsBeforeRefault, called);
         inputs.Repair("second");
         waiting = await ApplyRetryAsync(waiting, replacement, "repair-second");
@@ -950,7 +951,8 @@ public sealed class SelectiveItemRetryTests
         {
             var children = context.Children("Items");
             context.SetState(children.Count);
-            foreach (var child in children) context.ScheduleForRetry(child);
+            foreach (var child in children)
+                context.ScheduleForRetry(child, variables: new Dictionary<string, JsonElement> { ["item"] = JsonSerializer.SerializeToElement(child) });
         }
 
         public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child)
