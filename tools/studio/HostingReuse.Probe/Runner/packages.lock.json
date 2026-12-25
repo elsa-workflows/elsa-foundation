@@ -4,12 +4,12 @@
     "net10.0": {
       "CShells.Nuplane": {
         "type": "Direct",
-        "requested": "[0.0.36, )",
-        "resolved": "0.0.36",
-        "contentHash": "kSkS9uZAe6RM3L0HWtLEWiyijGfGE5Aynl6nSioDri92cMdENU1IyNBJRrG45bQ/db3amGAMIzYzN190wKW5fQ==",
+        "requested": "[0.0.31, )",
+        "resolved": "0.0.31",
+        "contentHash": "UZ9sqZj+bSoCYKvwDbAkXiC5uRWxy+NbV1uSEKYjQ1pVykWLv/+yRkOTLTs2ZivYos89kzw9v+aBNAnPlmsmzw==",
         "dependencies": {
-          "CShells": "0.0.36",
-          "CShells.Abstractions": "0.0.36",
+          "CShells": "0.0.31",
+          "CShells.Abstractions": "0.0.31",
           "JetBrains.Annotations": "2025.2.4",
           "Nuplane.Abstractions": "0.0.12",
           "Nuplane.Loading.Abstractions": "0.0.12"
@@ -22,8 +22,8 @@
       },
       "Microsoft.Extensions.DependencyModel": {
         "type": "Transitive",
-        "resolved": "10.0.16",
-        "contentHash": "MTCvZDWqNy4bLfR2fHpndBnbBEz518Ptme0rpIZC1RFY1j5juGv8TLjk8JDlpF1s424bqza/50aGfPTOQqR/1g=="
+        "resolved": "10.0.1",
+        "contentHash": "IiWPd4j8JLNjSkyXl5hvJwX2ZENDVQVPDHYgZmYdw8+YkY2xp9iQt0vjdnAQZLpo/ipeW1xgOqfSBEnivKWPYQ=="
       },
       "Nuplane.Abstractions": {
         "type": "Transitive",
@@ -33,31 +33,31 @@
       "first": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.36, )"
+          "CShells.Abstractions": "[0.0.31, )"
         }
       },
       "second": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.36, )"
+          "CShells.Abstractions": "[0.0.31, )"
         }
       },
       "CShells": {
         "type": "CentralTransitive",
-        "requested": "[0.0.36, )",
-        "resolved": "0.0.36",
-        "contentHash": "pZ7r50kUi1CBHkP6UhhnsxCRBDGah5q6BQhlKUgd3BG0xCh+8AHnfalp15ihZTDfSlTn/da41s78MqTBCZFeFg==",
+        "requested": "[0.0.31, )",
+        "resolved": "0.0.31",
+        "contentHash": "0BzVoyFzBjhs6GeyFkOlsNC/0708/M0eS86d3nuQ/iSCUAcd/qcCbbVCE/0cY+1Awyu/awYkHIjIPRT1PQ8mgQ==",
         "dependencies": {
-          "CShells.Abstractions": "0.0.36",
+          "CShells.Abstractions": "0.0.31",
           "JetBrains.Annotations": "2025.2.4",
-          "Microsoft.Extensions.DependencyModel": "10.0.16"
+          "Microsoft.Extensions.DependencyModel": "10.0.1"
         }
       },
       "CShells.Abstractions": {
         "type": "CentralTransitive",
-        "requested": "[0.0.36, )",
-        "resolved": "0.0.36",
-        "contentHash": "U8d78DO0ObxzoOfhzBQUCNQrxTTyO/dCc511ifX6RoiKzWETj7D2PNHqMnfZrpStsfjMdXSHXUIz1Kp2B8SgSQ==",
+        "requested": "[0.0.31, )",
+        "resolved": "0.0.31",
+        "contentHash": "se7fS2KnM3mFQjIDvB+KfvZNGdKbc68ITzlSde5V16ZGEeVZdHkRgkTlnJnFalXqkipiIr1oUQdXmqtEV6AE0g==",
         "dependencies": {
           "JetBrains.Annotations": "2025.2.4"
         }
