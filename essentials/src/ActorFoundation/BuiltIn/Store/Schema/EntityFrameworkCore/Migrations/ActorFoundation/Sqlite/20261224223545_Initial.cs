@@ -643,33 +643,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 });
 
             migrationBuilder.CreateTable(
-                name: "FoundationAssignmentOccurrences",
-                columns: table => new
-                {
-                    Tenant = table.Column<string>(type: "TEXT", nullable: false),
-                    Reference = table.Column<string>(type: "TEXT", nullable: false),
-                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
-                    Ordinal = table.Column<int>(type: "INTEGER", nullable: false),
-                    Declaration = table.Column<string>(type: "TEXT", nullable: false),
-                    ActivityExecution = table.Column<string>(type: "TEXT", nullable: false),
-                    RecordedAt = table.Column<long>(type: "INTEGER", nullable: false),
-                    Disposition = table.Column<int>(type: "INTEGER", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_FoundationAssignmentOccurrences", x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal });
-                    table.CheckConstraint("CK_FoundationAssignmentOccurrences_Disposition", "\"Disposition\" BETWEEN 0 AND 3");
-                    table.CheckConstraint("CK_FoundationAssignmentOccurrences_Ordinal", "\"Ordinal\" > 0");
-                    table.CheckConstraint("CK_FoundationAssignmentOccurrences_Revision", "\"Revision\" > 0");
-                    table.ForeignKey(
-                        name: "FK_FoundationAssignmentOccurrences_FoundationWorkflowHistory_Tenant_Reference",
-                        columns: x => new { x.Tenant, x.Reference },
-                        principalTable: "FoundationWorkflowHistory",
-                        principalColumns: new[] { "Tenant", "Reference" },
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "FoundationWorkflowTerminalOutputs",
                 columns: table => new
                 {
@@ -688,6 +661,36 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     table.CheckConstraint("CK_FoundationWorkflowTerminalOutputs_Revision", "\"Revision\" > 0");
                     table.ForeignKey(
                         name: "FK_FoundationWorkflowTerminalOutputs_FoundationWorkflowHistory_Tenant_Reference",
+                        columns: x => new { x.Tenant, x.Reference },
+                        principalTable: "FoundationWorkflowHistory",
+                        principalColumns: new[] { "Tenant", "Reference" },
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "RecordedValues",
+                columns: table => new
+                {
+                    Tenant = table.Column<string>(type: "TEXT", nullable: false),
+                    Reference = table.Column<string>(type: "TEXT", nullable: false),
+                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
+                    Ordinal = table.Column<int>(type: "INTEGER", nullable: false),
+                    Kind = table.Column<int>(type: "INTEGER", nullable: false),
+                    Key = table.Column<string>(type: "TEXT", nullable: false),
+                    ActivityExecution = table.Column<string>(type: "TEXT", nullable: false),
+                    RecordedAt = table.Column<long>(type: "INTEGER", nullable: false),
+                    Status = table.Column<int>(type: "INTEGER", nullable: false),
+                    Size = table.Column<int>(type: "INTEGER", nullable: false),
+                    ExpiresAt = table.Column<long>(type: "INTEGER", nullable: true),
+                    Payload = table.Column<byte[]>(type: "BLOB", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_RecordedValues", x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal });
+                    table.CheckConstraint("CK_RecordedValues_Ordinal", "\"Ordinal\" > 0");
+                    table.CheckConstraint("CK_RecordedValues_Revision", "\"Revision\" > 0");
+                    table.ForeignKey(
+                        name: "FK_RecordedValues_FoundationWorkflowHistory_Tenant_Reference",
                         columns: x => new { x.Tenant, x.Reference },
                         principalTable: "FoundationWorkflowHistory",
                         principalColumns: new[] { "Tenant", "Reference" },
@@ -1083,7 +1086,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 });
 
             migrationBuilder.CreateTable(
-                name: "FoundationAssignmentPayloadReads",
+                name: "RecordedValueReads",
                 columns: table => new
                 {
                     Id = table.Column<string>(type: "TEXT", nullable: false),
@@ -1097,33 +1100,11 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_FoundationAssignmentPayloadReads", x => x.Id);
+                    table.PrimaryKey("PK_RecordedValueReads", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_FoundationAssignmentPayloadReads_FoundationAssignmentOccurrences_Tenant_Reference_Revision_Ordinal",
+                        name: "FK_RecordedValueReads_RecordedValues_Tenant_Reference_Revision_Ordinal",
                         columns: x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal },
-                        principalTable: "FoundationAssignmentOccurrences",
-                        principalColumns: new[] { "Tenant", "Reference", "Revision", "Ordinal" },
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "FoundationAssignmentPayloads",
-                columns: table => new
-                {
-                    Tenant = table.Column<string>(type: "TEXT", nullable: false),
-                    Reference = table.Column<string>(type: "TEXT", nullable: false),
-                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
-                    Ordinal = table.Column<int>(type: "INTEGER", nullable: false),
-                    ExpiresAt = table.Column<long>(type: "INTEGER", nullable: false),
-                    Payload = table.Column<byte[]>(type: "BLOB", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_FoundationAssignmentPayloads", x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal });
-                    table.ForeignKey(
-                        name: "FK_FoundationAssignmentPayloads_FoundationAssignmentOccurrences_Tenant_Reference_Revision_Ordinal",
-                        columns: x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal },
-                        principalTable: "FoundationAssignmentOccurrences",
+                        principalTable: "RecordedValues",
                         principalColumns: new[] { "Tenant", "Reference", "Revision", "Ordinal" },
                         onDelete: ReferentialAction.Cascade);
                 });
@@ -1254,16 +1235,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "IX_FoundationActorList_Time",
                 table: "FoundationActorList",
                 columns: new[] { "Tenant", "SortAt", "Reference" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_FoundationAssignmentPayloadReads_Occurrence",
-                table: "FoundationAssignmentPayloadReads",
-                columns: new[] { "Tenant", "Reference", "Revision", "Ordinal" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_FoundationAssignmentPayloads_Expiry",
-                table: "FoundationAssignmentPayloads",
-                columns: new[] { "Tenant", "ExpiresAt", "Reference", "Revision", "Ordinal" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_FoundationAuthoredStandaloneEventTransfers_Page",
@@ -1594,6 +1565,17 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 columns: new[] { "Partition", "Seq" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_RecordedValueReads_Value",
+                table: "RecordedValueReads",
+                columns: new[] { "Tenant", "Reference", "Revision", "Ordinal" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_RecordedValues_Expiry",
+                table: "RecordedValues",
+                columns: new[] { "Tenant", "ExpiresAt" },
+                filter: "\"ExpiresAt\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Subscriptions_Instance",
                 table: "Subscriptions",
                 column: "Instance");
@@ -1610,12 +1592,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
             migrationBuilder.DropTable(
                 name: "Events");
-
-            migrationBuilder.DropTable(
-                name: "FoundationAssignmentPayloadReads");
-
-            migrationBuilder.DropTable(
-                name: "FoundationAssignmentPayloads");
 
             migrationBuilder.DropTable(
                 name: "FoundationAuthoredStandaloneEventHost");
@@ -1717,7 +1693,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "Nodes");
 
             migrationBuilder.DropTable(
-                name: "FoundationAssignmentOccurrences");
+                name: "RecordedValueReads");
 
             migrationBuilder.DropTable(
                 name: "FoundationEventStartSlots");
@@ -1744,7 +1720,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "FoundationScheduleRoots");
 
             migrationBuilder.DropTable(
-                name: "FoundationWorkflowHistory");
+                name: "RecordedValues");
 
             migrationBuilder.DropTable(
                 name: "FoundationSequencedJournal");
@@ -1753,13 +1729,16 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "FoundationRootBirths");
 
             migrationBuilder.DropTable(
-                name: "FoundationActorList");
+                name: "FoundationWorkflowHistory");
 
             migrationBuilder.DropTable(
                 name: "Journal");
 
             migrationBuilder.DropTable(
                 name: "Partitions");
+
+            migrationBuilder.DropTable(
+                name: "FoundationActorList");
         }
     }
 }

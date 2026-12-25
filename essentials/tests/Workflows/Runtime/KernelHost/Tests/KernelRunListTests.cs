@@ -1880,7 +1880,7 @@ public sealed class KernelRunListTests
         }
 
         public ValueTask<bool> CanResolveSensitiveValuePayloadsAsync(WorkflowExecutionState workflowExecution, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            ValueTask.FromResult(values);
     }
 
     private sealed class ManageAccess : IWorkflowRuntimeOperatorAccess

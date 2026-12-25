@@ -250,7 +250,6 @@ public sealed record ActivityExecutionInspectionSummaryProjection(
     IReadOnlyCollection<string> OutcomeNames,
     int BookmarkCount,
     int IncidentCount,
-    int ValueSnapshotCount,
     IReadOnlyDictionary<string, string> Metadata,
     string? ExecutionScopeId = null,
     ActivityExecutionAttemptLineage? Attempt = null)
@@ -279,7 +278,6 @@ public sealed record ActivityExecutionInspectionSummaryProjection(
             projection.OutcomeNames,
             projection.Bookmarks.Count,
             projection.Incidents.Count,
-            projection.ValueSnapshots.Count,
             projection.Metadata,
             projection.ExecutionScopeId,
             projection.Attempt);

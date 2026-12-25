@@ -666,6 +666,16 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         return new(workflowVersionId, Required(published, "artifactId"), Required(published, "sourceReferenceId"));
     }
 
+    /// <summary>Publishes a copy of a version whose runs record the values of their steps, which an Elsa 3 document cannot ask for.</summary>
+    public async Task<PublishedWorkflow> PublishWithRecordedValuesAsync(string workflowVersionId)
+    {
+        var state = (await GetJsonAsync($"design/workflows/versions/{Uri.EscapeDataString(workflowVersionId)}"))["state"]!.DeepClone();
+        if (state["strategyOptions"] is null) state["strategyOptions"] = new JsonObject();
+        state["strategyOptions"]!["valueRecording"] = new JsonObject();
+        var copy = await PostAsync("design/workflows/definitions/submit", new JsonObject { ["name"] = $"{workflowVersionId} with recorded values", ["state"] = state });
+        return await PublishWorkflowAsync(Required(copy, "version", "id"));
+    }
+
     /// <summary>
     /// The active publication of <paramref name="definitionId"/>'s default slot and its source reference, read in the
     /// host's persistence scope; null when the slot has none.
@@ -890,7 +900,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         var recorded = inspection["valueSnapshots"]!.AsArray().LastOrDefault(value =>
                 (string?)value!["subject"] == subject.ToString() && ((string?)value["inputKey"] ?? (string?)value["name"]) == name)
             ?? throw new Xunit.Sdk.XunitException($"Step '{step.ExecutableNodeId}' has no recorded {subject} '{name}': {inspection.ToJsonString()}");
-        return (await GetJsonAsync($"{path}/value-evidence/{Uri.EscapeDataString(Required(recorded, "evidenceId"))}/payload?format=plain"))["payload"];
+        return (await GetJsonAsync($"{path}/value-evidence/{Uri.EscapeDataString(Required(recorded, "evidenceId"))}/payload"))["payload"];
     }
 
     // ---- HTTP ----------------------------------------------------------------------------------------------------

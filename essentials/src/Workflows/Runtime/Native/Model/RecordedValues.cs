@@ -1,0 +1,95 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using Kernel.Foundation.Contracts;
+
+namespace Kernel.Native;
+
+/// <summary>What the host lets a run record.</summary>
+/// <param name="TurnBytes">The most payload bytes that one turn records. A value that does not fit is recorded without its payload.</param>
+/// <param name="RunBytes">The most payload bytes that one run records over all its turns, so that a run that loops cannot fill the store.</param>
+/// <param name="RetentionDays">The longest that a published workflow's values are kept, and how long they are kept when the workflow names no period.</param>
+public sealed record ValueRecordingLimits(int TurnBytes, int RunBytes, int RetentionDays);
+
+/// <summary>An input, output or variable that a run can record.</summary>
+/// <param name="Key">The key its declaration gives it.</param>
+/// <param name="Source">Where the engine finds the value: an input's name on the node, or an output's path in the result.</param>
+/// <param name="Withheld">Whether the value is recorded without its payload, because it is a secret, is marked sensitive or was computed from one that is.</param>
+public sealed record RecordableValue(string Key, string Source, bool Withheld);
+
+public sealed record RecordableStep(IReadOnlyList<RecordableValue> Inputs, IReadOnlyList<RecordableValue> Outputs);
+
+/// <summary>Every value a run of one published workflow can record.</summary>
+/// <param name="Steps">The steps by node id.</param>
+/// <param name="Variables">The workflow variables by the name the engine keeps them under.</param>
+public sealed record RecordableValues(IReadOnlyDictionary<string, RecordableStep> Steps, IReadOnlyDictionary<string, RecordableValue> Variables);
+
+/// <summary>The choice a published workflow makes to record its values.</summary>
+/// <param name="RetentionDays">How long the values are kept, or null for the host's period.</param>
+public sealed record ValueRecording(int? RetentionDays);
+
+public sealed partial class NativeState
+{
+    /// <summary>The payload bytes that the run has recorded so far.</summary>
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal int RecordedBytes { get; set; }
+}
+
+internal sealed partial class Burst
+{
+    private int _turnRecordedBytes;
+
+    // A test run records without being asked. Its values have no period of their own: they go when the test run is deleted.
+    private bool RecordsValues => options.ValueRecording is not null && turn.KeepsRecordedValues && _wf.Recordable is not null &&
+        (turn.TestScopeId is not null || _wf.Recording is not null);
+
+    private RecordableStep? StepToRecord(Frame frame) =>
+        RecordsValues ? _wf.Recordable!.Value.Steps.GetValueOrDefault(frame.Node) : null;
+
+    private void RecordInputs(Frame frame, JsonObject? inputs)
+    {
+        foreach (var input in StepToRecord(frame)?.Inputs ?? [])
+            if (input.Withheld) RecordValue(ActorRecordedValueKind.Input, input, frame, null);
+            else if (inputs is not null && inputs.TryGetPropertyValue(input.Source, out var value))
+                RecordValue(ActorRecordedValueKind.Input, input, frame, value);
+    }
+
+    private void RecordOutputs(Frame frame, JsonNode? result, Func<string, bool> missing)
+    {
+        foreach (var output in StepToRecord(frame)?.Outputs ?? [])
+        {
+            // A step that produced nothing, such as a request that timed out, has no members to record.
+            if (missing(output.Source) || result is null && output.Source.Length > 0) continue;
+            RecordValue(ActorRecordedValueKind.Output, output, frame, Values.Path(result, output.Source));
+        }
+    }
+
+    private void RecordVariable(Frame frame, string name, JsonNode? value)
+    {
+        if (RecordsValues && _wf.Recordable!.Value.Variables.TryGetValue(name, out var variable))
+            RecordValue(ActorRecordedValueKind.Variable, variable, frame, value);
+    }
+
+    private void RecordValue(ActorRecordedValueKind kind, RecordableValue recorded, Frame frame, JsonNode? value)
+    {
+        if (recorded.Withheld)
+        {
+            turn.RecordValue(new(kind, recorded.Key, frame.Id, ActorRecordedValueStatus.Withheld, 0, null, null));
+            return;
+        }
+
+        var limits = options.ValueRecording!;
+        var payload = JsonSerializer.SerializeToUtf8Bytes(value);
+        if (payload.Length > Math.Min(limits.TurnBytes - _turnRecordedBytes, limits.RunBytes - _s.RecordedBytes))
+        {
+            turn.RecordValue(new(kind, recorded.Key, frame.Id, ActorRecordedValueStatus.TooLarge, payload.Length, null, null));
+            return;
+        }
+
+        _turnRecordedBytes += payload.Length;
+        _s.RecordedBytes += payload.Length;
+        long? retention = turn.TestScopeId is not null ? null
+            : (long)TimeSpan.FromDays(Math.Min(_wf.Recording!.RetentionDays ?? limits.RetentionDays, limits.RetentionDays)).TotalMilliseconds;
+        turn.RecordValue(new(kind, recorded.Key, frame.Id, ActorRecordedValueStatus.Recorded, payload.Length, payload, retention));
+    }
+}

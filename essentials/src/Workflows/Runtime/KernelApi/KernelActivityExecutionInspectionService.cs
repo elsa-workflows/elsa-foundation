@@ -6,7 +6,7 @@ using Elsa.Workflows.Runtime.Inspection.Core;
 
 namespace Elsa.Workflows.Runtime.KernelApi;
 
-internal sealed class KernelActivityExecutionInspectionService(KernelRunReader runs, KernelActivityTimeline timeline,
+internal sealed class KernelActivityExecutionInspectionService(KernelRunReader runs, KernelActivityTimeline timeline, KernelRecordedValues values,
     IActivityInspectionContextAsync authorization, KernelStepNames names) : IActivityExecutionInspectionService
 {
     public async Task<ActivityExecutionInspectionView?> GetAsync(GetActivityExecution request, CancellationToken cancellationToken)
@@ -18,8 +18,10 @@ internal sealed class KernelActivityExecutionInspectionService(KernelRunReader r
             await snapshot.Activities.FindAsync(request.WorkflowExecutionId, request.ActivityExecutionId, cancellationToken) is not { } activity)
             return null;
 
-        return ActivityExecutionInspectionView.From(await NamedAsync(activity, run, cancellationToken),
-            canInspectSensitiveValues: await authorization.CanInspectSensitiveValuesAsync(run.State, cancellationToken));
+        var shown = await NamedAsync(activity, run, cancellationToken) with { ValueSnapshots = await values.ListAsync(run, activity, cancellationToken) };
+        return ActivityExecutionInspectionView.From(shown,
+            canInspectSensitiveValues: await authorization.CanInspectSensitiveValuesAsync(run.State, cancellationToken),
+            canResolveValuePayloads: await authorization.CanResolveSensitiveValuePayloadsAsync(run.State, cancellationToken));
     }
 
     // The steps an incident's or a warning's message names, by the names their author gave them (#6959).

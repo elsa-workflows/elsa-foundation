@@ -18,15 +18,6 @@ internal sealed class RuntimeAlterationRequestRejectedSignal(string code, string
 /// <summary>An activity-execution read resolved to nothing: the published response is the 404 problem document.</summary>
 internal sealed class ActivityExecutionMissingSignal : Exception;
 
-/// <summary>A value-payload resolution was denied: the published response is the 403 problem document.</summary>
-internal sealed class ActivityValuePayloadDeniedSignal : Exception;
-
-/// <summary>A value payload was never captured: the published response is the 409 problem document.</summary>
-internal sealed class ActivityValuePayloadUnavailableSignal : Exception;
-
-/// <summary>Spec 1249: the plain format was asked for a snapshot that is not complete: the published response is a 409 problem.</summary>
-internal sealed class ValueSnapshotIncompleteSignal : Exception;
-
 /// <summary>Spec 1229 US4: two instances that cannot be compared; a 409 problem carrying the reason as its code.</summary>
 internal sealed class InstanceComparisonRefusedSignal(string code, string detail) : Exception
 {

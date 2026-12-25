@@ -136,12 +136,12 @@ module's availability reason for the pinned activity version.
 - The coordinator notifies the shell's `IWorkflowTriggerIndexObserver` set (Studio's workflow library among them) when
   what a definition serves changes.
 
-## Committed assignment history
+## Recorded values
 
-The optional `IActorAssignmentCapture` provider contract supplies ordered metadata, permission-gated
-payload read-back with a durable audit receipt, and independent erasure and expiry. The shipped
-SQLite and PostgreSQL profiles implement it. Kernel run inspection binds it to the shell's ordinary
-tenant. The retained API applies the existing resource permissions before calling it.
+A store that implements the optional `IActorRecordedValues` contract keeps the inputs, outputs and variable changes that a turn
+records ([ADR 0100](../../../../../docs/adr/0100-a-run-records-the-values-of-its-steps-when-asked.md)): it lists them for one
+activity execution, reads one payload with an audit record, and erases and expires payloads. The shipped SQLite and
+PostgreSQL profiles implement it. The kernel API checks the resource permissions before it calls it.
 
 ## Committed state for inspection
 

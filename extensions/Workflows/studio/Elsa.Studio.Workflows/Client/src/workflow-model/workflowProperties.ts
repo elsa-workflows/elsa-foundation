@@ -8,7 +8,8 @@ import type {
   VariableTypeDescriptor,
   WorkflowInput,
   WorkflowOutput,
-  WorkflowStrategyOptions
+  WorkflowStrategyOptions,
+  WorkflowValueRecording
 } from "./workflowTypes";
 
 /**
@@ -69,6 +70,20 @@ export function readStoredPersistenceMode(strategyOptions: unknown): string | nu
 export function updatePersistenceMode(strategyOptions: unknown, mode: PersistenceMode | null): WorkflowStrategyOptions {
   const { persistenceMode: _previous, ...others } = isPlainRecord(strategyOptions) ? strategyOptions : {};
   return mode ? { ...others, persistenceMode: mode } : others;
+}
+
+/** The longest period a host can be configured to keep recorded values. */
+export const longestValueRetentionDays = 3650;
+
+export function readValueRecording(strategyOptions: unknown): WorkflowValueRecording | null {
+  if (!isPlainRecord(strategyOptions) || !isPlainRecord(strategyOptions.valueRecording)) return null;
+  const { retentionDays } = strategyOptions.valueRecording;
+  return typeof retentionDays === "number" ? { retentionDays } : {};
+}
+
+export function updateValueRecording(strategyOptions: unknown, recording: WorkflowValueRecording | null): WorkflowStrategyOptions {
+  const { valueRecording: _previous, ...others } = isPlainRecord(strategyOptions) ? strategyOptions : {};
+  return recording ? { ...others, valueRecording: recording } : others;
 }
 
 export function isCollectionKind(value: unknown): value is CollectionKind {

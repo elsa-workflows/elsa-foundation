@@ -87,24 +87,18 @@ public sealed class KernelRuns
         return null;
     }
 
-    internal async ValueTask<bool> SupportsAssignmentCaptureAsync(CancellationToken token) =>
-        await _reads(token) is IActorAssignmentCapture;
+    internal async ValueTask<IReadOnlyList<ActorRecordedValue>> ListRecordedValuesAsync(ActorRef actor, string activityExecution, CancellationToken token) =>
+        await _reads(token) is IActorRecordedValues values ? await values.ListRecordedValuesAsync(Tenant, actor, activityExecution, token) : [];
 
-    internal async ValueTask<IReadOnlyList<ActorAssignmentOccurrence>> ListAssignmentsAsync(ActorRef actor,
-        long afterRevision, int afterOrdinal, int limit, CancellationToken token) =>
-        await _reads(token) is IActorAssignmentCapture capture
-            ? await capture.ListAssignmentsAsync(Tenant, actor, afterRevision, afterOrdinal, limit, token)
-            : [];
-
-    internal async ValueTask<ActorAssignmentPayload?> ReadAssignmentAsync(ActorRef actor, long revision, int ordinal,
-        string subject, string correlation, CancellationToken token) =>
-        await _reads(token) is IActorAssignmentCapture capture
-            ? await capture.ReadAssignmentAsync(Tenant, actor, revision, ordinal, subject, correlation, token)
+    internal async ValueTask<ActorRecordedValuePayload?> ReadRecordedValueAsync(ActorRef actor, string activityExecution, long revision,
+        int ordinal, string subject, string correlation, CancellationToken token) =>
+        await _reads(token) is IActorRecordedValues values
+            ? await values.ReadRecordedValueAsync(Tenant, actor, activityExecution, revision, ordinal, subject, correlation, token)
             : null;
 
-    internal async ValueTask<bool> EraseAssignmentAsync(ActorRef actor, long revision, int ordinal, CancellationToken token) =>
-        await _reads(token) is IActorAssignmentCapture capture &&
-        await capture.EraseAssignmentAsync(Tenant, actor, revision, ordinal, token);
+    internal async ValueTask<bool> EraseRecordedValueAsync(ActorRef actor, string activityExecution, long revision, int ordinal, CancellationToken token) =>
+        await _reads(token) is IActorRecordedValues values &&
+        await values.EraseRecordedValueAsync(Tenant, actor, activityExecution, revision, ordinal, token);
 
     /// <summary>Reads a committed journal page for this run in the host's tenant.</summary>
     public async ValueTask<Page<JournalEntry>> TailAsync(ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default)

@@ -145,7 +145,10 @@ public enum WithheldValueKind
     SecretReference,
 
     /// <summary>A value whose effective policy requires encryption. It cannot be recovered.</summary>
-    PolicyRequiresEncryption
+    PolicyRequiresEncryption,
+
+    /// <summary>A value that is marked sensitive, or that was computed from a secret or sensitive value.</summary>
+    Sensitive
 }
 
 /// <summary>
@@ -176,6 +179,9 @@ public sealed record WithheldValue
     /// <see cref="ValueEnvelope.HoldsValueRequiringEncryption"/>). It carries nothing of the value.
     /// </summary>
     public static WithheldValue PolicyRequiresEncryption() => new(WithheldValueKind.PolicyRequiresEncryption);
+
+    /// <summary>The marker of a value that is sensitive, or was computed from a sensitive value.</summary>
+    public static WithheldValue Sensitive() => new(WithheldValueKind.Sensitive);
 
     public WithheldValueKind Kind { get; }
 
