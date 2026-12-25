@@ -75,7 +75,8 @@ public interface IActorTurn
     string Send(ActorRef target, string kind, string? payload = null, long? dueAt = null);
     void Recall(string id);
     ActorRef Start(StartSpec spec, Placement placement = Placement.WithParent, bool detached = false);
-    void StartJob(string key, string? arguments = null, TimeSpan? timeout = null);
+    /// <param name="pool">The worker pool that runs the job, or null for the default pool.</param>
+    void StartJob(string key, string? arguments = null, TimeSpan? timeout = null, string? pool = null);
     void CancelJob(string key);
     void Hold(Message message);
     void Subscribe(string key, string wait, bool keep = false);

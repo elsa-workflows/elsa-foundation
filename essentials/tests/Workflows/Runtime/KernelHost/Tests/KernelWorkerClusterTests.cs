@@ -95,7 +95,7 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
         await cluster.ExecuteAsync(one, 0);
         await cluster.Receiver.WaitForAsync(calls => calls.Length == 2);
         await cluster.StartNodeAsync("two");
-        one.Pause();
+        await cluster.PauseAsync(one);
         cluster.Mark("host one paused");
         await cluster.Receiver.WaitForAsync(calls => calls.Count(call => call.Node == "two") == 2);
         // Both of the first host's requests are answered while it is paused. It reads the answers when it resumes.
@@ -230,7 +230,7 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
         var two = await cluster.StartNodeAsync("two");
         for (var i = 0; i < first; i++) await cluster.ExecuteAsync(i % 2 == 0 ? one : two, i);
         // Four jobs run and sixteen wait, four for each that runs.
-        while (!new[] { one, two }.All(host => host.Log.Any(line => line.Contains("job queue is full")))) await Task.Delay(50, cluster.Token);
+        while (!new[] { one, two }.All(host => host.Log.Any(line => line.Contains("queue of worker pool default is full")))) await Task.Delay(50, cluster.Token);
         await cluster.ReportAsync("full");
         for (var i = first; i < workflows; i++) await cluster.ExecuteAsync(i % 2 == 0 ? one : two, i);
         await Task.Delay(TimeSpan.FromSeconds(3), cluster.Token);
@@ -416,7 +416,10 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
         private Cluster(ITestOutputHelper output, PostgresTestDatabase database, TimeSpan limit) =>
             (_output, _database, _deadline) = (output, database, new(limit));
 
-        internal static async Task<Cluster> CreateAsync(ITestOutputHelper output, TimeSpan limit, int workflows, PersistenceMode mode, params string[] branches)
+        internal static Task<Cluster> CreateAsync(ITestOutputHelper output, TimeSpan limit, int workflows, PersistenceMode mode, params string[] branches) =>
+            CreateAsync(output, limit, workflows, (id, receiver) => KernelWorkerClusterNode.ParallelJobs(id, receiver, mode, branches));
+
+        internal static async Task<Cluster> CreateAsync(ITestOutputHelper output, TimeSpan limit, int workflows, Func<string, string, WorkflowExecutable> build)
         {
             PostgresTestDatabase.RequireServer();
             var database = await PostgresTestDatabase.CreateAsync("worker_cluster", CancellationToken.None);
@@ -425,7 +428,7 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
             {
                 cluster.Receiver = await HeldReceiver.StartAsync(() => cluster._clock.Elapsed, cluster.Token);
                 await KernelWorkerClusterNode.PublishAsync(new("publisher", cluster.Database), Enumerable.Range(0, workflows)
-                    .Select(i => KernelWorkerClusterNode.ParallelJobs("jobs-" + i, cluster.Receiver.Address, mode, branches)), cluster.Token);
+                    .Select(i => build("jobs-" + i, cluster.Receiver.Address)), cluster.Token);
                 return cluster;
             }
             catch
@@ -437,12 +440,29 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
 
         internal void Mark(string text) => _output.WriteLine($"{_clock.Elapsed.TotalSeconds,7:0.000} {text}");
 
-        internal async Task<HostProcess> StartNodeAsync(string name, int hostCapacity = 2, int? owners = null, TimeSpan? serviceRetryDelay = null)
+        internal Task<HostProcess> StartNodeAsync(string name, int hostCapacity = 2, int? owners = null, TimeSpan? serviceRetryDelay = null) =>
+            StartNodeAsync(new(name, Database, hostCapacity, owners, ServiceRetryDelay: serviceRetryDelay));
+
+        internal async Task<HostProcess> StartNodeAsync(KernelWorkerClusterNode.Settings settings)
         {
-            var host = await HostProcess.StartAsync(new(name, Database, hostCapacity, owners, ServiceRetryDelay: serviceRetryDelay), () => _clock.Elapsed, Token);
+            var name = settings.Name;
+            settings = settings with { Database = $"{settings.Database};Application Name={name}" };
+            var host = await HostProcess.StartAsync(settings, () => _clock.Elapsed, Token);
             _hosts.Add(host);
             Mark($"host {name} ready");
             return host;
+        }
+
+        /// <summary>Pauses a host between two transactions. One that is paused inside a transaction keeps its row locks, and no other host can take those jobs.</summary>
+        internal async Task PauseAsync(HostProcess host)
+        {
+            host.Pause();
+            while ((await QueryAsync($"SELECT 1 FROM pg_stat_activity WHERE application_name = '{host.Name}' AND datname = current_database() AND xact_start IS NOT NULL")).Count > 0)
+            {
+                host.Resume();
+                await Task.Delay(20, Token);
+                host.Pause();
+            }
         }
 
         internal Task ExecuteAsync(HostProcess host, int workflow) => KernelWorkerClusterNode.ExecuteAsync(host.Http, "jobs-" + workflow, Token);

@@ -158,14 +158,14 @@ internal sealed partial class ActorAdapter
             return reference;
         }
 
-        public void StartJob(string key, string? arguments = null, TimeSpan? timeout = null)
+        public void StartJob(string key, string? arguments = null, TimeSpan? timeout = null, string? pool = null)
         {
             HeaderLimits.RequireName(key, nameof(key), preservesCodeUnits: true);
             if (_rootJobHandle is not null && timeout is not null && !_rootTimedJobs)
                 throw new NotSupportedException("This store supports only untimed jobs.");
             ArgumentOutOfRangeException.ThrowIfLessThan(timeout ?? TimeSpan.Zero, TimeSpan.Zero, nameof(timeout));
             long? deadline = timeout is { } period ? checked(Now + (long)period.TotalMilliseconds) : null;
-            try { _turn.StartJobWithPayload(key, arguments, deadline, boundMessage: true); }
+            try { _turn.StartJobWithPayload(key, arguments, deadline, pool, boundMessage: true); }
             catch (Durable.MetadataLimitExceeded error)
             {
                 throw new Contract.MetadataLimitExceeded(error.ParamName, error.LimitBytes);

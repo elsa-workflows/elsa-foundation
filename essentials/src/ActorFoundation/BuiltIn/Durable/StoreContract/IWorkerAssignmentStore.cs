@@ -100,11 +100,20 @@ internal interface IWorkerAssignmentTransaction
     /// <summary>Those of <paramref name="partitions"/> that have a job of the tenant in <paramref name="scan"/>.</summary>
     Task<int[]> FindPartitionsAsync(string tenant, int[] partitions, WorkerScan scan, CancellationToken token);
 
-    /// <summary>Counts the tenant's jobs, each kind up to <paramref name="limit"/>.</summary>
-    Task<WorkerJobCount> CountAsync(string tenant, int limit, CancellationToken token);
+    /// <summary>The waiting jobs of a queue, up to <paramref name="limit"/>.</summary>
+    Task<int> CountWaitingAsync(JobQueue queue, int limit, CancellationToken token);
 
-    /// <summary>A partition's waiting jobs after <paramref name="after"/>, in the order of actor, creation and generation.</summary>
-    Task<WaitingWorkerJob[]> ReadWaitingAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
+    /// <summary>The jobs of a queue that hold a slot, up to <paramref name="limit"/>.</summary>
+    Task<int> CountRunningAsync(JobQueue queue, int limit, CancellationToken token);
+
+    /// <summary>
+    /// The workflows with waiting jobs that are due at <paramref name="now"/> and whose actor runs. It looks at <paramref name="limit"/>
+    /// due jobs of the queue.
+    /// </summary>
+    Task<StartableJobs[]> ReadStartableAsync(JobQueue queue, long now, int limit, CancellationToken token);
+
+    /// <summary>A partition's waiting jobs in a queue after <paramref name="after"/>, in the order of actor, creation and generation.</summary>
+    Task<WaitingWorkerJob[]> ReadWaitingAsync(JobQueue queue, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
 
     /// <summary>A partition's jobs with a saved result after <paramref name="after"/>, in the order of actor, creation and generation.</summary>
     Task<PendingWorkerResult[]> ReadPendingAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
@@ -112,6 +121,10 @@ internal interface IWorkerAssignmentTransaction
     /// <summary>The assigned jobs whose origin is in the partition, after <paramref name="after"/>, in the order of origin and slot.</summary>
     Task<AssignedWorkerJob[]> ReadAssignedAsync(string tenant, int originPartition, ActiveWorkerCursor? after, int limit, CancellationToken token);
 }
+
+/// <summary>The waiting jobs of one workflow in one queue.</summary>
+/// <param name="TakenSlots">How many jobs of the workflow run, in all queues.</param>
+internal readonly record struct StartableJobs(int Waiting, int TakenSlots);
 
 /// <summary>What decides whether an actor's jobs may run and end.</summary>
 /// <param name="Parked">Whether a failure stopped the actor until an operator decides.</param>

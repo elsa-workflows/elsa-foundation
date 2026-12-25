@@ -45,13 +45,14 @@ internal sealed partial class Burst
         // Durable deadlines have millisecond resolution. Keep a positive sub-millisecond request positive.
         var budget = (long)Math.Ceiling(timeout.TotalMilliseconds);
         var key = RegisteredWork.Key(wait);
-        turn.StartRegisteredWork(key, arguments, TimeSpan.FromMilliseconds(budget));
+        var pool = options.JobPool?.Invoke(work.Name);
+        turn.StartRegisteredWork(key, arguments, TimeSpan.FromMilliseconds(budget), pool);
         _s.Waits[wait] = new(frame.Id, RegisteredWork.Kind, key)
         {
             OpeningWaitPrefix = arguments.OpeningWaitPrefix,
             PublicWaitId = arguments.OpeningWaitPrefix is null ? null : arguments.PublicWaitId,
             Job = turn.SavesWaitRecipes
-                ? new Contract.JobSpec(key, JsonSerializer.Serialize(arguments)) { Deadline = checked(turn.Now + budget) }
+                ? new Contract.JobSpec(key, JsonSerializer.Serialize(arguments)) { Deadline = checked(turn.Now + budget), Pool = pool }
                 : null
         };
     }

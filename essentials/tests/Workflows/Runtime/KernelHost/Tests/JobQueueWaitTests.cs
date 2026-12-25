@@ -58,6 +58,17 @@ public sealed class JobQueueWaitTests : IDisposable
     }
 
     [Fact]
+    public async Task A_full_queue_of_one_pool_does_not_hold_up_the_jobs_of_another()
+    {
+        var model = Open(pool: "mail");
+
+        var started = await NativeTurn.StartAsync(model, _workflow);
+
+        Assert.Equal("mail", started.JobPools[Assert.Single(started.Jobs).Key]);
+        Assert.Equal("mail", Assert.Single(model.RestoreWaits(started.Instance, started.State).Jobs).Pool);
+    }
+
+    [Fact]
     public async Task Any_turn_starts_the_job_once_the_queue_has_room()
     {
         var started = await NativeTurn.StartAsync(Open(), _workflow);
@@ -115,10 +126,12 @@ public sealed class JobQueueWaitTests : IDisposable
         return look;
     }
 
-    private Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(_workflow), new FixtureNativeOptions
+    /// <param name="pool">The pool of the job. The default pool is the one that can be full.</param>
+    private Native.NativeExecutionModel Open(string? pool = null) => new(new Native.WorkflowRegistry().Add(_workflow), new FixtureNativeOptions
     {
         HostedComposites = new InstalledComposites(_services.GetRequiredService<IServiceScopeFactory>()),
-        JobQueueIsFull = () => _full,
+        JobPool = _ => pool,
+        JobQueueIsFull = asked => asked is null && _full,
         RunRegisteredLeaf = (call, _) =>
         {
             _calls.Add(call.Node);

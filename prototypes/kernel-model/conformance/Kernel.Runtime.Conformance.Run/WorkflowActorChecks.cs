@@ -130,7 +130,7 @@ internal static class WorkflowActorChecks
             return "timer";
         }
 
-        public void StartJob(string key, string? arguments, TimeSpan? timeout) => Job = (key, arguments, timeout);
+        public void StartJob(string key, string? arguments, TimeSpan? timeout, string? pool) => Job = (key, arguments, timeout);
         public void End(ActorStatus status, object? output) => Ended = (status, output);
         public void RecordOutput(object output) => throw Unexpected();
         public void SetHeader(string typeData, IReadOnlyDictionary<string, string> labels) => Header = Header with { TypeData = typeData, Labels = labels };

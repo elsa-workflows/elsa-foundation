@@ -9,6 +9,7 @@ internal static partial class WorkerStagedWakeChecks
 {
     internal static async Task<int> RunQueuedWakeAsync()
     {
+        await VerifyQueueWatchAsync();
         await VerifyOriginRefillAsync();
         await VerifySlotsWithAnotherSchedulerAsync();
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -185,7 +186,7 @@ internal static partial class WorkerStagedWakeChecks
 
     private sealed class SaturatedStore : IWorkerJobStore
     {
-        public Task<WorkerJobCount> CountWorkerJobsAsync(string tenant, int limit, CancellationToken token) =>
+        public Task<WorkerJobCount> CountWorkerJobsAsync(JobQueue queue, int limit, int? jobsPerWorkflow, CancellationToken token) =>
             Task.FromResult(new WorkerJobCount(0, 0));
 
         private readonly ConcurrentDictionary<WorkerJobIdentity, byte> _queued = new();
@@ -294,7 +295,7 @@ internal static partial class WorkerStagedWakeChecks
             return present;
         }
 
-        public async Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after,
+        public async Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(JobQueue queue, int partition, WorkerJobIdentity? after,
             int limit, CancellationToken token)
         {
             _reads.AddOrUpdate(partition, 1, (_, count) => count + 1);

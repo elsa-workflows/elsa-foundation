@@ -403,7 +403,8 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
             if (detached) throw new InvalidOperationException("A Test Run may start only attached child workflows.");
             return turn.Start(WorkflowActor.Start(spec, null, test with { RootActor = test.RootActor ?? Instance.Ref.Id }), placement);
         }
-        public void StartJob(string key, object? arguments, TimeSpan? timeout) => turn.StartJob(key, JobArguments(Instance.Model, SerializeValue(arguments)), timeout);
+        public void StartJob(string key, object? arguments, TimeSpan? timeout, string? pool) =>
+            turn.StartJob(key, JobArguments(Instance.Model, SerializeValue(arguments)), timeout, pool);
         public void CancelJob(string key) => turn.CancelJob(key);
         public void Hold(Message message) => turn.Hold(message);
         public void Subscribe(string key, string wait, bool keep) => turn.Subscribe(key, wait, keep);

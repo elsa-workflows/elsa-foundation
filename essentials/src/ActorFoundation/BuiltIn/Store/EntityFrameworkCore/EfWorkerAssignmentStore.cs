@@ -192,15 +192,15 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
     public async Task<int[]?> ReadPartitionsAsync(string tenant, WorkerScan scan, int limit, CancellationToken token)
     {
         var rows = Jobs.Where(row => row.Tenant == tenant);
-        var partitions = await (scan switch
+        var partitions = await (scan.Kind switch
         {
-            WorkerScan.Queued => Waiting(tenant).OrderBy(row => row.Partition).Select(row => (int?)row.Partition),
+            WorkerScan.Jobs.Queued => Waiting(new(tenant, scan.Pool!)).OrderBy(row => row.Partition).Select(row => (int?)row.Partition),
             // A saved result keeps its slot, and the index of saved results starts with the partition. So this counts every slot.
-            WorkerScan.Staged => rows.Where(row => row.Slot != null).OrderBy(row => row.OriginPartition)
+            WorkerScan.Jobs.Staged => rows.Where(row => row.Slot != null).OrderBy(row => row.OriginPartition)
                 .Select(row => row.PendingResult != null ? (int?)row.Partition : null),
-            WorkerScan.Assigned => rows.Where(row => row.Slot != null).OrderBy(row => row.OriginPartition).Select(row => (int?)row.OriginPartition),
+            WorkerScan.Jobs.Assigned => rows.Where(row => row.Slot != null).OrderBy(row => row.OriginPartition).Select(row => (int?)row.OriginPartition),
             _ => throw new ArgumentOutOfRangeException(nameof(scan))
-        }).Take(limit + 1).TagWith("jobs-in-few-partitions " + scan).ToArrayAsync(token);
+        }).Take(limit + 1).TagWith("jobs-in-few-partitions " + scan.Kind).ToArrayAsync(token);
         return partitions.Length > limit ? null : [.. partitions.OfType<int>()];
     }
 
@@ -208,31 +208,50 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
     public Task<int[]> FindPartitionsAsync(string tenant, int[] partitions, WorkerScan scan, CancellationToken token)
     {
         var rows = Jobs.Where(row => row.Tenant == tenant);
-        var waiting = Waiting(tenant);
+        var waiting = scan.Pool is { } pool ? Waiting(new(tenant, pool)) : rows;
         var known = _engine.Set<StoredPartition>()
             .Where(partition => partitions.Contains(partition.Id));
-        return (scan switch
+        return (scan.Kind switch
         {
-            WorkerScan.Queued => known.Where(partition => waiting
+            WorkerScan.Jobs.Queued => known.Where(partition => waiting
                 .Where(row => row.Partition == partition.Id).Select(row => (int?)row.Partition).FirstOrDefault() != null),
-            WorkerScan.Staged => known.Where(partition => rows
+            WorkerScan.Jobs.Staged => known.Where(partition => rows
                 .Where(row => row.Partition == partition.Id && row.PendingResult != null).Select(row => (int?)row.Partition).FirstOrDefault() != null),
-            WorkerScan.Assigned => known.Where(partition => rows
+            WorkerScan.Jobs.Assigned => known.Where(partition => rows
                 .Where(row => row.OriginPartition == partition.Id && row.Slot != null).Select(row => (int?)row.OriginPartition).FirstOrDefault() != null),
             _ => throw new ArgumentOutOfRangeException(nameof(scan))
-        }).Select(partition => partition.Id).TagWith("jobs-in-partitions " + scan).ToArrayAsync(token);
+        }).Select(partition => partition.Id).TagWith("jobs-in-partitions " + scan.Kind).ToArrayAsync(token);
     }
 
-    public async Task<WorkerJobCount> CountAsync(string tenant, int limit, CancellationToken token)
+    public Task<int> CountWaitingAsync(JobQueue queue, int limit, CancellationToken token) =>
+        Waiting(queue).OrderBy(row => row.Partition).Take(limit).CountAsync(token);
+
+    public Task<int> CountRunningAsync(JobQueue queue, int limit, CancellationToken token) =>
+        Jobs.Where(row => row.Tenant == queue.Tenant && row.Slot != null && row.Pool == queue.Pool).OrderBy(row => row.OriginPartition).Take(limit).CountAsync(token);
+
+    public async Task<StartableJobs[]> ReadStartableAsync(JobQueue queue, long now, int limit, CancellationToken token)
     {
-        return new(
-            await Waiting(tenant).OrderBy(row => row.Partition).Take(limit).CountAsync(token),
-            await Jobs.Where(row => row.Tenant == tenant && row.Slot != null).OrderBy(row => row.OriginPartition).Take(limit).CountAsync(token));
+        var due = Waiting(queue).Where(row => row.Deadline > now && (row.AvailableAt == null || row.AvailableAt <= now)).OrderBy(row => row.Partition).Take(limit);
+        var workflows = await (
+            from job in due
+            join birth in Births on new { job.Tenant, job.Partition, job.Actor, job.Creation }
+                equals new { birth.Tenant, birth.Partition, birth.Actor, birth.Creation }
+            join actor in Actors on new { Tenant = (string?)birth.Tenant, Reference = (string?)birth.Reference, birth.Partition, Id = birth.Actor }
+                equals new { actor.Tenant, actor.Reference, actor.Partition, actor.Id }
+            where actor.Status == (int)InstanceStatus.Running && !actor.Retired && !actor.Suspended && actor.ParkAt == null
+            group job by new { job.OriginPartition, job.OriginActor, job.OriginCreation } into workflow
+            select new
+            {
+                Waiting = workflow.Count(),
+                TakenSlots = Jobs.Count(other => other.Slot != null && other.Tenant == queue.Tenant && other.OriginPartition == workflow.Key.OriginPartition &&
+                    other.OriginActor == workflow.Key.OriginActor && other.OriginCreation == workflow.Key.OriginCreation)
+            }).ToArrayAsync(token);
+        return Array.ConvertAll(workflows, workflow => new StartableJobs(workflow.Waiting, workflow.TakenSlots));
     }
 
-    public async Task<WaitingWorkerJob[]> ReadWaitingAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token)
+    public async Task<WaitingWorkerJob[]> ReadWaitingAsync(JobQueue queue, int partition, WorkerJobIdentity? after, int limit, CancellationToken token)
     {
-        var rows = await After(Waiting(tenant).Where(row => row.Partition == partition), after)
+        var rows = await After(Waiting(queue).Where(row => row.Partition == partition), after)
             .OrderBy(row => row.Actor).ThenBy(row => row.Creation).ThenBy(row => row.Generation).Take(limit)
             .Select(row => new
             {
@@ -241,7 +260,7 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
                     other.OriginActor == row.OriginActor && other.OriginCreation == row.OriginCreation)
             }).ToArrayAsync(token);
         return Array.ConvertAll(rows, row => new WaitingWorkerJob(
-            new(tenant, partition, row.Actor, row.Creation, DurableKeyJson.Read<string>(row.JobKey), row.Generation),
+            new(queue.Tenant, partition, row.Actor, row.Creation, DurableKeyJson.Read<string>(row.JobKey), row.Generation),
             row.AttemptNumber, row.Deadline, row.AvailableAt, row.TakenSlots));
     }
 
@@ -280,9 +299,9 @@ internal sealed class EfWorkerAssignmentTransaction(KernelDb db) : IWorkerAssign
         return Array.ConvertAll(page, row => new AssignedWorkerJob(row.Decode(), row.HasPendingResult));
     }
 
-    // The index of the waiting jobs starts with the tenant and the pool. Every job is in the default pool.
-    private IQueryable<WorkerAssignmentEntity> Waiting(string tenant) =>
-        Jobs.Where(row => row.Tenant == tenant && row.Pool == WorkerAssignmentEntity.DefaultPool && row.Slot == null && row.ReceiptUntil == null);
+    // The index of the waiting jobs starts with the tenant and the pool.
+    private IQueryable<WorkerAssignmentEntity> Waiting(JobQueue queue) =>
+        Jobs.Where(row => row.Tenant == queue.Tenant && row.Pool == queue.Pool && row.Slot == null && row.ReceiptUntil == null);
 
     private IQueryable<WorkerAssignmentEntity> Find(WorkerJobIdentity job)
     {

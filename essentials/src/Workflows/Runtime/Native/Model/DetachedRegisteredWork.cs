@@ -9,7 +9,7 @@ internal sealed record DetachedRegisteredWorkRequest(string RunId, RegisteredWor
 
 // A detached effect uses an ordinary durable birth. Its job can outlive the authored workflow's terminal commit.
 internal sealed class DetachedRegisteredWork(
-    Func<Contract.IJob, DetachedRegisteredWorkRequest, CancellationToken, ValueTask<object?>> run,
+    Func<Contract.IJob, DetachedRegisteredWorkRequest, CancellationToken, ValueTask<object?>> run, Func<string, string?> jobPool,
     Action<DetachedRegisteredWorkRequest, TimeoutException> reportTimeout) : Models.IExecutionModel
 {
     internal const string ModelKey = "registered-work";
@@ -19,7 +19,7 @@ internal sealed class DetachedRegisteredWork(
     public Type StateType => typeof(State);
     public int StateVersion => 1;
 
-    private sealed record State(DetachedRegisteredWorkRequest? Request, long? DueAt = null);
+    private sealed record State(DetachedRegisteredWorkRequest? Request, long? DueAt = null, string? Pool = null);
 
     internal static Models.WorkflowStart Start(DetachedRegisteredWorkRequest request) =>
         new(ModelKey, ModelKey, JsonSerializer.Serialize(request));
@@ -43,8 +43,9 @@ internal sealed class DetachedRegisteredWork(
         if (state.Request is null) return ValueTask.CompletedTask;
         if (state.DueAt is null && turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start))
         {
-            turn.StartJob(JobKey, state.Request, Burst.NoDeadline);
-            turn.State = state with { DueAt = checked(turn.Now + (long)Burst.NoDeadline.TotalMilliseconds) };
+            var pool = jobPool(state.Request.Work.Name);
+            turn.StartJob(JobKey, state.Request, Burst.NoDeadline, pool);
+            turn.State = state with { DueAt = checked(turn.Now + (long)Burst.NoDeadline.TotalMilliseconds), Pool = pool };
         }
         else
         {
@@ -75,8 +76,8 @@ internal sealed class DetachedRegisteredWork(
     }
 
     public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) =>
-        (State)state is { Request: { } request, DueAt: { } deadline }
-            ? new([], [new Contract.JobSpec(JobKey, JsonSerializer.Serialize(request)) { Deadline = deadline }], [])
+        (State)state is { Request: { } request, DueAt: { } deadline } detached
+            ? new([], [new Contract.JobSpec(JobKey, JsonSerializer.Serialize(request)) { Deadline = deadline, Pool = detached.Pool }], [])
             : new([], [], []);
 
     public long TerminalGrowth(Models.InstanceInfo instance, object state) => 0;
