@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, Plus, Server } from "lucide-react";
-import { qualifyStudioBackendPath, useStudioWorkspaceTab, studioNavigationRequestedEvent, useStudioRouteLocation, type StudioApiCapabilityDocument, type StudioNavigationRequest, type StudioBackendProfile } from "@elsa-workflows/studio-sdk";
+import { qualifyStudioBackendPath, useStudioWorkspaceTab, useStudioRouteLocation, useStudioUnsavedChanges, type StudioApiCapabilityDocument, type StudioBackendProfile } from "@elsa-workflows/studio-sdk";
 import { studioRowInteraction, AnchoredPopover, StudioShellBreadcrumbs, StudioPageHeader, StudioButton, StudioAlert, StudioTabs, StudioTabPanel, StudioField, StudioTableContainer, type StudioBreadcrumbLink } from "@elsa-workflows/studio-ui";
 import { BackendConnections, backendConnectionNonce, canonicalBackendUrl, connectionError } from "./connections";
 import "./backends.css";
@@ -158,35 +158,8 @@ function BackendForm({connections,profile,navigate}:{connections:BackendConnecti
   const [authenticationProfile,setAuthenticationProfile] = useState(profile?.authenticationProfile ?? "");
   const [error,setError] = useState<string|null>(null);
   const [saving,setSaving] = useState(false);
-  const saved = useRef(false);
-  const writing = useRef(false);
-  const owner = useStudioWorkspaceTab();
   const dirty = name !== (profile?.name ?? "") || baseUrl !== (profile?.baseUrl ?? "") || environment !== (profile?.environment ?? "Development") || authenticationProfile !== (profile?.authenticationProfile ?? "");
-  useEffect(() => {
-    let registered = true;
-    const active = () => registered && (!owner || owner.isActive());
-    const guard = (event:Event) => {
-      if (saved.current || !active() || !dirty && !writing.current) return;
-      const detail = (event as CustomEvent<StudioNavigationRequest>).detail;
-      if (writing.current || detail?.intent === "probe" || !detail?.confirmWith) {
-        event.preventDefault();
-        return;
-      }
-      detail.confirmWith(async () => {
-        if (!active() || writing.current) return false;
-        const confirmed = await connections.dialogs.confirm({title:"Discard backend profile changes?",message:"Your unsaved changes to this backend profile will be lost.",confirmLabel:"Discard",tone:"danger"});
-        return confirmed && active() && !writing.current;
-      });
-    };
-    const unload = (event:BeforeUnloadEvent) => {if (!saved.current && (dirty || writing.current)) event.preventDefault();};
-    window.addEventListener(studioNavigationRequestedEvent,guard);
-    window.addEventListener("beforeunload",unload);
-    return () => {
-      registered = false;
-      window.removeEventListener(studioNavigationRequestedEvent,guard);
-      window.removeEventListener("beforeunload",unload);
-    };
-  },[connections,owner,dirty,name,baseUrl,environment,authenticationProfile]);
+  const endProtection = useStudioUnsavedChanges({dirty,saving,dialogs:connections.dialogs,subject:"backend profile"});
   if (!connections.allowPersonal || profile?.source === "configuration") return <StudioAlert tone="warning">This profile is managed by your Studio host.</StudioAlert>;
   const cancel = () => navigate(profile ? `/settings/backends/${encodeURIComponent(profile.id)}` : "/settings/backends");
   return <section className="backends-page" aria-label={profile ? "Edit backend" : "Add backend"}>
@@ -197,13 +170,13 @@ function BackendForm({connections,profile,navigate}:{connections:BackendConnecti
       <h2>{profile ? "Edit backend" : "Add backend"}</h2><p>Save a personal connection profile. Your active backend stays unchanged.</p></div></div>
     <form className="backend-form" onSubmit={event => {
       event.preventDefault();
-      if (writing.current) return;
+      if (saving) return;
       setError(null);
       let url:string;
       try {url=canonicalBackendUrl(baseUrl);} catch(error) {setError(connectionError(error));return;}
       const entry:StudioBackendProfile={id:profile?.id ?? `personal-${backendConnectionNonce()}`,name,baseUrl:url,environment,source:"personal",...(authenticationProfile ? {authenticationProfile} : {})};
-      writing.current=true;setSaving(true);
-      void connections.save(entry).then(() => {saved.current=true;navigate(`/settings/backends/${encodeURIComponent(entry.id)}`);}).catch(error => setError(connectionError(error))).finally(() => {writing.current=false;setSaving(false);});
+      setSaving(true);
+      void connections.save(entry).then(() => {endProtection();navigate(`/settings/backends/${encodeURIComponent(entry.id)}`);}).catch(error => setError(connectionError(error))).finally(() => {setSaving(false);});
     }}>
       <StudioField label="Name"><input required maxLength={80} value={name} onChange={event => setName(event.target.value)} disabled={saving} /></StudioField>
       <StudioField label="Backend API URL"><input required type="url" aria-label="Backend API URL" maxLength={2048} value={baseUrl} onChange={event => setBaseUrl(event.target.value)} disabled={saving} /><small>Include the full shell path, when applicable.</small></StudioField>

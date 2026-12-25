@@ -27,7 +27,7 @@ export async function timeZoneJourney(page: Page, info: TestInfo, capture: Captu
 
   await page.goto("/settings/appearance");
   const expectedDate = (instant: string, zone: string) => expectedStudioDate(page, instant, zone);
-  const preview = page.locator(".settings-card").filter({ has: page.getByRole("heading", { name: "Time zone", exact: true }) }).locator("time");
+  const preview = page.getByRole("region", { name: "Dates and times", exact: true }).locator("time");
   const picker = () => page.getByLabel("Time zone", { exact: true });
   await expect(picker()).toHaveValue("browser");
   expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("America/New_York");

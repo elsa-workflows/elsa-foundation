@@ -392,10 +392,10 @@ public sealed partial class ActivityTemplateDataSelectionTests
     private static ExecutableNode Container(string id, string[] keys, params ExecutableNode[] children) =>
         new(id, id, "native", "1", new("native", "1", JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(),
-            childSlots: [new("body", children)], structure: new("owned", "1", JsonSerializer.SerializeToElement(new
+            childSlots: [new("body", children)], structure: new("owned", "1", JsonSerializer.SerializeToElement(new { }))
             {
-                variables = keys.Select(key => new RuntimeVariableDeclaration(key, key, new("String"), ValueProtectionPolicy.InstanceInline)).ToArray()
-            }, DescriptorPayloadSerializer.Options)));
+                ScopeDeclarations = [.. keys.Select(key => new RuntimeVariableDeclaration(key, key, new("String"), ValueProtectionPolicy.InstanceInline))]
+            });
 
     private static ExecutableNode Closed(string id, string inputKey, string[] keys, RuntimeInputBinding? boundaryInput, params ExecutableNode[] children)
     {

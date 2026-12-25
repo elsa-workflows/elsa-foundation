@@ -99,6 +99,8 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.WhilePersistedCondition] = Patch,
         [Elsa3ActivityDiagnosticCodes.ForZeroStepFaults] = Patch,
         [Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel] = Patch,
+        [Elsa3ActivityDiagnosticCodes.ParallelForEachBounded] = Patch,
+        [Elsa3ActivityDiagnosticCodes.ParallelForEachNoBody] = Patch,
         [Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation] = Patch,
         [Elsa3ActivityDiagnosticCodes.RunAsynchronouslyNotCarried] = Patch,
         [Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable] = Patch,

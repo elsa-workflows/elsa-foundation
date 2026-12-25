@@ -108,8 +108,8 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 - The engine registers as an EF module (`[EfModule]`) in the change that makes startup use the migrations. `dotnet elsa persistence` then handles
   it like any other module, including generating a SQL script for a deployment pipeline. Registered earlier, the command would create
   tables that the engine still installs itself.
-- `dotnet elsa persistence ... --all` fails today when a module lacks the chosen provider. Until slice 6 adds SQL Server and MySQL, it skips
-  the engine on those two and says so. A host that selects the engine there still refuses to start.
+- SQL Server and MySQL get the engine's tables before its store. Until slice 6 adds the store, a host that selects the engine there refuses
+  to start.
 - Startup goes through `EfDatabaseMigrator`. `AutoMigrate` applies migrations. `Validate` throws `EfPendingMigrationsException`,
   which names the module, the pending migrations and the command to run.
 - The version marker has one job: stop an application from running against data of another version. `EfDatabaseMigrator` compares it

@@ -72,7 +72,6 @@
           "WorkflowsPublishingEntityFrameworkCore": {
             "Provider": "PostgreSql"
           },
-          "HttpJavaScript": {},
           "JavaScriptActivities": {},
           "ActivitiesScripting": {},
           "JavaScriptEndpoints": {},

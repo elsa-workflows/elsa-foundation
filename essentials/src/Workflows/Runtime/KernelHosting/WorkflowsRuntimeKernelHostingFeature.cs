@@ -20,7 +20,6 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using System.Data.Common;
 
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
@@ -55,7 +54,7 @@ public class WorkflowsRuntimeKernelHostingFeature : WorkflowsRuntimeKernelInProc
     {
         endpoints.MapGet("/runtime/workflows/retention", static async (HttpContext context, KernelRetentionActivation retention,
                 KernelShellRuntime runtime, NormalizedPrincipalValidator principalValidator,
-                IPermissionAuthorizationService authorization, CancellationToken token) =>
+                IPermissionAuthorizationService authorization, TimeProvider clock, CancellationToken token) =>
             {
                 if (!principalValidator.TryGetNormalizedPrincipal(context.User, out var principal)) return Results.NotFound();
                 var tenants = principal.FindAll(IdentityClaimTypes.TenantId).Take(2).Select(claim => claim.Value).ToArray();
@@ -65,14 +64,10 @@ public class WorkflowsRuntimeKernelHostingFeature : WorkflowsRuntimeKernelInProc
                     new PermissionEvaluationContext(principal, WorkflowRuntimePermissions.WorkflowRuntimeManage, retention.Tenant, context), token);
                 if (!permission.Succeeded) return Results.NotFound();
 
-                context.Response.Headers.CacheControl = "no-store";
-                try { return Results.Ok(await runtime.ReadRetentionStatusAsync(token)); }
-                catch (Exception error) when (error is StoreFormatException or DbException or TimeoutException)
-                {
-                    token.ThrowIfCancellationRequested();
-                    return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
-                        title: "The durable retention policy is unavailable.");
-                }
+                return await KernelRequestBudget.RunAsync(context, clock,
+                    async budget => Results.Ok(await runtime.ReadRetentionStatusAsync(budget)),
+                    () => Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                        title: "The durable retention policy is unavailable."));
             })
             .WithOwner(SelectedFeatureName)
             .WithAuthoringModel(EndpointAuthoringModels.MinimalApi)

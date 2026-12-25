@@ -92,6 +92,7 @@ const typeIconBySuffix: Record<string, KnownWorkflowNodeIcon> = {
   parallel: "fork",
   flowjoin: "join",
   foreach: "loop",
+  parallelforeach: "loop",
   while: "loop",
   for: "loop",
   do: "loop",

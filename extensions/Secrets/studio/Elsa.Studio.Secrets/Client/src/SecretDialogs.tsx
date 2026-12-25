@@ -81,7 +81,7 @@ export function CreateSecretForm({ descriptors, scopeCatalogLoading = false, sco
       await onSave({ name: trimmedName, displayName: displayName.trim() || trimmedName, description: description.trim() || undefined, typeName, storeName,
         scope: scope.length > 0 ? scope : undefined, tags: parseTags(tags), value: usesConfigurationKey ? undefined : value,
         configurationKey: usesConfigurationKey ? configurationKey.trim() : undefined, expiresAt: toIsoDate(expiresAt) });
-      setValue(""); setConfigurationKey(""); onCancel();
+      setValue(""); setConfigurationKey("");
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Secret could not be created."); }
     finally { submittingRef.current = false; setSubmitting(false); }
   }

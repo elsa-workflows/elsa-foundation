@@ -1,7 +1,7 @@
 # Extension points — API Capabilities
 
 This module has one add-don't-replace contribution seam and one replaceable catalog service. Shared meanings
-remain in the [feature specification](../../../../../specs/220-domain-owned-apis/spec.md).
+remain in the [feature specification](https://github.com/elsa-workflows/elsa-foundation/blob/a2d80de0ff6db876db2948edc91f6ac835a1543a/specs/220-domain-owned-apis/spec.md).
 
 ## Contributor seam
 
@@ -62,5 +62,5 @@ Features that only declare a surface can reference `Elsa.Api.Capabilities.Core` 
 ## References
 
 - [Module README](README.md)
-- [Management API OpenAPI contract](../../../../../specs/220-domain-owned-apis/contracts/management-api.openapi.yaml)
+- [Management API OpenAPI contract](../../../../tests/Architecture/Tests/Baselines/management-api.openapi.yaml)
 - [Repository extension-point index](../../../../../EXTENSION_POINTS.md)

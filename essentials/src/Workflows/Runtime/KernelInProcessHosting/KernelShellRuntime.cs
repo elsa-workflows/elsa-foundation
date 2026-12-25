@@ -1,5 +1,5 @@
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Persistence;
-using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CShells.Lifecycle;
@@ -460,7 +460,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
                         return;
                     await coordinator.RefreshPeerPublicationsAsync(token);
                 }
-                catch (Exception error) when (error is DbException { IsTransient: true } or TimeoutException or ArgumentException or InvalidOperationException)
+                catch (Exception error) when (error is ArgumentException or InvalidOperationException || RuntimeStorageFailures.IsTransient(error))
                 {
                     logger.LogWarning(error, "Kernel publication refresh failed for tenant {Tenant}. The next pass will retry.", tenant.Tenant);
                 }

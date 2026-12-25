@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="../../Durable/Elsa.ActorFoundation.BuiltIn.Durable.csproj" />
     <ProjectReference Include="../../../Contracts/Elsa.ActorFoundation.Contracts.csproj" />
+    <ProjectReference Include="../Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Kernel.Ef.Conformance" />

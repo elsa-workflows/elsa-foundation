@@ -23,9 +23,13 @@ async function openEditSecret(page: import("@playwright/test").Page, scenario = 
   const opener = page.locator('a[data-secret-open="billing.integration-key"]');
   await expect(opener).toBeEnabled();
   await opener.click();
-  const dialog = page.getByRole("region", { name: "Edit secret", exact: true });
+  const dialog = page.locator(".studio-detail-page");
   await expect(dialog).toBeVisible();
   return { dialog, opener };
+}
+
+async function returnToSecrets(page: import("@playwright/test").Page) {
+  await page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "Secrets", exact: true }).click();
 }
 
 async function selectSection(editor: import("@playwright/test").Locator, section: "Secret" | "Details" | "Storage & lifetime") {
@@ -88,7 +92,7 @@ test("keeps the list's search, filters and focus through editing a secret, also 
   await scope.selectOption("Integration:Later");
   const link = page.getByRole("link", { name: "Known later credentials", exact: true });
   await link.click();
-  await page.getByRole("region", { name: "Edit secret" }).getByRole("button", { name: "Cancel", exact: true }).click();
+  await returnToSecrets(page);
   await expect(link).toBeFocused();
   await expect(search).toHaveValue(name);
   await expect(scope).toHaveValue("Integration:Later");
@@ -373,7 +377,6 @@ test("Configuration creation returns metadata without the authored source", asyn
 
 test("Edit secret keeps Scope read-only, explains matching, and saves metadata only", async ({ page }) => {
   const { dialog } = await openEditSecret(page);
-  await selectSection(dialog, "Storage & lifetime");
   const scope = dialog.getByRole("textbox", { name: "Scope", exact: true });
   await expect(scope).toHaveValue("Integration:CRM");
   await expect(scope).toHaveAttribute("readonly", "");
@@ -384,7 +387,6 @@ test("Edit secret keeps Scope read-only, explains matching, and saves metadata o
   await expect(scopeHelp).toContainText("Scope does not grant access.");
   await expect(scopeHelp).toContainText("Scope is read-only in this editor.");
 
-  await selectSection(dialog, "Details");
   await dialog.getByLabel("Display name", { exact: true }).fill("Updated billing integration");
   await dialog.getByLabel("Description", { exact: true }).fill("Updated metadata only.");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -401,7 +403,7 @@ test("Edit secret keeps Scope read-only, explains matching, and saves metadata o
     status: "active"
   });
   await expect(metadata).not.toContainText(fixtureValue);
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog.getByRole("heading", { name: "Updated billing integration", exact: true })).toBeVisible();
 });
 
 test("restores row Edit focus when a metadata refresh temporarily removes the opener", async ({ page }) => {
@@ -412,10 +414,12 @@ test("restores row Edit focus when a metadata refresh temporarily removes the op
   expect(originalElement).toBeTruthy();
   await originalOpener.click();
 
-  const dialog = page.getByRole("region", { name: "Edit secret", exact: true });
+  const dialog = page.locator(".studio-detail-page");
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Display name", { exact: true }).fill("Focus restored after delayed refresh");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Focus restored after delayed refresh", exact: true })).toBeVisible();
+  await returnToSecrets(page);
   await expect(page.getByTestId("secret-list-requests")).toHaveText("2");
   await expect(page.getByText("Loading secrets", { exact: true })).toBeVisible();
   await expect(originalOpener).toHaveCount(0);
@@ -426,7 +430,7 @@ test("restores row Edit focus when a metadata refresh temporarily removes the op
   await expect(page.locator('a[data-secret-open="billing.integration-key"]')).toBeFocused();
 });
 
-test("Edit save errors preserve fields and Cancel restores focus at 320px", async ({ page }) => {
+test("a failed save keeps the fields, and leaving restores the focus at 320px", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   const { dialog, opener } = await openEditSecret(page, "editor-error");
   const bounds = await dialog.evaluate(element => {
@@ -447,7 +451,8 @@ test("Edit save errors preserve fields and Cancel restores focus at 320px", asyn
   await expect(displayName).toHaveValue("Keep this display name");
   await expect(description).toHaveValue("Keep this description after a save failure.");
 
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.getByRole("button", { name: "Discard", exact: true }).click();
+  await returnToSecrets(page);
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
 });
@@ -473,7 +478,7 @@ test("secret mutation attempts are visible while pending and remain counted afte
 
   const edit = page.locator('a[data-secret-open="billing.integration-key"]');
   await edit.click();
-  const editDialog = page.getByRole("region", { name: "Edit secret", exact: true });
+  const editDialog = page.locator(".studio-detail-page");
   await editDialog.getByLabel("Display name", { exact: true }).fill("Attempted metadata update");
   await editDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(count).toHaveText("2");
@@ -481,7 +486,8 @@ test("secret mutation attempts are visible while pending and remain counted afte
   await expect(editDialog.getByRole("alert")).toContainText("Fixture metadata update failed after the request was attempted.");
   await expect(editDialog.getByLabel("Display name", { exact: true })).toHaveValue("Attempted metadata update");
   await expect(count).toHaveText("2");
-  await editDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await editDialog.getByRole("button", { name: "Discard", exact: true }).click();
+  await returnToSecrets(page);
 
   const actions = page.getByRole("button", { name: "Actions for billing.integration-key", exact: true });
   await actions.click();

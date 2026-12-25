@@ -4,7 +4,6 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Primitives.Extensions;
 using Elsa.Tasks.Core;
 using Elsa.Http.Core.Contracts;
-using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Http.Contracts;
 using Elsa.Workflows.Runtime.Http.Options;
@@ -12,7 +11,6 @@ using Elsa.Workflows.Runtime.Http.Services;
 using Elsa.Workflows.Runtime.Http.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 
 namespace Elsa.Workflows.Runtime.Http;
 
@@ -68,10 +66,7 @@ public sealed class WorkflowsRuntimeStandaloneHttpFeature : IShellFeature
         });
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRecurringTask, HttpEndpointRouteTableConvergencePumpTask>());
 
-        services.AddScoped<IHttpEndpointRoutesResolver>(provider => new HttpEndpointRoutesResolver(null, null,
-            provider.GetRequiredService<ILogger<HttpEndpointRoutesResolver>>(),
-            provider.GetService<IRuntimeIngressReservationReader>(),
-            provider.GetService<IPersistenceAccessContextAccessor>()));
+        services.AddScoped<IHttpEndpointRoutesResolver, HttpEndpointRoutesResolver>();
     }
 
     // The one validation of the convergence settings: positive, finite and representable as a TimeSpan. NaN and the
@@ -80,5 +75,4 @@ public sealed class WorkflowsRuntimeStandaloneHttpFeature : IShellFeature
         seconds > 0 && seconds < TimeSpan.MaxValue.TotalSeconds
             ? TimeSpan.FromSeconds(seconds)
             : throw new ArgumentOutOfRangeException(setting, seconds, $"{setting} must be a positive, finite number of seconds.");
-
 }

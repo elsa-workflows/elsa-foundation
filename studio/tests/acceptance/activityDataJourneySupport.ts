@@ -38,7 +38,7 @@ export function findActivityDataAdmission(contexts: Context[], before: Context["
 }
 
 export type FeatureFact = { id: string; enabled: boolean; runtimeAvailable: boolean; dependencies: { id: string; optional: boolean }[] };
-export const optionalBackendFeatures = ["HttpJavaScript", "JavaScriptActivities", "JavaScriptEndpoints", "JavaScriptExpressions",
+export const optionalBackendFeatures = ["JavaScriptActivities", "JavaScriptEndpoints", "JavaScriptExpressions",
   "JavaScriptJintEngine", "JavaScriptWorkflowsDesign", "Liquid"];
 
 /** The live catalog's enabled bit is requested state. Dependencies come from resolved runtime descriptors. */

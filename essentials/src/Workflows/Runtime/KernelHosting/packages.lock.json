@@ -271,6 +271,7 @@
         "type": "Project",
         "dependencies": {
           "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
+          "Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )",
           "Microsoft.Data.SqlClient": "[7.0.2, )",
           "Microsoft.Data.Sqlite.Core": "[10.0.13, )",

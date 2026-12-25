@@ -401,10 +401,7 @@
         }
       },
       "elsa.activities.bpmn.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Expressions.Core": "[4.0.0-dev, )"
-        }
+        "type": "Project"
       },
       "elsa.activities.bpmn.design": {
         "type": "Project",
@@ -621,6 +618,7 @@
         "type": "Project",
         "dependencies": {
           "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
+          "Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )",
           "Microsoft.Data.SqlClient": "[7.0.2, )",
           "Microsoft.Data.Sqlite.Core": "[10.0.13, )",
@@ -758,10 +756,7 @@
         "type": "Project"
       },
       "elsa.http.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Serialization.Core": "[4.0.0-dev, )"
-        }
+        "type": "Project"
       },
       "elsa.locking.core": {
         "type": "Project"

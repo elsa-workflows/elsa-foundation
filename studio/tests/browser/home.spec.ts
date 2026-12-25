@@ -405,5 +405,4 @@ test.describe("customizable Home", () => {
     });
     expect(options).toEqual({ message: "ready" });
   });
-
 });

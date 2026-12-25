@@ -21,20 +21,17 @@ public interface IWorkflowActivationCoordinator
 
     /// <summary>
     /// Activates exact stored native/model material through the same slot and serving-projection switch.
-    /// Legacy coordinators refuse instead of treating model material as a native workflow.
+    /// The definition can differ from the one the material names, because workflows with the same content share one stored
+    /// executable. A coordinator that serves native workflows only refuses model material.
     /// </summary>
     ValueTask<WorkflowActivationResult> ActivateMaterialAsync(
         WorkflowMaterialActivationCommand command,
-        CancellationToken cancellationToken = default) =>
-        cancellationToken.IsCancellationRequested ? ValueTask.FromCanceled<WorkflowActivationResult>(cancellationToken) :
-            ValueTask.FromException<WorkflowActivationResult>(new NotSupportedException("This activation coordinator does not support material-neutral activation."));
+        CancellationToken cancellationToken = default);
 
     /// <summary>Retracts a logical definition's native/model slot through the ordinary protected transition.</summary>
     ValueTask<WorkflowActivationResult> DeactivateMaterialAsync(
         WorkflowMaterialDeactivationCommand command,
-        CancellationToken cancellationToken = default) =>
-        cancellationToken.IsCancellationRequested ? ValueTask.FromCanceled<WorkflowActivationResult>(cancellationToken) :
-            ValueTask.FromException<WorkflowActivationResult>(new NotSupportedException("This activation coordinator does not support material-neutral deactivation."));
+        CancellationToken cancellationToken = default);
 
     /// <summary>Whether an empty slot can still await acknowledgment of its external serving projection.</summary>
     bool RequiresInactiveAcknowledgment => false;

@@ -1,8 +1,3 @@
-using System.Reflection;
-using System.Text;
-using System.Text.Json;
-using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework.Tooling;
 using Xunit;
 
 namespace Elsa.ActorFoundation.Store.Schema.Tests;
@@ -145,37 +140,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
         return (database, await server.DumpAsync(database));
     }
 
-    private static Task<string> ScriptAsync(string? schema = null) =>
-        ScriptAsync(typeof(ActorFoundationEfModule).Assembly, ActorFoundationEfModule.ModuleName, schema);
+    private static Task<string> ScriptAsync(string? schema = null) => GeneratedScript.WriteAsync("PostgreSql", schema);
 
-    private static Task<string> LaterScriptAsync() => ScriptAsync(typeof(LaterDbContext).Assembly, LaterDbContext.ModuleName);
-
-    private static async Task<string> ScriptAsync(Assembly assembly, string module, string? schema = null)
-    {
-        var name = assembly.GetName().Name!;
-        var output = Directory.CreateTempSubdirectory("elsa-script-");
-        try
-        {
-            using var request = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                version = 1,
-                command = "script",
-                provider = "PostgreSql",
-                schema,
-                selection = new { kind = "modules", modules = new[] { module } },
-                output = output.FullName,
-                host = new { name = "tests", providerAgreement = "not-checked", environment = "Production" },
-                engine = new { package = "Npgsql.EntityFrameworkCore.PostgreSQL", version = "0-test", source = "host-deps-file" },
-                packages = new[] { new { assembly = name, id = name, version = "0-test", source = "host-deps-file" } }
-            }));
-            using var response = new MemoryStream();
-            var exitCode = await EfToolingHost.RunAsync(request, response, [assembly]);
-            Assert.True(exitCode == 0, Encoding.UTF8.GetString(response.ToArray()));
-            return await File.ReadAllTextAsync(Assert.Single(output.GetFiles("*.sql")).FullName);
-        }
-        finally
-        {
-            output.Delete(recursive: true);
-        }
-    }
+    private static Task<string> LaterScriptAsync() => GeneratedScript.WriteWithLaterMigrationAsync("PostgreSql");
 }

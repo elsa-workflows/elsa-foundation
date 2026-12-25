@@ -192,16 +192,6 @@ public sealed class MappingRefusalTests
         AssertBinding(Refused(Reading(VariableRead("text", "v-local", scope: "root")), Variable("v-order", "order")), "reader", "text");
 
     [Fact]
-    public void A_container_that_declares_variables_is_refused()
-    {
-        var root = Node("root", Types.Sequence,
-            structure: Structure("elsa.sequence.structure", new { activities = new[] { "w" }, variables = new[] { new { variableKey = "v-local", name = "local" } } }),
-            slots: [Slot("Sequence.Activities", WriteLine("w", Literal("text", "hi")))]);
-
-        AssertActivity(Refused(root), "root");
-    }
-
-    [Fact]
     public void A_transient_variable_read_is_refused() =>
         AssertBinding(Refused(Reading(VariableRead("text", "v-order", policy: ValueProtectionPolicy.Transient)), Variable("v-order", "order")), "reader", "text");
 

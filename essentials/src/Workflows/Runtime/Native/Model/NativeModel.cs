@@ -235,6 +235,9 @@ public sealed partial class Frame
     public string? Tag { get; set; }
     public JsonNode? State { get; set; }
     public Dictionary<string, JsonNode?>? Scope { get; set; }
+    /// <summary>On a loop pass (a frame with iteration variables): the results of the nodes that ran in it, by node.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonNode?>? Results { get; set; }
     public int Attempt { get; set; }
     [JsonIgnore]
     internal NativeWorkflowStateChanges CommittedWorkflowState { get; set; }
@@ -684,6 +687,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     if (frame.InputEvaluation?.Composite?.CompletedChild is { } child)
                     {
                         frame.State = retrySource!.State?.DeepClone();
+                        (frame.Results, retrySource.Results) = (retrySource.Results, null);
                         composite.OnChildCompleted(context, child);
                     }
                     else composite.Execute(context);
@@ -1347,7 +1351,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         _s.Frames.Remove(frame.Id);
         CancelChildren(frame.Id);
         DisposeLexicalScopes(frame.Id);
-        if (result is not null) _s.Results[frame.Node] = result;
+        if (result is not null) ResultsAround(frame)[frame.Node] = result;
         // The script's writes first and the captures last, so a capture of the same variable wins (ADR 0090 decision 6).
         foreach (var (variable, value) in script?.Writes ?? []) Assign(frame, variable, value);
         foreach (var (variable, value) in captured) Assign(frame, variable, value);
@@ -1618,8 +1622,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         InstanceBinding { Field: InstanceField.Id } => JsonValue.Create(turn.Actor.Id),
         InstanceBinding { Field: InstanceField.CorrelationId } => _s.CorrelationId is { } correlation ? JsonValue.Create(correlation) : null,
         HostExpressionBinding h => EvaluateHost(h, scope),
-        ResultBinding r => Picked(Values.Path(_s.Results.GetValueOrDefault(r.Node), r.Path), r.Member, r, scope)?.DeepClone(),
-        SegmentedResultBinding r => ReadResultSegments(_s.Results.GetValueOrDefault(r.Node), r.Segments)?.DeepClone(),
+        ResultBinding r => Picked(Values.Path(scope.Result(r.Node), r.Path), r.Member, r, scope)?.DeepClone(),
+        SegmentedResultBinding r => ReadResultSegments(scope.Result(r.Node), r.Segments)?.DeepClone(),
         ExpressionBinding e => Expression.Evaluate(e.Text, scope),
         ConvertedBinding c => Converted(c, scope),
         _ => throw new InvalidOperationException(binding.ToString()),
@@ -1668,7 +1672,24 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         return read;
     }
 
-    internal JsonNode? Result(string node) => _s.Results.GetValueOrDefault(node);
+    /// <summary>
+    /// The latest result of a node as <paramref name="reader"/> sees it: of its own pass where a loop around both runs
+    /// several, whose passes can overlap, and of the run otherwise.
+    /// </summary>
+    internal JsonNode? Result(string node, Frame reader)
+    {
+        for (Frame? frame = reader; frame is not null; frame = ParentOf(frame))
+            if (frame.Results is { } pass && pass.TryGetValue(node, out var result)) return result;
+        return _s.Results.GetValueOrDefault(node);
+    }
+
+    /// <summary>Where a result of <paramref name="frame"/> is kept: with the loop pass it ran in, which ends with it, else with the run.</summary>
+    private Dictionary<string, JsonNode?> ResultsAround(Frame frame)
+    {
+        for (var around = ParentOf(frame); around is not null; around = ParentOf(around))
+            if (around.Scope is not null) return around.Results ??= new(StringComparer.Ordinal);
+        return _s.Results;
+    }
 
     /// <summary>
     /// A write goes to the nearest scope that declares the variable, else to the workflow's; inside a GraphActivity's body,
@@ -1691,7 +1712,7 @@ internal sealed class FrameScope(Burst burst, Frame frame, bool resuming = false
 
     public IReadOnlyDictionary<string, JsonNode?> Visible() => burst.VisibleVariables(frame);
     public JsonNode? Variable(string name) => burst.Read(frame, name);
-    public JsonNode? Result(string node) => burst.Result(node);
+    public JsonNode? Result(string node) => burst.Result(node, frame);
 }
 
 /// <summary>What a composite sees: its children, its private state, and the structural requests it may make.</summary>

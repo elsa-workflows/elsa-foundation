@@ -188,21 +188,21 @@ internal sealed class CompositeReadScope(Burst burst, Frame owner, string lexica
 
     public IReadOnlyDictionary<string, JsonNode?> Visible() => burst.VisibleInScope(owner, lexicalScope, closed);
     public JsonNode? Variable(string name) => burst.ReadInScope(owner, lexicalScope, name, closed);
-    public JsonNode? Result(string node) => burst.Result(node);
+    public JsonNode? Result(string node) => burst.Result(node, owner);
 }
 
 /// <summary>What a binding reads from a set of values alone: a GraphActivity input's default sees the inputs given so far.</summary>
-internal sealed class ValuesScope(Burst burst, IReadOnlyDictionary<string, JsonNode?> values) : IScope, IVisibleScope
+internal sealed class ValuesScope(Burst burst, Frame owner, IReadOnlyDictionary<string, JsonNode?> values) : IScope, IVisibleScope
 {
     public IReadOnlyDictionary<string, JsonNode?> Visible() => new VisibleValues([values]);
     public JsonNode? Variable(string name) => values.GetValueOrDefault(name);
-    public JsonNode? Result(string node) => burst.Result(node);
+    public JsonNode? Result(string node) => burst.Result(node, owner);
 }
 
 public sealed partial class CompositeContext
 {
     internal JsonNode? EvaluateInScope(Binding binding, string lexicalScope, bool closed = false) => _burst.EvaluateInScope(_frame, binding, lexicalScope, closed);
-    internal JsonNode? EvaluateOver(Binding binding, IReadOnlyDictionary<string, JsonNode?> values) => _burst.Evaluate(binding, new ValuesScope(_burst, values));
+    internal JsonNode? EvaluateOver(Binding binding, IReadOnlyDictionary<string, JsonNode?> values) => _burst.Evaluate(binding, new ValuesScope(_burst, _frame, values));
     internal LexicalScopeInfo LexicalScopeInfo(string scope) => _burst.LexicalScopeInfo(_frame, scope);
     internal string[] OwnedLexicalScopes() => _burst.OwnedLexicalScopes(_frame);
     internal string CreateLexicalScope(IReadOnlyDictionary<string, JsonNode?> values, string? parent = null) => _burst.CreateLexicalScope(_frame, values, parent);

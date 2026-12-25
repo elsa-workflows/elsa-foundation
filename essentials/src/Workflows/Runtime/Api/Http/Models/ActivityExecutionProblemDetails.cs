@@ -88,6 +88,15 @@ internal static class ActivityExecutionProblemDetails
             refusal.Message,
             cancellationToken);
 
+    public static Task UnavailableAsync(HttpContext context, string detail, CancellationToken cancellationToken) =>
+        WriteAsync(
+            context,
+            StatusCodes.Status503ServiceUnavailable,
+            "activity.storage.unavailable",
+            "Activity execution inspection unavailable",
+            detail,
+            cancellationToken);
+
     public static Task UnexpectedAsync(HttpContext context, CancellationToken cancellationToken) =>
         WriteAsync(
             context,

@@ -214,10 +214,7 @@
         }
       },
       "elsa.activities.bpmn.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Expressions.Core": "[4.0.0-dev, )"
-        }
+        "type": "Project"
       },
       "elsa.activities.contracts": {
         "type": "Project",
@@ -484,10 +481,7 @@
         "type": "Project"
       },
       "elsa.http.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Serialization.Core": "[4.0.0-dev, )"
-        }
+        "type": "Project"
       },
       "elsa.locking.core": {
         "type": "Project"

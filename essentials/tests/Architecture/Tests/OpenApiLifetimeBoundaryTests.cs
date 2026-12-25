@@ -613,7 +613,9 @@ public sealed class OpenApiLifetimeBoundaryTests
 
     private sealed class PrivateMetadata(object value)
     {
+#pragma warning disable IDE0052 // The boundary check under test reads this field through reflection.
         private readonly object _value = value;
+#pragma warning restore IDE0052
     }
 
     private sealed class GenericMetadata<T>;

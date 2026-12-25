@@ -188,7 +188,6 @@
       "extensions/Http/src/Activities/Elsa.Activities.Http.csproj",
       "extensions/Http/src/Core/Elsa.Http.Core.csproj",
       "extensions/Http/src/Elsa.Http/Elsa.Http.csproj",
-      "extensions/Http/src/JavaScript/Elsa.Http.JavaScript.csproj",
       "extensions/Http/src/Workflows/Runtime/Elsa.Workflows.Runtime.Http.csproj",
       "extensions/Identity/src/Api/Elsa.Foundation.Identity.ExternalAuthentication.Api.csproj",
       "extensions/Identity/src/Core/Elsa.Foundation.Identity.ExternalAuthentication.Core.csproj",

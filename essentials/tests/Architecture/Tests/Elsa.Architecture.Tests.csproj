@@ -220,7 +220,6 @@
     <ProjectReference Include="..\..\..\src\Foundation\Identity\Oidc\Elsa.Foundation.Identity.Oidc.csproj" />
     <ProjectReference Include="..\..\..\src\Foundation\Identity\OpenIddict\Elsa.Foundation.Identity.OpenIddict\Elsa.Foundation.Identity.OpenIddict.csproj" />
     <ProjectReference Include="..\..\..\src\Foundation\Identity\OpenIddict\EntityFrameworkCore\Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="..\..\..\..\extensions\Http\src\JavaScript\Elsa.Http.JavaScript.csproj" />
     <ProjectReference Include="..\..\..\src\Locking\Database\Elsa.Locking.Database.csproj" />
     <ProjectReference Include="..\..\..\src\Locking\FileSystem\Elsa.Locking.FileSystem.csproj" />
     <ProjectReference Include="..\..\..\src\Modularity\EntityFramework\Elsa.Modularity.EntityFramework.csproj" />
@@ -255,7 +254,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\..\..\specs\220-domain-owned-apis\contracts\management-api.openapi.yaml"
+    <None Include="Baselines\management-api.openapi.yaml"
           Link="Contracts\management-api.openapi.yaml"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

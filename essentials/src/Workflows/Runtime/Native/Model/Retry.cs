@@ -180,6 +180,8 @@ internal sealed partial class Burst
         }
         catch (Exception error) when (error is InvalidOperationException or System.Text.Json.JsonException) { return Result("ParentObligationUnavailable"); }
         var archived = System.Text.Json.JsonSerializer.Deserialize<Frame>(System.Text.Json.JsonSerializer.Serialize(source))!;
+        // Only a retry of the callback for a completed child goes on with the results; any other runs the pass again.
+        if (source.InputEvaluation?.Composite?.CompletedChild is null) archived.Results = null;
         var work = new Work { Frame = successor, Node = source.Node, Parent = source.Parent, Tag = source.Tag, LexicalScope = source.LexicalScope,
             SelectiveRetry = source.SelectiveRetry,
             Scope = source.Scope?.ToDictionary(p => p.Key, p => p.Value?.DeepClone(), StringComparer.Ordinal), RetrySource = source.Id,

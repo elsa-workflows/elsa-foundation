@@ -50,8 +50,8 @@ public sealed partial class NativeState
 
 internal sealed partial class Burst
 {
-    /// <summary>The location prefixes of a workflow input, a workflow output, a node's result and a GraphActivity's assigned output.</summary>
-    internal const string InputLocation = "i:/", OutputLocation = "o:/", ResultLocation = "r:", AssignedLocation = "a:";
+    /// <summary>The location prefixes of a workflow input, a workflow output, a node's result, its result in one loop pass and a GraphActivity's assigned output.</summary>
+    internal const string InputLocation = "i:/", OutputLocation = "o:/", ResultLocation = "r:", PassResultLocation = "p:", AssignedLocation = "a:";
 
     /// <summary>
     /// One value the state does not keep: its place, the dictionary that holds it while a turn runs, and what a memory-only
@@ -174,8 +174,14 @@ internal sealed partial class Burst
             foreach (var (name, storage) in _wf.OutputStorage)
                 yield return new(OutputLocation + name, storage, outputs, name);
         foreach (var node in _wf.Nodes.Values.Where(node => node.ResultStorage.Count != 0))
-            foreach (var place in ResultPlaces(node))
+        {
+            foreach (var place in ResultPlaces(node, ResultLocation, _s.Results))
                 yield return place;
+            // A retry hands the results of the pass it replaces to its successor (NativeRetryReceipt).
+            foreach (var pass in _s.Frames.Values.Concat(_s.Retries?.Values.Select(retry => retry.Source) ?? []).Where(frame => frame.Results is not null))
+                foreach (var place in ResultPlaces(node, $"{PassResultLocation}{pass.Id}/", pass.Results!))
+                    yield return place;
+        }
         foreach (var frame in _s.Frames.Values)
         {
             var node = _wf.Nodes[frame.Node];
@@ -188,16 +194,16 @@ internal sealed partial class Burst
         }
     }
 
-    private IEnumerable<Place> ResultPlaces(Node node)
+    private static IEnumerable<Place> ResultPlaces(Node node, string prefix, Dictionary<string, JsonNode?> results)
     {
-        var at = ResultLocation + node.Id + "/";
-        if (node.ResultStorage.TryGetValue("", out var whole)) yield return new(at, whole, _s.Results, node.Id);
+        var at = prefix + node.Id + "/";
+        if (node.ResultStorage.TryGetValue("", out var whole)) yield return new(at, whole, results, node.Id);
         else
             foreach (var (path, storage) in node.ResultStorage)
             {
                 // A reusable activity's output is one member, whatever its key looks like.
                 var dot = node.Graph is null ? path.LastIndexOf('.') : -1;
-                if (Values.Path(_s.Results.GetValueOrDefault(node.Id), dot < 0 ? null : path[..dot]) is JsonObject holder)
+                if (Values.Path(results.GetValueOrDefault(node.Id), dot < 0 ? null : path[..dot]) is JsonObject holder)
                     yield return new(at + path, storage, holder, path[(dot + 1)..]);
             }
     }
@@ -211,7 +217,7 @@ internal sealed partial class Burst
         foreach (var input in graph.Inputs.Where(input => input.Storage is not null))
             yield return new($"s:{inputs}/{input.Name}", input.Storage!, inputValues, input.Name,
                 () => input.Default is { } fallback
-                    ? GraphActivity.ReadBoundaryMember("input default", input.Name, () => Evaluate(fallback, new ValuesScope(this, inputValues)))
+                    ? GraphActivity.ReadBoundaryMember("input default", input.Name, () => Evaluate(fallback, new ValuesScope(this, frame, inputValues)))
                     : null, frame);
         foreach (var variable in graph.Variables.Where(variable => variable.Storage is not null))
             yield return new($"s:{scope}/{variable.Name}", variable.Storage!, variables.Values, variable.Name,

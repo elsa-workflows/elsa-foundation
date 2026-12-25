@@ -2,7 +2,6 @@ using Elsa.Http.Core.Contracts;
 using Elsa.Http.Core.Models;
 using Elsa.Http.Core.Options;
 using Elsa.Http.Options;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Collections;
@@ -25,14 +24,12 @@ public sealed class RouteTable : IRouteTable, IRouteTableSnapshotProvider
     private readonly RouteTableState _state;
 
     public RouteTable(
-        IMemoryCache cache,
         ILogger<RouteTable> logger,
         IOptions<RouteTableOptions>? options = null,
         IHttpRouteManifestProvider? staticManifestProvider = null,
         IOptions<HttpRoutePublicationOptions>? publicationOptions = null)
         : this(new RouteTableState(), logger, options, staticManifestProvider, publicationOptions)
     {
-        ArgumentNullException.ThrowIfNull(cache);
     }
 
     internal RouteTable(

@@ -4,16 +4,13 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Foundation.Hosting;
 
-/// <summary>Where the answer to a held start goes, and until when the caller waits.</summary>
-internal sealed record HeldStartReply(string Address, long Deadline);
-
 /// <summary>A start to protect and admit.</summary>
 /// <param name="Operation">The caller's id for this start. Not used for an Event.</param>
 /// <param name="KeepFor">How long the receipt answers a repeat, when shorter than the store's window.</param>
 /// <param name="Reply">Set when a caller waits for the workflow's answer.</param>
 /// <param name="EventTarget">Set when a published Event asks for this start.</param>
 internal sealed record ProtectedStart(string Tenant, string Operation, StartSpec Spec, TimeSpan? KeepFor = null,
-    HeldStartReply? Reply = null, string? EventTarget = null)
+    HeldReply? Reply = null, string? EventTarget = null)
 {
     internal string StoredOperation { get; } =
         EventTarget is not null ? ProtectedStartRules.EventOperation(EventTarget) :
@@ -84,19 +81,11 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
             if (await FindStartedAsync(transaction, settling: false, ct) is { } earlier) return (earlier, null);
 
             var issuer = await transaction.ReadIssuerAsync(ct);
-            var name = start.Tenant + "_" + Guid.NewGuid().ToString("N");
-            var preferred = InstanceRef.Spread(name, issuer.PartitionCount);
-            var actor = InstanceRef.In(attempt?.Place(preferred, issuer.PartitionCount) ?? preferred, name);
-            try { attempt?.Require(actor.Partition); }
-            catch (RootAdmissionRefused)
-            {
-                // Another caller may have committed the same start since the read above.
-                if (await FindStartedAsync(transaction, settling: false, ct) is not { } winner) throw;
-                return (winner, null);
-            }
+            var (winner, root) = await RootStartAdmission.PlaceAsync(new(start.Tenant, start.StoredOperation, start.Spec) { Reply = start.Reply },
+                issuer, attempt, stop => FindStartedAsync(transaction, settling: false, stop), ct);
+            if (root is null) return (winner, null);
 
-            var root = RootCreation.ForStart(start.Tenant, actor, start.StoredOperation, start.Spec, issuer, start.Reply?.Address);
-            _ = root.Encode(); // Refuses a start that is too large before the host protects anything.
+            var actor = root.Creator.Target;
             var stage = new PreparedRootStart(start.Tenant, root.Reference, actor.Id, actor.Partition, digest, root.Fingerprint, deadline);
             await transaction.RecordPreparationAsync(stage, StartLabels.Executable(start.Spec), ct);
             return (null, new(stage, root, PreparedStartRules.Offer(stage, start.Spec, issuer.Key)));

@@ -19,7 +19,7 @@ public sealed class PsqlServer : IAsyncLifetime
             container = new PostgreSqlBuilder("postgres:17-alpine").Build();
             await container.StartAsync();
         }
-        catch (Exception exception) when (Environment.GetEnvironmentVariable("ELSA_ACTOR_FOUNDATION_REQUIRE_POSTGRES") is not ("1" or "true"))
+        catch (Exception exception) when (Environment.GetEnvironmentVariable("ELSA_ACTOR_FOUNDATION_REQUIRE_DATABASES") is not ("1" or "true"))
         {
             // A fixture cannot skip a test, so the first call does.
             unavailable = $"PostgreSQL unavailable: {exception.Message}";

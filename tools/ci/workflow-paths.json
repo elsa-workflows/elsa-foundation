@@ -34,6 +34,8 @@
     "tools/ci/verify-studio-assets.py",
     "tools/ci/verify_studio_nuget_packages.py",
     "tools/studio/**",
+    "tools/blocks/**",
+    "essentials/tests/Workflows/Publishing/Api/Tests/Fixtures/block-promotion-cases.json",
     "tools/ci/qualify_studio_consumers.py",
     "tools/ci/pack_studio_support.py",
     "tools/ci/studio*",

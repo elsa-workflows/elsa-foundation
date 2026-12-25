@@ -65,7 +65,8 @@ internal static class Elsa3SwitchSafety
 
         var loop = type is "Elsa.For" or "Elsa.ForEach"
             or "Elsa.While" or "Elsa.Do";
-        var parallel = type == "Elsa.Parallel";
+        // In Elsa 4 a Break ends one branch, or one pass of a ParallelForEach; in Elsa 3 it went on to the loop around it.
+        var parallel = type is "Elsa.Parallel" or "Elsa.ParallelForEach";
         var slots = node.Slots.ToArray();
         for (var index = 0; index < slots.Length; index++)
         {
@@ -84,7 +85,7 @@ internal static class Elsa3SwitchSafety
         // These known containers propagate actual child Break (handled above); a loop consumes a genuine signal.
         if (loop || type is Switch or "Elsa.If"
             or "Elsa.Sequence" or "Elsa.Flowchart"
-            or "Elsa.Parallel")
+            or "Elsa.Parallel" or "Elsa.ParallelForEach")
             return null;
 
         if (!namedBreakConsumed && resolved.Outcomes.Ports.Contains("Break", StringComparer.Ordinal)) return node;

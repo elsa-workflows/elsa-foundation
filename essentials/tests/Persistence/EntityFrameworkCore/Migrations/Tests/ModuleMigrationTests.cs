@@ -1,6 +1,5 @@
 using CShells.Features;
 using CShells.Lifecycle;
-using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Persistence.EntityFramework;
@@ -122,9 +121,7 @@ public sealed class ModuleMigrationTests : IDisposable
     public void Every_module_derives_one_context_per_provider()
     {
         var bases = ModuleContextCatalog.AllContexts().GroupBy(type => type.BaseType!);
-        Assert.All(bases, group => Assert.Equal(
-            group.Key == typeof(ActorFoundationDbContext) ? ["PostgreSql", "Sqlite"] : ModuleContextCatalog.Providers.Order(),
-            group.Select(ModuleContextCatalog.ProviderOf).Order()));
+        Assert.All(bases, group => Assert.Equal(ModuleContextCatalog.Providers.Order(), group.Select(ModuleContextCatalog.ProviderOf).Order()));
     }
 
     [Fact]

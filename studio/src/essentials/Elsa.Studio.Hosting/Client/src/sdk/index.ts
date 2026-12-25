@@ -16,6 +16,7 @@ export * from "./hosts";
 export * from "./activityIcons";
 export * from "./useDialogFocus";
 export * from "./workspaceTabs";
+export * from "./unsavedChanges";
 import type { StudioRouteWorkspaceOptions } from "./workspaceTabs";
 
 export type StudioModuleStatus = "available" | "loaded" | "disabled" | "incompatible" | "failed";

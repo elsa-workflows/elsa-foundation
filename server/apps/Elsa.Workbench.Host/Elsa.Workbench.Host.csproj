@@ -152,7 +152,6 @@
 		<ProjectReference Include="../../../essentials/src/Expressions/Liquid/Elsa.Expressions.Liquid.csproj" />
 		<ProjectReference Include="../../../essentials/src/Expressions/Api/Elsa.Expressions.Api.csproj" />
 		<ProjectReference Include="../../../extensions/Http/src/Elsa.Http/Elsa.Http.csproj" />
-		<ProjectReference Include="../../../extensions/Http/src/JavaScript/Elsa.Http.JavaScript.csproj" />
 		<ProjectReference Include="../../../essentials/src/Foundation/Identity/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj" />
 		<ProjectReference Include="../../../essentials/src/Foundation/Identity/Api/Elsa.Foundation.Identity.Api.csproj" />
 		<ProjectReference Include="../../../extensions/Identity/src/Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj" />

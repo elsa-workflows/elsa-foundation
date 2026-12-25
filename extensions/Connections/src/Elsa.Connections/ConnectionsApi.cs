@@ -1,12 +1,3 @@
-using Elsa.Connections.Management.Create;
-using Elsa.Connections.Management.Delete;
-using Elsa.Connections.Management.Descriptors;
-using Elsa.Connections.Management.Get;
-using Elsa.Connections.Management.List;
-using Elsa.Connections.Management.Revoke;
-using Elsa.Connections.Management.Test;
-using Elsa.Connections.Management.Update;
-using Elsa.Connections.OAuth;
 using Microsoft.AspNetCore.Routing;
 using MinimalEndpoints;
 
@@ -14,27 +5,19 @@ namespace Elsa.Connections;
 
 public static class ConnectionsApi
 {
+    internal const string OwnerId = "Elsa.Connections";
     public const string OAuthCallbackPath = "/_elsa/connections/oauth/callback";
 
-    private const string OwnerId = "Elsa.Connections";
+    // Listing connections is implied by Workflow Design's read permission, which that domain owns and contributes, or by
+    // connections:manage, since whoever manages connections must see them. Connections does not reference the Workflow
+    // Design API, so it names that permission here; an architecture test (EndpointSecurityTests) compares this with the
+    // owner's declaration.
+    internal const string WorkflowDesignRead = "workflows/design:read";
 
     public static void MapConnectionsApi(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-
-        var api = endpoints.MapEndpointGroup(OwnerId, ConnectionsJsonContext.WireContext, jsonContentType: "application/json");
-
-        ListConnectionsEndpoint.Map(api);
-        CreateConnectionEndpoint.Map(api);
-        GetConnectionDescriptorsEndpoint.Map(api);
-        PickConnectionsEndpoint.Map(api);
-        GetConnectionEndpoint.Map(api);
-        UpdateConnectionEndpoint.Map(api);
-        DeleteConnectionEndpoint.Map(api);
-        RevokeConnectionEndpoint.Map(api);
-        TestConnectionEndpoint.Map(api);
-        GetOAuthRedirectUriEndpoint.Map(api);
-        BeginOAuthAuthorizationEndpoint.Map(api);
-        OAuthCallbackEndpoint.Map(endpoints);
+        endpoints.MapEndpointGroup(OwnerId, ConnectionsJsonContext.WireContext, jsonContentType: "application/json")
+            .MapEndpointsFrom(typeof(ConnectionsApi).Assembly);
     }
 }

@@ -83,9 +83,7 @@ The canonical areas are Workflow Design, Activity Design, Expressions, Publishin
 `GET /capabilities` document, then follows the advertised domain links. Omitted domain features advertise no
 capability and expose no routes; endpoint-level action permissions remain authoritative.
 
-See the [domain-owned API specification](specs/220-domain-owned-apis/spec.md),
-[OpenAPI contract](specs/220-domain-owned-apis/contracts/management-api.openapi.yaml), and
-[validation quickstart](specs/220-domain-owned-apis/quickstart.md) for composition and compatibility details.
+The [OpenAPI contract](essentials/tests/Architecture/Tests/Baselines/management-api.openapi.yaml) is the reference.
 
 Workbench supports BPMN authoring and XML interchange. Elsa 4.0 cannot run BPMN processes: a workflow that contains one
 is refused when it is published ([ADR 0099](docs/adr/0099-clean-slate-execution-kernel.md)).

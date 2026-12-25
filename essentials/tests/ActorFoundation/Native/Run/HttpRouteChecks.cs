@@ -153,15 +153,13 @@ internal static class HttpRouteChecks
             ("order", null)));
         // A loop entered from an endpoint that is not the start node (a stray node is listed first): the engine classifies
         // its loop-closing edge from the entry, as it does when the entry is the start node, so the outcome cannot depend on
-        // how the nodes are named. The engine refuses a loop back to a node with another inbound connection as ambiguous,
-        // so here the same refusal is the right answer in every variant; misclassified, one naming of it ran.
-        const string shape = "plain";
+        // how the nodes are named. Misclassified, the head would wait for the loop's own end.
         foreach (var stray in new[] { false, true })
         foreach (var (head, tail) in new[] { ("a-head", "b-tail"), ("b-head", "a-tail") })
         {
-            Node[] nodes = [PrototypeHttp.HttpEndpoint("in", $"loop/{shape}/{stray}/{head}"), TestWf.If(head, Binding.Expr("n < 3")),
+            Node[] nodes = [PrototypeHttp.HttpEndpoint("in", $"loop/{stray}/{head}"), TestWf.If(head, Binding.Expr("n < 3")),
                 Wf.Set(tail, "n", Binding.Expr("n + 1")), PrototypeHttp.Respond("out", Binding.Expr("'n=' + n"))];
-            registry.Add(Wf.Workflow($"loop-{shape}-{stray}-{head}", TestWf.Flowchart("flow",
+            registry.Add(Wf.Workflow($"loop-{stray}-{head}", TestWf.Flowchart("flow",
                 stray ? [TestWf.WriteLine("stray", "listed first"), .. nodes] : nodes,
                 [new Connection("in", head), new Connection(head, tail, "True"), new Connection(tail, head), new Connection(head, "out", "False")]),
                 ("n", 0)));
@@ -182,10 +180,10 @@ internal static class HttpRouteChecks
             foreach (var stray in new[] { false, true })
             foreach (var head in new[] { "a-head", "b-head" })
             {
-                var answer = await owner.Http.SendAsync(new HttpRequest("POST", $"loop/{shape}/{stray}/{head}"), worker, mode, () => owner.PumpAsync());
-                loops[$"{shape}/{stray}/{head}"] = $"{answer.StatusCode} {answer.Body}";
+                var answer = await owner.Http.SendAsync(new HttpRequest("POST", $"loop/{stray}/{head}"), worker, mode, () => owner.PumpAsync());
+                loops[$"{stray}/{head}"] = $"{answer.StatusCode} {answer.Body}";
             }
-            check(loops["plain/False/a-head"].StartsWith("500", StringComparison.Ordinal) && loops.Values.All(outcome => outcome == loops["plain/False/a-head"]),
+            check(loops.Values.All(outcome => outcome == "200 n=3"),
                 $"{mode}: a loop entered from a second entry is classified as from the start node, whatever its node ids ({string.Join(", ", loops.Select(l => l.Key + ": " + l.Value))})");
         }
     }

@@ -66,7 +66,7 @@ workflow.If(
 workflow.Return(total.Value);
 ```
 
-- `If`, `Switch`, `While`, `DoWhile`, `For`, `ForEach` and `Parallel` take their branches and bodies as delegates. A delegate describes the steps once. The condition is evaluated when the workflow runs.
+- `If`, `Switch`, `While`, `DoWhile`, `For`, `ForEach`, `ParallelForEach` and `Parallel` take their branches and bodies as delegates. A delegate describes the steps once. The condition is evaluated when the workflow runs.
 - A small computation is a JavaScript expression. It reads variables as `variables.Name`, and what you pass to it as `args.name`. Property names are in camel case there, as in JSON: `args.line.quantity`. Everything larger belongs in an activity, which is plain C#.
 
 ## Run it

@@ -1,9 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
-import { resolve } from "node:path";
 import axe from "axe-core";
-
-const screenshotDir = resolve(process.cwd(), process.env.SETTINGS_SCREENSHOT_DIR ?? "../docs/pr-assets/2720");
 
 async function expectNoSeriousAxeViolations(page: import("@playwright/test").Page) {
   await page.addScriptTag({ content: axe.source });
@@ -74,19 +70,5 @@ test.describe("settings shell", () => {
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /^Light/ })).toBeFocused();
     await expect(page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /^Light/ })).toBeChecked();
-  });
-
-  test("captures after screenshots when asked", async ({ page }) => {
-    test.skip(!process.env.SETTINGS_SCREENSHOTS, "Screenshot capture is opt-in.");
-    await mkdir(screenshotDir, { recursive: true });
-
-    await page.goto("/settings/appearance?mode=settings");
-    await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "after-light.png"), fullPage: false });
-
-    await page.goto("/settings/appearance?mode=settings&appearance=dark");
-    await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
-    await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "after-dark.png"), fullPage: false });
   });
 });

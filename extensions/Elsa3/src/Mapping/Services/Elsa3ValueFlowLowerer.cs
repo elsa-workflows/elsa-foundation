@@ -1354,7 +1354,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// <summary>
     /// A computed name (<c>getVariable(expr)</c>, <c>variables[expr]</c>, a computed <c>setVariable</c>, or the
     /// <c>variables</c> root used as a value) inside an Elsa 3 loop body, or where a loop left its last pass's variable
-    /// behind, could name that per-pass variable, which the Elsa 4 run-time lookup does not know (#5873, spec 1243 FR-013):
+    /// behind, could name that per-pass variable, which the Elsa 4 run-time lookup does not know (#5873, #5832):
     /// refused with guidance to use a literal name, which converts to the loop's own variable.
     /// </summary>
     private static bool RefusedComputedPassRead(
@@ -1399,7 +1399,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             Elsa3PassReadKind.Ambiguous => Elsa3ExpressionParameterResolution.Failure(new Elsa3ExpressionRewriteIssue(
                 Elsa3ImportDiagnosticCodes.AmbiguousReference,
                 $"JavaScript reads '{pass.Name}', an Elsa 3 loop's per-pass variable (a variable the loop sets again on every pass), but {pass.Reason}, so the value Elsa 3 read depended on what ran before.",
-                $"In Elsa 3, add a variable with a name of its own, copy the loop's value into it with a Set Variable at the start of the loop body, and read that variable instead of '{pass.Name}'. Then run the migration again.")),
+                pass.Guidance ?? $"In Elsa 3, add a variable with a name of its own, copy the loop's value into it with a Set Variable at the start of the loop body, and read that variable instead of '{pass.Name}'. Then run the migration again.")),
             _ => accessors.ContainerVariables(consumer.Activity, ambient.Name) is { Count: > 0 } declared
                 ? ResolveContainerVariable(consumer, accessors, ambient, declared)
                 : ResolveDeclaredVariable(definition, consumer, outputs, nodeOrder, accessors, ambient),
@@ -2265,25 +2265,6 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             memoryReferenceId,
             severity,
             metadata);
-
-    private static Elsa3MigrationDiagnostic CreateDiagnostic(
-        DiagnosticScope input,
-        Elsa3MemoryOccurrence occurrence,
-        string code,
-        string message,
-        string guidance,
-        string path,
-        string? memoryReferenceId = null) =>
-        CreateDiagnostic(
-            input,
-            occurrence.ActivityNodeId,
-            occurrence.ActivityPath,
-            occurrence.StablePropertyKey,
-            code,
-            message,
-            guidance,
-            path,
-            memoryReferenceId);
 
     private static Elsa3MigrationDiagnostic CreateDiagnostic(
         DiagnosticScope input,

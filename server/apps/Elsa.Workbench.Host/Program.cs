@@ -282,7 +282,6 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Expressions.JavaScript.Jint.JintFeature).Assembly,
             typeof(Elsa.Expressions.JavaScript.Rendering.JavaScriptRenderingFeature).Assembly,
             typeof(Elsa.Expressions.Liquid.LiquidExpressionsFeature).Assembly,
-            typeof(Elsa.Http.JavaScript.HttpJavaScriptFeature).Assembly,
             typeof(Elsa.Workflows.Design.JavaScript.JavaScriptWorkflowsDesignFeature).Assembly,
             typeof(Elsa.Workflows.Runtime.JavaScript.JavaScriptActivitiesFeature).Assembly,
             typeof(Elsa.Activities.Scripting.ActivitiesScriptingFeature).Assembly,

@@ -93,7 +93,7 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
         // The shared transaction constructs fresh contexts from these options, so the interceptor travels
         // with them. It refuses the workflow-draft update after the activity rows are already written.
         var crash = new FailCommandOnceInterceptor("elsa_workflow_definition_drafts");
-        await using var scope = Scope(Now.AddMinutes(1), workflowsInterceptors: [crash]);
+        await using var scope = Scope(workflowsInterceptors: [crash]);
 
         await Assert.ThrowsAsync<InjectedCrashException>(() =>
             scope.Store.ApplyAsync(plan, plan.Steps, receipt, Now.AddMinutes(1)).AsTask());
@@ -114,7 +114,7 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
         var moved = new MutateBeforeFirstWriteInterceptor(
             "elsa_workflow_definition_drafts",
             $"UPDATE \"elsa_workflow_definition_drafts\" SET \"LastModifiedAt\" = '2027-01-01 00:00:00.0000000+00:00' WHERE \"Id\" = '{WorkflowDraftId}'");
-        await using var scope = Scope(Now.AddMinutes(1), workflowsInterceptors: [moved]);
+        await using var scope = Scope(workflowsInterceptors: [moved]);
 
         var failure = await Assert.ThrowsAsync<ActivityUpgradeApplyException>(() =>
             scope.Store.ApplyAsync(plan, plan.Steps, receipt, Now.AddMinutes(1)).AsTask());
@@ -136,8 +136,7 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
             database.Activities(new FailCommitInterceptor()),
             database.Workflows(),
             TestAccess.Scoped(Tenant),
-            new SequentialIdentities(),
-            new FrozenTimeProvider(Now.AddMinutes(1)));
+            new SequentialIdentities());
 
         var failure = await Assert.ThrowsAsync<EfCommitOutcomeUnknownException>(() =>
             scope.Store.ApplyAsync(plan, plan.Steps, receipt, Now.AddMinutes(1)).AsTask());
@@ -166,7 +165,7 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
     {
         var plan = ActivityUpgradeSeed.TwoStepPlan(SeededWorkflowRevision);
         await ActivityUpgradeSeed.PersistAsync(database.Contexts, plan);
-        await using var scope = Scope(Now.AddMinutes(1));
+        await using var scope = Scope();
         var applier = scope.Applier(new FrozenTimeProvider(Now.AddMinutes(1)));
 
         var first = await applier.ApplyAsync(new(plan.PlanId, "stage", "idempotency-1"));
@@ -234,7 +233,7 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
         var plan = ActivityUpgradeSeed.TwoStepPlan(SeededWorkflowRevision);
         var receipt = ActivityUpgradeSeed.Receipt(plan);
         await ActivityUpgradeSeed.PersistAsync(database.Contexts, plan, receipt);
-        await using var scope = Scope(Now.AddMinutes(1), tenantId: "other-tenant");
+        await using var scope = Scope(tenantId: "other-tenant");
 
         var failure = await Assert.ThrowsAsync<ActivityUpgradeApplyException>(() =>
             scope.Store.ApplyAsync(plan, plan.Steps, receipt, Now.AddMinutes(1)).AsTask());
@@ -248,7 +247,7 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
     {
         const int occurrences = EfActivityUpgradeDiscoveryPageSize + 37;
         await WidenProjectionAsync(occurrences);
-        await using var scope = Scope(Now);
+        await using var scope = Scope();
 
         var discovery = await scope.Store.DiscoverAsync(new(
             [new(OldVersionId, NewVersionId)],
@@ -285,7 +284,7 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
     [Fact]
     public async Task A_planner_generated_plan_upgrades_the_dependent_workflow_draft()
     {
-        await using var scope = Scope(Now);
+        await using var scope = Scope();
         var plan = await Planner(scope).PlanAsync(new(
             [new(OldVersionId, NewVersionId)],
             [new("ActivityDraft", ActivityDraftId), new("WorkflowDraft", WorkflowDraftId)],
@@ -314,7 +313,7 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
         // The shape the reusable-activity upgrade journey asserts: the nearer published dependent is
         // upgraded into a new draft first, and the outer one waits for that draft to be published.
         await ActivityUpgradeSeed.PublishedChainAsync(database.Contexts);
-        await using var scope = Scope(Now);
+        await using var scope = Scope();
         var plan = await Planner(scope).PlanAsync(new(
             [new(OldVersionId, NewVersionId)],
             [new("ActivityVersion", "a-v1")],
@@ -365,22 +364,20 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
     private static long SeededWorkflowRevision => EfWorkflowDraftRevision.Of(Now);
 
     private ActivityUpgradeScope Scope(
-        DateTimeOffset now,
         string tenantId = Tenant,
         IInterceptor[]? workflowsInterceptors = null) =>
         new(
             database.Activities(),
             database.Workflows(workflowsInterceptors ?? []),
             TestAccess.Scoped(tenantId),
-            new SequentialIdentities(),
-            new FrozenTimeProvider(now));
+            new SequentialIdentities());
 
     private async Task<ActivityUpgradeApplyResult> ApplyAsync(
         ActivityUpgradePlan plan,
         ActivityUpgradeApplyReceipt receipt,
         DateTimeOffset appliedAt)
     {
-        await using var scope = Scope(appliedAt);
+        await using var scope = Scope();
         return await scope.Store.ApplyAsync(plan, plan.Steps, receipt, appliedAt);
     }
 

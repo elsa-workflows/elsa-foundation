@@ -120,7 +120,7 @@ const activityDuplicateFixture = searchParams.get("mode") === "activity-duplicat
 const activityDuplicateEditorFixture = searchParams.get("mode") === "activity-duplicate-editor";
 const navPlacementFixture = searchParams.get("mode") === "nav-placement";
 const homeDashboardFixture = searchParams.get("mode") === "home-dashboard";
-const homeFixture = searchParams.get("mode") === "home" || searchParams.get("mode") === "home-before";
+const homeFixture = searchParams.get("mode") === "home";
 const settingsFixture = searchParams.get("mode") === "settings";
 const userMenuFixture = searchParams.get("mode") === "user-menu";
 const expressionCodeIntelligenceFixture = searchParams.get("mode") === "expression-code-intelligence";

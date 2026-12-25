@@ -1,98 +1,87 @@
-import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { formatStudioDate } from "@elsa-workflows/studio-sdk";
-import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { StudioNotificationApi } from "@elsa-workflows/studio-sdk";
-import { StudioDialog, StudioDialogFooter } from "@elsa-workflows/studio-ui";
+import React, { useEffect, useId, useState } from "react";
+import { formatStudioDate, useStudioTimeZone, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
+import { StatusChip, StudioDetailPage, StudioFactList, StudioPageSection, type StudioDetailPageProps } from "@elsa-workflows/studio-ui";
 import { CopySecretNameButton } from "./CopySecretNameButton";
 import { ScopeMatchingHint } from "./SecretScopePicker";
 import { SecretFormField } from "./SecretFormField";
-import { SecretEditorTabs, type SecretEditorSection, type SecretEditorState } from "./SecretEditorTabs";
-import { statusLabel, type SecretDescriptorsResponse, type SecretMetadata } from "./secretTypes";
+import type { SecretEditorState } from "./SecretEditorTabs";
+import { statusLabel, statusTone, type SecretDescriptorsResponse, type SecretMetadata } from "./secretTypes";
 
-interface SecretDetailProps {
+interface SecretDetailProps extends Pick<StudioDetailPageProps, "breadcrumbs" | "loading" | "error" | "onRefresh"> {
   secret: SecretMetadata;
-  descriptors: SecretDescriptorsResponse | null;
-  busy?: boolean;
+  descriptors: SecretDescriptorsResponse;
   notifications?: StudioNotificationApi;
-  copyScope?: object;
-  presentation?: "dialog" | "page";
-  onStateChange?(state: SecretEditorState): void;
-  onSave(name: string, request: { displayName: string; description?: string }): Promise<void>;
-  onClose(): void;
+  copyScope: object;
+  onStateChange(state: SecretEditorState): void;
+  onSave(request: { displayName: string; description: string }): Promise<void>;
 }
-export function SecretDetail(props: SecretDetailProps) {
 
-  return props.presentation === "page" ? <SecretMetadataForm {...props} /> : <SecretDetailDialog {...props} />;
-}
-function SecretDetailDialog(props: SecretDetailProps) {
-  const initialField = useRef<HTMLElement | null>(null);
-  const [busy, setBusy] = useState(false);
-  const { onStateChange } = props;
-  const report = useCallback((state: SecretEditorState) => { setBusy(state.busy); onStateChange?.(state); }, [onStateChange]);
-  return <StudioDialog open title="Edit secret" closeLabel="Close editor" onClose={props.onClose} dismissDisabled={busy}
-    dismissOnOutsideClick={false} initialFocusRef={initialField} className="secrets-edit-shell">
-    <SecretMetadataForm {...props} initialField={initialField} onStateChange={report} />
-  </StudioDialog>;
-}
-function SecretMetadataForm({ secret, descriptors, busy = false, onSave, onClose, onStateChange, notifications, copyScope, initialField }: SecretDetailProps & { initialField?: React.RefObject<HTMLElement | null> }) {
+export function SecretDetail({ secret, descriptors, notifications, copyScope, onStateChange, onSave, ...page }: SecretDetailProps) {
   useStudioTimeZone();
-  const formRef = useRef<HTMLFormElement>(null);
-  const initiallyFocused = useRef(false);
-  useLayoutEffect(() => { if (!initialField && !initiallyFocused.current) { initiallyFocused.current = true; formRef.current?.querySelector<HTMLElement>("[data-dialog-initial-focus]")?.focus(); } }, [initialField]);
-  const [displayName, setDisplayName] = useState(secret.displayName ?? "");
-  const [description, setDescription] = useState(secret.description ?? "");
+  const savedName = secret.displayName ?? "";
+  const savedDescription = secret.description ?? "";
+  const [edits, setEdits] = useState<{ displayName?: string; description?: string }>({});
+  const displayName = edits.displayName ?? savedName;
+  const description = edits.description ?? savedDescription;
   const [saving, setSaving] = useState(false);
-  const savingRef = useRef(false);
-  const [error, setError] = useState("");
-  const errorRef = useRef<HTMLParagraphElement>(null);
-  const [active, setActive] = useState<SecretEditorSection>("details");
-  const descriptionInputId = useId();
-  const scopeInputId = useId();
+  const [error, setError] = useState<string | null>(null);
+  const descriptionId = useId();
+  const scopeId = useId();
   const scopeHelpId = useId();
-  const cannotClose = busy || saving;
-  const changed = displayName !== (secret.displayName ?? "") || description !== (secret.description ?? "");
-  useEffect(() => { onStateChange?.({ dirty: changed, busy: cannotClose }); }, [changed, cannotClose, onStateChange]);
-  useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
-  const store = descriptors?.stores.find(item => item.name === secret.storeName);
-  const type = descriptors?.types.find(item => item.name === secret.typeName);
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (!changed || busy || savingRef.current) return;
-    savingRef.current = true; setSaving(true); setError("");
-    try { await onSave(secret.name, { displayName: displayName.trim(), description: description.trim() }); onClose(); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : "Secret metadata could not be updated."); }
-    finally { savingRef.current = false; setSaving(false); }
+  const dirty = displayName.trim() !== savedName.trim() || description.trim() !== savedDescription.trim();
+  useEffect(() => { onStateChange({ dirty, busy: saving }); }, [dirty, saving, onStateChange]);
+  const store = descriptors.stores.find(item => item.name === secret.storeName);
+  const type = descriptors.types.find(item => item.name === secret.typeName);
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave({ displayName: displayName.trim(), description: description.trim() });
+      setEdits({});
+    }
+    catch (failure) { setError(failure instanceof Error ? failure.message : "The secret could not be saved."); }
+    finally { setSaving(false); }
   }
-  return <form ref={element => {
-    formRef.current = element;
-    if (initialField) initialField.current = element?.querySelector<HTMLElement>("[data-dialog-initial-focus]") ?? null;
-  }} className="secrets-edit-form secrets-tabbed-form" aria-busy={cannotClose} onSubmit={event => void submit(event)}>
-    <div className="secrets-technical-name"><CopySecretNameButton name={secret.name} notifications={notifications} scope={copyScope} /></div>
-    {error ? <p ref={errorRef} className="secrets-field-error" role="alert" tabIndex={-1}>{error}</p> : null}
-    <fieldset className="secrets-editor-fields" disabled={cannotClose}>
-    <SecretEditorTabs active={active} onSelect={setActive}>
-      {{ secret: <>
-        <dl className="secrets-metadata-grid"><div><dt>Technical name</dt><dd>{secret.name}</dd></div><div><dt>Type</dt><dd>{type?.displayName ?? secret.typeName}</dd></div>
-          <div><dt>Status</dt><dd>{statusLabel(secret.status)}</dd></div><div><dt>Current version</dt><dd>{secret.currentVersion ?? "none"}</dd></div></dl>
-        <p className="secrets-field-hint">The existing value stays hidden. Rotate the secret to replace it.</p>
-      </>, details: <>
-        <SecretFormField label="Display name" disabled={cannotClose}>
-          {attributes => <input {...attributes} data-dialog-initial-focus value={displayName} onChange={event => setDisplayName(event.target.value)} />}
-        </SecretFormField>
-        <SecretFormField label="Description" controlId={descriptionInputId} disabled={cannotClose}>
-          {attributes => <textarea {...attributes} value={description} onChange={event => setDescription(event.target.value)} rows={3} />}
-        </SecretFormField>
-        <dl className="secrets-metadata-grid"><div><dt>Tags</dt><dd>{secret.tags.join(", ") || "None"}</dd></div><div><dt>Created</dt><dd>{formatDate(secret.createdAt)}</dd></div><div><dt>Updated</dt><dd>{formatDate(secret.updatedAt)}</dd></div></dl>
-      </>, storage: <>
-        <dl className="secrets-metadata-grid"><div><dt>Store</dt><dd>{store?.displayName ?? secret.storeName}</dd></div><div><dt>Expires</dt><dd>{secret.expiresAt ? formatDate(secret.expiresAt) : "Never"}</dd></div></dl>
-        <SecretFormField label="Scope" controlId={scopeInputId} disabled={cannotClose}>
-          {attributes => <input {...attributes} value={secret.scope || "No scope"} readOnly aria-describedby={scopeHelpId} />}
-        </SecretFormField>
-        <ScopeMatchingHint id={scopeHelpId} readOnly concise />
-      </> }}
-    </SecretEditorTabs>
-    </fieldset>
-    <StudioDialogFooter className="secrets-dialog-actions" onCancel={onClose} cancelDisabled={cannotClose} confirmLabel={saving ? "Saving…" : "Save"} confirmDisabled={!changed || cannotClose} />
-  </form>;
+  function discard() {
+    setEdits({});
+    setError(null);
+  }
+
+  return <StudioDetailPage {...page} title={secret.displayName || secret.name} subject="secret"
+    status={<StatusChip tone={statusTone(secret.status)}>{statusLabel(secret.status)}</StatusChip>}
+    save={{ dirty, saving, error, onSave: save, onDiscard: discard }}>
+    <StudioPageSection title="Details">
+      <SecretFormField label="Display name">
+        {attributes => <input {...attributes} value={displayName} onChange={event => setEdits({ ...edits, displayName: event.target.value })} />}
+      </SecretFormField>
+      <SecretFormField label="Description" controlId={descriptionId}>
+        {attributes => <textarea {...attributes} value={description} onChange={event => setEdits({ ...edits, description: event.target.value })} rows={3} />}
+      </SecretFormField>
+      <StudioFactList>
+        <div><dt>Technical name</dt><dd><CopySecretNameButton name={secret.name} notifications={notifications} scope={copyScope} /></dd></div>
+        <div><dt>Tags</dt><dd>{secret.tags.join(", ") || "None"}</dd></div>
+        <div><dt>Created</dt><dd>{formatDate(secret.createdAt)}</dd></div>
+        <div><dt>Updated</dt><dd>{formatDate(secret.updatedAt)}</dd></div>
+      </StudioFactList>
+    </StudioPageSection>
+    <StudioPageSection title="Value" description="The existing value stays hidden. Rotate the secret to replace it.">
+      <StudioFactList>
+        <div><dt>Type</dt><dd>{type?.displayName ?? secret.typeName}</dd></div>
+        <div><dt>Current version</dt><dd>{secret.currentVersion ?? "None"}</dd></div>
+      </StudioFactList>
+    </StudioPageSection>
+    <StudioPageSection title="Storage and lifetime">
+      <StudioFactList>
+        <div><dt>Store</dt><dd>{store?.displayName ?? secret.storeName}</dd></div>
+        <div><dt>Expires</dt><dd>{secret.expiresAt ? formatDate(secret.expiresAt) : "Never"}</dd></div>
+      </StudioFactList>
+      <SecretFormField label="Scope" controlId={scopeId}>
+        {attributes => <input {...attributes} value={secret.scope || "No scope"} readOnly aria-describedby={scopeHelpId} />}
+      </SecretFormField>
+      <ScopeMatchingHint id={scopeHelpId} readOnly concise />
+    </StudioPageSection>
+  </StudioDetailPage>;
 }
+
 function formatDate(value?: string | null) { return value ? formatStudioDate(value) : "-"; }

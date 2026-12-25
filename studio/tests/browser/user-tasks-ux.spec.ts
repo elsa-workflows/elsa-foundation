@@ -330,7 +330,7 @@ test("reassignment stays permission-gated and reports errors before closing on s
   await page.getByRole("button", { name: "Task actions" }).click();
   await page.getByRole("menuitem", { name: "Reassign task", exact: true }).click();
   let dialog = page.getByRole("dialog", { name: "Reassign task", exact: true });
-  await dialog.getByRole("textbox", { name: "User ID", exact: true }).fill("bob");
+  await dialog.getByRole("combobox", { name: "Assign to", exact: true }).selectOption({ label: "Bob Builder" });
   await dialog.getByRole("button", { name: "Reassign", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("Reassignment failed");
   await expect(dialog).toBeVisible();
@@ -339,7 +339,7 @@ test("reassignment stays permission-gated and reports errors before closing on s
   await page.getByRole("button", { name: "Task actions" }).click();
   await page.getByRole("menuitem", { name: "Reassign task", exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Reassign task", exact: true });
-  await dialog.getByRole("textbox", { name: "User ID", exact: true }).fill("bob");
+  await dialog.getByRole("combobox", { name: "Assign to", exact: true }).selectOption({ label: "Bob Builder" });
   await dialog.getByRole("button", { name: "Reassign", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("region", { name: /^Review purchase request/ })).toBeVisible();

@@ -186,7 +186,7 @@ for (const theme of ["light", "dark"]) {
     await row.getByRole("button", { name: /^Copy / }).first().click();
     await expect(page.getByRole("table", { name: "Secrets" })).toBeVisible();
     await row.locator("td").nth(1).click();
-    await expect(page.getByRole("region", { name: "Edit secret", exact: true })).toBeVisible();
+    await expect(page.locator(".studio-detail-page")).toBeVisible();
     await expect(page.getByTestId("secret-mutation-requests")).toHaveText("0");
   });
 

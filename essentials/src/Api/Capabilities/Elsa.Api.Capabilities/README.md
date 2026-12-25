@@ -7,7 +7,7 @@ An authenticated `GET /capabilities` returns one caller-neutral document contain
 contracts explicitly declared by the shell's active domain API features.
 
 The distinction between an internal composition feature and a client-visible API capability is defined in
-the [feature specification](../../../../../specs/220-domain-owned-apis/spec.md). Capability IDs are stable public
+the [feature specification](https://github.com/elsa-workflows/elsa-foundation/blob/a2d80de0ff6db876db2948edc91f6ac835a1543a/specs/220-domain-owned-apis/spec.md). Capability IDs are stable public
 promises; they are never inferred from CLR types, feature names, service registrations, or route discovery.
 
 ## Composition
@@ -46,5 +46,5 @@ than hide it. One dormant contribution marks the whole capability dormant. An av
 neither member, so a document with nothing dormant is unchanged.
 
 The normative wire shape and multi-shell examples live in the
-[management API contract](../../../../../specs/220-domain-owned-apis/contracts/management-api.openapi.yaml) and
-[quickstart](../../../../../specs/220-domain-owned-apis/quickstart.md).
+[management API contract](../../../../tests/Architecture/Tests/Baselines/management-api.openapi.yaml) and
+[quickstart](https://github.com/elsa-workflows/elsa-foundation/blob/a2d80de0ff6db876db2948edc91f6ac835a1543a/specs/220-domain-owned-apis/quickstart.md).

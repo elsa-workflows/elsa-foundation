@@ -871,7 +871,11 @@ public sealed class KernelRunListTests
         var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
         var request = new GetRuntimeHistory("run-1");
 
-        foreach (var transient in new Exception[] { new TimeoutException(), new JournalDbException(transient: true) })
+        foreach (var transient in new Exception[]
+        {
+            new TimeoutException(), new JournalDbException(transient: true),
+            new InvalidOperationException("Entity Framework wraps a transient failure.", new JournalDbException(transient: true))
+        })
         {
             reads.SequencePage = _ => throw transient;
             var unavailable = await Assert.ThrowsAsync<RuntimeHistoryUnavailableException>(() => history.ReadAsync(request));

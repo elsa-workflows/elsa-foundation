@@ -79,16 +79,52 @@ public sealed class KernelActivationCoordinator(
             throw new ArgumentException(
                 $"The supplied source reference points at artifact '{command.Reference.ArtifactId}' but the executable is '{identity.ArtifactId}'.", nameof(command));
 
-        if (!HasPublicationScope())
-            return ScopeRefusal(command.Executable.Identity.DefinitionId, command.SlotName);
-        if (serving.PrepareExpressionAdmission is { } prepare)
-            await prepare().WaitAsync(cancellationToken);
-        return await serving.RunAsync(() => ActivateCoreAsync(command, cancellationToken), cancellationToken);
+        return await ActivateAsync(new ActivationCandidate(identity, command.Executable, command.Reference, command.SlotName, command.ActivationId,
+            command.Source, command.ExpectedRevision, command.OwnershipIntent), cancellationToken);
     }
 
-    private async ValueTask<WorkflowActivationResult> ActivateCoreAsync(WorkflowActivationCommand command, CancellationToken cancellationToken)
+    /// <inheritdoc />
+    /// <remarks>
+    /// Workflows with the same content share one stored executable, which names the definition it was first compiled from.
+    /// The activation runs under the definition and version its source reference names, as the publish of that definition did.
+    /// </remarks>
+    public async ValueTask<WorkflowActivationResult> ActivateMaterialAsync(WorkflowMaterialActivationCommand command, CancellationToken cancellationToken = default)
     {
-        var identity = command.Executable.Identity;
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentException.ThrowIfNullOrWhiteSpace(command.WorkflowDefinitionId);
+        ArgumentNullException.ThrowIfNull(command.Material);
+        ArgumentNullException.ThrowIfNull(command.Reference);
+        ArgumentNullException.ThrowIfNull(command.Source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(command.SlotName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(command.ActivationId);
+        ArgumentOutOfRangeException.ThrowIfNegative(command.ExpectedRevision);
+        var reference = command.Reference;
+        if (reference.ArtifactId != command.Material.Identity.ArtifactId || reference.DefinitionId != command.WorkflowDefinitionId ||
+            reference.Scope != WorkflowExecutableReferenceScope.Published || !reference.IsLive(timeProvider.GetUtcNow()))
+            throw new ArgumentException("The source reference must be live, published, and name the activated definition and artifact.", nameof(command));
+        if (command.Material.NativeWorkflow is not { } executable)
+            return new(false, WorkflowActivationOutcome.Failed, await CurrentSlotAsync(command.WorkflowDefinitionId, command.SlotName),
+                Diagnostic: "The kernel serves native workflows only.", FailedStep: WorkflowActivationStep.Mapping);
+
+        // Only a store stamps a publication scope. A restored publication can carry the one its earlier source got from the
+        // default coordinator; the kernel mints an ordinary source, whose tenant the store checks.
+        return await ActivateAsync(new ActivationCandidate(PublishedIdentity(executable.Identity, reference), executable,
+            reference with { PublicationScope = null }, command.SlotName, command.ActivationId,
+            command.Source, command.ExpectedRevision, command.OwnershipIntent), cancellationToken);
+    }
+
+    private async ValueTask<WorkflowActivationResult> ActivateAsync(ActivationCandidate candidate, CancellationToken cancellationToken)
+    {
+        if (!HasPublicationScope())
+            return ScopeRefusal(candidate.Identity.DefinitionId, candidate.SlotName);
+        if (serving.PrepareExpressionAdmission is { } prepare)
+            await prepare().WaitAsync(cancellationToken);
+        return await serving.RunAsync(() => ActivateCoreAsync(candidate, cancellationToken), cancellationToken);
+    }
+
+    private async ValueTask<WorkflowActivationResult> ActivateCoreAsync(ActivationCandidate command, CancellationToken cancellationToken)
+    {
+        var identity = command.Identity;
         var definitionId = identity.DefinitionId;
         if (!_channels.Allows(command.SlotName))
             return new(false, WorkflowActivationOutcome.ChannelNotAllowed,
@@ -100,7 +136,7 @@ public sealed class KernelActivationCoordinator(
         Workflow workflow;
         try
         {
-            workflow = NativeExecutableMapper.Map(command.Executable, serving.Capabilities, definition: null, activityRegistry: ActivityRegistry);
+            workflow = NativeExecutableMapper.Map(command.Executable, serving.Capabilities, definitionId, activityRegistry: ActivityRegistry);
         }
         catch (NativeMappingRefusedException refused)
         {
@@ -210,10 +246,10 @@ public sealed class KernelActivationCoordinator(
         }
     }
 
-    private async ValueTask<WorkflowActivationResult> RunSequenceAsync(WorkflowActivationCommand command, WorkflowExecutableSourceReference reference,
+    private async ValueTask<WorkflowActivationResult> RunSequenceAsync(ActivationCandidate command, WorkflowExecutableSourceReference reference,
         KernelServingPlan plan, IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> publishStarts, CancellationToken cancellationToken)
     {
-        var definitionId = command.Executable.Identity.DefinitionId;
+        var definitionId = command.Identity.DefinitionId;
         try
         {
             reference = await MintOrResumeSourceReferenceAsync(reference, cancellationToken);
@@ -238,10 +274,10 @@ public sealed class KernelActivationCoordinator(
                 throw new InvalidOperationException("An authored Event start requires Balanced or Durable persistence.");
             var events = EventPublications is null
                 ? []
-                : KernelEventClaims.Create(plan, command.Executable.Identity, command.ActivationId, reference.CreatedAt, mode, publishStarts);
-            EventPublications?.Validate(plan, command.Executable.Identity, reference, checked(command.ExpectedRevision + 1), events);
+                : KernelEventClaims.Create(plan, command.Identity, command.ActivationId, reference.CreatedAt, mode, publishStarts);
+            EventPublications?.Validate(plan, command.Identity, reference, checked(command.ExpectedRevision + 1), events);
             await PrepareProjectionsAsync(command.ActivationId,
-                [.. ScheduleClaims(plan, command.Executable.Identity, command.ActivationId, reference.CreatedAt), .. events],
+                [.. ScheduleClaims(plan, command.Identity, command.ActivationId, reference.CreatedAt), .. events],
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
         }
@@ -303,7 +339,7 @@ public sealed class KernelActivationCoordinator(
         }
         try
         {
-            await NotifyObserversAsync(definitionId, command.Executable.Identity.ArtifactId, CancellationToken.None);
+            await NotifyObserversAsync(definitionId, command.Identity.ArtifactId, CancellationToken.None);
         }
         catch (Exception exception)
         {
@@ -408,10 +444,10 @@ public sealed class KernelActivationCoordinator(
     /// Serving failed after the switch committed: the switch reverts this call's transition while the slot still stands
     /// where it left it, and the serving state and schedules return to what the slot serves then.
     /// </summary>
-    private async ValueTask<WorkflowActivationResult> RevertAsync(WorkflowActivationCommand command, WorkflowExecutableSourceReference reference,
+    private async ValueTask<WorkflowActivationResult> RevertAsync(ActivationCandidate command, WorkflowExecutableSourceReference reference,
         KernelServingPlan plan, WorkflowActivationTransition transition, Exception failure, WorkflowActivationStep failedStep)
     {
-        var definitionId = command.Executable.Identity.DefinitionId;
+        var definitionId = command.Identity.DefinitionId;
         logger?.LogWarning(failure, "Activation {ActivationId} of definition {DefinitionId} slot {SlotName} could not be served; reverting",
             command.ActivationId, definitionId, command.SlotName);
         var failures = new List<string>();
@@ -431,7 +467,7 @@ public sealed class KernelActivationCoordinator(
                 await ServeAsync(serving.Plan(plan.SlotId, plan.Previous), slot.Revision, CancellationToken.None);
             });
             await CaptureAsync(failures, "Observer compensation", () =>
-                NotifyObserversAsync(definitionId, plan.Previous?.Workflow.Id ?? command.Executable.Identity.ArtifactId, CancellationToken.None));
+                NotifyObserversAsync(definitionId, plan.Previous?.Workflow.Id ?? command.Identity.ArtifactId, CancellationToken.None));
         }
 
         var compensationFailure = failures.Count == 0 ? null : string.Join(" ", failures);
@@ -450,14 +486,34 @@ public sealed class KernelActivationCoordinator(
         ArgumentException.ThrowIfNullOrWhiteSpace(command.SlotName);
         ArgumentOutOfRangeException.ThrowIfNegative(command.ExpectedRevision);
 
-        if (!HasPublicationScope())
-            return ScopeRefusal(command.Executable.Identity.DefinitionId, command.SlotName);
-        return await serving.RunAsync(() => DeactivateCoreAsync(command, cancellationToken), cancellationToken);
+        return await DeactivateAsync(new DeactivationCandidate(command.Executable.Identity.DefinitionId, command.Executable.Identity.ArtifactId,
+            command.Executable, command.SlotName, command.Source, command.ExpectedRevision), cancellationToken);
     }
 
-    private async ValueTask<WorkflowActivationResult> DeactivateCoreAsync(WorkflowDeactivationCommand command, CancellationToken cancellationToken)
+    /// <inheritdoc />
+    public async ValueTask<WorkflowActivationResult> DeactivateMaterialAsync(WorkflowMaterialDeactivationCommand command, CancellationToken cancellationToken = default)
     {
-        var definitionId = command.Executable.Identity.DefinitionId;
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentException.ThrowIfNullOrWhiteSpace(command.WorkflowDefinitionId);
+        ArgumentNullException.ThrowIfNull(command.Material);
+        ArgumentNullException.ThrowIfNull(command.Source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(command.SlotName);
+        ArgumentOutOfRangeException.ThrowIfNegative(command.ExpectedRevision);
+
+        return await DeactivateAsync(new DeactivationCandidate(command.WorkflowDefinitionId, command.Material.Identity.ArtifactId,
+            command.Material.NativeWorkflow, command.SlotName, command.Source, command.ExpectedRevision), cancellationToken);
+    }
+
+    private async ValueTask<WorkflowActivationResult> DeactivateAsync(DeactivationCandidate candidate, CancellationToken cancellationToken)
+    {
+        if (!HasPublicationScope())
+            return ScopeRefusal(candidate.DefinitionId, candidate.SlotName);
+        return await serving.RunAsync(() => DeactivateCoreAsync(candidate, cancellationToken), cancellationToken);
+    }
+
+    private async ValueTask<WorkflowActivationResult> DeactivateCoreAsync(DeactivationCandidate command, CancellationToken cancellationToken)
+    {
+        var definitionId = command.DefinitionId;
         var slot = await authority.FindAsync(definitionId, command.SlotName, cancellationToken);
         if (slot?.ActiveActivationId is not { } activationId)
         {
@@ -527,7 +583,7 @@ public sealed class KernelActivationCoordinator(
 
         try
         {
-            await NotifyObserversAsync(definitionId, served?.Workflow.Id ?? command.Executable.Identity.ArtifactId, CancellationToken.None);
+            await NotifyObserversAsync(definitionId, served?.Workflow.Id ?? command.ArtifactId, CancellationToken.None);
         }
         catch (Exception exception)
         {
@@ -547,7 +603,7 @@ public sealed class KernelActivationCoordinator(
     /// prepared again and switched back on at the revision the deactivation produced, so a writer that moved the slot since
     /// keeps it, and it serves again.
     /// </summary>
-    private async ValueTask<WorkflowActivationResult> FailDeactivationAsync(WorkflowDeactivationCommand command, WorkflowActivationSlot slot,
+    private async ValueTask<WorkflowActivationResult> FailDeactivationAsync(DeactivationCandidate command, WorkflowActivationSlot slot,
         KernelServedSlot? served, IReadOnlyCollection<WorkflowTriggerBinding> claims, WorkflowActivationTransition transition, Exception failure)
     {
         var definitionId = slot.WorkflowDefinitionId;
@@ -570,7 +626,7 @@ public sealed class KernelActivationCoordinator(
                 await CaptureAsync(failures, "Serving compensation", () =>
                     ServeAsync(serving.Plan(slot.SlotId, served), restored.Slot.Revision, CancellationToken.None));
             await CaptureAsync(failures, "Observer compensation", () =>
-                NotifyObserversAsync(definitionId, served?.Workflow.Id ?? command.Executable.Identity.ArtifactId, CancellationToken.None));
+                NotifyObserversAsync(definitionId, served?.Workflow.Id ?? command.ArtifactId, CancellationToken.None));
         }
 
         var compensationFailure = failures.Count == 0 ? null : string.Join(" ", failures);
@@ -584,7 +640,7 @@ public sealed class KernelActivationCoordinator(
     /// mapped again (the activation's reference names it; <paramref name="fallback"/> when it cannot be read). Null when it
     /// does not map, since then it never served here.
     /// </summary>
-    private async ValueTask<KernelServedSlot?> ServedOrMappedAsync(WorkflowActivationSlot slot, string activationId, WorkflowExecutable fallback,
+    private async ValueTask<KernelServedSlot?> ServedOrMappedAsync(WorkflowActivationSlot slot, string activationId, WorkflowExecutable? fallback,
         CancellationToken cancellationToken)
     {
         if (serving.Find(slot.SlotId) is { } served && served.ActivationId == activationId) return served;
@@ -599,6 +655,7 @@ public sealed class KernelActivationCoordinator(
         {
             logger?.LogWarning(exception, "The executable of activation {ActivationId} could not be read; the deactivation's own is used", activationId);
         }
+        if (executable is null) return null;
         try
         {
             return new(slot.SlotId, slot.WorkflowDefinitionId, slot.SlotName, activationId,
@@ -911,13 +968,7 @@ public sealed class KernelActivationCoordinator(
         {
             var served = WithRequestStartMode(new(slot.SlotId, slot.WorkflowDefinitionId, slot.SlotName, activation, workflow, slot.Revision), executable);
             var plan = serving.Plan(slot.SlotId, served);
-            var identity = executable.Identity with
-            {
-                DefinitionId = source.DefinitionId,
-                DefinitionVersionId = source.DefinitionVersionId,
-                ArtifactVersion = source.ArtifactVersion
-            };
-            return (new(plan, identity, source, executable), null);
+            return (new(plan, PublishedIdentity(executable.Identity, source), source, executable), null);
         }
         catch (Exception refused) when (refused is ArgumentException or InvalidOperationException)
         {
@@ -1127,13 +1178,13 @@ public sealed class KernelActivationCoordinator(
             ? live
             : null;
 
-    private static WorkflowActivationResult? TryResolveSameArtifactNoOp(WorkflowActivationCommand command, WorkflowExecutableSourceReference? activeReference,
+    private static WorkflowActivationResult? TryResolveSameArtifactNoOp(ActivationCandidate command, WorkflowExecutableSourceReference? activeReference,
         WorkflowActivationSlot slot)
     {
         if (slot.ActiveActivationId is null ||
             command.OwnershipIntent == WorkflowActivationOwnershipIntent.TakeOver && slot.Source is { } incumbent && !incumbent.IsSameOwnerAs(command.Source) ||
             activeReference is null ||
-            !StringComparer.Ordinal.Equals(activeReference.ArtifactId, command.Executable.Identity.ArtifactId) ||
+            !StringComparer.Ordinal.Equals(activeReference.ArtifactId, command.Identity.ArtifactId) ||
             !StringComparer.Ordinal.Equals(activeReference.TenantId, command.Reference.TenantId) ||
             !WorkflowExecutableSourceReferenceComparer.SameInspectionSidecars(activeReference, command.Reference))
             return null;
@@ -1173,7 +1224,7 @@ public sealed class KernelActivationCoordinator(
         return restored;
     }
 
-    private ValueTask<WorkflowActivationResult> AbandonAsync(WorkflowActivationCommand command, WorkflowExecutableSourceReference reference, KernelServingPlan plan,
+    private ValueTask<WorkflowActivationResult> AbandonAsync(ActivationCandidate command, WorkflowExecutableSourceReference reference, KernelServingPlan plan,
         CancellationToken cancellationToken, Exception exception, WorkflowActivationStep failedStep)
     {
         if (!NotRequestedCancellation(exception, cancellationToken))
@@ -1188,10 +1239,10 @@ public sealed class KernelActivationCoordinator(
     /// serves, because a switch committed before it threw, is left to the slot: when the slot names it, this host serves it
     /// and the call reports it activated.
     /// </summary>
-    private async ValueTask<WorkflowActivationResult> AbandonAsync(WorkflowActivationCommand command, WorkflowExecutableSourceReference reference,
+    private async ValueTask<WorkflowActivationResult> AbandonAsync(ActivationCandidate command, WorkflowExecutableSourceReference reference,
         KernelServingPlan plan, Func<WorkflowActivationSlot, WorkflowActivationResult> failed, string reason, Exception? failure = null)
     {
-        var definitionId = command.Executable.Identity.DefinitionId;
+        var definitionId = command.Identity.DefinitionId;
         bool discarded;
         try { discarded = await activationSwitch.TryDiscardAsync(reference, CancellationToken.None); }
         catch (Exception exception)
@@ -1281,6 +1332,21 @@ public sealed class KernelActivationCoordinator(
     private static string Truncate(string message) => message.Length <= MaximumDiagnosticLength ? message : message[..MaximumDiagnosticLength];
 
     private static string SafeMessage(Exception exception) => Truncate(string.IsNullOrWhiteSpace(exception.Message) ? exception.GetType().Name : exception.Message);
+
+    /// <summary>The identity of a stored executable under the definition and version that <paramref name="reference"/> published it for.</summary>
+    private static WorkflowExecutableIdentity PublishedIdentity(WorkflowExecutableIdentity stored, WorkflowExecutableSourceReference reference) => stored with
+    {
+        DefinitionId = reference.DefinitionId,
+        DefinitionVersionId = reference.DefinitionVersionId,
+        ArtifactVersion = reference.ArtifactVersion
+    };
+
+    /// <summary>An activation of <paramref name="Executable"/> for the definition <paramref name="Identity"/> names.</summary>
+    private sealed record ActivationCandidate(WorkflowExecutableIdentity Identity, WorkflowExecutable Executable, WorkflowExecutableSourceReference Reference,
+        string SlotName, string ActivationId, WorkflowActivationSource Source, long ExpectedRevision, WorkflowActivationOwnershipIntent OwnershipIntent);
+
+    private sealed record DeactivationCandidate(string DefinitionId, string ArtifactId, WorkflowExecutable? Executable, string SlotName,
+        WorkflowActivationSource Source, long ExpectedRevision);
 
     private sealed class SourceReferenceResumeConflictException(string message) : InvalidOperationException(message);
 }

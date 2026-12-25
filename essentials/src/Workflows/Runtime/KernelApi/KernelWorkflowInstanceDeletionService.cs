@@ -20,7 +20,6 @@ internal sealed class KernelWorkflowInstanceDeletionService(
     IPermissionAuthorizationService authorization,
     TimeProvider clock) : IWorkflowInstanceDeletionService
 {
-    private static readonly TimeSpan DeletionBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ReadDelay = TimeSpan.FromMilliseconds(100);
 
     public async Task<WorkflowInstanceDeletionView> DeleteAsync(string workflowExecutionId, CancellationToken cancellationToken = default)
@@ -29,17 +28,15 @@ internal sealed class KernelWorkflowInstanceDeletionService(
         if (httpContext.HttpContext is not { } context || KernelRunOperatorCaller.Read(context.User, principals) is not { } caller)
             throw new RuntimeResourceMissingSignal();
 
-        using var deadline = new CancellationTokenSource(DeletionBudget, clock);
+        using var deadline = new CancellationTokenSource(KernelRequestBudget.Length, clock);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
         try
         {
             return await DeleteCoreAsync(workflowExecutionId, caller, budget.Token);
         }
-        catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
-            (error is TimeoutException || error is OperationCanceledException && deadline.IsCancellationRequested))
+        catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested && deadline.IsCancellationRequested)
         {
-            throw new RuntimeRunDeletionRejectedSignal(StatusCodes.Status409Conflict,
-                "The deletion did not settle in time. Refresh its status and retry deletion.");
+            throw new TimeoutException("The deletion did not settle in time.", error);
         }
     }
 
@@ -65,7 +62,7 @@ internal sealed class KernelWorkflowInstanceDeletionService(
             var ingress = await operators.Open((scope, target, operation) =>
                 scope.Tenant == binding.Tenant && target == actor && operation == kind, cancellationToken);
             var now = await operators.ReadClock(cancellationToken);
-            var deadline = checked(now + (long)DeletionBudget.TotalMilliseconds);
+            var deadline = checked(now + (long)KernelRequestBudget.Length.TotalMilliseconds);
             var reply = await ingress.RequestAsync(binding, new Target.Ref(actor), Guid.NewGuid().ToString("N"), kind,
                 JsonSerializer.Serialize(command), null, new(null, deadline), cancellationToken);
 

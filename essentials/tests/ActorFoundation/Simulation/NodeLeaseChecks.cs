@@ -44,6 +44,7 @@ internal static class NodeLeaseChecks
         await WatchdogClosesAStuckCommit(check, abortable: false);
         await WatchdogClosesAStuckCommit(check, abortable: false, "throws", () => throw new InvalidOperationException("the abort failed"));
         await WatchdogClosesAStuckCommit(check, abortable: false, "blocks", () => Thread.Sleep(4_000));     // past the 2 s the look may take
+        await WatchdogAsksAFailedPolicyAgain(check);
     }
 
     // K1b slice 5b, the watchdog: p's commit is stuck on a live connection. At twice the lease since it was sent the
@@ -83,6 +84,27 @@ internal static class NodeLeaseChecks
             abort != "" ? $"the watchdog ends the process when the abort {abort}: closed {closed}, waited {waited}, ended {ended.Count}" :
             abortable ? $"the watchdog closes a stuck commit's connection at twice the lease, and the process lives on: closed {closed}, pass ended {passEnded}, ended {watchdog.Ended}"
                       : $"the watchdog ends the process only when the stuck call outlives its closed connection: closed {closed}, waited {waited}, ended [{string.Join("; ", ended)}]");
+    }
+
+    // A policy that throws did not end the process, so the next look asks it again. Once it returns, it is not asked a third time.
+    private static async Task WatchdogAsksAFailedPolicyAgain(Action<bool, string> check)
+    {
+        var (now, asked) = (0L, 0);
+        var watchdog = new Watchdog(Lease, _ => { if (++asked == 1) throw new InvalidOperationException("the policy failed"); }, () => now);
+        var reply = new TaskCompletionSource();
+        var call = watchdog.RunAsync("commit", CancellationToken.None, _ => new ValueTask(reply.Task)).AsTask();
+        now = 20_000;
+        watchdog.Check();                   // twice the lease: closed
+        now = 24_000;
+        var failed = false;
+        try { watchdog.Check(); }           // a third of a lease after the close
+        catch (InvalidOperationException) { failed = watchdog.Ended == 0; }
+        watchdog.Check();
+        watchdog.Check();
+        reply.SetResult();
+        await call;
+        check(failed && asked == 2 && watchdog.Ended == 1,
+            $"the watchdog asks an end-process policy that threw once more, and not after it returned: failed {failed}, asked {asked}, ended {watchdog.Ended}");
     }
 
     // CodeRabbit 4636945436 (review B of #4870): an empty Worker's first take hangs. Once it has been in flight for a lease

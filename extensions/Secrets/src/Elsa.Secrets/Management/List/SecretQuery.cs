@@ -1,16 +1,15 @@
 using Elsa.Secrets.Core;
+
 namespace Elsa.Secrets.Management.List;
 
-public sealed class SecretQuery
-{
-    public string? Search { get; set; }
-    public string? TypeName { get; set; }
-    public ICollection<string> TypeNames { get; set; } = [];
-    public string? StoreName { get; set; }
-    public ICollection<string> StoreNames { get; set; } = [];
-    public string? Scope { get; set; }
-    public SecretStatus? Status { get; set; }
-    public bool ActiveOnly { get; set; }
-    public int? Page { get; set; }
-    public int? PageSize { get; set; }
-}
+public sealed record SecretQuery(
+    string? Search = null,
+    string? TypeName = null,
+    IReadOnlyList<string>? TypeNames = null,
+    string? StoreName = null,
+    IReadOnlyList<string>? StoreNames = null,
+    string? Scope = null,
+    SecretStatus? Status = null,
+    bool ActiveOnly = false,
+    int? Page = null,
+    int? PageSize = null);

@@ -112,7 +112,7 @@ Claude's reading of these decisions, which the owner can correct:
 - Converted definitions publish through the definitions API and K10's
   [definitions-to-kernel path](../architecture/definitions-on-the-kernel.md), as designed ones do. The kernel port of
   #3052 has no slices yet; they are planned with the initiative's coordinator.
-- K10's mapping rules refuse a Flowchart's own variables, the Merge, Reduce, Return and Control intrinsics, and
+- K10's mapping rules refuse the Merge, Reduce, Return and Control intrinsics, and
   binding conversions other than identity and numeric widening. Converted Elsa 3 workflows may need some of these, so
   the kernel port of #3052 settles which ones the mapper must support.
 - The triage's second pass of 30 November put three #3052 follow-ups in scope as targets for the kernel port, because
@@ -335,7 +335,7 @@ Gate 3 takes on #2531's M5 rows ([hand-off](https://github.com/elsa-workflows/el
    own budget.
 10. **Elsa 3 conversion acceptance** (owner, 25 November): the initiative's final JTest acceptance (S-15, spec 1235)
     passes on a kernel host, its value-capture suites included.
-    Open: 37 of 40 suites pass (run 70, 25 December). Results and causes per suite:
+    Open: 38 of 40 suites pass (run 71, 25 December). Results and causes per suite:
     [suites](../../extensions/Elsa3/tests/JTest/ledger/suites.md).
 
 Also before release, from the answer pages: the `pad=` PostgreSQL run that accepts values by reference; the
