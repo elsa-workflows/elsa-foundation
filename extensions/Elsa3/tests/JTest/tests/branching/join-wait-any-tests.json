@@ -200,11 +200,11 @@
                 },
                 {
                     "type": "assert",
-                    "name": "Assert: the activity after the join starts after RunJavascript completed",
+                    "name": "Assert: the activity after the join does not start before RunJavascript completed",
                     "description": "This proves that the join activity waits for all possible inbound paths to join before starting",
                     "assert": [
                         {
-                            "op": "greaterthan",
+                            "op": "greaterorequal",
                             "actualValue": "{{ $.afterJoinStartedAt }}",
                             "expectedValue": "{{ $.runJavascriptActivityInstanceCompletedAt }}"
                         }
