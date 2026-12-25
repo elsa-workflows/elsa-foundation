@@ -11,6 +11,7 @@ using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Kernel.Foundation.Hosting;
 using Kernel.Native;
 using KernelWorkflowActor = Kernel.WorkflowActor.WorkflowActor;
@@ -140,11 +141,11 @@ public sealed class KernelShellChildExecutableTests
                 Check(await sources.RetireAsync(sourceId, TimeProvider.System.GetUtcNow(), "qualification retired the unpublished source", token),
                     "the unpublished activation source no longer roots its artifact");
                 var materials = runtimeServices.GetRequiredService<IWorkflowExecutableStore>();
-                Check((await materials.ListMaterialRetentionRootIdsAsync(token)).Contains(child.Identity.ArtifactId) &&
+                Check(await runtimeServices.GetRequiredService<RuntimeDbContext>().IsHeldAsync(child.Identity.ArtifactId, token) &&
                     await materials.FindAsync(child.Identity.ArtifactId, token) is not null,
-                    "the live child still retains the unpublished executable through the physical material store");
+                    "the live child still retains the unpublished executable through its pin");
 
-                await RefuseReplacedIdentityAsync(services, serving, runtimeServices, pins);
+                await RefuseReplacedIdentityAsync(services, serving, runtimeServices);
             }
             finally { await StopAsync(shell); }
         }
@@ -182,12 +183,11 @@ public sealed class KernelShellChildExecutableTests
                 var stores = runtimeScope.ServiceProvider;
                 var pins = stores.GetRequiredService<IRuntimeKernelExecutablePinStore>();
                 await WaitAsync(() => pins.ReadOpenTailAsync(Scope, token), cursor => cursor is null, token);
-                Check((await pins.ListPinnedExecutableArtifactIdsAsync(token)).Count == 0,
+                Check(!await stores.GetRequiredService<RuntimeDbContext>().KernelExecutablePins.AnyAsync(token),
                     "installed housekeeping released the exact retired birth's pin");
-                var materials = stores.GetRequiredService<IWorkflowExecutableStore>();
                 // The slot still serves the child's activation, so its executable protection row (#6350) keeps the
                 // material rooted after the birth's pin is gone; only a superseded and released row lets it go.
-                Check((await materials.ListMaterialRetentionRootIdsAsync(token)).Contains(child.Identity.ArtifactId),
+                Check(await stores.GetRequiredService<RuntimeDbContext>().IsHeldAsync(child.Identity.ArtifactId, token),
                     "the child's activation keeps its material rooted through the protection row once the pin is released");
             }
             finally { await StopAsync(shell); }
@@ -223,8 +223,7 @@ public sealed class KernelShellChildExecutableTests
             Assert.True(published.Succeeded, $"Publication of {identity.ArtifactId} failed. {published.Diagnostic}");
         }
 
-        async Task RefuseReplacedIdentityAsync(IServiceProvider shellServices, KernelServing serving, IServiceProvider runtimeServices,
-            IRuntimeKernelExecutablePinStore pins)
+        async Task RefuseReplacedIdentityAsync(IServiceProvider shellServices, KernelServing serving, IServiceProvider runtimeServices)
         {
             var old = ExecutableOf("reused-artifact-id", "reused-definition", WriteLine("first-body", Literal("text", "old")));
             var newRoot = WriteLine("replacement-body", Literal("text", "replacement"));
@@ -241,7 +240,7 @@ public sealed class KernelShellChildExecutableTests
             var decision = await protector.ProtectAsync([new(scope.Tenant, new(new string('A', 64)), selectedStart.Type,
                 selectedStart.TypeData, "fixture-issuance")], token);
             Check(decision == ChildBirthProtectionOutcome.Refused &&
-                !(await pins.ListPinnedExecutableArtifactIdsAsync(token)).Contains(replacement.Identity.ArtifactId),
+                !await runtimeServices.GetRequiredService<RuntimeDbContext>().IsPinnedAsync(replacement.Identity.ArtifactId, token),
                 "an exact selection refused replacement material under a reused artifact ID");
         }
     }

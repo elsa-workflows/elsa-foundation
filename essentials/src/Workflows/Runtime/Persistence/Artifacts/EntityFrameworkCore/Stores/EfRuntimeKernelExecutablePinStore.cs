@@ -18,7 +18,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext context, IPersistenceAccessContextAccessor access,
     IWorkflowExecutableStore executables, IWorkflowExecutableRootWriteLeaseManager leases, TimeProvider clock,
     IWorkflowExecutableSourceReferenceStore? sourceReferences = null, EfWorkflowExecutableStore.LockedRootMaterialProof? rootProof = null)
-    : IRuntimeKernelExecutablePinStore, IRuntimeKernelExecutablePinScanStore, IRuntimeMaterialRetentionRootSource,
+    : IRuntimeKernelExecutablePinStore, IRuntimeKernelExecutablePinScanStore,
         IAtomicPublishedExecutablePins
 {
     private static readonly UTF8Encoding PinEncoding = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
@@ -373,26 +373,6 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         if (after is not null) query = query.Where(row => string.Compare(row.Id, after) > 0);
         var rows = await query.OrderBy(row => row.Id).Take(limit + 1).ToArrayAsync(cancellationToken);
         return new(rows.Take(limit).Select(row => Read(row, scope)).ToArray(), rows.Length > limit ? rows[limit - 1].Id : null);
-    }
-
-    bool IRuntimeMaterialRetentionRootSource.IsCoveredBy(IWorkflowExecutableStore material) =>
-        material is EfWorkflowExecutableStore physical && ReferenceEquals(physical.Context, context);
-
-    public ValueTask<IReadOnlyCollection<string>> ListPinnedExecutableArtifactIdsAsync(CancellationToken cancellationToken = default) =>
-        ReadPinnedExecutableIdsAsync(context, Bind(), cancellationToken);
-
-    internal static async ValueTask<IReadOnlyCollection<string>> ReadPinnedExecutableIdsAsync(RuntimeDbContext context,
-        PersistenceScope scope, CancellationToken cancellationToken)
-    {
-        var roots = new HashSet<string>(StringComparer.Ordinal);
-        var scopeKey = Encode(scope.Value);
-        var scopeHash = Hash(scope.Value);
-        // Read a single rowset and check both scope-key fields when validating each result.
-        var query = context.KernelExecutablePins.AsNoTracking().Where(row =>
-            row.ScopeKeyHash == scopeHash || row.ScopeKey == scopeKey);
-        await foreach (var row in query.AsAsyncEnumerable().WithCancellation(cancellationToken))
-            roots.Add(Read(row, scope).Executable.ArtifactId);
-        return roots;
     }
 
     public async ValueTask<bool> TryReleaseAsync(RuntimeKernelExecutablePin pin,

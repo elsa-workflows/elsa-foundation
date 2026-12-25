@@ -23,6 +23,7 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Runtime.Scheduling;
 using Elsa.Workflows.Runtime.Scheduling.Options;
 using Elsa.Workflows.Runtime.Services.Executions;
@@ -129,8 +130,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     var receipt = Assert.IsType<RuntimeTargetAcceptanceReceipt>(Progress(accepted).Receipt);
                     Assert.Equal(material.Identity, receipt.Material);
                     Assert.Equal(RuntimePostCommitOutboxStatus.Delivered, accepted.Status);
-                    Assert.Contains(material.Identity.ArtifactId, await services.GetRequiredService<IRuntimeKernelExecutablePinStore>()
-                        .ListPinnedExecutableArtifactIdsAsync(token));
+                    Assert.True(await services.GetRequiredService<RuntimeDbContext>().IsPinnedAsync(material.Identity.ArtifactId, token));
                     var reads = await shell.ReadAsync(token);
                     var owner = EmbeddedTenant.Bind(Persistence.Value);
                     var finished = await WaitForAsync(reads, owner, new(receipt.ActorReference),
