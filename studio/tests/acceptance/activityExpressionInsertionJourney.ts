@@ -114,7 +114,8 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   await page.keyboard.press("Escape"); await expect(otherSyntax).toHaveCount(0); await expect(syntaxPicker).toBeFocused();
   await openChooser(); await chooser().getByRole("option").first().click({ trial: true }); await capture(page, info, "expression-expanded-sources");
   await page.keyboard.press("Escape"); await expect(chooser()).toHaveCount(0); await expect(button()).toBeFocused();
-  await expect(expanded).toBeVisible(); await content().press("ControlOrMeta+End");
+  // The caret is still where the insertion left it: in Liquid that is before the closing " }}", where a filter goes.
+  await expect(expanded).toBeVisible(); await content().focus();
   if (syntax === "JavaScript") {
     const typed = `${wholeOnly ? '["customerId"]' : ""}.toUpperCase() + "-" + `;
     await page.keyboard.insertText(typed); text += typed;

@@ -11,6 +11,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Greeting");
 
     const enabled = page.getByRole("checkbox", { name: "Default for Greeting", exact: true });
+    await expect(enabled).toBeEnabled();
     await expect(enabled).not.toBeChecked();
     await enabled.focus();
     await page.keyboard.press("Space");
