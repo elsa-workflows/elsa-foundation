@@ -30,7 +30,8 @@ internal sealed class StoreSnapshot : IAsyncDisposable
     internal long Now { get; }
 
     /// <summary>Takes a snapshot, and refuses a store of another format.</summary>
-    internal static async Task<StoreSnapshot> OpenAsync(Func<KernelDb> create, CancellationToken token)
+    /// <param name="keepPlans">Whether the same queries run so often that planning them costs more than a better plan saves.</param>
+    internal static async Task<StoreSnapshot> OpenAsync(Func<KernelDb> create, CancellationToken token, bool keepPlans = false)
     {
         var db = create();
         DbTransaction? transaction = null;
@@ -40,7 +41,7 @@ internal sealed class StoreSnapshot : IAsyncDisposable
             await db.Database.OpenConnectionAsync(token);
             transaction = await dialect.BeginSnapshotAsync(db.Database.GetDbConnection(), token);
             await db.Database.UseTransactionAsync(transaction, token);
-            return new(db, transaction, dialect, await dialect.ReadSnapshotTimeAsync(db, token));
+            return new(db, transaction, dialect, await dialect.ReadSnapshotTimeAsync(db, keepPlans, token));
         }
         catch
         {

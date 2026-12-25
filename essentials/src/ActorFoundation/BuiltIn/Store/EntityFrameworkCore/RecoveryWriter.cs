@@ -9,7 +9,7 @@ namespace Kernel.EntityFramework;
 
 /// <summary>
 /// Resumes a parked workflow, in the open transaction of <paramref name="db"/>: the workflow runs again from the state it had before it failed, and
-/// receives the messages that arrived while it was parked before any other.
+/// receives the messages that arrived while it was parked, in the order in which they arrived.
 /// </summary>
 internal sealed class RecoveryWriter(KernelDb db, ActorFoundationDbContext engine, RootParkRecover recovery)
 {
@@ -43,7 +43,7 @@ internal sealed class RecoveryWriter(KernelDb db, ActorFoundationDbContext engin
         if (failedResult is not null) await new JobMessages(EngineDialect.For(db), engine, row.Id).DeleteFailedResultAsync(failedResult, token);
 
         var until = db.FencedAt + command.Operator!.RootParkWindow!.Value;
-        await DeliverAgainAsync(inbox, row.ParkGeneration, until, token);
+        await DeliverAgainAsync(inbox, until, token);
         await WorkflowInbox.DiscardAsync(inbox.Kept, until, token);
         await inbox.ReadAllAgainAsync(token);
         return true;
@@ -55,17 +55,15 @@ internal sealed class RecoveryWriter(KernelDb db, ActorFoundationDbContext engin
         row.Jobs = JobMessages.WithoutFailed(row.Jobs, row.Id, row.ParkJobResult);
         (row.Revision, row.WriteRevision) = (recovery.JournalRevision, recovery.JournalRevision);
         (row.ParkAt, row.ParkRevision, row.ParkJobResult) = (null, null, null);
-        row.ParkGeneration++;
     }
 
     /// <summary>Delivers what arrived while the workflow was parked, and the message on which it failed when the operator asked for that.</summary>
-    private Task<int> DeliverAgainAsync(WorkflowInbox inbox, long generation, long until, CancellationToken token)
+    private Task<int> DeliverAgainAsync(WorkflowInbox inbox, long until, CancellationToken token)
     {
         var (failed, scope) = (recovery.Retried?.Id, recovery.Retried?.Scope);
         return inbox.Kept.Where(row => row.KeptBy == (short)ParkKeepReason.Arrived || row.Id == failed && row.InboxScope == scope)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Done, false).SetProperty(row => row.KeptBy, (short?)null)
                 .SetProperty(row => row.Seen, 0).SetProperty(row => row.Trial, 0).SetProperty(row => row.Attempts, 0)
-                .SetProperty(row => row.ReleasedBy, generation)
                 .SetProperty(row => row.KeepUntil, row => row.InboxScope == RootSelfScope ? null : until), token);
     }
 

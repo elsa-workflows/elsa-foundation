@@ -339,8 +339,10 @@ produces for the same definition.
     `ContinueWithIncidents`, set as the workflow's incident strategy. A missing or blank value sets none, and the
     workflow takes the default of the Elsa 4 host that publishes it. Any other type is refused with
     `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
-  - `activationStrategyType`: Always, missing or blank converts, because Elsa 4 starts a run for every start request.
-    Any other strategy is refused with `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
+  - `activationStrategyType`: Always, missing or blank converts to no strategy, because Elsa 4 then starts a run for
+    every start request. Singleton, Correlated singleton and Correlation become the Elsa 4 strategy of the same name, with
+    the warning `ELS3-BEHAVIOUR-ACTIVATION-STRATEGY-LIMITS-DIFFER`. Any other strategy is refused with
+    `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
   - `commitStrategyName`: converts with the warning `ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED`.
 
   A reusable workflow converts to an activity, and its incident, activation and commit strategies are not read: Elsa 3

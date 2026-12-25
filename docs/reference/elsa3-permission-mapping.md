@@ -128,7 +128,7 @@ Source: `src/modules/Elsa.Workflows.Api/Permissions/WorkflowPermissions.cs`, plu
 | `workflows/descriptors/storage-drivers:view` | None | |
 | `workflows/descriptors/commit-strategies:view` | None | |
 | `workflows/descriptors/log-persistence-strategies:view` | None | |
-| `workflows/descriptors/activation-strategies:view` | None | |
+| `workflows/descriptors/activation-strategies:view` | `workflows/runtime:read` | |
 | `system/features:view` | `module-management:read` | |
 
 In 3.9 any authenticated caller may read most descriptor catalogs without a permission. In Elsa 4 the activity

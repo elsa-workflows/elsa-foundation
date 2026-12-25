@@ -30,6 +30,8 @@ public sealed class ActivitySideEffectProfileTests
         typeof(Primitives.Activities.Inline),
         typeof(Primitives.Activities.WriteLine),
         typeof(Primitives.Activities.WriteLines),
+        // It only asks for a timer, which is saved together with the wait: a repeat asks for it again.
+        typeof(Scheduling.Activities.Delay),
         typeof(Sequence.Activities.Sequence),
         typeof(Switch.Activities.Switch),
         typeof(While.Activities.While)

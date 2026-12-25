@@ -86,9 +86,13 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     `ContinueWithIncidents`, fixed on the workflow. Any other type is `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`. A
     workflow without one takes the default of the Elsa 4 host that publishes it, as it took the Elsa 3 host's; the
     [readiness page](../../../../docs/reference/elsa3-migration-readiness.md#incident-handling) says how to match it.
-  - `activationStrategyType`: Always, or none, converts to a workflow without a strategy. The converter does not carry
-    Singleton, Correlated singleton, Correlation and custom strategies over yet: they are
-    `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
+  - `activationStrategyType`: Always, or none, converts to a workflow without a strategy. Singleton, Correlated singleton
+    and Correlation become the Elsa 4 [strategy](../../../../website/docs/essentials/activation-strategies.md) of the same
+    name, with warning `ELS3-BEHAVIOUR-ACTIVATION-STRATEGY-LIMITS-DIFFER`: Elsa 4 also applies the strategy to runs that
+    another workflow dispatches, where Elsa 3 let each of them start. The last two also refuse a start without a
+    correlation id, where in Elsa 3 any active run of the workflow blocked it, and compare the id a run started with, not
+    one it was given later. Correlation only sees runs of workflows that use Correlation too, where Elsa 3's saw every
+    workflow's runs. A custom strategy is `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
   - `commitStrategyName`: converts with warning `ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED`. Elsa 4 saves a run's state
     at the points its persistence mode sets; `Durable` saves after every activity, as Elsa 3's `ActivityExecuted` did.
     An activity's own commit strategy gives the same warning on the activity.
@@ -534,8 +538,9 @@ old Elsa 3 one, so callers find it unchanged. You can see, change and publish th
 - **Identity.** A started run has its own instance, name and correlation id. What the activity sets on them stays on
   that run, not on the caller.
 - **Strategies.** The reusable's incident, activation and commit strategies convert onto the workflow, because Elsa 3
-  applied them to a started run. The activity still ignores them. A strategy that does not convert, such as Singleton
-  activation, refuses the reusable as it does any workflow; without the request, its activity imports.
+  applied them to a run started by its id, though the activation strategy not to one that another workflow dispatched.
+  Elsa 4 limits those runs too. The activity still ignores all three. A strategy that does not convert, such as a custom
+  one, refuses the reusable as it does any workflow; without the request, its activity imports.
 - **Version.** Each imported Elsa 3 version gives a workflow version that runs exactly that version of the activity.
   Importing the same export again reuses it. A newer Elsa 3 version becomes the workflow's next version; publishing a
   newer activity version alone does not change the workflow. When the newest version is refused, an older version that

@@ -23,18 +23,18 @@ public sealed class PrototypeSchedules
         foreach (var workflow in workflows.OrderBy(w => w.Id, StringComparer.Ordinal))
         {
             var starts = NativeStartTriggers.RecurrenceStartsOf(workflow.Root).ToHashSet();
-            foreach (var node in workflow.Nodes.Values.Where(n => n.Type == typeof(Timer) || n.Type == typeof(Cron)).OrderBy(n => n.Id, StringComparer.Ordinal))
+            foreach (var node in workflow.Nodes.Values.Where(n => n.Runs<Timer>() || n.Runs<Cron>()).OrderBy(n => n.Id, StringComparer.Ordinal))
             {
                 if (!starts.Contains(node))
                     throw new NativeScheduleException($"Definition '{workflow.Definition}', {node.Type.Name} '{node.Id}': a recurring start trigger must be where a run begins; use a Delay to wait in the middle of a workflow.");
-                if (node.Type == typeof(Timer))
+                if (node.Runs<Timer>())
                 {
                     var interval = Literal(workflow, node, "Interval");
                     if (!ScheduleIntervals.TryParse(interval, out _))
                         throw new NativeScheduleException($"Definition '{workflow.Definition}', Timer '{node.Id}': '{interval}' is no ISO 8601 duration or time span of at least {ScheduleIntervals.MinInterval.TotalSeconds:0} second.");
                     _schedules.Add(new(workflow.Id, node.Id, NativeSchedule.Interval, interval.Trim()) { Definition = workflow.Definition });
                 }
-                else if (node.Type == typeof(Cron))
+                else if (node.Runs<Cron>())
                 {
                     var expression = Literal(workflow, node, "Expression");
                     if ((cronError is null ? "the host reads no cron expressions" : cronError(expression)) is { } error)

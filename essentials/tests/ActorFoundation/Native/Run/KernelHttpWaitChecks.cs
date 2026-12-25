@@ -1,8 +1,8 @@
 using System.Net;
 using System.Data.Common;
+using System.Text.Json;
 using Elsa.ActorFoundation.TestSupport;
 using Elsa.Workflows.Runtime.KernelHost;
-using Elsa.Workflows.Runtime.KernelHosting;
 using Kernel.EntityFramework;
 using Kernel.Foundation.InMemory;
 using Kernel.Foundation.Postgres;
@@ -16,7 +16,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Contract = Kernel.Foundation.Contracts;
 using PublicWorkflow = Kernel.WorkflowActor.WorkflowActor;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Kernel.Native.Run;
 
@@ -26,45 +26,44 @@ internal static class KernelHttpWaitChecks
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = stop.Token;
-        var serving = new KernelServing(capabilities: new(Schedules: false, RequestWaits: true)).WithPrototypeHttp();
-        await serving.ServeHostWorkflowAsync(Wf.Workflow("native-orders", TestWf.Sequence("root",
-            PrototypeHttp.HttpEndpoint("start", "native/orders/{ID}/ship"),
-            PrototypeHttp.Respond("accepted", Binding.Result("start", "RouteValues.id"), status: 202),
-            PrototypeHttp.HttpEndpoint("wait", "native/orders/{ID}/cancel", routeValues: Binding.Result("start", "RouteValues")),
-            PrototypeHttp.Respond("cancelled", Binding.Result("wait", "RouteValues.id")))), token);
-        var chart = ExecutableOf("chart-orders@1", "chart-orders", Node("chart", Types.Flowchart,
-            structure: Structure("elsa.flowchart.structure", new
+        var http = new ShippedHttp(new(Schedules: false, RequestWaits: true), TimeSpan.FromSeconds(5));
+        var serving = http.Serving;
+        foreach (var kind in new[] { "sequence", "chart" })
+        {
+            var steps = new[]
             {
-                startNodeId = "start",
-                connections = new[] { Edge("start", "accepted"), Edge("accepted", "wait"), Edge("wait", "cancelled") }
-            }), slots: [Slot("Flowchart.Activities",
-                Node("start", Types.HttpEndpoint, EndpointInputs("chart/orders/{ID}/ship", start: true)),
+                Node("start", Types.HttpEndpoint, EndpointInputs($"{kind}/orders/{{ID}}/ship", start: true)),
                 Node("accepted", Types.WriteHttpResponse, [Literal("StatusCode", 202, "Int32"), ResultMember("Body", "start", "RouteData", "ID")]),
-                Node("wait", Types.HttpEndpoint, [.. EndpointInputs("chart/orders/{ID}/cancel", start: false), Result("RouteValues", "start", "RouteData")]),
-                Node("cancelled", Types.WriteHttpResponse, [ResultMember("Body", "wait", "RouteData", "ID")]))]));
-        await serving.ServeHostWorkflowAsync(MapPrototype(chart, serving.Capabilities), token);
+                Node("wait", Types.HttpEndpoint, [.. EndpointInputs($"{kind}/orders/{{ID}}/cancel", start: false), Result("RouteValues", "start", "RouteData")]),
+                Node("cancelled", Types.WriteHttpResponse, [ResultMember("Body", "wait", "RouteData", "ID")])
+            };
+            var root = kind == "sequence" ? Sequence("root", steps) : Node("root", Types.Flowchart,
+                structure: Structure("elsa.flowchart.structure", new
+                {
+                    startNodeId = "start",
+                    connections = new[] { Edge("start", "accepted"), Edge("accepted", "wait"), Edge("wait", "cancelled") }
+                }), slots: [Slot("Flowchart.Activities", steps)]);
+            await serving.ServeHostWorkflowAsync(MapShipped(ExecutableOf($"{kind}-orders@1", $"{kind}-orders", root), serving.Capabilities), token);
+        }
 
         var scope = ContractScopes.Bind("kernel-http-waits");
-        var model = new PublicWorkflow([new NativeExecutionModel(serving.Registry)]);
+        var model = new PublicWorkflow([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
         using var temporary = provider == "sqlite" ? new TemporaryDatabase() : null;
         var fixture = await OpenAsync(provider, inBatch, model, temporary?.Path, token);
         await using var owner = fixture.Owner;
         var reads = fixture.Reads;
 
-        const string basePath = "/workflows/http";
-        var handler = new KernelHttpRequestHandler(serving, _ => ValueTask.FromResult(fixture.Ingress), fixture.Clock,
-            scope, basePath, TimeSpan.FromSeconds(5), 64 * 1024, enforceRequestTimeout: true);
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
         await using var app = builder.Build();
-        app.Map(basePath + "/{**path}", handler.HandleAsync);
+        http.Map(app, scope, fixture.Ingress);
         await app.StartAsync(token);
         var pump = fixture.Pump?.Invoke() ?? Task.CompletedTask;
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
         try
         {
-            foreach (var kind in new[] { "native", "chart" })
+            foreach (var kind in new[] { "sequence", "chart" })
             {
                 const string first = "A/b%41";
                 const string second = "a/b%41";
@@ -92,9 +91,9 @@ internal static class KernelHttpWaitChecks
             if (provider is not null)
             {
                 await CheckParkAndScopeAsync();
-                var first = await StartAsync("native", "fanout");
-                var second = await StartAsync("native", "fanout");
-                using var response = await PostAsync("native", "fanout", "cancel");
+                var first = await StartAsync("sequence", "fanout");
+                var second = await StartAsync("sequence", "fanout");
+                using var response = await PostAsync("sequence", "fanout", "cancel");
                 Require(response.StatusCode == HttpStatusCode.OK, "a held request receives the first live reply from the matched waits");
                 await AwaitViewAsync(first, view => view.Header.Status == Contract.ActorStatus.Finished);
                 await AwaitViewAsync(second, view => view.Header.Status == Contract.ActorStatus.Finished);
@@ -123,7 +122,7 @@ internal static class KernelHttpWaitChecks
         }
 
         Task<HttpResponseMessage> PostAsync(string kind, string order, string action) =>
-            client.PostAsync($"{basePath}/{kind}/orders/{Uri.EscapeDataString(order)}/{action}", null, token);
+            client.PostAsync($"{ShippedHttp.BasePath}/{kind}/orders/{Uri.EscapeDataString(order)}/{action}", null, token);
 
         async Task<Contract.ActorStatus?> StateAsync(Contract.ActorRef actor) => (await reads.GetAsync(scope, actor, token))?.Header.Status;
 
@@ -136,13 +135,16 @@ internal static class KernelHttpWaitChecks
             }
         }
 
+        // What the endpoint sends for a request on the wait's route.
+        static (string Key, string Payload) CancelRequest(string order) => ($"http:POST=sequence/orders/{order}/cancel",
+            ShippedHttp.Request("POST", $"sequence/orders/{order}/cancel", ("ID", order)).ToJsonString());
+
         async Task CheckParkAndScopeAsync()
         {
             const string order = "park-scope";
             const string operation = "reusable-held-operation";
-            var reference = await StartAsync("native", order);
-            var match = KernelHttpEdge.Route(serving, "POST", $"/native/orders/{order}/cancel")!;
-            var wait = KernelHttpEdge.Wait(serving, match, new HttpRequest("POST", $"/native/orders/{order}/cancel", null))!;
+            var reference = await StartAsync("sequence", order);
+            var (key, payload) = CancelRequest(order);
             var before = await fixture.EventCount(token);
             Require((await PublishAsync(ContractScopes.Bind("other-tenant"))).Error == "no waiter" &&
                 await fixture.EventCount(token) == before && await StateAsync(reference) == Contract.ActorStatus.Running,
@@ -153,18 +155,18 @@ internal static class KernelHttpWaitChecks
             Require((await PublishAsync(scope)).Error == "no waiter" && await fixture.EventCount(token) == before,
                 "the unresolved Park has no live wait and a held request leaves no durable receipt");
             Require(await fixture.Ingress.SendAsync(scope, new Contract.Target.Ref(reference), "recover-park", Contract.Kinds.Recover,
-                System.Text.Json.JsonSerializer.Serialize(new Contract.OperatorCommand(parked.Selection)), cancellationToken: token)
+                JsonSerializer.Serialize(new Contract.OperatorCommand(parked.Selection)), cancellationToken: token)
                 is { Outcome: Contract.AdmissionOutcome.Accepted }, "the provider admits Recover for the exact Park selection");
             await AwaitViewAsync(reference, view => view is { Park: null, Header.Status: Contract.ActorStatus.Running });
             var resumed = await PublishAsync(scope);
             Require(resumed is { Channel: "response", Error: null } &&
-                KernelHttpEdge.Answer(resumed) is { StatusCode: 200, Body: order },
+                JsonSerializer.SerializeToNode(resumed.Item)?["body"]?.GetValue<string>() == order,
                 "Recover restores the exact committed wait and the previously unmatched operation can deliver");
             await AwaitViewAsync(reference, view => view.Header.Status == Contract.ActorStatus.Finished);
             Require(await fixture.EventCount(token) == before + 1, "only the successfully matched request retains an event receipt");
 
             async Task<Contract.Reply> PublishAsync(Contract.BoundScope tenant) => await fixture.Ingress.RequestAsync(tenant,
-                new Contract.Target.Event(wait.Key), operation, Contract.Kinds.Terminate, wait.Payload, null,
+                new Contract.Target.Event(key), operation, Contract.Kinds.Terminate, payload, null,
                 new(null, await fixture.Clock(token) + 5_000), token);
         }
 
@@ -172,10 +174,9 @@ internal static class KernelHttpWaitChecks
         {
             const string order = "registration-race";
             const string operation = "one-held-operation";
-            var reference = await StartAsync("native", order);
-            var failing = await StartAsync("native", order);
-            var route = $"/native/orders/{order}/cancel";
-            var wait = KernelHttpEdge.Wait(serving, KernelHttpEdge.Route(serving, "POST", route)!, new HttpRequest("POST", route, null))!;
+            var reference = await StartAsync("sequence", order);
+            var failing = await StartAsync("sequence", order);
+            var (key, payload) = CancelRequest(order);
             var before = await fixture.EventCount(token);
             race.PauseNextMatch();
             var first = PublishAsync(20_000);
@@ -188,7 +189,7 @@ internal static class KernelHttpWaitChecks
                 var publication = await race.EnteringMatch.Task.WaitAsync(token);
                 await fixture.Ingress.SendAsync(scope, new Contract.Target.Ref(failing), "fail-meanwhile", ParkProbe.InvalidWait, cancellationToken: token);
                 await AwaitViewAsync(failing, view => view.Park is not null);
-                later = StartAsync("native", order);
+                later = StartAsync("sequence", order);
                 while (!await race.IsBlockingAsync(publication, token)) await Task.Delay(15, token);
                 Require(!later.IsCompleted, "the new wait cannot commit while a publication owns the key's transaction lock");
             }
@@ -201,11 +202,11 @@ internal static class KernelHttpWaitChecks
             Require(await PublishAsync(500) is { Error: "repeat" } && await fixture.EventCount(token) == before + 1 &&
                 await StateAsync(registeredLater) == Contract.ActorStatus.Running,
                 "a repeated event is refused at once and does not reach the wait that committed later");
-            using var resumed = await PostAsync("native", order, "cancel");
+            using var resumed = await PostAsync("sequence", order, "cancel");
             Require(resumed.IsSuccessStatusCode, "a new publication reaches the later registered wait");
 
             async Task<Contract.Reply> PublishAsync(long waitFor) => await fixture.Ingress.RequestAsync(scope,
-                new Contract.Target.Event(wait.Key), operation, Contract.Kinds.Event, wait.Payload, null,
+                new Contract.Target.Event(key), operation, Contract.Kinds.Event, payload, null,
                 new(null, await fixture.Clock(token) + waitFor), token);
         }
 

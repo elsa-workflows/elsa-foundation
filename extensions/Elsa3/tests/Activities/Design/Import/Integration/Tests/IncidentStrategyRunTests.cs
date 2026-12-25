@@ -122,11 +122,10 @@ public sealed class IncidentStrategyRunTests
         LineOneIncident(run);
     }
 
-    /// <summary>A custom incident strategy or a start-limiting activation strategy is refused at the import, with guidance.</summary>
+    /// <summary>A custom incident or activation strategy is refused at the import, with guidance.</summary>
     [Theory]
     [InlineData("incidentStrategyType", "Acme.Incidents.NotifyOperationsStrategy, Acme.Incidents", "write it as an Elsa 4 incident strategy")]
-    [InlineData("activationStrategyType", "Elsa.Workflows.Runtime.ActivationValidators.SingletonStrategy, Elsa.Workflows.Runtime",
-        "activation strategy to Always and export again")]
+    [InlineData("activationStrategyType", "Acme.Workflows.OnlyOnWeekdays, Acme.Workflows", "write it as an Elsa 4 activation strategy")]
     public async Task An_option_with_no_Elsa4_counterpart_is_refused_at_the_import(string option, string value, string guidance)
     {
         await using var host = await Elsa3ImportHost.StartAsync();

@@ -694,10 +694,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .UseCollation("utf8mb4_0900_bin")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
-                    b.Property<long>("ParkGeneration")
-                        .HasColumnType("bigint")
-                        .HasDefaultValue(0L);
-
                     b.Property<string>("ParkJobResult")
                         .HasColumnType("longtext")
                         .UseCollation("utf8mb4_0900_bin")
@@ -763,8 +759,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.ToTable("elsa_engine_actor", null, t =>
                         {
                             t.HasCheckConstraint("CK_elsa_engine_actor_ParkClearing", "(`ParkClearing` IS NULL) = (`ParkCleared` IS NULL) AND (`ParkClearing` IS NULL) = (`ParkClearingKind` IS NULL) AND (`ParkClearing` IS NULL OR `Status` = 2 AND `ParkAt` IS NOT NULL AND `ParkCleared` > 0 AND `ParkClearingKind` IN ('kernel.terminate', 'kernel.delete'))");
-
-                            t.HasCheckConstraint("CK_elsa_engine_actor_ParkGeneration", "`ParkGeneration` >= 0");
 
                             t.HasCheckConstraint("CK_elsa_engine_actor_ParkRevision", "`ParkRevision` > 0");
                         });
@@ -870,9 +864,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .UseCollation("utf8mb4_0900_bin")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
-                    b.Property<long?>("ReleasedBy")
-                        .HasColumnType("bigint");
-
                     b.Property<string>("ReplyTo")
                         .HasColumnType("longtext")
                         .UseCollation("utf8mb4_0900_bin")
@@ -909,15 +900,13 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasAlternateKey("Seq");
 
-                    b.HasIndex(new[] { "Done", "InboxScope", "Partition", "Seen", "Due", "Seq", "Target" }, "IX_elsa_engine_message_CohortGroups");
-
                     b.HasIndex(new[] { "InboxScope", "Partition", "Target", "JobGeneration" }, "IX_elsa_engine_message_Jobs");
 
                     b.HasIndex(new[] { "Done", "KeptBy", "KeepUntil" }, "IX_elsa_engine_message_KeepUntil");
 
                     b.HasIndex(new[] { "Partition", "Target", "KeptBy", "Seq" }, "IX_elsa_engine_message_Kept");
 
-                    b.HasIndex(new[] { "Done", "Partition", "Due" }, "IX_elsa_engine_message_Partition_Due");
+                    b.HasIndex(new[] { "Done", "Partition", "Due", "Seq" }, "IX_elsa_engine_message_Partition_Due");
 
                     b.HasIndex(new[] { "Partition", "Seq" }, "IX_elsa_engine_message_Partition_Seq");
 
@@ -925,15 +914,11 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasIndex(new[] { "InboxScope", "Done", "Partition", "Target", "Seq", "Due" }, "IX_elsa_engine_message_Pending");
 
-                    b.HasIndex(new[] { "Done", "Partition", "Target", "ReleasedBy", "Seq" }, "IX_elsa_engine_message_Released");
-
                     b.HasIndex(new[] { "InboxScope", "Partition", "Target", "Id" }, "IX_elsa_engine_message_Self");
 
                     b.ToTable("elsa_engine_message", null, t =>
                         {
                             t.HasCheckConstraint("CK_elsa_engine_message_KeptBy", "`KeptBy` IS NULL OR (`KeptBy` IN (0, 1) AND `Done`)");
-
-                            t.HasCheckConstraint("CK_elsa_engine_message_ReleasedBy", "`ReleasedBy` IS NULL OR (`ReleasedBy` > 0 AND `InboxScope` IN (-4, -5))");
                         });
                 });
 

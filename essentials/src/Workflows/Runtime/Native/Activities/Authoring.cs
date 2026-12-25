@@ -12,32 +12,6 @@ internal sealed record ExactWorkflowStart(string Artifact, string ExecutableSele
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class InputAttribute : Attribute;
 
-/// <summary>
-/// The activity has no effect outside the workflow's own state other than console output, never waits, and completes in
-/// the burst that starts it, once its children have completed. A workflow made only of such activities with literal
-/// inputs ends in its first burst with nothing sent, and running that burst twice is harmless. A host may therefore run
-/// it before the run is recorded. Do not mark an activity that sends, publishes, calls out, schedules, loops or waits.
-/// This is narrower than <c>SideEffectProfile.ReplaySafe</c> on a designed activity, which also covers loops and
-/// branching and says nothing about waiting or about ending in one burst.
-/// </summary>
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class EffectFreeAttribute : Attribute;
-
-/// <summary>
-/// The activity waits on a timer of the workflow itself and does nothing else: it suspends on a
-/// <c>TimerTrigger</c>, which becomes a message to the workflow with a due time, and completes when that message
-/// arrives. A first burst that reaches it ends there, and the timer is a row of the commit that records the burst. A
-/// host may therefore run such a burst before the run is recorded, as for <see cref="EffectFreeAttribute"/>, when it
-/// commits the burst with its timer before it answers. Do not mark an activity that waits on anything else (an event,
-/// a job, a child, a schedule that fires again) or that does more than wait.
-/// </summary>
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class TimerWaitAttribute : Attribute;
-
-/// <summary>Elsa 4's side-effect profile External: an attempt is not safe to replay. In Durable mode it is committed before it runs.</summary>
-[AttributeUsage(AttributeTargets.Class)]
-public sealed class ExternalAttribute : Attribute;
-
 // ---- transitions, triggers, effects --------------------------------------------------------------------------------
 
 public enum TransitionKind { Complete, Suspend, Fault, Cancel }
@@ -57,11 +31,7 @@ public sealed record ActivityFault(string Code, string Message)
 /// <summary>What a suspended activity waits for. The model turns each into a kernel registration.</summary>
 public abstract record Trigger;
 internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption,
-    DateTimeOffset? MatchDeadline = null) : Trigger
-{
-    // Used only by the simulator fixtures, which put a second key on the same wait.
-    internal string? CompatibilityKey { get; init; }
-}
+    DateTimeOffset? MatchDeadline = null) : Trigger;
 internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout, string? OpeningWaitPrefix = null) : Trigger;
 public sealed record TimerTrigger(long Milliseconds) : Trigger
 {
@@ -139,25 +109,17 @@ public sealed record Transition(
     }
 }
 
-public readonly record struct Unit;
-
 // ---- contexts ------------------------------------------------------------------------------------------------------
 
 public class ActivityContext
 {
     internal ActivityContext(ActorRef instance, string frame, string node, int attempt, CancellationToken cancellationToken, string iterationPath, string effectKey)
-        : this(instance, frame, node, attempt, cancellationToken, null, null, iterationPath, effectKey) { }
-
-    internal ActivityContext(ActorRef instance, string frame, string node, int attempt, CancellationToken cancellationToken, string? operationKey, string? recoverySource, string iterationPath, string effectKey)
-        => (Instance, FrameId, NodeId, Attempt, CancellationToken, OperationKey, RecoverySource, IterationPath, EffectKey) =
-            (instance, frame, node, attempt, cancellationToken, operationKey ?? frame, recoverySource, iterationPath, effectKey);
+        => (Instance, FrameId, NodeId, Attempt, CancellationToken, IterationPath, EffectKey) =
+            (instance, frame, node, attempt, cancellationToken, iterationPath, effectKey);
 
     internal string? JobTenant { get; init; }
     /// <summary>The tenant the foundation admitted the instance under, in a turn; null where the turn has none (#6396).</summary>
     internal string? Tenant { get; init; }
-    internal string OperationKey { get; }
-    internal string? RecoverySource { get; }
-    internal TextWriter? ConsoleOutput { get; init; }
     public ActorRef Instance { get; }
     public string FrameId { get; }
     public string NodeId { get; }
@@ -179,26 +141,16 @@ public class ActivityContext
     public string EffectKey { get; }
     public CancellationToken CancellationToken { get; }
 
-    /// <summary>The host's outbound HTTP, for an activity that runs as a background job; null where the host composes none.</summary>
-    internal object? PrototypeBackgroundServices { get; init; }
-
-    /// <summary>The host's script engine, for <c>RunJavaScript</c>; null where the host composes none.</summary>
-    public INativeScripts? Scripts { get; internal init; }
-
     /// <summary>
     /// The workflow state this step's script may read and write (#6792, spec 1264): the variables visible where it runs,
     /// the workflow's outputs, its correlation id and its instance name. Its writes apply in the step's own commit. Null
     /// for a node whose script uses no workflow state, and for any other activity.
     /// </summary>
-    /// <remarks>
-    /// Interim piece of ADR 0101 slice 3 (#6779): the contract there names no variable surface for a leaf, and removes
-    /// <see cref="Scripts"/> from the context. Slice 3 decides where this goes when Run JavaScript becomes its module class.
-    /// </remarks>
     public INativeStepState? StepState { get; internal init; }
     internal bool HasPublishedVariableAccess { get; init; }
     internal bool HasPublishedWorkflowStateAccess { get; init; }
 
-    /// <summary>The workflow's <c>UndefinedAsNull</c>, which <c>RunJavaScript</c> passes to <see cref="Scripts"/>.</summary>
+    /// <summary>The workflow's <c>UndefinedAsNull</c>, for an activity that evaluates a script.</summary>
     public bool UndefinedAsNull { get; internal init; }
 
     /// <summary>The workflow's <c>DefaultOnNull</c>, which a hosted activity's inputs are admitted under.</summary>
@@ -226,7 +178,6 @@ public class ActivityContext
 public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
     string IterationPath = "")
 {
-    internal Func<IServiceProvider, object>? CreateActivity { get; init; }
     internal object? ActivationRegistration { get; init; }
     internal string? KeyPrefix { get; init; }
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
@@ -445,31 +396,6 @@ internal static class RegisteredLeaf
 }
 
 /// <summary>
-/// The host's script engine for <c>RunJavaScript</c>: it runs a program that sees its arguments as <c>args</c>, a
-/// writable local copy (spec 1228), and returns the program's result and its outcome selection on separate channels
-/// (spec 1208 FR-007): only a returned <c>complete(result, outcomes)</c> selects, and any other returned value is the
-/// result alone. The host bounds its time, statements and recursion, as the old core's evaluator does. It reads workflow
-/// state only through the step state it is given, whose writes the engine applies with the step's commit, so a run
-/// inside the turn is safe to repeat. While the token is cancelled, any exception it throws
-/// abandons the turn (an engine's own cancellation exception included). An invalid completion value throws
-/// <see cref="NativeScriptCompletionException"/>; any other exception faults the activity. With <c>undefinedAsNull</c>,
-/// the workflow's policy (<c>UndefinedAsNull</c>), an <c>undefined</c> member of the result is null;
-/// without it the member is dropped.
-/// </summary>
-public interface INativeScripts
-{
-    ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Runs a program that may also read and write the step's workflow state through <paramref name="state"/> (#6792,
-    /// spec 1264). An engine that serves no workflow state runs the program without it.
-    /// </summary>
-    /// <remarks>Interim piece of ADR 0101 slice 3 (#6779); see <see cref="ActivityContext.StepState"/>.</remarks>
-    ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, INativeStepState? state, CancellationToken cancellationToken) =>
-        EvaluateAsync(script, arguments, undefinedAsNull, cancellationToken);
-}
-
-/// <summary>
 /// The workflow state one script step sees (#6792, spec 1264; ADR 0090 kept by ADR 0099). Reads give the committed value
 /// of the variable visible where the step runs, nearest scope first, or what this step already wrote. Writes are kept by
 /// the engine and applied in the step's own commit, before its captures, with the node's
@@ -490,7 +416,7 @@ public interface INativeStepState
     /// <summary>Whether the variable is read-only to the script: a loop's item or index.</summary>
     bool IsReadOnly(string name);
 
-    /// <summary>Writes a variable's whole value; throws <see cref="NativeScriptCompletionException"/> for a name the script may not write.</summary>
+    /// <summary>Writes a variable's whole value; throws <see cref="NativeStepStateRefusedException"/> for a name the script may not write.</summary>
     void WriteVariable(string name, JsonNode? value);
 
     /// <summary>A workflow output: one this step set, else the committed one.</summary>
@@ -515,116 +441,18 @@ public readonly record struct NativeVariableRead(bool Found, JsonNode? Value, st
     public static NativeVariableRead Refused(string refusal) => new(false, null, refusal);
 }
 
-/// <summary>How a script selected its outcomes (spec 1208 FR-001, FR-007).</summary>
-public enum NativeScriptSelection
-{
-    /// <summary>The script returned ordinary data, or <c>complete(result)</c> without outcomes: <c>Done</c>.</summary>
-    Unspecified,
-
-    /// <summary>The script returned <c>complete(result, names)</c> with one or more names.</summary>
-    Named,
-
-    /// <summary>The script returned <c>complete(result, [])</c>: no outgoing path.</summary>
-    Empty,
-}
-
-/// <summary>A script's result and its outcome selection; <see cref="Outcomes"/> is empty unless the selection is named.</summary>
-public sealed record NativeScriptResult(JsonNode? Value, NativeScriptSelection Selection = NativeScriptSelection.Unspecified, IReadOnlyList<string>? Outcomes = null)
-{
-    /// <summary>The selected names, distinct and in the order selected.</summary>
-    public IReadOnlyList<string> Outcomes { get; init; } = Outcomes ?? [];
-
-    /// <summary>
-    /// Whether the script returned a value, JSON <c>null</c> included: a <c>null</c> <see cref="Value"/> is then a returned
-    /// <c>null</c>, not <c>undefined</c>. The designer's result writes the one and leaves out the other.
-    /// </summary>
-    public bool Returned { get; init; }
-}
-
-/// <summary>A script returned an invalid completion value (spec 1208 FR-007a, FR-007b); the activity faults with <see cref="Code"/>.</summary>
-public sealed class NativeScriptCompletionException(string code, string message) : InvalidOperationException(message)
-{
-    public string Code { get; } = code;
-}
-
-public sealed class StartContext<TTrigger> : ActivityContext
-{
-    private readonly JsonNode? _trigger;
-    internal StartContext(ActivityContext c, bool delivery, JsonNode? trigger) : base(c.Instance, c.FrameId, c.NodeId, c.Attempt, c.CancellationToken, c.OperationKey, c.RecoverySource, c.IterationPath, c.EffectKey)
-        => (IsTriggerDelivery, _trigger) = (delivery, trigger);
-
-    /// <summary>This activation is the workflow's start trigger being delivered (an HTTP request, an event).</summary>
-    public bool IsTriggerDelivery { get; }
-
-    public bool TryGetTrigger(out TTrigger trigger)
-    {
-        trigger = IsTriggerDelivery ? Values.To<TTrigger>(_trigger)! : default!;
-        return IsTriggerDelivery;
-    }
-}
-
-public sealed class ResumeContext<TState, TTrigger> : ActivityContext
-{
-    internal ResumeContext(ActivityContext c, TState state, TTrigger trigger) : base(c.Instance, c.FrameId, c.NodeId, c.Attempt, c.CancellationToken, c.OperationKey, c.RecoverySource, c.IterationPath, c.EffectKey)
-        => (State, Trigger) = (state, trigger);
-
-    public TState State { get; }
-    public TTrigger Trigger { get; }
-}
+/// <summary>The step's workflow state refused a read or a write; the activity faults with <see cref="INativeStepState.RefusedCode"/>.</summary>
+public sealed class NativeStepStateRefusedException(string message) : InvalidOperationException(message);
 
 // ---- base types ----------------------------------------------------------------------------------------------------
 
 public abstract class ActivityBase;
-
-internal interface ILeaf
-{
-    ValueTask<Transition> ExecuteAsync(ActivityContext context);
-}
-
-internal interface IStateful
-{
-    ValueTask<Transition> StartAsync(ActivityContext context, bool delivery, JsonNode? trigger);
-    ValueTask<Transition> ResumeAsync(ActivityContext context, JsonNode? state, JsonNode? trigger);
-}
 
 /// <summary>A variable write: an engine intrinsic, as in Elsa 4. The interpreter applies it; nothing executes.</summary>
 internal interface IIntrinsic
 {
     string Name { get; }
     JsonNode? Value { get; }
-}
-
-/// <summary>A leaf activity: one attempt, a closed transition.</summary>
-public abstract class Activity<TResult> : ActivityBase, ILeaf
-{
-    protected abstract ValueTask<Transition> ExecuteAsync(ActivityContext context);
-    ValueTask<Transition> ILeaf.ExecuteAsync(ActivityContext context) => ExecuteAsync(context);
-
-    protected static Transition Complete(TResult result, string outcome = "Done") => new(TransitionKind.Complete, Values.From(result), outcome);
-    protected static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
-    protected static Transition Cancel(string reason) => new(TransitionKind.Cancel, Outcome: "Cancelled", Fault: new ActivityFault("cancelled", reason));
-}
-
-public abstract class Activity : Activity<Unit>
-{
-    protected static Transition Complete(string outcome = "Done") => new(TransitionKind.Complete, null, outcome);
-}
-
-/// <summary>An activity that suspends with state and triggers and resumes on a fresh activation.</summary>
-public abstract class StatefulActivity<TResult, TState, TTrigger> : ActivityBase, IStateful
-{
-    protected abstract ValueTask<Transition> ExecuteAsync(StartContext<TTrigger> context);
-    protected abstract ValueTask<Transition> ResumeAsync(ResumeContext<TState, TTrigger> context);
-
-    protected static Transition Complete(TResult result, string outcome = "Done") => new(TransitionKind.Complete, Values.From(result), outcome);
-    protected static Transition Suspend(TState state, params Trigger[] triggers) => new(TransitionKind.Suspend, State: Values.From(state), Triggers: triggers);
-    protected static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
-
-    ValueTask<Transition> IStateful.StartAsync(ActivityContext context, bool delivery, JsonNode? trigger) =>
-        ExecuteAsync(new StartContext<TTrigger>(context, delivery, trigger));
-
-    ValueTask<Transition> IStateful.ResumeAsync(ActivityContext context, JsonNode? state, JsonNode? trigger) =>
-        ResumeAsync(new ResumeContext<TState, TTrigger>(context, Values.To<TState>(state)!, Values.To<TTrigger>(trigger)!));
 }
 
 // ---- values --------------------------------------------------------------------------------------------------------
@@ -634,7 +462,6 @@ public static class Values
     public static JsonNode? From<T>(T value) => value switch
     {
         null => null,
-        Unit => null,
         JsonNode node => node.DeepClone(),
         _ => JsonSerializer.SerializeToNode(value),
     };

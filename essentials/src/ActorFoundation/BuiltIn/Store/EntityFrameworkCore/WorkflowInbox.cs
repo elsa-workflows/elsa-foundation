@@ -143,17 +143,10 @@ internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine
         await Pending.Where(row => row.InboxScope == InboxKey.FoundationOccurrenceScope && commands.Contains(row.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Seen, 0), token) == commands.Length;
 
-    private IQueryable<StoredMessage> TakenByRunning(bool commandsOnly)
-    {
-        // A workflow that takes no messages still takes an operator's command, and its parent's request to end.
-        if (commandsOnly)
-            return Pending.Where(row => row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix) ||
-                row.Kind == Kinds.Terminate && row.Start!.StartsWith(RootChildInputPrefix) && row.Sender == workflow.Parent);
-        if (workflow.ParkGeneration == 0) return Pending;
-        // The messages that the last recovery released go before all others.
-        var released = Pending.Where(row => row.ReleasedBy == workflow.ParkGeneration);
-        return Pending.Where(row => row.ReleasedBy == workflow.ParkGeneration || !released.Any());
-    }
+    // A workflow that takes no messages still takes an operator's command, and its parent's request to end.
+    private IQueryable<StoredMessage> TakenByRunning(bool commandsOnly) => !commandsOnly ? Pending :
+        Pending.Where(row => row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix) ||
+            row.Kind == Kinds.Terminate && row.Start!.StartsWith(RootChildInputPrefix) && row.Sender == workflow.Parent);
 
     /// <summary>
     /// A parked workflow takes commands, and keeps what arrives without a caller that waits for an answer. What its parent and children send stays

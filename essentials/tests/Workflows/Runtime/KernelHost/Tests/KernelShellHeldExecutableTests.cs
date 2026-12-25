@@ -24,14 +24,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class KernelShellHeldExecutableTests
 {
-    private const string Route = "/workflows/http/held-pinned";
+    private const string Route = "held-pinned";
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(4);
     private static readonly PersistenceScope Persistence = new(PersistenceScope.DefaultValue);
 
     [Theory]
@@ -82,27 +83,18 @@ public sealed class KernelShellHeldExecutableTests
             var stores = runtimeScope.ServiceProvider;
             await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
             var materials = stores.GetRequiredService<IWorkflowExecutableStore>();
-            await materials.SaveAsync(executable, token);
-            var source = new WorkflowExecutableSourceReference("candidate", identity.ArtifactId, "definition", definition,
-                identity.ArtifactVersion, definition, identity.DefinitionVersionId, identity.ArtifactVersion, DateTimeOffset.UtcNow,
-                DateTimeOffset.UtcNow, WorkflowExecutableReferenceScope.Published);
             var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
-            var published = await coordinator.ActivateAsync(new(executable, source, KernelServing.DefaultSlotName,
-                "held-material-publication", WorkflowActivationSource.Publishing, 0), token);
-            Assert.True(published.Succeeded, published.Diagnostic);
+            var published = await ShellHttp.PublishAsync(stores, executable, token);
             var shell = services.GetRequiredService<KernelShellRuntime>();
             await new StartKernelShell(shell).InitializeAsync(token);
             try
             {
-                var handler = new KernelHttpRequestHandler(services.GetRequiredService<KernelServing>(), shell.IngressAsync,
-                    services.GetRequiredService<KernelShellStorage>().ReadClockAsync, tenant, "/workflows/http", TimeSpan.FromSeconds(10),
-                    maxRequestBodyBytes: 64 * 1024, enforceRequestTimeout: true);
                 var reads = await shell.ReadAsync(token);
                 sourceReads.FailNextRead();
-                var context = await RequestAsync(handler, Route);
+                var context = await ShellHttp.PostAsync(services, Route, token);
                 Assert.Equal(202, context.StatusCode);
                 Assert.Equal(1, sourceReads.Failures);
-                actor = new(Assert.Single(context.Headers[KernelHttpEdge.WorkflowInstanceIdHeader])!);
+                actor = new(Assert.Single(context.Headers[ShippedHttp.WorkflowInstanceIdHeader])!);
                 var birth = Assert.IsType<Contract.ActorView>(await reads.GetAsync(tenant, actor, token));
                 Assert.Equal(Contract.ActorStatus.Running, birth.Header.Status);
                 var runs = services.GetRequiredService<KernelRuns>();
@@ -125,10 +117,7 @@ public sealed class KernelShellHeldExecutableTests
                 Assert.True(await stores.GetRequiredService<RuntimeDbContext>().IsHeldAsync(identity.ArtifactId, token));
 
                 unavailable.FailWrites = true;
-                var shortRequest = new KernelHttpRequestHandler(services.GetRequiredService<KernelServing>(), shell.IngressAsync,
-                    services.GetRequiredService<KernelShellStorage>().ReadClockAsync, tenant, "/workflows/http", TimeSpan.FromSeconds(2),
-                    maxRequestBodyBytes: 64 * 1024, enforceRequestTimeout: true);
-                Assert.Equal(408, (await RequestAsync(shortRequest, Route)).StatusCode);
+                Assert.Equal(408, (await ShellHttp.PostAsync(services, Route, token)).StatusCode);
                 Assert.True(unavailable.Attempts > 0);
                 Assert.Equal(actor, Assert.Single((await reads.ListAsync(tenant, new(), cancellationToken: token)).Items).Header.Ref);
                 unavailable.FailWrites = false;
@@ -136,11 +125,11 @@ public sealed class KernelShellHeldExecutableTests
                 sourceReads.Unavailable = true;
                 try
                 {
-                    var request = RequestAsync(shortRequest, Route);
+                    var request = ShellHttp.PostAsync(services, Route, token);
                     await sourceReads.Blocked.WaitAsync(token);
-                    var timedOut = await request.WaitAsync(TimeSpan.FromSeconds(5), token);
+                    var timedOut = await request.WaitAsync(RequestTimeout + TimeSpan.FromSeconds(3), token);
                     Assert.Equal(408, timedOut.StatusCode);
-                    Assert.False(timedOut.Headers.ContainsKey(KernelHttpEdge.WorkflowInstanceIdHeader));
+                    Assert.False(timedOut.Headers.ContainsKey(ShippedHttp.WorkflowInstanceIdHeader));
                     Assert.True(sourceReads.Failures > earlierFailures + 1);
                     Assert.Equal(actor, Assert.Single((await reads.ListAsync(tenant, new(), cancellationToken: token)).Items).Header.Ref);
                 }
@@ -151,13 +140,6 @@ public sealed class KernelShellHeldExecutableTests
                 }
                 Assert.True(await sourceReads.BlockedReadFinished.WaitAsync(token));
 
-                unavailable.FailWrites = true;
-                var probe = Wf.Workflow("held-probe", TestWf.Sequence("main", PrototypeHttp.HttpEndpoint("start", "held-probe"), PrototypeHttp.Respond("out", "ok")));
-                await services.GetRequiredService<KernelServing>().ServeHostWorkflowAsync(probe, token);
-                var hosted = await RequestAsync(handler, "/workflows/http/held-probe");
-                Assert.Equal(200, hosted.StatusCode);
-                unavailable.FailWrites = false;
-
                 var before = (await reads.ListAsync(tenant, new(), cancellationToken: token)).Items.Count;
                 var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -166,7 +148,7 @@ public sealed class KernelShellHeldExecutableTests
                     reached.TrySetResult();
                     await release.Task.WaitAsync(cancellation);
                 };
-                var stale = RequestAsync(handler, Route);
+                var stale = ShellHttp.PostAsync(services, Route, token);
                 try
                 {
                     await reached.Task.WaitAsync(token);
@@ -177,7 +159,7 @@ public sealed class KernelShellHeldExecutableTests
                 finally { release.TrySetResult(); }
                 var refused = await stale;
                 Assert.Equal(404, refused.StatusCode);
-                Assert.False(refused.Headers.ContainsKey(KernelHttpEdge.WorkflowInstanceIdHeader));
+                Assert.False(refused.Headers.ContainsKey(ShippedHttp.WorkflowInstanceIdHeader));
                 Assert.Equal(before, (await reads.ListAsync(tenant, new(), cancellationToken: token)).Items.Count);
                 Assert.True(await references.RetireAsync(publishedSourceId, DateTimeOffset.UtcNow, "retired the source", token));
                 Assert.True(await stores.GetRequiredService<RuntimeDbContext>().IsHeldAsync(identity.ArtifactId, token));
@@ -194,7 +176,7 @@ public sealed class KernelShellHeldExecutableTests
             {
                 var serving = services.GetRequiredService<KernelServing>();
                 Assert.Empty(serving.Slots);
-                serving.Registry.Add(new Workflow(identity.ArtifactId, TestWf.WriteLine("wrong", "wrong executable"), definition: definition)
+                serving.Registry.Add(new Workflow(identity.ArtifactId, Wf.SetOutput("wrong", "result", "wrong executable"), definition: definition)
                     { ExecutableSelection = "different selection" });
                 var store = await services.GetRequiredService<KernelShellStorage>().OpenAsync(token);
                 var runs = services.GetRequiredService<KernelRuns>();
@@ -267,23 +249,10 @@ public sealed class KernelShellHeldExecutableTests
             new WorkflowsRuntimeKernelHostingFeature { Provider = provider, SqlitePath = foundationPath, PostgresConnectionString = foundation }
                 .ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-            new Elsa.Activities.Http.KernelActivitiesHttpFeature().ConfigureServices(services);
-            // The test handler still drives the provider's timeout and pinning controls. The installed module alone projects request starts.
-            Compiled.RegisterFixtureActivities(services, projectPrototypeRequests: false);
+            ShellHttp.Add(services, RequestTimeout);
+            Compiled.InstallActivities(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
-        }
-
-        async Task<Microsoft.AspNetCore.Http.HttpResponse> RequestAsync(KernelHttpRequestHandler handler, string path)
-        {
-            using var body = new MemoryStream();
-            var context = new DefaultHttpContext { RequestAborted = token };
-            context.Request.Path = path;
-            context.Request.Method = "POST";
-            context.Features.GetRequiredFeature<IHttpRequestFeature>().RawTarget = path;
-            context.Response.Body = body;
-            await handler.HandleAsync(context);
-            return context.Response;
         }
     }
 

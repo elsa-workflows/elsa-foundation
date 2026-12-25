@@ -29,7 +29,7 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
         if (kind.StartsWith("queued-", StringComparison.Ordinal))
         {
             var disposal = kind["queued-".Length..];
-            var queued = Wf.Node<QueuedScopeOwner>("queued", ("Disposition", disposal)).With(Wf.Set("queued-work", "escaped", true));
+            var queued = TestWf.Node<QueuedScopeOwner>("queued", ("Disposition", disposal)).With(Wf.Set("queued-work", "escaped", true));
             root = disposal switch
             {
                 "complete" => queued,
@@ -37,15 +37,16 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
                 _ => TestWf.Parallel("pair", 1, queued, Wf.Set("winner", "winner", true))
             };
         }
-        else if (kind == "borrow-parent") root = Wf.Node<BorrowingParent>("parent").With(
-            Wf.Node<ScopeBorrower>("borrower", ("Ancestor", Binding.Var("ancestor"))).With(TestWf.Sequence("borrow-work", TestWf.Event("borrow-wait", "borrow"), Wf.Set("borrow-write", "total", Binding.Expr("total + 1")))),
+        else if (kind == "borrow-parent") root = TestWf.Node<BorrowingParent>("parent").With(
+            TestWf.Node<ScopeBorrower>("borrower", ("Ancestor", Binding.Var("ancestor"))).With(TestWf.Sequence("borrow-work", TestWf.Event("borrow-wait", "borrow"), Wf.Set("borrow-write", "total", Binding.Expr("total + 1")))),
             Wf.Set("read", "observed", Binding.Var("total")));
         else
         {
-            Node Owner(string label, bool fail) => Wf.Node<OwningScope>(label, ("Fail", fail)).With(
-                TestWf.Event("wait-" + label, label), Wf.Node<ExpectedScopeFault>("fault-" + label), Wf.Set("escape-" + label, "escaped", true));
+            Node Owner(string label, bool fail) => TestWf.Node<OwningScope>(label, ("Fail", fail)).With(
+                TestWf.Event("wait-" + label, label), TestWf.Node<ExpectedScopeFault>("fault-" + label), Wf.Set("escape-" + label, "escaped", true),
+                TestWf.Node<Gate>("foreign-" + label));
             var a = Owner("A", false); var b = Owner("B", kind == "fault-absorbed");
-            root = kind == "fault-absorbed" ? TestWf.Parallel("pair", 1, a, b) : Wf.Node<ScopePair>("pair").With(a, b);
+            root = kind == "fault-absorbed" ? TestWf.Parallel("pair", 1, a, b) : TestWf.Node<ScopePair>("pair").With(a, b, TestWf.Node<Gate>("drop-B"));
         }
         if (nested) root = TestWf.Flowchart("outer", [root, Wf.Set("returned", "returned", true)], [new(root.Id, "returned")]);
         NativeWorkflows.Registry.Add(Wf.Workflow("scope-ownership", root));
@@ -82,10 +83,10 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
             var a = Scope("A");
             if (kind == "sibling-cancel")
             {
-                var b = Scope("B"); var before = Json.Write(Native);
-                Signal(Frame("A"), "foreign", b); Drain();
-                Check(Json.Write(Native) == before, "L5: foreign-scope refusal mutated native values, work or allocation");
-                Signal(Frame("pair"), "drop-B"); Drain();
+                var b = Scope("B"); var before = Resources(); var ids = Native.Next;
+                Open("foreign-A", b); Drain();
+                Check(Resources() == before && Native.Next == ids, "L5: foreign-scope refusal mutated native values, work or allocation");
+                Open("drop-B"); Drain();
                 Check(!Native.Frames.Values.Any(f => f.Node == "B") && !Native.LexicalScopes!.ContainsKey(b), "L9: cancelled sibling retained its resources");
             }
             Check(_world.Store.Instances[_target.Id].Status == InstanceStatus.Running && Native.LexicalScopes is { Count: 1 } && Scope("A") == a && !Waits().Any(s => s.Key == "event:B"),
@@ -112,7 +113,17 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
         var accepted = _world.Store.AddEventAsync(Events.Route(new(wait.Key, "release-" + ++_serial, null, _world.Time + 120_000), wait)).Result;
         Check(accepted.Added && accepted.Target == _target, "Scope release missed its registered creation.");
     }
-    private void Signal(string frame, string name, string? value = null) => Add(new("signal-" + ++_serial, _target, CompositeSignal.Kind, Json.Write(new CompositeSignal(frame, name, value)), TargetCreation: 1));
+    /// <summary>What a refused scope must leave as it was: the values, the queued work, and every step but the gate that asked.</summary>
+    private string Resources()
+    {
+        var gate = Native.Frames.Values.SingleOrDefault(f => f.Node == "foreign-A")?.Id;
+        return Json.Write(new
+        {
+            Native.LexicalScopes, Native.Variables, Native.Agenda, Frames = Native.Frames.Values.Where(f => f.Id != gate),
+            Waits = Native.Waits.Where(w => w.Value.Frame != gate), Results = Native.Results.Where(r => r.Key != "foreign-A")
+        });
+    }
+    private void Open(string gate, string? value = null) => Add(new("open-" + ++_serial, _target, NativeKinds.Resume, Gate.Open(gate, value), TargetCreation: 1));
     private void Add(Message message) => Apply(new("add", M: message));
     private void Apply(Act action) { _world.Apply(action); if (_world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error); }
     private void Drain()
@@ -140,7 +151,7 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
     }
 }
 
-internal sealed class OwningScope : CompositeActivity, ISignalledComposite
+internal sealed class OwningScope : CompositeActivity
 {
     public OwningScope() { }
     [Input] public bool Fail { get; set; }
@@ -148,19 +159,18 @@ internal sealed class OwningScope : CompositeActivity, ISignalledComposite
     {
         var scope = context.CreateLexicalScope(new Dictionary<string, JsonNode?> { ["local"] = Values.From(context.Node.Id) });
         context.SetState(scope); context.ScheduleInScope(context.Children[0], scope);
-        if (Fail) context.Schedule(context.Children[1]);
+        context.Schedule(context.Children[Fail ? 1 : 3]);
     }
-    protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child) => context.Complete();
-    public bool CanAccept(CompositeContext context) => true;
-    public void Accept(CompositeContext context, string messageId, CompositeSignal signal)
+    protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
-        var other = signal.Value!;
+        if (child.Node != context.Children[3].Id) { context.Complete(); return; }
+        var other = child.Result!.GetValue<string>();
         OwnershipWitness.Refuse(context, () => context.ScheduleInScope(context.Children[2], other), "Lexical scope is missing or inaccessible.", "foreign-schedule");
         OwnershipWitness.Refuse(context, () => context.CreateLexicalScope(new Dictionary<string, JsonNode?>(), other), "Lexical scope is missing or inaccessible.", "foreign-create");
         OwnershipWitness.Refuse(context, () => context.ReleaseLexicalScope(other), "Lexical scope is missing or inaccessible.", "foreign-release");
     }
 }
-internal sealed class ScopePair : CompositeActivity, ISignalledComposite
+internal sealed class ScopePair : CompositeActivity
 {
     public ScopePair() { }
     protected internal override void Execute(CompositeContext context) => context.SetState(context.Children.ToDictionary(n => n.Id, n => context.Schedule(n)));
@@ -168,19 +178,14 @@ internal sealed class ScopePair : CompositeActivity, ISignalledComposite
     {
         var pending = context.ReadState<Dictionary<string, string>>()!;
         pending.Remove(pending.Single(p => p.Value == child.Frame).Key);
+        if (child.Node == "drop-B" && pending.Remove("B", out var dropped)) context.Cancel(dropped);
         if (pending.Count == 0) context.Complete(); else context.SetState(pending);
-    }
-    public bool CanAccept(CompositeContext context) => true;
-    public void Accept(CompositeContext context, string messageId, CompositeSignal signal)
-    {
-        var pending = context.ReadState<Dictionary<string, string>>()!;
-        context.Cancel(pending["B"]); pending.Remove("B"); context.SetState(pending);
     }
 }
 internal sealed class ExpectedScopeFault : Kernel.Native.Activity
 {
     public ExpectedScopeFault() { }
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => ValueTask.FromResult(Fault("expected-scope-fault", "ordinary disposal witness"));
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context) => ValueTask.FromResult(Fault("expected-scope-fault", "ordinary disposal witness"));
 }
 internal sealed class BorrowingParent : CompositeActivity
 {

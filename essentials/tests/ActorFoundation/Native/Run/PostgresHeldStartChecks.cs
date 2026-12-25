@@ -39,13 +39,13 @@ internal static class PostgresHeldStartChecks
                 PrototypeHttp.Respond("created", Binding.Result("start", "Body.name"), 201))))
             .Add(Wf.Workflow("slow", TestWf.Sequence("main",
                 PrototypeHttp.HttpEndpoint("start", "slow"),
-                Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
+                TestWf.Node<Gate>("approve"),
                 PrototypeHttp.Respond("approved", "approved"))))
             .Add(Wf.Workflow("early", TestWf.Sequence("main",
                 PrototypeHttp.HttpEndpoint("start", "early", respondBeforeCommit: true),
                 PrototypeHttp.Respond("early-response", "early", 202))));
         var routes = new HttpRoutes(registry);
-        var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]);
+        var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry, new NativeOptions())]);
 
         // Refused before anything runs: a store with held replies needs the transport its callers wait on.
         await RequireRefusedAsync(() => PostgresPreviewHosting.StartAsync(Open, Node, actor, _ => { }, cancellationToken: stop),
@@ -155,10 +155,8 @@ internal static class PostgresHeldStartChecks
             Require(slow.Reply is { Error: "timeout", Status: Contract.ActorStatus.Running },
                 "a held start whose workflow does not answer by the deadline ends with a timeout (504) while its root runs");
             // The root goes on: a held direct request to it is answered when it ends.
-            var waiting = await store.ReadFirstRootAsync(scope.Tenant, slow.Actor!.Value.Id, stop);
-            var frame = Json.Read<NativeState>(waiting!.State!).Frames.Values.Single(f => f.Node == "approve").Id;
-            var approved = await foundation.RequestAsync(scope, new Contract.Target.Ref(slow.Actor.Value), "approve-1", CompositeSignal.Kind,
-                Json.Write(new CompositeSignal(frame, "approve", "Ada")), null, new(null, await clock.ReadReplyTimeAsync(stop) + RequestTimeout), stop);
+            var approved = await foundation.RequestAsync(scope, new Contract.Target.Ref(slow.Actor!.Value), "approve-1", NativeKinds.Resume,
+                Gate.Open("approve", "Ada"), null, new(null, await clock.ReadReplyTimeAsync(stop) + RequestTimeout), stop);
             Require(approved is { Error: null, Channel: "response", Item: JsonNode } &&
                 Values.To<HttpResponse>((JsonNode)approved.Item!) is { StatusCode: 200 },
                 "the timed-out start's root runs on, and a held direct request to it is answered with its response");
@@ -402,7 +400,7 @@ internal static class PostgresHeldStartChecks
         var registry = new WorkflowRegistry().Add(Wf.Workflow("orders", TestWf.Sequence("main",
             PrototypeHttp.HttpEndpoint("start", "orders"), PrototypeHttp.Respond("created", Binding.Result("start", "Body.name"), 201))));
         var routes = new HttpRoutes(registry);
-        await using var service = new PostgresPreviewHostedService(Open, Node, new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]),
+        await using var service = new PostgresPreviewHostedService(Open, Node, new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry, new NativeOptions())]),
             message => throw new InvalidOperationException(message), new() { PollInterval = TimeSpan.FromMilliseconds(20) }, requests: requests);
         await service.StartAsync(stop);
         var scope = EmbeddedTenant.Bind("reply-order");

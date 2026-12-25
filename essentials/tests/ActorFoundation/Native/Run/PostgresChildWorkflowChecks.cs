@@ -29,14 +29,14 @@ internal static class PostgresChildWorkflowChecks
         await ProductStore.PrepareAsync(Open, token, Defaults.ServerPartitions);
 
         var aliases = new WorkflowRegistry()
-            .Add(Wf.Workflow("child", TestWf.Sequence("child-sequence", Wf.Node<ReleaseChild>("gate"),
+            .Add(Wf.Workflow("child", TestWf.Sequence("child-sequence", TestWf.Node<Gate>("gate"),
                 Wf.SetOutput("return", "child-value", "from-child"))))
             .Add(Wf.Workflow("parent", TestWf.Flowchart("chart",
                 [TestWf.Dispatch("dispatch", "child", wait: true),
                  Wf.Set("use-child", "result", Binding.Result("dispatch", "Output.child-value"))],
                 [new Connection("dispatch", "use-child", "Completed")])))
             .Add(Wf.Workflow("cancel-parent",
-                TestWf.Parallel("race", 1, TestWf.Dispatch("dispatch", "child", wait: true), Wf.Node<ReleaseChild>("win"))))
+                TestWf.Parallel("race", 1, TestWf.Dispatch("dispatch", "child", wait: true), TestWf.Node<Gate>("win"))))
             .Add(Wf.Workflow("cascade-parent", TestWf.Parallel("cascade", null,
                 TestWf.Dispatch("left", "child", wait: true), TestWf.Dispatch("right", "child", wait: true))))
             .Add(Wf.Workflow("nested-parent", TestWf.Dispatch("dispatch", "parent", wait: true)))
@@ -44,9 +44,9 @@ internal static class PostgresChildWorkflowChecks
             .Add(Wf.Workflow(creatorFaultChild, Wf.SetOutput("finish", "child-value", "unused")))
             .Add(Wf.Workflow("job-parent", TestWf.Dispatch("dispatch", "job-child", wait: true)))
             .Add(Wf.Workflow("job-child", TestWf.Http("fetch", "https://partner.example/stuck", timeout: TimeSpan.FromMinutes(2))))
-            .Add(Wf.Workflow("bulk-parent", Wf.Node<ReleaseChild>("wait")))
+            .Add(Wf.Workflow("bulk-parent", TestWf.Node<Gate>("wait")))
             .Add(Wf.Workflow("detached-parent", TestWf.Dispatch("dispatch", "detached-child", wait: false)))
-            .Add(Wf.Workflow("detached-child", Wf.Node<ReleaseChild>("wait")));
+            .Add(Wf.Workflow("detached-child", TestWf.Node<Gate>("wait")));
         NativeChildOutcomeChecks.AddTo(aliases);
         NativeTerminalJobRecallChecks.AddTo(aliases);
         NativeLeafCancelChecks.AddTo(aliases);
@@ -54,7 +54,7 @@ internal static class PostgresChildWorkflowChecks
         var partner = new BlockingPartner();
         using var http = new HttpClient(partner);
         var actor = new ChildFixtureActor(new WorkflowActor.WorkflowActor([new NativeExecutionModel(aliases,
-            new NativeExecutionOptions().WithHttp(new NativeHttpOptions { Client = http }))]), creatorFaultChild);
+            new NativeOptions { Http = new NativeHttpOptions { Client = http } })]), creatorFaultChild);
         var scope = EmbeddedTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, scope) : null;
         var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, actor.Type,
@@ -80,7 +80,6 @@ internal static class PostgresChildWorkflowChecks
         }
         var childReference = new Contract.ActorRef(childRef);
         var child = await WaitForAsync(childReference, image => image.Status == InstanceStatus.Running, service);
-        var wait = Json.Read<NativeState>(child.State!).Frames.Values.Single(frame => frame.Node == "gate");
         Check(waiting.Revision == 1 && child.Revision == 1 && child.Parent == waiting.Actor.Id,
             "the parent waits at its committed first revision and the child has its own committed identity");
         Check(await foundation.GetAsync(scope, childReference, token) is { Header.Parent: { } parentReference } &&
@@ -147,7 +146,7 @@ internal static class PostgresChildWorkflowChecks
                 "selected Recover is admitted for the exact child Park");
             await WaitForAsync(childReference, image => image.Status == InstanceStatus.Running && image.Revision == 4, successor);
             var release = await nextFoundation.SendAsync(scope, new Contract.Target.Ref(childReference), "release-1",
-                CompositeSignal.Kind, Json.Write(new CompositeSignal(wait.Id, "release", "continue")), cancellationToken: token);
+                NativeKinds.Resume, Gate.Open("gate"), cancellationToken: token);
             Check(release.Outcome == Contract.AdmissionOutcome.Accepted, "the successor accepted a signal to the exact child reference");
             var parent = await WaitForAsync(reference, image => image.Status != InstanceStatus.Running, successor);
             Check(parent.Status == InstanceStatus.Finished && parent.Revision == 3, "the parent's child continuation committed once");
@@ -182,9 +181,8 @@ internal static class PostgresChildWorkflowChecks
             while ((cancelChild = await db.Database.SqlQuery<string>($"""
                 SELECT "Reference" AS "Value" FROM "elsa_engine_actor" WHERE "Parent" = {inRace.Actor.Id}
                 """).SingleOrDefaultAsync(token)) is null) await Task.Delay(15, token);
-            var win = Json.Read<NativeState>(inRace.State!).Frames.Values.Single(frame => frame.Node == "win");
-            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(cancelParent), "cancel-dispatch", CompositeSignal.Kind,
-                Json.Write(new CompositeSignal(win.Id, "release", "continue")), cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(cancelParent), "cancel-dispatch", NativeKinds.Resume,
+                Gate.Open("win"), cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
                 "the other branch wins the parent's authored race");
             var cancelledChild = await WaitForAsync(new(cancelChild), image => image.Status == InstanceStatus.Cancelled, successor);
             var afterCancel = await WaitForAsync(cancelParent, image => image.Children is null, successor);
@@ -485,18 +483,6 @@ internal static class PostgresChildWorkflowChecks
             finally { if (cancellationToken.IsCancellationRequested) Cancelled.TrySetResult(); }
             throw new InvalidOperationException("The parked child fixture's request should leave only by cancellation.");
         }
-    }
-
-    public sealed class ReleaseChild : CompositeActivity, ISignalledComposite
-    {
-        protected override void Execute(CompositeContext context) => context.SetState(false);
-        public bool CanAccept(CompositeContext context) => true;
-        public void Accept(CompositeContext context, string messageId, CompositeSignal signal)
-        {
-            if (signal.Name == "release" && signal.Value == "continue") context.Complete();
-        }
-        protected override void OnChildCompleted(CompositeContext context, ChildCompleted child) =>
-            throw new InvalidOperationException("The signal gate does not schedule activities.");
     }
 
     private static void Check(bool passed, string description)

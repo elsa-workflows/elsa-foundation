@@ -6,6 +6,7 @@ import { DecisionVersionEditor } from "../DecisionVersionEditor";
 import {
   collectEvaluateDecisionValidation,
   evaluateDecisionActivityType,
+  isEvaluateDecisionValidationTarget,
   loadDecisionTable,
   missingDecisionInputs
 } from "../decisionDraftValidation";
@@ -430,6 +431,11 @@ describe("Evaluate Decision draft validation collection", () => {
       Inputs: { expression: { type: "JavaScript", value: "getDecisionInputs()" } }
     }));
     expect(unpublished.map(item => item.type)).toEqual(["Decision/UnpublishedLatest"]);
+  });
+
+  it("recognizes the activity by its key when the catalog does not describe its inputs", () => {
+    expect(isEvaluateDecisionValidationTarget({ activityTypeKey: "Elsa.EvaluateDecision" })).toBe(true);
+    expect(isEvaluateDecisionValidationTarget({ activityTypeKey: "Contoso.EvaluateDecision" })).toBe(false);
   });
 
   it("does not treat a custom activity Decision mailbox as a table pin", async () => {

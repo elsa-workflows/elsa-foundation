@@ -13,13 +13,8 @@ namespace Kernel.Native;
 /// (<see cref="ComputedOutcomeInvalidFaultCode"/>); a name the boundary does not declare faults the boundary.</item>
 /// </list>
 /// </summary>
-public sealed class Complete : Activity, IPrototypeCompositeDefinition, IPrototypeBoundaryExit
+public sealed class Complete : Activity
 {
-    IReadOnlyDictionary<string, string> IPrototypeCompositeDefinition.BoundInputMarkers =>
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [nameof(ComputedOutcome)] = nameof(Computed) };
-
-    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context) { }
-
     public const string OutcomeRequiredFaultCode = "activity.graph.complete.outcome-required";
     public const string OutcomeConflictFaultCode = "activity.graph.complete.outcome-conflict";
     public const string ComputedOutcomeInvalidFaultCode = "activity.graph.complete.computed-outcome-invalid";
@@ -38,7 +33,7 @@ public sealed class Complete : Activity, IPrototypeCompositeDefinition, IPrototy
     /// <summary>Whether <see cref="ComputedOutcome"/> is bound: the host sets it where it maps a bound computed outcome.</summary>
     [Input] public bool Computed { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context)
     {
         if (Outcomes is not (null or JsonArray))
             return new(Fault(OutcomeRequiredFaultCode, $"Complete node '{context.NodeId}' reads {Outcomes.ToJsonString()} for 'outcomes', which is not a list of boundary outcomes."));

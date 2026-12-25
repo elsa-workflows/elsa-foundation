@@ -15,18 +15,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
     public const string ModelKey = "native";
     public string Key => ModelKey;
     public Type StateType => typeof(NativeState);
-    private const int WaitRecipeStateVersion = 14;
-    private const int InputEvaluationStateVersion = 15;
-    private const int CompositeInputEvaluationStateVersion = 16;
-    private const int CurrentStateVersion = CompositeInputEvaluationStateVersion;
-    public int StateVersion => CurrentStateVersion;
-    // Older owners can still read ordinary checkpoints. A queued retry inherits its requirement from the archived source.
-    int Models.IExecutionModel.CheckpointVersion(object state) => state switch
-    {
-        NativeState native when NativeInputEvaluation.CompositePresent(native) => CompositeInputEvaluationStateVersion,
-        NativeState native when NativeInputEvaluation.Present(native) => InputEvaluationStateVersion,
-        _ => WaitRecipeStateVersion
-    };
+    public int StateVersion => 1;
 
     /// <param name="workflow">The workflow to run (<see cref="Workflow.Id"/>).</param>
     /// <param name="definition">
@@ -49,7 +38,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         new() { Mode = JsonSerializer.Deserialize<NativeStart>(input ?? "{}")!.Mode };
 
     public object UpgradeState(string state, int fromVersion) =>
-        Upgrade(state, fromVersion);
+        throw new NotSupportedException($"native state has no version {fromVersion}");
 
     public string? ValidateMigration(Models.InstanceInfo source, object state, string target)
         => ValidateMigration(source, state, target, out _);
@@ -81,27 +70,6 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         }
         if (source.ExecutableSelection is not null) targetExecutableSelection = after.ExecutableSelection;
         return null;
-    }
-
-    internal static NativeState Upgrade(string state, int fromVersion)
-    {
-        if (fromVersion < 1 || fromVersion >= CurrentStateVersion)
-            throw new NotSupportedException($"native state has no version {fromVersion}");
-        var native = System.Text.Json.JsonSerializer.Deserialize<NativeState>(state);
-        // A failed initial turn can leave a genuine JSON-null checkpoint; preserve its existing missing-state behavior.
-        if (native is null)
-            return fromVersion == WaitRecipeStateVersion ? throw new InvalidOperationException("The workflow state is absent.") : null!;
-        if (fromVersion < 4 && LexicalScopes.Present(native)) throw new InvalidOperationException("Legacy native state contains unsupported lexical scope data.");
-        if (fromVersion < 5 && NativeInterventions.Present(native)) throw new InvalidOperationException("Legacy native state contains unsupported recovery data.");
-        if (fromVersion < 6 && NativeRetries.Present(native)) throw new InvalidOperationException("Legacy native state contains unsupported successor data.");
-        if (fromVersion < 7 && native.InterventionPolicy != 0) throw new InvalidOperationException("Legacy native state contains unsupported recovery policy data.");
-        if (fromVersion < CompositeInputEvaluationStateVersion && NativeInputEvaluation.CompositePresent(native))
-            throw new InvalidOperationException("Legacy native state contains unsupported composite input evaluation data.");
-        if (fromVersion < InputEvaluationStateVersion && NativeInputEvaluation.Present(native))
-            throw new InvalidOperationException("Legacy native state contains unsupported input evaluation data.");
-        if (native.InterventionPolicy < 0 || native.InterventionPolicy > (fromVersion < 8 ? 2 : fromVersion < 9 ? 3 : fromVersion < 11 ? 4 : 5) ||
-            fromVersion < 8 && NativeStatefulRecovery.Present(native)) throw new InvalidOperationException("Legacy native state contains unsupported stateful recovery data.");
-        return native;
     }
 
     private sealed record InlineMaterial(NativeExecutionModel Owner, Workflow Workflow);
@@ -231,8 +199,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         var executable = args.ExecutableSelection is { } selection
             ? await SelectAsync(args.Workflow, selection, cancellationToken)
             : registry.Get(args.Workflow);
-        var result = await ExecuteBackground(executable, job.Actor, args, cancellationToken, _options.PrototypeBackgroundServices, job.Tenant,
-            _options.RunRegisteredLeaf);
+        var result = await ExecuteBackground(executable, job.Actor, args, cancellationToken, _options.RunRegisteredLeaf, job.Tenant);
         if (result.Fault is not { IsRetryable: true } || executable.Nodes[args.Node].Hosted is not { } activity) return result;
         // The activity may report the cancellation as its fault. A job that its host gives back has not failed.
         cancellationToken.ThrowIfCancellationRequested();
@@ -240,18 +207,19 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
     }
 
     internal static async ValueTask<object?> ExecuteBackground(WorkflowRegistry registry, Contract.ActorRef actor,
-        string? arguments, CancellationToken cancellationToken, object? prototypeServices = null)
+        string? arguments, CancellationToken cancellationToken,
+        Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? runRegisteredLeaf)
     {
         var args = JsonSerializer.Deserialize<BackgroundArgs>(arguments!)!;
         var executable = registry.Get(args.Workflow);
         if (args.ExecutableSelection is { } selection && !MatchesSelection(executable, selection))
             throw SelectionUnavailable();
-        return await ExecuteBackground(executable, actor, args, cancellationToken, prototypeServices);
+        return await ExecuteBackground(executable, actor, args, cancellationToken, runRegisteredLeaf);
     }
 
     private static async ValueTask<BackgroundResult> ExecuteBackground(Workflow executable, Contract.ActorRef actor,
-        BackgroundArgs args, CancellationToken cancellationToken, object? prototypeServices, string? jobTenant = null,
-        Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? runRegisteredLeaf = null)
+        BackgroundArgs args, CancellationToken cancellationToken,
+        Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? runRegisteredLeaf, string? jobTenant = null)
     {
         var node = executable.Nodes[args.Node];
         if (node.PreExecutionRefusal is { } refused)
@@ -272,11 +240,9 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
             {
                 // The workflow's null reading, as an inline step has it (spec 1263 FR-008); a job has no frame to record a warning on.
                 UndefinedAsNull = executable.UndefinedAsNull, DefaultOnNull = executable.DefaultOnNull,
-                PrototypeBackgroundServices = prototypeServices, JobTenant = jobTenant, RunRegisteredLeaf = runRegisteredLeaf
+                JobTenant = jobTenant, RunRegisteredLeaf = runRegisteredLeaf
             };
-            return node.Type == typeof(RegisteredLeaf)
-                ? await RegisteredLeaf.ExecuteAsync(node.Hosted!, args.Inputs, context)
-                : await ((ILeaf)Hydrator.Create(node, args.Inputs)).ExecuteAsync(context);
+            return await RegisteredLeaf.ExecuteAsync(node.Hosted!, args.Inputs, context);
         }
 
         BackgroundResult Result(Transition result) =>
@@ -304,7 +270,6 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
                     break;
                 case "event":
                     subscriptions.Add(new(entry.Key, wait, Keep: false));
-                    if (entry.CorrelationKey is { } correlationKey) subscriptions.Add(new(correlationKey, wait, Keep: false));
                     break;
             }
         }

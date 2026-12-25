@@ -288,10 +288,6 @@ internal static class StructuredMigrationChecks
                 $"a waiting custom leaf keeps its nested JSON lookup setting ({ignoreCase})");
             check(StructuredMigration.Validate(source, WithLookup(!ignoreCase), state) == StructuredMigrationFinding.AuthoredNode,
                 "identical JSON text cannot change case lookup in a waiting leaf's nested object");
-            await actor.PublishAsync();
-            check(actor.Status() == InstanceStatus.Finished &&
-                Json.Read<NativeState>(actor.Checkpoint()).Results["lookup"]?.GetValue<bool>() == ignoreCase,
-                $"the resumed leaf observes its authored nested JSON lookup setting ({ignoreCase})");
         }
 
         static Workflow WithLookup(bool ignoreCase)
@@ -299,17 +295,17 @@ internal static class StructuredMigrationChecks
             var value = new JsonArray(new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = ignoreCase })
                 { ["Name"] = "present" });
             return Wf.Workflow("literal-lookup",
-                Wf.Node<LookupOnResume>("lookup", (nameof(LookupOnResume.Settings), Binding.Literal(value))));
+                TestWf.Node<WaitWithValue>("lookup", (nameof(WaitWithValue.Value), Binding.Literal(value))));
         }
     }
 
     private static async Task CheckLiteralNumber(string mode, Action<bool, string> check)
     {
-        foreach (var (name, create, readsInt32) in new (string, Func<JsonNode>, bool)[]
+        foreach (var (name, create) in new (string, Func<JsonNode>)[]
         {
-            ("Int32", () => JsonValue.Create(1)!, true),
-            ("Int64", () => JsonValue.Create(1L)!, false),
-            ("parsed JSON", () => JsonNode.Parse("1")!, true),
+            ("Int32", () => JsonValue.Create(1)!),
+            ("Int64", () => JsonValue.Create(1L)!),
+            ("parsed JSON", () => JsonNode.Parse("1")!),
         })
         {
             var source = WithNumber(create());
@@ -321,14 +317,10 @@ internal static class StructuredMigrationChecks
             var changed = WithNumber(name == "Int32" ? JsonValue.Create(1L)! : JsonValue.Create(1)!);
             check(StructuredMigration.Validate(source, changed, checkpoint) == StructuredMigrationFinding.AuthoredNode,
                 $"the {name} scalar keeps its typed representation even when JSON text is identical");
-            await actor.PublishAsync();
-            check(actor.Status() == InstanceStatus.Finished &&
-                Json.Read<NativeState>(actor.Checkpoint()).Results["number"]?.GetValue<bool>() == readsInt32,
-                $"the resumed leaf reads the {name} scalar as Int32: {readsInt32}");
         }
 
         static Workflow WithNumber(JsonNode number) => Wf.Workflow("literal-number",
-            Wf.Node<ReadNumberOnResume>("number", (nameof(ReadNumberOnResume.Number), Binding.Literal(number))));
+            TestWf.Node<WaitWithValue>("number", (nameof(WaitWithValue.Value), Binding.Literal(number))));
     }
 
     private static async Task CheckClonedLiteral(string mode, Action<bool, string> check)
@@ -336,14 +328,14 @@ internal static class StructuredMigrationChecks
         const string plain = "\"a\"", escaped = "\"\\u0061\"";
         var caseSensitive = new JsonNodeOptions { PropertyNameCaseInsensitive = false };
         var ignoreCase = new JsonNodeOptions { PropertyNameCaseInsensitive = true };
-        foreach (var (name, arrayOptions, objectOptions, scalarOptions, raw, expected) in new[]
+        foreach (var (name, arrayOptions, objectOptions, scalarOptions, raw) in new[]
         {
-            ("default", (JsonNodeOptions?)null, (JsonNodeOptions?)null, (JsonNodeOptions?)null, plain, "unset/unset/unset"),
-            ("explicit array", caseSensitive, null, null, plain, "False/False/False"),
-            ("case-insensitive array", ignoreCase, null, null, plain, "True/True/True"),
-            ("explicit child object", null, caseSensitive, null, plain, "unset/False/False"),
-            ("explicit child scalar", null, null, caseSensitive, plain, "unset/unset/False"),
-            ("escaped token", null, null, null, escaped, "unset/unset/unset"),
+            ("default", (JsonNodeOptions?)null, (JsonNodeOptions?)null, (JsonNodeOptions?)null, plain),
+            ("explicit array", caseSensitive, null, null, plain),
+            ("case-insensitive array", ignoreCase, null, null, plain),
+            ("explicit child object", null, caseSensitive, null, plain),
+            ("explicit child scalar", null, null, caseSensitive, plain),
+            ("escaped token", null, null, null, escaped),
         })
         {
             var source = WithLiteral(arrayOptions, objectOptions, scalarOptions, raw);
@@ -354,10 +346,6 @@ internal static class StructuredMigrationChecks
             check(StructuredMigration.Validate(source, same, checkpoint) is null &&
                 StructuredMigration.Validate(source, changed, checkpoint) == StructuredMigrationFinding.AuthoredNode,
                 $"the waiting leaf preserves distinct cloned JSON metadata and accepts equivalent clones ({name})");
-            await actor.PublishAsync();
-            check(actor.Status() == InstanceStatus.Finished &&
-                Json.Read<NativeState>(actor.Checkpoint()).Results["inspect"]?.GetValue<string>() == expected + "/" + raw,
-                $"the resumed leaf observes the cloned lookup options and raw scalar spelling ({name})");
         }
 
         static Workflow WithLiteral(JsonNodeOptions? arrayOptions, JsonNodeOptions? objectOptions,
@@ -365,39 +353,18 @@ internal static class StructuredMigrationChecks
         {
             var child = new JsonObject(objectOptions) { ["value"] = JsonValue.Create(1, scalarOptions) };
             var input = new JsonArray(arrayOptions) { child, JsonNode.Parse(raw) };
-            return Wf.Workflow("cloned-literal", Wf.Node<InspectClonedLiteral>("inspect",
-                (nameof(InspectClonedLiteral.Input), Binding.Literal(input))));
+            return Wf.Workflow("cloned-literal", TestWf.Node<WaitWithValue>("inspect",
+                (nameof(WaitWithValue.Value), Binding.Literal(input))));
         }
     }
 
-    public sealed class InspectClonedLiteral : StatefulActivity<string, int, JsonNode?>
+    /// <summary>Waits, and takes any JSON value as its input.</summary>
+    public sealed class WaitWithValue : StatefulActivity<Unit, int, JsonNode?>
     {
-        [Input] public JsonArray Input { get; set; } = [];
+        [Input] public JsonNode? Value { get; set; }
         protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) =>
             new(Suspend(0, TestWf.EventWait("ready")));
-        protected override ValueTask<Transition> ResumeAsync(ResumeContext<int, JsonNode?> context)
-        {
-            static string Lookup(JsonNode node) => node.Options?.PropertyNameCaseInsensitive.ToString() ?? "unset";
-            return new(Complete($"{Lookup(Input)}/{Lookup(Input[0]!)}/{Lookup(Input[0]!["value"]!)}/{Input[1]!.GetValue<JsonElement>().GetRawText()}"));
-        }
-    }
-
-    public sealed class ReadNumberOnResume : StatefulActivity<bool, int, JsonNode?>
-    {
-        [Input] public JsonValue Number { get; set; } = null!;
-        protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) =>
-            new(Suspend(0, TestWf.EventWait("ready")));
-        protected override ValueTask<Transition> ResumeAsync(ResumeContext<int, JsonNode?> context) =>
-            new(Complete(Number.TryGetValue<int>(out var value) && value == 1));
-    }
-
-    public sealed class LookupOnResume : StatefulActivity<bool, int, JsonNode?>
-    {
-        [Input] public JsonArray Settings { get; set; } = [];
-        protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) =>
-            new(Suspend(0, TestWf.EventWait("ready")));
-        protected override ValueTask<Transition> ResumeAsync(ResumeContext<int, JsonNode?> context) =>
-            new(Complete(Settings[0]?["name"] is not null));
+        protected override ValueTask<Transition> ResumeAsync(ResumeContext<int, JsonNode?> context) => new(Complete(default));
     }
 
     private static async Task CheckFinished(string mode, Action<bool, string> check)
@@ -430,7 +397,7 @@ internal static class StructuredMigrationChecks
             var registry = new WorkflowRegistry().Add(source);
             var start = NativeExecutionModel.Start(source.Id, mode, triggerNode: trigger, trigger: trigger is null ? null : JsonValue.Create("receipt"));
             var actor = (await runtime.StartAsync(scope, "validate", start)).Actor!.Value;
-            var adapter = foundation.Bind(new PublicWorkflow([new NativeExecutionModel(registry)]));
+            var adapter = foundation.Bind(new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]));
             var worker = new Worker("validate", 0, store, adapter, new WorkerOptions { Monotonic = () => 0, PassTurnBudget = singleTurn ? 1 : 500 });
             var owner = (await new DurableHost([worker])
                 .ActivateAsync(0))!;

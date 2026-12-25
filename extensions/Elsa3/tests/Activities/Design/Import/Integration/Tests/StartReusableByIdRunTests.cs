@@ -167,7 +167,7 @@ public sealed class StartReusableByIdRunTests
     public async Task A_strategy_only_a_started_run_had_is_refused_when_the_workflow_is_asked_for()
     {
         var export = Export("reusable-completes-several");
-        export[0]!["options"]!["activationStrategyType"] = "Elsa.Workflows.ActivationValidators.SingletonStrategy, Elsa.Workflows.Core";
+        export[0]!["options"]!["activationStrategyType"] = "Acme.Workflows.OnlyOnWeekdays, Acme.Workflows";
         await using var host = await Elsa3ImportHost.StartAsync();
 
         await ImportAsync(host, "activity-only", export);
@@ -195,7 +195,7 @@ public sealed class StartReusableByIdRunTests
         older["root"]!["connections"] = new JsonArray();
         export.Add(older);
         if (newestIsRefused)
-            export[0]!["options"]!["activationStrategyType"] = "Elsa.Workflows.ActivationValidators.SingletonStrategy, Elsa.Workflows.Core";
+            export[0]!["options"]!["activationStrategyType"] = "Acme.Workflows.OnlyOnWeekdays, Acme.Workflows";
 
         var published = await FolderImportAsync(export, "fan-out");
 

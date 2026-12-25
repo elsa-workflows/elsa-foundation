@@ -62,11 +62,11 @@ internal static class PostgresShippedFormatChecks
             .Add(Wf.Workflow("long-fetch", TestWf.Sequence("main",
                 TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)), TestWf.WriteLine("after", "after"))))
             .Add(Wf.Workflow("waits", TestWf.Sequence("main",
-                Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
+                TestWf.Node<Gate>("approve"),
                 TestWf.WriteLine("approved", "approved"))));
         var partner = new Partner();
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry,
-            new NativeExecutionOptions().WithHttp(new NativeHttpOptions { Client = new HttpClient(partner) }))]);
+            new NativeOptions { Http = new NativeHttpOptions { Client = new HttpClient(partner) } })]);
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, WorkflowActor.WorkflowActor.ActorType,
             PostgresPreviewHosting.CreateRequests(Open, Node, WorkflowActor.WorkflowActor.ActorType), cancellationToken: stop);
         var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));

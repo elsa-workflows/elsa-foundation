@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using Native = Kernel.Native;
 
@@ -55,10 +55,10 @@ public sealed class ComputedFinishTests
     [Fact]
     public void A_computed_outcome_maps_to_its_binding_and_a_literal_one_must_still_be_a_name()
     {
-        var computed = MapPrototype(Executable(Finishing(Request(WorkflowIntrinsicInputKeys.Outcome, "Pick"))));
-        var literal = MapPrototype(Executable(Finishing(Literal(WorkflowIntrinsicInputKeys.Outcome, "Approved", "String"))));
-        var blank = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(Finishing(Literal(WorkflowIntrinsicInputKeys.Outcome, " ", "String")))));
-        var missing = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(Finishing(Literal(WorkflowIntrinsicInputKeys.Outcome, null, "String")))));
+        var computed = MapShipped(Executable(Finishing(Request(WorkflowIntrinsicInputKeys.Outcome, "Pick"))));
+        var literal = MapShipped(Executable(Finishing(Literal(WorkflowIntrinsicInputKeys.Outcome, "Approved", "String"))));
+        var blank = Assert.Throws<NativeMappingRefusedException>(() => MapShipped(Executable(Finishing(Literal(WorkflowIntrinsicInputKeys.Outcome, " ", "String")))));
+        var missing = Assert.Throws<NativeMappingRefusedException>(() => MapShipped(Executable(Finishing(Literal(WorkflowIntrinsicInputKeys.Outcome, null, "String")))));
 
         Assert.Equal(new Native.VariableBinding("input", "Pick"), computed.Nodes["finish"].Inputs["Outcome"]);
         Assert.Equal("Approved", MappingStructureTests.LiteralOf(literal.Nodes["finish"], "Outcome")!.GetValue<string>());
@@ -70,7 +70,7 @@ public sealed class ComputedFinishTests
     }
 
     private static Task<NativeTurn> RunAsync(string? pick) =>
-        NativeTurn.StartAsync(MapPrototype(Executable(Finishing(Request(WorkflowIntrinsicInputKeys.Outcome, "Pick")))),
+        NativeTurn.StartAsync(MapShipped(Executable(Finishing(Request(WorkflowIntrinsicInputKeys.Outcome, "Pick")))),
             input: pick is null ? new JsonObject() : new JsonObject { ["Pick"] = JsonNode.Parse(pick) });
 
     private static ExecutableNode Finishing(RuntimeInputBinding outcome) => Sequence("root",

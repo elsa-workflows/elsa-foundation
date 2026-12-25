@@ -44,7 +44,7 @@ internal static class NativeTerminalEnvelopeChecks
             .Add(Wf.Workflow("grandchild", TestWf.Delay("wait", 100_000)))
             .Add(Wf.Workflow("candidate", TestWf.Parallel("branches", null, Branches(mode))))
             .Add(Wf.Workflow("parent", TestWf.Dispatch("child", "candidate", wait: true, mode: mode)));
-        var model = new ReceiptModel(new NativeExecutionModel(registry), run => run.Workflow == "candidate", ReceiptGrowth);
+        var model = new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()), run => run.Workflow == "candidate", ReceiptGrowth);
         var actor = new PublicWorkflow([model]);
         var start = await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("parent", mode));
         var parent = start.Actor ?? throw new InvalidOperationException("The Native parent was not admitted.");
@@ -103,7 +103,6 @@ internal static class NativeTerminalEnvelopeChecks
 
         var beforeGrowth = Row(candidateId)!;
         var state = State(beforeGrowth);
-        var frame = state.Frames.Values.Single(candidate => candidate.Node == "padding");
         // C1 projects the UTF-8 state, metadata, child reserve, maximum public header and the model's termination growth.
         var atLimit = checked((int)(Envelope - RowBytes(beforeGrowth, PublicHeaderReserve) - ReceiptGrowth));
         var padding = atLimit + (boundary switch
@@ -112,8 +111,7 @@ internal static class NativeTerminalEnvelopeChecks
             Boundary.ExcessByte => 1,
             _ => 0
         });
-        var signal = new CompositeSignal(frame.Id, "grow", padding.ToString(CultureInfo.InvariantCulture));
-        var growing = await ingress.SendAsync(scope, new Contract.Target.Ref(reference), "grow", CompositeSignal.Kind, JsonSerializer.Serialize(signal));
+        var growing = await ingress.SendAsync(scope, new Contract.Target.Ref(reference), "grow", ReceiptModel.Grow, padding.ToString(CultureInfo.InvariantCulture));
         await DriveUntil(successor, () => Row(candidateId)!.Revision > beforeGrowth.Revision);
         var afterGrowth = Row(candidateId)!;
         var growthView = await reads.GetAsync(scope, reference);
@@ -213,19 +211,19 @@ internal static class NativeTerminalEnvelopeChecks
 
     private static Node[] Branches(string mode) =>
     [
-        Wf.Node<Padding>("padding"),
+        TestWf.Node<Idle>("idle"),
         TestWf.Dispatch("attached", "grandchild", wait: true, mode: mode),
         TestWf.Sequence("old-creators", Spawn(1, mode), TestWf.Event("await-two", "batch-two"), Spawn(2, mode),
             TestWf.Event("await-three", "batch-three"), Spawn(3, mode)),
     ];
 
-    private static Node Spawn(int batch, string mode) => Wf.Node<DetachBatch>($"spawns-{batch}", (nameof(DetachBatch.Mode), mode));
+    private static Node Spawn(int batch, string mode) => TestWf.Node<DetachBatch>($"spawns-{batch}", (nameof(DetachBatch.Mode), mode));
 
     private sealed class DetachBatch : Activity
     {
         [Input] public string Mode { get; set; } = Modes.Balanced;
 
-        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) =>
+        protected override ValueTask<Transition> ExecuteAsync(TestContext context) =>
             new(Complete().With(Enumerable.Range(0, CreatorBatch)
                 .Select(_ => (Effect)new DispatchEffect("detached", null, Mode)).ToArray()));
     }

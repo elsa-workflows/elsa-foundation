@@ -26,7 +26,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -379,6 +379,7 @@ public sealed class WorkflowActivationStrategyTests
     {
         public string Alias => "Failing";
         public string DisplayName => "Failing";
+        public string Description => "Failing";
         public bool RequiresCorrelationId => false;
         public string GetExclusiveKey(WorkflowActivationContext context) => throw new InvalidOperationException("no key");
     }
@@ -399,17 +400,11 @@ public sealed class WorkflowActivationStrategyTests
             KernelRuntimeFixture.Add(services, stores.Provider, stores.Runtime);
             new WorkflowsRuntimeKernelHostingFeature
                 { Provider = stores.Provider, SqlitePath = stores.FoundationPath, PostgresConnectionString = stores.Foundation }.ConfigureServices(services);
-            new Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(services);
-            new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
             var kernel = new WorkflowsRuntimeKernelFeature();
             kernel.ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);
             new KernelActivitiesHttpFeature().ConfigureServices(services);
-            new ActivitiesPrimitivesFeature().ConfigureServices(services);
-            new DispatchWorkflowDesignFeature().ConfigureServices(services);
-            RegisterFixtureActivities(services, projectPrototypeRequests: false);
-            UseRegisteredHttpActivities(services);
-            UseRegisteredActivities(services, Types.Event, Types.PublishEvent, Types.Dispatch, BulkDispatchWorkflowsConstants.ActivityType);
+            InstallActivities(services);
             services.AddSingleton<IWorkflowActivationStrategy, FailingStrategy>();
             services.AddSingleton<IWorkflowExecutableStartPolicy>(new AllowWorkflowExecutableStartPolicy());
             kernel.PostConfigureServices(services);

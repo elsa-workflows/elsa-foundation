@@ -68,7 +68,6 @@ internal sealed class InstanceEntity
     public byte[]? StateWire { get; set; }
     public long? ParkAt { get; set; }
     public long? ParkRevision { get; set; }
-    public long ParkGeneration { get; set; }
     public string? ParkJobResult { get; set; }
     public string? ParkClearing { get; set; }
     public string? ParkClearingKind { get; set; }
@@ -97,7 +96,6 @@ internal sealed class MessageEntity
     public bool Done { get; set; }
     public string? ReplyTo { get; set; }
     public short? KeptBy { get; set; }
-    public long? ReleasedBy { get; set; }
 }
 
 /// <summary>An actor waiting for an event key.</summary>

@@ -18,7 +18,7 @@ public static class PrototypeEffects
     public static Effect Emit(string channel, JsonNode? item) =>
         new RegisteredResponseEffect(JsonValue.Create<Operation>(new Emission(channel, item)));
 
-    public static Effect Send(ActivityContext context, OutboundEffect effect) =>
+    public static Effect Send(TestContext context, OutboundEffect effect) =>
         new RegisteredResponseEffect(JsonValue.Create<Operation>(new Outbound(new(context.Instance, context.FrameId,
             context.NodeId, context.IterationPath, context.Attempt, context.EffectKey, effect))));
 
@@ -46,7 +46,6 @@ public sealed class PrototypeEffectModel(NativeExecutionModel model, Action<Nati
     public string Key => model.Key;
     public Type StateType => model.StateType;
     public int StateVersion => model.StateVersion;
-    public int CheckpointVersion(object state) => ((Models.IExecutionModel)model).CheckpointVersion(state);
     public object CreateState(Models.WorkflowStart start) => model.CreateState(start);
     public object UpgradeState(string state, int fromVersion) => model.UpgradeState(state, fromVersion);
     public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken) =>

@@ -6,7 +6,6 @@ namespace Kernel.Native;
 public sealed record DelayState(long Milliseconds);
 
 /// <summary>Elsa 4 wrote a durable timer through a scheduler. Here the trigger becomes a message to self with a due time.</summary>
-[TimerWait]
 public sealed class Delay : StatefulActivity<Unit, DelayState, JsonNode?>
 {
     [Input] public long Milliseconds { get; set; }
@@ -21,42 +20,20 @@ public sealed record EventResult(string EventName, JsonNode? Payload);
 
 public sealed record EventWaitState(string EventName);
 
-public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNode?>, IPrototypePublishStart
+public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNode?>
 {
     [Input] public string EventName { get; set; } = "";
-    /// <summary>Whether a published event starts a run where one begins; false, it only waits (NativeStartTriggers).</summary>
+    /// <summary>Whether a published event starts a run where one begins; false, it only waits (StartOption).</summary>
     [Input] public bool CanStartWorkflow { get; set; } = true;
-    /// <summary>When set, the wait resumes only on a publish with this correlation id, or on one with none. Blank is none.</summary>
-    [Input] public string? CorrelationId { get; set; }
-    /// <summary>
-    /// A date and time: an event that arrives at or after it does not resume the wait. Expiry does not wake or end it.
-    /// Read here, so that a value that is not a date and time faults the activity.
-    /// </summary>
-    [Input] public JsonNode? ExpiresAt { get; set; }
-
-    public const string InvalidDeadlineFaultCode = "event.deadline-invalid";
 
     protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context)
     {
         if (CanStartWorkflow && context.TryGetTrigger(out var payload)) return new(Complete(new EventResult(EventName, payload)));
-        if (!TryReadDeadline(ExpiresAt, out var deadline))
-            return new(Fault(InvalidDeadlineFaultCode, $"The match deadline '{ExpiresAt?.ToJsonString()}' is not a date and time."));
-        return new(Suspend(new EventWaitState(EventName), TestWf.EventWait(EventName, Normalize(CorrelationId), deadline)));
+        return new(Suspend(new EventWaitState(EventName), TestWf.EventWait(EventName)));
     }
 
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<EventWaitState, JsonNode?> context) =>
         new(Complete(new EventResult(context.State.EventName, context.Trigger)));
-
-    internal static string? Normalize(string? correlationId) => string.IsNullOrWhiteSpace(correlationId) ? null : correlationId.Trim();
-
-    private static bool TryReadDeadline(JsonNode? value, out DateTimeOffset? deadline)
-    {
-        deadline = null;
-        if (value is null) return true;
-        try { deadline = Values.To<DateTimeOffset>(value); }
-        catch (System.Text.Json.JsonException) { return false; }
-        return true;
-    }
 }
 
 /// <summary>Elsa 4 staged the publish through a stager. Here it is an effect: the kernel's publish, ticketed in the commit.</summary>
@@ -64,15 +41,10 @@ public sealed class PublishEvent : Activity
 {
     [Input] public string EventName { get; set; } = "";
     [Input] public JsonNode? Payload { get; set; }
-    /// <summary>When set, only waits with this correlation id resume. Blank is none: every wait of the name hears it.</summary>
-    [Input] public string? CorrelationId { get; set; }
-    /// <summary>When true, only the waits of this instance hear the event, and no run starts.</summary>
-    [Input] public bool IsLocalEvent { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context)
     {
-        var key = Event.Normalize(CorrelationId) is { } correlation ? EventCorrelation.Key(EventName, correlation) : EventCorrelation.Key(EventName);
-        return new(Complete().With(new PublishKeyEffect(key, Payload, IsLocalEvent)));
+        return new(Complete().With(new PublishKeyEffect(EventKey.Of(EventName), Payload)));
     }
 }
 
@@ -90,28 +62,22 @@ public sealed record DispatchResult(
     string Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChildWorkflowExecutionId = null)
 {
-    /// <summary>
-    /// What a faulted child ended with (its fault's code and message). The designer's activity has no such output, so
-    /// no published workflow reads it; a workflow authored for the Native model can.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public JsonNode? Fault { get; init; }
-
     internal const string Dispatched = "Dispatched";
     internal const string Completed = "Completed";
 }
 
 public sealed record DispatchState(string Workflow);
 
-public sealed record ChildDone(string Status, JsonNode? Output, string Child);
+public sealed record ChildDone([property: JsonPropertyName("status")] string Status, [property: JsonPropertyName("output")] JsonNode? Output,
+    [property: JsonPropertyName("runId")] string Child);
 
 /// <summary>
 /// Elsa 4 read the parent's state, executable and node pin from stores and staged a dispatch record. Here: without a
 /// wait, a detached start effect; with a wait, a child trigger (the kernel's Start) and its child-finished message.
 /// </summary>
-public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, DispatchState, ChildDone>, IPrototypeCaptureBehavior
+public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, DispatchState, ChildDone>
 {
-    IReadOnlyList<string> IPrototypeCaptureBehavior.PreserveAbsentCaptures => [nameof(DispatchResult.Output)];
+    internal override IReadOnlyList<string> PreserveAbsentCaptures => [nameof(DispatchResult.Output)];
 
     internal const string InvalidInputFaultCode = "dispatch.input.invalid";
     /// <summary>The designer's input that names the child, under which publication pins it.</summary>
@@ -149,8 +115,7 @@ public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, Dispatch
         var status = context.Trigger.Status switch { "Finished" => DispatchResult.Completed, var other => other };
         // A published child's output is an object; a Native-authored child may set any value, which passes as it is.
         var output = status == DispatchResult.Completed && context.Trigger.Output is { } outputs ? outputs : new JsonObject();
-        var fault = status == "Faulted" ? context.Trigger.Output : null;
-        return new(Complete(new DispatchResult(output, status, context.Trigger.Child) { Fault = fault }, status));
+        return new(Complete(new DispatchResult(output, status, context.Trigger.Child), status));
     }
 
     // Null for an unbound or blank id, which leaves the child with the parent's.

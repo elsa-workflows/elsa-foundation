@@ -118,7 +118,7 @@ internal static class CascadePageChecks
         {
             if (landed) pages.AddRange(batch.Turns.Where(turn => turn.FoundationCascade is not null));
         });
-        var worker = new Worker("native-cascade", 0, wire, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(workflows)])),
+        var worker = new Worker("native-cascade", 0, wire, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(workflows, new NativeOptions())])),
             new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var opened = await runtime.StartAsync(scope, "tree", NativeExecutionModel.Start("tree", Modes.Balanced));

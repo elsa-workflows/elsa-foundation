@@ -25,7 +25,7 @@ internal static class QualifiedInlineRootCoreChecks
         waiting = new Workflow(waiting.Id, waiting.Root) { ExecutableSelection = "exact-wait-material" };
         var shortWait = Wf.Workflow("inline-short", TestWf.Sequence("sequence", TestWf.Delay("delay", 100), TestWf.WriteLine("write", "short wait finished")));
         shortWait = new Workflow(shortWait.Id, shortWait.Root) { ExecutableSelection = "exact-short-wait" };
-        var model = new NativeExecutionModel(new WorkflowRegistry().Add(alternate).Add(waiting).Add(shortWait));
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(alternate).Add(waiting).Add(shortWait), new NativeOptions());
         var actor = new WorkflowActorType([model]);
         var permittedStarts = new[] { pure, waiting, shortWait }.ToDictionary(
             workflow => WorkflowActorType.Start(NativeExecutionModel.Start(workflow, Modes.Ephemeral)).TypeData,
@@ -46,7 +46,7 @@ internal static class QualifiedInlineRootCoreChecks
             var owner = Worker.ForNode("inline", store, new ActorAdapter(new InlineHeaders(MatchesMaterial), actor, self), options);
             await owner.GainSetAsync([0, 1], token);
             var fresh = Creator(pure);
-            var differentModel = new NativeExecutionModel(new WorkflowRegistry().Add(pure));
+            var differentModel = new NativeExecutionModel(new WorkflowRegistry().Add(pure), new NativeOptions());
             Check(TryQueue(owner, fresh, new object()) is null &&
                 TryQueue(owner, fresh, model.CaptureInlineMaterial(waiting)) is null &&
                 TryQueue(owner, fresh, differentModel.CaptureInlineMaterial(pure)) is null &&

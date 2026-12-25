@@ -78,6 +78,7 @@ public sealed class TriggerTargetResolverTests
     {
         public string Alias => "Test";
         public string DisplayName => "Test";
+        public string Description => "Test";
         public bool RequiresCorrelationId => requiresCorrelationId;
         public string GetExclusiveKey(WorkflowActivationContext context) => context.DefinitionId;
     }

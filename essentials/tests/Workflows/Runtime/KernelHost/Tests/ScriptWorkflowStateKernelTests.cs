@@ -12,7 +12,7 @@ using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using Native = Kernel.Native;
 
@@ -162,7 +162,6 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     {
         using var scope = _provider.CreateScope();
         var registration = ScriptRegistration(scope.ServiceProvider);
-        Assert.Null(NativeExecutableMapper.FindPrototype(registration));
         var leaf = new Native.HostedActivityRef(registration.Descriptor.Type)
         {
             ActivationRegistration = registration,
@@ -504,7 +503,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal(Native.INativeStepState.RefusedCode, (string?)turn.Output!["Code"]);
         Assert.False(turn.Labels.ContainsKey(Native.NativeLabels.CorrelationId));
-        Assert.False(MapPrototype(Executable(root, Variable("v-out", "out"))).Nodes["reach"].Script!.WorkflowState);
+        Assert.False(MapShipped(Executable(root, Variable("v-out", "out"))).Nodes["reach"].Script!.WorkflowState);
     }
 
     [Fact]
@@ -519,15 +518,15 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         var root = Node("loop", Types.ForEach, [Literal("Collection", new[] { 1 })], Structure("elsa.foreach.structure", new { body = "read" }),
             [Slot("ForEach.Body", script)]);
 
-        var workflow = MapPrototype(Executable(root, Variable("v-total", "Total", 1, "Int32")));
+        var workflow = MapShipped(Executable(root, Variable("v-total", "Total", 1, "Int32")));
 
         var access = workflow.Nodes["read"].Script!;
         Assert.Equal(new Native.HostVariableRead("Total", "Total"), access.Variables[0]);
-        Assert.Contains(access.Variables, read => read is { Name: "currentItem", Variable: "currentItem" });
+        Assert.Contains(access.Variables, read => read.Name == "currentItem" && read.Variable == IterationVariableNames.Store("loop", "currentItem"));
         Assert.Contains("currentItem", access.ReadOnly);
         Assert.False(access.WorkflowState);
         // A node whose script uses no workflow state gets none.
-        Assert.Null(MapPrototype(Executable(Sequence("plain", Node("js", Types.RunJavaScript, [Literal("Script", "return 1;", "String")]))))
+        Assert.Null(MapShipped(Executable(Sequence("plain", Node("js", Types.RunJavaScript, [Literal("Script", "return 1;", "String")]))))
             .Nodes["js"].Script);
     }
 

@@ -14,7 +14,7 @@ import {
 import { failureMessage, getDecision, version } from "./decisionsApi";
 import { parseTable, type Clause, type Table } from "./decisionXml";
 
-export const evaluateDecisionActivityType = "Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision";
+export const evaluateDecisionActivityType = "Elsa.EvaluateDecision";
 
 export type LoadedDecisionTable = {
   table: Table | null;
@@ -48,9 +48,7 @@ export function loadDecisionTable(api: ElsaStudioModuleApi, assetId: string, sel
 
 export function isEvaluateDecisionValidationTarget(activity: unknown, context?: StudioDraftValidationContext): boolean {
   if (context?.inputs?.some(input => input.uiHint === "decision-version")) return true;
-  const typeName = context?.typeName ?? readActivityType(activity);
-  return typeof typeName === "string"
-    && (typeName === evaluateDecisionActivityType || typeName.endsWith(".EvaluateDecision"));
+  return (context?.typeName ?? readActivityType(activity)) === evaluateDecisionActivityType;
 }
 
 export function decisionValidationPath(nodeId: string, property: "Decision" | "Inputs"): string {

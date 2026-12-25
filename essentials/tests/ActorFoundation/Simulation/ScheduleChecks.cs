@@ -73,7 +73,7 @@ internal static class ScheduleChecks
               Refused(() => new PrototypeSchedules(new WorkflowRegistry().Add(Orders("orders@1")).Add(Orders("orders@2")))),
             $"a schedule is keyed by its definition and starts the version it was built from, and two versions of one definition with one schedule are refused ({string.Join(", ", versioned.All.Select(s => s.Key))})");
 
-        var model = new NativeExecutionModel(registry);
+        var model = new NativeExecutionModel(registry, new NativeOptions());
         await using var driver = new ContractWorkload.InMemoryDriver(4, Flaw.None, new PublicWorkflow([model]),
             authorizeOperator: (_, _) => true, alsoTypes: [new ScheduleActor(new Calendar())]);
         var scope = ContractScopes.Bind("schedules");
@@ -249,7 +249,7 @@ internal static class ScheduleChecks
         var acceptor = new ManagedAcceptor();
         var actor = new ObservedSchedule(new ScheduleActor(new Calendar(), acceptor));
         // Bind a legacy run at the same key so an accidental Publish would create a visible workflow.
-        var workflow = new PublicWorkflow([new NativeExecutionModel(Registry())]);
+        var workflow = new PublicWorkflow([new NativeExecutionModel(Registry(), new NativeOptions())]);
         await using var driver = new ContractWorkload.InMemoryDriver(4, Flaw.None, workflow,
             authorizeOperator: (_, _) => true, alsoTypes: [actor]);
         var scope = ContractScopes.Bind("managed-schedules");
@@ -379,7 +379,7 @@ internal static class ScheduleChecks
         var acceptor = new RepublishAcceptor();
         var actor = new ObservedSchedule(new ScheduleActor(null, acceptor));
         await using var driver = new ContractWorkload.InMemoryDriver(4, Flaw.None,
-            new PublicWorkflow([new NativeExecutionModel(Registry())]), alsoTypes: [actor]);
+            new PublicWorkflow([new NativeExecutionModel(Registry(), new NativeOptions())]), alsoTypes: [actor]);
         var scope = ContractScopes.Bind("republished-schedule");
         await driver.TakeAll();
         var initial = new ScheduleHeader(new(RecurringSchedule.Interval, "PT10S"), "unused", 1)

@@ -6,7 +6,7 @@ using Elsa.Primitives.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using Native = Kernel.Native;
 
@@ -47,7 +47,7 @@ public sealed class LogOnKernelTests
         using var module = declarations.BuildServiceProvider();
         var log = Assert.Single(module.GetServices<Elsa.Activities.ActivityRegistration>(), registration => registration.Descriptor.Type == LogKey);
         Assert.IsType<Log>(log.Create(services));
-        var transition = await new RegisteredLeafInvocation().RunAsync(services, call with { CreateActivity = log.Create },
+        var transition = await new RegisteredLeafInvocation().RunAsync(services, call with { ActivationRegistration = log },
             CancellationToken.None);
 
         Assert.Equal((Native.TransitionKind.Complete, "Done"), (transition.Kind, transition.Outcome));
@@ -63,9 +63,9 @@ public sealed class LogOnKernelTests
     {
         var message = new ActivityInputContract("message", "Message", new ValueTypeDescriptor("String"), false, true, false, null, ActivityValuePolicy.Default);
         var root = Sequence("root",
-            InstalledActivityTests.Installed("log", Literal("message", "Acme order shipped", "String"), alias: LogKey, outcomes: ["Done"], extraInputs: [message]),
+            InstalledActivityTests.Installed("log", Literal("message", "Acme order shipped", "String"), alias: LogKey, outcomes: ["Done"], extraInputs: [message], version: VersionOf(LogKey)),
             SetOutput("after", "after", Literal("value", "went on", "String")));
-        var workflow = MapPrototype(Executable(root));
+        var workflow = MapShipped(Executable(root));
         var entries = new LogEntries();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(LogEntries.Runner(), LogEntries.Services(entries)).ExecuteAsync });

@@ -61,7 +61,7 @@ internal static class EventIdentityChecks
         var scope = ContractScopes.Bind("native-publication");
         var probe = new Probe([("event:Order-7", "wait")], wire);
         var adapter = new ActorAdapter(store, probe);
-        var native = new Kernel.WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]);
+        var native = new Kernel.WorkflowActor.WorkflowActor([new NativeExecutionModel(registry, new NativeOptions())]);
         var router = new ActorTypeRouter(adapter, new Dictionary<string, IActorType>
         {
             [native.Type] = new ActorAdapter(store, native)

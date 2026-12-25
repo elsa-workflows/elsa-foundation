@@ -37,7 +37,7 @@ internal static class NativeMigrationApplyChecks
             .Add(DefinitionWithJob("source", TimeSpan.FromSeconds(5)))
             .Add(DefinitionWithJob("changed-timeout", TimeSpan.FromSeconds(6)))
             .Add(DefinitionWithJob("same-timeout", TimeSpan.FromSeconds(5)));
-        var adapter = foundation.Bind(new PublicWorkflow([new NativeExecutionModel(registry), new PlanSink()]));
+        var adapter = foundation.Bind(new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions()), new PlanSink()]));
         var worker = new Worker("queued-job-migration", 0, store, adapter, new WorkerOptions { Monotonic = () => 0, PassTurnBudget = 1 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var changedPlan = (await runtime.StartAsync(scope, "changed-plan", new(PlanSink.Key, "changed-plan"))).Actor!.Value;
@@ -73,7 +73,7 @@ internal static class NativeMigrationApplyChecks
                 Json.Write(new MigrationRequest("source", destination, plan)));
 
         static Workflow DefinitionWithJob(string id, TimeSpan timeout) => Wf.Workflow(id, TestWf.Sequence("sequence",
-            TestWf.AsBackground(new Node("background", typeof(CallService)) { JobTimeout = timeout })));
+            TestWf.Job<CallService>("background", timeout)));
     }
 
     private static async Task VerifyVersionHoldAsync(Action<bool, string> check)
@@ -89,7 +89,7 @@ internal static class NativeMigrationApplyChecks
         var runtime = new PublicRuntime(edge, reads);
         var native = new NativeExecutionModel(new WorkflowRegistry()
             .Add(Definition("source", "ready", "source tail")).Add(Definition("target", "ready", "target tail"))
-            .Add(Wf.Workflow("done", Wf.Set("tail", "output", "complete"), ("output", null))));
+            .Add(Wf.Workflow("done", Wf.Set("tail", "output", "complete"), ("output", null))), new NativeOptions());
         var current = new PublicWorkflow([native, new PlanSink()]);
         var actor = (await runtime.StartAsync(scope, "version-start", NativeExecutionModel.Start("source"))).Actor!.Value;
         var ended = (await runtime.StartAsync(scope, "ended-start", NativeExecutionModel.Start("done"))).Actor!.Value;
@@ -102,9 +102,7 @@ internal static class NativeMigrationApplyChecks
         var endedBefore = (await reads.GetAsync(scope, ended))!.Header;
 
         now += 20_000;
-        // A checkpoint carries the lowest version that can read it, which can be below the model's current one.
-        // The older owner is therefore one version below what these two checkpoints carry.
-        var oldModel = new OldNative(Math.Min(await StoredVersionAsync(actor), await StoredVersionAsync(ended)) - 1);
+        var oldModel = new OldNative(native.StateVersion - 1);
         await using var older = await ActivateAsync("version-older", new PublicWorkflow([oldModel, new PlanSink()]));
         var target = new Contract.Target.Ref(actor);
         await edge.SendAsync(scope, target, "wait-for-stale", Contract.Kinds.Migrate,
@@ -152,8 +150,6 @@ internal static class NativeMigrationApplyChecks
             return await new DurableHost([worker]).ActivateAsync(0)
                 ?? throw new InvalidOperationException("The version witness could not acquire its owner.");
         }
-        async Task<int> StoredVersionAsync(Contract.ActorRef reference) =>
-            Json.Read<JsonElement>((await reads.GetAsync(scope, reference))!.Header.TypeData).GetProperty("Version").GetInt32();
     }
 
     private static async Task VerifyAsync(string mode, bool loseAfterLanding, Action<bool, string> check)
@@ -174,7 +170,7 @@ internal static class NativeMigrationApplyChecks
             .Add(sourceDefinition)
             .Add(targetDefinition)
             .Add(Definition("bad-wait", "other", "unexpected"));
-        var type = new PublicWorkflow([new NativeExecutionModel(registry), new PlanSink()]);
+        var type = new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions()), new PlanSink()]);
         var loseMigration = false;
         var lost = 0;
         var wire = new CountingStore(store, () => { }, (batch, landed) =>

@@ -34,7 +34,7 @@ internal static class LabelChecks
             // K10: a published version carries its definition as the definition label, also when a parent starts it.
             .Add(VersionOf("invoices", Workflow("invoices@3", Event("wait", "never"))))
             .Add(Workflow("invoicing", Sequence("root", Dispatch("child", "invoices@3", wait: false), Event("wait", "never"))));
-        var model = new NativeExecutionModel(registry, new NativeExecutionOptions { Expressions = new EchoExpressions() });
+        var model = new NativeExecutionModel(registry, new NativeOptions { Expressions = new EchoExpressions() });
         await using var driver = new ContractWorkload.InMemoryDriver(4, Flaw.None, new PublicWorkflow([model]), authorizeOperator: (_, _) => true);
         var scope = ContractScopes.Bind("labels");
         var runtime = new PublicRuntime(driver.Ingress, driver.Reads);

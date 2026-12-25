@@ -17,7 +17,7 @@ foreach (var c in cases)
     var world = new World(new Config(2, 1, Flaw.None, Native: true)) { Auto = true };
     var target = InstanceRef.In(0, "scope-proof"); var owner = 0;
     Actor Actor() => world.Of(owner, 0);
-    var session = Wf.Node<ScopeSession>("session").With(
+    var session = TestWf.Node<ScopeSession>("session").With(
         TestWf.Sequence("entry", Wf.Set("change", "counter", 1), Wf.Set("fallback", "outer-read", Binding.Var("outer")), TestWf.Event("wait", "entry-release")),
         Wf.Set("action", "observed", Binding.Var("counter")));
     var root = c.nested ? TestWf.Flowchart("flow", [session, Wf.Set("returned", "returned", true)], [new("session", "returned")]) : session;

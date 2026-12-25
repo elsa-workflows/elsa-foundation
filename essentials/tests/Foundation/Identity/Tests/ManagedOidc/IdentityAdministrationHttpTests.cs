@@ -171,7 +171,7 @@ public sealed class IdentityAdministrationHttpTests : ExternalAuthenticationHttp
     }
 
     [Fact]
-    public async Task Administration_endpoints_declare_their_owner_API_denial_and_complete_dedicated_permissions()
+    public async Task Administration_endpoints_declare_their_owner_and_complete_dedicated_permissions()
     {
         await using var host = await HttpHost.Start();
         var endpoints = host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
@@ -179,7 +179,6 @@ public sealed class IdentityAdministrationHttpTests : ExternalAuthenticationHttp
         Assert.Equal(6, endpoints.Length);
         foreach (var endpoint in endpoints)
         {
-            Assert.NotNull(endpoint.Metadata.GetMetadata<IDisableCookieRedirectMetadata>());
             Assert.Equal(typeof(Elsa.Foundation.Identity.ExternalAuthentication.Api.ExternalAuthenticationApiFeature).Assembly.GetName().Name,
                 endpoint.Metadata.GetMetadata<EndpointOwnershipMetadata>()!.OwnerId);
             var name = endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()!.EndpointName;

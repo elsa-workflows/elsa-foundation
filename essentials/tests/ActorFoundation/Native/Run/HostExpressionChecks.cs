@@ -14,7 +14,7 @@ internal static class HostExpressionChecks
 {
     private sealed class Evaluator : INativeExpressions
     {
-        public int Opened, Closed, Named, Collections;
+        public int Opened, Closed, Collections;
 
         public INativeExpressionSession Open(CancellationToken cancellationToken)
         {
@@ -39,7 +39,6 @@ internal static class HostExpressionChecks
                     "below-two" => JsonValue.Create(Number(variables["i"]) < 2),
                     "loop-items" => ++owner.Collections == 1 ? new JsonArray(3, 5) : throw new InvalidOperationException("collection rebound"),
                     "fail-second" => ++_counts < 2 ? JsonValue.Create(true) : throw new InvalidOperationException("second read"),
-                    "name-then-fail" => ++owner.Named < 2 ? JsonValue.Create("hx-go") : throw new InvalidOperationException("read at resume"),
                     "fail" => throw new InvalidOperationException("the expression threw"),
                     var other => throw new ArgumentException($"no program '{other}'"),
                 };
@@ -105,9 +104,7 @@ internal static class HostExpressionChecks
         yield return Workflow("hx-fail", Set("s", "a", Host("JavaScript", "fail")), ("a", null));
         // A composite reads its inputs again at every callback: a condition that fails the second time faults the loop.
         yield return Workflow("hx-fail-callback", While("loop", Host("JavaScript", "fail-second"), Set("inc", "i", Expr("i + 1"))), ("i", 0));
-        // A stateful activity reads its inputs again when it resumes: an event name that fails then faults the activity.
-        yield return Workflow("hx-fail-resume", Event("wait", Host("JavaScript", "name-then-fail")));
-        foreach (var child in new[] { "hx-fail", "hx-fail-callback", "hx-fail-resume" })
+        foreach (var child in new[] { "hx-fail", "hx-fail-callback" })
             yield return Workflow("hx-parent-" + child, Sequence("root", Dispatch("child", child, wait: true).Capture("result"), Hold()), ("result", null));
     }
 
@@ -136,7 +133,7 @@ internal static class HostExpressionChecks
                 return on.State($"0/{id}");
             }
             string? Output(NativeState? state) => state?.Variables.GetValueOrDefault("output")?.GetValue<string>();
-            ActivityFault? Fault(NativeState? parent) => Values.To<ActivityFault>(Values.To<DispatchResult>(parent?.Variables.GetValueOrDefault("result"))?.Fault);
+            ActivityFault? Fault(NativeState? parent, Owner? on = null) => Values.To<ActivityFault>((on ?? owner).Fault(Values.To<DispatchResult>(parent?.Variables.GetValueOrDefault("result"))?.ChildWorkflowExecutionId));
 
             var values = Output(await Run(owner, "hx-values", new JsonObject { ["order"] = new JsonObject { ["id"] = "o-7" } }));
             check(values == "8 5 o-7 Liquid:String",
@@ -166,18 +163,12 @@ internal static class HostExpressionChecks
             var callback = Fault(await Run(owner, "hx-parent-hx-fail-callback"));
             check(callback is { Code: "expression.failed" } && callback.Message.Contains("Node 'loop', input 'Condition'", StringComparison.Ordinal),
                 $"{mode}: one that throws when a composite reads it again faults the composite ({callback?.Message})");
-            await Run(owner, "hx-parent-hx-fail-resume");
-            await Events.PublishAsync(store, new EventRow("event:hx-go", $"ev-hx-go-{mode}", "null", Environment.TickCount64 + 60_000));
-            await owner.PumpAsync(poll: true, until: () => Fault(owner.State($"0/hx-parent-hx-fail-resume-{mode}")) is not null, keepPolling: true, timeoutMs: 5000);
-            var resumed = Fault(owner.State($"0/hx-parent-hx-fail-resume-{mode}"));
-            check(resumed is { Code: "expression.failed" } && resumed.Message.Contains("Node 'wait', input 'EventName'", StringComparison.Ordinal) && resumed.Message.Contains("read at resume", StringComparison.Ordinal),
-                $"{mode}: one that throws when a waiting activity resumes faults that activity ({resumed?.Message})");
             var unavailable = await Run(away, "hx-values");
             var committed = unavailable is null ? "" : System.Text.Json.JsonSerializer.Serialize(unavailable);
             check(away.Status($"0/hx-values-{mode}") == InstanceStatus.Faulted && unavailable?.Variables.GetValueOrDefault("sum") is null &&
                   !committed.Contains("expression.failed", StringComparison.Ordinal),
                 $"{mode}: a host whose evaluator is unavailable abandons the turn, committing no activity fault ({away.Status($"0/hx-values-{mode}")})");
-            var none = Fault(await Run(bare, "hx-parent-hx-fail"));
+            var none = Fault(await Run(bare, "hx-parent-hx-fail"), bare);
             check(none is { Code: "expression.failed" } && none.Message.Contains("composes no evaluator", StringComparison.Ordinal),
                 $"{mode}: on a host with no evaluator a host expression faults its activity ({none?.Message})");
         }

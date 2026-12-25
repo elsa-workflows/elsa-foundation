@@ -1,6 +1,4 @@
-using System.Data;
 using System.Data.Common;
-using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -463,52 +461,6 @@ public sealed partial class EfStore
             ? $"""{Locked(ids)}UPDATE "elsa_engine_partition" SET "Owner" = NULL FROM l WHERE {Pid} = l."Id" AND ({mine})"""
             : Q($"""UPDATE "elsa_engine_partition" SET "Owner" = NULL WHERE "Id" IN ({ids}) AND ({mine})"""), cancellationToken);
         if (pinned is not null) await pinned.CommitAsync(cancellationToken);
-    }
-
-    /// <summary>One query over an owned set: the one-partition poll with its predicate over the set, each row compared with its own partition's epoch.</summary>
-    public async ValueTask<Polled> PollAsync(IReadOnlyCollection<PartitionFence> owned, TimeSpan horizon, int limit, CancellationToken cancellationToken = default)
-    {
-        StoreBatchRules.RequireDistinct(owned);
-        if (owned.Count == 0) return new([], 0);
-        if (_ordinaryRoots?.FixedPartition is not null)
-        {
-            var fence = owned.Single();
-            return await PollAsync(fence.Partition, fence.Epoch, horizon, limit, cancellationToken);
-        }
-        await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken, genericPlans: PostgresSetPoll(db));
-        return await PollOwnedAsync(db, owned, horizon, limit, cancellationToken);
-    }
-
-    private async ValueTask<Polled> PollOwnedAsync(KernelDb db, IReadOnlyCollection<PartitionFence> owned,
-        TimeSpan horizon, int limit, CancellationToken cancellationToken)
-    {
-        var poll = PollSql(db);
-        var ordered = owned.OrderBy(f => f.Partition).ToArray();
-        // The PostgreSQL set poll takes the owned partitions and their epochs as two array parameters (PostgresRootWorkerStatements.SetPoll),
-        // so its text is the same for every owner; the other polls get the set written into their partition predicate.
-        var set = PostgresSetPoll(db);
-        if (!set)
-        {
-            var single = Q("""m."Partition" = {0} AND m."Seen" < {1}""");
-            if (!poll.Contains(single, StringComparison.Ordinal)) throw new InvalidOperationException("The poll has no partition predicate where the set poll replaces it.");
-            poll = poll.Replace(single, Q($"""m."Partition" IN ({List(ordered.Select(f => f.Partition))}) AND m."Seen" < {EpochOf(owned, "m.\"Partition\"")}"""), StringComparison.Ordinal);
-        }
-        object[] args = set ? [ordered.Select(f => f.Partition).ToArray(), ordered.Select(f => f.Epoch).ToArray()] : [];
-        if (SamplesAuthoredCohortWithholding(db))
-        {
-            var (actors, revisions) = await ReadWithheldCohortsAsync(db, owned, limit, cancellationToken);
-            args = RootCohortStatements.For(db).WithDecisions(args, actors, revisions);
-        }
-        var sql = set
-            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, poll, "{0}", "{1}", (long)horizon.TotalMilliseconds, limit, "{2}", "{3}")
-            : string.Format(System.Globalization.CultureInfo.InvariantCulture, poll, 0, 0, (long)horizon.TotalMilliseconds, limit, "{0}", "{1}");
-        if (_ordinaryRoots is { } root)
-        {
-            var result = ToGeneratedPoll(await db.Database.SqlQueryRaw<GeneratedPollRow>(sql, args).ToListAsync(cancellationToken), root, db);
-            return await ParkReader.WithParkFactsAsync(db, result, RootSelfIssuer, cancellationToken);
-        }
-        return ToPolled(await db.Database.SqlQueryRaw<PollRow>(sql, args).ToListAsync(cancellationToken));
     }
 }
 

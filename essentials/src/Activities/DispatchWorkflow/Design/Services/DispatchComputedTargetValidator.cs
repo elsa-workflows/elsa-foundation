@@ -18,7 +18,7 @@ internal sealed class DispatchComputedTargetValidator(
     IActivityStructureService activityStructureService,
     IActivityDefinitionLookup activityDefinitionLookup) : IDraftValidator
 {
-    private static readonly string DispatchDefinitionId = ActivityCatalogStableIds.DefinitionId(typeof(DispatchWorkflowActivity).FullName!)!;
+    private static readonly string DispatchDefinitionId = ActivityCatalogStableIds.DefinitionId(DispatchWorkflowConstants.ActivityType)!;
 
     // A literal is pinned at publication, and Object compiles to a literal as well; a secret reference is refused
     // there; Default leaves the input unbound.

@@ -67,9 +67,8 @@ portable-parameter failures are not collapsed by a blanket path/type deduplicati
   null instead. A name looked up in a list, text, number or Boolean always fails, with `VF-SEL-003`. A null source, a
   null on the way and a null member all read as null, and the input's own null rule applies.
 
-  A step that waits, such as an Event, reads its inputs again when it resumes. It read the member when it started, so
-  a member that is gone by then reads as null. The step carries on if the input accepts null, and otherwise fails with
-  `VF-ACT-004` (#6955). A While reads its condition before each pass, so a member missing by then fails the run.
+  A step that waits, such as an Event, resumes with the inputs it started with. A While reads its condition before each
+  pass, so a member missing by then fails the run.
 
   Some values leave a member out instead of storing null: a query parameter or header the caller did not send, or a
   .NET property that is not written when null. Picking one of these fails in the same way. To accept its absence,

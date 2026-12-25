@@ -1,6 +1,5 @@
 using Kernel.Foundation.Hosting;
 using System.Runtime.CompilerServices;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 
@@ -23,26 +22,6 @@ public sealed partial class EfStore
             throw new NotSupportedException("A SQLite root node requires the shipped context and owned commits.");
         // Ended roots settle their physical FIFO without a model, including actors that withhold by header alone.
         return InstallWorkerScope(new(null, [], discover: true) { AuthoredWithholds = withholds, SettlesEndedMailbox = true });
-    }
-
-    // The discovered birth join already limits creators to their exact tenant/reference envelope.
-    private static string SqliteRootPollScope(bool authoredCohort)
-    {
-        var withheld = authoredCohort ? $"""
-            OR (m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" >= 'operator/' AND m."Id" < 'operator0' AND {SqliteCohortDecision})
-            """ : "";
-        return $"""
-        AND m."EventMatch" IS NULL AND (m."InboxScope" = 0 OR (
-            m."InboxScope" IN ({RootTimedJobScope}, {InboxKey.FoundationOccurrenceScope}/*root-self-scope*/) AND EXISTS (
-                SELECT 1 FROM "elsa_engine_actor" i
-                WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
-                    AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant"
-                    AND NOT i."Retired" AND (i."ParkAt" IS NULL OR
-                        m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" >= 'operator/' AND m."Id" < 'operator0'
-                        OR (m."InboxScope" IN (/*park-input-scopes*/) AND i."ParkClearing" IS NULL AND m."ReplyTo" IS NULL))
-                    AND (i."ParkAt" IS NOT NULL {withheld} OR {NoEarlierReleasedCohort}) /*root-child-visible*/)))
-        /*root-child-ledger*/
-        """;
     }
 
     internal static Task<bool> SqliteHeldOperatorCapacityReachedAsync(KernelDb db, string actor, int partition, int limit, CancellationToken token) =>

@@ -78,7 +78,7 @@ internal static class PostgresRootParkedOperatorChecks
             ("job-pending", () => LiveJobParkSet(publishFirst: false)), ("job-terminate", () => LiveJobParkSet(publishFirst: false, terminate: true)),
             ("job-published", () => LiveJobParkSet(publishFirst: true)),
             ("joint-recovery", ComposedParkRecoveryAsync),
-            ("cohort", WithheldReleasedCohortAsync), ("cohort-progress", ReleasedCohortCandidateProgressAsync), ("arrivals", ArrivalsSet),
+            ("withheld", WithheldArrivalAsync), ("withheld-progress", WithheldProgressAsync), ("arrivals", ArrivalsSet),
             ("reread", RereadAfterKeepSet), ("clearing", ClearingSet), ("then-delete", ThenDeleteSet), ("delete", DeleteSet), ("jobs", JobsInspection)
         ];
         if (only is not null && parts.All(part => part.Name != only))
@@ -886,7 +886,7 @@ internal static class PostgresRootParkedOperatorChecks
             EfStore.RootImage? parked = null;
             string? clearingSelection = null;
             var admittedAfterRecover = false;
-            var releasedBeforeControl = false;
+            var heldBeforeControl = false;
             var refusedDuringClearing = false;
             set.Write = async (writer, batch, token) =>
             {
@@ -900,7 +900,7 @@ internal static class PostgresRootParkedOperatorChecks
                     Check(await write.Database.ExecuteSqlInterpolatedAsync($"""
                         UPDATE "elsa_engine_message" SET "Due" = 0
                         WHERE "Target" = {before.Actor.Id} AND "Kind" = {Kinds.Terminate} AND NOT "Done"
-                        """, token) == 1, "the delayed Park-selected Terminate matures behind the released cohort");
+                        """, token) == 1, "the delayed Park-selected Terminate matures");
                     admittedAfterRecover = await set.SendAsync(recovering, "after-recover", "after-recover");
                 }
                 if (result.Landed && withheldPark is { } withheld &&
@@ -923,7 +923,7 @@ internal static class PostgresRootParkedOperatorChecks
                         """, token) == 1, "the earlier Suspend matures between the two Recover commands");
                 }
                 if (result.Landed && batch.Turns.Any(turn => turn.FoundationRootOperator?.Id == "old-park-terminate"))
-                    releasedBeforeControl = set.Probe.Saw(recovering, "arrival-1") && set.Probe.Saw(recovering, "arrival-2");
+                    heldBeforeControl = set.Probe.Saw(recovering, "held-before-park") && !set.Probe.Saw(recovering, "arrival-1");
                 if (result.Landed && clearingSelection is { } selected &&
                     batch.Turns.Any(turn => turn.Journal?.StartsWith("""{"Outcome":"clearing",""", StringComparison.Ordinal) == true))
                     refusedDuringClearing = await SendOperatorAsync(clearing, "during-clearing", Contract.Kinds.Recover, selected, token)
@@ -931,8 +931,8 @@ internal static class PostgresRootParkedOperatorChecks
                 return result;
             };
             var owner = await set.OwnAsync();
-            recovering = await set.StartAsync("cohort");
-            Check(await set.SendAsync(recovering, "cohort-fault", "fail"), "the joint profile admits input that opens a Park");
+            recovering = await set.StartAsync("recovering");
+            Check(await set.SendAsync(recovering, "recovering-fault", "fail"), "the joint profile admits input that opens a Park");
             var heldRequest = await set.HeldSendAsync(recovering, "held-before-park", null, "held-before-park");
             Check(heldRequest is not null,
                 "a held direct call is admitted behind the fault before the Park opens");
@@ -966,15 +966,15 @@ internal static class PostgresRootParkedOperatorChecks
             await set.AnsweredOnceAsync(heldRequest!, recovered.AsOf,
                 reply => reply is { Channel: "response", Error: null, Item: "released" }, "the resumed direct reply");
             set.Answered("old-park-terminate", "StaleSelection");
-            Check(admittedAfterRecover && releasedBeforeControl && recovered is { Status: InstanceStatus.Running, ParkAt: null } &&
+            Check(admittedAfterRecover && heldBeforeControl && recovered is { Status: InstanceStatus.Running, ParkAt: null } &&
                 recovered.Revision > arrivalsKept.Revision && set.Probe.InputKinds(recovering) is
-                    [Contract.Kinds.Start, "fail", "arrival-1", "arrival-2", "held-before-park", "after-recover"] &&
+                    [Contract.Kinds.Start, "fail", "held-before-park", "arrival-1", "arrival-2", "after-recover"] &&
                 ReferenceEquals(set.Owner, owner) && !set.StoodDown,
-                "Recover releases both arrivals in order ahead of the old control and post-recovery input");
+                "after Recover, the held call, the old control, both arrivals and the later input go in the order they arrived");
             Check(await SendOperatorAsync(recovering, "stale-recover", Contract.Kinds.Recover, selection, stop) is { Outcome: Contract.AdmissionOutcome.Refused },
                 "public ingress refuses a spent Park selection");
 
-            var withheld = await set.StartAsync("withheld-cohort", Probe.WithheldBody);
+            var withheld = await set.StartAsync("withheld-input", Probe.WithheldBody);
             set.Probe.FailsOn.Add((withheld.Id, Contract.Kinds.Terminate));
             Check(await set.TerminateAsync(withheld, "faulting-control"),
                 "a selected control reaches a running actor that withholds by header");
@@ -1100,24 +1100,24 @@ internal static class PostgresRootParkedOperatorChecks
                     Json.Write(new Contract.OperatorCommand(parkSelection, ExpectedTarget: actor)), cancellationToken: token);
         }
 
-        async Task WithheldReleasedCohortAsync()
+        async Task WithheldArrivalAsync()
         {
-            await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA withheld_cohort", stop);
-            var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "withheld_cohort" }.ConnectionString;
-            var cohortOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
-            KernelDb OpenCohort() => OpenStore(cohortOptions);
-            await using var set = new Set("withheld-cohort", OpenCohort, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
+            await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA withheld_arrival", stop);
+            var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "withheld_arrival" }.ConnectionString;
+            var withheldOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
+            KernelDb OpenWithheld() => OpenStore(withheldOptions);
+            await using var set = new Set("withheld-arrival", OpenWithheld, inBatch, tenant, stop) { UsesAuthoredWithholding = true };
             await set.InstallAsync();
             var first = (Worker)await set.OwnAsync();
-            var root = await set.StartAsync("withheld-released-cohort", Probe.WithheldBody);
+            var root = await set.StartAsync("withheld-released", Probe.WithheldBody);
             set.Probe.FailsOn.Add((root.Id, Contract.Kinds.Terminate));
             Check(await set.TerminateAsync(root, "faulting-control"), "a running withheld root accepts the control that opens its Park");
             await set.DriveAsync(root, image => image is { Revision: 3, Status: InstanceStatus.Faulted });
-            Check(await set.SendAsync(root, "cohort-held", "cohort-held"), "the withholding fixture admits an arrival while parked");
+            Check(await set.SendAsync(root, "held-arrival", "held-arrival"), "the withholding fixture admits an arrival while parked");
             var park = await set.DriveAsync(root, image => image is { Revision: 4, Status: InstanceStatus.Faulted });
             var selection = await set.ParkSelectionAsync(root, 2);
             Check(await set.OperateAsync(root, "old-control", Kinds.Terminate, selection, reply: true, dueAt: park.AsOf + 120_000) &&
-                await set.OperateAsync(root, "recover-cohort", Kinds.Recover, selection),
+                await set.OperateAsync(root, "recover-withheld", Kinds.Recover, selection),
                 "the Park admits an immediate Recover and an earlier delayed Terminate");
             await set.DriveAsync(root, image => image is { Revision: 5, Status: InstanceStatus.Running });
             var epoch = first.Epoch;
@@ -1129,23 +1129,22 @@ internal static class PostgresRootParkedOperatorChecks
                 """);
             await set.DriveAsync(root, image => image is { Revision: 6, Status: InstanceStatus.Running, Suspended: false });
             set.Answered("old-control", "StaleSelection");
-            await using var read = OpenCohort();
-            Check(replacement.Epoch > epoch && replacement.Owns && !set.Probe.Saw(root, "cohort-held") &&
+            await using var read = OpenWithheld();
+            Check(replacement.Epoch > epoch && replacement.Owns && !set.Probe.Saw(root, "held-arrival") &&
                 await read.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {park.Actor.Id} AND "Kind" = 'cohort-held'
-                        AND NOT "Done" AND "KeptBy" IS NULL AND "ReleasedBy" = 1) AS "Value"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {park.Actor.Id} AND "Kind" = 'held-arrival'
+                        AND NOT "Done" AND "KeptBy" IS NULL) AS "Value"
                     """).SingleAsync(stop),
-                "after takeover a selected control settles while the authored-withheld cohort keeps its exact release generation");
+                "after takeover a selected control settles while the restored arrival waits for the actor to take it");
         }
 
-        async Task ReleasedCohortCandidateProgressAsync()
+        async Task WithheldProgressAsync()
         {
-            await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA bounded_cohort_sample", stop);
-            var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "bounded_cohort_sample" }.ConnectionString;
-            var observation = new RaceHook(settings);
-            var sampleOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).AddInterceptors(observation).Options;
-            KernelDb OpenSample() => OpenStore(sampleOptions);
-            await using var set = new Set("bounded-cohort-sample", OpenSample, inBatch, tenant, stop)
+            await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA withheld_progress", stop);
+            var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "withheld_progress" }.ConnectionString;
+            var progressOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).Options;
+            KernelDb OpenProgress() => OpenStore(progressOptions);
+            await using var set = new Set("withheld-progress", OpenProgress, inBatch, tenant, stop)
             {
                 UsesAuthoredWithholding = true, PollLimit = 1, PartitionCount = 2
             };
@@ -1155,22 +1154,22 @@ internal static class PostgresRootParkedOperatorChecks
             var partition = new InstanceRef((await set.ImageAsync(withheld)).Actor.Id).Partition;
             var offerable = await StartInPartitionAsync("offerable");
             var tail = await StartInPartitionAsync("tail");
-            Check(set.Owner is Worker sampledOwner && sampledOwner.ClaimedPartitions().Order().SequenceEqual(new[] { 0, 1 }),
-                "the bounded cohort fixture polls under an owned set of two partitions");
+            Check(set.Owner is Worker owner && owner.ClaimedPartitions().Order().SequenceEqual(new[] { 0, 1 }),
+                "the fixture polls under an owned set of two partitions");
             set.Probe.FailsOn.Add((withheld.Id, Contract.Kinds.Terminate));
             Check(await set.SendAsync(offerable, "offerable-fault", "fail") && await set.TerminateAsync(withheld, "withholding-fault"),
                 "two roots open their Parks under different withholding decisions");
             await set.DriveAsync(offerable, row => row is { Revision: 2, Status: InstanceStatus.Faulted });
             await set.DriveAsync(withheld, row => row is { Revision: 3, Status: InstanceStatus.Faulted });
-            Check(await set.SendAsync(offerable, "offerable-arrival", "blocking-cohort") &&
-                await set.SendAsync(withheld, "withheld-arrival", "withheld-cohort"),
+            Check(await set.SendAsync(offerable, "offerable-arrival", "blocking") &&
+                await set.SendAsync(withheld, "withheld-arrival", "withheld-input"),
                 "both Parks keep one arrival before Recover");
             var older = await set.DriveAsync(offerable, row => row is { Revision: 3, Status: InstanceStatus.Faulted });
             var younger = await set.DriveAsync(withheld, row => row is { Revision: 4, Status: InstanceStatus.Faulted });
             var olderSelection = await set.ParkSelectionAsync(offerable, 2);
             var youngerSelection = await set.ParkSelectionAsync(withheld, 2);
             var due = younger.AsOf + 120_000;
-            await using (var source = OpenSample())
+            await using (var source = OpenProgress())
             {
                 var epoch = await source.Partitions.Where(row => row.Id == partition).Select(row => row.Epoch).SingleAsync(stop);
                 for (var pass = 0; pass < 8; pass++)
@@ -1194,91 +1193,25 @@ internal static class PostgresRootParkedOperatorChecks
             {
                 await set.DriveAsync(offerable, row => row is { Revision: 4, Status: InstanceStatus.Running });
                 await set.DriveAsync(withheld, row => row is { Revision: 5, Status: InstanceStatus.Running });
-                await set.PassUntilAsync(() => set.Probe.CohortEntered.Task.IsCompleted);
+                await set.PassUntilAsync(() => set.Probe.BlockingEntered.Task.IsCompleted);
                 await set.ExecuteAsync($"""
                     UPDATE "elsa_engine_message" SET "Due" = 0
                     WHERE "Target" IN ({older.Actor.Id}, {younger.Actor.Id}) AND "Kind" = {Kinds.Terminate} AND NOT "Done"
                     """);
-                await ProbeSweepAsync(younger);
                 await set.ExecuteAsync($"""
                     INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
                     SELECT 'unrelated-' || key, 0, {partition}, {older.Actor.Id}, 'ordinary', {due}, 0, 0, 0, false
                     FROM generate_series(1, 2048) key
                     """);
-                await set.ExecuteAsync($"""ANALYZE "elsa_engine_message" """);
-                observation.CohortPlanPartition = partition;
-                observation.ObserveCohortPlan = true;
                 await set.DriveAsync(withheld, row => row is { Revision: 6, Status: InstanceStatus.Running });
                 set.Answered("younger-control", "StaleSelection");
-                var candidatePlan = observation.CohortPlan.SkipWhile(line => line.Trim() != "CTE picked").Skip(1)
-                    .TakeWhile(line => line.StartsWith("    ", StringComparison.Ordinal)).ToArray();
-                var boundedPlan = candidatePlan.Any(line => line.Contains("IX_elsa_engine_message_CohortGroups", StringComparison.Ordinal) &&
-                        (line.Contains("Index Scan", StringComparison.Ordinal) || line.Contains("Index Only Scan", StringComparison.Ordinal))) &&
-                    candidatePlan.Any(line => line.Contains("->  Limit", StringComparison.Ordinal)) &&
-                    candidatePlan.Any(line => line.Contains("Index Cond:", StringComparison.Ordinal) &&
-                        line.Contains("\"Seq\" <= ", StringComparison.Ordinal) && line.Contains(".\"Ceiling\"", StringComparison.Ordinal));
-                Check(boundedPlan, boundedPlan ? "the cohort window seeks within the sequence ceiling and limits candidates"
-                    : string.Join(Environment.NewLine, observation.CohortPlan));
                 Check(!set.AnsweredAny("older-control") && await set.ImageAsync(offerable) is { Revision: 4 } &&
-                    !set.Probe.Saw(withheld, "withheld-cohort") && !set.StoodDown,
+                    !set.Probe.Saw(withheld, "withheld-input") && !set.StoodDown,
                     "a one-row poll skips a blocked older candidate and settles the younger root's control");
             }
-            finally { set.Probe.ReleaseCohort.TrySetResult(); }
+            finally { set.Probe.ReleaseBlocking.TrySetResult(); }
             await set.DriveAsync(offerable, row => row is { Revision: 6, Status: InstanceStatus.Running });
             set.Answered("older-control", "StaleSelection");
-            await ProbeWideIdleOwnerAsync();
-
-            async Task ProbeWideIdleOwnerAsync()
-            {
-                await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA wide_idle_cohort", stop);
-                var wideSettings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = "wide_idle_cohort" }.ConnectionString;
-                var commands = new RaceHook(wideSettings);
-                var wideOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(wideSettings).AddInterceptors(commands).Options;
-                KernelDb OpenWide() => OpenStore(wideOptions);
-                var owner = new EfStore(OpenWide, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-                const int count = 1_024;
-                await ProductStore.PrepareAsync(OpenWide, stop, count);
-                await owner.PrepareOwnerAsync(stop);
-                owner.BindWorkerNode(set.Probe.Withholds);
-                var fences = (await owner.TakeAsync(Enumerable.Range(0, count).ToArray(), "wide-idle", FixtureLease, stop)).Taken;
-                try
-                {
-                    const int limit = 500;
-                    for (var pass = 0; pass < 3; pass++)
-                        Check((await owner.PollAsync(fences, TimeSpan.Zero, limit, stop)).Messages.Count == 0,
-                            "the default-sized idle owner returns an empty page");
-                    Check(fences.Count == count && commands.CohortWindows.Count == 3 &&
-                        commands.CohortWindows.All(window => window.Partitions.Length * window.PerPartition <= limit) &&
-                        commands.CohortWindows.SelectMany(window => window.Partitions).Distinct().Count() == count,
-                        "one bounded query per poll rotates across all 1,024 owned partitions");
-                    await using var write = OpenWide();
-                    var observedEpoch = fences.Single(fence => fence.Partition == 1).Epoch;
-                    await write.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
-                        SELECT 'operator/future-' || row, {InboxKey.FoundationOccurrenceScope}, 0, 'fixture', {Kinds.Terminate},
-                            {long.MaxValue}, 0, 0, 0, false FROM generate_series(1, 10000) row
-                        UNION ALL
-                        SELECT 'operator/observed-' || row, {InboxKey.FoundationOccurrenceScope}, 1, 'fixture', {Kinds.Terminate},
-                            0, {observedEpoch}, 0, 0, false FROM generate_series(1, 10000) row
-                        """, stop);
-                    await write.Database.ExecuteSqlRawAsync("""ANALYZE "elsa_engine_message" """, stop);
-                    foreach (var fence in fences.Where(fence => fence.Partition is 0 or 1))
-                    {
-                        for (var pass = 0; pass < 2; pass++)
-                        {
-                            commands.CohortPlan.Clear();
-                            commands.ObserveCohortPlan = true;
-                            Check((await owner.PollAsync(fence.Partition, fence.Epoch, TimeSpan.Zero, 1, stop)).Messages.Count == 0,
-                                "a partition full of future or observed controls offers no input");
-                            var summary = commands.CohortPlan.First(line => line.TrimStart().StartsWith("Buffers:", StringComparison.Ordinal));
-                            var blocks = Regex.Matches(summary, @"(?:hit|read)=(\d+)").Sum(match => int.Parse(match.Groups[1].Value,
-                                System.Globalization.CultureInfo.InvariantCulture));
-                            Check(blocks <= 32, $"the loaded empty poll uses {blocks} buffers within the 32-buffer allowance");
-                        }
-                    }
-                }
-                finally { await owner.ReleaseAsync(fences, stop); }
-            }
 
             async Task<Contract.ActorRef> StartInPartitionAsync(string prefix)
             {
@@ -1287,111 +1220,7 @@ internal static class PostgresRootParkedOperatorChecks
                     var started = await set.StartAsync($"{prefix}-{attempt}");
                     if (new InstanceRef((await set.ImageAsync(started)).Actor.Id).Partition == partition) return started;
                 }
-                throw new InvalidOperationException("The fixture did not place a root in the sampled partition.");
-            }
-
-            async Task ProbeSweepAsync(EfStore.RootImage waiting)
-            {
-                await using var source = OpenSample();
-                var fences = await source.Partitions.AsNoTracking().OrderBy(row => row.Id)
-                    .Select(row => new PartitionFence(row.Id, row.Epoch, row.Position)).ToArrayAsync(stop);
-                var epoch = fences.Single(fence => fence.Partition == partition).Epoch;
-                var sampler = new EfStore(OpenSample, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-                await sampler.PrepareOwnerAsync(stop);
-                sampler.BindWorkerNode(set.Probe.Withholds);
-                await MarkReleasedAsync(0);
-                for (var pass = 0; pass < 4; pass++)
-                {
-                    var offered = await sampler.PollAsync(fences, TimeSpan.Zero, 1, stop);
-                    Check(offered.Messages is [{ Message.Kind: "withheld-cohort" }],
-                        "a released input takes the only output slot before the waiting control");
-                }
-                await MarkReleasedAsync(epoch);
-                var found = false;
-                for (var pass = 0; pass < 8 && !found; pass++)
-                {
-                    Check(await set.OperateAsync(tail, $"new-tail-{pass}", Kinds.Terminate, set.Selections[tail], dueAt: pass + 1),
-                        "another backdated control is admitted with a distinct due group");
-                    var offered = await sampler.PollAsync(fences, TimeSpan.Zero, 1, stop);
-                    found = offered.Messages is [{ Message: { Kind: Kinds.Terminate } message }] &&
-                        message.Target.Id == waiting.Actor.Id && message.Operator?.RootParkFacts is not null;
-                }
-                Check(found, "the sampler revisits the missed control despite observed controls, future controls and continued admissions");
-                await ProbeRefreshAsync();
-
-                await set.ExecuteAsync($"""
-                    INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
-                    SELECT 'operator/earlier-due-' || row, {InboxKey.FoundationOccurrenceScope}, {partition}, 'other-source',
-                        {Kinds.Terminate}, -64 + row, 0, 0, 0, false FROM generate_series(1, 32) row
-                    """);
-                var wideSampler = new EfStore(OpenSample, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-                await wideSampler.PrepareOwnerAsync(stop);
-                wideSampler.BindWorkerNode(set.Probe.Withholds);
-                var loaded = await wideSampler.PollAsync(fences, TimeSpan.Zero, 128, stop);
-                Check(loaded.Messages.Any(row => row.Message.Kind == Kinds.Terminate &&
-                    row.Message.Target.Id == waiting.Actor.Id && row.Message.Operator?.RootParkFacts is not null),
-                    "one loaded poll reaches a selected control behind many distinct due groups");
-
-                async Task ProbeRefreshAsync()
-                {
-                    var refresh = new EfStore(OpenSample, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-                    await refresh.PrepareOwnerAsync(stop);
-                    refresh.BindWorkerNode(set.Probe.Withholds);
-                    var actor = waiting.Actor.Id;
-                    var original = await LastControlAsync();
-                    Check(await set.OperateAsync(withheld, "mature-after-sweep-start", Kinds.Terminate, set.Selections[withheld], dueAt: due),
-                        "a future control is admitted below the next sequence ceiling");
-                    var maturing = await LastControlAsync();
-                    await MarkReleasedAsync(0);
-                    Check((await refresh.PollAsync(partition, epoch, TimeSpan.Zero, 1, stop)).Messages is [{ Message.Kind: "withheld-cohort" }],
-                        "the first sampled page freezes before the released arrival takes its output slot");
-                    await MarkReleasedAsync(epoch);
-                    await MoveControlAsync(original, due);
-                    var tailActor = (await set.ImageAsync(tail)).Actor.Id;
-                    await set.ExecuteAsync($"""
-                        UPDATE "elsa_engine_message" SET "Seen" = {epoch}
-                        WHERE "Target" = {tailActor} AND "Kind" = {Kinds.Terminate} AND NOT "Done"
-                        """);
-                    Check(await set.OperateAsync(withheld, "admitted-after-sweep-start", Kinds.Terminate, set.Selections[withheld], dueAt: 0),
-                        "a ready control is admitted above the old ceiling");
-                    var newControl = await LastControlAsync();
-                    await set.ExecuteAsync($"""
-                        UPDATE "elsa_engine_message" SET "Due" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 25
-                        WHERE "Id" = {maturing} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
-                        """);
-                    await Task.Delay(50, stop);
-                    var remaining = new HashSet<string>(StringComparer.Ordinal) { maturing, newControl };
-                    for (var pass = 0; pass < 16 && remaining.Count != 0; pass++)
-                    {
-                        await set.ExecuteAsync($"""
-                            INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
-                            VALUES ({"operator/refresh-backdated-" + pass}, {InboxKey.FoundationOccurrenceScope}, {partition},
-                                'other-source', {Kinds.Terminate}, {100 + pass}, 0, 0, 0, false)
-                            """);
-                        var offered = await refresh.PollAsync(partition, epoch, TimeSpan.Zero, 1, stop);
-                        if (offered.Messages is [{ Message: { Kind: Kinds.Terminate } control }] &&
-                            control.Target.Id == actor && control.Operator is not null && remaining.Remove(control.InboxKey.Id))
-                            await MoveControlAsync(control.InboxKey.Id, due);
-                    }
-                    Check(remaining.Count == 0, "continued backdated admissions leave a newly due control and a post-ceiling admission offerable");
-                    await set.ExecuteAsync($"""
-                        DELETE FROM "elsa_engine_message" WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope}
-                            AND "Id" IN ({maturing}, {newControl})
-                        """);
-                    await MoveControlAsync(original, 0);
-
-                    Task<string> LastControlAsync() => source.Messages.Where(row =>
-                            row.Target == actor && row.InboxScope == InboxKey.FoundationOccurrenceScope && row.Kind == Kinds.Terminate && !row.Done)
-                        .OrderByDescending(row => row.Seq).Select(row => row.Id).FirstAsync(stop);
-
-                    Task MoveControlAsync(string id, long at) => set.ExecuteAsync($"""
-                        UPDATE "elsa_engine_message" SET "Due" = {at} WHERE "Id" = {id} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
-                        """);
-                }
-
-                Task MarkReleasedAsync(long seen) => set.ExecuteAsync($"""
-                    UPDATE "elsa_engine_message" SET "Seen" = {seen} WHERE "Target" = {waiting.Actor.Id} AND "Kind" = 'withheld-cohort' AND NOT "Done"
-                    """);
+                throw new InvalidOperationException("The fixture did not place a root in the shared partition.");
             }
         }
 
@@ -2959,29 +2788,10 @@ internal static class PostgresRootParkedOperatorChecks
         internal int Held => Volatile.Read(ref _held);
         // Holds the next Park facts read for the actor until database time reaches the given time. It writes nothing.
         internal void Hold(string actor, long until) => _hold = (actor, until);
-        internal bool ObserveCohortPlan { get; set; }
-        internal int? CohortPlanPartition { get; set; }
-        internal List<(int[] Partitions, int PerPartition)> CohortWindows { get; } = [];
-        internal List<string> CohortPlan { get; } = [];
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command is NpgsqlCommand cohort &&
-                cohort.CommandText.Contains("/* root-cohort-waiting */", StringComparison.Ordinal))
-            {
-                var partitions = (int[])cohort.Parameters[0].Value!;
-                CohortWindows.Add((partitions, (int)cohort.Parameters[9].Value!));
-                if (!ObserveCohortPlan || CohortPlanPartition is int partition && !partitions.Contains(partition)) return result;
-                ObserveCohortPlan = false;
-                var planOptions = new NpgsqlConnectionStringBuilder(connection) { Options = "-c enable_seqscan=off" };
-                await using var source = new NpgsqlConnection(planOptions.ConnectionString);
-                await source.OpenAsync(cancellationToken);
-                await using var explain = new NpgsqlCommand("EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) " + cohort.CommandText, source);
-                foreach (NpgsqlParameter parameter in cohort.Parameters) explain.Parameters.Add(parameter.Clone());
-                await using var plan = await explain.ExecuteReaderAsync(cancellationToken);
-                while (await plan.ReadAsync(cancellationToken)) CohortPlan.Add(plan.GetString(0));
-            }
             if (_hold is { } hold && command.CommandText.Contains("octet_length(", StringComparison.Ordinal) &&
                 command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, hold.Actor)))
             {
@@ -3042,8 +2852,8 @@ internal static class PostgresRootParkedOperatorChecks
             RecordedJobPlans.Contains(header.Ref.Id) ? new([], [new(FaultingJob, null)], []) :
             LiveJobPlans.Contains(header.Ref.Id) ? new([], [new(LiveJob, null)], []) : new([], [], []);
         internal TaskCompletionSource JobEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal TaskCompletionSource CohortEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal TaskCompletionSource ReleaseCohort { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource BlockingEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource ReleaseBlocking { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
         {
             if (job.Key == FaultingJob) return "published";
@@ -3075,10 +2885,10 @@ internal static class PostgresRootParkedOperatorChecks
                 throw new InvalidOperationException(Fault);
             }
             turn.State = "{\"running\":true}";
-            if (turn.Inbox is [{ Kind: "blocking-cohort" }])
+            if (turn.Inbox is [{ Kind: "blocking" }])
             {
-                CohortEntered.TrySetResult();
-                return new(ReleaseCohort.Task.WaitAsync(cancellationToken));
+                BlockingEntered.TrySetResult();
+                return new(ReleaseBlocking.Task.WaitAsync(cancellationToken));
             }
             if (turn.Inbox.Any(input => input.Kind == Contract.Kinds.Terminate)) turn.End(Contract.ActorStatus.Cancelled);
             if (turn.Inbox is [{ Kind: "end-faulted" }]) turn.End(Contract.ActorStatus.Faulted, "ordinary input ended the actor");

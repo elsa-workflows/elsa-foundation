@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -6,17 +5,6 @@ namespace Kernel.EntityFramework;
 public sealed partial class EfStore
 {
     internal const string RootChildCascadeWire = ChildWirePrefix + "cascade/1";
-    internal static readonly string RootChildCascadeRow =
-        FormattableString.Invariant($"""(m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Start" = '{RootChildCascadeWire}')""");
-    internal static readonly string RootChildCascadePollFilter = $"""
-        AND ({RootChildCascadeRow} OR NOT EXISTS (
-            SELECT 1 FROM "elsa_engine_child_cascade" children WHERE children."Reference" = b."Reference"))
-        """;
-    private static readonly string RootChildPriorityPoll = $"""
-        {RootChildCascadeRow} OR EXISTS (SELECT 1 FROM "elsa_engine_actor" child
-            WHERE child."Id" = m."Target" AND child."Partition" = m."Partition" AND child."Suspended"
-            AND {RootChildTerminatePredicate("m", "child")}) OR
-        """;
     internal sealed record RootCascadeJobs(JobRegistration[] Entries);
     internal sealed record RootCascadeJobPage(WorkerRoot Parent, JobRegistration[] Jobs);
     internal sealed record RootChildCascade(WorkerRoot Parent, long Revision, int Cursor, CreationAddress[] Children,

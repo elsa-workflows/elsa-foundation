@@ -133,7 +133,17 @@ export type PersistenceMode = "Durable" | "Balanced" | "Ephemeral";
 /** Whether a run's inspection evidence is exact per activity or folded to a commit boundary. */
 export type InspectionGranularity = "activity-level" | "boundary-level";
 
+/** A rule of the host that decides which runs may be active at the same time. */
+export interface ActivationStrategy {
+  alias: string;
+  displayName: string;
+  description: string;
+  requiresCorrelationId: boolean;
+}
+
 export interface WorkflowStrategyOptions {
+  /** The alias of an activation strategy. Unset means every start creates a run. */
+  activationStrategyType?: string | null;
   incidentStrategy?: IncidentStrategyReference | null;
   persistenceMode?: PersistenceMode | null;
   valueRecording?: WorkflowValueRecording | null;

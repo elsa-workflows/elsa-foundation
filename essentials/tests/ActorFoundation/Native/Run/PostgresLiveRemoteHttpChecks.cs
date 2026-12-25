@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.TestSupport;
-using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Postgres;
@@ -15,10 +15,8 @@ using Microsoft.Extensions.Logging;
 using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using LiveRequest = Kernel.Durable.Request;
-using NativeHttpRequest = Kernel.Native.HttpRequest;
-using NativeHttpResponse = Kernel.Native.HttpResponse;
 using LiveWorkflowActor = Kernel.WorkflowActor.WorkflowActor;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Kernel.Native.Run;
 
@@ -61,24 +59,16 @@ internal static class PostgresLiveRemoteHttpChecks
         const string caller = "z-http-caller";
         var scope = ContractScopes.Bind("postgres-live-replies");
         var body = new string('π', 96 * 1024);
-        var serving = new KernelServing(capabilities: new(Schedules: false, Children: false, RequestWaits: false)).WithPrototypeHttp();
-        await serving.ServeHostWorkflowAsync(Wf.Workflow("reply", TestWf.Sequence("main",
-            PrototypeHttp.HttpEndpoint("open", "reply"), PrototypeHttp.Respond("answer", body, 202))), stop);
-        await serving.ServeHostWorkflowAsync(Wf.Workflow("oversized", TestWf.Sequence("main",
-            PrototypeHttp.HttpEndpoint("open", "oversized"), Wf.Node<OverWireBudget>("answer"))), stop);
-        await serving.ServeHostWorkflowAsync(Wf.Workflow("end-only", PrototypeHttp.HttpEndpoint("open", "end-only")), stop);
-        var flowchart = MapPrototype(ExecutableOf("mapped-http", "mapped-http",
-            Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
-            {
-                startNodeId = "open",
-                connections = new[] { new { source = new { nodeId = "open", port = "Done" }, target = new { nodeId = "answer" } } }
-            }), slots: [Slot("Flowchart.Activities",
-                Node("open", Types.HttpEndpoint, [Literal("Path", "flowchart"), Literal("SupportedMethods", new[] { "POST" }),
-                    Literal("CanStartWorkflow", true, "Boolean")]),
-                Node("answer", Types.WriteHttpResponse, [Literal("StatusCode", 201, "Int32"), Literal("Body", "mapped flowchart")]))])),
-            serving.Capabilities);
-        await serving.ServeHostWorkflowAsync(flowchart, stop);
-        var model = new LiveWorkflowActor([new PrototypeEffectModel(new NativeExecutionModel(serving.Registry))]);
+        var http = new ShippedHttp(new(Schedules: false, Children: false, RequestWaits: false), TimeSpan.FromSeconds(10));
+        var serving = http.Serving;
+        await ServeAsync("reply", Sequence("main", Endpoint("reply"), Respond(202, body)));
+        await ServeAsync("end-only", Sequence("main", Endpoint("end-only")));
+        await ServeAsync("mapped-http", Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
+        {
+            startNodeId = "open",
+            connections = new[] { new { source = new { nodeId = "open", port = "Done" }, target = new { nodeId = "answer" } } }
+        }), slots: [Slot("Flowchart.Activities", Endpoint("flowchart"), Respond(201, "mapped flowchart"))]));
+        var model = new LiveWorkflowActor([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
         var loops = new LoopOptions { BalanceEvery = TimeSpan.FromMilliseconds(125), PollInterval = TimeSpan.FromMilliseconds(25) };
         var edge = PostgresPreviewHosting.CreateRequests(Open, caller, model.Type);
         var ownerEdge = PostgresPreviewHosting.CreateRequests(Open, owner, model.Type);
@@ -102,23 +92,14 @@ internal static class PostgresLiveRemoteHttpChecks
         builder.Configuration.Sources.Clear();
         builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0));
         await using var application = builder.Build();
-        application.MapPost("/{workflow}", async (HttpContext context, string workflow) =>
-        {
-            var token = context.RequestAborted;
-            var start = Start(workflow);
-            var reply = await foundation.RequestAsync(scope, new Contract.Target.Start(start.Spec), workflow + "-id", Contract.Kinds.Start,
-                null, null, new(null, await edge.ReadClockAsync(token) + (workflow == "oversized" ? 2_000 : 10_000), start.RespondBeforeCommit), token);
-            var answer = KernelHttpEdge.Answer(reply);
-            foreach (var field in answer.Headers) context.Response.Headers[field.Key] = field.Value;
-            return Results.Text(answer.Body, answer.ContentType, statusCode: answer.StatusCode);
-        });
+        http.Map(application, scope, foundation);
         await application.StartAsync(stop);
         using var client = new HttpClient { BaseAddress = new Uri(application.Urls.Single()) };
-        using var delivered = await client.PostAsync("/reply", new StringContent(""), stop);
+        using var delivered = await client.PostAsync(ShippedHttp.BasePath + "/reply", new StringContent(""), stop);
         var received = await delivered.Content.ReadAsStringAsync(stop);
         Check(delivered.StatusCode == HttpStatusCode.Accepted && received == body,
             $"the live HTTP response reconstructs all notification frames in order (HTTP {(int)delivered.StatusCode}, {received.Length} characters)");
-        var run = new Contract.ActorRef(delivered.Headers.GetValues("X-Elsa-Workflow-Instance-Id").Single());
+        var run = new Contract.ActorRef(delivered.Headers.GetValues(ShippedHttp.WorkflowInstanceIdHeader).Single());
         var actor = await foundation.GetAsync(scope, run, stop);
         var checkpoint = await store.ReadFirstRootAsync(scope.Tenant, run.Id, stop);
         if (checkpoint is not { Revision: 1, TerminalRevision: 1, Status: InstanceStatus.Finished })
@@ -128,24 +109,14 @@ internal static class PostgresLiveRemoteHttpChecks
             !await db.Messages.AsNoTracking().AnyAsync(row => row.Target == checkpoint.Actor.Id && row.ReplyTo != null, stop),
             "the remote owner committed once and cleared the live route before delivery");
 
-        using var mapped = await client.PostAsync("/flowchart", new StringContent(""), stop);
+        using var mapped = await client.PostAsync(ShippedHttp.BasePath + "/flowchart", new StringContent(""), stop);
         Check(mapped.StatusCode == HttpStatusCode.Created && await mapped.Content.ReadAsStringAsync(stop) == "mapped flowchart" &&
-            mapped.Headers.GetValues(KernelHttpEdge.WorkflowInstanceIdHeader).Single() is { } mappedId &&
+            mapped.Headers.GetValues(ShippedHttp.WorkflowInstanceIdHeader).Single() is { } mappedId &&
             await store.ReadFirstRootAsync(scope.Tenant, mappedId, stop) is { Status: InstanceStatus.Finished, TerminalRevision: 1 } &&
             await db.Partitions.AsNoTracking().Where(row => row.Id == 0).Select(row => row.Owner).SingleAsync(stop) == owner,
             "the mapped Flowchart answers through the actual carrier after its remote owner commits");
-        using var oversized = await client.PostAsync("/oversized", new StringContent(""), stop);
-        await refusedWire.Task.WaitAsync(stop);
-        Check(oversized.StatusCode == HttpStatusCode.GatewayTimeout &&
-            await oversized.Content.ReadAsStringAsync(stop) == "the workflow did not answer in time",
-            "an authored reply over the real carrier's byte limit leaves the caller to time out");
-        var original = await foundation.SendAsync(scope, new Contract.Target.Start(Start("oversized").Spec), "oversized-id",
-            Contract.Kinds.Start, cancellationToken: stop);
-        Check(original is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } oversizedActor } &&
-            await store.ReadFirstRootAsync(scope.Tenant, oversizedActor.Id, stop) is { Status: InstanceStatus.Finished, TerminalRevision: 1 },
-            "wire failure leaves the authored terminal commit intact");
-        using var endOnly = await client.PostAsync("/end-only", new StringContent(""), stop);
-        Check(endOnly.StatusCode == HttpStatusCode.NoContent && endOnly.Headers.Contains(KernelHttpEdge.WorkflowInstanceIdHeader),
+        using var endOnly = await client.PostAsync(ShippedHttp.BasePath + "/end-only", new StringContent(""), stop);
+        Check(endOnly.StatusCode == HttpStatusCode.NoContent && endOnly.Headers.Contains(ShippedHttp.WorkflowInstanceIdHeader),
             "an actor that ends without emitting still answers with its committed terminal status");
 
         var deadline = await edge.ReadClockAsync(stop) + 10_000;
@@ -159,6 +130,14 @@ internal static class PostgresLiveRemoteHttpChecks
         Check((await edge.Pending.CompletionOf(remoteWait).WaitAsync(stop)).Item is "successor" &&
               (await edge.Pending.CompletionOf(localWait).WaitAsync(stop)).Error == "lost",
             "remote handoff keeps the receiving wait open and local reset ends it");
+
+        // A run's own state is at most as large as a reply, so only the carrier itself can be given one over its limit.
+        var oversizedWait = edge.Pending.OpenBound("oversized", deadline, scope.Tenant, ambient: null);
+        ownerTransport.Send(caller, new(oversizedWait.Registration, "oversized", LiveRequest.Response, new string('π', 3 * 1024 * 1024)) { Tenant = scope.Tenant });
+        await refusedWire.Task.WaitAsync(stop);
+        ownerTransport.Send(caller, new(oversizedWait.Registration, "answer", LiveRequest.Response, "after") { Tenant = scope.Tenant });
+        Check((await edge.Pending.CompletionOf(oversizedWait).WaitAsync(stop)).Item is "after",
+            "a reply over the carrier's byte limit is refused and reported, and the next one still arrives");
 
         using (var narrowStop = CancellationTokenSource.CreateLinkedTokenSource(stop))
         {
@@ -209,12 +188,14 @@ internal static class PostgresLiveRemoteHttpChecks
             }
         }
 
-        KernelHttpStart Start(string workflow)
-        {
-            var path = "/" + workflow;
-            return KernelHttpEdge.Match(serving, new NativeHttpRequest("POST", path, new JsonObject()), path)
-                ?? throw new InvalidOperationException("The fixture route does not start its registered workflow.");
-        }
+        ValueTask ServeAsync(string workflow, ExecutableNode root) =>
+            serving.ServeHostWorkflowAsync(MapShipped(ExecutableOf(workflow, workflow, root), serving.Capabilities), stop);
+
+        static ExecutableNode Endpoint(string path) => Node("open", Types.HttpEndpoint,
+            [Literal("Path", path), Literal("SupportedMethods", new[] { "POST" }), Literal("CanStartWorkflow", true, "Boolean")]);
+
+        static ExecutableNode Respond(int status, string text) => Node("answer", Types.WriteHttpResponse,
+            [Literal("StatusCode", status, "Int32"), Literal("Body", text)]);
     }
 
     private sealed class StalledValue
@@ -230,16 +211,6 @@ internal static class PostgresLiveRemoteHttpChecks
                 Release.Task.GetAwaiter().GetResult();
                 return "released";
             }
-        }
-    }
-
-    public sealed class OverWireBudget : Activity
-    {
-        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
-        {
-            var body = JsonValue.Create(new string('π', 3 * 1024 * 1024));
-            var reply = Values.From(new NativeHttpResponse(202, "text/plain", body));
-            return new(Complete().With(PrototypeEffects.Emit("response", reply)));
         }
     }
 

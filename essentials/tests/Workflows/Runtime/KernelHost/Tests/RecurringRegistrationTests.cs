@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Scheduling;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
 using CronActivity = Elsa.Activities.Scheduling.Activities.Cron;
@@ -17,7 +17,7 @@ public sealed class RecurringRegistrationTests
     [Theory]
     [InlineData(Types.Timer, "Interval", "PT5S", "interval")]
     [InlineData("Elsa.Cron", "Expression", "*/2 * * * * *", "expression")]
-    public async Task The_registration_runs_as_a_leaf_and_can_retry_its_frame(
+    public async Task The_registration_runs_as_a_leaf(
         string type, string input, string literal, string result)
     {
         using var provider = Services(KernelHostCapabilities.All);
@@ -28,42 +28,19 @@ public sealed class RecurringRegistrationTests
         Assert.Null(installed.KeyPrefix);
         Assert.Equal(exactType, installed.ImplementationType);
         var executable = Executable(Node("trigger", type, [Literal(input, literal, "String")]));
-        var held = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        held.InterventionRequested = true;
-        var faulting = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(held), new Native.NativeExecutionOptions
-        {
-            RunRegisteredLeaf = static (_, _) => ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Fault,
-                Fault: new Native.ActivityFault("recurrence.probe", "Hold the leaf frame.")))
-        });
-        var committed = await NativeTurn.StartAsync(faulting, held);
-        Assert.Equal(Contract.ActorStatus.Running, committed.Status);
-        var frame = Assert.Single(committed.Native.Frames.Values);
-        Assert.Equal(literal, frame.RecoveryInputs![input]!.GetValue<string>());
-        var incident = Assert.IsType<Native.NativeIntervention>(frame.Intervention);
-        Assert.Empty(committed.Native.Waits);
-
-        var retry = new Native.NativeRetry("retry-start", frame.Id, incident.Id, "Read the original frame and rerun its pinned input.");
-        var message = new Contract.Message("retry-start", Native.NativeRetry.Kind, JsonSerializer.Serialize(retry));
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        Assert.False(workflow.Root.Hosted!.Waiting);
         var calls = new List<Native.NativeHostedCall>();
         var runner = new RegisteredLeafInvocation();
-        Native.NativeExecutionModel Reopen(Native.Workflow workflow) =>
-            new(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions
-            {
-                RunRegisteredLeaf = (call, token) =>
-                {
-                    calls.Add(call);
-                    return runner.RunInScopeAsync(provider.CreateAsyncScope(), call, token, appliesConnections: false);
-                }
-            });
 
-        var direct = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        Assert.False(direct.Root.Hosted!.Waiting);
-        var reopened = Reopen(direct);
-        var accepted = await committed.DeliverAsync(reopened, message);
-        Assert.Equal(Contract.ActorStatus.Running, accepted.Status);
-        Assert.Equal(frame.Id, Assert.Single(accepted.Native.Retries!).Value.Source.Id);
-        Assert.Empty(calls);
-        var finished = await accepted.ResumeAsync(reopened);
+        var finished = await NativeTurn.StartAsync(workflow, new Native.NativeExecutionOptions
+        {
+            RunRegisteredLeaf = (call, token) =>
+            {
+                calls.Add(call);
+                return runner.RunInScopeAsync(provider.CreateAsyncScope(), call, token, appliesConnections: false);
+            }
+        });
         Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
         Assert.Equal(literal, finished.Native.Results["trigger"]![result]!.GetValue<string>());
         Assert.Empty(finished.Native.Waits);

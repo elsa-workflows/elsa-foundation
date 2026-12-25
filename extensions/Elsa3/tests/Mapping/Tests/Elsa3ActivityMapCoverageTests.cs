@@ -360,7 +360,8 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.NullTakesElsa4Default,
             Elsa3ActivityDiagnosticCodes.DispatchInputNames,
             Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable,
-            // #6068: the workflow options pass raises these for a commit strategy and for auto-updated consumers.
+            // #6068: the workflow options pass raises these for an activation or commit strategy and for auto-updated consumers.
+            Elsa3ActivityDiagnosticCodes.ActivationStrategyLimitsDiffer,
             Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried,
             // #6793: every activity's log settings are checked, whatever its type.
             Elsa3ActivityDiagnosticCodes.LogPersistenceNotCarried,

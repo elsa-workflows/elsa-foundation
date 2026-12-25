@@ -20,7 +20,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Actor = Kernel.Foundation.Contracts;
 using PersistenceMode = Elsa.Workflows.Runtime.Core.Models.PersistenceMode;
 
@@ -241,18 +241,7 @@ public sealed partial class KernelPublishedExecuteTests
             new WorkflowsRuntimeKernelFeature { DefaultPersistenceMode = defaultMode }.ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);
             new KernelActivitiesHttpFeature().ConfigureServices(services);
-            RegisterFixtureActivities(services, projectPrototypeRequests: false);
-            UseRegisteredHttpActivities(services);
-            new DispatchWorkflowDesignFeature().ConfigureServices(services);
-            var fixtures = services.Last(item => item.ServiceType == typeof(IActivityRegistry));
-            services.Remove(fixtures);
-            services.AddSingleton<IActivityRegistry>(app =>
-            {
-                using var dependencyScope = app.CreateScope();
-                var registry = (IActivityRegistry)fixtures.ImplementationFactory!(app);
-                var registered = Assert.Single(dependencyScope.ServiceProvider.GetServices<ActivityRegistration>(), item => item.Descriptor.Type == Types.Dispatch);
-                return new KernelActivityRegistry(registry.All.Where(item => item.Descriptor.Type != Types.Dispatch).Append(registered), [], app);
-            });
+            InstallActivities(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }

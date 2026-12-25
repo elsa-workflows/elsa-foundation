@@ -33,7 +33,7 @@ internal static class PostgresMultiRootClient
     internal static async Task Send(Contract.IIngress foundation, Contract.BoundScope scope, Contract.ActorRef actor,
         string id, string payload, Contract.AdmissionOutcome expected, CancellationToken token)
     {
-        var receipt = await foundation.SendAsync(scope, new Contract.Target.Ref(actor), id, CompositeSignal.Kind, payload, cancellationToken: token);
+        var receipt = await foundation.SendAsync(scope, new Contract.Target.Ref(actor), id, NativeKinds.Resume, payload, cancellationToken: token);
         if (receipt.Outcome != expected || receipt.Actor != actor) throw new InvalidOperationException("Unexpected exact input receipt.");
     }
 
@@ -41,11 +41,11 @@ internal static class PostgresMultiRootClient
         Contract.ActorRef foreign, CancellationToken token)
     {
         var journal = await foundation.TailAsync(scope, own, cancellationToken: token);
-        var ownMarker = Json.Write("approved:" + scope.Tenant + "-two");
-        var foreignMarker = Json.Write("approved:" + (scope.Tenant == Primary ? Secondary : Primary) + "-two");
+        var approvals = journal.Items.Where(e => e.Entry.StartsWith("\"approved:", StringComparison.Ordinal)).Select(e => (e.Revision, Json.Read<string>(e.Entry)));
+        string[] order = scope.Tenant == Primary ? ["approved:first", "approved:second"] : ["approved:second", "approved:first"];
         var inaccessible = await foundation.TailAsync(scope, foreign, cancellationToken: token);
         if (!journal.Items.Select(e => e.Revision).Distinct().SequenceEqual([1L, 2L, 3L]) ||
-            journal.Items.Count(e => e.Revision == 3 && e.Entry == ownMarker) != 1 || journal.Items.Any(e => e.Entry == foreignMarker) ||
+            !approvals.SequenceEqual([(2L, order[0]), (3L, order[1])]) ||
             journal.Items.Count(e => e.Entry == Json.Write("end")) != 1 || journal.Items[^1].Entry != Json.Write("end") ||
             await foundation.GetAsync(scope, foreign, token) is not null || inaccessible.Items.Count != 0 || inaccessible.Next is not null)
             throw new InvalidOperationException("The public journal or tenant read did not match the two-root fixture.");

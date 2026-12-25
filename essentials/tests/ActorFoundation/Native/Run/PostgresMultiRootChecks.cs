@@ -62,8 +62,7 @@ internal static class PostgresMultiRootChecks
             for (var i = 0; i < 2; i++)
             {
                 var image = await Read(i);
-                Check(image.Status == InstanceStatus.Finished && Json.Read<NativeState>(image.State!).Results["approve"]!.AsArray()
-                        .Select(n => n!.GetValue<string>()).SequenceEqual(i == 0 ? ["A1", "A2"] : new[] { "B1", "B2" }),
+                Check(image.Status == InstanceStatus.Finished && DirectApprovalWorkflow.Approvals(Json.Read<NativeState>(image.State!)).SequenceEqual(i == 0 ? ["A1", "A2"] : new[] { "B2", "B1" }),
                     "root state and journal stay isolated through completion");
             }
             await CheckReads(foundation, scope, actors[0], actors[1], stop);
@@ -78,8 +77,8 @@ internal static class PostgresMultiRootChecks
             ?? throw new InvalidOperationException("Expected a persisted root.");
         async Task Send(int i, string id, string name, bool duplicate = false)
         {
-            var frame = Json.Read<NativeState>((await Read(i)).State!).Frames.Single().Key;
-            var payload = Json.Write(new CompositeSignal(frame, "approve", name));
+            // The roots open their gates in opposite order, so that their journals differ.
+            var payload = Gate.Open((id == "one") == (i == 0) ? DirectApprovalWorkflow.First : DirectApprovalWorkflow.Second, name);
             var expected = duplicate ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted;
             if (i == 1) await CallSecondaryAsync(stop, "send", actors[i].Id, id, payload, expected.ToString());
             else await PostgresMultiRootClient.Send(foundation, scope, actors[i], id, payload, expected, stop);

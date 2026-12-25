@@ -54,7 +54,7 @@ internal static class PostgresDiscoveryChecks
                 var actor = new InstanceRef(address.Id);
                 if (actor.Partition == partition) future = new(Primary, reference, actor);
             }
-            var early = await api.SendAsync(scope, new Contract.Target.Ref(future.Reference), "early", CompositeSignal.Kind,
+            var early = await api.SendAsync(scope, new Contract.Target.Ref(future.Reference), "early", NativeKinds.Resume,
                 cancellationToken: stop);
             Check(early.Outcome == Contract.AdmissionOutcome.Accepted && early.Actor == future.Reference, "direct input accepted while its creator is pending");
             var epoch = ((Worker)owner).Fences.Single().Epoch;
@@ -86,8 +86,8 @@ internal static class PostgresDiscoveryChecks
             var poll = await store.PollAsync(partition, ((Worker)owner).Fences.Single().Epoch, TimeSpan.Zero, 1, stop);
             var sent = meter.Trace;
             meter.Trace = null;
-            Check(poll.Messages.Count == 1 && sent is [_],
-                "a poll sends one query, which returns one qualified creator with its binding");
+            Check(poll.Messages.Count == 1 && sent is [_, _],
+                "a poll reads the time and one page, which has one qualified creator with its binding");
             while (turns.Count < locals.Count) await Pass();
         }
         if (future is not null)
@@ -104,20 +104,20 @@ internal static class PostgresDiscoveryChecks
         {
             while (turns.Count < locals.Count) await Pass();
             Check(turns.Select(t => t.Actor).SequenceEqual(locals.Select(s => s.Actor.Id)), "late public start discovered on the live partition in admission order");
-            await Send(first, "approval-1", "Ada", Contract.AdmissionOutcome.Accepted);
+            await Send(first, "approval-1", DirectApprovalWorkflow.First, "Ada", Contract.AdmissionOutcome.Accepted);
             while ((await Image(first)).Revision < 2) await Pass();
-            await Send(first, "approval-2", "Grace", Contract.AdmissionOutcome.Accepted);
+            await Send(first, "approval-2", DirectApprovalWorkflow.Second, "Grace", Contract.AdmissionOutcome.Accepted);
         }
         else
         {
             Check(turns.Single().Actor == first.Actor.Id, "cold owner finished the intended root");
             var finished = await Image(first);
             Check(finished is { Revision: 3, Status: InstanceStatus.Finished } &&
-                Json.Read<NativeState>(finished.State!).Results["approve"]!.AsArray().Select(n => n!.GetValue<string>()).SequenceEqual(["Ada", "Grace"]),
+                DirectApprovalWorkflow.Approvals(Json.Read<NativeState>(finished.State!)).SequenceEqual(["Ada", "Grace"]),
                 "the two approvals applied once");
             var history = await api.TailAsync(scope, first.Reference, cancellationToken: stop);
             Check(history.Items.Select(e => e.Revision).Distinct().SequenceEqual([1L, 2L, 3L]), "one journal revision per turn");
-            var replay = await api.SendAsync(scope, new Contract.Target.Ref(first.Reference), "approval-2", CompositeSignal.Kind, "changed", cancellationToken: stop);
+            var replay = await api.SendAsync(scope, new Contract.Target.Ref(first.Reference), "approval-2", NativeKinds.Resume, "changed", cancellationToken: stop);
             Check(replay.Outcome == Contract.AdmissionOutcome.Duplicate && replay.Actor == first.Reference, "public replay recognized after restart");
             await Pass();
             Check(turns.Count == 1 && (await Image(later)).Revision == 1, "replay generated no turn and the later root retained its own checkpoint");
@@ -163,11 +163,10 @@ internal static class PostgresDiscoveryChecks
         }
         async Task<EfStore.RootImage> Image(Sample sample) => await store.ReadFirstRootAsync(sample.Tenant, sample.Reference.Id, stop)
             ?? throw new InvalidOperationException("Missing public root checkpoint.");
-        async Task Send(Sample sample, string id, string value, Contract.AdmissionOutcome expected)
+        async Task Send(Sample sample, string id, string approval, string value, Contract.AdmissionOutcome expected)
         {
-            var frame = Json.Read<NativeState>((await Image(sample)).State!).Frames.Single().Key;
-            var sent = await api.SendAsync(scope, new Contract.Target.Ref(sample.Reference), id, CompositeSignal.Kind,
-                Json.Write(new CompositeSignal(frame, "approve", value)), cancellationToken: stop);
+            var sent = await api.SendAsync(scope, new Contract.Target.Ref(sample.Reference), id, NativeKinds.Resume,
+                Gate.Open(approval, value), cancellationToken: stop);
             Check(sent.Outcome == expected && sent.Actor == sample.Reference, "direct input admitted");
         }
     }

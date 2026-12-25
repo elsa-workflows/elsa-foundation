@@ -33,10 +33,10 @@ internal static class NativeTerminalJobRecallChecks
     {
         foreach (var shape in Shapes)
         {
-            var winner = Wf.Node<Event>("receive", ("EventName", shape.Name), ("CanStartWorkflow", false));
+            var winner = TestWf.Node<Event>("receive", ("EventName", shape.Name), ("CanStartWorkflow", false));
             var branches = new List<Node>();
             if (shape.Timer) branches.Add(TestWf.Delay("timer", 600_000));
-            if (shape.Job) branches.Add(TestWf.AsBackground(new Node("job", typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) }));
+            if (shape.Job) branches.Add(TestWf.Job<HeldJob>("job", TimeSpan.FromMinutes(5)));
             branches.Add(shape.Outcome switch
             {
                 End.Threshold => winner,
@@ -160,7 +160,7 @@ internal static class NativeTerminalJobRecallChecks
 
     public sealed class HeldJob : Activity<string>
     {
-        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        protected override async ValueTask<Transition> ExecuteAsync(TestContext context)
         {
             JobEntries.AddOrUpdate(context.EffectKey, 1, (_, count) => count + 1);
             await Task.Delay(Timeout.Infinite, context.CancellationToken);

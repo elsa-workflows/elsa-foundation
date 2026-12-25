@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -118,7 +118,7 @@ public sealed class SwitchMatchAnyKernelTests
                     .Append(new { source = new { nodeId = "switch", port = "Audit" }, target = new { nodeId = "dead" } }).ToArray()
             }),
             slots: [Slot("Flowchart.Activities", [sw, WriteLine("joined", Literal("text", "j")), WriteLine("dead", Literal("text", "d"))])]);
-        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(flow)));
+        var turn = await NativeTurn.StartAsync(MapShipped(Executable(flow)));
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         Assert.Single(Completions(turn, "joined"));
         Assert.False(Ran(turn, "dead"));
@@ -141,7 +141,7 @@ public sealed class SwitchMatchAnyKernelTests
 
     private static Task<NativeTurn> RunAsync(string? mode, bool approved, bool audit, bool notify,
         IReadOnlyDictionary<string, string>? bodies = null, bool includeDefault = true, bool zeroCases = false) =>
-        NativeTurn.StartAsync(MapPrototype(Executable(Routed(SwitchNode(mode, approved, audit, notify, bodies, includeDefault, zeroCases)))));
+        NativeTurn.StartAsync(MapShipped(Executable(Routed(SwitchNode(mode, approved, audit, notify, bodies, includeDefault, zeroCases)))));
 
     // Three cases with Boolean conditions and a Default branch, as the publish compiler pins a Switch; a body is a WriteLine.
     private static ExecutableNode SwitchNode(string? mode, bool approved, bool audit, bool notify,

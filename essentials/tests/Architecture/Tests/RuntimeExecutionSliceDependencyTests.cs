@@ -122,10 +122,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
         Type[] engine = [typeof(Kernel.Native.NativeExecutionModel), typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing),
             typeof(WorkflowsRuntimeKernelHostingFeature), typeof(WorkflowsRuntimeKernelInProcessHostingFeature)];
         foreach (var assembly in engine.Select(type => type.Assembly).Distinct())
-        {
             AssertNoReferences(assembly, "Elsa.Expressions.JavaScript");
-            Assert.DoesNotContain(assembly.GetTypes(), type => type.Name is "JintNativeScripts" or "ScopedScripts" or "InvocationScripts");
-        }
         AssertNoReferences(typeof(Elsa.Activities.Scripting.ActivitiesScriptingFeature).Assembly, "Kernel.Native");
     }
 

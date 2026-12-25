@@ -27,7 +27,7 @@ for fence in checked in-batch; do
   dotnet "$runner" migrated-worker-pair sqlite "$fence"
   for check in sqlite-root-timed-jobs sqlite-root-held-replies sqlite-root-terminate sqlite-root-retirement \
       sqlite-root-held-operators sqlite-root-park-opening sqlite-root-park-arrivals sqlite-root-park-inspection sqlite-root-parked-operators \
-      sqlite-root-park-recovery sqlite-root-park-cohort sqlite-root-actor-reads; do
+      sqlite-root-park-recovery sqlite-root-park-withheld sqlite-root-actor-reads; do
     dotnet "$runner" "$check" "$fence"
   done
 done

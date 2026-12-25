@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -37,9 +37,9 @@ public sealed class SavedStateMismatchKernelTests
     }
 
     [Fact]
-    public async Task A_retry_in_the_mismatching_turn_is_answered()
+    public async Task A_retry_in_the_mismatching_turn_is_recorded_as_not_eligible()
     {
-        // An operator retries in the same delivery: the run has ended, so the retry is answered as not eligible.
+        // An operator retries in the same delivery: the run has ended, so nothing is left to retry.
         var retry = new Contract.Message("retry-1", NativeRetry.Kind, JsonSerializer.Serialize(new NativeRetry("operator-1", "f2", "i1", "dependency repaired")));
         var turn = await DeliverAfterChangeAsync(
             Sequence("root", Warehouse(), WriteLine("after", Literal("text", "Imported."))),
@@ -102,11 +102,11 @@ public sealed class SavedStateMismatchKernelTests
     {
         // Durable: the first turn starts the root and leaves its first step scheduled; the workflow then renames that step,
         // or moves it into a stage, so the root would hear of a child it no longer has.
-        var saved = MapPrototype(Executable(Sequence("root", WriteLine("first", Literal("text", "One.")), WriteLine("second", Literal("text", "Two.")))));
+        var saved = MapShipped(Executable(Sequence("root", WriteLine("first", Literal("text", "One.")), WriteLine("second", Literal("text", "Two.")))));
         var started = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(saved), new FixtureNativeOptions()), saved, mode: Modes.Durable);
         Assert.Contains(started.Native.Agenda, work => work.Node == "first");
 
-        var changed = MapPrototype(Executable(moved
+        var changed = MapShipped(Executable(moved
             ? Sequence("root", Sequence("stage", WriteLine("first", Literal("text", "One."))), WriteLine("second", Literal("text", "Two.")))
             : Sequence("root", WriteLine("renamed", Literal("text", "One.")), WriteLine("second", Literal("text", "Two.")))));
         var turn = await started.DeliverAsync(new NativeExecutionModel(new WorkflowRegistry().Add(changed), new FixtureNativeOptions()),
@@ -142,7 +142,7 @@ public sealed class SavedStateMismatchKernelTests
     {
         // The same workflow on the next delivery: the stage's parent and the wait's parent and type all match, so the wait
         // resumes and the run finishes.
-        var workflow = MapPrototype(Executable(
+        var workflow = MapShipped(Executable(
             Sequence("root", Sequence("stage", Warehouse(), WriteLine("noted", Literal("text", "Noted."))), WriteLine("after", Literal("text", "Imported.")))));
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions());
         var waiting = await NativeTurn.StartAsync(model, workflow);
@@ -181,12 +181,12 @@ public sealed class SavedStateMismatchKernelTests
         var executable = Executable(before);
         var original = executable.Nodes.Any(node => node.ActivityType == Types.SendHttpRequest)
             ? MapRegisteredHttp(executable)
-            : MapPrototype(executable);
+            : MapShipped(executable);
         var waiting = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(original), new FixtureNativeOptions()), original);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         saved?.Invoke(waiting.Native);
 
-        var changed = MapPrototype(Executable(after));
+        var changed = MapShipped(Executable(after));
         Assert.Equal(original.Id, changed.Id);
         return await waiting.DeliverAsync(new NativeExecutionModel(new WorkflowRegistry().Add(changed), new FixtureNativeOptions()),
             [new Contract.Message("resume-warehouse", NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus("acme.warehouse.ready", null))), .. also]);

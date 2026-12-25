@@ -38,9 +38,9 @@ internal static class PostgresRootThenDeleteChecks
             (scope, _) => allowDelete && ReferenceEquals(scope, tenant));
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("wait", Wf.Node<Idle>("idle")))
-            .Add(Wf.Workflow("approve", Wf.Node<PurchaseFlowchart.Approval>("approve")));
-        var actorType = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry), run => run.Ref == protectedTarget)]);
+            .Add(Wf.Workflow("wait", TestWf.Node<Idle>("idle")))
+            .Add(Wf.Workflow("approve", TestWf.Node<Gate>("approve")));
+        var actorType = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()), run => run.Ref == protectedTarget)]);
 
         var remove = await Start("remove");
         var keep = await Start("keep");
@@ -94,9 +94,8 @@ internal static class PostgresRootThenDeleteChecks
         {
             Check(((Worker)owner).Epoch > originalEpoch, "a newer owner processes the admitted operations");
             endedBeforeDelivery = await Drive(owner, endsFirst, InstanceStatus.Cancelled);
-            var approval = Json.Read<NativeState>(beforeFinish.State!).Frames.Values.Single(frame => frame.Node == "approve").Id;
-            Check((await ingress.SendAsync(tenant, new Contract.Target.Ref(finishesNaturally), "natural-approval", CompositeSignal.Kind,
-                Json.Write(new CompositeSignal(approval, "approve", "Ada")), cancellationToken: stop)).Outcome ==
+            Check((await ingress.SendAsync(tenant, new Contract.Target.Ref(finishesNaturally), "natural-approval", NativeKinds.Resume,
+                Gate.Open("approve", "Ada"), cancellationToken: stop)).Outcome ==
                     Contract.AdmissionOutcome.Accepted, "the ordinary Native completion input is admitted");
             finishedBeforeAdmission = await Drive(owner, finishesNaturally, InstanceStatus.Finished);
             Check((await Then("finished-remove", selectedBeforeFinish)).Outcome == Contract.AdmissionOutcome.Accepted,
