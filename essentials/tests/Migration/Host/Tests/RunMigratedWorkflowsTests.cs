@@ -108,9 +108,9 @@ public sealed class RunMigratedWorkflowsTests
     }
 
     [Fact]
-    public async Task The_example_folder_of_the_import_image_names_its_catalog_versions_and_publishes()
+    public async Task The_example_folder_of_the_Essentials_image_names_its_catalog_versions_and_publishes()
     {
-        var example = Path.Combine(ProjectPaths.RepositoryRoot, "docker", "profiles", "elsa3-import", "example-migrated");
+        var example = Path.Combine(ProjectPaths.RepositoryRoot, "docker", "profiles", "essentials", "example-migrated");
         var activities = File.ReadAllText(Path.Combine(example, "activities", "activities.json"));
         var workflow = File.ReadAllText(Path.Combine(example, "workflows", "example.json"));
         Assert.Contains(CatalogIds.VersionIdOf("Elsa.Examples.Migrated.Greeting", "1.0.0"), workflow, StringComparison.Ordinal);

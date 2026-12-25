@@ -56,4 +56,3 @@ Elsa3.Mapping
 
 # Shared SQLite provider and readers for already-converted files.
 @sqlite
-@migrated-files

@@ -491,8 +491,6 @@ jobs:
           if [ "$PROFILE" = essentials ]; then
             cp -r "docker/profiles/$PROFILE/"{settings,presets} "$bundle/"
             cp "docker/profiles/$PROFILE/"shells.{Production,PostgreSql}.json "$bundle/"
-          elif [ "$PROFILE" = elsa3-import ]; then
-            cp -r "docker/profiles/$PROFILE/"{migrated-files.features.json,example-migrated} "$bundle/"
           fi
           printf '%s' "$PACKAGE_VERSIONS" | base64 -d | gunzip > "$bundle/package-versions.props"
           builder_id=$(docker image inspect --format '{{.Id}}' "$PROFILE_BUILDER_IMAGE")

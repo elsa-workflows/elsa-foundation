@@ -10,8 +10,7 @@ from uuid import uuid4
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 IMPORT_FIXTURES = REPOSITORY / "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Fixtures"
-MIGRATED_PROFILE = REPOSITORY / "docker/profiles/elsa3-import"
-MIGRATED_FIXTURE = MIGRATED_PROFILE / "example-migrated"
+MIGRATED_FIXTURE = REPOSITORY / "docker/profiles/essentials/example-migrated"
 
 
 class ProfileRequestError(RuntimeError):

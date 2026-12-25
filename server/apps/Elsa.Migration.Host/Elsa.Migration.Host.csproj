@@ -100,7 +100,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Update="shells.json;composition-reasons.json">
+    <Content Update="shells.json;shells.Development.json;composition-reasons.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <!-- Local, git-ignored sources and the local store are never build output. -->

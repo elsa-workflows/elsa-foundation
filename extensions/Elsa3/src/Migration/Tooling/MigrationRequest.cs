@@ -17,18 +17,18 @@ internal enum MigrationCommand
 
 /// <summary>
 /// How the CLI reaches the migration host without the tooling referencing it (spec 1237 research R-5, T008): the host
-/// assembly, the host and CLI project folders written into the CLI's assembly metadata at build time, and the host's two
-/// wiring methods (T004a) as delegates. Tests pass their own through the internal seam.
+/// assembly, the folder with the settings files, and the host's two wiring methods (T004a) as delegates. Tests pass their
+/// own through the internal seam.
 /// </summary>
+/// <param name="SettingsFolder">Holds the host's settings files and the Elsa 3 addition list.</param>
 /// <param name="AddConfiguration">
 /// <c>MigrationHost.AddHostConfiguration</c> bound to the host assembly and an empty argument list:
-/// (builder, host folder, environment, include local sources).
+/// (builder, settings folder, environment, include local sources).
 /// </param>
 /// <param name="AddServices"><c>MigrationHost.AddHostServices</c>.</param>
 internal sealed record HostWiring(
     Assembly HostAssembly,
-    string HostProjectFolder,
-    string CliProjectFolder,
+    string SettingsFolder,
     Action<IConfigurationBuilder, string, string, bool> AddConfiguration,
     Action<IHostApplicationBuilder> AddServices);
 

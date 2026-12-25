@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 from uuid import uuid4
 
 from profile_acceptance import (
-    MIGRATED_FIXTURE, MIGRATED_PROFILE, ProfileRequestError, actor_activity_completions,
+    MIGRATED_FIXTURE, ProfileRequestError, actor_activity_completions,
     verify_migrated_files, verify_secret_store, verify_variant,
 )
 
@@ -440,7 +440,8 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
     if args.shells:
         create.extend(["--mount", f"type=bind,source={args.shells.resolve()},target={args.shell_settings},readonly"])
     if migrated_directory:
-        create.extend(["--mount", f"type=bind,source={migrated_directory},target=/app/migrated,readonly"])
+        create.extend(["--env-file", str(MIGRATED_FIXTURE.parent / "converted-workflows.env"),
+                       "--mount", f"type=bind,source={migrated_directory},target=/app/migrated,readonly"])
     container = docker(*create, args.image_id)
     completed = False
     try:
@@ -473,7 +474,6 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                 if migrated_directory:
                     unauthenticated_status, login_status = authenticate(container, args)
                     results.update({"unauthenticatedStatus": unauthenticated_status, "loginStatus": login_status})
-                    results.update(verify_token_exchange(container))
                     results["migratedFiles"] = verify_migrated_files(
                         request_json, lambda key: matching_activities(container, key)
                     )
@@ -491,7 +491,7 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                 for line in lines:
                     if "not available in the runtime feature catalog" in line:
                         raise RuntimeError(line.strip())
-                if preset:
+                if preset and not migrated_directory:
                     verify_run_after_restart(container, args, results, preset)
                 if verify_resume and args.variant == CORE:
                     results["sqliteEventResume"] = verify_core_resume(container, args)
@@ -676,6 +676,9 @@ def verify_postgres_preset(args, directory):
         if args.log:
             postgres.log = args.log.with_suffix(".postgresql.log")
         smoke(postgres, preset="postgresql", network=network, verify_resume=True)
+        if args.log:
+            postgres.log = args.log.with_suffix(".converted-workflows.log")
+        smoke(postgres, MIGRATED_FIXTURE, preset="postgresql", network=network)
         for name in (module_database, actor_database):
             count = docker("exec", database, "psql", "-U", "postgres", "-d", name,
                            "-Atc", "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
@@ -751,26 +754,6 @@ def verify_manifest(image_id, manifest_path, lock_path, required_packages=()):
     return len(pins)
 
 
-def smoke_migrated_files(args, directory):
-    mounted = copy.copy(args)
-    mounted.shells = directory / "migrated-files.json"
-    if args.log:
-        mounted.log = args.log.with_suffix(".migrated-files.log")
-    composition = json.loads(read_image_file(args.image_id, "/app/shells.json"))
-    features = composition["CShells"]["Shells"]["default"]["Features"]
-    readers = json.loads((MIGRATED_PROFILE / "migrated-files.features.json").read_text(encoding="utf-8"))
-    features.update(readers)
-    mounted.shells.write_text(json.dumps(composition))
-    mounted.env_file = directory / "migrated-files.env"
-    mounted.env_file.write_text(args.env_file.read_text() + (
-        "Elsa__Authentication__Enabled=true\n"
-        "Elsa__Identity__OpenIddict__EntityFrameworkCore__Enabled=true\n"
-        f"{SHELL_FEATURES}FoundationIdentityApi=true\n"
-        f"{SHELL_FEATURES}FoundationIdentityOpenIddict__IsDevelopmentOrDemo=true\n"
-    ))
-    smoke(mounted, MIGRATED_FIXTURE)
-
-
 def verify_foundation_host_without_attention(image_id):
     libraries = json.loads(read_image_file(image_id, "/app/Elsa.Foundation.Host.deps.json"))["libraries"]
     if any(package.split("/", 1)[0].casefold() == "elsa.attention.core" for package in libraries):
@@ -825,9 +808,7 @@ def verify_profile(args):
 
         args.expect_trigger.extend(ALL_OPTIONAL_TRIGGER_TYPES)
         smoke(args)
-        if args.variant == "elsa3-import":
-            smoke_migrated_files(args, directory)
-        elif args.variant == ESSENTIALS:
+        if args.variant == ESSENTIALS:
             verify_essentials_presets(args, directory)
 
 

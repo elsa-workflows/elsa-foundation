@@ -103,7 +103,7 @@ internal sealed class MigrationComposition : IAsyncDisposable
 
             var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings
             {
-                ContentRootPath = wiring.HostProjectFolder,
+                ContentRootPath = wiring.SettingsFolder,
                 EnvironmentName = Environment,
                 DisableDefaults = true
             });
@@ -241,13 +241,13 @@ internal sealed class MigrationComposition : IAsyncDisposable
         // 1. The host's layers behind the key filter. inventory reads only the committed files.
         // The raw layers are read once and disposed, so their file watchers do not outlive the run.
         IConfiguration host;
-        using (var raw = Build(builder => wiring.AddConfiguration(builder, wiring.HostProjectFolder, Environment, command == MigrationCommand.Assess)))
+        using (var raw = Build(builder => wiring.AddConfiguration(builder, wiring.SettingsFolder, Environment, command == MigrationCommand.Assess)))
             host = Filtered(raw);
 
-        // 2. The addition list, from the CLI project folder only.
-        var additionList = Path.Combine(wiring.CliProjectFolder, AdditionListFileName);
+        // 2. The addition list, which only this file can hold.
+        var additionList = Path.Combine(wiring.SettingsFolder, AdditionListFileName);
         if (!File.Exists(additionList))
-            throw new CompositionConfigurationException($"The Elsa 3 addition list '{additionList}' is missing: the file that lists the Elsa 3 features the migration adds to the migration host; restore it from the repository.");
+            throw new CompositionConfigurationException($"The Elsa 3 addition list '{additionList}' is missing: the file that lists the Elsa 3 features the migration adds to the migration host; install the tool again, or build the project again.");
         var additions = Build(builder => builder.AddJsonFile(additionList, optional: false, reloadOnChange: false));
 
         var composed = new ConfigurationBuilder().AddConfiguration(host).AddConfiguration(additions).Build();

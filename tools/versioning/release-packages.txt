@@ -4,6 +4,7 @@
 # The package an app installs to embed Elsa
 Elsa.Hosting
 
-# Database locks between the nodes of a cluster, and the command-line tool that migrates databases
+# Database locks between the nodes of a cluster, the command-line tool that migrates databases, and the one that converts Elsa 3 workflows
 Elsa.Locking.Database
 dotnet-elsa
+Elsa3.Migration.Cli
