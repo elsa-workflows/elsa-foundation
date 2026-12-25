@@ -1,4 +1,5 @@
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { ToggleRight } from "lucide-react";
 import { registerBuiltInSettingEditors } from "@elsa-workflows/studio-ui";
 import { FeatureManagementScreen } from "./FeatureManagementPage";
 import "./styles.css";
@@ -14,6 +15,7 @@ export function register(api: ElsaStudioModuleApi) {
     label: "Features",
     path: "/features",
     order: 40,
+    icon: ToggleRight,
     placement: "admin"
   });
 

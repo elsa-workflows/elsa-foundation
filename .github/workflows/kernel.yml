@@ -54,8 +54,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # #6929: the mutation sweep and the other checks run side by side, each in its own 25 minutes; on slow hosted runners
-  # the single job needed about 34.
+  # The gate's three legs run side by side, each in its own 25 minutes: the mutation sweep, the shipped SQLite host, and
+  # the other checks.
   engine-gate-checks:
     name: Engine gate, checks
     if: github.event_name == 'pull_request' || inputs.suite == 'gate'
@@ -79,7 +79,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/ActorFoundation/Store/ConformanceRun/packages.lock.json', 'essentials/tests/ActorFoundation/Runtime/Conformance/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
@@ -87,7 +87,7 @@ jobs:
       # restores against its committed packages.lock.json in locked mode, then builds without restoring again.
       - name: Build
         run: |
-          for p in essentials/tests/ActorFoundation/Simulation essentials/tests/ActorFoundation/Native/Run essentials/tests/Workflows/Runtime/Native/Recovery/Run essentials/tests/Workflows/Runtime/Native/Migration/Run essentials/tests/Workflows/Runtime/Statecharts/Run essentials/tests/ActorFoundation/Store/ConformanceRun essentials/tests/ActorFoundation/Runtime/Conformance essentials/tests/Workflows/Runtime/Graph/Tests; do
+          for p in essentials/tests/ActorFoundation/Simulation essentials/tests/Workflows/Runtime/Native/Recovery/Run essentials/tests/Workflows/Runtime/Native/Migration/Run essentials/tests/Workflows/Runtime/Statecharts/Run essentials/tests/ActorFoundation/Store/ConformanceRun essentials/tests/ActorFoundation/Runtime/Conformance essentials/tests/Workflows/Runtime/Graph/Tests; do
             dotnet restore "$p" --locked-mode
             dotnet build "$p" -c Release --no-restore
           done
@@ -180,9 +180,6 @@ jobs:
       - name: Runtime checks and placement
         run: dotnet essentials/tests/ActorFoundation/Runtime/Conformance/$BIN/Kernel.Runtime.Conformance.dll semantic placement
 
-      - name: SQLite shipped foundation
-        run: bash tools/ci/actor-foundation/check-sqlite-shipped.sh "essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
-
       - name: Graph engine corpus
         run: dotnet test essentials/tests/Workflows/Runtime/Graph/Tests -c Release --no-build
 
@@ -214,7 +211,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/ActorFoundation/Store/ConformanceRun/packages.lock.json', 'essentials/tests/ActorFoundation/Runtime/Conformance/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
@@ -236,6 +233,41 @@ jobs:
           python3 tools/ci/mutation_gate.py --allow-uncaught FlatRetryGeneration --expect-total 15 -- \
             dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --native-mutations --seeds 12000
           python3 tools/ci/mutation_gate.py --expect-total 7 -- dotnet essentials/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --node-lease-mutations
+
+  engine-gate-sqlite:
+    name: Engine gate, SQLite
+    if: github.event_name == 'pull_request' || inputs.suite == 'gate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+      BIN: bin/Release/net10.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # Restore only, as in the mutations leg.
+      - name: Cache NuGet packages
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Native/Run/packages.lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-engine-nuget-
+
+      - name: Build
+        run: |
+          dotnet restore essentials/tests/ActorFoundation/Native/Run --locked-mode
+          dotnet build essentials/tests/ActorFoundation/Native/Run -c Release --no-restore
+
+      - name: SQLite shipped foundation
+        run: bash tools/ci/actor-foundation/check-sqlite-shipped.sh "essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
 
   engine-nightly:
     name: Engine nightly
@@ -271,7 +303,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/ActorFoundation/Store/EntityFramework/packages.lock.json', 'essentials/tests/ActorFoundation/Native/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/ActorFoundation/Store/EntityFramework/packages.lock.json', 'essentials/tests/ActorFoundation/Store/ConformanceRun/packages.lock.json', 'essentials/tests/ActorFoundation/Runtime/Conformance/packages.lock.json', 'essentials/tests/ActorFoundation/Native/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Statecharts/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Graph/Tests/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Recovery/Run/packages.lock.json', 'essentials/tests/Workflows/Runtime/Native/Migration/Run/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
@@ -424,7 +456,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Simulation/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Simulation/packages.lock.json', 'essentials/tests/ActorFoundation/Runtime/Conformance/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 

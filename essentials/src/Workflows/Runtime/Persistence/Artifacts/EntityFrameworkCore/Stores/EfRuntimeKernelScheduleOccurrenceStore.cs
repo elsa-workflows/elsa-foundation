@@ -23,7 +23,7 @@ internal sealed partial class EfRuntimeKernelScheduleOccurrenceStore(
     IWorkflowTriggerBindingStore triggerBindings,
     IWorkflowExecutableRootWriteLeaseManager leases,
     TimeProvider clock) : IRuntimeKernelScheduleOccurrenceStore, IRuntimeKernelScheduleOccurrenceDeliveryStore,
-        IRuntimeKernelScheduleOccurrenceRetirementStore, IRuntimeKernelScheduleRetentionRoots, IRuntimeMaterialRetentionRootSource
+        IRuntimeKernelScheduleOccurrenceRetirementStore
 {
     private sealed record RenewedAcceptance(RuntimeKernelScheduleOccurrence Occurrence, long AttemptDeadlineUtcTicks);
 
@@ -367,25 +367,6 @@ internal sealed partial class EfRuntimeKernelScheduleOccurrenceStore(
         try { await reservations.FenceAsync(reservation, token); }
         catch (TriggerOperationException error) when (error.Code == "conflict") { return null; }
         return (source, binding);
-    }
-
-    bool IRuntimeMaterialRetentionRootSource.IsCoveredBy(IWorkflowExecutableStore material) =>
-        material is EfWorkflowExecutableStore physical && ReferenceEquals(physical.Context, context);
-
-    public ValueTask<IReadOnlyCollection<string>> ListPinnedExecutableArtifactIdsAsync(CancellationToken cancellationToken = default) =>
-        ReadPinnedExecutableIdsAsync(context, RequireScope(access), cancellationToken);
-
-    internal static async ValueTask<IReadOnlyCollection<string>> ReadPinnedExecutableIdsAsync(RuntimeDbContext context,
-        string scope, CancellationToken cancellationToken)
-    {
-        var scopeKey = Encode(scope);
-        var scopeHash = Hash(scope);
-        var roots = new HashSet<string>(StringComparer.Ordinal);
-        var query = context.KernelScheduleOccurrences.AsNoTracking().Where(row =>
-            (row.ScopeKeyHash == scopeHash || row.ScopeKey == scopeKey) && row.RetiredAtUtcTicks == null);
-        await foreach (var row in query.AsAsyncEnumerable().WithCancellation(cancellationToken))
-            roots.Add(Read(row, scope).Executable.ArtifactId);
-        return roots;
     }
 
     private static RuntimeKernelScheduleOccurrence Read(RuntimeKernelScheduleOccurrenceEntity row, string scope) => Read(row, scope, out _);

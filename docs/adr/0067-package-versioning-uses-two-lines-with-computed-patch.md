@@ -51,6 +51,8 @@ Membership, as decided on 2026-09-29, is `Elsa.Primitives`, `Elsa.Events.Core`, 
 `Elsa.Serialization.Core`, `Elsa.Mediator.Core`, `Elsa.Attention.Core`, `Elsa.Expressions.Core`,
 `Elsa.Pipelines.Core`, `Elsa.Locking.Core` and `Elsa.Caching.Core`. This is a dated record, not the
 approved GA closure; see the 2026-12-08 amendment below for the current state of the implementation.
+`Elsa.Caching.Core` has since been removed with the caching packages
+([#7351](https://github.com/elsa-workflows/elsa-foundation/pull/7351)).
 
 *Amended 2026-09-24.* Membership was first chosen on cross-domain reach and low churn. That heuristic left
 six packages undecided and could not say which way the next borderline package should go, so it is

@@ -76,7 +76,4 @@ public interface IRuntimeKernelExecutablePinStore
     ValueTask<bool> TryReleaseAsync(RuntimeKernelExecutablePin pin,
         Func<RuntimeKernelExecutablePin, CancellationToken, ValueTask<RuntimeKernelExecutablePinProof>> confirmAsync,
         CancellationToken cancellationToken = default);
-
-    /// <summary>Lists every distinct artifact rooted by an open pin in the selected ordinary Runtime scope.</summary>
-    ValueTask<IReadOnlyCollection<string>> ListPinnedExecutableArtifactIdsAsync(CancellationToken cancellationToken = default);
 }

@@ -114,9 +114,3 @@ public interface IRuntimeKernelScheduleOccurrenceDeliveryStore
 
     ValueTask MarkMaterializedAsync(RuntimeKernelScheduleOccurrence occurrence, string actorReference, CancellationToken cancellationToken = default);
 }
-
-/// <summary>Exact executable roots held by accepted occurrences until their resulting actor retires.</summary>
-public interface IRuntimeKernelScheduleRetentionRoots
-{
-    ValueTask<IReadOnlyCollection<string>> ListPinnedExecutableArtifactIdsAsync(CancellationToken cancellationToken = default);
-}

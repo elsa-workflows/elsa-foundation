@@ -2,7 +2,7 @@
 .studio-workspace-tabs {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, max-content) auto minmax(max-content, 1fr);
+  grid-template-columns: minmax(0, max-content) auto;
   align-items: stretch;
   min-width: 0;
   border-bottom: 1px solid var(--studio-edge-subtle);
@@ -156,22 +156,9 @@
 }
 
 .studio-workspace-tab-close:hover,
-.studio-workspace-tab-action:hover,
-.studio-workspace-tab-action[aria-expanded="true"] {
+.studio-workspace-tab-action:hover {
   background: var(--studio-accent-soft);
   color: var(--studio-text);
-}
-
-.studio-workspace-tab-actions {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 2px;
-  padding: 0 6px;
-  margin-left: auto;
-  background: var(--studio-surface-muted);
 }
 
 .studio-workspace-tab-new {
@@ -179,6 +166,7 @@
   z-index: 1;
   flex: 0 0 auto;
   align-self: stretch;
+  justify-self: start;
   margin: 0 6px;
   background: var(--studio-surface-muted);
 }
@@ -193,22 +181,28 @@
   height: auto;
 }
 
-.studio-workspace-tab-count {
-  font-size: 12px;
+.studio-workspace-tab-menu span {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 3px;
+  border: 1.5px solid currentcolor;
+  border-radius: var(--studio-radius-sm);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .studio-workspace-notice {
   display: flex;
-  grid-column: 1 / -1;
-  /* Keeps a long notice from widening the columns, which would squeeze out the tabs above it. */
-  contain: inline-size;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin: 0;
   padding: 6px 12px;
-  border-top: 1px solid var(--studio-edge-subtle);
+  border-bottom: 1px solid var(--studio-edge-subtle);
   background: var(--studio-surface);
   color: var(--studio-text);
   font-size: 13px;
@@ -248,28 +242,25 @@
   font-size: 11px;
 }
 
+@media (pointer: coarse) {
+  .studio-workspace-tab-button { height: 44px; }
+
+  .studio-workspace-tab-close {
+    width: 44px;
+    height: 44px;
+    margin-right: 0;
+  }
+
+  .studio-workspace-menu-item { min-height: 44px; }
+  .studio-workspace-menu-item kbd { display: none; }
+}
+
+@media (max-width: 640px) {
+  .studio-workspace-tab-menu > svg { display: none; }
+}
+
 /* The active panel lays its screen out as a direct child of the content area, so route pages keep
    their full-bleed and scrolling rules. */
 .studio-workspace-panel:not([hidden]) {
   display: contents;
-}
-
-@media (max-width: 600px) {
-  .studio-workspace-tab {
-    flex: 0 0 auto;
-    max-width: 168px;
-  }
-
-  .studio-workspace-tab[data-active="true"] {
-    flex: 1 0 auto;
-    max-width: min(168px, 100%);
-  }
-
-  .studio-workspace-tab-detail {
-    display: none;
-  }
-
-  .studio-workspace-tab-close {
-    opacity: 1;
-  }
 }

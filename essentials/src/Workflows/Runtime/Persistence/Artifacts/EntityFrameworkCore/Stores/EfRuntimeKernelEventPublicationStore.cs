@@ -149,17 +149,6 @@ internal sealed class EfRuntimeKernelEventPublicationStore(RuntimeDbContext cont
         });
     }
 
-    internal static async ValueTask<IReadOnlyCollection<string>> ReadPinnedExecutableIdsAsync(RuntimeDbContext context, PersistenceScope scope,
-        CancellationToken cancellationToken)
-    {
-        var hash = Hash(scope.Value);
-        var rows = context.KernelEventPublications.AsNoTracking().Where(row => row.ScopeHash == hash && row.ArtifactId != null);
-        var roots = new HashSet<string>(StringComparer.Ordinal);
-        await foreach (var row in rows.AsAsyncEnumerable().WithCancellation(cancellationToken))
-            roots.Add(Read(row, scope).Source!.Executable.ArtifactId);
-        return roots;
-    }
-
     private IQueryable<RuntimeKernelEventPublicationEntity> Scoped(TriggerScope scope)
     {
         if (scope.Persistence.Value != RequireScope(access))

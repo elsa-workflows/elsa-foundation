@@ -23,6 +23,9 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../Persistence/EntityFrameworkCore/Tests/HeldExecutables.cs" Link="HeldExecutables.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../../../../src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
     <ProjectReference Include="../../../../../src/Activities/Sequence/Elsa.Activities.Sequence.csproj" />
     <ProjectReference Include="../../../../../src/Activities/Scheduling/Elsa.Activities.Scheduling.csproj" />

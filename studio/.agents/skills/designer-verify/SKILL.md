@@ -23,7 +23,7 @@ $ARGUMENTS
    - `pnpm typecheck`
    - `pnpm lint`
    - `pnpm build` (catches the module drift check and route/SSR errors)
-3. For module work, do a runtime sanity check with `pnpm dev`: the new sidebar
+3. For module work, do a runtime sanity check with `pnpm dev`: the new navigation
    entry appears and the Settings → Modules toggle hides/redirects the route.
 4. Report a short status line per step; paste the failing output if any step
    fails. Never claim green when a step failed.
