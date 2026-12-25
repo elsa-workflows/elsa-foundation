@@ -92,9 +92,6 @@ public sealed class HttpEndpointRouteTableConvergencePumpTaskTests
         public int Checks { get; private set; }
         public Func<CancellationToken, bool>? Next { get; set; }
 
-        public ValueTask RefreshAsync(CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("The pump converges; it never refreshes unconditionally.");
-
         public ValueTask<bool> ConvergeAsync(CancellationToken cancellationToken = default)
         {
             Checks++;

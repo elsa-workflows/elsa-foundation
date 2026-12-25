@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 using Elsa.Activities.Http.Kernel;
 using Elsa.Activities.Http.Models;
 using Elsa.Activities.Http.Serialization;
-using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Http.Core;
 

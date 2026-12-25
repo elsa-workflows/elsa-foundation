@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Http.Kernel;
 using Elsa.Activities.Http.Models;

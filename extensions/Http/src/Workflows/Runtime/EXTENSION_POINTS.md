@@ -8,14 +8,14 @@ Each process maintains its own route table. The startup task loads persisted res
 resource observer refreshes local changes. The recurring pump checks peer changes every
 `RouteTableConvergenceIntervalSeconds` (default 5) and backs off on failure up to
 `RouteTableConvergenceMaxBackoffSeconds` (default 60). A check materializes the scoped reservation rows and
-refreshes the table when their fingerprint moves. Request admission rechecks the protected reservation.
+replaces the table when the routes differ from the loaded ones. Request admission rechecks the protected reservation.
 
 ## Overridable contracts
 
 ### `IHttpEndpointRoutesResolver` *(Feature contract — `Elsa.Workflows.Runtime.Http`)*
-- **Signature:** `ValueTask<HttpEndpointRouteSet> ResolveRouteSetAsync(CancellationToken ct = default)`.
-- **Default impl:** `HttpEndpointRoutesResolver` reads the reservations of standalone triggers in the shell's persistence scope and returns one route per reservation, relative to the HTTP base path. The security metadata only describes the route; `IHttpEndpointAuthorizationHandler` enforces it.
-- **Override:** register a scoped replacement. Its fingerprint must move whenever a route or its metadata changes, because nodes compare fingerprints to notice each other's changes.
+- **Signature:** `ValueTask<IReadOnlyList<HttpRoute>> ResolveAsync(CancellationToken ct = default)`.
+- **Default impl:** `HttpEndpointRoutesResolver` reads the reservations of standalone triggers in the shell's persistence scope and returns one route per reservation, relative to the HTTP base path. A route carries no access rule: request intake reads that from the reservation.
+- **Override:** register a scoped replacement. Return unchanged routes in the same order, because a different list makes the node replace its table.
 
 ### `IHttpEndpointAuthorizationHandler` *(Core contract — `Elsa.Http.Core`; default impl here)*
 - **Signature:** `ValueTask<bool> AuthorizeAsync(AuthorizeHttpEndpointContext context)` — `AuthorizeHttpEndpointContext(HttpContext, string? Policy)`.
@@ -37,7 +37,7 @@ refreshes the table when their fingerprint moves. Request admission rechecks the
 
 ### `HttpEndpointRouteTableConvergencePumpTask` → `IRecurringTask` *(Core — `Elsa.Tasks.Core`; #2190)*
 - **Kind:** Contribution into the Tasks recurring-task seam (`TryAddEnumerable`, Singleton), built on `BackoffSweepWorkerTask` with its adaptive schedule; runs on every node.
-- **Usage:** each tick calls `IHttpEndpointRouteTableSynchronizer.ConvergeAsync`, which compares the current reservation fingerprint with the fingerprint of the last successful refresh and rebuilds only when they differ. Settings on the feature: `RouteTableConvergenceIntervalSeconds` (default 5, the convergence bound) and `RouteTableConvergenceMaxBackoffSeconds` (default 60); a non-positive or non-finite value fails `ConfigureServices`. Options type: `HttpEndpointRouteTableConvergenceOptions`. **Failure policy:** a failed check, a foreign `OperationCanceledException` such as a provider command timeout included, is logged at error level and widens the interval; only the shell's own cancellation ends a tick quietly.
+- **Usage:** each tick calls `IHttpEndpointRouteTableSynchronizer.ConvergeAsync`, which compares the reserved routes with the loaded ones and replaces the table only when they differ. Settings on the feature: `RouteTableConvergenceIntervalSeconds` (default 5, the convergence bound) and `RouteTableConvergenceMaxBackoffSeconds` (default 60); a non-positive or non-finite value fails `ConfigureServices`. Options type: `HttpEndpointRouteTableConvergenceOptions`. **Failure policy:** a failed check, a foreign `OperationCanceledException` such as a provider command timeout included, is logged at error level and widens the interval; only the shell's own cancellation ends a tick quietly.
 
 ---
 
@@ -45,8 +45,8 @@ refreshes the table when their fingerprint moves. Request admission rechecks the
 
 ### `IHttpEndpointRouteTableSynchronizer` *(internal seam — `Elsa.Workflows.Runtime.Http`; default impl `HttpEndpointRouteTableSynchronizer`)*
 - **Kind:** Registered `TryAddSingleton`; owns a `SemaphoreSlim(1,1)`.
-- **Signature:** `ValueTask RefreshAsync(CancellationToken ct = default)`.
-- **Usage:** serializes startup, post-commit notifications and convergence. Each refresh opens a fresh scope, resolves `IHttpEndpointRoutesResolver` and `IRouteTable`, and replaces the table while holding the lock. The synchronizer remembers the fingerprint of the rows actually projected. A failed refresh clears it so the next check rebuilds the table. Replacements must preserve this ordering and retry behavior.
+- **Signature:** `ValueTask<bool> ConvergeAsync(CancellationToken ct = default)`; true when it replaced the table.
+- **Usage:** serializes startup, post-commit notifications and convergence. Each call resolves `IHttpEndpointRoutesResolver` in a fresh scope and replaces the table while holding the lock. It remembers the routes it loaded, not those that were refused, so the next check tries refused routes again. Replacements must preserve this ordering and retry behavior.
 
 ---
 

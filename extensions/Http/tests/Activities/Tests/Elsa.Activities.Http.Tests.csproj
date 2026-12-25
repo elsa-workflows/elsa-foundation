@@ -12,9 +12,6 @@
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Microsoft.AspNetCore.Http" />
     <PackageReference Include="Microsoft.AspNetCore.Authorization" />
-    <!-- TestRouteMatcher drives the real ASP.NET TemplateParser/TemplateMatcher (the same primitives the
-         production RouteMatcher uses) so the middleware's template resolution is exercised, not stubbed. -->
-    <PackageReference Include="Microsoft.AspNetCore.Routing" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="coverlet.collector" />
@@ -30,10 +27,6 @@
     <ProjectReference Include="..\..\..\..\..\essentials\src\Serialization\SystemText\Elsa.Serialization.SystemText.csproj" />
     <ProjectReference Include="..\..\..\..\..\essentials\src\Primitives\Primitives\Elsa.Primitives.csproj" />
     <ProjectReference Include="..\..\..\..\..\essentials\tests\Serialization\Testing\Elsa.Serialization.Testing.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="../../../../../essentials/tests/Activities/Testing/HttpEndpointTestDoubles.cs" Link="Support/HttpEndpointTestDoubles.cs" />
   </ItemGroup>
 
 </Project>

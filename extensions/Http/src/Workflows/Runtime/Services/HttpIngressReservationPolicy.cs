@@ -1,4 +1,4 @@
-using Elsa.Http.Core;
+using Elsa.Http.Core.Routing;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.AspNetCore.Routing.Patterns;
 

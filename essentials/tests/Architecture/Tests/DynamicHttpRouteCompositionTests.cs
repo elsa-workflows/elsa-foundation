@@ -5,29 +5,23 @@ using CShells.DependencyInjection;
 using CShells.Lifecycle;
 using Elsa.Api.AspNetCore;
 using Elsa.Http;
-using Elsa.Http.Core.Contracts;
-using Elsa.Http.Core.Exceptions;
-using Elsa.Http.Core.Models;
-using Elsa.Http.Core.Options;
+using Elsa.Http.Core.Routing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 using Xunit;
 
 namespace Elsa.Architecture.Tests;
 
 /// <summary>
-/// Operational regressions for the root-to-shell HTTP route-manifest composition seam. These tests intentionally
-/// activate a real CShells shell instead of constructing a flat service collection: HttpFeature must register its
-/// adapter in the child shell after root endpoint sources have been composed.
+/// The route table inside a real CShells shell: it must see the endpoints of the host, and must not outlive its shell.
 /// </summary>
 /// <remarks>
-/// Collectibility of an <see cref="System.Runtime.Loader.AssemblyLoadContext"/> is not safe to prove while sibling
-/// architecture tests keep allocating. This class shares the OpenAPI lifetime pattern: its own collection with
-/// <c>DisableParallelization</c>, NoInlining unload boundaries, and a blocking GC loop that names any surviving root.
+/// Not parallel with other tests, because what is still in memory can only be judged when nothing else allocates.
 /// </remarks>
 [Collection(Name)]
 public sealed class DynamicHttpRouteCompositionTests
@@ -35,7 +29,7 @@ public sealed class DynamicHttpRouteCompositionTests
     public const string Name = nameof(DynamicHttpRouteCompositionTests);
 
     [Fact]
-    public async Task Root_module_endpoint_manifest_is_promoted_into_http_shell_and_rejects_workflow_collision()
+    public async Task A_workflow_route_at_the_address_of_a_host_endpoint_is_refused()
     {
         await using var app = await StartHttpShellHostAsync();
 
@@ -43,24 +37,13 @@ public sealed class DynamicHttpRouteCompositionTests
             ?? throw new InvalidOperationException("The test shell was not activated.");
         await using var scope = shell.ServiceProvider.CreateAsyncScope();
         var routeTable = scope.ServiceProvider.GetRequiredService<IRouteTable>();
-        var provider = scope.ServiceProvider.GetRequiredService<IHttpRouteManifestProvider>();
+        routeTable.Replace([new("safe/{id}", "GET", "trigger 1")]);
 
-        var staticManifestRoute = Assert.Single(provider.GetRoutes());
-        Assert.Equal("/workflows/http/module/orders/{name}", staticManifestRoute.Route);
-        Assert.Equal(["POST"], staticManifestRoute.Methods);
-        Assert.Equal("Elsa.Orders", staticManifestRoute.Metadata.OfType<HttpRouteOwnershipMetadata>().Single().OwnerId);
+        var refusal = Assert.Throws<InvalidOperationException>(() => routeTable.Replace([new("module/orders/{id}", "POST", "trigger 2")]));
 
-        await routeTable.Refresh([new HttpRouteData("safe/{id}") { Methods = ["GET"] }]);
-        var previousGeneration = Assert.Single(routeTable).Metadata.OfType<HttpRouteOwnershipMetadata>().Single().Generation;
-
-        var exception = await Assert.ThrowsAsync<HttpRouteConflictException>(() =>
-            routeTable.Refresh([new HttpRouteData("module/orders/{id}") { Methods = ["POST"] }]).AsTask());
-
-        Assert.Contains("Elsa.Orders", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("Elsa.Http", exception.Message, StringComparison.Ordinal);
-        Assert.Equal("POST", exception.OverlappingMethod);
-        Assert.Equal("safe/{id}", Assert.Single(routeTable).Route);
-        Assert.Equal(previousGeneration, Assert.Single(routeTable).Metadata.OfType<HttpRouteOwnershipMetadata>().Single().Generation);
+        Assert.Contains("Elsa.Orders", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("trigger 2", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("safe/{id}", Assert.Single(routeTable.Routes).Template);
     }
 
     [Fact]
@@ -72,9 +55,9 @@ public sealed class DynamicHttpRouteCompositionTests
         await using var scope = shell.ServiceProvider.CreateAsyncScope();
         var routeTable = scope.ServiceProvider.GetRequiredService<IRouteTable>();
 
-        await routeTable.Refresh([new HttpRouteData("module/orders/{id}") { Methods = ["POST"] }]);
+        routeTable.Replace([new("module/orders/{id}", "POST", "trigger 1")]);
 
-        Assert.Equal("module/orders/{id}", Assert.Single(routeTable).Route);
+        Assert.Equal("module/orders/{id}", Assert.Single(routeTable.Routes).Template);
     }
 
     [Fact]
@@ -86,31 +69,35 @@ public sealed class DynamicHttpRouteCompositionTests
         await using var scope = shell.ServiceProvider.CreateAsyncScope();
         var routeTable = scope.ServiceProvider.GetRequiredService<IRouteTable>();
 
-        var exception = await Assert.ThrowsAsync<HttpRouteConflictException>(() =>
-            routeTable.Refresh([new HttpRouteData("module/orders/{id}") { Methods = ["POST"] }]).AsTask());
+        var refusal = Assert.Throws<InvalidOperationException>(() => routeTable.Replace([new("module/orders/{id}", "POST", "trigger 1")]));
 
-        Assert.Equal("/hooks/module/orders/{id}", exception.SecondRoute);
-        Assert.Contains("Elsa.Orders", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("Elsa.Http", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("/hooks/module/orders/{id}", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Elsa.Orders", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Repeated_http_shell_reload_releases_collectible_route_generation_roots()
+    public void Repeated_http_shell_reload_releases_the_shell_and_its_routes()
     {
         // An async test method keeps the last cycle's WebApplication on its state machine until the
         // assertion finishes, so the last shell/DI/state-owner roots never collect. The OpenAPI
         // collectibility fixture is synchronous for the same reason.
         var evidence = RunCollectibleShellCycles();
 
-        for (var attempt = 0; attempt < 32 && evidence.Any(item => item.Reference.IsAlive); attempt++)
+        // Work that a shell queued on the thread pool holds it until that work has run. On a busy machine
+        // that takes seconds, so wait for a time, not for a number of collections.
+        var waited = Stopwatch.StartNew();
+        while (evidence.Any(item => item.Reference.IsAlive) && waited.Elapsed < TimeSpan.FromSeconds(30))
+        {
             ForceCollection();
+            Thread.Sleep(50);
+        }
 
         Assert.NotEmpty(evidence);
         var live = evidence
             .Where(item => item.Reference.IsAlive)
             .Select(item => item.Label)
             .ToArray();
-        Assert.True(live.Length == 0, $"Collectible route-generation roots still alive: {string.Join(", ", live)}.");
+        Assert.True(live.Length == 0, $"Still alive after the reload: {string.Join(", ", live)}.");
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -135,7 +122,7 @@ public sealed class DynamicHttpRouteCompositionTests
             var registry = app.Services.GetRequiredService<IShellRegistry>();
             var shell = registry.GetActive("default")
                 ?? throw new InvalidOperationException("The test shell was not activated.");
-            var evidence = PublishCollectibleGeneration(shell, cycle);
+            var evidence = PublishRoutes(shell, cycle);
             var reload = registry.ReloadAsync("default").GetAwaiter().GetResult();
             reload.Drain?.WaitAsync().GetAwaiter().GetResult();
 
@@ -184,65 +171,19 @@ public sealed class DynamicHttpRouteCompositionTests
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static LabeledReference[] PublishCollectibleGeneration(
+    private static LabeledReference[] PublishRoutes(
         IShell shell,
         int cycle)
     {
         using var scope = shell.ServiceProvider.CreateScope();
         var routeTable = scope.ServiceProvider.GetRequiredService<IRouteTable>();
-        var provider = scope.ServiceProvider.GetRequiredService<IHttpRouteManifestProvider>();
-        var stateType = typeof(HttpFeature).Assembly.GetType("Elsa.Http.Services.RouteTableState", throwOnError: true)!;
-        var stateOwner = scope.ServiceProvider.GetRequiredService(stateType);
-        var serializerType = Type.GetType("Elsa.Serialization.Core.IPayloadSerializer, Elsa.Serialization.Core");
-
-        // Route publication stores immutable route metadata and does not serialize or retain workflow payloads.
-        // HttpFeature-only shells therefore intentionally have no IPayloadSerializer root; this is the exact
-        // disposition for this custom publication path, rather than an omitted assertion.
-        Assert.Null(serializerType is null ? null : scope.ServiceProvider.GetService(serializerType));
-
-        var snapshotProvider = (IRouteTableSnapshotProvider)routeTable;
-        using var currentLease = snapshotProvider.AcquireSnapshot();
-        var expectedGeneration = currentLease.Snapshot.Generation + 1;
-        var loadContext = new System.Runtime.Loader.AssemblyLoadContext($"Elsa.Http.Shell.{cycle}.{Guid.NewGuid():N}", isCollectible: true);
-        using var assemblyStream = File.OpenRead(typeof(HttpRouteData).Assembly.Location);
-        var assembly = loadContext.LoadFromStream(assemblyStream);
-        var routeType = assembly.GetType(typeof(HttpRouteData).FullName!)!;
-        var routeMetadata = Activator.CreateInstance(routeType, $"collectible-generation-{cycle}")!;
-        var routeDelegate = (Func<string>)routeMetadata.ToString!;
-        var providerRoot = provider;
-        var evidence = new[]
-        {
-            Label($"cycle-{cycle}/load-context", loadContext),
-            Label($"cycle-{cycle}/assembly", assembly),
-            Label($"cycle-{cycle}/route-type", routeType),
-            Label($"cycle-{cycle}/route-metadata", routeMetadata),
-            Label($"cycle-{cycle}/route-delegate", routeDelegate),
-            Label($"cycle-{cycle}/provider", providerRoot),
-            Label($"cycle-{cycle}/state-owner", stateOwner),
-            Label($"cycle-{cycle}/route-table", routeTable),
-            Label($"cycle-{cycle}/scope-services", scope.ServiceProvider)
-        };
-
-        routeTable.Refresh([
-            new HttpRouteData($"collectible/{cycle}")
-            {
-                Metadata = [routeMetadata, routeDelegate]
-            }
-        ]).GetAwaiter().GetResult();
-        var publishedRoute = routeTable.Single();
-        var owner = publishedRoute.Metadata.OfType<HttpRouteOwnershipMetadata>().Single();
-        Assert.Equal(HttpRouteOwnerKind.DynamicShell, owner.OwnerKind);
-        Assert.Equal("Elsa.Http", owner.OwnerId);
-        Assert.Equal("default", owner.ShellId);
-        Assert.Equal(expectedGeneration, owner.Generation);
-        routeTable.Refresh([new HttpRouteData($"replacement/{cycle}")]).GetAwaiter().GetResult();
-        loadContext.Unload();
+        routeTable.Replace([new($"orders/{cycle}", "GET", "a trigger")]);
         return [
             Label($"cycle-{cycle}/shell", shell),
             Label($"cycle-{cycle}/shell-services", shell.ServiceProvider),
-            .. evidence,
-            Label($"cycle-{cycle}/published-route", publishedRoute),
-            Label($"cycle-{cycle}/owner", owner)
+            Label($"cycle-{cycle}/scope-services", scope.ServiceProvider),
+            Label($"cycle-{cycle}/route-table", routeTable),
+            Label($"cycle-{cycle}/route", routeTable.Routes[0])
         ];
     }
 

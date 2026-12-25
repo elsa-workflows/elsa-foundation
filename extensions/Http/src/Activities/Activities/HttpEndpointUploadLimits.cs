@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using Elsa.Http.Core;
+using Elsa.Http.Core.Routing;
 using Elsa.Primitives.Models;
 
 namespace Elsa.Activities.Http.Activities;

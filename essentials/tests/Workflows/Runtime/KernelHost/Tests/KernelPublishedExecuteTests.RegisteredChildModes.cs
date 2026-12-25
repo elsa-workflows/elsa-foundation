@@ -1,6 +1,5 @@
 using System.Data.Common;
 using System.Text.Json;
-using CShells;
 using Elsa.Activities;
 using Elsa.Activities.DispatchWorkflow.Design;
 using Elsa.Activities.Http;
@@ -242,8 +241,7 @@ public sealed partial class KernelPublishedExecuteTests
                 { Provider = provider, SqlitePath = sqlitePath, PostgresConnectionString = sqlitePath is null ? foundation : null }
                 .ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-            new Elsa.Http.HttpFeature(new CShells.Features.ShellFeatureContext(new ShellSettings(new ShellId("default")), []))
-                .ConfigureServices(services);
+            new Elsa.Http.HttpFeature().ConfigureServices(services);
             new KernelActivitiesHttpFeature().ConfigureServices(services);
             RegisterFixtureActivities(services, projectPrototypeRequests: false);
             UseRegisteredHttpActivities(services);
