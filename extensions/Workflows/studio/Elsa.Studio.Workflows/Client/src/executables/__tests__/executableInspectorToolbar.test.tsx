@@ -32,7 +32,7 @@ describe("Executable Inspector toolbar", () => {
 
   it("looks a definition up again on Refresh, with its buttons in place but off until the executable is in", async () => {
     let definitionReads = 0;
-    let held: Promise<void> | undefined;
+    let held = Promise.resolve();
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/executables/artifact-1")) { await held; return response(executableDetail()); }

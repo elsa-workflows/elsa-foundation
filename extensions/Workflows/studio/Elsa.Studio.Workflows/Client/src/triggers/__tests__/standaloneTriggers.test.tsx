@@ -732,7 +732,7 @@ describe("review regression cases", () => {
   it("keeps the trigger's buttons in place during a refresh, but not usable", async () => {
     discovery.document.capabilities[0].links.push({ rel: "types", href: "custom/types" });
     const saved: TriggerView = { ...trigger(), actions: [{ action: "EnableTrigger", allowed: true }, { action: "DeleteTrigger", allowed: true }] };
-    let held: Promise<void> | undefined;
+    let held = Promise.resolve();
     const context = { baseUrl: "https://backend.example/", http: { getJson: vi.fn(async (path: string) => {
       if (path.endsWith("trigger-identity")) return actor;
       if (path.endsWith("triggers/trigger-1")) { await held; return saved; }
