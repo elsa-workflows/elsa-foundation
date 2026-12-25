@@ -425,8 +425,8 @@ Config ConfigOf(int seed, Flaw flaws) => (flaws.HasFlag(Flaw.StableNodeName) ? n
 }
 
 // The digest's rules. A run repeated gives the same digest. An engine that behaves differently gives another one where
-// no invariant breaks and the totals are the same, also on a seed whose acts stay the same and only its workers' calls
-// differ. And a row in the store changes it.
+// no invariant breaks and the totals are the same, also on a seed whose acts stay the same. And each part counts by
+// itself: a store call that changes no row, and a row that no call wrote.
 int DigestCheck()
 {
     var failed = false;
@@ -450,17 +450,19 @@ int DigestCheck()
     Check(differ > 0, $"an engine with {DigestWitness} gives another digest on {differ} of the {silent.Count} seeds where no check fails");
     var sameActs = silent.Where(pair => pair.First.Acts.Select(act => act.ToString()).SequenceEqual(pair.Second.Acts.Select(act => act.ToString()))).ToList();
     var seen = sameActs.Count(pair => pair.First.Digest != pair.Second.Digest);
-    Check(seen > 0, $"and on {seen} of the {sameActs.Count} seeds whose acts are the same, where only the workers' calls differ");
+    Check(seen > 0, $"and on {seen} of the {sameActs.Count} seeds whose acts are the same");
 
-    string End(Action<World> change)
+    string After(Action<World> change)
     {
-        var world = new World(ConfigOf(1, Flaw.None));
-        change(world);
         var digest = new RunDigest();
+        var world = new World(ConfigOf(1, Flaw.None)) { Log = digest.Add };
+        change(world);
         digest.AddEnd(world, null);
         return digest.Close();
     }
-    Check(End(_ => { }) != End(world => world.Store.AddAsync(new Message("m", InstanceRef.In(0, "c"), "add")).AsTask().Wait()), "a row in the store changes the digest");
+    var untouched = After(_ => { });
+    Check(untouched != After(world => world.Actors[0].Wire.ReleaseAsync(0, epoch: 99).AsTask().Wait()), "a store call that changes no row changes the digest");
+    Check(untouched != After(world => world.Store.AddAsync(new Message("m", InstanceRef.In(0, "c"), "add")).AsTask().Wait()), "a row that no call wrote changes the digest");
     return failed ? 1 : 0;
 }
 

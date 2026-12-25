@@ -177,23 +177,23 @@ public sealed class Wire(World world, Actor actor) : IKernelStore
 
     // CR-1: a dead or dying process sends no release either, as Send stops its other calls. A release stays immediate, as before.
     public ValueTask ReleaseAsync(int partition, long epoch, CancellationToken cancellationToken = default) =>
-        Gone ? Never : Now($"release p{partition} e{epoch}", world.Store.ReleaseAsync(partition, epoch));
+        Gone ? Never : Immediate($"release p{partition} e{epoch}", world.Store.ReleaseAsync(partition, epoch));
     public ValueTask ReleaseAsync(IReadOnlyCollection<PartitionFence> owned, CancellationToken cancellationToken = default) =>
-        Gone ? Never : Now($"release {string.Join(" ", owned.Select(f => $"p{f.Partition} e{f.Epoch}"))}", world.Store.ReleaseAsync(owned));
+        Gone ? Never : Immediate($"release {string.Join(" ", owned.Select(f => $"p{f.Partition} e{f.Epoch}"))}", world.Store.ReleaseAsync(owned));
     private bool Gone => actor.Dead || world.IsDying(actor);
     private static ValueTask Never => new(new TaskCompletionSource().Task);
     public ValueTask<Cluster> HeartbeatAsync(string node, TimeSpan window, CancellationToken cancellationToken = default) =>
-        Now($"membership heartbeat of {node}", world.Store.HeartbeatAsync(node, window));
+        Immediate($"membership heartbeat of {node}", world.Store.HeartbeatAsync(node, window));
 
     // A call the simulation answers at once, with no moment between its request and its answer for a fault to fall in.
     // It is logged like the others, so that a run's digest and a replay's trace have every call.
-    private ValueTask<T> Now<T>(string text, ValueTask<T> done)
+    private ValueTask<T> Immediate<T>(string text, ValueTask<T> done)
     {
         world.Log?.Invoke($"        actor {actor.Id}: {text} -> {(done.IsCompletedSuccessfully ? Describe(done.Result) : "failed")}");
         return done;
     }
 
-    private ValueTask Now(string text, ValueTask done)
+    private ValueTask Immediate(string text, ValueTask done)
     {
         world.Log?.Invoke($"        actor {actor.Id}: {text}{(done.IsCompletedSuccessfully ? "" : " -> failed")}");
         return done;
@@ -273,20 +273,20 @@ public sealed class Wire(World world, Actor actor) : IKernelStore
         Send("events", $"events for [{string.Join(", ", keys)}]", () => world.Store.FindEventsAsync(keys));
 
     public ValueTask<IReadOnlyList<EventRoute>> PublishedMatchesAsync(EventRow published, CancellationToken cancellationToken = default) =>
-        Now($"matches of event {published.Id} for key {published.Key}", world.Store.PublishedMatchesAsync(published));
+        Immediate($"matches of event {published.Id} for key {published.Key}", world.Store.PublishedMatchesAsync(published));
     public ValueTask<IReadOnlyList<EventRoute>> KeptMatchesAsync(IReadOnlyList<SubscriptionRow> waits, CancellationToken cancellationToken = default) =>
         Send("events", $"events for {waits.Count} waits", () => world.Store.KeptMatchesAsync(waits));
 
     public ValueTask<bool> AddAsync(Message message, CancellationToken cancellationToken = default) =>
-        Now($"add {message.Id} ({message.Kind} to {message.Target})", world.Store.AddAsync(message));
+        Immediate($"add {message.Id} ({message.Kind} to {message.Target})", world.Store.AddAsync(message));
     public ValueTask<EventAcceptance> AddEventAsync(EventDelivery delivery, CancellationToken cancellationToken = default) =>
-        Now($"add event delivery {delivery.Message.Id} to {delivery.Message.Target}", world.Store.AddEventAsync(delivery));
+        Immediate($"add event delivery {delivery.Message.Id} to {delivery.Message.Target}", world.Store.AddEventAsync(delivery));
     public ValueTask PublishAsync(EventRow @event, CancellationToken cancellationToken = default) =>
-        Now($"publish event {@event.Id} for key {@event.Key}", world.Store.PublishAsync(@event));
+        Immediate($"publish event {@event.Id} for key {@event.Key}", world.Store.PublishAsync(@event));
     public ValueTask<IReadOnlyList<SubscriptionRow>> FindSubscriptionsAsync(string key, CancellationToken cancellationToken = default) =>
-        Now($"subscriptions for key {key}", world.Store.FindSubscriptionsAsync(key));
+        Immediate($"subscriptions for key {key}", world.Store.FindSubscriptionsAsync(key));
     public ValueTask SubscribeAsync(SubscriptionRow subscription, CancellationToken cancellationToken = default) =>
-        Now($"subscribe {Describe(subscription)}", world.Store.SubscribeAsync(subscription));
+        Immediate($"subscribe {Describe(subscription)}", world.Store.SubscribeAsync(subscription));
     public ValueTask<IReadOnlyList<JournalRow>> ReadJournalAsync(int partition, long after, int take, CancellationToken cancellationToken = default) =>
         Send("journal", $"journal p{partition} after {after}", () => world.Store.ReadJournalAsync(partition, after, take));
     public ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(int partition, string instance, long after, CancellationToken cancellationToken = default) =>
@@ -295,9 +295,9 @@ public sealed class Wire(World world, Actor actor) : IKernelStore
         Send("projected", $"projection p{partition}", () => world.Store.ProjectedAsync(partition));
     public ValueTask<bool> ProjectAsync(int partition, long from, long to, IReadOnlyList<JournalRow> rows, CancellationToken cancellationToken = default) =>
         Send("project", $"project p{partition} from {from} to {to}", () => world.Store.ProjectAsync(partition, from, to, rows));
-    public ValueTask<int> SweepAsync(CancellationToken cancellationToken = default) => Now("sweep", world.Store.SweepAsync());
+    public ValueTask<int> SweepAsync(CancellationToken cancellationToken = default) => Immediate("sweep", world.Store.SweepAsync());
     public ValueTask<IReadOnlyList<ViewRow>> ReadViewsAsync(IReadOnlyCollection<string> instances, CancellationToken cancellationToken = default) =>
-        Now($"views of [{string.Join(", ", instances)}]", world.Store.ReadViewsAsync(instances));
+        Immediate($"views of [{string.Join(", ", instances)}]", world.Store.ReadViewsAsync(instances));
 
     private static string Describe(TurnCommit turn) =>
         (turn.Row is { } row ? $"{row.Id} r{row.Revision} {row.Status}" : turn.Instance == "" ? "tickets" : $"{turn.Instance} (no row)")
@@ -317,12 +317,26 @@ public sealed class Wire(World world, Actor actor) : IKernelStore
         IReadOnlyList<SubscriptionRow> waits => $"[{string.Join(", ", waits.Select(Describe))}]",
         IReadOnlyList<ViewRow> views => $"[{string.Join(", ", views)}]",
         NodeBeat beat => $"owns [{string.Join(", ", beat.Owned.Select(o => $"p{o.Partition} e{o.Epoch}"))}], {Describe(beat.Cluster)}",
-        Cluster cluster => $"{cluster.Nodes} nodes, rank {cluster.Rank}, free [{string.Join(", ", cluster.Free)}]",
+        Cluster cluster => $"{cluster.Nodes} nodes, rank {cluster.Rank}, free [{Ranges(cluster.Free)}]",
         EventAcceptance accepted => $"{(accepted.Added ? "added" : "not added")} to {accepted.Target}",
         _ => result.ToString()!,
     };
 
     private static string Describe(SubscriptionRow wait) => $"wait {wait.Wait} of {wait.Instance} for key {wait.Key}";
+
+    // Most of a store's virtual partitions are free in every answer: "4-1023" instead of a thousand numbers.
+    private static string Ranges(IReadOnlyList<int> ascending)
+    {
+        var ranges = new List<string>();
+        for (var start = 0; start < ascending.Count;)
+        {
+            var end = start;
+            while (end + 1 < ascending.Count && ascending[end + 1] == ascending[end] + 1) end++;
+            ranges.Add(end == start ? $"{ascending[start]}" : $"{ascending[start]}-{ascending[end]}");
+            start = end + 1;
+        }
+        return string.Join(", ", ranges);
+    }
 }
 
 /// <summary>Several nodes against one store, a clock, and an oracle of what was sent.</summary>
