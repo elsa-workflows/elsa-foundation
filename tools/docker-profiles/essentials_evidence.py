@@ -229,12 +229,11 @@ def running_compose(server, studio):
                            env=os.environ | settings, check=True, timeout=400)
 
         stack.callback(compose, "down", "--volumes")
-        started = time.monotonic()
         try:
             compose("up", "--detach", "--wait")
             container = docker("ps", "--quiet", "--filter", f"label=com.docker.compose.project={project}",
                                "--filter", "label=com.docker.compose.service=server")
-            wait_for_studio(modules, started)
+            wait_for_studio(modules, time.monotonic())
             yield container, settings["ADMIN_PASSWORD"]
         except Exception:
             compose("logs", "--tail", "100")
