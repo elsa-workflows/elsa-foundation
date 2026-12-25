@@ -67,9 +67,7 @@ public sealed class EfSchemaVersionStampGuardTests
     /// engine checks it. The owner approved this exception in ADR 0102. The module's finalization tables stay under the rule.
     /// </summary>
     private static bool IsEngineTable(string violation) =>
-        (violation.Contains("ActorFoundationPostgreSqlDbContextModelSnapshot.cs: ", StringComparison.Ordinal)
-            || violation.Contains("ActorFoundationSqliteDbContextModelSnapshot.cs: ", StringComparison.Ordinal))
-        && !violation.Contains(": __", StringComparison.Ordinal);
+        violation.Contains("/Migrations/ActorFoundation/", StringComparison.Ordinal) && !violation.Contains(": __", StringComparison.Ordinal);
 
     [Fact]
     public void Every_stamped_table_indexes_its_stamp_without_making_it_unique()

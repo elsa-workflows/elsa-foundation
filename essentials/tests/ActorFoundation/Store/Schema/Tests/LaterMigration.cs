@@ -12,7 +12,9 @@ using Microsoft.EntityFrameworkCore.Migrations.Internal;
     Elsa.ActorFoundation.Store.Schema.Tests.LaterDbContext.ModuleName,
     typeof(ActorFoundationDbContext),
     HistoryModule = ActorFoundationEfModule.HistoryModuleName,
+    SqlServer = typeof(Elsa.ActorFoundation.Store.Schema.Tests.LaterDbContext),
     PostgreSql = typeof(Elsa.ActorFoundation.Store.Schema.Tests.LaterDbContext),
+    MySql = typeof(Elsa.ActorFoundation.Store.Schema.Tests.LaterDbContext),
     ConnectsItself = true)]
 
 namespace Elsa.ActorFoundation.Store.Schema.Tests;
@@ -50,7 +52,12 @@ internal sealed class LaterDbContext(DbContextOptions<LaterDbContext> options) :
 {
     public const string ModuleName = "ActorFoundationLater";
 
-    string? IEfMigrationPrecondition.GetScriptSql() => ActorFoundationScriptPrecondition.PostgreSql(this);
+    string? IEfMigrationPrecondition.GetScriptSql() => Database.ProviderName switch
+    {
+        EfProviderNames.SqlServer => ActorFoundationScriptPrecondition.SqlServer(this),
+        EfProviderNames.MySql => ActorFoundationScriptPrecondition.MySql(this),
+        _ => ActorFoundationScriptPrecondition.PostgreSql(this)
+    };
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.ReplaceService<IMigrationsAssembly, WithLaterMigration>();
@@ -67,12 +74,19 @@ internal sealed class LaterDbContext(DbContextOptions<LaterDbContext> options) :
         : MigrationsAssembly(currentContext, options, idGenerator, logger)
     {
         public override IReadOnlyDictionary<string, TypeInfo> Migrations { get; } = new SortedDictionary<string, TypeInfo>(
-            typeof(ActorFoundationPostgreSqlDbContext).Assembly.DefinedTypes
+            typeof(ActorFoundationDbContext).Assembly.DefinedTypes
                 .Where(type => type.IsSubclassOf(typeof(Migration)) &&
-                    type.GetCustomAttribute<DbContextAttribute>()?.ContextType == typeof(ActorFoundationPostgreSqlDbContext))
+                    type.GetCustomAttribute<DbContextAttribute>()?.ContextType == EngineContext(currentContext.Context.Database.ProviderName!))
                 .Append(typeof(LaterMigration).GetTypeInfo())
                 .ToDictionary(type => type.GetCustomAttribute<MigrationAttribute>()!.Id),
             StringComparer.Ordinal);
+
+        private static Type EngineContext(string providerName) => providerName switch
+        {
+            EfProviderNames.SqlServer => typeof(ActorFoundationSqlServerDbContext),
+            EfProviderNames.MySql => typeof(ActorFoundationMySqlDbContext),
+            _ => typeof(ActorFoundationPostgreSqlDbContext)
+        };
     }
 #pragma warning restore EF1001
 }

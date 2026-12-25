@@ -1,5 +1,8 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFramework;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 
@@ -24,6 +27,64 @@ public abstract class ActorFoundationDbContext(DbContextOptions options) : DbCon
 
     /// <summary>Adds the parts of the model that a database writes in its own way.</summary>
     protected abstract void ConfigureProvider(ModelBuilder modelBuilder);
+
+    /// <summary>
+    /// Lets the database number the messages, publications and event starts. The type of the column says so, because the provider's own
+    /// way would need its package in the migrations.
+    /// </summary>
+    protected static void NumberRows(ModelBuilder modelBuilder, string strategyAnnotation, string columnType)
+    {
+        modelBuilder.Model.RemoveAnnotation(strategyAnnotation);
+        PropertyBuilder[] numbers = [modelBuilder.Entity<MessageEntity>().Property(x => x.Seq),
+            modelBuilder.Entity<EventPublicationEntity>().Property(x => x.Ordinal), modelBuilder.Entity<EventStartTargetEntity>().Property(x => x.Ordinal)];
+        foreach (var number in numbers) number.HasColumnType(columnType).Metadata.RemoveAnnotation(strategyAnnotation);
+    }
+
+    protected static void RewriteCheckConstraints(IMutableEntityType entity, Func<string, string> rewrite)
+    {
+        foreach (var constraint in entity.GetCheckConstraints().ToArray())
+        {
+            entity.RemoveCheckConstraint(constraint.ModelName);
+            entity.AddCheckConstraint(constraint.ModelName, rewrite(constraint.Sql));
+        }
+    }
+
+    /// <summary>A tenant's name takes part in ids and addresses. <paramref name="sql"/> admits 1 to 64 of a-z, 0-9 and the hyphen.</summary>
+    protected static void CheckTenants(ModelBuilder modelBuilder, string sql)
+    {
+        modelBuilder.Entity<RootBirthEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_root_Tenant", sql));
+        modelBuilder.Entity<RetentionPolicyEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_retention_policy_Tenant", sql));
+    }
+
+    /// <summary>Gives the JSON that the database reads into a type of its own, which has no order.</summary>
+    protected static void MapDocuments(ModelBuilder modelBuilder, string columnType)
+    {
+        PropertyBuilder[] documents = [modelBuilder.Entity<ActorListItemEntity>().Property(x => x.Type),
+            modelBuilder.Entity<ActorListItemEntity>().Property(x => x.Labels), modelBuilder.Entity<ChildCascadeEntity>().Property(x => x.Children),
+            modelBuilder.Entity<ChildCascadeEntity>().Property(x => x.Jobs)];
+        foreach (var document in documents)
+        {
+            document.HasColumnType(columnType).Metadata.SetCollation(null);
+            // EfOrdinalCollation tells MySQL's provider the collation a second time.
+            document.Metadata.RemoveAnnotation("MySQL:Collation");
+        }
+    }
+
+    /// <summary>The indexes that find the operator commands of a partition.</summary>
+    /// <param name="includeAnnotation">What this database's provider calls the columns that an index only carries along, or null when
+    /// the database has none. They then join the key.</param>
+    protected static void IndexOperatorCommands(ModelBuilder modelBuilder, string? includeAnnotation = null) => modelBuilder.Entity<MessageEntity>(b =>
+    {
+        const string commands = "\"InboxScope\" = -4 AND \"Id\" >= 'operator/' AND \"Id\" < 'operator0'";
+        Index("IX_elsa_engine_message_CohortGroups", [nameof(MessageEntity.Partition), nameof(MessageEntity.Seen), nameof(MessageEntity.Due), nameof(MessageEntity.Seq)],
+            nameof(MessageEntity.Target)).HasFilter($"\"EventMatch\" IS NULL AND NOT \"Done\" AND {commands}");
+        Index("IX_elsa_engine_message_Pending", [nameof(MessageEntity.Partition), nameof(MessageEntity.Target), nameof(MessageEntity.Seq)],
+            nameof(MessageEntity.Due)).HasFilter($"{commands} AND NOT \"Done\"");
+
+        IndexBuilder Index(string name, string[] key, string carried) => includeAnnotation is null
+            ? b.HasIndex([.. key, carried], name)
+            : b.HasIndex(key, name).HasAnnotation(includeAnnotation, new[] { carried });
+    });
 
     /// <summary>Compares and orders text by its bytes, whatever the language of the database.</summary>
     protected static void ApplyOrdinalCollation(ModelBuilder modelBuilder, string providerName) =>

@@ -18,14 +18,11 @@ internal static class ActorFoundationStorePrecondition
 
     /// <summary>The table's name in SQL, with the schema this context was bound to. The command line sets no search path.</summary>
     public static string Table(ActorFoundationDbContext context, string name) =>
-        EfSchemaOptionsExtension.Find(context) is { } schema ? $"\"{schema}\".\"{name}\"" : $"\"{name}\"";
+        context.GetService<ISqlGenerationHelper>().DelimitIdentifier(name, EfSchemaOptionsExtension.Find(context));
 
     /// <param name="hasMarkerSql">The query for whether the table with the version marker exists.</param>
     public static async Task<string?> GetRefusalAsync(ActorFoundationDbContext context, string hasMarkerSql, CancellationToken cancellationToken)
     {
-        var markerSql = $"""
-            SELECT "StoreSchema" || '/' || "MessageProtocol" || '/' || "JournalCodec" AS "Value" FROM {Table(context, MarkerTable)} WHERE "Id" = 1
-            """;
         if (!await context.GetService<IRelationalDatabaseCreator>().ExistsAsync(cancellationToken)) return null;
         var applied = await ReadAppliedAsync();
         while (true)
@@ -46,8 +43,9 @@ internal static class ActorFoundationStorePrecondition
 
         async Task<List<string>> ReadAppliedAsync() => [.. await context.Database.GetAppliedMigrationsAsync(cancellationToken)];
 
-        async Task<string?> ReadMarkerAsync() => !await context.Database.SqlQueryRaw<bool>(hasMarkerSql).SingleAsync(cancellationToken) ? null
-            : await context.Database.SqlQueryRaw<string?>(markerSql).SingleOrDefaultAsync(cancellationToken);
+        async Task<string?> ReadMarkerAsync() => await context.Database.SqlQueryRaw<bool>(hasMarkerSql).SingleAsync(cancellationToken) &&
+            await context.Set<StoreVersionEntity>().AsNoTracking().SingleOrDefaultAsync(version => version.Id == 1, cancellationToken) is { } marker
+                ? Marker(marker.StoreSchema, marker.MessageProtocol, marker.JournalCodec) : null;
     }
 
     /// <summary>The version marker that the store holds after each of this build's migrations, from the rows the migration's own model seeds.</summary>
@@ -64,6 +62,8 @@ internal static class ActorFoundationStorePrecondition
             .SingleOrDefault(row => row[nameof(StoreVersionEntity.Id)] is 1);
         return marker is null
             ? throw new InvalidOperationException($"Migration '{id}' has no version marker, so nothing can check the store it leaves.")
-            : $"{marker[nameof(StoreVersionEntity.StoreSchema)]}/{marker[nameof(StoreVersionEntity.MessageProtocol)]}/{marker[nameof(StoreVersionEntity.JournalCodec)]}";
+            : Marker(marker[nameof(StoreVersionEntity.StoreSchema)], marker[nameof(StoreVersionEntity.MessageProtocol)], marker[nameof(StoreVersionEntity.JournalCodec)]);
     }
+
+    private static string Marker(object? storeSchema, object? messageProtocol, object? journalCodec) => $"{storeSchema}/{messageProtocol}/{journalCodec}";
 }

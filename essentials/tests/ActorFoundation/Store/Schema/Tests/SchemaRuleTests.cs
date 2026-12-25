@@ -82,6 +82,10 @@ public sealed class SchemaRuleTests
         using var sqlite = new ActorFoundationSqliteDbContext(new DbContextOptionsBuilder<ActorFoundationSqliteDbContext>().UseSqlite("Data Source=:memory:").Options);
         using var postgres = new ActorFoundationPostgreSqlDbContext(
             new DbContextOptionsBuilder<ActorFoundationPostgreSqlDbContext>().UseNpgsql("Host=localhost;Database=elsa").Options);
-        return [sqlite.GetService<IDesignTimeModel>().Model.GetRelationalModel(), postgres.GetService<IDesignTimeModel>().Model.GetRelationalModel()];
+        using var sqlServer = new ActorFoundationSqlServerDbContext(
+            new DbContextOptionsBuilder<ActorFoundationSqlServerDbContext>().UseSqlServer("Server=localhost").Options);
+        using var mySql = new ActorFoundationMySqlDbContext(new DbContextOptionsBuilder<ActorFoundationMySqlDbContext>().UseMySQL("Server=localhost").Options);
+        DbContext[] contexts = [sqlite, postgres, sqlServer, mySql];
+        return [.. contexts.Select(context => context.GetService<IDesignTimeModel>().Model.GetRelationalModel())];
     }
 }
