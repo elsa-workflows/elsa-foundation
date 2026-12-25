@@ -44,6 +44,7 @@ import {
   describeCollectionForInput,
   describeDictionaryForInput,
   getLiteralDefaultValue,
+  hasAuthoredInput,
   isRepeaterOptOut,
   isStringType,
   readPortableExpressionDefinition,
@@ -69,6 +70,7 @@ import {
   type ConversionProfileReference
 } from "./conversionSettings";
 import { listConversionProfiles } from "../expressions/expressionsApi";
+import { SensitiveToggle } from "./SensitiveToggle";
 import { readOptionsProvider, useActivityInputOptions } from "./activityInputOptions";
 import {
   readWorkflowInputs,
@@ -1392,6 +1394,14 @@ function PropertyRow({
   >
     <SlidersHorizontal size={13} />
   </StudioButton> : null;
+  // An input that the activity itself declares sensitive is never recorded, so it has nothing to choose. The mark is part
+  // of an authored value: marking an unset input would store its default as if the author had typed it.
+  const sensitiveToggle = wrapped && hasAuthoredInput(activity, input) && !isMaskedInput(input) ? <SensitiveToggle
+    label={input.displayName || input.name}
+    argument={wrapped}
+    disabled={readOnly}
+    onChange={next => onChange(writeInputValue(activity, input, next), input)}
+  /> : null;
   const inputBindingsToggle = canRevealInputBindings ? <WorkflowInputArgumentBindingsToggle
     inputBindingTarget={isActivityDefinitionGraph ? "referenceKey" : "name"}
     buttonRef={inputBindingsToggleRef}
@@ -1401,8 +1411,8 @@ function PropertyRow({
     onClick={() => setInputBindingsOpen(open => !open)}
   /> : null;
   const fieldOwnedTrailing = useInlineSyntaxPicker && fieldOwnsInlineActions ? <>{inlineSyntaxPicker}{inlineExpandAction}</> : null;
-  const captionActions = conversionToggle || chooseDataButton || inputBindingsToggle
-    ? <>{conversionToggle}{chooseDataButton}{inputBindingsToggle}</>
+  const captionActions = sensitiveToggle || conversionToggle || chooseDataButton || inputBindingsToggle
+    ? <>{sensitiveToggle}{conversionToggle}{chooseDataButton}{inputBindingsToggle}</>
     : null;
   const renderedFieldEditor = editorPresentsField && (captionActions || fieldOwnedTrailing)
     ? <StudioFieldAdornmentProvider caption={captionActions} trailing={fieldOwnedTrailing}>{renderedValueEditor}</StudioFieldAdornmentProvider>

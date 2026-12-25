@@ -1,7 +1,6 @@
 using System.Net;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Exceptions;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Persistence;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 

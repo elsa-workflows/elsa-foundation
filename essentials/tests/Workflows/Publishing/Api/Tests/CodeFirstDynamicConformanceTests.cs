@@ -89,7 +89,7 @@ public sealed class CodeFirstDynamicConformanceTests
 
         var text = Assert.Single(versions["Elsa.WriteLine"].Inputs);
         Assert.Equal("text", text.ReferenceKey);
-        Assert.True(text.IsRequired);
+        Assert.False(text.IsRequired);
         Assert.True(text.IsNullable);
         Assert.Null(text.DefaultValue);
         var lines = Assert.Single(versions["Elsa.WriteLines"].Inputs);

@@ -127,9 +127,8 @@ not automatic constitution violations.
 | Domain | Catalog |
 |---|---|
 | Connections core (provider-neutral contracts — repository, manager, resolver, credential sources, auth schemes, `SensitiveValue`) | [`extensions/Connections/src/Core/EXTENSION_POINTS.md`](extensions/Connections/src/Core/EXTENSION_POINTS.md) |
-| Connections (default services, http type, built-in schemes, named credentials) | [`extensions/Connections/src/Elsa.Connections/EXTENSION_POINTS.md`](extensions/Connections/src/Elsa.Connections/EXTENSION_POINTS.md) |
+| Connections (default services, http type, built-in schemes, named credentials, REST API and OAuth callback) | [`extensions/Connections/src/Elsa.Connections/EXTENSION_POINTS.md`](extensions/Connections/src/Elsa.Connections/EXTENSION_POINTS.md) |
 | Connections EF persistence (scoped metadata, version checks, secret references and consumer-owned contexts) | [`extensions/Connections/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](extensions/Connections/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
-| Connections API (CRUD, picker, OAuth callback) | [`extensions/Connections/src/Api/EXTENSION_POINTS.md`](extensions/Connections/src/Api/EXTENSION_POINTS.md) |
 | Connections Design (publish gate) | [`extensions/Connections/src/Design/EXTENSION_POINTS.md`](extensions/Connections/src/Design/EXTENSION_POINTS.md) |
 | Connections Workflows (http applicator + secret mask) | [`extensions/Connections/src/Workflows/EXTENSION_POINTS.md`](extensions/Connections/src/Workflows/EXTENSION_POINTS.md) |
 
@@ -224,7 +223,6 @@ not automatic constitution violations.
 | Decision persistence ports | [Decisions persistence](extensions/Decisions/src/Persistence/Core/EXTENSION_POINTS.md) |
 | Decision authoring and completed tests | [Decisions design](extensions/Decisions/src/Design/EXTENSION_POINTS.md) |
 | Decision API and permission contributions | [Decisions API](extensions/Decisions/src/Api/EXTENSION_POINTS.md) |
-| Decisions in workflows | [Classic workflow compatibility](docs/contributing/workbench-compatibility-tests.md#classic-reviews-decisions-etl-and-rules-in-workflows) |
 | Studio authoring and version selection | [Decisions Studio](extensions/Decisions/studio/Elsa.Studio.Decisions/EXTENSION_POINTS.md) |
 
 ### Legacy

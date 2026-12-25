@@ -74,6 +74,11 @@
   background: transparent;
 }
 .studio-collection-toolbar > .studio-search { flex: 1 1 16rem; max-width: 32rem; }
+@media (max-width: 640px) {
+  .studio-collection-toolbar > .studio-search { flex-basis: 100%; max-width: none; }
+  .studio-collection-toolbar > .studio-field { flex: 1 1 40%; }
+  .studio-collection-toolbar > .studio-field > select { width: 100%; }
+}
 .studio-collection-toolbar :where(select, input:not([type="checkbox"]):not([type="radio"]):not(.studio-search-input)) {
   min-height: var(--studio-control-height);
   min-width: 0;

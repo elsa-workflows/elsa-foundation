@@ -23,14 +23,14 @@ function button(host: HTMLElement, text: string) { return [...host.querySelector
 function click(host: HTMLElement, text: string) { flushSync(() => button(host, text).click()); }
 function blocked() { const event = new Event(studioNavigationRequestedEvent, { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }
 function renderEditor(options: { context?: StudioEndpointContext; confirm?: ReturnType<typeof vi.fn> } = {}) {
-  window.history.replaceState(null, "", "/security/secrets/new?search=accepted&query=draft&scope=Team&backend=original");
+  window.history.replaceState(null, "", "/security/secrets/new?search=accepted&scope=Team&backend=original");
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
   const navigate = vi.fn(); const confirm = options.confirm ?? vi.fn(async () => true);
   let context = options.context ?? endpoint(); let active = true;
   const markPendingWork = vi.fn(); const setTitle = vi.fn();
   const notifications = { notify: vi.fn() };
   const draw = () => {
-    const tab: StudioWorkspaceTabHandle = { id: "secret-editor", active, location: "/security/secrets/new?search=accepted&query=draft&scope=Team&backend=original", isActive: () => active, markPendingWork, setTitle };
+    const tab: StudioWorkspaceTabHandle = { id: "secret-editor", active, location: "/security/secrets/new?search=accepted&scope=Team&backend=original", isActive: () => active, markPendingWork, setTitle };
     const api = { backend: context, backendSession: context, dialogs: { confirm }, notifications } as unknown as ElsaStudioModuleApi;
     flushSync(() => root.render(<StudioWorkspaceTabProvider value={tab}><Activity mode={active ? "visible" : "hidden"}><SecretEditorPage api={api} navigate={navigate} /></Activity></StudioWorkspaceTabProvider>));
   };
@@ -69,7 +69,7 @@ describe("standalone secret editor lifetime and navigation", () => {
     flushSync(() => host.querySelector<HTMLButtonElement>('[aria-label="Close dialog"]')!.click()); await vi.waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
     const route = new URL(navigate.mock.calls[0][0], window.location.origin);
     expect(route.pathname).toBe("/security/secrets");
-    expect(Object.fromEntries(route.searchParams)).toEqual({ search: "accepted", query: "draft", scope: "Team", focusCreate: "1", backend: "original" });
+    expect(Object.fromEntries(route.searchParams)).toEqual({ search: "accepted", scope: "Team", focusCreate: "1", backend: "original" });
     expect(blocked()).toBe(false);
   });
 
@@ -118,11 +118,11 @@ describe("standalone secret editor lifetime and navigation", () => {
     request.resolve({ name: "DbConnectionString" });
     await vi.waitFor(() => expect(markPendingWork).toHaveBeenCalledTimes(1));
     expect(navigate).not.toHaveBeenCalled(); expect(window.location.pathname).toBe("/agents");
-    window.history.replaceState(null, "", "/security/secrets/new?search=accepted&query=draft&scope=Team&backend=original");
+    window.history.replaceState(null, "", "/security/secrets/new?search=accepted&scope=Team&backend=original");
     setActive(true); await vi.waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
     const route = new URL(navigate.mock.calls[0][0], window.location.origin);
     expect(route.searchParams.get("backend")).toBe("original"); expect(route.searchParams.get("focusSecret")).toBe("DbConnectionString");
-    expect(route.searchParams.get("search")).toBe("accepted"); expect(route.searchParams.get("query")).toBe("draft");
+    expect(route.searchParams.get("search")).toBe("accepted");
     expect(blocked()).toBe(false); expect(post).toHaveBeenCalledTimes(1); expect(notifications.notify).not.toHaveBeenCalled();
   });
 

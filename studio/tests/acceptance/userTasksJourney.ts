@@ -1,4 +1,3 @@
-import { confirmNewResource } from "../newResourceDialog";
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
@@ -35,7 +34,7 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
   const who = await get("/runtime/user-task-identity");
   const suffix = `${info.project.name}-${Date.now()}`;
   const title = `Review purchase ${suffix}`;
-  const form = { id: `purchase-${suffix}`, version: "1", name: "Purchase response", provider: "elsa.basic-forms/1", fields: [
+  const form = { id: `purchase-${suffix}`, version: "1", name: `Purchase response ${suffix}`, provider: "elsa.basic-forms/1", fields: [
     { key: "Note", label: "Note", kind: "multiline", required: true, readOnly: false }
   ] };
   await post("/runtime/user-task-forms", form);
@@ -150,15 +149,6 @@ export async function userTasksJourney(page: Page, info: TestInfo, capture: Capt
     const fields = page.getByLabel("Published form versions preview", { exact: true });
     await expect(fields.getByRole("term").filter({ hasText: /^Note$/ })).toBeVisible();
     await capture(page, info, "task-form-versions");
-    await page.goto(studioBackendLink(page, "/user-tasks/forms"));
-    await page.getByRole("button", { name: "New form", exact: true }).first().press("Enter");
-    await confirmNewResource(page, "form", "New form");
-    const properties = page.getByRole("button", { name: "Expand properties panel", exact: true });
-    if (await properties.isVisible()) await properties.click();
-    await expect(page.getByLabel("Form ID", { exact: true })).toBeVisible();
-    await capture(page, info, "task-form-editor");
-    await page.getByRole("button", { name: "Publish", exact: true }).scrollIntoViewIfNeeded();
-    await capture(page, info, "task-form-actions");
   } finally {
     // This definition belongs to this test's disposable host; keep the reference
     // collection empty for the next project without affecting any developer store.

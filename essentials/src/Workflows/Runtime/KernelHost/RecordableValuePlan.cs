@@ -22,7 +22,6 @@ internal sealed class RecordableValuePlan
 {
     private const string WholeResult = "";
     private static readonly string NoResult = TypeAliasConvention.CanonicalAlias(typeof(ActivityUnit));
-    private const string WorkflowInput = "input";
     private const string WorkflowOutput = "output";
     private const string CorrelationId = "@correlation-id";
     private const string InstanceName = "@instance-name";
@@ -57,7 +56,7 @@ internal sealed class RecordableValuePlan
             if (variable.Policy.HidesValue() || variable.InitialBinding is { } initial && NativeExecutableMapper.RequiresProtectedValue(initial))
                 plan.WithholdVariable("", variableName(variable.Name));
         foreach (var input in executable.InputContract?.Inputs.Where(input => input.IsSensitive) ?? [])
-            plan.WithholdVariable("", MemberOf(WorkflowInput, input.Name));
+            plan.WithholdVariable("", MemberOf(NativeExecutableMapper.InputVariable, input.Name));
         foreach (var node in workflow.Nodes.Values) plan.WithholdDeclared(node);
         plan.UntilSettled(plan.FollowBack);
         plan.UntilSettled(plan.FollowForward);
@@ -65,7 +64,9 @@ internal sealed class RecordableValuePlan
         return new(
             workflow.Nodes.Values.ToDictionary(node => node.Id, plan.Step, StringComparer.Ordinal),
             executable.WorkflowVariables.ToDictionary(variable => variableName(variable.Name), variable =>
-                new Native.RecordableValue(variable.VariableKey, variableName(variable.Name), plan.IsVariableWithheld("", variableName(variable.Name))), StringComparer.Ordinal));
+                new Native.RecordableValue(variable.VariableKey, variableName(variable.Name), plan.IsVariableWithheld("", variableName(variable.Name))), StringComparer.Ordinal),
+            executable.InputContract?.Inputs.Select(input => input.Name)
+                .Where(input => plan.IsVariableWithheld("", MemberOf(NativeExecutableMapper.InputVariable, input))).ToHashSet(StringComparer.Ordinal) ?? []);
     }
 
     private void UntilSettled(Action<Native.Node> follow)

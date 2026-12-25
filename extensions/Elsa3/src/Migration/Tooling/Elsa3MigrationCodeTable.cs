@@ -93,9 +93,6 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.DispatchInputNames] = Patch,
         [Elsa3ActivityDiagnosticCodes.DispatchTargetComputed] = Patch,
         [Elsa3ActivityDiagnosticCodes.BulkDispatchTargetComputed] = Patch,
-        // Retired by #6339; kept, as every retired code is.
-        [Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated] = Patch,
-        [Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpParsedContentJson] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpParsedContentText] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpContentTextOnly] = Patch,
@@ -108,11 +105,10 @@ internal static class Elsa3MigrationCodeTable
         // Workflow options (#6068): a refused option is changed in Elsa 3 and exported again; for the warnings the author
         // picks a persistence mode, or republishes consumers to take a newer version.
         [Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried] = Patch,
+        [Elsa3ActivityDiagnosticCodes.LogPersistenceNotCarried] = Patch,
         [Elsa3ActivityDiagnosticCodes.ConsumersPinned] = Patch,
         // #6290: the author makes the script return a declared outcome.
         [Elsa3ActivityDiagnosticCodes.ComputedOutcomeUndeclared] = Patch,
-        // #6932: only an author who looks at the variable after the loop has something to change.
-        [Elsa3ActivityDiagnosticCodes.LoopValueNotKept] = Patch,
         [Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported] = Patch,
         // BulkDispatchWorkflows (spec 1242): the author adds the target to the export, reroutes Completed or Canceled,
         // or stops reading what Elsa 3 passed a branch about the child; the behaviour changes are the author's to accept.

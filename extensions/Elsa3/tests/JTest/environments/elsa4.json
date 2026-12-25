@@ -26,6 +26,7 @@
     "dispatchOutputName": "Output",
     "workflowOutputValue": ".value",
     "bigDataFilePath": "${BIG_DATA_FILE}",
+    "recordedRequestHeader": "[0]",
     "storedCorrelationHeader": "['Correlation-ID']",
     "aliasChangedArrayLength": 4,
     "aliasChangeWarningCount": 2

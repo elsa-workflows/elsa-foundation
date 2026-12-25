@@ -1,5 +1,6 @@
 using System.Text.Json;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.NamedCredentials;
 using Xunit;
 
 namespace Elsa.Connections.Tests;

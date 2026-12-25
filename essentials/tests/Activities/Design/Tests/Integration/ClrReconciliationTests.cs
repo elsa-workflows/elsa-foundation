@@ -38,7 +38,7 @@ public sealed class ClrReconciliationTests
         await using var catalog = RegisteredCatalog.Create(services => services.AddActivity<VersionedActivity>());
         var current = Assert.Single(await catalog.Source.Read(CancellationToken.None));
 
-        await AssertRetainsHistoricalVersion(catalog.Source, current, current with { Version = "3.1.0", Description = "Changed" }, "3.1.0");
+        await AssertRetainsHistoricalVersion(catalog.Source, current, current with { Version = "3.1.0", Descriptor = new { type = "Changed" } }, "3.1.0");
     }
 
     [Fact]

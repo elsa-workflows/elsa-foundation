@@ -46,23 +46,38 @@ internal static class ActivityInputOptions
             if (value is double.NaN or double.PositiveInfinity or double.NegativeInfinity or float.NaN or float.PositiveInfinity or float.NegativeInfinity)
                 throw Invalid($"offers '{value}', which is not a finite number");
 
-            var type = OptionType(property.PropertyType);
             try
             {
                 var element = JsonSerializer.SerializeToElement(value, Json);
-                element.Deserialize(type, Json);
+                RequireReadable(element, property);
                 if (element.ValueKind == JsonValueKind.Number && element.GetDouble() is var number && Math.Truncate(number) == number && Math.Abs(number) > MaxSafeInteger)
                     throw Invalid($"offers {number:R}, which is outside JavaScript's safe integer range");
                 return new(label, element);
             }
             catch (JsonException error)
             {
-                throw Invalid($"offers '{value}', which is not compatible with '{type.FullName}'", error);
+                throw Invalid($"offers '{value}', which is not compatible with '{OptionType(property.PropertyType).FullName}'", error);
             }
         }
 
         InvalidOperationException Invalid(string reason, Exception? inner = null) =>
             new($"Activity input '{activity.FullName}.{property.Name}' {reason}.", inner);
+    }
+
+    // A run reads the input through the property's own converter, so the converter decides which options are valid.
+    private static void RequireReadable(JsonElement option, PropertyInfo property)
+    {
+        var input = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+        var type = OptionType(input);
+        if (property.GetCustomAttribute<JsonConverterAttribute>(inherit: true) is not { } declared)
+        {
+            option.Deserialize(type, Json);
+            return;
+        }
+
+        var converter = declared.CreateConverter(input) ?? (JsonConverter)Activator.CreateInstance(declared.ConverterType!)!;
+        var value = type == input ? option : JsonSerializer.SerializeToElement(new[] { option });
+        value.Deserialize(input, new JsonSerializerOptions { Converters = { converter } });
     }
 
     // Options on an overriding property replace those of the property it overrides.

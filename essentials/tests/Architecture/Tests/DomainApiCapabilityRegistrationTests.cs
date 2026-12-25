@@ -36,7 +36,7 @@ public sealed class DomainApiCapabilityRegistrationTests
     public static TheoryData<Type, ApiCapabilityDeclaration> DomainFeatures => new()
     {
         { typeof(Elsa.Workflows.Dashboard.WorkflowsDashboardRetainedFeature), new("elsa.api.workflow-dashboard",1,[new("workflow-portfolio","_elsa/workflows/dashboard/definitions"),new("workflow-run-health","_elsa/workflows/dashboard/runs")],"WorkflowsDashboardRetained") },
-        { typeof(Elsa.Connections.Api.Features.ConnectionsApiFeature), new("elsa.api.connections",1,[new("connections","connections"),new("connection-picker","connections/picker")],"ConnectionsApi") },
+        { typeof(Elsa.Connections.ConnectionsApiFeature), new("elsa.api.connections",1,[new("connections","connections"),new("connection-picker","connections/picker")],"ConnectionsApi") },
         { typeof(Elsa.Secrets.SecretsApiFeature), new("elsa.api.secrets",1,[new("secrets","secrets"),new("secret-picker","secrets/picker")],"SecretsApi") },
         { typeof(Elsa.Attention.Api.AttentionApiFeature), new("elsa.api.attention",1,[new("attention-items","_elsa/attention/items")],"AttentionApi") },
         { typeof(Elsa.Weaver.Api.WeaverApiFeature), new("elsa.api.weaver",1,[new("weaver-bootstrap","_elsa/weaver/bootstrap"),new("weaver-sessions","_elsa/weaver/sessions")],"WeaverApi") },

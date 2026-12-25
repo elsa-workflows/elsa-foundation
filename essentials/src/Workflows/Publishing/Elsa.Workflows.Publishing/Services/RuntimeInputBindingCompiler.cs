@@ -182,10 +182,12 @@ public sealed class RuntimeInputBindingCompiler(
 
     /// <summary>
     /// Compiles one native intrinsic input. Workflow publication and reusable graph bodies share this rule: the input's
-    /// declared policy applies, and conversion intent is forwarded only for whole result, variable and request reads.
+    /// declared policy applies with the author's sensitive mark but without its storage profile, because an intrinsic writes
+    /// into the run's own state. Conversion intent is forwarded only for whole result, variable and request reads.
     /// </summary>
     internal RuntimeInputBinding CompileIntrinsicInput(string nodeId, InputDefinition inputDefinition, ArgumentState state) =>
-        Compile(nodeId, inputDefinition, state.Value, ForwardsIntrinsicConversion(state.Value) ? state.Conversion : null);
+        CompileBound(nodeId, inputDefinition, state.Value, EffectivePolicy(nodeId, inputDefinition, state with { StorageDriverType = null }),
+            ForwardsIntrinsicConversion(state.Value) ? state.Conversion : null);
 
     private static bool ForwardsIntrinsicConversion(ArgumentValue value) =>
         string.Equals(value.ExpressionType, ActivityResultExpressionType, StringComparison.OrdinalIgnoreCase) ||
@@ -495,11 +497,6 @@ public sealed class RuntimeInputBindingCompiler(
 
     public RuntimeInputBinding Compile(string nodeId, InputDefinition inputDefinition, ArgumentValue value) =>
         CompileBound(nodeId, inputDefinition, value, DeclaredPolicy(inputDefinition), conversion: null);
-
-    // Intrinsic inputs retain their existing declared policy. Forward whole-variable/request conversion intent without
-    // applying unrelated authored binding policy or changing conversion handling for other intrinsic source roles.
-    internal RuntimeInputBinding Compile(string nodeId, InputDefinition inputDefinition, ArgumentValue value, AuthoredValueConversionRequest? conversion) =>
-        CompileBound(nodeId, inputDefinition, value, DeclaredPolicy(inputDefinition), conversion);
 
     /// <summary>
     /// The effective policy of an activity input: its storage policy with the activity's

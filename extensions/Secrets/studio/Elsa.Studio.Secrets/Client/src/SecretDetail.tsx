@@ -7,7 +7,7 @@ import { CopySecretNameButton } from "./CopySecretNameButton";
 import { ScopeMatchingHint } from "./SecretScopePicker";
 import { SecretFormField } from "./SecretFormField";
 import { SecretEditorTabs, type SecretEditorSection, type SecretEditorState } from "./SecretEditorTabs";
-import type { SecretDescriptorsResponse, SecretMetadata } from "./secretTypes";
+import { statusLabel, type SecretDescriptorsResponse, type SecretMetadata } from "./secretTypes";
 
 interface SecretDetailProps {
   secret: SecretMetadata;
@@ -73,7 +73,7 @@ function SecretMetadataForm({ secret, descriptors, busy = false, onSave, onClose
     <SecretEditorTabs active={active} onSelect={setActive}>
       {{ secret: <>
         <dl className="secrets-metadata-grid"><div><dt>Technical name</dt><dd>{secret.name}</dd></div><div><dt>Type</dt><dd>{type?.displayName ?? secret.typeName}</dd></div>
-          <div><dt>Status</dt><dd>{secret.status}</dd></div><div><dt>Current version</dt><dd>{secret.currentVersion ?? "none"}</dd></div></dl>
+          <div><dt>Status</dt><dd>{statusLabel(secret.status)}</dd></div><div><dt>Current version</dt><dd>{secret.currentVersion ?? "none"}</dd></div></dl>
         <p className="secrets-field-hint">The existing value stays hidden. Rotate the secret to replace it.</p>
       </>, details: <>
         <SecretFormField label="Display name" disabled={cannotClose}>

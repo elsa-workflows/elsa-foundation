@@ -1,7 +1,9 @@
 using System.Reflection;
 using Elsa.Activities.Http.Activities;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core.AuthenticationSchemes;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.NamedCredentials;
+using Elsa.Connections.Core.Resolution;
 using Xunit;
 using static Elsa.Architecture.Tests.RepoPaths;
 

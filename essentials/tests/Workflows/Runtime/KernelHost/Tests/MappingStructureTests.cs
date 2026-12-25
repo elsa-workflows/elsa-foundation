@@ -245,10 +245,10 @@ public sealed class MappingStructureTests
     [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, true, null, null, "protection policy")]
     [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, false, "hidden", null, "protection policy")]
     [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, false, null, "retained", "protection policy")]
-    public void A_scoped_set_output_refuses_unsupported_storage_or_protection(string driver, bool sensitive, string? redaction, string? retention, string reason)
+    public void A_scoped_set_output_refuses_unsupported_storage_or_protection(string driver, bool encrypted, string? redaction, string? retention, string reason)
     {
         var policy = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline,
-            isSensitive: sensitive, redactionMode: redaction, retentionPolicy: retention);
+            requiresEncryption: encrypted, redactionMode: redaction, retentionPolicy: retention);
         var executable = Executable(Sequence("root", Graph("approve", out _, outputDriver: driver, outputPolicy: policy)), Variable("v-out", "out"));
 
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(executable));
@@ -260,7 +260,7 @@ public sealed class MappingStructureTests
     /// <summary>A placed reusable activity: its boundary declares an input, a variable, two outputs and an outcome mapping.</summary>
     internal static ExecutableNode Graph(string id, out string body, string? assignedOutputReference = "result",
         RuntimeInputBinding? amount = null, string outputDriver = WellKnownRuntimeDurableValueStorageDrivers.Json, ValueProtectionPolicy? outputPolicy = null,
-        string outputType = "Int32", RuntimeInputBinding? assigned = null, ExecutableNode? inner = null, string variable = "total", ValueConversionPlan? capturePlan = null, string capture = "out", bool bindsAmount = true)
+        string outputType = "Int32", RuntimeInputBinding? assigned = null, ExecutableNode? inner = null, string variable = "total", ValueConversionPlan? capturePlan = null, string capture = "out", bool bindsAmount = true, bool writesResult = true)
     {
         body = "body";
         var descriptor = new
@@ -271,14 +271,15 @@ public sealed class MappingStructureTests
             outputs = new[] { new { referenceKey = "result", type = new { alias = outputType }, storageDriverKey = outputDriver }, new { referenceKey = "echo", type = new { alias = "Int32" }, storageDriverKey = "json" } },
             outputMappings = new[] { new { outputReferenceKey = "echo", source = new { syntax = "Variable", value = (object)new { referenceKey = "v-total" } } } },
             requiredInputReferenceKeys = new[] { "amount" },
-            requiredOutputReferenceKeys = new[] { "result" },
+            requiredOutputReferenceKeys = writesResult ? new[] { "result" } : [],
             outcomeMappings = new[] { new { sourceOutcomeName = "Done", boundaryOutcomeName = "Approved" } },
             completeOutcomes = Array.Empty<object>(),
         };
         ExecutableNode[] before = inner is null ? [] : [inner];
-        var bodyNode = Sequence("body",
-            [Set("body-set", "v-total", Request("value", "amount")), .. before,
-            ScopedSetOutput(assignedOutputReference, assigned ?? VariableRead("value", "v-total", policy: outputPolicy), outputDriver, outputType)]);
+        ExecutableNode[] after = writesResult
+            ? [ScopedSetOutput(assignedOutputReference, assigned ?? VariableRead("value", "v-total", policy: outputPolicy), outputDriver, outputType)]
+            : [];
+        var bodyNode = Sequence("body", [Set("body-set", "v-total", Request("value", "amount")), .. before, .. after]);
         return Node(id, "Acme.Approve", bindsAmount ? [amount ?? Literal("amount", 7, "Int32")] : [], slots: [Slot("activity-graph", bodyNode)],
             captures: [Capture("result", capture, capturePlan)], descriptorType: "elsa.graph-activity", descriptor: descriptor);
     }

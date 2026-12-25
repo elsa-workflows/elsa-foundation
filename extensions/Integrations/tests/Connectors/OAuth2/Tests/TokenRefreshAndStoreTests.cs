@@ -1,6 +1,6 @@
 using System.Net;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core.NamedCredentials;
+using Elsa.Connections.Core.OAuth;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.DependencyInjection;

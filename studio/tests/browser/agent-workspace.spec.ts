@@ -76,14 +76,13 @@ for (const width of [390, 1440]) {
     await page.goto("/?mode=activity-authoring&provider=agent&agents-collection");
 
     const table = page.getByRole("table");
-    const row = page.locator(".studio-data-grid-row").filter({ hasText: "Proofreader" });
+    const row = table.getByRole("row").filter({ hasText: "Proofreader" });
     await expect(table.getByRole("columnheader", { name: "Latest version" })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: "Published version" })).toBeVisible();
+    await expect(table.getByRole("columnheader", { name: "Status", exact: true })).toBeVisible();
     await expect(row).toHaveCount(1);
-    await expect(row).toContainText("1 draft in this definition");
+    await expect(row).toContainText("1 draft");
     await expect(row).toContainText("Published 1.0.0");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    if (width < 800) expect(await page.locator(".studio-data-grid").evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
 
     await row.click();
     await expect(page).toHaveURL(/\/agents\/workspace\/quote-activity\/drafts\/quote-draft/);

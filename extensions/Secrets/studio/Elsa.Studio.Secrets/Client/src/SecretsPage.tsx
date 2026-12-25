@@ -1,44 +1,35 @@
-import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { formatStudioDate } from "@elsa-workflows/studio-sdk";
-import { StatusChip, StudioAlert, SkeletonRows, studioRowInteraction, StudioField } from "@elsa-workflows/studio-ui";
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, KeyRound, Plus, RefreshCw } from "lucide-react";
-import { isStudioWorkspaceTabClick, openStudioWorkspaceTab, useStudioRouteLocation, useStudioWorkspaceTab, type StudioDialogApi, type StudioNotificationApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { OverflowMenu, StudioButton, StudioSearchInput, type OverflowMenuItem , StudioPage, StudioPageHeader, StudioCollectionEmptyState, StudioCollectionFooter, StudioCollectionToolbar, StudioTableContainer, StudioResultState, StudioTimestamp} from "@elsa-workflows/studio-ui";
-import { deleteSecret, getSecretDescriptors, listSecrets, revokeSecret, rotateSecret, testSecret } from "./secretsApi";
-import type { RotateSecretRequest, SecretDescriptorsResponse, SecretMetadata, SecretStatus } from "./secretTypes";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { KeyRound } from "lucide-react";
+import { StudioHttpError, isStudioWorkspaceTabClick, openStudioWorkspaceTab, useStudioRouteLocation, useStudioWorkspaceTab, type StudioDialogApi, type StudioNotificationApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StatusChip, StudioAlert, StudioButton, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
+import { deleteSecret, getSecretDescriptors, listSecrets, revokeSecret, rotateSecret, secretPageSize, testSecret } from "./secretsApi";
+import { statusLabel, type RotateSecretRequest, type SecretDescriptorsResponse, type SecretMetadata, type SecretStatus } from "./secretTypes";
 import { CopySecretNameButton } from "./CopySecretNameButton";
 import { RotateSecretDialog } from "./SecretDialogs";
+import { readSecretBrowse, secretPath, type SecretBrowse } from "./secretNavigation";
 
-import { readSecretBrowse, secretPath } from "./secretNavigation";
-
-const secretStatuses: SecretStatus[] = ["Active", "Retired", "Expired", "Revoked", "Deleted"];
-const MAX_SECRETS_PER_LOAD = 100;
+const secretStatuses: SecretStatus[] = ["active", "retired", "expired", "revoked", "deleted"];
+const nothingLoaded = (context: StudioEndpointContext) => ({ context, items: [] as SecretMetadata[], totalCount: 0, scopes: [] as string[] });
+const toOptions = (descriptors: { name: string; displayName: string }[] = []) => descriptors.map(({ name, displayName }) => ({ value: name, label: displayName || name }));
 
 export function SecretsPage({ context, dialogs, navigate, notifications }: { context: StudioEndpointContext; dialogs: StudioDialogApi; navigate?(path: string): void; notifications?: StudioNotificationApi }) {
-  useStudioTimeZone();
   const location = useStudioRouteLocation();
   const tab = useStudioWorkspaceTab();
-  const initialBrowse = readSecretBrowse(location.search);
-  const [search, setSearch] = useState(initialBrowse.query);
-  const [completedSearch, setCompletedSearch] = useState(initialBrowse.search);
-  const [secrets, setSecrets] = useState<SecretMetadata[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+  const [browse, setBrowse] = useState(() => readSecretBrowse(location.search));
+  const [loaded, setLoaded] = useState(() => nothingLoaded(context));
+  // Nothing from another backend may show or be acted on.
+  const secrets = loaded.context === context ? loaded : nothingLoaded(context);
+  const [loading, setLoading] = useState<"list" | "more" | null>("list");
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [descriptors, setDescriptors] = useState<SecretDescriptorsResponse | null>(null);
-  const [dialog, setDialog] = useState<{ kind: "rotate"; name: string } | null>(null);
-  const [typeFilter, setTypeFilter] = useState(initialBrowse.type);
-  const [storeFilter, setStoreFilter] = useState(initialBrowse.store);
-  const [scopeFilter, setScopeFilter] = useState(initialBrowse.scope);
-  const [statusFilter, setStatusFilter] = useState(initialBrowse.status);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [descriptorsLoading, setDescriptorsLoading] = useState(true);
   const [descriptorError, setDescriptorError] = useState(false);
+  const [rotatingName, setRotatingName] = useState<string | null>(null);
   const [busyName, setBusyName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const descriptorRequestSequence = useRef(0);
   const secretsRequestSequence = useRef(0);
-  const attemptedSearch = useRef("");
   const operationScope = useMemo(() => ({ context, active: false, generation: 0 }), [context]);
   const currentScope = useRef(operationScope);
   currentScope.current = operationScope;
@@ -56,65 +47,39 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     );
   };
 
-  const scopes = useMemo(() => Array.from(new Set(secrets.map(secret => secret.scope).filter((scope): scope is string => !!scope))).sort(), [secrets]);
-  const scopeOptions = useMemo(() => {
-    const options = scopes.map(scope => ({ value: scope, label: scope }));
-    if (scopeFilter && !scopes.includes(scopeFilter)) {
-      options.push({ value: scopeFilter, label: `${scopeFilter} (not in loaded results)` });
-    }
-    return options;
-  }, [scopeFilter, scopes]);
-  const filteredSecrets = useMemo(() => {
-    return secrets.filter(secret => {
-      if (typeFilter && secret.typeName !== typeFilter) return false;
-      if (storeFilter && secret.storeName !== storeFilter) return false;
-      if (scopeFilter && (secret.scope ?? "") !== scopeFilter) return false;
-      if (statusFilter && secret.status !== statusFilter) return false;
-      return true;
-    });
-  }, [scopeFilter, secrets, statusFilter, storeFilter, typeFilter]);
-  const dialogSecret = dialog?.kind === "rotate"
-    ? secrets.find(secret => secret.name === dialog.name) ?? null
-    : null;
-  const hasLocalFilters = Boolean(typeFilter || storeFilter || scopeFilter || statusFilter);
-  const hasActiveFilters = Boolean(completedSearch.trim() || hasLocalFilters);
-  const partialResult = totalCount > secrets.length;
-  const noSearchMatches = Boolean(completedSearch.trim()) && totalCount === 0;
-  const localFilterEmpty = !noSearchMatches && hasLocalFilters && secrets.length > 0 && filteredSecrets.length === 0;
-  const emptyTitle = localFilterEmpty
-    ? "No loaded secrets match your filters"
-    : completedSearch.trim()
-      ? `No results for “${completedSearch}”`
-      : "No secrets yet";
-  const emptyDescription = localFilterEmpty
-    ? "Local filters only cover loaded secrets. Try adjusting them or clear the filters."
-    : completedSearch.trim()
-      ? "Try another name or display name, or clear the search."
-      : "Create a secret to make it available to workflows.";
+  const rotating = secrets.items.find(secret => secret.name === rotatingName);
+  // The server has no list of the scopes in use, so the filter offers those seen so far.
+  const scopes = browse.scope && !secrets.scopes.includes(browse.scope) ? [...secrets.scopes, browse.scope] : secrets.scopes;
 
-  const loadSecrets = useCallback(async (searchTerm: string) => {
+  // How far this list was opened, so that a refresh does not fold it back to its first page.
+  const open = useRef({ context, browse, pages: 1 });
+  const loadSecrets = useCallback(async (more = false) => {
+    const shown = open.current.context === context && open.current.browse === browse ? open.current.pages : 1;
+    const pages = more ? shown + 1 : shown;
     const requestSequence = ++secretsRequestSequence.current;
-    attemptedSearch.current = searchTerm;
-    setLoading(true);
-    setLoadError(false);
+    setLoading(more ? "more" : "list");
+    setLoadError(null);
     setError(null);
     try {
-      const list = await listSecrets(context, { search: searchTerm, activeOnly: false, pageSize: MAX_SECRETS_PER_LOAD });
+      const lists = await Promise.all(Array.from({ length: pages }, (_, page) => listSecrets(context, browse, page)));
       if (requestSequence !== secretsRequestSequence.current) return;
-      setSecrets(list.items);
-      setTotalCount(list.totalCount);
-      setCompletedSearch(searchTerm);
-      setDialog(current => current && !list.items.some(secret => secret.name === current.name) ? null : current);
-    } catch {
+      open.current = { context, browse, pages };
+      // A secret created or deleted meanwhile shifts the pages, which can return an item twice.
+      const items = [...new Map(lists.flatMap(list => list.items).map(item => [item.name, item])).values()];
+      setLoaded(previous => ({
+        context, items, totalCount: lists[0].totalCount,
+        scopes: [...new Set([...previous.context === context ? previous.scopes : [], ...items.flatMap(secret => secret.scope || [])])].sort()
+      }));
+    } catch (cause) {
       if (requestSequence !== secretsRequestSequence.current) return;
-      setLoadError(true);
-      setError(null);
-      setSecrets([]);
-      setDialog(null);
-    } finally {
-      if (requestSequence === secretsRequestSequence.current) setLoading(false);
+      const denied = cause instanceof StudioHttpError && (cause.status === 401 || cause.status === 403);
+      if (denied) setLoaded(nothingLoaded(context));
+      setLoadError(denied ? "You don't have permission to view secrets." : "Check your connection and try again.");
     }
-  }, [context]);
+    setLoading(null);
+  }, [context, browse]);
+  const reload = useRef(loadSecrets);
+  useLayoutEffect(() => { reload.current = loadSecrets; }, [loadSecrets]);
 
   const loadDescriptors = useCallback(async () => {
     const requestSequence = ++descriptorRequestSequence.current;
@@ -132,28 +97,35 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     }
   }, [context]);
 
-  const load = useCallback(async (searchTerm: string) => {
-    await Promise.all([loadSecrets(searchTerm), loadDescriptors()]);
-  }, [loadDescriptors, loadSecrets]);
-
-  const appliedSearch = useRef(initialBrowse.search);
-  appliedSearch.current = completedSearch;
   useEffect(() => {
-    const descriptorSequence = descriptorRequestSequence;
-    const secretsSequence = secretsRequestSequence;
-    void load(appliedSearch.current);
-    return () => {
-      descriptorSequence.current++;
-      secretsSequence.current++;
-      attemptedSearch.current = "";
-    };
-  }, [load]);
+    const sequence = secretsRequestSequence;
+    void loadSecrets();
+    return () => { sequence.current++; };
+  }, [loadSecrets]);
+
+  useEffect(() => {
+    const sequence = descriptorRequestSequence;
+    void loadDescriptors();
+    return () => { sequence.current++; };
+  }, [loadDescriptors]);
 
   async function refreshWithConfirmation(message: string, isCurrent: ReturnType<typeof captureOperation>) {
     if (!isCurrent.isOwned()) return;
     if (isCurrent()) notifications?.notify({ level: "success", title: message });
-    await load(attemptedSearch.current);
+    await reload.current();
   }
+
+  // The refresh after a change can fail, and must not leave the old state on screen.
+  const applyRevoke = (name: string) => setLoaded(previous => ({
+    ...previous, items: previous.items.map(item => item.name === name ? { ...item, status: "revoked" } : item)
+  }));
+  const applyDelete = (name: string) => {
+    flushSync(() => setLoaded(previous => ({
+      ...previous, totalCount: previous.totalCount - 1, items: previous.items.filter(item => item.name !== name)
+    })));
+    // The focused menu went away with its row.
+    if (document.activeElement === document.body) searchInput.current?.focus();
+  };
 
   async function saveRotation(name: string, request: RotateSecretRequest) {
     const isCurrent = captureOperation();
@@ -186,12 +158,13 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
 
   async function revoke(secret: SecretMetadata) {
     const isCurrent = captureOperation();
-    if (secret.status === "Revoked" || secret.status === "Deleted") return;
+    if (secret.status === "revoked" || secret.status === "deleted") return;
     if (!(await dialogs.confirm({ message: `Revoke secret "${secret.name}"? Existing references keep the name, but the secret can no longer be used as active material.`, confirmLabel: "Revoke", tone: "danger" })) || !isCurrent.isOwned()) return;
     setBusyName(secret.name);
     setError(null);
     try {
       await revokeSecret(context, secret.name);
+      if (isCurrent.isOwned()) applyRevoke(secret.name);
       await refreshWithConfirmation("Secret revoked.", isCurrent);
     } catch (e) {
       if (isCurrent.isOwned()) setError(e instanceof Error ? e.message : "Secret could not be revoked.");
@@ -207,6 +180,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     setError(null);
     try {
       await deleteSecret(context, secret.name);
+      if (isCurrent.isOwned()) applyDelete(secret.name);
       await refreshWithConfirmation("Secret deleted.", isCurrent);
     } catch (e) {
       if (isCurrent.isOwned()) setError(e instanceof Error ? e.message : "Secret could not be deleted.");
@@ -215,174 +189,89 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     }
   }
 
-  const rotateSelected = (secret: SecretMetadata) => {
-    setDialog({ kind: "rotate", name: secret.name });
-  };
-
-  const clearFilters = () => {
-    setSearch("");
-    setTypeFilter("");
-    setStoreFilter("");
-    setScopeFilter("");
-    setStatusFilter("");
-    void load("");
-  };
-
-  const browse = { search: completedSearch, query: search, type: typeFilter, store: storeFilter, scope: scopeFilter, status: statusFilter };
-  const openEditor = (name?: string) => {
-    const path = secretPath(browse, name ?? "", undefined, undefined, location.href);
-    if (tab?.isActive() !== false) window.history.replaceState(window.history.state, "", secretPath(browse, undefined, undefined, name, location.href));
-    if (navigate) navigate(path); else window.location.assign(path);
+  const narrow = (key: keyof SecretBrowse) => (value: string) => setBrowse(previous => ({ ...previous, [key]: value }));
+  const editPath = (name: string) => secretPath(browse, { edit: name, locationHref: location.href });
+  const openEditor = (name = "") => {
+    if (tab?.isActive() !== false) window.history.replaceState(window.history.state, "", secretPath(browse, { focus: name, locationHref: location.href }));
+    if (navigate) navigate(editPath(name)); else window.location.assign(editPath(name));
   };
   const focused = useRef<string | null>(null);
-  const collectionRoot = useRef<HTMLElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const focusName = new URLSearchParams(location.search).get("focusSecret");
   const focusCreate = new URLSearchParams(location.search).get("focusCreate") === "1";
   const focusKey = focusName ? `secret:${focusName}` : focusCreate ? "create" : null;
   useEffect(() => {
     if (loading || !focusKey || focused.current === focusKey || tab?.isActive() === false || (focusCreate && descriptorsLoading)) return;
-    const button = focusCreate ? collectionRoot.current?.closest(".secrets-shell")?.querySelector<HTMLButtonElement>('button[aria-label="New secret"]') : Array.from(collectionRoot.current?.querySelectorAll<HTMLAnchorElement>("[data-secret-open]") ?? []).find(element => element.dataset.secretOpen === focusName);
-    if (button) {
-      const row = focusCreate ? null : button.closest("tr");
-      button.focus(row ? { preventScroll: true } : undefined);
-      row?.scrollIntoView?.({ block: "nearest", inline: "start" });
-      focused.current = focusKey;
-    }
-  }, [loading, descriptorsLoading, focusName, focusCreate, focusKey, filteredSecrets, tab]);
+    const target = focusCreate
+      ? root.current?.querySelector<HTMLElement>(".studio-page-header button[data-variant=primary]")
+      : [...root.current?.querySelectorAll<HTMLElement>("[data-secret-open]") ?? []].find(element => element.dataset.secretOpen === focusName);
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "nearest", inline: "start" });
+    focused.current = focusKey;
+  }, [loading, descriptorsLoading, focusName, focusCreate, focusKey, secrets.items, tab]);
 
-  return (
-    <StudioPage className="secrets-shell">
-      <StudioPageHeader title="Secrets" headingLevel={2} description="Manage secret metadata; existing values stay masked."
-        refresh={{ id: "secrets", label: "Refresh secrets", refreshing: loading || descriptorsLoading, autoRefresh: true, onRefresh: () => load(attemptedSearch.current) }}
-        actions={<StudioButton variant="primary" size="md" aria-label="New secret" onClick={() => openEditor()} disabled={!descriptors}><Plus size={16} aria-hidden /> New secret</StudioButton>} />
+  const openLink = (event: React.MouseEvent, name: string) => {
+    if (isStudioWorkspaceTabClick(event) && openStudioWorkspaceTab(editPath(name))) { event.preventDefault(); return; }
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !navigate) return;
+    event.preventDefault();
+    openEditor(name);
+  };
 
-      <StudioCollectionToolbar className="secrets-toolbar" aria-label="Secret filters">
-        <form className="secrets-search-wrap" role="search" aria-label="Secrets" onSubmit={event => event.preventDefault()}>
-          <StudioSearchInput className="secrets-search-control" aria-label="Search secrets" value={search} onChange={event => { setSearch(event.target.value); void loadSecrets(event.target.value); }} placeholder="Search secrets" />
-        </form>
-        <FilterSelect label="Type" value={typeFilter} onChange={setTypeFilter} options={descriptors?.types.map(type => ({ value: type.name, label: type.displayName || type.name })) ?? []} />
-        <FilterSelect label="Store" value={storeFilter} onChange={setStoreFilter} options={descriptors?.stores.map(store => ({ value: store.name, label: store.displayName || store.name })) ?? []} />
-        <FilterSelect
-          label="Scope"
-          value={scopeFilter}
-          onChange={setScopeFilter}
-          options={scopeOptions}
-          helpText="Scopes in loaded results"
-          description={`The list loads up to ${MAX_SECRETS_PER_LOAD} secrets, so other scopes may exist.`}
-        />
-        <FilterSelect label="Status" value={statusFilter} onChange={setStatusFilter} options={secretStatuses.map(value => ({ value, label: value }))} />
-      </StudioCollectionToolbar>
+  const rowActions = (secret: SecretMetadata): OverflowMenuItem[] => {
+    const disabled = busyName === secret.name || secret.status === "deleted";
+    return [
+      { id: "rotate", label: "Rotate", disabled, onSelect: () => setRotatingName(secret.name) },
+      { id: "test", label: "Test", disabled, onSelect: () => void runTest(secret) },
+      { id: "revoke", label: "Revoke", disabled: disabled || secret.status === "revoked", destructive: true, onSelect: () => void revoke(secret) },
+      { id: "delete", label: "Delete", disabled, destructive: true, onSelect: () => void remove(secret) }
+    ];
+  };
 
-      {descriptorError ? (
-        <StudioAlert tone="danger">
-          Secret options could not be refreshed.{descriptors ? " Previously loaded options remain available." : " Create a secret after retrying."}
-          {" "}<StudioButton onClick={() => void loadDescriptors()} disabled={descriptorsLoading}>Retry secret options</StudioButton>
-        </StudioAlert>
-      ) : null}
-      {error ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => setError(null) }}>{error}</StudioAlert> : null}
-      {!loading && !loadError && partialResult ? (
-        <p className="secrets-coverage">
-          Only the first {MAX_SECRETS_PER_LOAD} results are loaded. Search by name or display name to find other secrets. Filters apply to loaded results.
-        </p>
-      ) : null}
+  const notice = <>
+    {descriptorError ? <StudioAlert tone="danger">
+      Secret options could not be refreshed.{descriptors ? " Previously loaded options remain available." : " Create a secret after retrying."}
+      {" "}<StudioButton onClick={() => void loadDescriptors()} disabled={descriptorsLoading}>Retry secret options</StudioButton>
+    </StudioAlert> : null}
+    {error ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => { setError(null); searchInput.current?.focus(); } }}>{error}</StudioAlert> : null}
+  </>;
 
-      <section ref={collectionRoot} className="secrets-layout">
-        {loading || loadError || filteredSecrets.length > 0 ? <StudioTableContainer>
-          <table className="studio-table secrets-table" aria-label="Secrets">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Type</th>
-                <th>Store</th>
-                <th>Scope</th>
-                <th>Status</th>
-                <th>Updated</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={7} className="secrets-empty"><SkeletonRows rows={3} label="Loading secrets" /></td></tr>
-              ) : null}
-              {!loading && loadError ? (
-                <tr><td colSpan={7} className="secrets-empty">
-                  <StudioResultState headingLevel={3} tone="danger" title="Secrets could not be loaded." description="Check your connection and try again." icon={<AlertCircle size={20} />} actions={<StudioButton onClick={() => void load(attemptedSearch.current)}><RefreshCw size={16} aria-hidden /> Retry</StudioButton>} />
-                </td></tr>
-              ) : null}
-              {!loading && filteredSecrets.map(secret => (
-                <tr key={secret.name} {...studioRowInteraction<HTMLTableRowElement>(() => openEditor(secret.name))}>
-                  <td className="secrets-name-cell">
-                    <div className="secrets-name-heading">
-                      <a className="secrets-row-link studio-row-link" data-secret-open={secret.name} href={secretPath(browse, secret.name, undefined, undefined, location.href)} onClick={event => { const path = secretPath(browse, secret.name, undefined, undefined, location.href); if (isStudioWorkspaceTabClick(event) && openStudioWorkspaceTab(path)) { event.preventDefault(); return; } if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !navigate) return; event.preventDefault(); openEditor(secret.name); }}><strong>{secret.displayName || secret.name}</strong></a>
-                      {!secret.displayName || secret.displayName === secret.name ? <CopySecretNameButton externalValue name={secret.name} notifications={notifications} scope={context} /> : null}
-                    </div>
-                    {secret.displayName && secret.displayName !== secret.name ? <div className="secrets-technical-name"><CopySecretNameButton name={secret.name} notifications={notifications} scope={context} /></div> : null}
-                  </td>
-                  <td>{labelType(descriptors, secret.typeName)}</td>
-                  <td>{labelStore(descriptors, secret.storeName)}</td>
-                  <td>{secret.scope || "-"}</td>
-                  <td><StatusBadge status={secret.status} /></td>
-                  <td><StudioTimestamp value={secret.updatedAt ?? secret.createdAt} fallback="Unavailable" invalidFallback="Unavailable" /></td>
-                  <td>
-                    <div className="secrets-row-actions">
-
-                      <OverflowMenu
-                        ariaLabel={`Actions for ${secret.name}`}
-                        items={[
-                          { id: "rotate", label: "Rotate", disabled: secret.status === "Deleted" || busyName === secret.name, onSelect: () => rotateSelected(secret) },
-                          { id: "test", label: "Test", disabled: busyName === secret.name || secret.status === "Deleted", onSelect: () => void runTest(secret) },
-                          { id: "revoke", label: "Revoke", disabled: busyName === secret.name || secret.status === "Revoked" || secret.status === "Deleted", destructive: true, onSelect: () => void revoke(secret) },
-                          { id: "delete", label: "Delete", disabled: busyName === secret.name || secret.status === "Deleted", destructive: true, onSelect: () => void remove(secret) }
-                        ] satisfies OverflowMenuItem[]}
-                      />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </StudioTableContainer> : <StudioCollectionEmptyState headingLevel={3} title={emptyTitle} description={emptyDescription} icon={<KeyRound size={20} />} actions={hasActiveFilters ? <StudioButton onClick={clearFilters}>Clear filters</StudioButton> : <StudioButton variant="primary" onClick={() => openEditor()} disabled={!descriptors}><Plus size={16} aria-hidden /> New secret</StudioButton>} />}
-
-      </section>
-
-      <StudioCollectionFooter>{!loading && !loadError ? (
-            <p className="secrets-count" aria-live="polite">
-              {filteredSecrets.length} shown · {secrets.length} loaded · {totalCount} {totalCount === 1 ? "result" : "results"}{completedSearch.trim() ? ` for “${completedSearch}”` : ""}
-            </p>
-          ) : null}</StudioCollectionFooter>
-
-      {dialog?.kind === "rotate" && dialogSecret ? (
-        <RotateSecretDialog
-          key={dialogSecret.id}
-          secret={dialogSecret}
-          descriptors={descriptors}
-          onCancel={() => setDialog(null)}
-          onSave={request => saveRotation(dialogSecret.name, request)}
-        />
-      ) : null}
-    </StudioPage>
-  );
+  return <div ref={root} className="secrets-list">
+    <StudioCollectionPage title="Secrets" description="Store passwords and keys once. Their values stay hidden."
+      resource={{ singular: "secret", plural: "secrets" }} items={secrets.items} getKey={secret => secret.name}
+      loading={loading === "list"} error={loadError} onRefresh={async () => { await Promise.all([loadSecrets(), loadDescriptors()]); }}
+      create={{ onCreate: () => openEditor(), disabled: !descriptors }}
+      search={{ value: browse.search, onChange: narrow("search"), inputRef: searchInput }}
+      filters={[
+        { label: "Type", value: browse.type, onChange: narrow("type"), options: toOptions(descriptors?.types) },
+        { label: "Store", value: browse.store, onChange: narrow("store"), options: toOptions(descriptors?.stores) },
+        { label: "Scope", value: browse.scope, onChange: narrow("scope"), options: scopes.map(scope => ({ value: scope, label: scope })) },
+        { label: "Status", value: browse.status, onChange: narrow("status"), options: secretStatuses.map(status => ({ value: status, label: statusLabel(status) })) }
+      ]}
+      paging={{ totalCount: secrets.totalCount, loadingMore: loading === "more", onLoadMore: secrets.items.length < secrets.totalCount ? () => void loadSecrets(true) : undefined }}
+      onOpen={secret => openEditor(secret.name)} rowActions={{ getLabel: secret => secret.name, getItems: rowActions }}
+      notice={notice} empty={{ icon: <KeyRound size={20} />, description: "Create a secret to use it in your workflows." }}
+      columns={[
+        { id: "name", header: "Name", render: secret => {
+          const displayName = secret.displayName || secret.name;
+          return <span className="secrets-name">
+            <a className="studio-row-link" data-secret-open={secret.name} href={editPath(secret.name)} onClick={event => openLink(event, secret.name)}>{displayName}</a>
+            <CopySecretNameButton externalValue={displayName === secret.name} name={secret.name} notifications={notifications} scope={context} />
+          </span>;
+        } },
+        { id: "type", header: "Type", render: secret => labelType(descriptors, secret.typeName) },
+        { id: "store", header: "Store", render: secret => labelStore(descriptors, secret.storeName) },
+        { id: "scope", header: "Scope", priority: "low", render: secret => secret.scope || "None" },
+        { id: "status", header: "Status", kind: "status", render: secret => <StatusChip tone={statusTones[secret.status]}>{statusLabel(secret.status)}</StatusChip> },
+        { id: "updated", header: "Updated", priority: "low", render: secret => <StudioTimestamp value={secret.updatedAt ?? secret.createdAt} format="date-time" fallback="Unavailable" invalidFallback="Unavailable" /> }
+      ]} />
+    {rotating ? <RotateSecretDialog key={rotating.id} secret={rotating} descriptors={descriptors}
+      onCancel={() => setRotatingName(null)} onSave={request => saveRotation(rotating.name, request)} /> : null}
+  </div>;
 }
 
-function FilterSelect({ label, value, options, helpText, description, onChange }: { label: string; value: string; options: Array<{ value: string; label: string }>; helpText?: string; description?: string; onChange(value: string): void }) {
-
-  const id = useId();
-  const combinedDescription = helpText ? (description ? `${helpText}. ${description}` : helpText) : description;
-  return (
-    <StudioField className="secrets-filter" controlId={id} label={label} description={combinedDescription}>
-      <select id={id} value={value} onChange={event => onChange(event.target.value)}>
-        <option value="">All</option>
-        {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
-    </StudioField>
-  );
-}
-
-const statusTones = { Active: "success", Retired: "warning", Expired: "warning", Revoked: "danger", Deleted: "danger" } as const;
-
-function StatusBadge({ status }: { status: SecretStatus }) {
-  return <StatusChip tone={statusTones[status]}>{status}</StatusChip>;
-}
+const statusTones = { active: "success", retired: "warning", expired: "warning", revoked: "danger", deleted: "danger" } as const;
 
 function labelType(descriptors: SecretDescriptorsResponse | null, typeName: string) {
   return descriptors?.types.find(type => type.name === typeName)?.displayName ?? typeName;

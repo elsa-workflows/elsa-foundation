@@ -722,7 +722,7 @@ public sealed class ExecutableNodeCompiler(
         if (!target.IsWorkflowScope)
         {
             var owner = projection.Nodes.FirstOrDefault(node => StringComparer.Ordinal.Equals(node.NodeId, target.DeclaringScopeId));
-            declarations = owner is null ? [] : activityStructureService.ProjectScopedVariables(owner);
+            declarations = owner is null ? [] : [.. activityStructureService.ProjectScopedVariables(owner), .. activityStructureService.ProjectIterationVariables(owner)];
         }
 
         return declarations.SingleOrDefault(variable => StringComparer.Ordinal.Equals(variable.ReferenceKey, target.ReferenceKey))?.Type;

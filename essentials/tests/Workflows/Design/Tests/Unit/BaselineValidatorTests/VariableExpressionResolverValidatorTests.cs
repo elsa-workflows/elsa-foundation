@@ -1,6 +1,13 @@
 using System.Text.Json;
+using Elsa.Activities.ControlFlow;
+using Elsa.Activities.ForEach.Activities;
 using Elsa.Expressions.Core.Models;
+using Elsa.Serialization.Core;
+using Elsa.Workflows.Design.Core.Contracts;
+using Elsa.Workflows.Design.Core.Services;
+using Elsa.Workflows.Design.Validations.Internal;
 using Elsa.Workflows.Design.Validations.Validators;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Design.Tests.Unit.BaselineValidatorTests.ValidatorTestHelpers;
 
@@ -22,6 +29,28 @@ public sealed class VariableExpressionResolverValidatorTests
         var errors = await Validate(new VariableExpressionResolverValidator(Options(), Walker(), Resolver()), state);
 
         Assert.Empty(errors);
+    }
+
+    /// <summary>A loop's item is declared for its body only, and no step may write it.</summary>
+    [Fact]
+    public async Task The_body_of_a_loop_reads_its_item_and_does_not_write_it()
+    {
+        var item = new VariableReference(ForEach.CurrentItemVariableName, "loop");
+        var body = Node("body", inputs: [VariableInput("read", item)], outputs: [VariableInput("write", item)]);
+        var loop = Node("loop", inputs: [VariableInput("Collection", item)]) with
+        {
+            Structure = new(ForEach.StructureKind, ForEach.StructureSchemaVersion, JsonSerializer.SerializeToElement(new { body }, JsonBaseline.Options))
+        };
+        var services = new ServiceCollection();
+        services.AddScoped<IActivityStructureService, DefaultActivityStructureService>();
+        new ActivitiesControlFlowFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var structures = scope.ServiceProvider.GetRequiredService<IActivityStructureService>();
+
+        var errors = await Validate(new VariableExpressionResolverValidator(Options(), new ActivityTreeWalker(structures), new ScopedVariableResolver(structures)), State([], []) with { RootActivity = loop });
+
+        Assert.Equal(["body/outputs/write", "loop/inputs/Collection"], errors.Select(error => error.Path).Order(StringComparer.Ordinal));
     }
 
     [Fact]

@@ -26,8 +26,7 @@ default shell supports authoring and execution. A custom authoring host opts in 
 A runtime-only host can catalog and enable `ActivitiesGraphRuntimeHosting` without referencing or enabling
 the Design project. Conversely, an authoring host that intentionally does not support Activity Graph
 authoring omits `ActivitiesGraphDesign`; the authoring-capabilities response then does not advertise
-that provider. Existing classic deployments can replay the former graph selector from the
-[pinned classic Workbench source](../contributing/workbench-compatibility-tests.md).
+that provider.
 
 ## Ending a reusable activity from any depth
 

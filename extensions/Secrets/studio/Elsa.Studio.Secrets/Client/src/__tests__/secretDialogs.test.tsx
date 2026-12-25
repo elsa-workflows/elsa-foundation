@@ -42,7 +42,7 @@ const unavailableStoreDescriptors: SecretDescriptorsResponse = {
 };
 const secret: SecretMetadata = {
   id: "test", name: "test-key", displayName: "Test key", typeName: "text", storeName: "encrypted",
-  tags: [], status: "Active", createdAt: "2026-10-17T00:00:00Z"
+  tags: [], status: "active", createdAt: "2026-10-17T00:00:00Z"
 };
 const cleanup = new Set<() => void>();
 beforeEach(() => {

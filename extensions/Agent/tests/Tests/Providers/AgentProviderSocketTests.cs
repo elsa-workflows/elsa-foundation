@@ -39,7 +39,7 @@ public sealed class AgentProviderSocketTests
         await using var server = await Server.StartAsync(certificate, context => mode == "loss" ? Abort(context) : Success(context, vendor, "success"));
         var connection = new Resolved(vendor);
         connection.Values["endpoint"] = server.Address;
-        connection.Hosts = Elsa.Connections.Core.Models.AllowedHostsPolicy.Fixed("127.0.0.1");
+        connection.Hosts = Elsa.Connections.Core.Types.AllowedHostsPolicy.Fixed("127.0.0.1");
         AgentConnectionModelProvider provider = Provider(vendor, new Resolver(connection));
         provider.ConfigureTransport = handler => Trust(handler, certificate);
         var descriptor = Request(Model(vendor), await provider.GetCapabilitiesAsync(Model(vendor))).Descriptor;
@@ -114,7 +114,7 @@ public sealed class AgentProviderSocketTests
         });
         var connection = new Resolved(vendor);
         connection.Values["endpoint"] = origin.Address;
-        connection.Hosts = Elsa.Connections.Core.Models.AllowedHostsPolicy.Fixed("127.0.0.1");
+        connection.Hosts = Elsa.Connections.Core.Types.AllowedHostsPolicy.Fixed("127.0.0.1");
         var resolver = new Resolver(connection);
         AgentConnectionModelProvider provider = Provider(vendor, resolver);
         provider.ConfigureTransport = handler => Trust(handler, certificate);

@@ -360,11 +360,11 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable,
             // #6068: the workflow options pass raises these for a commit strategy and for auto-updated consumers.
             Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried,
+            // #6793: every activity's log settings are checked, whatever its type.
+            Elsa3ActivityDiagnosticCodes.LogPersistenceNotCarried,
             Elsa3ActivityDiagnosticCodes.ConsumersPinned,
             // #6290: the terminal-placement rewrite raises this for a computed outcome of a reusable workflow.
             Elsa3ActivityDiagnosticCodes.ComputedOutcomeUndeclared,
-            // #6932: value-flow lowering raises this for a loop value captured into a workflow variable.
-            Elsa3ActivityDiagnosticCodes.LoopValueNotKept,
             // Spec 1255: the dispatch target contract and the bulk dispatch rewrite raise these for a computed target.
             Elsa3ActivityDiagnosticCodes.DispatchTargetComputed,
             Elsa3ActivityDiagnosticCodes.BulkDispatchTargetComputed,
@@ -384,9 +384,6 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.RunAsynchronouslyNotCarried,
             // Spec 1246: the Switch rewrite raises it for a JavaScript mode.
             Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime,
-            // Retired by #6339: an Authorization is refused, not folded into the request headers. Kept, never raised.
-            Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection,
-            Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated,
             // Spec 1250: the member pass raises the first for a ParsedContent capture into an Object variable and the
             // second for one into a String variable.
             Elsa3ActivityDiagnosticCodes.HttpParsedContentJson,

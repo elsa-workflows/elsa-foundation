@@ -142,7 +142,6 @@
       "extensions/Bpmn/src/Core/Elsa.Activities.Bpmn.Core.csproj",
       "extensions/Bpmn/src/Design/Elsa.Activities.Bpmn.Design.csproj",
       "extensions/Bpmn/src/Interchange/Elsa.Activities.Bpmn.Interchange.csproj",
-      "extensions/Connections/src/Api/Elsa.Connections.Api.csproj",
       "extensions/Connections/src/Core/Elsa.Connections.Core.csproj",
       "extensions/Connections/src/Design/Elsa.Connections.Design.csproj",
       "extensions/Connections/src/Elsa.Connections/Elsa.Connections.csproj",

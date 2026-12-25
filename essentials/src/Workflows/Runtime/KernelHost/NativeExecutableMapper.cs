@@ -38,7 +38,11 @@ public static partial class NativeExecutableMapper
         PrototypeRegistrations.TryGetValue(registration, out var shape) ? shape : null;
 
     private static bool UnsupportedOutputPolicy(ValueProtectionPolicy policy) =>
-        policy.HidesValue() || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
+        policy.IsSensitive || NeedsMoreThanWithholding(policy);
+
+    // The host keeps a sensitive value out of recordings and run details. It has no way to honour these.
+    private static bool NeedsMoreThanWithholding(ValueProtectionPolicy policy) =>
+        policy.RequiresEncryption || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
         policy.Storage is DurableValueStorage.External or DurableValueStorage.Custom;
 
     internal static bool RequiresProtectedValue(RuntimeInputBinding binding) =>
@@ -78,6 +82,9 @@ public static partial class NativeExecutableMapper
     /// <exception cref="NativeMappingRefusedException">The executable holds an activity or a binding this host does not run.</exception>
     public static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities) =>
         Map(executable, capabilities, definition: null);
+
+    /// <summary>The Native variable that holds the inputs a run was started with, as one object.</summary>
+    internal const string InputVariable = "input";
 
     /// <summary>The name the run's state keeps a workflow variable under: its declared name, or that name with a prefix when Native uses it itself (#6797).</summary>
     internal static string NativeVariableName(string declaredName) => Mapping.NativeName(declaredName);
@@ -341,7 +348,6 @@ public static partial class NativeExecutableMapper
         private const string WorkflowVariableValueIdPrefix = RuntimeOutputCapture.WorkflowVariableValueIdPrefix;
         private const string GraphVariableValueIdPrefix = "graph-variable:";
         private const string WholeResult = "$result";
-        private const string InputVariable = "input";
         private const string OutputVariable = "output";
 
         private IPrototypeExecutableShape? PrototypeShape(Type type, string node) =>
@@ -1078,7 +1084,7 @@ public static partial class NativeExecutableMapper
                     $"This Set Output requires the '{WellKnownRuntimeDurableValueStorageDrivers.Json}' storage driver. Change the reusable output's storage driver.");
 
             var value = source.InputBindings[WorkflowIntrinsicInputKeys.Value];
-            if (UnsupportedOutputPolicy(value.EffectivePolicy) || value.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy))
+            if (NeedsMoreThanWithholding(value.EffectivePolicy) || value.Literal is { } literal && NeedsMoreThanWithholding(literal.Policy))
                 throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
                     "This Set Output cannot preserve its value's protection policy. Bind a value that can be stored inline.");
 

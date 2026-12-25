@@ -227,7 +227,6 @@
 		<ProjectReference Include="../../../extensions/Secrets/src/Workflows/Elsa.Secrets.Workflows.csproj" />
 		<ProjectReference Include="../../../extensions/Connections/src/Core/Elsa.Connections.Core.csproj" />
 		<ProjectReference Include="../../../extensions/Connections/src/Elsa.Connections/Elsa.Connections.csproj" />
-		<ProjectReference Include="../../../extensions/Connections/src/Api/Elsa.Connections.Api.csproj" />
 		<ProjectReference Include="../../../extensions/Connections/src/Persistence/EntityFrameworkCore/Elsa.Connections.Persistence.EntityFrameworkCore.csproj" />
 		<ProjectReference Include="../../../extensions/Connections/src/Design/Elsa.Connections.Design.csproj" />
 		<ProjectReference Include="../../../extensions/Connections/src/Workflows/Elsa.Connections.Workflows.csproj" />

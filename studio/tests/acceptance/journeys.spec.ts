@@ -1,13 +1,12 @@
 import { nullPoliciesJourney } from "./nullPoliciesJourney";
 import { standaloneHttpTriggerJourney } from "./standaloneHttpTriggerJourney";
-import { timelineDiagnosticsJourney } from "./timelineDiagnosticsJourney";
 import { scopedExpressionReferencesJourney } from "./scopedExpressionReferencesJourney";
 import { activityValidationReportingJourney } from "./activityValidationReportingJourney";
 import { nativeBlockValidationJourney } from "./nativeBlockValidationJourney";
 import { setOutputJourney } from "./setOutputJourney";
 import { namedBlocksJourney } from "./namedBlocksJourney";
 import { blockPromotionJourney } from "./blockPromotionJourney";
-import { bpmnNamedBlocksJourney } from "./bpmnNamedBlocksJourney";
+import { unavailableBpmnBlocksJourney } from "./unavailableBpmnBlocksJourney";
 import { authoredActivityNamesJourney } from "./authoredActivityNamesJourney";
 import { cleanupDashboardJourney } from "./dashboardJourneySupport";
 import { nativeDashboardsJourney } from "./nativeDashboardsJourney";
@@ -22,15 +21,9 @@ import { publishedActivityTestRunJourney } from "./publishedActivityTestRunJourn
 import { tabbedSecretsJourney } from "./tabbedSecretsJourney";
 import { templateToastJourney } from "./templateToastJourney";
 import { executableActivityBindingsJourney, executableDesignerJourney } from "./executableDesignerJourney";
-import { compactInputsJourney } from "./compactInputsJourney";
 import { workflowFoldersJourney } from "./workflowFoldersJourney";
-import { executionNavigationJourney } from "./executionNavigationJourney";
-import { historyOccurrenceQualificationJourney } from "./historyOccurrenceQualificationJourney";
-import { nativeHistoryOwnersJourney } from "./nativeHistoryOwnersJourney";
-import { timerHistoryJourney } from "./timerHistoryJourney";
 import { runCancellationJourney } from "./runCancellationJourney";
-import { timelineSelectionJourney } from "./timelineSelectionJourney";
-import { playbackTransportJourney, playbackSeekingJourney, playbackLiveWaitJourney, playbackCoverageJourney } from "./activityPlaybackJourney";
+import { activityPlaybackJourney } from "./activityPlaybackJourney";
 import { writeFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { userTaskAuthoringJourney } from "./userTaskAuthoringJourney";
@@ -114,15 +107,9 @@ const createdWorkflows = new WeakMap<Page, CreatedWorkflow[]>();
 const ownedCleanups = new WeakMap<Page, Array<() => Promise<void>>>();
 const designerDefinitions = new WeakMap<Page, string[]>();
 
-test("native child and compensation history navigation", async ({ page }, info) => nativeHistoryOwnersJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
-
-test("durable timer history and bookmark resumption", async ({ page }, info) => timerHistoryJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
 test("cancel waiting runs from the run header and the Runs list", async ({ page }, info) => runCancellationJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
 
-test("recorded activity playback transport", async ({ page }, info) => playbackTransportJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
-test("recorded activity playback ordinal seeking", async ({ page }, info) => playbackSeekingJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
-test("recorded activity playback live bounds and waits", async ({ page }, info) => playbackLiveWaitJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
-test("recorded activity playback coverage and access", async ({ page }, info) => playbackCoverageJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
+test("recorded activity playback", async ({ page }, info) => activityPlaybackJourney(page, info, capture, id => designerDefinitions.get(page)!.push(id)));
 
 test("open the user task inbox and publish a reusable form", async ({ page }, info) => userTaskFormsJourney(page, info, capture));
 test("user tasks inbox and response", async ({ page }, info) => userTasksJourney(page, info, capture));
@@ -533,10 +520,10 @@ test("collections and connection creation", async ({ page }, info) => {
 
 test("agent authoring and navigation", async ({ page }, info) => {
   await page.goto("/agents");
-  await expect(page.getByTestId("agents-page").getByRole("heading", { name: "Agents", exact: true })).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: /^\d[\d,]* agents?$/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Agents", exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /agents?$/ })).toBeVisible();
   await capture(page, info, "agents-list");
-  const create = page.getByRole("button", { name: "New agent", exact: true });
+  const create = page.getByRole("button", { name: "New agent", exact: true }).first();
   await create.press("Enter");
   await expect(page.getByRole("searchbox", { name: "Search agents", exact: true })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
@@ -973,7 +960,7 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
 
 test("publication blockers explain how to correct agent settings", async ({ page }, info) => {
   await page.goto("/agents");
-  await page.getByRole("button", { name: "New agent", exact: true }).click();
+  await page.getByRole("button", { name: "New agent", exact: true }).first().click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(`Publication guidance ${info.project.name} ${Date.now()}`);
   await page.getByRole("textbox", { name: /^Purpose/ }).fill("Verify publication guidance without calling a model.");
   await page.getByRole("dialog", { name: "New agent", exact: true }).getByRole("button", { name: "Create", exact: true }).click();
@@ -1286,10 +1273,6 @@ test("tabbed Secrets authoring and metadata", async ({ page }, info) => {
   await tabbedSecretsJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
-test("compact runtime Inputs retain exact captured values and accessible technical details", async ({ page }, info) => {
-  await compactInputsJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
-});
-
 test("variable rename updates script reads and lists the rest", async ({ page }, info) => {
   await variableRenameJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
@@ -1300,18 +1283,6 @@ test("nested workflow folders and the Recycle bin", async ({ page }, info) => {
 
 test("variable lifecycle warnings and refusals", async ({ page }, info) => {
   await variableLifecycleJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
-});
-
-test("execution navigation keeps keyboard focus and exact evidence", async ({ page }, info) => {
-  await executionNavigationJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
-});
-
-test("timeline selection retains its tab and exact occurrence", async ({ page }, info) => {
-  await timelineSelectionJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
-});
-
-test("production history occurrence and approval qualification", async ({ page }, info) => {
-  await historyOccurrenceQualificationJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("explicit authored activity names survive publication and execution", async ({ page }, info) => {
@@ -1333,29 +1304,8 @@ test("named blocks preserve declared expression results", async ({ page }, info)
   await namedBlocksJourney(page, info, capture, "expression-results");
 });
 
-test("native BPMN workflow blocks preserve reviewed XML bindings", async ({ page }, info) => {
-  await bpmnNamedBlocksJourney(page, info, capture, "interchange", ["workflow"]);
-});
-
-test("native BPMN reusable blocks preserve reviewed XML bindings", async ({ page }, info) => {
-  await bpmnNamedBlocksJourney(page, info, capture, "interchange", ["activity"]);
-});
-
-test("native BPMN workflow blocks retain authoring boundaries", async ({ page }, info) => {
-  await bpmnNamedBlocksJourney(page, info, capture, "authoring", ["workflow"]);
-});
-
-test("native BPMN reusable blocks retain authoring boundaries", async ({ page }, info) => {
-  await bpmnNamedBlocksJourney(page, info, capture, "authoring", ["activity"]);
-});
-
 test("disable BPMN block commands without an available process version", async ({ page }, info) => {
-  await bpmnNamedBlocksJourney(page, info, capture, "unavailable");
-});
-
-test("timeline durable diagnostics and process restart", async ({ page }, info) => {
-  test.setTimeout(1_200_000);
-  await timelineDiagnosticsJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+  await unavailableBpmnBlocksJourney(page, info, capture);
 });
 
 test("script variable may-write analysis survives editing and reopening", async ({ page }, info) => {

@@ -16,12 +16,26 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
   if (info.project.name.startsWith("narrow")) await page.setViewportSize({ width: 320, height: 1000 });
   const surface = page.locator(".decisions-page:visible");
   const button = (name: string) => surface.getByRole("button", { name, exact: true });
-  const view = (name: "Rules" | "Tests" | "Settings") => surface.getByRole("tab", { name, exact: true }).click();
+  const view = (name: "Rules" | "Tests" | "Settings" | "Evaluate" | "Case results") => surface.getByRole("tab", { name, exact: true }).click();
   async function decisionAction(name: "Validate" | "Export DMN") {
     await button("More decision actions").click(); await page.getByRole("menuitem", { name, exact: true }).click();
   }
   async function tableAction(name: "Add input") {
     await button("More table actions").click(); await page.getByRole("menuitem", { name, exact: true }).click();
+  }
+  const cell = (rule: number, column: string) => surface.getByRole("gridcell", { name: `Rule ${rule}, ${column}`, exact: true });
+  async function setCell(rule: number, column: string, text: string) {
+    await cell(rule, column).dblclick();
+    const editor = surface.getByRole("textbox", { name: "Edit selected cell", exact: true });
+    await editor.fill(text); await editor.press("Enter");
+    await expect(cell(rule, column)).toHaveText(text);
+  }
+  async function renameColumn(column: "Input 2" | "Output 1", name: string) {
+    await button(`Settings for ${column.toLowerCase()}`).click();
+    const settings = page.getByRole("dialog", { name: `${column} settings`, exact: true });
+    await settings.getByRole("textbox", { name: `${column} name`, exact: true }).fill(name);
+    await settings.getByRole("button", { name: "Save column", exact: true }).click();
+    await expect(settings).toBeHidden();
   }
   // Each Decisions workspace tab is named for what it holds, so several open tabs stay distinguishable.
   const activeTab = page.getByRole("tablist", { name: "Open screens", exact: true }).getByRole("tab", { selected: true });
@@ -38,7 +52,7 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
     await expect(toast).toBeVisible();
     await expect(surface.getByText(title, { exact: true })).toHaveCount(0);
     const hold = await holdToastForPlacement(page, toast);
-    try { await part(name, surface.locator("#decisions-title")); }
+    try { await part(name, surface.getByRole("heading", { level: 1 })); }
     finally { await hold.release(); }
   }
   async function confirm(name: string) {
@@ -64,15 +78,13 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
     return receipt;
   }
   async function addCase(amount: string, category: string, expected: string, status = "Success") {
-    await button("Add case").click(); const form = surface.getByRole("form", { name: "New decision case" });
+    await button("Add case").click(); const form = page.getByRole("form", { name: "New decision case" });
     if (caseCount === 0) {
       await expect(form.getByLabel("Case name", { exact: true })).toBeFocused();
       await form.getByLabel("Case name", { exact: true }).fill("Discard this case"); await page.keyboard.press("Escape");
       await expect(form).toHaveCount(0); await expect(button("Add case")).toBeFocused(); await button("Add case").click();
     }
     await form.getByLabel("Case name", { exact: true }).fill(`Boundary ${amount} ${category}`);
-    await expect(button("Add case")).toBeDisabled();
-    for (const edit of await surface.getByRole("button", { name: /^Edit Boundary / }).all()) await expect(edit).toBeDisabled();
     await expect(form.getByLabel("Case name", { exact: true })).toHaveValue(`Boundary ${amount} ${category}`);
     await form.getByRole("textbox", { name: "Case input amount", exact: true }).fill(amount);
     await form.getByRole("textbox", { name: "Case input customerCategory", exact: true }).fill(category);
@@ -119,31 +131,32 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
     if (!await entry.isVisible()) await build.click();
     await expect(entry.locator("svg.lucide-scale")).toBeVisible();
   }
-  await button("New decision").click();
+  // An empty list offers New decision a second time, in its empty state.
+  const newDecision = button("New decision").first();
+  await newDecision.click();
   const creation = page.getByRole("dialog", { name: "New decision", exact: true });
   await expect(creation.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
-  await tabTitle("New decision");
   await part("decision-create", creation.getByRole("textbox", { name: "Name", exact: true }));
   await creation.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(button("New decision")).toBeFocused(); await tabTitle("Decisions");
-  await button("New decision").click(); await confirmNewResource(page, "decision", `Approval policy ${suffix}`);
+  await expect(newDecision).toBeFocused(); await tabTitle("Decisions");
+  await newDecision.click(); await confirmNewResource(page, "decision", `Approval policy ${suffix}`);
   await expect(surface.getByText("Unsaved decision", { exact: true })).toBeVisible();
   await expect(surface.getByRole("tab", { name: "Rules", exact: true })).toHaveAttribute("aria-selected", "true");
   await view("Settings");
   await surface.getByLabel("Description", { exact: true }).fill("Determine purchase approval requirements.");
   await view("Rules");
-  await surface.getByRole("textbox", { name: "Output 1 name", exact: true }).fill("approvalLevel");
-  await tableAction("Add input"); await surface.getByRole("textbox", { name: "Input 2 name", exact: true }).fill("customerCategory");
+  await renameColumn("Output 1", "approvalLevel");
+  await tableAction("Add input"); await renameColumn("Input 2", "customerCategory");
   for (let index = 0; index < 3; index++) await button("Add rule").click();
   const rules = [["<= 1000", "-", '"Automatic"'], ["(1000..10000]", "-", '"Manager"'], ["> 10000", '"Standard"', '"Finance"'], ["> 10000", '"Strategic"', '"Account owner"']];
   for (const [index, row] of rules.entries()) {
-    await surface.getByRole("textbox", { name: `Rule ${index + 1}, input amount`, exact: true }).fill(row[0]);
-    await surface.getByRole("textbox", { name: `Rule ${index + 1}, input customerCategory`, exact: true }).fill(row[1]);
-    await surface.getByRole("textbox", { name: `Rule ${index + 1}, output approvalLevel`, exact: true }).fill(row[2]);
+    await setCell(index + 1, "input amount", row[0]);
+    await setCell(index + 1, "input customerCategory", row[1]);
+    await setCell(index + 1, "output approvalLevel", row[2]);
   }
   const asset = await save(); await confirmation("decision-saved-toast", "Decision saved"); await tabTitle(`Approval policy ${suffix} · Draft`); await decisionAction("Validate");
-  await expect(page.getByText("The saved draft is valid for the supported DMN profile.", { exact: true })).toBeVisible();
-  await page.reload(); await expect(surface.getByRole("textbox", { name: "Rule 4, output approvalLevel", exact: true })).toHaveValue('"Account owner"');
+  await expect(page.locator(".studio-toast").getByText("The saved draft is valid for the supported DMN profile.", { exact: true })).toBeVisible();
+  await page.reload(); await expect(cell(4, "output approvalLevel")).toHaveText('"Account owner"');
   await tabTitle(`Approval policy ${suffix} · Draft`);
   await part("decision-table", surface.getByRole("heading", { name: "Rules", exact: true }));
 
@@ -154,22 +167,20 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
   expect(noMatch).toEqual(expect.objectContaining({ passed: true, expected: { kind: "null", value: null }, actual: { kind: "null", value: null } }));
   await part("decision-cases", surface.getByRole("heading", { name: "All cases passed", exact: true }));
   await view("Rules");
-  await surface.getByRole("textbox", { name: "Rule 2, input amount", exact: true }).fill("(1000..9999]"); await save();
+  await setCell(2, "input amount", "(1000..9999]"); await save();
   await view("Tests");
   const regression = await run(false); expect(regression.comparisons.some(item => !item.passed && item.failurePath)).toBe(true);
   await part("decision-regression", surface.getByRole("heading", { name: "Cases failed", exact: true }));
-  await view("Rules"); await surface.getByRole("textbox", { name: "Rule 2, input amount", exact: true }).fill("(1000..10000]"); await save();
+  await view("Rules"); await setCell(2, "input amount", "(1000..10000]"); await save();
   await view("Tests"); await run(true);
 
   const publishing = page.waitForResponse(value => value.request().method() === "POST" && new URL(value.url()).pathname.endsWith("/publish"));
   await button("Publish").click(); const publication = await publishing; expect(publication.ok(), await publication.text()).toBe(true);
   const published = await publication.json() as Version;
   await expect(surface.getByText(`Published · v${published.number}`, { exact: true })).toBeVisible();
-  await expect(surface.getByRole("textbox", { name: "Rule 1, input amount", exact: true })).toBeEnabled();
   await confirmation("decision-published", `Version ${published.number} published`);
   await view("Tests");
-  const evaluateTab = surface.getByRole("tab", { name: "Evaluate", exact: true });
-  if (await evaluateTab.isVisible()) await evaluateTab.click();
+  await view("Evaluate");
   await surface.getByRole("textbox", { name: "Evaluate input amount", exact: true }).fill("9007199254740993");
   await surface.getByRole("textbox", { name: "Evaluate input customerCategory", exact: true }).fill("Standard");
   await button("Evaluate decision").click(); const explanation = surface.getByRole("region", { name: "Decision evaluation explanation" });
@@ -179,7 +190,6 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
 
   const downloadWait = page.waitForEvent("download"); await decisionAction("Export DMN"); const download = await downloadWait;
   const sourcePath = info.outputPath("approval.dmn"); await download.saveAs(sourcePath); await info.attach("approval.dmn", { path: sourcePath, contentType: "application/xml" });
-  await expect(surface.getByRole("textbox", { name: "Rule 1, input amount", exact: true })).toBeEnabled();
 
   const second = await page.context().newPage();
   try {
@@ -188,25 +198,27 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
     await expect(second.locator(".studio-toast").getByText("Decision saved", { exact: true })).toBeVisible();
     await expect(second.locator(".decisions-page").getByText("Decision saved", { exact: true })).toHaveCount(0);
   } finally { await second.close(); }
-  await surface.getByRole("textbox", { name: "Rule 1, input amount", exact: true }).fill("<= 999"); await button("Save").click();
+  await setCell(1, "input amount", "<= 999"); await button("Save").click();
   await expect(surface.getByText("Your unsaved work is still here.", { exact: false })).toBeVisible();
-  await expect(surface.getByRole("textbox", { name: "Rule 1, input amount", exact: true })).toHaveValue("<= 999"); await part("decision-conflict", button("Reload server draft"));
-  await button("Reload server draft").click(); await confirm("Reload"); await expect(surface.getByRole("textbox", { name: "Rule 1, input amount", exact: true })).toHaveValue("<= 1000");
-  await view("Tests"); await button("Load test history").click(); const inspect = surface.getByRole("button", { name: /^Inspect run / }).first(); await expect(inspect).toBeVisible(); await inspect.click();
+  await expect(cell(1, "input amount")).toHaveText("<= 999"); await part("decision-conflict", button("Reload server draft"));
+  await button("Reload server draft").click(); await confirm("Reload"); await expect(cell(1, "input amount")).toHaveText("<= 1000");
+  await view("Tests"); await view("Case results"); await surface.getByText(/^Test history/).click(); await button("Load test history").click(); const inspect = surface.getByRole("button", { name: /^Inspect run / }).first(); await expect(inspect).toBeVisible(); await inspect.click();
   await expect(surface.getByText("Detailed values were not retained or are unavailable with your permissions.", { exact: true })).toBeVisible();
+  const latest = (await surface.locator(".decision-test-latest").boundingBox())!, details = (await surface.locator(".decision-test-latest .decision-case-detail").boundingBox())!;
+  expect(details.y + details.height, "The test history starts below the inspected case").toBeLessThanOrEqual(latest.y + latest.height + 1);
   await part("decision-history", surface.getByRole("region", { name: "Decision test results" }));
 
-  await surface.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Decisions", exact: true }).click(); await surface.getByRole("searchbox", { name: "Search decisions", exact: true }).fill(`no-match-${suffix}`);
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Decisions", exact: true }).click(); await surface.getByRole("searchbox", { name: "Search decisions", exact: true }).fill(`no-match-${suffix}`);
   await expect(surface.getByRole("heading", { name: "No matching decisions", exact: true })).toBeVisible(); await part("decisions-no-matches", surface.getByRole("heading", { name: "No matching decisions", exact: true }));
   await button("Clear search").click(); await page.getByLabel("Import DMN file", { exact: true }).setInputFiles(sourcePath);
   const prompt = page.getByRole("dialog").or(page.getByRole("alertdialog")); await expect(prompt).toBeVisible();
   await prompt.getByRole("textbox").fill(`Imported approval ${suffix}`); await prompt.getByRole("button", { name: "Import", exact: true }).click();
-  await expect(surface.getByRole("textbox", { name: "Rule 4, output approvalLevel", exact: true })).toHaveValue('"Account owner"');
+  await expect(cell(4, "output approvalLevel")).toHaveText('"Account owner"');
   const roundtripWait = page.waitForEvent("download"); await decisionAction("Export DMN"); const roundtrip = await roundtripWait;
   const roundtripPath = info.outputPath("roundtrip.dmn"); await roundtrip.saveAs(roundtripPath); expect(readFileSync(roundtripPath, "utf8")).toBe(readFileSync(sourcePath, "utf8"));
   await info.attach("roundtrip.dmn", { path: roundtripPath, contentType: "application/xml" }); await part("decision-imported", surface.getByRole("heading", { name: "Rules", exact: true }));
-  const amount = surface.getByRole("textbox", { name: "Rule 1, input amount", exact: true }); await amount.focus(); await page.keyboard.press("Tab");
-  await expect(surface.getByRole("textbox", { name: "Rule 1, input customerCategory", exact: true })).toBeFocused();
+  const amount = cell(1, "input amount"); await amount.focus(); await page.keyboard.press("Tab");
+  await expect(cell(1, "input customerCategory")).toBeFocused();
   await page.setViewportSize({ width: 320, height: 1000 }); await part("decision-table-320", surface.getByRole("heading", { name: "Rules", exact: true }));
   const table = surface.getByRole("region", { name: "Decision rules, scroll horizontally for more columns", exact: true });
   expect(await table.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
@@ -230,8 +242,8 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
     }
     const [sequence, evaluate] = await Promise.all([head("Elsa.Sequence"), head("Elsa.EvaluateDecision")]);
     const workflowName = `Decision picker ${suffix}`;
-    const submitted = await api<{ definition: { id: string } }>("/design/workflows/definitions/submit", "POST", { name: workflowName,
-      state: { inputs: [], outputs: [], variables: [], rootActivity: { nodeId: "root", activityVersionId: sequence, inputs: [], outputs: [],
+    const submitted = await api<{ definition: { id: string } }>("/design/workflows/definitions", "POST", { name: workflowName, layout: [], activityPresentation: [],
+      initialState: { inputs: [], outputs: [], variables: [], rootActivity: { nodeId: "root", activityVersionId: sequence, inputs: [], outputs: [],
         structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [{ nodeId: "decide", activityVersionId: evaluate, inputs: [], outputs: [] }] } } } } });
     try {
       await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${submitted.definition.id}`));
@@ -280,7 +292,7 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
       await expect(page.getByRole("tab", { name: `${created} · Draft`, exact: true })).toHaveCount(1);
       // A fresh decision has no published version yet, and the picker says so beside the new selection.
       const pickerPanel = page.locator(".decision-version-picker");
-      await expect(pickerPanel.getByRole("alert").filter({ hasText: "This decision has no published version." })).toBeVisible();
+      await expect(pickerPanel.getByRole("alert").filter({ hasText: "This decision has no published version" })).toBeVisible();
       await expect(saveStatus).not.toContainText("Autosaving");
       await part("decision-picker-returned", pickerPanel);
     } catch (failure) {

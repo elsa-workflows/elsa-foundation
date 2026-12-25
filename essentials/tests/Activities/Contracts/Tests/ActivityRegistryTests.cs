@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -178,6 +179,26 @@ public sealed class ActivityRegistryTests
         Assert.Contains("declares [Background]", refusal.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void An_input_offers_what_its_own_converter_reads()
+    {
+        var registration = Assert.Single(new ServiceCollection().AddActivity<Upload>().BuildServiceProvider()
+            .GetServices<ActivityRegistration>());
+
+        Assert.Equal(["auto", "4"], registration.Descriptor.Inputs.Single(input => input.Key == "Parts").Options.Select(option => option.Label));
+        Assert.Equal(["auto"], registration.Descriptor.Inputs.Single(input => input.Key == "Sizes").Options.Select(option => option.Label));
+    }
+
+    [Fact]
+    public void Refuses_an_option_that_the_input_cannot_read()
+    {
+        Assert.Contains("offers 'many'", Refusal<UploadWithUnreadableParts>(), StringComparison.Ordinal);
+        Assert.Contains("offers 'auto'", Refusal<UploadWithUnreadableRetries>(), StringComparison.Ordinal);
+
+        static string Refusal<TActivity>() where TActivity : class, IActivity =>
+            Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddActivity<TActivity>()).Message;
+    }
+
     private static ActivityRegistration Register(string type, string version, string? unavailable = null) =>
         new(new ActivityDescriptor(type, version, ActivityKind.Leaf, [], [], ["Done"], [], null, false,
             SideEffectProfile.ReplaySafe, false, false, null, new ActivityPresentation("Invoice")),
@@ -223,6 +244,52 @@ public sealed class ActivityRegistryTests
         public override void Execute(CompositeContext context) => context.Complete();
         public override void OnChildCompleted(CompositeContext context, ChildCompleted child) { }
     }
+
+    private abstract class UploadBase : Activity<InvoiceResult>
+    {
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(new InvoiceResult(1)));
+    }
+
+    [Activity("Acme.Upload"), Version("1.0.0")]
+    private sealed class Upload : UploadBase
+    {
+        [ActivityInput(Options = ["auto", "4"]), JsonConverter(typeof(CountConverter))]
+        public int? Parts { get; set; }
+
+        [ActivityInput(Options = ["auto"]), JsonConverter(typeof(CountsConverter))]
+        public int[] Sizes { get; set; } = [];
+    }
+
+    [Activity("Acme.UploadWithUnreadableParts"), Version("1.0.0")]
+    private sealed class UploadWithUnreadableParts : UploadBase
+    {
+        [ActivityInput(Options = ["many"]), JsonConverter(typeof(CountConverter))]
+        public int Parts { get; set; }
+    }
+
+    [Activity("Acme.UploadWithUnreadableRetries"), Version("1.0.0")]
+    private sealed class UploadWithUnreadableRetries : UploadBase
+    {
+        [ActivityInput(Options = ["auto"])]
+        public int Retries { get; set; }
+    }
+
+    private sealed class CountConverter : JsonConverter<int>
+    {
+        public override int Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => Count(reader.GetString());
+        public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteStringValue($"{value}");
+    }
+
+    private sealed class CountsConverter : JsonConverter<int[]>
+    {
+        public override int[] Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+            [.. JsonElement.ParseValue(ref reader).EnumerateArray().Select(count => Count(count.GetString()))];
+        public override void Write(Utf8JsonWriter writer, int[] value, JsonSerializerOptions options) => throw new NotSupportedException();
+    }
+
+    private static int Count(string? text) =>
+        text == "auto" ? 0 : int.TryParse(text, out var count) ? count : throw new JsonException($"'{text}' is not a count.");
 
     private sealed record InvoiceResult([property: Output(Key = "number")] int Number);
 }

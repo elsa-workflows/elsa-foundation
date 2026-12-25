@@ -124,6 +124,12 @@ public sealed class Elsa3ActivityCustomProperties
 
     /// <summary>The activity's own commit strategy; Elsa 4 has none (#6690).</summary>
     public string? CommitStrategyName { get; set; }
+
+    /// <summary>Which of the activity's values the log keeps, reported when it chooses any (#6793).</summary>
+    public JsonElement? LogPersistenceConfig { get; set; }
+
+    /// <summary>The earlier form of <see cref="LogPersistenceConfig"/>.</summary>
+    public JsonElement? LogPersistenceMode { get; set; }
 }
 
 public sealed class Elsa3ActivityMetadata

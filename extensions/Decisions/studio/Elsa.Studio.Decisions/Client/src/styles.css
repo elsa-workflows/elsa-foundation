@@ -215,7 +215,7 @@
 .decision-case-status-cell { width: 1%; white-space: nowrap; }
 .decision-case-actions-cell { width: 1%; white-space: nowrap; text-align: right; }
 .decision-output-view-switch { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-start; padding-bottom: .5rem; border-bottom: 1px solid var(--studio-border); }
-.decision-test-latest { display: grid; gap: .75rem; min-height: 0; align-content: start; }
+.decision-test-latest { display: grid; flex: 0 0 auto; gap: .75rem; min-width: 0; }
 .decision-test-output .decision-test-result { display: grid; gap: .65rem; margin: 0; min-width: 0; }
 .decision-run-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; padding-bottom: .65rem; border-bottom: 1px solid var(--studio-border); }
 .decision-run-summary-main { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }

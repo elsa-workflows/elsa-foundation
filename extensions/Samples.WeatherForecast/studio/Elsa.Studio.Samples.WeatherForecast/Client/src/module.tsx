@@ -58,6 +58,6 @@ export function WeatherPage() {
       { id: "date", header: "Date", render: forecast => forecast.date },
       { id: "summary", header: "Summary", render: forecast => forecast.summary },
       { id: "celsius", header: "°C", kind: "number", render: forecast => `${forecast.temperatureC} °C` },
-      { id: "fahrenheit", header: "°F", kind: "number", priority: "low", render: forecast => `${forecast.temperatureF} °F` }
+      { id: "fahrenheit", header: "°F", kind: "number", render: forecast => `${forecast.temperatureF} °F` }
     ]} />;
 }

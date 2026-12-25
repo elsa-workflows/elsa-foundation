@@ -1,6 +1,7 @@
 using CShells.Features;
 using Elsa.Activities;
 using Elsa.Expressions.Core.Contracts;
+using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -37,6 +38,9 @@ public sealed class AcmeMigrationFixtureFeature : IShellFeature
     /// </summary>
     public string? RefuseCompileOf { get; set; }
 
+    /// <summary>Test-only: the id of a workflow definition that breaks a design rule of this feature.</summary>
+    public string? InvalidDefinition { get; set; }
+
     public void ConfigureServices(IServiceCollection services)
     {
         if (!string.IsNullOrEmpty(Throw))
@@ -51,5 +55,8 @@ public sealed class AcmeMigrationFixtureFeature : IShellFeature
             var refusals = CompileRefusalSource.Parse(RefuseCompileOf);
             services.AddScoped<IExecutableCompilationSource>(_ => new CompileRefusalSource(refusals));
         }
+
+        if (!string.IsNullOrWhiteSpace(InvalidDefinition))
+            services.AddScoped<IDraftValidator>(_ => new InvalidWorkflowValidator(InvalidDefinition));
     }
 }

@@ -29,6 +29,22 @@ public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
         Assert.Equal("\"3\"", last.InlineValue?.GetRawText());
     }
 
+    /// <summary>#6932: the variable a loop stores its value in keeps the last one after the loop, in the variable's own type.</summary>
+    [Fact]
+    public async Task A_step_after_the_loop_reads_the_last_value()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var import = await host.ImportSelectionAsync("import-loop-last-values", ["loop-last-values"]);
+        Assert.True(import.Apply.StatusCode == HttpStatusCode.Created, import.Apply.Body.ToJsonString());
+        var workflow = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(import.Item("loop-last-values-v1"), "workflowVersionId"));
+
+        var run = await host.RunAsync(workflow);
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        var values = run.Workflow!.RootVariableFrame!.Values.ToDictionary(item => item.Key, item => item.Value.InlineValue?.GetRawText());
+        Assert.Equal(("3", "\"4\"", "\"south\"", "2", "\"3 4 south 2\""), (values["count"], values["text"], values["item"], values["inner"], values["seen"]));
+    }
+
     /// <summary>
     /// #5849: the same loop inside a reusable activity. The template compiles, a caller that places it publishes, and
     /// the placed loop body reads the loop's iteration value on every pass, for For and ForEach alike.
