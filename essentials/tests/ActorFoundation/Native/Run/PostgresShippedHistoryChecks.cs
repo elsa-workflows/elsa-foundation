@@ -104,7 +104,7 @@ internal static class PostgresShippedHistoryChecks
                 "TerminalRevision" = 2, "TerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = '0/ended';
             UPDATE "elsa_engine_actor" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {DurableKeyJson.Write("parked on purpose")},
-                "Revision" = 2, "WriteRevision" = 2, "ParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
+                "Revision" = 2, "WriteRevision" = 2, "ParkRevision" = 2, "ParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = '0/parked';
             """, stop);
         await RootListFixture.WriteAsync(db, "0/ended", stop);

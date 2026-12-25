@@ -1,9 +1,9 @@
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Runtime.Core.Models;
 
-namespace Elsa.Workflows.Dashboard;
+namespace Elsa.Workflows.Dashboard.Tests;
 
-public sealed class InMemoryWorkflowPortfolioDataSource(
+internal sealed class InMemoryWorkflowPortfolioDataSource(
     IReadOnlyCollection<WorkflowDefinition> definitions,
     IReadOnlyCollection<WorkflowDefinitionDraft> drafts,
     IReadOnlyCollection<WorkflowExecutableSourceReference> sourceReferences) : IWorkflowPortfolioDataSource
@@ -50,18 +50,4 @@ public sealed class InMemoryWorkflowPortfolioDataSource(
             .ThenByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id, StringComparer.Ordinal)
             .First());
-}
-
-public sealed class UnavailableWorkflowPortfolioDataSource : IWorkflowPortfolioDataSource
-{
-    public bool IsAvailable => false;
-    public ValueTask<WorkflowPortfolioBaseCounts> QueryBaseCountsAsync(string tenantId, DateTimeOffset asOf, CancellationToken cancellationToken = default) =>
-        throw new InvalidOperationException("Unavailable portfolio provider cannot execute queries.");
-    public async IAsyncEnumerable<WorkflowDefinitionDraft> StreamCurrentDraftsAsync(
-        string tenantId,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        await Task.CompletedTask;
-        yield break;
-    }
 }

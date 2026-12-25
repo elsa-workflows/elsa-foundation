@@ -52,7 +52,8 @@ public sealed partial class EfStore
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             Checked = true;
-            await using var jobs = new EfWorkerAssignmentTransaction(db);
+            await using var engine = EngineDialect.For(db).Open(db);
+            var jobs = new EfWorkerAssignmentTransaction(db, engine);
             (Disposition, AcceptedPayload) = await WorkerJobs.SettleAsync(jobs, Grant, Submitted, ReceiptRetention, token);
             return Disposition != WorkerResultDisposition.Refused;
         }

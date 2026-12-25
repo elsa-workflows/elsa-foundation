@@ -18,7 +18,7 @@ namespace Elsa.Workflows.Dashboard;
     DisplayName = "Workflow Dashboard for retained workflows",
     Description = "Serves the workflow portfolio and the health of retained workflow runs without the legacy runner.",
     DependsOn = new object[] { "WorkflowsDesignApi", "WorkflowDesignValidations", typeof(ApiCapabilitiesFeature) })]
-public sealed class WorkflowsDashboardRetainedFeature : IWebShellFeature, IPostConfigureShellServices
+public sealed class WorkflowsDashboardRetainedFeature : IWebShellFeature
 {
     public const string FeatureName = "WorkflowsDashboardRetained";
 
@@ -26,12 +26,6 @@ public sealed class WorkflowsDashboardRetainedFeature : IWebShellFeature, IPostC
     {
         services.TryAddScoped<IWorkflowRunHealthDataSource, RetainedWorkflowRunHealthDataSource>();
         WorkflowsDashboardServices.Configure(services, FeatureName);
-    }
-
-    public void PostConfigureServices(IServiceCollection services)
-    {
-        if (services.Any(service => !service.IsKeyedService && service.ServiceType == typeof(LegacyWorkflowDashboardSelected)))
-            throw new InvalidOperationException($"Select either {FeatureName} or WorkflowsDashboard because they serve the same routes.");
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints, IHostEnvironment? environment) =>

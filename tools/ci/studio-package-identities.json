@@ -86,7 +86,6 @@
     { "id": "Elsa.Studio.Secrets", "project": "extensions/Secrets/studio/Elsa.Studio.Secrets/Elsa.Studio.Secrets.csproj" },
     { "id": "Elsa.Studio.Agent", "project": "extensions/Agent/studio/Elsa.Studio.Agent/Elsa.Studio.Agent.csproj" },
     { "id": "Elsa.Studio.Connections", "project": "extensions/Connections/studio/Elsa.Studio.Connections/Elsa.Studio.Connections.csproj" },
-    { "id": "Elsa.Studio.Weaver.Core", "project": "extensions/Weaver/studio/Elsa.Studio.Weaver.Core/Elsa.Studio.Weaver.Core.csproj" },
     { "id": "Elsa.Studio.Weaver.Workflows", "project": "extensions/Weaver/studio/Elsa.Studio.Weaver.Workflows/Elsa.Studio.Weaver.Workflows.csproj" },
     { "id": "Elsa.Studio.Workflows.Dashboard", "project": "extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Elsa.Studio.Workflows.Dashboard.csproj" }
   ],

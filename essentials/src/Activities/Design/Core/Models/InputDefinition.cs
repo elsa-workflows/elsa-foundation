@@ -6,9 +6,8 @@ using Elsa.Serialization.Core;
 namespace Elsa.Activities.Design.Core.Models;
 
 /// <summary>
-/// Design-time canvas description of an activity input. Standalone sealed record by design
-/// — duplicates the structural shape of <see cref="ArgumentDefinition"/> rather than inheriting,
-/// keeping the input signature clear and decoupled.
+/// Design-time canvas description of an activity input. It repeats most of <see cref="OutputDefinition"/> instead of sharing a
+/// base type, so that the input signature stays clear on its own.
 /// </summary>
 /// <remarks>
 /// <para>
