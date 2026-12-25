@@ -162,7 +162,7 @@ internal static class WorkflowRunContext
             {
                 activityExecutionId, activityType = execution.Summary.ActivityType, activityTypeVersion = execution.Summary.ActivityTypeVersion,
                 authoredActivityId = execution.Summary.AuthoredActivityId, executableNodeId = execution.Summary.ExecutableNodeId, status = execution.Summary.Status,
-                valueCount = execution.Values.Count, incidentCount = execution.Incidents.Count, bookmarkCount = execution.Bookmarks.Count
+                valueCount = execution.Values.Count, incidentCount = execution.Incidents.Count
             },
             { UnavailableReason: { } reason } => new { activityExecutionId, unavailable = Reason(reason) },
             _ => null
@@ -197,7 +197,7 @@ internal static class WorkflowRunContext
         "A workflows.run context is the server's read of one exact workflow Run (one Workflow Instance, never the latest run of a workflow), with "
         + "the activity execution the user selected where there is one. workflow_read_run returns that Run read-only: its instance and Executable "
         + "(artifact id and Artifact Hash), status, recorded incidents, a page of its activity executions, and the selected activity execution's "
-        + "bookmarks, incidents, value evidence and state view. To say why a Run faulted, cite its recorded incidents and activity executions by id. "
+        + "incidents, value evidence and state view. To say why a Run faulted, cite its recorded incidents and activity executions by id. "
         + "Name the Run and the activity execution you describe; a Run still in progress is described as it was at the read time the result gives, "
         + "and say it is in progress. A withheld value (sensitive or a secret reference) stays withheld: never guess or reconstruct it; an incident "
         + "message marked sensitiveInputs is withheld too, because it could echo a sensitive input, another Run's data or an arbitrary "

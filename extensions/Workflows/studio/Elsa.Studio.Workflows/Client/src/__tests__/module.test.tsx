@@ -15,7 +15,7 @@ import { ValidationPanel } from "../editor/editorPanels";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 import { createActivityDefinitionRecoveryStore } from "../activity-definitions/activityDefinitionRecovery";
 import { capabilityDocument, definition, renderRegisteredRoute, response, runJavaScriptTypeKey, testApi } from "./routeRenderingHelpers";
-import { historyBookmark, historyCoverage, historyEvent, historyPage } from "../runs/history/__tests__/runtimeHistoryFixtures";
+import { historyCoverage, historyEvent, historyPage } from "../runs/history/__tests__/runtimeHistoryFixtures";
 
 // Per-test teardown lives in the shared afterEach in routeRenderingHelpers.tsx.
 
@@ -3122,7 +3122,7 @@ describe("workflows module", () => {
     await unmount();
   }, 15_000);
 
-  it.each([false, true])("applies a second event and bookmark route intent without reloading run evidence (narrow: %s)", async narrow => {
+  it.each([false, true])("applies a second event route intent without reloading run evidence (narrow: %s)", async narrow => {
     if (narrow) vi.stubGlobal("ResizeObserver", class {
       constructor(private callback: ResizeObserverCallback) {}
       observe(target: Element) {
@@ -3135,8 +3135,7 @@ describe("workflows module", () => {
     const capabilities = capabilityDocument();
     capabilities.capabilities.find(item => item.id === "elsa.api.runtime")!.links.push(
       { rel: "workflow-history-page", href: "runtime/workflows/instances/{workflowExecutionId}/history", templated: true },
-      { rel: "workflow-history-event", href: "runtime/workflows/instances/{workflowExecutionId}/history/events/{historyEventId}", templated: true },
-      { rel: "workflow-history-bookmark", href: "runtime/workflows/instances/{workflowExecutionId}/history/bookmarks/{bookmarkId}", templated: true }
+      { rel: "workflow-history-event", href: "runtime/workflows/instances/{workflowExecutionId}/history/events/{historyEventId}", templated: true }
     );
     const runPath = "https://server.example/runtime/workflows/instances/wfexec-1";
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -3145,12 +3144,6 @@ describe("workflows module", () => {
         const id = url.split("/").at(-1)!;
         return response({ coverage: historyCoverage, event: historyEvent(id === "route-event-A" ? 1 : 2,
           { workflowExecutionId: "wfexec-1", historyEventId: id, activityExecutionId: "activity-execution-1" }), readAt: "2026-11-05T09:02:00Z" });
-      }
-      if (url === `${runPath}/history/bookmarks/route-bookmark-C`) {
-        const bookmark = historyBookmark();
-        return response({ coverage: historyCoverage, bookmark: { ...bookmark, bookmark: { ...bookmark.bookmark,
-          identity: { ...bookmark.bookmark.identity, workflowExecutionId: "wfexec-1", activityExecutionId: "activity-execution-1", bookmarkId: "route-bookmark-C" } } },
-          readAt: "2026-11-05T09:02:00Z" });
       }
       if (url.startsWith(`${runPath}/history?`)) return response(historyPage([]));
       if (url === runPath) return response(workflowInstanceDetails());
@@ -3184,10 +3177,10 @@ describe("workflows module", () => {
     await click(buttonByText(container, "Diagram"));
     if (narrow) expect(container.querySelector(".narrow-canvas-view")).toBeTruthy();
     else await click(buttonByLabel(container, "Collapse run details panel"));
-    window.history.pushState({}, "", "/workflows/instances/wfexec-1?bookmark=route-bookmark-C&view=diagram&returnTo=%2Fworkflows%2Finstances%3Fstatus%3DCompleted");
+    window.history.pushState({}, "", "/workflows/instances/wfexec-1?historyEvent=route-event-C&view=diagram&returnTo=%2Fworkflows%2Finstances%3Fstatus%3DCompleted");
     rerender();
-    await vi.waitFor(() => expect(container.querySelector('[aria-label="Bookmark lifecycle"]')?.textContent).toContain("route-bookmark-C"));
-    expect(fetchMock).toHaveBeenCalledWith(`${runPath}/history/bookmarks/route-bookmark-C`, expect.any(Object));
+    await vi.waitFor(() => expect(container.querySelector('[aria-label="History event details"]')?.textContent).toContain("route-event-C"));
+    expect(fetchMock).toHaveBeenCalledWith(`${runPath}/history/events/route-event-C`, expect.any(Object));
     expect(buttonByText(container, "Diagram")?.getAttribute("aria-selected")).toBe("true");
     if (narrow) expect(container.querySelector(".narrow-inspector-view")).toBeTruthy();
     else expect(buttonByLabel(container, "Collapse run details panel")).toBeTruthy();
@@ -3197,40 +3190,40 @@ describe("workflows module", () => {
   });
 
   it.each([false, true].flatMap(retained => ["sync", "original", "selected"].map(intent => ({ retained, intent }))))(
-    "distinguishes causal history synchronization and navigation (retained: $retained, intent: $intent)", async ({ retained, intent }) => {
+    "distinguishes history selection synchronization and navigation (retained: $retained, intent: $intent)", async ({ retained, intent }) => {
     const capabilities = capabilityDocument();
     capabilities.capabilities.find(item => item.id === "elsa.api.runtime")!.links.push(
       { rel: "workflow-history-page", href: "runtime/workflows/instances/{workflowExecutionId}/history", templated: true },
       { rel: "workflow-history-event", href: "runtime/workflows/instances/{workflowExecutionId}/history/events/{historyEventId}", templated: true }
     );
     const runPath = "https://server.example/runtime/workflows/instances/wfexec-1";
+    const events = ["event-A", "event-B"].map((historyEventId, index) => historyEvent(index + 1,
+      { workflowExecutionId: "wfexec-1", historyEventId, activityExecutionId: "activity-execution-1" }));
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith(`${runPath}/history/events/`)) {
         const id = url.split("/").at(-1)!;
-        return response({ coverage: historyCoverage, event: historyEvent(id === "causal-A" ? 2 : 1,
-          { workflowExecutionId: "wfexec-1", historyEventId: id, activityExecutionId: "activity-execution-1",
-            causation: id === "causal-A" ? { historyEventId: "causal-B" } : null }), readAt: "2026-11-05T09:02:00Z" });
+        return response({ coverage: historyCoverage, event: events.find(event => event.historyEventId === id), readAt: "2026-11-05T09:02:00Z" });
       }
-      if (url.startsWith(`${runPath}/history?`)) return response(historyPage([]));
+      if (url.startsWith(`${runPath}/history?`)) return response(historyPage(events));
       if (url === runPath) return response(workflowInstanceDetails());
       if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
       if (url.startsWith("https://server.example/design/activities/catalog")) return response({ activities: [] });
       if (url.startsWith("https://server.example/design/workflows/definitions")) return response({ items: [] });
       return response(null, 404);
     }));
-    let visible = true, tabLocation = "/workflows/instances/wfexec-1?historyEvent=causal-A";
+    let visible = true, tabLocation = "/workflows/instances/wfexec-1?historyEvent=event-A";
     const { container, rerender, unmount } = await renderRegisteredRoute(tabLocation, undefined, false, capabilities, {}, false, screen => retained ? (
       <React.Activity mode={visible ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={{ id: "run-tab", active: visible,
         location: tabLocation, isActive: () => visible, holdWork: () => () => {}, setTitle: () => {} }}>{screen}</StudioWorkspaceTabProvider></React.Activity>
     ) : screen);
     const eventText = () => container.querySelector('[aria-label="History event details"]')?.textContent;
-    await vi.waitFor(() => expect(eventText()).toContain("causal-A"));
-    await click(buttonByText(container, "Inspect causal event →"));
-    await vi.waitFor(() => expect(eventText()).toContain("causal-B"));
+    await vi.waitFor(() => expect(eventText()).toContain("event-A"));
+    await click(container.querySelector<HTMLButtonElement>('[aria-label="Run timeline"] [data-history-event-id="event-B"]'));
+    await vi.waitFor(() => expect(eventText()).toContain("event-B"));
     if (intent !== "sync") {
       await click(buttonByText(container, "Issues"));
-      const target = intent === "original" ? "causal-A" : "causal-B";
+      const target = intent === "original" ? "event-A" : "event-B";
       const path = `/workflows/instances/wfexec-1?historyEvent=${target}`;
       expect(requestStudioNavigation(`${window.location.pathname}${window.location.search}`, path)).toBe(true);
       tabLocation = path;
@@ -3247,9 +3240,9 @@ describe("workflows module", () => {
       visible = false; window.history.replaceState({}, "", "/workflows/definitions"); rerender();
       visible = true; window.history.replaceState({}, "", tabLocation); rerender();
     } else rerender(); // Older hosts can re-render the same page after local replaceState synchronization.
-    await vi.waitFor(() => expect(eventText()).toContain("causal-B"));
+    await vi.waitFor(() => expect(eventText()).toContain("event-B"));
     await click([...container.querySelectorAll("button")].find(button => button.textContent?.includes("Back to activity inspection")) ?? null);
-    await vi.waitFor(() => expect(eventText()).toContain("causal-A"));
+    await vi.waitFor(() => expect(eventText()).toBeUndefined());
     await unmount();
   });
 
@@ -3259,7 +3252,7 @@ describe("workflows module", () => {
       unobserve() {}
       disconnect() {}
     });
-    const { bookmarkIds: _bookmarkIds, incidentIds: _incidentIds, ...activityWithoutCollectionCounts } = activityExecution();
+    const { incidentIds: _incidentIds, ...activityWithoutCollectionCounts } = activityExecution();
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1")) {
@@ -3324,7 +3317,6 @@ describe("workflows module", () => {
     await click(disclosure.querySelector("summary"));
     expect(disclosure.open).toBe(true);
     expect(disclosure.textContent).toContain("Activity Execution IDactivity-execution-1");
-    expect(disclosure.textContent).toContain("Current bookmarksUnavailable");
     expect(overview!.querySelector(".wf-activity-summary-grid")?.textContent).toContain("IncidentsUnavailable");
     await click(buttonByText(container, "Diagram"));
     expect(buttonByLabel(container, "Collapse run details panel")).toBeTruthy();
@@ -3945,7 +3937,6 @@ function activityExecution(overrides: Partial<Record<string, unknown>> = {}) {
     branchId: null,
     iterationId: null,
     callStackDepth: 0,
-    bookmarkIds: [],
     incidentIds: [],
     faultCount: 0,
     aggregateFaultCount: 0,
@@ -4320,6 +4311,7 @@ function textareaByLabel(container: HTMLElement, label: string) {
   return Array.from(container.querySelectorAll<HTMLTextAreaElement>("textarea"))
     .find(input => input.getAttribute("aria-label") === label) ?? null;
 }
+
 function dialog(container: HTMLElement) {
   const element = container.querySelector<HTMLElement>(".wf-dialog") ?? document.querySelector<HTMLElement>('[role="dialog"]');
   if (!element) throw new Error("Dialog not found");

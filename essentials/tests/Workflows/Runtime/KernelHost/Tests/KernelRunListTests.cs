@@ -539,8 +539,6 @@ public sealed class KernelRunListTests
         var first = await endpoint.HandleAsync(request, CancellationToken.None);
         Assert.Empty(first.Items);
         Assert.Equal(6, first.UpperSequence);
-        Assert.False(first.Coverage.CapturedFromStart);
-        Assert.True(first.Coverage.HasGaps);
         Assert.NotNull(first.NextContinuationToken);
         Assert.NotNull(first.CatchUpToken);
         reads.Sequence!.Add(new(7, 2, 0, genuine[1].GetRawText(), 2_000));
@@ -783,15 +781,13 @@ public sealed class KernelRunListTests
         AssertInvalidHistoryPage(Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1"))));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Standard_history_refuses_an_unrepresentable_page_timestamp(bool asOf)
+    [Fact]
+    public async Task Standard_history_refuses_an_unrepresentable_page_timestamp()
     {
         var reads = new SequencedReads(Views)
         {
             Sequence = [new(1, 1, 0, HistoryStart, 1_200)],
-            SequencePage = page => asOf ? page with { AsOf = long.MinValue } : page with { LastRecordedAt = long.MaxValue }
+            SequencePage = page => page with { AsOf = long.MinValue }
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();

@@ -140,8 +140,7 @@ public sealed class WorkbenchActorUserTaskWaitTests
         Assert.All(committed, entry =>
         {
             Assert.Equal(runId, (string?)entry?["workflowExecutionId"]);
-            Assert.Equal("CommittedTransition", (string?)entry?["authority"]);
-            Assert.False(string.IsNullOrWhiteSpace((string?)entry?["physicalCommitId"]));
+            Assert.False(string.IsNullOrWhiteSpace((string?)entry?["commitId"]));
         });
         Assert.Single(committed, entry => (string?)entry?["executableNodeId"] == "review");
         Assert.Single(committed, entry => (string?)entry?["executableNodeId"] == "branch-approve");

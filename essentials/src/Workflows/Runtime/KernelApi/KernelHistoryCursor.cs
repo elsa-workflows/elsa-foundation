@@ -39,5 +39,5 @@ internal sealed class KernelHistoryCursor(IDataProtectionProvider protection)
 
     private static string Binding(RuntimeHistoryQuery query, string tenant, string artifact) => RuntimeHistoryIdentity.CreateBinding(
         [tenant, artifact, query.WorkflowExecutionId, query.Limit.ToString(CultureInfo.InvariantCulture), query.AccessBinding,
-            query.ActivityExecutionId, query.IncludeDescendants ? "1" : "0", query.BookmarkId, query.Category?.ToString(), query.Name, query.Search]);
+            query.ActivityExecutionId, query.IncludeDescendants ? "1" : "0", query.Name, query.Search]);
 }

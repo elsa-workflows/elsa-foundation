@@ -1177,7 +1177,6 @@ function ReusableBoundaryFixture() {
         scheduledAt: "2026-07-17T10:00:00Z",
         startedAt: "2026-07-17T10:00:01Z",
         completedAt: "2026-07-17T10:00:02Z",
-        bookmarkIds: [],
         incidentIds: [],
         faultCount: 0,
         aggregateFaultCount: 0,
@@ -1723,9 +1722,7 @@ async function renderRequestedFixture() {
   }
   if (searchParams.get("mode") === "compensation-scope") {
     const { CompensationScopeFixture } = await import("./compensationScopeFixture");
-    const view = searchParams.get("view");
-    const views = ["run", "waiting", "retry", "nested", "confirmed", "loop", "actions", "resolved", "abandoned", "readonly", "derived", "step", "incident"] as const;
-    root.render(<CompensationScopeFixture view={views.find(candidate => candidate === view) ?? "author"} outcome={searchParams.get("outcome") ?? undefined} />);
+    root.render(<CompensationScopeFixture readOnly={searchParams.get("view") === "readonly"} />);
     return;
   }
   if (searchParams.get("mode") === "incident-diagnostics") {
