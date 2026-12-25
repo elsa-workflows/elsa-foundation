@@ -1,5 +1,8 @@
+using System.Text.Json;
 using CShells.Lifecycle;
 using Elsa.Migration.Host;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Migration.Cli;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,7 +55,9 @@ internal sealed class MigratedHostRun : IAsyncDisposable
         WebApplication? app = null;
         try
         {
-            app = MigrationHost.Build(MigrationHost.CreateBuilder([.. args]));
+            var builder = MigrationHost.CreateBuilder([.. args]);
+            builder.Services.AddSingleton<IRuntimeDurableValueStorageDriver, BlobStorageDriver>();
+            app = MigrationHost.Build(builder);
             var shell = await app.Services.GetRequiredService<IShellRegistry>().GetOrActivateAsync(MigrationHost.DefaultShell, CancellationToken.None);
             return new MigratedHostRun(app, shell, root);
         }
@@ -79,6 +84,16 @@ internal sealed class MigratedHostRun : IAsyncDisposable
         {
             Delete(_root);
         }
+    }
+
+    /// <summary>The port of the export's custom Elsa 3 storage driver, without which this host refuses <c>session-cleanup</c>.</summary>
+    private sealed class BlobStorageDriver : IRuntimeDurableValueStorageDriver
+    {
+        public string DriverKey => "Acme.Storage.BlobStorageDriver";
+
+        public ValueTask<JsonElement> EncodeAsync(JsonElement value, RuntimeStoredValueContext context, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public ValueTask<JsonElement> DecodeAsync(JsonElement encoding, RuntimeStoredValueContext context, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     /// <summary>How long one shell gets to drain, as the migration tool allows (MigrationComposition.ShellStopBudget).</summary>

@@ -19,14 +19,14 @@
             "name": "HttpRequestBody_Memory",
             "typeName": "Object",
             "isArray": false,
-            "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
+            "storageDriverTypeName": "Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core"
         },
         {
             "id": "efd088613774cc33",
             "name": "HttpResponse_Memory",
             "typeName": "Object",
             "isArray": false,
-            "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
+            "storageDriverTypeName": "Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core"
         },
         {
             "id": "96082f5e9c498ee6",
@@ -218,7 +218,7 @@
                     "id": "efd088613774cc33",
                     "name": "HttpResponse_Memory",
                     "typeName": "Object",
-                    "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
+                    "storageDriverTypeName": "Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core"
                 },
                 "value": {
                     "typeName": "Object",
@@ -228,7 +228,7 @@
                             "id": "1feb1d7493333472",
                             "name": "HttpRequestBody_Memory",
                             "typeName": "Object",
-                            "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
+                            "storageDriverTypeName": "Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core"
                         }
                     }
                 },
@@ -437,7 +437,7 @@
                             "id": "efd088613774cc33",
                             "name": "HttpResponse_Memory",
                             "typeName": "Object",
-                            "storageDriverTypeName": "Elsa.Workflows.WorkflowInstanceStorageDriver, Elsa.Workflows.Core"
+                            "storageDriverTypeName": "Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core"
                         }
                     },
                     "memoryReference": {

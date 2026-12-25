@@ -5,6 +5,8 @@ using Elsa.Workflows.Design.Reconciliation.Json.Contracts;
 using Elsa.Workflows.Design.Reconciliation.Json.Services;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Services;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Services.Values;
 using Elsa3.Activities.Design.Import.Reconciliation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -34,7 +36,16 @@ public sealed class Elsa3MigrationImportRunFeature : IShellFeature
         services.TryAddScoped<IJsonWorkflowCatalogWriter, JsonWorkflowCatalogWriter>();
         services.TryAddScoped<IJsonActivityCatalogWriter, JsonActivityCatalogWriter>();
         RecordGraphDiagnostics(services);
+        AcceptTargetHostStorageDrivers(services);
     }
+
+    /// <summary>
+    /// Publishes a definition whose storage driver this host lacks: the run stores no values, and the report lists each
+    /// driver that the target host must register.
+    /// </summary>
+    private static void AcceptTargetHostStorageDrivers(IServiceCollection services) =>
+        services.Replace(ServiceDescriptor.Singleton<IRuntimeDurableValueStorageDriverRegistry>(provider =>
+            new TargetHostStorageDrivers(new RuntimeDurableValueStorageDriverRegistry(provider.GetServices<IRuntimeDurableValueStorageDriver>()))));
 
     /// <summary>
     /// Keeps what the graph provider itself reports for a reusable activity it cannot compile (which body node, and why),
