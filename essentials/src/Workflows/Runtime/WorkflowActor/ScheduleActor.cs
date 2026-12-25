@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kernel.Foundation.Contracts;
-using Kernel.Model.Contracts;
 
 namespace Kernel.WorkflowActor;
 

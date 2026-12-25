@@ -71,6 +71,25 @@ internal static partial class KernelAuthoredEventChecks
                     "an event whose sender waits for the answer leaves only a receipt, which refuses the same id later");
             }
 
+            Contract.ActorRef[] recipients = [await StartAsync("fanout-waiter", "one of two"), await StartAsync("fanout-waiter", "other of two")];
+            var fanoutKey = Qualify(PublicEventActor.FanoutKey);
+            await UntilAsync(async () =>
+            {
+                await using var db = open();
+                return await db.Subscriptions.CountAsync(row => row.Key == fanoutKey, token) == recipients.Length;
+            });
+            var fanout = ingress.RequestAsync(scope, new Contract.Target.Event(PublicEventActor.FanoutKey), "fanout", "ignored", "fanout payload", null,
+                new(null, await ReplyClockAsync(open, token) + 12_000), token).AsTask();
+            try
+            {
+                await UntilAsync(async () => (await Task.WhenAll(recipients.Select(actor => reads.GetAsync(scope, actor, token).AsTask())))
+                    .Any(view => view?.Header.Status == Contract.ActorStatus.Finished));
+                Check(!fanout.IsCompleted, "a recipient that ends without an answer leaves the request open for the other one");
+            }
+            finally { model.ReleaseFanout.TrySetResult(); }
+            Check(await fanout is { Channel: "fanout", Error: null } answer && answer.Item?.ToString() == "fanout payload",
+                "the caller gets the answer of the second recipient");
+
             var unmatched = new Contract.Target.Event("unmatched");
             var missing = await ingress.RequestAsync(scope, unmatched, "unmatched", Contract.Kinds.Event, "discarded", null,
                 new(null, await ReplyClockAsync(open, token) + 6000), token);
@@ -265,10 +284,14 @@ internal static partial class KernelAuthoredEventChecks
     private sealed class PublicEventActor(Action<object?>? observeLiveAmbient = null) : Contract.IActorType
     {
         internal const string Key = "event:Orders";
+        internal const string FanoutKey = "fanout";
+        private string? _firstRecipient;
+
+        internal TaskCompletionSource ReleaseFanout { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Type => "public-event-probe";
         public bool Withholds(Contract.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox)
             {
@@ -276,17 +299,22 @@ internal static partial class KernelAuthoredEventChecks
                 {
                     turn.State = message.Payload;
                     if (turn.Header.TypeData == "live-waiter") turn.Subscribe(Key, "live");
+                    if (turn.Header.TypeData == "fanout-waiter") turn.Subscribe(FanoutKey, "live");
                 }
                 if (message.Kind == "arm-keep") turn.Subscribe(message.Payload!, "kept", keep: true);
                 if (message.Event is { } published)
                 {
                     if (turn.Header.TypeData == "live-waiter") observeLiveAmbient?.Invoke(turn.Ambient);
+                    if (published.Key == FanoutKey && (Interlocked.CompareExchange(ref _firstRecipient, turn.Header.Ref.Id, null) ?? turn.Header.Ref.Id) != turn.Header.Ref.Id)
+                    {
+                        await ReleaseFanout.Task.WaitAsync(cancellationToken);
+                        turn.Emit("fanout", message.Payload);
+                    }
                     turn.SetHeader(DurableKeyJson.Write(new[] { turn.State, published.Key, published.Wait, message.Payload, published.Id }),
                         turn.Header.Labels);
                     turn.End(Contract.ActorStatus.Finished);
                 }
             }
-            return ValueTask.CompletedTask;
         }
 
         public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
