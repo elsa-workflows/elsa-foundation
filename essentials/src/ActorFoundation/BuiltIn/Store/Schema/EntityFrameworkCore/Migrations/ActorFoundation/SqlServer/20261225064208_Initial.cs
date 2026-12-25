@@ -57,13 +57,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     NextJobGeneration = table.Column<long>(type: "bigint", nullable: true),
                     CustomHandles = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
                     Revision = table.Column<long>(type: "bigint", nullable: false),
-                    Parent = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
+                    Parent = table.Column<string>(type: "nvarchar(191)", maxLength: 191, nullable: true, collation: "Latin1_General_100_BIN2"),
                     Fault = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
                     History = table.Column<int>(type: "int", nullable: false),
                     Suspended = table.Column<bool>(type: "bit", nullable: false),
                     Children = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
                     StateVersion = table.Column<int>(type: "int", nullable: false),
                     Retired = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
+                    KeepUntil = table.Column<long>(type: "bigint", nullable: true),
                     Reference = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
                     Tenant = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
                     Header = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
@@ -958,6 +959,18 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "IX___ElsaSchemaFinalization_ElsaActorFoundation_SchemaVersion",
                 table: "__ElsaSchemaFinalization_ElsaActorFoundation",
                 column: "SchemaVersion");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_actor_KeepUntil",
+                table: "elsa_engine_actor",
+                column: "KeepUntil",
+                filter: "[KeepUntil] IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_actor_Parent",
+                table: "elsa_engine_actor",
+                column: "Parent",
+                filter: "[Parent] IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_actor_list_Correlation",

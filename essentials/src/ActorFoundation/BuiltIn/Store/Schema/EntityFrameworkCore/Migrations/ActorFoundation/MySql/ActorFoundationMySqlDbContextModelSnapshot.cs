@@ -765,6 +765,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .UseCollation("utf8mb4_0900_bin")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
+                    b.Property<long?>("KeepUntil")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Model")
                         .IsRequired()
                         .HasColumnType("longtext")
@@ -775,7 +778,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("bigint");
 
                     b.Property<string>("Parent")
-                        .HasColumnType("longtext")
+                        .HasMaxLength(191)
+                        .HasColumnType("varchar(191)")
                         .UseCollation("utf8mb4_0900_bin")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
@@ -861,6 +865,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex(new[] { "KeepUntil" }, "IX_elsa_engine_actor_KeepUntil");
+
+                    b.HasIndex(new[] { "Parent" }, "IX_elsa_engine_actor_Parent");
 
                     b.ToTable("elsa_engine_actor", null, t =>
                         {

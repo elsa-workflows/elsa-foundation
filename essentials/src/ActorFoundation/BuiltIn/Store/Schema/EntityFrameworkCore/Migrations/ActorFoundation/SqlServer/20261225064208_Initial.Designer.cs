@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.SqlServer
 {
     [DbContext(typeof(ActorFoundationSqlServerDbContext))]
-    [Migration("20261225043644_Initial")]
+    [Migration("20261225064208_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -722,6 +722,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("nvarchar(max)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<long?>("KeepUntil")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Model")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)")
@@ -731,7 +734,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("bigint");
 
                     b.Property<string>("Parent")
-                        .HasColumnType("nvarchar(max)")
+                        .HasMaxLength(191)
+                        .HasColumnType("nvarchar(191)")
                         .UseCollation("Latin1_General_100_BIN2");
 
                     b.Property<long?>("ParkAt")
@@ -809,6 +813,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex(new[] { "KeepUntil" }, "IX_elsa_engine_actor_KeepUntil")
+                        .HasFilter("[KeepUntil] IS NOT NULL");
+
+                    b.HasIndex(new[] { "Parent" }, "IX_elsa_engine_actor_Parent")
+                        .HasFilter("[Parent] IS NOT NULL");
 
                     b.ToTable("elsa_engine_actor", null, t =>
                         {
