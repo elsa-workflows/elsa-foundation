@@ -5,6 +5,7 @@ using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;
 using Kernel.Native;
@@ -16,7 +17,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 /// <summary>Reconciles committed Runtime publication generations and their provider-selected starts.</summary>
 internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, TriggerScope scope, BoundScope actors,
-    KernelHostCapabilities capabilities, Func<IEventStartAdmissions> bind, TimeProvider clock, ILogger<KernelEventPublicationRelay> logger,
+    KernelHostCapabilities capabilities, WorkflowActivationStrategies strategies, Func<IEventStartAdmissions> bind, TimeProvider clock, ILogger<KernelEventPublicationRelay> logger,
     bool retainsReceipts = false, bool orderedScan = false)
     : IKernelEventPublicationRegistration
 {
@@ -83,7 +84,7 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         while (true)
         {
             EventStartRegistration[] registrations;
-            try { registrations = await BindAsync(publication, services, budget.Token); }
+            try { registrations = (await BindAsync(publication, services, budget.Token)).Registrations; }
             catch (NativeMappingRefusedException refusal) when (restore && refusal.IsRegistrationRefusal)
             {
                 if (await ReadSuccessorAsync() is { } successor)
@@ -287,27 +288,32 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
             .FindAsync(scope, target.Slot, target.Revision, token);
         // A concurrent successful settlement may let the preceding registration root be released.
         if (publication is null) return;
-        var start = (await BindAsync(publication, services, token)).SingleOrDefault(item =>
-            item.Node == target.Registration.Node && item.Key == target.Registration.Key);
+        var (workflow, registrations) = await BindAsync(publication, services, token);
+        var start = registrations.SingleOrDefault(item => item.Node == target.Registration.Node && item.Key == target.Registration.Key);
         if (start != target.Registration)
             throw new InvalidDataException("The selected Event target does not match its retained publication.");
         var admission = await provider.AdmitAsync(target.Id, selected =>
         {
             if (selected != target) throw new InvalidDataException("The accepted Event target changed before admission.");
-            return start.Template with { Input = StartInput(target) };
+            var (input, correlationId) = StartInput(target);
+            return start.Template with { Input = input, ExclusiveKey = strategies.GetExclusiveKey(workflow!, correlationId) };
         }, (prepared, ct) => protection.ProtectEventStartAsync(prepared, target, ct), token);
-        if (admission.Outcome is not (AdmissionOutcome.Accepted or AdmissionOutcome.Duplicate))
+        if (admission.Reason == RefusalReason.AlreadyRunning)
+            logger.LogInformation("An event did not start workflow {Workflow} in tenant {Tenant}, because run {Run} is active and has the same activation strategy.",
+                publication.DefinitionId, actors.Tenant, admission.Actor?.Id);
+        else if (admission.Outcome is not (AdmissionOutcome.Accepted or AdmissionOutcome.Duplicate))
             logger.LogWarning("Event target {Target} in tenant {Tenant} awaits admission ({Reason}).",
                 target.Id, actors.Tenant, admission.Reason);
     }
 
-    private async ValueTask<EventStartRegistration[]> BindAsync(RuntimeKernelEventPublication value, IServiceProvider services, CancellationToken token)
+    private async ValueTask<(Workflow? Workflow, EventStartRegistration[] Registrations)> BindAsync(RuntimeKernelEventPublication value,
+        IServiceProvider services, CancellationToken token)
     {
         KernelScheduleAuthority.RequireBoundScope(value.Scope, actors);
         if (RuntimeKernelScheduleControl.CanonicalScope(value.Scope) != RuntimeKernelScheduleControl.CanonicalScope(scope) ||
             value.SlotId != WorkflowActivationSlotIdentity.Create(value.DefinitionId, value.SlotName))
             throw new InvalidDataException("The Event publication is outside its bound slot or tenant.");
-        if (value.Source is not { } source) return [];
+        if (value.Source is not { } source) return (null, []);
         if (source.Executable.DefinitionId != value.DefinitionId ||
             source.ReferenceId != WorkflowActivationReferenceIdentity.Create(source.ActivationId))
             throw new InvalidDataException("The Event registration has inconsistent publication provenance.");
@@ -318,10 +324,12 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
             throw new InvalidDataException("The immutable Event executable is unavailable.");
         var workflow = NativeExecutableMapper.Map(material, capabilities, value.DefinitionId,
             activityRegistry: services.GetService<Elsa.Activities.IActivityRegistry>());
-        return Compose(value, source, workflow, services);
+        // A host that does not know the strategy would register other keys than the hosts that do.
+        strategies.Resolve(material);
+        return (workflow, Compose(value, source, workflow, services));
     }
 
-    private static EventStartRegistration[] Compose(RuntimeKernelEventPublication value, RuntimeKernelEventSource source, Workflow workflow, IServiceProvider services)
+    private EventStartRegistration[] Compose(RuntimeKernelEventPublication value, RuntimeKernelEventSource source, Workflow workflow, IServiceProvider services)
     {
         if (workflow.ExecutableSelection is not { } selection)
             throw new InvalidDataException("The immutable Event executable selection is unavailable.");
@@ -334,6 +342,7 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
             services.GetServices<Elsa.Activities.ITriggerIndex>(), workflow, []);
         if (refusal is not null)
             throw new InvalidDataException("The installed trigger index refused the retained publish starts.");
+        var needsCorrelationId = workflow.ActivationStrategy is { } strategy && strategies.Find(strategy)!.RequiresCorrelationId;
         return value.Entries.SelectMany(entry =>
         {
             if (!starts.TryGetValue(entry.Node, out var start) || start.Key != entry.Key)
@@ -348,19 +357,19 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
                     _ => throw new InvalidDataException("The selected Event publication does not have a durable persistence mode.")
                 }
             };
-            return EventCorrelation.IsEventKey(entry.Key)
-                ? new[] { registration, registration with { Key = CorrelatedEventStart.Key(entry.Key) } }
-                : [registration];
+            if (!EventCorrelation.IsEventKey(entry.Key)) return [registration];
+            var correlated = registration with { Key = CorrelatedEventStart.Key(entry.Key) };
+            return needsCorrelationId ? new[] { correlated } : [registration, correlated];
         }).ToArray();
     }
 
-    private static string StartInput(EventStartTarget target)
+    private static (string Input, string? CorrelationId) StartInput(EventStartTarget target)
     {
         if (CorrelatedEventStart.IsKey(target.Key))
         {
             var correlated = JsonSerializer.Deserialize<CorrelatedEventStart>(target.Payload!)!;
-            return JsonSerializer.Serialize(new NativeStart(target.Registration.Mode ?? Modes.Balanced, TriggerNode: target.Registration.Node,
-                Trigger: correlated.Payload) { CorrelationId = correlated.CorrelationId });
+            return (JsonSerializer.Serialize(new NativeStart(target.Registration.Mode ?? Modes.Balanced, TriggerNode: target.Registration.Node,
+                Trigger: correlated.Payload) { CorrelationId = correlated.CorrelationId }), correlated.CorrelationId);
         }
 
         if (target.Payload is { } payload)
@@ -368,9 +377,9 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
             // Validate the provider's JSON and keep its raw bytes when embedding it in the Native start.
             using var json = JsonDocument.Parse(payload);
         }
-        return "{\"Mode\":" + JsonSerializer.Serialize(target.Registration.Mode ?? Modes.Balanced) +
+        return ("{\"Mode\":" + JsonSerializer.Serialize(target.Registration.Mode ?? Modes.Balanced) +
             ",\"Input\":null,\"TriggerNode\":" + JsonSerializer.Serialize(target.Registration.Node) +
-            ",\"Trigger\":" + (target.Payload ?? "null") + "}";
+            ",\"Trigger\":" + (target.Payload ?? "null") + "}", null);
     }
 
     private async Task MaintainAsync(Func<CancellationToken, Task> action, CancellationToken token)

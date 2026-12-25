@@ -93,6 +93,9 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
         public ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(BoundScope scope, ActorRef actor, string issuance,
             CancellationToken token) => PostgresPreviewHostedService.ConfirmChildBirthAsync(OpenDatabase, scope, actor, issuance, token);
 
+        public Task<ActorRef?> ClaimExclusiveKeyAsync(BoundScope scope, ActorRef actor, string exclusiveKey, CancellationToken token) =>
+            Requests.ClaimExclusiveKeyAsync(scope, actor, exclusiveKey, token);
+
         public IEventStartAdmissions BindEventStarts(BoundScope scope) => PostgresPreviewHosting.BindEventStarts(OpenDatabase, scope, Requests);
 
         public IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) =>

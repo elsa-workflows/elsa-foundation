@@ -37,6 +37,9 @@ internal interface IProtectedStartTransaction : IRootStartTransaction
     /// <summary>Records that the prepared root settled the Event target.</summary>
     Task SettleEventAsync(string tenant, string target, StartSpec start, PreparedRootStart prepared, CancellationToken token);
 
+    /// <summary>Removes the Event target, so that it never starts a root.</summary>
+    Task DropEventAsync(string tenant, string target, CancellationToken token);
+
     /// <summary>Records a preparation, so that cleanup keeps the executable it selects.</summary>
     Task RecordPreparationAsync(PreparedRootStart prepared, string? executable, CancellationToken token);
 

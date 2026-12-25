@@ -109,9 +109,7 @@ public sealed record WorkflowInstanceDetailsView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PersistenceMode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InspectionGranularity = null,
     string? ActivityNextContinuationToken = null,
-    WorkflowInstancePermissionsView? Permissions = null,
-    // Spec 1229 FR-009: omitted while 0, so a run without lost updates reads as before; clients read a missing count as 0.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long LostUpdateWarningCount = 0)
+    WorkflowInstancePermissionsView? Permissions = null)
 {
     /// <summary>The activity timeline loads separately through the activity browse operation.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -209,7 +207,6 @@ public sealed record ActivityExecutionInspectionView(
     DateTimeOffset? LastCommittedAt,
     ActivitySchedulingProvenanceView Provenance,
     IReadOnlyCollection<string> OutcomeNames,
-    IReadOnlyCollection<ActivityExecutionBookmarkSummaryView> Bookmarks,
     IReadOnlyCollection<ActivityExecutionIncidentSummaryView> Incidents,
     IReadOnlyCollection<ActivityExecutionInspectionValueSnapshotView> ValueSnapshots,
     ActivityExecutionAttemptView? Attempt,
@@ -240,7 +237,6 @@ public sealed record ActivityExecutionInspectionView(
             projection.LastCommittedAt,
             ActivitySchedulingProvenanceView.From(projection.Provenance, canInspectSensitiveValues),
             projection.OutcomeNames,
-            projection.Bookmarks.Select(ActivityExecutionBookmarkSummaryView.From).ToArray(),
             projection.Incidents.Select(x => ActivityExecutionIncidentSummaryView.From(x, canInspectSensitiveValues)).ToArray(),
             projection.ValueSnapshots.Select(x => ActivityExecutionInspectionValueSnapshotView.From(
                 x, canInspectSensitiveValues, canResolveValuePayloads)).ToArray(),
@@ -371,32 +367,6 @@ public sealed record ActivitySchedulingProvenanceView(
             provenance.SchedulingCause,
             ActivityExecutionInspectionDisclosure.Metadata(provenance.Metadata, canInspectSensitiveValues));
 }
-
-public sealed record ActivityExecutionBookmarkSummaryView(
-    ActivityExecutionBookmarkIdentityView Identity,
-    string StimulusType,
-    string StimulusHash,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset? ExpiresAt)
-{
-    public static ActivityExecutionBookmarkSummaryView From(ActivityExecutionBookmarkSummary summary) =>
-        new(
-            new(
-                summary.Identity.BookmarkId,
-                summary.Identity.WorkflowExecutionId,
-                summary.Identity.ActivityExecutionId,
-                summary.Identity.ResumeTargetId),
-            summary.StimulusType,
-            summary.StimulusHash,
-            summary.CreatedAt,
-            summary.ExpiresAt);
-}
-
-public sealed record ActivityExecutionBookmarkIdentityView(
-    string BookmarkId,
-    string WorkflowExecutionId,
-    string ActivityExecutionId,
-    string ResumeTargetId);
 
 public sealed record ActivityExecutionIncidentSummaryView(
     string IncidentId,
@@ -547,7 +517,6 @@ public sealed record ActivityExecutionInspectionSummaryView(
     DateTimeOffset? LastCommittedAt,
     ActivitySchedulingProvenanceView Provenance,
     IReadOnlyCollection<string> OutcomeNames,
-    int BookmarkCount,
     int IncidentCount,
     IReadOnlyDictionary<string, string> Metadata)
 {
@@ -576,7 +545,6 @@ public sealed record ActivityExecutionInspectionSummaryView(
             projection.LastCommittedAt,
             ActivitySchedulingProvenanceView.From(projection.Provenance, canInspectSensitiveValues: false),
             projection.OutcomeNames,
-            projection.BookmarkCount,
             projection.IncidentCount,
             ActivityExecutionInspectionDisclosure.EmptyMetadata)
         { WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata) };

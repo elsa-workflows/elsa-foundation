@@ -42,12 +42,12 @@ def packages(root, directory, pattern, subjects):
             | {key: row[key] for key in ("sbom_sha256", "integrity") if key in row} for row in rows]
 
 
-def image(root, entry):
+def image(root, entry, release):
     with tarfile.open(root / "images" / entry["archive"]) as archive:
         descriptors = json.load(archive.extractfile("index.json"))["manifests"]
     check([descriptor["digest"] for descriptor in descriptors] == [entry["digest"]],
           f"{entry['archive']} does not hold exactly {entry['digest']}")
-    check(entry["tags"], f"{entry['archive']} has no tags")
+    check(release in entry["tags"], f"{entry['archive']} is tagged {', '.join(entry['tags'])}, not {release}")
     return {"repository": entry["repository"], "tags": entry["tags"], "digest": entry["digest"], "file": f"images/{entry['archive']}"}
 
 
@@ -71,7 +71,7 @@ def build(root, release, runs):
         "nuget": sorted(nuget, key=lambda row: row["id"].lower()),
         "npm": packages(root, "studio/npm", "*.tgz", "studio/npm/npm-subjects.json"),
         # The order is the producer's: a base image comes before the images built on it.
-        "images": [image(root, entry) for entry in read(root / "images/images.json")],
+        "images": [image(root, entry, release) for entry in read(root / "images/images.json")],
     }
 
 

@@ -594,7 +594,7 @@ def verify_delayed_run_after_restart(container, args):
             # Delay start and no Delay completion before the server stops.
             history = read_json(container, f"{path}/history")
             events = {event["name"] for event in history["items"]
-                      if event["executableNodeId"] == "delay" and event["authority"] == "CommittedTransition"}
+                      if event["executableNodeId"] == "delay"}
             if "ActivityStarted" in events and "ActivityCompleted" not in events:
                 break
         elif status != 404:

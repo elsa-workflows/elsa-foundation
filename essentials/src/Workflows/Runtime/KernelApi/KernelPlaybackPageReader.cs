@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
@@ -16,8 +17,6 @@ internal sealed class KernelPlaybackPageReader(KernelRunReader runs, KernelRuns 
     IActivityInspectionContextAsync authorization, TimeProvider time, RuntimeHistoryOccurrenceAuthorization? currentAuthorization = null)
     : IRuntimeHistoryOccurrencePageReader
 {
-    private static readonly RuntimeHistoryCapturePolicy Policy = new(KernelHistoryJournal.Policy, 1, false, KernelHistoryJournal.SupportedKinds);
-
     public async Task<RuntimeHistoryOccurrencePageView?> ReadAsync(GetRuntimeHistoryOccurrences request, CancellationToken cancellationToken = default)
     {
         var run = await FindAsync();
@@ -87,47 +86,73 @@ internal sealed class KernelPlaybackPageReader(KernelRunReader runs, KernelRuns 
         KernelPlaybackCursor.Window? window, ActorPlaybackPage snapshot)
     {
         var readAt = DateTimeOffset.FromUnixTimeMilliseconds(snapshot.AsOf);
-        if (!Enum.IsDefined(snapshot.Availability) || snapshot.LatestSequence < 0 || snapshot.UpperSequence < 0 ||
-            snapshot.RetainedAfterSequence < 0 || snapshot.RetainedAfterSequence > snapshot.LatestSequence ||
+        if (snapshot.LatestSequence < 0 || snapshot.UpperSequence < 0 || snapshot.RetainedAfterSequence < 0 ||
+            snapshot.RetainedAfterSequence > snapshot.LatestSequence ||
             (window?.Upper ?? snapshot.LatestSequence) != snapshot.UpperSequence)
             return Unavailable("history-invalid");
-        var latestAt = snapshot.LastRecordedAt is { } last ? DateTimeOffset.FromUnixTimeMilliseconds(last) : (DateTimeOffset?)null;
-        var newer = snapshot.LatestSequence > snapshot.UpperSequence;
-        var coverage = new RuntimeHistoryCoverageView("partial", "Playback covers indexed structural observations.", Policy.PolicyId,
-            Policy.Version, Policy.SupportedKinds, false, false, snapshot.LatestSequence == 0 ? 0 : snapshot.RetainedAfterSequence + 1,
-            snapshot.LatestSequence, snapshot.LatestSequence, snapshot.RetainedAfterSequence, null, latestAt);
         if (snapshot.Availability != ActorPlaybackAvailability.Available ||
             window is not null && (window.Count != snapshot.Count || window.RetainedAfter != snapshot.RetainedAfterSequence))
         {
-            var availability = snapshot.Availability switch
+            var state = snapshot.Availability switch
             {
-                ActorPlaybackAvailability.Available or ActorPlaybackAvailability.Invalidated => RuntimeHistoryOccurrenceAvailability.Invalidated,
-                ActorPlaybackAvailability.TargetUnavailable => RuntimeHistoryOccurrenceAvailability.TargetUnavailable,
-                _ => RuntimeHistoryOccurrenceAvailability.Unavailable
+                ActorPlaybackAvailability.Unavailable => "unavailable",
+                ActorPlaybackAvailability.TargetUnavailable => "target-unavailable",
+                _ => "range-invalidated"
             };
-            var output = new RuntimeHistoryOccurrencePage(null, availability, snapshot.Reason ?? "retained-range-changed",
-                snapshot.UpperSequence, snapshot.RetainedAfterSequence, null, null, [], null, newer);
-            return RuntimeHistoryOccurrenceProjection.PresentOccurrences(output, coverage, readAt);
+            return Page(state, snapshot.Reason ?? "retained-range-changed", null, null, [], null);
         }
 
-        if (snapshot is not { Count: > 0 and var count, LastRecordedAt: not null } ||
+        if (snapshot is not { Count: > 0 and var count, SelectedPosition: { } selected } ||
             snapshot.UpperSequence > snapshot.LatestSequence || snapshot.RetainedAfterSequence >= snapshot.UpperSequence)
             return Unavailable("history-invalid");
-        var items = snapshot.Items.Select(row => new RuntimeHistoryOccurrence(row.Position,
-            KernelHistoryJournal.ReadObservation(query.WorkflowExecutionId, row.Sequence, row.Revision, row.CommitOrdinal,
-                row.Observation, row.RecordedAt) ?? throw new JsonException("The indexed playback observation could not be decoded."),
-            row.PreviousActivity, row.NextActivity)).ToArray();
-        var head = new RuntimeHistoryHead(query.WorkflowExecutionId, snapshot.RetainedAfterSequence + 1, snapshot.LatestSequence,
-            "", latestAt!.Value, Policy, false, false, snapshot.RetainedAfterSequence);
-        var token = query.SequenceToken ?? cursor.Seal(new(binding, snapshot.UpperSequence, snapshot.RetainedAfterSequence, count));
-        var page = new RuntimeHistoryOccurrencePage(head, RuntimeHistoryOccurrenceAvailability.Partial,
-            snapshot.RetainedAfterSequence > 0 ? "retained-prefix-purged" : "capture-not-from-start", snapshot.UpperSequence,
-            snapshot.RetainedAfterSequence, count, snapshot.SelectedPosition, items, token, newer);
-        RuntimeHistoryOccurrenceProjection.ValidateOccurrences(query, page);
-        return RuntimeHistoryOccurrenceProjection.PresentOccurrences(page, coverage, readAt);
+        var items = snapshot.Items.Select(row => Occurrence(query.WorkflowExecutionId, row)).ToArray();
+        EnsureWindow(query, snapshot, count, selected, items);
+        return Page("partial", snapshot.RetainedAfterSequence > 0 ? "retained-prefix-purged" : "capture-not-from-start", count, selected, items,
+            query.SequenceToken ?? cursor.Seal(new(binding, snapshot.UpperSequence, snapshot.RetainedAfterSequence, count)));
+
+        RuntimeHistoryOccurrencePageView Page(string state, string reason, long? total, long? position,
+            IReadOnlyList<RuntimeHistoryOccurrenceView> occurrences, string? token) => new(state, reason,
+            new("partial", "Playback covers indexed structural observations.", Decimal(snapshot.LatestSequence), Decimal(snapshot.RetainedAfterSequence)),
+            Decimal(snapshot.UpperSequence), Decimal(snapshot.RetainedAfterSequence), Decimal(total), Decimal(position), occurrences, token,
+            snapshot.LatestSequence > snapshot.UpperSequence, readAt);
+    }
+
+    private static RuntimeHistoryOccurrenceView Occurrence(string run, ActorPlaybackEntry row)
+    {
+        var item = KernelHistoryJournal.Project(run, row.Sequence, row.Revision, row.CommitOrdinal, row.Observation, row.RecordedAt)
+            ?? throw new JsonException("The indexed playback observation could not be decoded.");
+        return new(Decimal(row.Position), run, item.ActivityExecutionId, item.HistoryEventId, Decimal(row.Sequence), item.Name,
+            item.OccurredAt, item.RecordedAt, item.ExecutableNodeId, item.ParentActivityExecutionId, row.PreviousActivity, row.NextActivity);
+    }
+
+    /// <summary>Refuses a page whose rows are not one consecutive, correctly linked part of the frozen window.</summary>
+    private static void EnsureWindow(RuntimeHistoryOccurrenceQuery query, ActorPlaybackPage snapshot, long count, long selected,
+        IReadOnlyList<RuntimeHistoryOccurrenceView> items)
+    {
+        var rows = snapshot.Items;
+        var valid = rows.Count > 0 && rows.Count <= query.Limit && (query.Position is null || query.Position == selected) &&
+            rows[0].Position >= 0 && rows[^1].Position < count && selected >= rows[0].Position && selected <= rows[^1].Position &&
+            items.DistinctBy(item => item.ActivityExecutionId, StringComparer.Ordinal).Count() == items.Count &&
+            (query.AnchorActivityExecutionId is null ||
+                items[(int)(selected - rows[0].Position)].ActivityExecutionId == query.AnchorActivityExecutionId);
+        var sequence = snapshot.RetainedAfterSequence;
+        for (var index = 0; valid && index < rows.Count; index++)
+        {
+            var row = rows[index];
+            valid = row.Position == rows[0].Position + index && row.Sequence > sequence && row.Sequence <= snapshot.UpperSequence &&
+                (query.ActivityExecutionId is null || query.IncludeDescendants || items[index].ActivityExecutionId == query.ActivityExecutionId) &&
+                (row.Position > 0 || row.PreviousActivity is null) && (row.Position < count - 1 || row.NextActivity is null) &&
+                (index == 0 || row.PreviousActivity == items[index - 1].ActivityExecutionId &&
+                    rows[index - 1].NextActivity == items[index].ActivityExecutionId);
+            sequence = row.Sequence;
+        }
+        if (!valid)
+            throw new RuntimeHistoryIntegrityException(query.WorkflowExecutionId, "occurrence page disagrees with its committed window");
     }
 
     private RuntimeHistoryOccurrencePageView Unavailable(string reason) => new("unavailable", reason,
-        new("unsupported", null, null, null, [], false, false, "0", "0", "0", "0", null, null, null, null, null, null),
-        "0", "0", null, null, [], null, false, time.GetUtcNow());
+        new("unsupported", null, "0", "0"), "0", "0", null, null, [], null, false, time.GetUtcNow());
+
+    private static string Decimal(long value) => value.ToString(CultureInfo.InvariantCulture);
+    private static string? Decimal(long? value) => value?.ToString(CultureInfo.InvariantCulture);
 }

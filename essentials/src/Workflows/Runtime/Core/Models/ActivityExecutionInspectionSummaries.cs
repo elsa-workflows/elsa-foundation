@@ -2,32 +2,6 @@ using Elsa.Workflows.Runtime.Core.Constants;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 
-public sealed record ActivityExecutionBookmarkIdentity(
-    string BookmarkId,
-    string WorkflowExecutionId,
-    string ActivityExecutionId,
-    string ResumeTargetId);
-
-public sealed record ActivityExecutionBookmarkSummary(
-    ActivityExecutionBookmarkIdentity Identity,
-    string StimulusType,
-    string StimulusHash,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset? ExpiresAt)
-{
-    public static ActivityExecutionBookmarkSummary From(BookmarkState bookmark) =>
-        new(
-            Identity: new(
-                bookmark.BookmarkId,
-                bookmark.WorkflowExecutionId,
-                bookmark.ActivityExecutionId,
-                bookmark.ResumeTargetId),
-            StimulusType: bookmark.StimulusType,
-            StimulusHash: bookmark.StimulusHash,
-            CreatedAt: bookmark.CreatedAt,
-            ExpiresAt: bookmark.ExpiresAt);
-}
-
 public sealed record ActivityExecutionIncidentSummary(
     string IncidentId,
     IncidentSeverity Severity,

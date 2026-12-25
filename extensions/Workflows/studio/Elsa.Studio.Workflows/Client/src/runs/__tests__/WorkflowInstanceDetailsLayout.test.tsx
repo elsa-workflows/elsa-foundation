@@ -262,13 +262,13 @@ describe("Run detail page layout", () => {
     window.history.replaceState({}, "", tabLocation); renderPage();
     const initialSearch = () => container.querySelector("[data-initial-history-search]")?.getAttribute("data-initial-history-search");
     await vi.waitFor(() => expect(initialSearch()).toContain("historyEvent=A"));
-    // A local causal/event selection writes only the address bar, leaving the host intent unchanged.
+    // A local event selection writes only the address bar, leaving the host intent unchanged.
     window.history.replaceState({}, "", "/workflows/instances/run-1?historyEvent=B"); renderPage();
     expect(initialSearch()).toContain("historyEvent=A");
     // Real same-run navigation updates the retained tab location as well as the address bar.
-    tabLocation = "/workflows/instances/run-1?bookmark=C&view=diagram&returnTo=%2Fruns-second";
+    tabLocation = "/workflows/instances/run-1?historyEvent=C&view=diagram&returnTo=%2Fruns-second";
     window.history.pushState({}, "", tabLocation); renderPage();
-    expect(initialSearch()).toContain("bookmark=C");
+    expect(initialSearch()).toContain("historyEvent=C");
     expect(initialSearch()).toContain("view=diagram");
     expect(container.querySelector("[data-initial-return-to]")?.getAttribute("data-initial-return-to")).toBe("/runs-second");
   });

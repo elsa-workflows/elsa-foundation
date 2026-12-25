@@ -195,14 +195,6 @@
   justify-content: flex-end;
 }
 
-.wf-boundary-hierarchy-state .wf-status-badge {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .wf-boundary-hierarchy-state small {
   width: 100%;
   text-align: right;
@@ -376,8 +368,7 @@
   word-break: break-word;
 }
 
-.wf-boundary-causal-links,
-.wf-boundary-technical-evidence {
+.wf-boundary-causal-links {
   display: grid;
   min-width: 0;
   gap: 6px;
@@ -395,42 +386,6 @@
   min-width: 0;
   color: var(--studio-text-muted);
   font-family: var(--studio-font-mono);
-  overflow-wrap: anywhere;
-}
-
-.wf-boundary-bounded-summary {
-  min-width: 0;
-}
-
-.wf-boundary-bounded-summary h6 {
-  margin: 0 0 5px;
-  font-size: var(--studio-label-size);
-}
-
-.wf-boundary-bounded-summary h6 small,
-.wf-boundary-bounded-summary li small {
-  color: var(--studio-text-muted);
-  font-weight: 400;
-}
-
-.wf-boundary-bounded-summary p {
-  margin: 4px 0;
-  color: var(--studio-text-muted);
-  font-size: var(--studio-label-size);
-}
-
-.wf-boundary-bounded-summary ul {
-  display: grid;
-  gap: 5px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.wf-boundary-bounded-summary li {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
   overflow-wrap: anywhere;
 }
 

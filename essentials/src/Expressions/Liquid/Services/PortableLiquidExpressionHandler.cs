@@ -33,21 +33,18 @@ internal sealed class PortableLiquidExpressionHandler(FluidParser parser) : IPor
             throw new InvalidOperationException($"Liquid binding evaluation requires capability profile '{ExpressionCapabilityProfiles.BindingReadonlyV1}'.");
         if (!parser.TryParse(definition.Source, out var template, out var error))
             throw new InvalidOperationException($"Failed to parse Liquid binding expression: {error}");
+        if (LiquidFilters.Validate(template) is { Count: > 0 } errors)
+            throw new InvalidOperationException(string.Join(' ', errors));
 
         // A model-less context has no workflow/activity context, service provider, configuration, or
         // event pipeline. Only the immutable parameter roots copied below are visible to Fluid.
-        var options = new TemplateOptions
+        var options = LiquidFilters.Register(new TemplateOptions
         {
             Now = static () => DateTimeOffset.UnixEpoch,
             TimeZone = TimeZoneInfo.Utc,
             Undefined = path => throw new InvalidOperationException(
                 $"Liquid binding expression referenced undeclared parameter '{path}'.")
-        };
-        foreach (var filter in new[] { "date", "format_date", "time_zone" })
-        {
-            options.Filters.AddFilter(filter, static (_, _, _) =>
-                throw new InvalidOperationException("Liquid time and time-zone filters are unavailable in the binding-readonly-v1 capability profile."));
-        }
+        });
         var context = new TemplateContext(options, StringComparer.Ordinal)
         {
             CultureInfo = CultureInfo.InvariantCulture
@@ -63,7 +60,7 @@ internal sealed class PortableLiquidExpressionHandler(FluidParser parser) : IPor
             // In Liquid the args parameters are roots too: one named `variables` cannot share the name.
             if (request.ArgumentValues().ContainsKey("variables"))
                 throw new InvalidOperationException("A Liquid expression that reads workflow variables cannot also declare a parameter named 'variables'.");
-            context.SetValue("variables", new LiquidVariablesValue(pinnedVariables, request.VariableReader));
+            context.SetValue("variables", new LiquidVariablesValue(pinnedVariables, request.VariableReader, options));
         }
 
         var rendered = await template.RenderAsync(context);

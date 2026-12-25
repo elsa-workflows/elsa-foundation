@@ -45,8 +45,8 @@ CI runs in two tiers (spec 263). [`tools/ci/test-tiers.json`](../../tools/ci/tes
 - **The tier rule.** A test project that reaches Testcontainers, directly or through a referenced test project, is integration tier. So is one that launches a child host (a Workbench host, a child host process, a worker, a probe or the `dotnet-elsa` CLI) and takes 2 minutes or more. Every other project is PR tier. A new test project needs an entry in the manifest; `Generated maps` (and so `Build & test`) fails until it has one. Check locally with `dotnet run --project tools/maps/Elsa.Maps.Generator -- test-tiers-check`.
 
 The heavy source proofs run in the [`Nightly suites`](../../.github/workflows/nightly.yml) workflow: Studio browser/.NET validation and the composed
-Studio UX suite, the Ubuntu/Windows backend source journeys, the pinned published-image
-pair and the Workflows unit-order checks. Pull requests and pushes to `main` run the Studio frontend checks when
+Studio UX suite, the Ubuntu/Windows backend source journeys, the Essentials image with its PostgreSQL migrations, the
+pinned published-image pair and the Workflows unit-order checks. Pull requests and pushes to `main` run the Studio frontend checks when
 Studio changed (`tools/ci/workflow-paths.json` keeps that path scope), not the heavy proofs. Task-specific local UX
 acceptance remains part of each visible change’s review. Run an individual suite on a branch before merging when a
 change needs its proof, without starting the backend tiers:
@@ -55,7 +55,7 @@ change needs its proof, without starting the backend tiers:
 gh workflow run nightly.yml --ref <branch> -f suite=studio
 ```
 
-Other suite values are `studio-ux`, `backend-source`, `published-images`, and `studio-order`.
+Other suite values are `studio-ux`, `backend-source`, `essentials-image`, `published-images`, and `studio-order`.
 The manual `weaver` value replays the [classic Weaver package witness](../../tools/studio/Weaver.Conformance.Probe/README.md)
 from its pinned source.
 The test tiers are started through `CI` itself, [described below](#full-tier-on-a-branch). Marking a PR ready starts no run:

@@ -17,7 +17,7 @@ import type {
   WorkflowInstanceDetails,
   WorkflowInstanceSummary
 } from "../../workflow-model/workflowTypes";
-import { historyBookmark, historyCoverage, historyEvent, historyPage } from "../history/__tests__/runtimeHistoryFixtures";
+import { historyCoverage, historyEvent, historyPage } from "../history/__tests__/runtimeHistoryFixtures";
 import { readRunHistoryLocation } from "../history/historyLocation";
 import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError, capabilityIds } from "../../shared/capabilities";
 import { bpmnActivity, flowchartActivity, sequenceActivity, writeLine } from "../../__tests__/fixtures";
@@ -35,7 +35,7 @@ const api = vi.hoisted(() => ({
   getActivityExecutionLayout: vi.fn(),
   listActivities: vi.fn()
 }));
-const historyApi = vi.hoisted(() => ({ supportsWorkflowHistory: vi.fn(), getWorkflowHistoryPage: vi.fn(), getWorkflowHistoryEvent: vi.fn(), getWorkflowHistoryBookmark: vi.fn(), listWorkflowHistoryBookmarks: vi.fn() }));
+const historyApi = vi.hoisted(() => ({ supportsWorkflowHistory: vi.fn(), getWorkflowHistoryPage: vi.fn(), getWorkflowHistoryEvent: vi.fn() }));
 const playbackApi = vi.hoisted(() => ({ readActivityPlayback: vi.fn() }));
 vi.mock("../playback/activityPlaybackApi", async importOriginal => ({ ...await importOriginal<typeof import("../playback/activityPlaybackApi")>(), ...playbackApi }));
 vi.mock("../history/runtimeHistoryApi", async importOriginal => ({ ...await importOriginal<typeof import("../history/runtimeHistoryApi")>(), ...historyApi }));
@@ -182,7 +182,6 @@ beforeEach(() => {
       ...(activity ? { activityExecutionId: activity.activityExecutionId, executableNodeId: activity.executableNodeId,
         name: activity.status === "Completed" ? "ActivityCompleted" : "ActivityFaulted" } : {}) }), readAt: "2026-10-01T12:02:00Z" };
   });
-  historyApi.listWorkflowHistoryBookmarks.mockResolvedValue({ coverage: historyCoverage, items: [], totalCount: null, activeCount: null, scopeComplete: true, readAt: "2026-10-01T12:02:00Z" });
   designApi.listDefinitions.mockResolvedValue({ definitions: [], page: 1, pageSize: 100, totalCount: 0 });
   designApi.getDefinition.mockRejectedValue(new Error("not found"));
 });
@@ -704,19 +703,15 @@ describe("workflow run workbench incident navigation", () => {
     await vi.waitFor(() => expect(container.querySelector(".wf-activity-overview") !== null).toBe(found));
     expect(container.querySelector(".wf-run-diagram-view")?.hasAttribute("hidden")).toBe(false);
     expect(historyApi.getWorkflowHistoryEvent).not.toHaveBeenCalled();
-    expect(historyApi.getWorkflowHistoryBookmark).not.toHaveBeenCalled();
     expect(valueApi.getActivityExecutionValuePayload).not.toHaveBeenCalled();
   });
 
-  it.each(["event", "bookmark"] as const)("opens unavailable exact %s details on a phone without requiring an activity owner", async kind => {
+  it("opens an unavailable exact event on a phone without requiring an activity owner", async () => {
     observedWidth = 320;
     api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: [], incidents: [] }));
-    const id = kind === "event" ? "purged-event" : "missing-bookmark";
-    const parameter = kind === "event" ? "historyEvent" : "bookmark";
-    const historySearch = `?${parameter}=${id}&returnTo=%2Fuser-tasks&keep=unchanged`;
+    const historySearch = `?historyEvent=purged-event&returnTo=%2Fuser-tasks&keep=unchanged`;
     window.history.replaceState(null, "", `/workflows/instances/run-1${historySearch}`);
     historyApi.getWorkflowHistoryEvent.mockRejectedValue({ status: 404 });
-    historyApi.getWorkflowHistoryBookmark.mockRejectedValue({ status: 404 });
     renderWorkbench("timeline", null, "timeline", historySearch);
 
     await vi.waitFor(() => expect(container.querySelector(".run-layout-narrow.narrow-inspector-view")).toBeTruthy());
@@ -726,14 +721,11 @@ describe("workflow run workbench incident navigation", () => {
     expect(inspector.querySelector("[data-tab-id='activity']")?.getAttribute("aria-selected")).toBe("true");
     expect(container.querySelector(".wf-run-history-view")?.hasAttribute("hidden")).toBe(false);
     expect(container.querySelector(".wf-run-diagram-view")?.hasAttribute("hidden")).toBe(true);
-    const exactRead = kind === "event" ? historyApi.getWorkflowHistoryEvent : historyApi.getWorkflowHistoryBookmark;
-    const otherRead = kind === "event" ? historyApi.getWorkflowHistoryBookmark : historyApi.getWorkflowHistoryEvent;
-    expect(exactRead).toHaveBeenCalledTimes(1);
-    expect(exactRead).toHaveBeenCalledWith(expect.anything(), "run-1", id, expect.anything());
-    expect(otherRead).not.toHaveBeenCalled();
+    expect(historyApi.getWorkflowHistoryEvent).toHaveBeenCalledTimes(1);
+    expect(historyApi.getWorkflowHistoryEvent).toHaveBeenCalledWith(expect.anything(), "run-1", "purged-event", expect.anything());
     expect(api.getActivityExecutionInspection).not.toHaveBeenCalled();
     expect(valueApi.getActivityExecutionValuePayload).not.toHaveBeenCalled();
-    expect(new URLSearchParams(window.location.search).get(parameter)).toBe(id);
+    expect(new URLSearchParams(window.location.search).get("historyEvent")).toBe("purged-event");
     expect(new URLSearchParams(window.location.search).get("returnTo")).toBe("/user-tasks");
     expect(new URLSearchParams(window.location.search).get("keep")).toBe("unchanged");
   });
@@ -761,14 +753,13 @@ describe("workflow run workbench incident navigation", () => {
     expect(valueApi.getActivityExecutionValuePayload).not.toHaveBeenCalled();
   });
 
-  it("expands journal event details inline without switching away from the activity tab, and supports cross-navigation back to Journal", async () => {
+  it("expands journal event details inline without switching away from the activity tab", async () => {
     api.getWorkflowInstance.mockResolvedValue(workflowDetails({ incidents: [] }));
     historyApi.getWorkflowHistoryEvent.mockResolvedValue({
       coverage: historyCoverage,
       event: historyEvent(1, {
         historyEventId: "event-1",
-        activityExecutionId: "execution-target",
-        bookmarkId: "bookmark-1"
+        activityExecutionId: "execution-target"
       }),
       readAt: "2026-11-05T09:00:05Z"
     });
@@ -784,8 +775,7 @@ describe("workflow run workbench incident navigation", () => {
     journalEvent.focus();
     click(journalEvent);
 
-    await vi.waitFor(() => expect(buttonByText(container, "Inspect bookmark →")).toBeTruthy());
-    expect(container.querySelector(".wf-activity-history [aria-label='History event details']")).toBeTruthy();
+    await vi.waitFor(() => expect(container.querySelector(".wf-activity-history [aria-label='History event details']")).toBeTruthy());
     expect(journalEvent.getAttribute("aria-expanded")).toBe("true");
     // Activity header, tabs, and journal list stay visible in place.
     expect(container.querySelector(".wf-activity-history")?.closest("[hidden]")).toBeNull();
@@ -794,16 +784,6 @@ describe("workflow run workbench incident navigation", () => {
     expect(buttonByText(container, "Back to activity inspection")).toBeUndefined();
     expect(container.querySelector(".wf-history-inspection-inline")?.textContent).not.toContain("Inspect owning execution");
     expect(document.activeElement).toBe(journalEvent);
-
-    // Cross-navigating to a bookmark opens the full inspection view and Back returns to the Events tab.
-    const bookmarkBtn = buttonByText(container, "Inspect bookmark →")!;
-    click(bookmarkBtn);
-    await vi.waitFor(() => expect(container.querySelector("[aria-label='Bookmark lifecycle']")).toBeTruthy());
-    expect(container.querySelector(".wf-activity-history")?.closest("[hidden]")).toBeTruthy();
-    click(buttonByText(container, "Back to activity inspection"));
-    await vi.waitFor(() => expect(container.querySelector("[aria-label='Bookmark lifecycle']")).toBeNull());
-    expect(container.querySelector("[data-tab-id='events']")?.getAttribute("aria-selected")).toBe("true");
-    expect(container.querySelector(".wf-activity-overview")?.closest("[hidden]")).toBeNull();
 
     // Clicking the expanded journal row again collapses it cleanly.
     click(journalEvent);
@@ -822,13 +802,13 @@ describe("workflow run workbench incident navigation", () => {
   });
 
   it("leaves another retained workspace's URL and selection untouched", async () => {
-    window.history.replaceState({ workspace: "other" }, "", "/workflows/instances/other?selected=other-owner&bookmark=other-bookmark&returnTo=%2Fuser-tasks");
+    window.history.replaceState({ workspace: "other" }, "", "/workflows/instances/other?selected=other-owner&historyEvent=other-event&returnTo=%2Fuser-tasks");
     renderWorkbench("activity", "execution-target", "timeline");
     await vi.waitFor(() => expect(container.querySelector(".wf-instance-detail-workbench")).toBeTruthy());
     click(buttonByText(container, "Diagram"));
     expect(window.location.pathname).toBe("/workflows/instances/other");
     expect(new URLSearchParams(window.location.search).get("selected")).toBe("other-owner");
-    expect(new URLSearchParams(window.location.search).get("bookmark")).toBe("other-bookmark");
+    expect(new URLSearchParams(window.location.search).get("historyEvent")).toBe("other-event");
     expect(new URLSearchParams(window.location.search).get("view")).toBeNull();
     expect(window.history.state).toEqual({ workspace: "other" });
     window.history.replaceState(null, "", "/");
@@ -1425,8 +1405,7 @@ describe("workflow run workbench incident navigation", () => {
     newerLookup.resolve(activityInspection({
       activityExecutionId: "execution-shared",
       status: "Completed",
-      incidents: [newerIncident],
-      bookmarks: [bookmarkSummary("current-1"), bookmarkSummary("current-2")]
+      incidents: [newerIncident]
     }));
     await vi.waitFor(() => expect(container.querySelector(".wf-activity-overview-status")?.textContent).toContain("Completed"));
     const dataTabs = container.querySelector<HTMLElement>('[role="tablist"][aria-label="Activity execution details"]')!;
@@ -1436,20 +1415,17 @@ describe("workflow run workbench incident navigation", () => {
       .find(item => item.querySelector("dt")?.textContent === label)
       ?.querySelector(".wf-activity-meta-value")?.textContent;
     expect(metadataValue("Incidents")).toBe("1");
-    expect(metadataValue("Current bookmarks")).toBe("2");
 
     olderLookup.resolve(activityInspection({
       activityExecutionId: "execution-shared",
       status: "Faulted",
-      incidents: [olderIncident, incident({ incidentId: "incident-older-extra", activityExecutionId: "execution-shared" })],
-      bookmarks: [bookmarkSummary("stale-bookmark")]
+      incidents: [olderIncident, incident({ incidentId: "incident-older-extra", activityExecutionId: "execution-shared" })]
     }));
     await olderLookup.promise;
     await new Promise(resolve => setTimeout(resolve, 0));
 
     expect(container.querySelector(".wf-activity-overview-status")?.textContent).toContain("Completed");
     expect(metadataValue("Incidents")).toBe("1");
-    expect(metadataValue("Current bookmarks")).toBe("2");
   });
 });
 
@@ -1706,7 +1682,6 @@ function activityExecution(): ActivityExecutionStateSummary {
     activityTypeVersion: writeLine.version,
     status: "Faulted",
     scheduledAt: "2026-10-01T12:00:00Z",
-    bookmarkIds: [],
     incidentCount: 1,
     incidentIds: ["incident-target"],
     faultCount: 1,
@@ -1840,25 +1815,12 @@ function activityInspection(overrides: Partial<ActivityExecutionInspection> = {}
     scheduledAt: "2026-10-01T12:00:00Z",
     provenance: {} as ActivityExecutionInspection["provenance"],
     outcomeNames: [],
-    bookmarks: [],
     incidents: [incident()],
     valueSnapshots: [],
     metadata: {},
     ...overrides
   };
 }
-
-function bookmarkSummary(bookmarkId: string): ActivityExecutionInspection["bookmarks"][number] {
-  return {
-    bookmarkId,
-    resumeTargetId: "target",
-    stimulusType: "timer",
-    stimulusHash: "sha256:timer",
-    createdAt: "2026-10-01T12:00:00Z",
-    metadata: {}
-  };
-}
-
 
 it("shows the short flowchart cause while retaining the original technical message", () => {
   const message = "Flowchart faulted because child node 'review-purchase' faulted: a faulted child cannot complete, so its execution path — and any downstream join that requires it — can no longer proceed.";
@@ -2073,7 +2035,6 @@ it("completes own-scope occurrence navigation", async () => {
   expect(container.querySelector(".wf-activity-overview")).toBeTruthy();
 });
 
-
 it.each(["empty", "mismatched"])("does not revive an unavailable prepared child during a delayed refresh (%s page)", async result => {
   api.supportsActivityExecutionBrowsing.mockResolvedValue(true);
   const make = (id: string, node: string, authored: string, parent: string | null) => ({ ...activityExecution(), activityExecutionId: id,
@@ -2142,7 +2103,6 @@ it.each(["empty", "mismatched"])("does not revive an unavailable prepared child 
   await vi.waitFor(() => expect(container.textContent).toContain("PREPARED_CHILD_VALUE"));
 });
 
-
 function enableRecordedPlayback() {
   const rows = [0, 1, 2].map(index => ({ ...activityExecution(), activityExecutionId: `playback-execution-${index}`,
     status: "Completed", incidentCount: 0, incidentIds: [], parentActivityExecutionId: null }));
@@ -2155,9 +2115,9 @@ function enableRecordedPlayback() {
     totalCount: rows.length, previousCursor: null, nextCursor: null }));
   const readPage = (_context: unknown, _run: string, request: { position?: string; anchorActivityExecutionId?: string } = {}) => {
     const selected = request.position !== undefined ? Number(request.position) : request.anchorActivityExecutionId ? rows.findIndex(row => row.activityExecutionId === request.anchorActivityExecutionId) : 0;
-    return { state: "available", reason: null, sequenceToken: "fixture-frozen-window", upperSequence: "3", retainedAfterSequence: "0", totalCount: "3",
+    return { state: "partial", reason: "capture-not-from-start", sequenceToken: "fixture-frozen-window", upperSequence: "3", retainedAfterSequence: "0", totalCount: "3",
       selectedPosition: String(selected), readAt: "2026-11-14T06:00:00Z", hasNewerHistory: false,
-      coverage: { ...historyCoverage, firstSequence: "1", lastSequence: "3", settledSequence: "3", purgedThroughSequence: "0" },
+      coverage: { state: "partial", lastSequence: "3", purgedThroughSequence: "0" },
       items: rows.map((row, index) => ({ workflowExecutionId: "run-1", activityExecutionId: row.activityExecutionId,
         historyEventId: `event-${row.activityExecutionId}`, position: String(index), sequence: String(index + 1), observationKind: "ActivityCompleted",
         executableNodeId: row.executableNodeId, occurredAt: "2026-11-14T06:00:00Z", recordedAt: "2026-11-14T06:00:01Z",
@@ -2227,20 +2187,15 @@ it("keeps the user's Issues tab when playback is initially admitted at the exist
   expect(container.querySelector("[data-tab-id='issues']")?.getAttribute("aria-selected")).toBe("true");
   expect(buttonByText(container, "Timeline")?.getAttribute("aria-selected")).toBe("true");
 });
-it.each(["event", "bookmark"])("keeps an existing exact %s deep link during initial playback admission", async kind => {
+it("keeps an existing exact event deep link during initial playback admission", async () => {
   const { rows } = enableRecordedPlayback();
-  const id = kind === "event" ? `event-${rows[1].activityExecutionId}` : "retained-bookmark";
-  const parameter = kind === "event" ? "historyEvent" : "bookmark";
-  const search = `?${parameter}=${id}`; window.history.replaceState(null, "", `/workflows/instances/run-1${search}`);
-  if (kind === "bookmark") historyApi.getWorkflowHistoryBookmark.mockRejectedValue({ status: 404 });
+  const id = `event-${rows[1].activityExecutionId}`;
+  const search = `?historyEvent=${id}`; window.history.replaceState(null, "", `/workflows/instances/run-1${search}`);
   renderWorkbench("activity", null, "timeline", search);
   await openPlayback();
-  await vi.waitFor(() => expect(container.querySelector("[aria-label='Activity playback']")?.textContent).toContain("Step"));
-  expect(new URLSearchParams(window.location.search).get(parameter)).toBe(id);
-  if (kind === "event") {
-    expect(container.querySelector("[aria-label='Activity playback']")?.textContent).toContain("Step 2 of 3");
-    await vi.waitFor(() => expect(container.querySelector("[aria-label='History event details']")?.textContent).toContain(rows[1].activityExecutionId));
-  }
+  await vi.waitFor(() => expect(container.querySelector("[aria-label='Activity playback']")?.textContent).toContain("Step 2 of 3"));
+  expect(new URLSearchParams(window.location.search).get("historyEvent")).toBe(id);
+  await vi.waitFor(() => expect(container.querySelector("[aria-label='History event details']")?.textContent).toContain(rows[1].activityExecutionId));
 });
 it("keeps explicit Activity inspection when opening an exact occurrence deep link", async () => {
   const { rows } = enableRecordedPlayback(); renderWorkbench("activity", rows[1].activityExecutionId, "diagram");
@@ -2249,58 +2204,18 @@ it("keeps explicit Activity inspection when opening an exact occurrence deep lin
   expect(container.querySelector("[aria-label='History event details']")).toBeNull();
   await vi.waitFor(() => expect(container.querySelector(".wf-activity-overview")).toBeTruthy());
 });
-it("anchors a retained bookmark's exact owner without replacing its lifecycle inspection", async () => {
-  const { rows } = enableRecordedPlayback(); const item = historyBookmark();
-  item.bookmark.identity = { ...item.bookmark.identity, workflowExecutionId: "run-1", activityExecutionId: rows[1].activityExecutionId };
-  historyApi.getWorkflowHistoryBookmark.mockResolvedValue({ coverage: historyCoverage, bookmark: item, readAt: "2026-11-14T06:00:00Z" });
-  const search = "?bookmark=bookmark-1"; window.history.replaceState(null, "", `/workflows/instances/run-1${search}`);
-  renderWorkbench("activity", null, "timeline", search);
-  await openPlayback();
-  await vi.waitFor(() => expect(container.querySelector("[aria-label='Activity playback']")?.textContent).toContain("Step 2 of 3"));
-  expect(new URLSearchParams(window.location.search).get("bookmark")).toBe("bookmark-1");
-  expect(container.querySelector("[aria-label='History event details']")).toBeNull();
-});
-it("retains a visible exact later observation when an initial deep link is outside Highlights", async () => {
+it("retains a visible exact later observation when the loaded list does not hold the deep link", async () => {
   const { rows } = enableRecordedPlayback(); const normal = historyApi.getWorkflowHistoryEvent.getMockImplementation()!;
-  historyApi.getWorkflowHistoryEvent.mockImplementation(async (...args) => args[2] === "claimed-later"
-    ? { coverage: historyCoverage, event: historyEvent(32, { workflowExecutionId: "run-1", historyEventId: "claimed-later",
-      activityExecutionId: rows[1].activityExecutionId, name: "ActivityAttemptClaimed" }), readAt: "2026-11-14T06:00:00Z" }
+  historyApi.getWorkflowHistoryEvent.mockImplementation(async (...args) => args[2] === "later-event"
+    ? { coverage: historyCoverage, event: historyEvent(32, { workflowExecutionId: "run-1", historyEventId: "later-event",
+      activityExecutionId: rows[1].activityExecutionId, name: "ActivityCompleted" }), readAt: "2026-11-14T06:00:00Z" }
     : normal(...args));
-  const search = "?historyEvent=claimed-later"; window.history.replaceState(null, "", `/workflows/instances/run-1${search}`);
+  const search = "?historyEvent=later-event"; window.history.replaceState(null, "", `/workflows/instances/run-1${search}`);
   renderWorkbench("activity", null, "timeline", search);
   await openPlayback();
   await vi.waitFor(() => expect(container.querySelector("[aria-label='Activity playback']")?.textContent).toContain("Step 2 of 3"));
-  expect(container.querySelector("[aria-label='Run timeline'] [data-history-event-id='claimed-later'][aria-pressed='true']")).toBeTruthy();
-  expect(new URLSearchParams(window.location.search).get("historyEvent")).toBe("claimed-later");
-});
-it("shows the selected first observation when the default Highlights filter omits it", async () => {
-  const { rows, readPage } = enableRecordedPlayback();
-  playbackApi.readActivityPlayback.mockImplementation(async (...args: Parameters<typeof readPage>) => {
-    const page = readPage(...args); return { ...page, items: page.items.map(row => ({ ...row, observationKind: "ActivityScheduled" })) };
-  });
-  const normal = historyApi.getWorkflowHistoryEvent.getMockImplementation()!;
-  historyApi.getWorkflowHistoryEvent.mockImplementation(async (...args) => {
-    const value = await normal(...args); return { ...value, event: { ...value.event, name: "ActivityScheduled" } };
-  });
-  historyApi.getWorkflowHistoryPage.mockResolvedValue(historyPage(rows.map((row, index) => historyEvent(index + 1, {
-    historyEventId: `event-${row.activityExecutionId}`, activityExecutionId: row.activityExecutionId, name: "ActivityScheduled"
-  }))));
-  renderWorkbench("activity", null, "timeline");
-  await switchToEventsMode();
-  await openPlayback();
-  await vi.waitFor(() => expect(container.querySelector("[aria-label='Activity playback']")?.textContent).toContain("Step 1 of 3"));
-  click(buttonByText(container.querySelector(".wf-playback-transport")!, "Next"));
-  await vi.waitFor(() => expect(container.querySelector("[aria-label='Activity playback']")?.textContent).toContain("Step 2 of 3"));
-  expect(container.querySelector(`[aria-label='Run timeline'] [data-history-event-id='event-${rows[1].activityExecutionId}'][aria-pressed='true']`)).toBeTruthy();
-  const filterTrigger = container.querySelector<HTMLButtonElement>("[aria-label='Run timeline'] button[aria-label='Filter events']")!;
-  vi.spyOn(filterTrigger, "getBoundingClientRect").mockReturnValue(new DOMRect(16, 16, 28, 28));
-  click(filterTrigger);
-  expect(document.body.querySelector<HTMLSelectElement>("[aria-label='History detail']")?.value).toBe("lifecycle");
-  flushSync(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-  click(buttonByText(container, "Diagram")); click(buttonByText(container, "Timeline"));
-  expect(container.querySelector(`[aria-label='Run timeline'] [data-history-event-id='event-${rows[1].activityExecutionId}'][aria-pressed='true']`)).toBeTruthy();
-  click(buttonByText(container, "Timeline"));
-  expect(container.querySelector(`[aria-label='Run timeline'] [data-history-event-id='event-${rows[1].activityExecutionId}'][aria-pressed='true']`)).toBeTruthy();
+  expect(container.querySelector("[aria-label='Run timeline'] [data-history-event-id='later-event'][aria-pressed='true']")).toBeTruthy();
+  expect(new URLSearchParams(window.location.search).get("historyEvent")).toBe("later-event");
 });
 it("requires a deliberate repeated-node occurrence choice after automatic playback visits", async () => {
   const { rows } = enableRecordedPlayback(); renderWorkbench("activity", null, "diagram");
@@ -2419,25 +2334,20 @@ it("clears playback cursor and prepared protected inspection after the final own
   expect(container.querySelector(".wf-playback-details")).toBeNull(); expect(container.querySelector(".wf-activity-overview")).toBeNull();
 });
 
-
-it.each([false, true])("restores the exact later resume event without playback and permits a transient retry (%s)", async transient => {
+it.each([false, true])("restores the exact later event without playback and permits a transient retry (%s)", async transient => {
   const owner = activityExecution();
   api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: [owner], incidents: [] }));
   const events = [
-    historyEvent(1, { workflowExecutionId: "run-1", historyEventId: "completed-owner", activityExecutionId: owner.activityExecutionId, name: "ActivityCompleted" }),
-    historyEvent(2, { workflowExecutionId: "run-1", historyEventId: "later-resume", activityExecutionId: owner.activityExecutionId,
-      name: "DeliveryUnmatched", category: "DeliveryObservation", authority: "DeliveryObservation", checkpointId: null, checkpointOrdinal: null,
-      physicalCommitId: null, metadata: { "history.reasonCode": "receiver-wait-no-longer-eligible" } })
+    historyEvent(1, { workflowExecutionId: "run-1", historyEventId: "started-owner", activityExecutionId: owner.activityExecutionId }),
+    historyEvent(2, { workflowExecutionId: "run-1", historyEventId: "completed-owner", activityExecutionId: owner.activityExecutionId, name: "ActivityCompleted" })
   ];
   historyApi.getWorkflowHistoryPage.mockResolvedValue(historyPage(events));
   historyApi.getWorkflowHistoryEvent.mockImplementation(async (_context, _run, id) => ({ coverage: historyCoverage,
     event: events.find(event => event.historyEventId === id)!, readAt: "2026-10-01T12:02:00Z" }));
   renderWorkbench("activity", null, "timeline");
   await switchToEventsMode();
-  await vi.waitFor(() => expect(container.querySelector("[aria-label='Event detail level']")).toBeTruthy());
-  click(buttonByText(container.querySelector("[aria-label='Event detail level']")!, "Highlights"));
   await vi.waitFor(() => expect(container.querySelectorAll(".wf-run-history-view .wf-history-event")).toHaveLength(2));
-  const row = container.querySelector<HTMLButtonElement>('[data-history-event-id="later-resume"]')!;
+  const row = container.querySelector<HTMLButtonElement>('[data-history-event-id="completed-owner"]')!;
   click(row);
   await vi.waitFor(() => expect(row.getAttribute("aria-pressed")).toBe("true"));
   const inspectOwner = () => buttonByText(container, "Inspect owning execution →");
@@ -2454,9 +2364,9 @@ it.each([false, true])("restores the exact later resume event without playback a
     click(buttonByText(container, "Timeline"));
   }
   await vi.waitFor(() => expect(row.getAttribute("aria-pressed")).toBe("true"));
-  expect(container.querySelector("[aria-label='History event details']")?.textContent).toContain("Resume skipped");
+  expect(container.querySelector("[aria-label='History event details']")?.textContent).toContain("Activity completed");
   expect(historyApi.getWorkflowHistoryEvent.mock.calls.slice(priorReads).length).toBeGreaterThanOrEqual(transient ? 2 : 1);
-  expect(historyApi.getWorkflowHistoryEvent.mock.calls.slice(priorReads).every(([, , id]) => id === "later-resume")).toBe(true);
+  expect(historyApi.getWorkflowHistoryEvent.mock.calls.slice(priorReads).every(([, , id]) => id === "completed-owner")).toBe(true);
 });
 
 it.each(["unattributed", "admitted", "legacy"] as const)("keeps child authoring attribution truthful for %s source data", async mode => {

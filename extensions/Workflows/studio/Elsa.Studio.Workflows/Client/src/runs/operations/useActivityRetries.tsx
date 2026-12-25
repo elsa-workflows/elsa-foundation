@@ -3,6 +3,7 @@ import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/stu
 import { StudioButton } from "@elsa-workflows/studio-ui";
 import type { WorkflowInstanceDetails } from "../../workflow-model/workflowTypes";
 import { readWorkflowParkRecovery, requestActivityRetry, resolveWorkflowParkRecovery, type ActivityRetry } from "./parkRecoveryApi";
+import "./runOperationStatus.css";
 
 interface WaitingRetries {
   path: string;

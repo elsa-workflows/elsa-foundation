@@ -85,6 +85,9 @@ public static partial class SqliteEmbeddedHosting
                 (operation, spec, token, caller) => admission.StartProtectedAsync(new(scope.Tenant, operation, spec), protect, token, caller),
                 (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
 
+        internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>
+            admission.ClaimExclusiveKeyAsync(tenant, reference, exclusiveKey, token);
+
         internal Task<EventRegistrationResult> ApplyEventStartsAsync(Contract.BoundScope scope, string slot, long revision,
             IReadOnlyList<EventStartRegistration> registrations, CancellationToken token) =>
             admission.ApplyEventStartsAsync(scope.Tenant, slot, revision, registrations, token);
@@ -272,6 +275,10 @@ public static partial class SqliteEmbeddedHosting
             // Stopping the owner waits for the worker. The caller cancels first, so a removal that holds the file ends before its host does.
             internal Task<int> PrunePreparedStartsAsync(Contract.BoundScope scope, CancellationToken token) =>
                 OnWriteWorkerAsync(() => Proofs(scope).PruneAsync(token), token);
+
+            internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>
+                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
+                    (admission, ct) => admission.ClaimExclusiveKeyAsync(tenant, reference, exclusiveKey, ct), token), token);
 
             internal Task<EventRegistrationResult> ApplyEventStartsAsync(string tenant, string slot, long revision,
                 IReadOnlyList<EventStartRegistration> registrations, CancellationToken token) =>

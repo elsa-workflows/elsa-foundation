@@ -6,16 +6,15 @@ import { ActivityPlaybackIdentityError, playbackOrdinal, playbackWindow, readAct
 
 const relation = { rel: "workflow-history-occurrences", href: "recorded/{workflowExecutionId}/activities" };
 function entry(position: number, changes: Partial<PlaybackOccurrence> = {}): PlaybackOccurrence {
-  return { position: String(position), workflowExecutionId: "run", activityExecutionId: `activity-${position}`, historyEventId: `event-${position}`,
+  return { position: String(position), workflowExecutionId: "run", activityExecutionId: `activity-${position}`, executableNodeId: `node-${position}`, historyEventId: `event-${position}`,
     sequence: String(position + 1), observationKind: "ActivityCompleted", occurredAt: "2026-11-14T06:00:00Z",
     recordedAt: "2026-11-14T06:00:01Z", previousActivityExecutionId: position ? `activity-${position - 1}` : null,
     nextActivityExecutionId: position < 2 ? `activity-${position + 1}` : null, ...changes };
 }
 function page(changes: Partial<PlaybackPage> = {}): PlaybackPage {
-  return { state: "available", reason: null, upperSequence: "3", retainedAfterSequence: "0", totalCount: "3", selectedPosition: "0",
+  return { state: "partial", reason: "capture-not-from-start", upperSequence: "3", retainedAfterSequence: "0", totalCount: "3", selectedPosition: "0",
     sequenceToken: "opaque+/=", hasNewerHistory: false, readAt: "2026-11-14T06:00:02Z", items: [entry(0), entry(1), entry(2)],
-    coverage: { state: "captured", capturedFromStart: true, hasGaps: false, supportedKinds: ["ActivityCompleted"],
-      firstSequence: "1", lastSequence: "3", settledSequence: "3", purgedThroughSequence: "0" }, ...changes };
+    coverage: { state: "partial", lastSequence: "3", purgedThroughSequence: "0" }, ...changes };
 }
 function setup(value: unknown, links = [relation]) {
   const getJson = vi.fn().mockResolvedValueOnce({ capabilities: [{ id: "elsa.api.runtime", contractVersion: "1", links }] }).mockResolvedValue(value);
@@ -40,28 +39,6 @@ it("uses the same opaque frozen window for a bounded distant ordinal read", asyn
   const query = new URL(getJson.mock.calls[1][0], "https://host.example").searchParams;
   expect(Object.fromEntries(query)).toEqual({ limit: "50", sequenceToken: "opaque+/=", position: "2", activityExecutionId: "parent", includeDescendants: "true" });
   expect(getJson).toHaveBeenCalledTimes(2);
-});
-it("reads a committed activity prefix while source acknowledgement is pending", async () => {
-  const value = page({ coverage: { ...page().coverage, state: "pending", sourceHistoryPending: true,
-    limitation: "Source history is awaiting acknowledgement. The recorded prefix remains readable." } });
-  const { context } = setup(value);
-  const result = await readActivityPlayback(context, "run");
-  expect(result.items).toEqual(value.items);
-  expect(result.coverage.sourceHistoryPending).toBe(true);
-  expect(playbackWindow(result)).toEqual(playbackWindow(value));
-});
-it("retains the exact frozen window when a previously settled source becomes pending", async () => {
-  const admitted = page(); const { context, getJson } = setup(admitted);
-  const first = await readActivityPlayback(context, "run");
-  getJson.mockResolvedValue({ ...admitted, coverage: { ...admitted.coverage, state: "pending", sourceHistoryPending: true } });
-  const retained = await readActivityPlayback(context, "run", { window: playbackWindow(first)!, position: "0" });
-  expect(retained.sequenceToken).toBe(first.sequenceToken);
-  expect(selectedPlaybackOccurrence(retained)).toEqual(selectedPlaybackOccurrence(first));
-  expect(retained.coverage.sourceHistoryPending).toBe(true);
-});
-it.each([undefined, null, false])("refuses pending coverage without a qualified source witness (%s)", async sourceHistoryPending => {
-  const { context } = setup(page({ coverage: { ...page().coverage, state: "pending", sourceHistoryPending } }));
-  await expect(readActivityPlayback(context, "run")).rejects.toBeInstanceOf(ActivityPlaybackIdentityError);
 });
 it("never uses the legacy browser when the facet is absent", async () => {
   const { context, getJson } = setup(null, []);
@@ -97,18 +74,13 @@ it.each(["range-invalidated", "target-unavailable"] as const)("preserves the own
 it("preserves values above JavaScript's safe range, and disables rounded native scrubbing", async () => {
   const position = "9007199254740993", sequence = "9007199254740994", count = "9007199254740995";
   const value = page({ totalCount: count, selectedPosition: position, upperSequence: sequence,
-    coverage: { ...page().coverage, lastSequence: sequence, settledSequence: sequence },
+    coverage: { ...page().coverage, lastSequence: sequence },
     items: [entry(1, { position, sequence, nextActivityExecutionId: "next" })] });
   const { context, getJson } = setup(value);
   const result = await readActivityPlayback(context, "run", { position });
   expect(result.selectedPosition).toBe(position); expect(playbackOrdinal(result.selectedPosition)).toBe(9007199254740993n);
   expect(String(getJson.mock.calls[1][0])).toContain(`position=${position}`); expect(safePlaybackRange(result)).toBeNull();
   expect(safePlaybackRange(page())).toEqual({ min: 0, max: 2 });
-});
-it("preserves unknown occurrence time and first-completion semantics without fabricating a start", async () => {
-  const value = page({ items: [entry(0, { occurredAt: null, occurredAtKnown: false, nextActivityExecutionId: null })], totalCount: "1" });
-  const { context } = setup(value);
-  expect(selectedPlaybackOccurrence(await readActivityPlayback(context, "run"))).toMatchObject({ observationKind: "ActivityCompleted", occurredAt: null, recordedAt: "2026-11-14T06:00:01Z" });
 });
 it("ignores later cancellation-resistant responses after its signal retires", async () => {
   let finish!: (value: unknown) => void;
@@ -139,15 +111,14 @@ it.each([
   ["negative ordinal", page({ items: [entry(0, { position: "-1" })] })],
   ["out of signed64 range", page({ totalCount: "9223372036854775808" })],
   ["unknown observation", page({ items: [entry(0, { observationKind: "NewUnsupportedFact" })] })],
-  ["unlocated gap", page({ coverage: { ...page().coverage, hasGaps: true } })],
-  ["invalid coverage", page({ coverage: { ...page().coverage, state: "invalid" } })],
+  ["invalid coverage", page({ coverage: { ...page().coverage, state: "invalid" as "partial" } })],
   ["fabricated new-history flag", page({ hasNewerHistory: true })],
   ["rebased retention", page({ retainedAfterSequence: "1" })],
   ["missing coverage", { ...page(), coverage: null }],
   ["missing neighbor knowledge", page({ items: [entry(0, { nextActivityExecutionId: undefined as unknown as null })] })],
-  ["invalid lineage metadata", page({ items: [entry(0, { iterationId: {} as unknown as string })] })],
-  ["disabled admission", page({ coverage: { ...page().coverage, state: "disabled" } })],
-  ["invalid time knowledge", page({ items: [entry(0, { occurredAtKnown: "unknown" as unknown as boolean })] })],
+  ["invalid parent", page({ items: [entry(0, { parentActivityExecutionId: {} as unknown as string })] })],
+  ["unsupported admission", page({ coverage: { ...page().coverage, state: "unsupported" } })],
+  ["unknown occurrence time", page({ items: [entry(0, { occurredAt: null as unknown as string })] })],
   ["oversized page", page({ items: Array.from({ length: 51 }, (_, i) => entry(i)) })],
   ["unavailable disclosure", page({ state: "unavailable" })]
 ])("rejects %s rather than confirming an unrelated sequence", async (_name, value) => {
