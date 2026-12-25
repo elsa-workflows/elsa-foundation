@@ -19,7 +19,8 @@ internal sealed partial class Burst
         if (_status != Contract.ActorStatus.Faulted || !SavesOnlyItsFault) return false;
         if (_s.CorrelationId is not null) turn.SetLabel(NativeLabels.CorrelationId, null);
         if (_s.InstanceName is not null) turn.SetLabel(NativeLabels.InstanceName, null);
-        turn.State = new() { Mode = _s.Mode, Started = _s.Started, Next = _s.Next };
+        // A module whose event resumed the run, such as a user task, still asks for the receipt after the run has ended.
+        turn.State = new() { Mode = _s.Mode, Started = _s.Started, Next = _s.Next, RegisteredWaitReceipts = _s.RegisteredWaitReceipts };
         return true;
     }
 
