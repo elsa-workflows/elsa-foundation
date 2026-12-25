@@ -4,6 +4,8 @@
 .user-task-detail-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--studio-space-2); }
 .user-task-description { color: var(--studio-text-muted); line-height: 1.6; white-space: pre-wrap; }
 .user-task-form-editor { width: 100%; min-width: 0; }
+/* It takes the focus only so that the keyboard continues inside it. */
+.user-task-form-editor:focus { outline: none; }
 .user-task-detail :is(fieldset), .user-task-field-author { padding: var(--studio-space-4); border: 1px solid var(--studio-border); border-radius: var(--studio-radius); min-width: 0; }
 .user-task-detail { min-width: 0; max-width: 64rem; display: grid; gap: var(--studio-space-4); overflow-wrap: anywhere; }
 .user-task-fields, .user-task-field { display: grid; gap: .5rem; }
