@@ -312,14 +312,15 @@ public sealed class KernelCoordinatorTests
         /// <summary>Another coordinator over these stores and this host's serving state, as a second shell composes one.</summary>
         public KernelActivationCoordinator NewCoordinator(IWorkflowActivationSwitch activationSwitch, IScheduleActors? schedules = null,
             KernelServing? serving = null, Elsa.Activities.IActivityRegistry? activityRegistry = null, bool useStandaloneMapper = false,
-            IReadOnlyList<Elsa.Activities.ITriggerIndex>? triggerIndexes = null, PersistenceMode defaultMode = PersistenceMode.Balanced) =>
+            IReadOnlyList<Elsa.Activities.ITriggerIndex>? triggerIndexes = null, PersistenceMode defaultMode = PersistenceMode.Balanced,
+            IReadOnlyList<IWorkflowActivationStrategy>? strategies = null) =>
             new(Authority, activationSwitch, References,
                 new WorkflowExecutableRootWriteLeaseManager(Executables, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), Clock),
                 Executables, Bindings, serving ?? Serving, schedules ?? Schedules, Clock, RecurringSchedules, _channels, [Observer])
             {
                 TriggerIndexes = triggerIndexes ?? [],
                 PersistenceModes = new KernelPersistenceModeResolver(defaultMode),
-                ActivationStrategies = new([new SingletonStrategy(), new CorrelatedSingletonStrategy(), new CorrelationStrategy()]),
+                ActivationStrategies = new(strategies ?? [new SingletonStrategy(), new CorrelatedSingletonStrategy(), new CorrelationStrategy()]),
                 ActivityRegistry = useStandaloneMapper ? null : activityRegistry ?? FixtureActivityRegistry((serving ?? Serving).Capabilities,
                     additional: _installed)
             };
@@ -421,6 +422,51 @@ public sealed class KernelCoordinatorTests
         Assert.Equal(WorkflowActivationOutcome.Failed, refused.Outcome);
         Assert.Contains(explanation, refused.Diagnostic, StringComparison.Ordinal);
         Assert.Empty(host.Schedules.Calls);
+    }
+
+    [Fact]
+    public async Task A_host_without_the_strategy_does_not_serve_the_workflow_until_a_version_without_it_replaces_it()
+    {
+        using var host = new Host();
+        await host.ActivateAsync(WithActivationStrategy(Orders("orders@1"), "Singleton"), "orders-1");
+        host.Restart();
+        var other = host.NewCoordinator(host.Switch, strategies: []);
+
+        var restored = Assert.Single(await other.ServeActiveSlotsAsync());
+
+        Assert.False(restored.Succeeded);
+        Assert.Contains("does not have the workflow's activation strategy 'Singleton'", restored.Diagnostic, StringComparison.Ordinal);
+        Assert.False(host.Serving.Routes().TryStart("POST", "orders", out _));
+        Assert.Equal(WorkflowActivationOutcome.Activated, (await host.ActivateAsync(Orders("orders@2"), "orders-2", coordinator: other)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_peer_without_the_strategy_does_not_take_over_the_publication()
+    {
+        using var host = new Host();
+        var serving = new KernelServing().WithPrototypeHttp();
+        var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving, strategies: []);
+        await host.ActivateAsync(WithActivationStrategy(Orders("orders@1"), "Singleton"), "orders-1");
+
+        await peer.RefreshPeerPublicationsAsync(CancellationToken.None);
+
+        Assert.Null(serving.MatchHttp("POST", "orders"));
+    }
+
+    [Fact]
+    public async Task A_failed_deactivation_on_a_host_without_the_strategy_does_not_serve_the_workflow_there()
+    {
+        using var host = new Host();
+        var orders = WithActivationStrategy(Orders("orders@1"), "Singleton");
+        await host.ActivateAsync(orders, "orders-1");
+        host.Restart();
+        host.Coordinator = host.NewCoordinator(host.Switch, strategies: []);
+        host.Observer.Fail = true;
+
+        var failed = await host.DeactivateAsync(orders);
+
+        Assert.Equal("orders-1", failed.Slot.ActiveActivationId);
+        Assert.Empty(host.Serving.Slots);
     }
 
     [Fact]

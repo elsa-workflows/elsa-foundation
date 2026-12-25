@@ -41,8 +41,9 @@ internal sealed partial class PostgresRootAdmissionStatements
         return (await db.Database.SqlQuery<RootStartWrite>($"""
             /* accepted schedule occurrence */
             WITH birth AS (
-                INSERT INTO "elsa_engine_root" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
-                VALUES ({tenant}, {workflow.Reference}, {creator.Target.Id}, {creator.Target.Partition}, 1, {creator.InboxKey.Id}, {workflow.Fingerprint})
+                INSERT INTO "elsa_engine_root" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
+                VALUES ({tenant}, {workflow.Reference}, {creator.Target.Id}, {creator.Target.Partition}, 1, {creator.InboxKey.Id},
+                    {workflow.Fingerprint}, {StartLabels.Executable(creator.Start)})
                 ON CONFLICT DO NOTHING
                 RETURNING "Tenant", "Reference", "Actor", "Partition", "Creator"
             ), lineage AS (

@@ -76,11 +76,12 @@ public sealed class KernelScheduleAuthorityTests
         Assert.Equal(Now.AddMinutes(1), stored.AcceptBefore);
         Assert.Equal(fixture.Source.ArtifactId, stored.Executable.ArtifactId);
         Assert.Equal("trigger", stored.TriggerNode);
-        var expected = WorkflowActor.Start(NativeExecutionModel.Start(fixture.Source.ArtifactId,
+        var native = NativeExecutionModel.Start(fixture.Source.ArtifactId,
             triggerNode: "trigger", trigger: JsonValue.Create(fixture.Control.ScheduleKey), definition: fixture.Control.DefinitionId) with
         {
             ExecutableSelection = JsonSerializer.Serialize(fixture.Control.Owner!.Executable)
-        });
+        };
+        var expected = WorkflowActor.Start(native) with { Labels = WorkflowActor.PublishedLabels(native) };
         Assert.Equal(JsonSerializer.Serialize(expected), stored.PinnedStart);
 
         // The active source may retire before replay. The exact callback still offers the original pinned bytes.
@@ -319,7 +320,7 @@ public sealed class KernelScheduleAuthorityTests
         {
             registry ??= FixtureActivityRegistry(KernelHostCapabilities.All);
             return KernelScheduleAuthority.BindAsync(control ?? Control, Control.Scope, Tenant, References, Executables,
-                KernelHostCapabilities.All, schedules ?? SelectSchedules, access ?? new(Control.Scope.Persistence), new FakeTimeProvider(Now), activityRegistry: registry);
+                KernelHostCapabilities.All, schedules ?? SelectSchedules, new([]), access ?? new(Control.Scope.Persistence), new FakeTimeProvider(Now), activityRegistry: registry);
 
             NativeSchedule[] SelectSchedules(Workflow workflow) => [.. PrototypeSchedules.ForPublications([workflow], calendar is null
                 ? null : expression =>

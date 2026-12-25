@@ -41,7 +41,7 @@ internal sealed partial class PostgresRootAdmission
             CancellationToken token) =>
             Claimed(await InsertScheduleRootAsync(Database, tenant, key, scheduleActorType, root, token));
 
-        public override async Task<bool> TryCreateWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token)
+        protected override async Task<bool> InsertWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token)
         {
             if (!Claimed(await InsertScheduledWorkflowAsync(Database, tenant, workflow, token))) return false;
             Database.InboxWrites.Add(workflow.Creator.Target.Partition);

@@ -21,7 +21,7 @@ internal sealed record RootScheduleOccurrence(ScheduleRootKey Schedule, string S
         ArgumentNullException.ThrowIfNull(workflow);
         if (workflow.Type != workflowType || workflow.Ephemeral || !Enum.IsDefined(workflow.History))
             throw new ArgumentException("An occurrence must start the configured durable workflow actor type.", nameof(workflow));
-        return new(workflow.Type, workflow.TypeData, workflow.Input, History: (History)workflow.History);
+        return StartSpec.ForRoot(workflow, StartLabels.Encode(workflow.Labels));
     }
 
     internal void Validate()

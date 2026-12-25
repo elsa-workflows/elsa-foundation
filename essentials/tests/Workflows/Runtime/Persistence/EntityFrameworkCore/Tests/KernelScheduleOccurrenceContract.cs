@@ -296,6 +296,16 @@ internal static partial class KernelScheduleOccurrenceContract
         Assert.All(await context.KernelScheduleOccurrences.AsNoTracking().ToListAsync(), row => Assert.Null(row.RetiredAtUtcTicks));
         Assert.Equal(2, await context.KernelScheduleOccurrences.CountAsync());
 
+        Assert.Equal(replacement, Assert.Single(await relay.ListPendingAsync(scope, null, 10)).Occurrence);
+        Assert.True(await relay.SkipAsync(replacement));
+        Assert.False(await relay.SkipAsync(replacement));
+        Assert.Empty(await relay.ListPendingAsync(scope, null, 10));
+        Assert.True(await store.TryAcceptAsync(replacement, _ => throw new InvalidOperationException("Skipped replays need no schedule clock.")));
+        // Another host that was already starting the run wins, so that its executable stays pinned.
+        await relay.MarkMaterializedAsync(replacement, new string('9', 64));
+        await relay.SkipAsync(replacement);
+        Assert.Contains(await relay.ListMaterializedAsync(scope, null, 10), item => item.Occurrence == replacement);
+
         await CheckDefaultAliasHandoffAsync(open);
         await CheckScheduleAdoptionAsync(open);
         await CheckControlScanAsync(open, intercepted);

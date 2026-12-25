@@ -113,4 +113,10 @@ public interface IRuntimeKernelScheduleOccurrenceDeliveryStore
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     ValueTask MarkMaterializedAsync(RuntimeKernelScheduleOccurrence occurrence, string actorReference, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Settles an accepted occurrence that starts no run. Its executable is released, and a repeated delivery is still recognized.
+    /// </summary>
+    /// <returns>False when the occurrence was settled already, by a run or by another host.</returns>
+    ValueTask<bool> SkipAsync(RuntimeKernelScheduleOccurrence occurrence, CancellationToken cancellationToken = default);
 }
