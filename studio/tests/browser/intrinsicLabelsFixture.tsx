@@ -4,7 +4,6 @@ import { buildExecutableActivityGraph } from "../../../extensions/Workflows/stud
 import { buildExecutableInspectorCanvas } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutableInspector";
 import { buildInstanceCanvas } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
 import { nodeTypes, edgeTypes } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/graph";
-import { WorkflowExecutionTimeline } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/history/WorkflowInstanceTimeline";
 import { bpmnActivity, sequenceActivity, setVariableActivity, setOutputActivity, writeLine } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
 import type { WorkflowExecutableNode, WorkflowInstanceDetails, WorkflowDefinitionVersionDetails } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
@@ -26,7 +25,7 @@ const details: WorkflowInstanceDetails = {
     activityExecutionId: `activity-${index}`, workflowExecutionId: "run", executableNodeId: node.executableNodeId,
     authoredActivityId: node.authoredActivityId, activityType: node.activityType, activityTypeVersion: node.activityTypeVersion,
     status: "Completed", subStatus: null, scheduledAt: "2026-10-25T10:00:00Z", startedAt: "2026-10-25T10:00:00Z",
-    completedAt: "2026-10-25T10:00:01Z", bookmarkIds: [], incidentIds: [], faultCount: 0, aggregateFaultCount: 0, metadata: {}
+    completedAt: "2026-10-25T10:00:01Z", incidentIds: [], faultCount: 0, aggregateFaultCount: 0, metadata: {}
   }))
 };
 
@@ -77,6 +76,5 @@ export function IntrinsicLabelsFixture() {
           fitView nodesDraggable={false} nodesConnectable={false} />
       </div>
     </section>
-    <WorkflowExecutionTimeline activities={details.activities} activityCatalog={catalog} executableGraph={graph} />
   </main>;
 }

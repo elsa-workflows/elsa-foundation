@@ -347,7 +347,7 @@ def seed_versioned_workflow(http, output, *, publish=True):
 # private canary, is authored sensitive (the run case selects the QualificationRunCapture seam first, so the runtime captures
 # it into value evidence, which the run API never returns inline); its second is a Fault, which faults
 # the Run with one blocking incident. A second, waiting Run (an Event that does not start the workflow, so its activity
-# suspends on a bookmark while the Run stays Running) is still in progress while it is explained.
+# keeps waiting while the Run stays Running) is still in progress while it is explained.
 RUN_NODES = {"root": "run-flow", "sensitive": "run-sensitive", "fault": "run-fault", "wait": "run-wait"}
 RUN_FAULT = {"code": "qualification.run.fault", "message": "Qualification Run fault."}
 RUN_WAIT_EVENT = "qualification-run-wait"
@@ -362,13 +362,11 @@ def run_terminal(value):
 
 
 def run_waiting(value, node_id):
-    """A Workflow Instance read that is still in progress and waiting: the runtime reports such a Run as Running (observed
-    natively on d5d731de2), with the waiting activity execution Suspended on its bookmark (subStatus BookmarkWaiting, one
-    bookmark at least). The Run's own status never says Suspended, so the activity's is the waiting signal."""
+    """A Workflow Instance read that is still in progress and waiting: the Run has not ended and the waiting activity
+    execution started without completing."""
     if not isinstance(value, dict) or run_terminal(value) or (value.get("instance") or {}).get("status") not in ("Running", "Suspended"):
         return False
-    return any(isinstance(item, dict) and item.get("authoredActivityId") == node_id and item.get("status") == "Suspended"
-               and item.get("subStatus") == "BookmarkWaiting" and (item.get("bookmarkCount") or 0) >= 1 for item in value.get("activities") or [])
+    return any(isinstance(item, dict) and item.get("authoredActivityId") == node_id and item.get("status") == "Running" for item in value.get("activities") or [])
 
 
 def _digest(root, name, value):
@@ -448,7 +446,7 @@ def seed_faulted_run(http, output, canary):
     check(fault_run["instance"]["instance"]["status"] == "Faulted", "The seeded Run did not fault")
     wait_run = _run_once(http, output, evidence, workflows, runtime, publishing, "waiting", waiting, layout([n["wait"]]),
                          settled=lambda value: run_waiting(value, n["wait"]) or run_terminal(value))
-    check(run_waiting(wait_run["instance"], n["wait"]), "The seeded waiting Run is not in progress, waiting on its bookmark: "
+    check(run_waiting(wait_run["instance"], n["wait"]), "The seeded waiting Run is not in progress, waiting on its Event: "
           + str((wait_run["instance"].get("instance") or {}).get("status")))
     # The run API's own reads of each activity execution, by authored node.
     for run in (fault_run, wait_run):

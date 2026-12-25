@@ -12,7 +12,7 @@ import "./activityPlayback.css";
 
 const playbackSpeeds: readonly PlaybackSpeed[] = ["0.5", "1", "2", "4"];
 
-function PlaybackFact({ label, value, copyValue, title, mono = false, truncate = false, emptyText = "Not recorded", scope }: {
+function PlaybackFact({ label, value, copyValue, title, mono = false, truncate = false, emptyText, scope }: {
   label: string;
   value?: string | null;
   copyValue?: string;
@@ -82,14 +82,7 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
     : playback.phase === "failed" ? "Requested activity occurrence." : "Loading selected occurrence." : "";
   const pendingStatus = pendingText ? `${pendingText}${cursor ? ` Showing confirmed step ${position}.` : ""}` : "";
   const stateLabel = playback.playing ? loading ? "Buffering" : "Playing" : playback.phase === "ended" ? "End of available segment" : playback.phase === "unavailable" ? "Unavailable" : "Paused";
-  const instant = cursor?.occurredAtKnown === false ? null : cursor?.occurredAt;
-  const displayedInstant = instant ?? cursor?.recordedAt;
-  const compactInstant = displayedInstant ? historyCompactInstant(displayedInstant) : "Unknown";
   const copyScope = cursor ? `${cursor.workflowExecutionId}:${cursor.activityExecutionId}:${cursor.historyEventId}` : undefined;
-  const coverageLabels: Record<string, string> = { disabled: "Recording was disabled for this admission.",
-    uncaptured: "No recording was captured for this admission.", unsupported: "Recorded history is unsupported by this host.",
-    pending: "Recording is pending.", invalid: "Recorded history could not be verified.", partial: "Only partial recorded history is available.",
-    captured: "Recorded history exists; activity playback is unavailable for this range." };
   return <section className="wf-activity-playback" aria-label="Activity playback" aria-busy={loading}>
     <div className="wf-playback-heading"><strong>Activity playback</strong><span>{scopeLabel}</span><span className="wf-playback-state">{stateLabel}</span></div>
     <div className="wf-playback-transport" role="group" aria-label="Playback controls">
@@ -132,9 +125,8 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
     {playback.note ? <p className="wf-playback-note" role="status">{playback.note}</p> : null}
     {playback.diagramLimitation ? <p className="wf-playback-note" role="status">{playback.diagramLimitation}</p> : null}
     {playback.error ? <p className="wf-playback-error" role="status">{playback.error}{playback.phase === "failed" ? <StudioButton type="button" onClick={() => { void playback.retry(); }}>Retry requested activity</StudioButton> : null}</p> : null}
-    {cursor && page?.coverage.sourceHistoryPending === true ? <p className="wf-playback-note" role="status">{page.coverage.limitation || "Some history observations are still pending. Playback shows the recorded prefix."}</p> : null}
-    {page && !cursor ? <p className="wf-playback-note" role="status">{Object.hasOwn(coverageLabels, page.coverage.state) ? coverageLabels[page.coverage.state] : "Recording status is unavailable."}</p> : null}
-    {cursor && page && (page.state === "partial" || page.coverage.state === "partial") ? <p className="wf-playback-note" role="status">Partial playback range. {page.coverage.limitation || "Playback covers only the recorded segment."}{page.reason ? ` ${playbackBoundaryReason(page.reason)}` : ""}</p> : null}
+    {page && !cursor ? <p className="wf-playback-note" role="status">{page.coverage.state === "partial" ? "Only partial recorded history is available." : "Recorded history is unsupported by this host."}</p> : null}
+    {cursor && page && page.coverage.state === "partial" ? <p className="wf-playback-note" role="status">Partial playback range. {page.coverage.limitation || "Playback covers only the recorded segment."}{page.reason ? ` ${playbackBoundaryReason(page.reason)}` : ""}</p> : null}
     <AnchoredPopover
       anchorRef={optionsTriggerRef}
       open={optionsOpen}
@@ -175,7 +167,7 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
           </div>
         </div>
         <p className="wf-playback-note">Recorded order · 1× = one activity step per second</p>
-        {cursor ? <p className="wf-playback-note" title={displayedInstant ?? undefined}>{instant ? "First observed" : "Occurrence time unknown · recorded"} {compactInstant}</p> : null}
+        {cursor ? <p className="wf-playback-note" title={cursor.occurredAt}>First observed {historyCompactInstant(cursor.occurredAt)}</p> : null}
         {cursor && playback.window ? <details className="wf-playback-details">
           <summary>
             <ChevronRight size={14} className="wf-playback-details-chevron" aria-hidden="true" />
@@ -183,12 +175,12 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
             <small>through #{playback.window.upperSequence}</small>
           </summary>
           <div className="wf-playback-details-body">
-            {page?.coverage.limitation && page.coverage.sourceHistoryPending !== true ? <p className="wf-playback-details-warning">{page.coverage.limitation}</p> : null}
+            {page?.coverage.limitation ? <p className="wf-playback-details-warning">{page.coverage.limitation}</p> : null}
             {page?.reason ? <p className="wf-playback-details-warning">{playbackBoundaryReason(page.reason)}</p> : null}
             <dl className="wf-playback-facts">
               <PlaybackFact label="Observation" value={humanizeTypeName(cursor.observationKind)} copyValue={cursor.observationKind} title={cursor.observationKind} scope={copyScope} />
-              <PlaybackFact label="Occurred" value={instant ? historyCompactInstant(instant) : null} copyValue={instant ?? undefined} title={instant ?? undefined} scope={copyScope} />
-              <PlaybackFact label="Recorded" value={cursor.recordedAt ? historyCompactInstant(cursor.recordedAt) : null} copyValue={cursor.recordedAt ?? undefined} title={cursor.recordedAt ?? undefined} scope={copyScope} />
+              <PlaybackFact label="Occurred" value={historyCompactInstant(cursor.occurredAt)} copyValue={cursor.occurredAt} title={cursor.occurredAt} scope={copyScope} />
+              <PlaybackFact label="Recorded" value={historyCompactInstant(cursor.recordedAt)} copyValue={cursor.recordedAt} title={cursor.recordedAt} scope={copyScope} />
               <PlaybackFact
                 label="Sequence range"
                 value={`#${playback.window.retainedAfterSequence} – #${playback.window.upperSequence}`}
@@ -205,14 +197,11 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
               <PlaybackFact
                 label="Parent execution"
                 value={cursor.parentActivityExecutionId}
-                emptyText={cursor.activityAncestryKnown ? "Root execution" : "Not recorded"}
+                emptyText="Root execution"
                 mono
                 truncate
                 scope={copyScope}
               />
-              {cursor.iterationId ? <PlaybackFact label="Iteration" value={cursor.iterationId} mono truncate scope={copyScope} /> : null}
-              {cursor.attemptId ? <PlaybackFact label="Attempt" value={cursor.attemptId} mono truncate scope={copyScope} /> : null}
-              {cursor.executionScopeId ? <PlaybackFact label="Recorded scope" value={cursor.executionScopeId} mono truncate scope={copyScope} /> : null}
               <PlaybackFact label="Event" value={cursor.historyEventId} mono truncate scope={copyScope} />
             </dl>
             <p className="wf-playback-details-footer">Presentation pace does not change recorded durations. Order does not imply causation or reconstruct historical workflow state.</p>

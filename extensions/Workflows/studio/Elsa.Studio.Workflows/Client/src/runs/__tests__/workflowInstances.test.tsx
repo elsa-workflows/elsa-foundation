@@ -362,7 +362,6 @@ describe("Runtime-pinned workflow instance rendering", () => {
       activityTypeVersion: "1.0.0",
       status: "Faulted",
       scheduledAt: "2026-10-01T12:00:00Z",
-      bookmarks: [],
       incidents: [{
         incidentId: "incident-1",
         severity: "Error",
@@ -413,7 +412,6 @@ describe("Runtime-pinned workflow instance rendering", () => {
         activityTypeVersion: "1.0.0",
         status: "Faulted",
         scheduledAt: "2026-10-01T12:00:00Z",
-        bookmarks: [],
         incidents: [],
         metadata: {}
       };
@@ -451,7 +449,6 @@ describe("Runtime-pinned workflow instance rendering", () => {
         activityTypeVersion: "1.0.0",
         status: "Faulted",
         scheduledAt: "2026-10-01T12:00:00Z",
-        bookmarks: [],
         incidents: [],
         metadata: {}
       };
@@ -490,7 +487,6 @@ describe("Runtime-pinned workflow instance rendering", () => {
       activityTypeVersion: "1.0.0",
       status: "Faulted",
       scheduledAt: "2026-10-01T12:00:00Z",
-      bookmarks: [],
       incidents: [],
       metadata: {}
     }));
@@ -521,7 +517,6 @@ describe("Runtime-pinned workflow instance rendering", () => {
       activityTypeVersion: "1.0.0",
       status: "Faulted",
       scheduledAt: "2026-10-01T12:00:00Z",
-      bookmarks: [],
       incidents: [],
       metadata: {}
     }));
@@ -908,7 +903,6 @@ function activityExecution(overrides: Partial<ActivityExecutionStateSummary> = {
     parentActivityExecutionId: null,
     branchId: null,
     iterationId: null,
-    bookmarkIds: [],
     incidentIds: ["incident-1"],
     faultCount: 0,
     aggregateFaultCount: 0,

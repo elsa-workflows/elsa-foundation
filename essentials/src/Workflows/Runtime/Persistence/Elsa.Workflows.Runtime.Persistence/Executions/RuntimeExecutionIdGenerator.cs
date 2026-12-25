@@ -7,8 +7,6 @@ internal sealed class RuntimeExecutionIdGenerator(TimeProvider timeProvider) : I
 {
     public string NewWorkflowExecutionId() => NewId(timeProvider.GetUtcNow());
     public string NewWorkflowExecutionCommandId() => NewId(timeProvider.GetUtcNow());
-    public string NewWorkflowExecutionCommandEnvelopeId() => NewId(timeProvider.GetUtcNow());
-    public string NewActivityExecutionId() => NewId(timeProvider.GetUtcNow());
 
     // Persisted identities remain opaque strings; deterministic successor derivation is deliberately unchanged.
     internal static string NewId(DateTimeOffset now) => Guid.CreateVersion7(now).ToString("N");

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioButton } from "@elsa-workflows/studio-ui";
 import { readWorkflowParkRecovery, requestWorkflowParkRecovery, resolveWorkflowParkRecovery, type ParkRecoveryMode, type WorkflowParkRecovery } from "./parkRecoveryApi";
+import "./runOperationStatus.css";
 
 interface RecoveryState {
   context: StudioEndpointContext;
