@@ -26,5 +26,3 @@ internal static class WorkflowsDashboardServices
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPermissionContributor, WorkflowsDashboardPermissionContributor>());
     }
 }
-
-internal sealed class LegacyWorkflowDashboardSelected;

@@ -5,12 +5,8 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Activities.Scheduling.Activities;
 
 /// <summary>
-/// Derives the stimulus identity and recurring-schedule spec of a <see cref="Cron"/> start trigger. It
-/// maps an authored cron literal to the engine's opaque <c>(StimulusType, StimulusHash)</c> routing pair — the
-/// same pair the recurring-trigger pump dispatches and the trigger index binds — plus the recurrence descriptor
-/// the schedule store fires from. The publish-time trigger provider and schedule provider both derive their
-/// values here so a published <see cref="Cron"/> and the pump's dispatched stimulus resolve to the same routing
-/// key.
+/// Derives the stimulus identity of a <see cref="Cron"/> start trigger: the opaque
+/// <c>(StimulusType, StimulusHash)</c> pair by which the engine finds the workflows that an expression starts.
 /// </summary>
 public static class CronStimulus
 {
@@ -41,8 +37,4 @@ public static class CronStimulus
     /// <summary>Builds the trigger stimulus descriptor for a cron literal.</summary>
     public static TriggerStimulusDescriptor DescribeTrigger(string expression) =>
         new(StimulusType, Hash(expression), correlationScope: null);
-
-    /// <summary>Builds the recurring-schedule descriptor for a cron literal.</summary>
-    public static RecurringScheduleDescriptor DescribeSchedule(string expression) =>
-        new(StimulusType, Hash(expression), RecurringScheduleKind.Cron, Normalize(expression));
 }

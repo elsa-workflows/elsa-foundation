@@ -1,6 +1,5 @@
 using Elsa.Connections;
 using Elsa.Connections.Core;
-using Elsa.Connections.Core.Http;
 using Elsa.Connections.Core.OAuth;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
@@ -15,13 +14,6 @@ namespace Elsa.Integrations.Connectors.OAuth2.Tests;
 
 public sealed class SchemeAndCallbackTests
 {
-    [Fact]
-    public void OAuth2_is_one_authentication_scheme()
-    {
-        Assert.Equal(HttpAuthSchemes.OAuth2, OAuth2AuthenticationScheme.Name);
-        Assert.True(OAuth2AuthenticationScheme.RequiresWritableStore);
-    }
-
     [Fact]
     public void Callback_uri_is_public_base_url_plus_foundation_path()
     {

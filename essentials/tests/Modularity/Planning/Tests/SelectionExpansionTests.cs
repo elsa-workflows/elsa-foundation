@@ -71,6 +71,17 @@ public sealed class SelectionExpansionTests
     }
 
     [Fact]
+    public void A_selection_that_differs_from_the_accepted_one_is_reported()
+    {
+        var profile = PlannerFixture.Definition("profile", "p", ["A", "B"]);
+        var catalog = PlannerFixture.Catalog(profiles: [profile]);
+
+        var plan = SelectionPlanner.Plan(catalog, PlannerFixture.Authored(catalog, PlannerFixture.Ref(profile), accepted: ["A"]));
+
+        Assert.Equal("advisory", Assert.Single(plan.Findings, finding => finding.Code == "candidate-re-resolution").Severity);
+    }
+
+    [Fact]
     public void Declaration_order_does_not_change_ids_reasons_or_findings()
     {
         var first = PlannerFixture.Definition("group", "first", ["B", "A"]);

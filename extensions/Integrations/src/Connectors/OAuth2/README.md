@@ -52,5 +52,5 @@ This package references `Elsa.Integrations.Sdk` and `AddOAuth2Connector` calls
 ## Tests
 
 `Elsa.Integrations.Connectors.OAuth2.Tests` drives `SendHttpRequest` against an in-process mock
-OAuth server. A live-provider run on the lab shard is pending. Signing/scan is a stub until
+OAuth server. A live-provider run on the lab shard is pending. Packages are not signed or scanned yet, see
 [valence-works/elsa-control#802](https://github.com/valence-works/elsa-control/issues/802).

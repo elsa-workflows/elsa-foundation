@@ -59,15 +59,6 @@ public sealed class SecretIsolationTests
         Assert.DoesNotContain(refresh, masked, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Signing_and_scan_are_stubbed_until_the_pipeline_lands()
-    {
-        Assert.Equal("stub", ConnectorPackageAttestation.Status);
-        Assert.Equal("valence-works/elsa-control#802", ConnectorPackageAttestation.PipelineIssue);
-        Assert.False(ConnectorPackageAttestation.IsSigned);
-        Assert.False(ConnectorPackageAttestation.IsScanned);
-    }
-
     [Fact(Skip = "Pending lab-shard live-provider run until valence-works/elsa-control#802 and a lab shard are available.")]
     public void Live_provider_lab_test_is_pending()
     {

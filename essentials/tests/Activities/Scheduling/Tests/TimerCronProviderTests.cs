@@ -9,17 +9,13 @@ using Timer = Elsa.Activities.Scheduling.Activities.Timer;
 namespace Elsa.Activities.Scheduling.Tests;
 
 /// <summary>
-/// Unit coverage for the Timer/Cron start-trigger providers (W16): each activity contributes both an
-/// <c>IActivityTriggerStimulusProvider</c> (trigger index identity) and an
-/// <c>IRecurringTriggerScheduleProvider</c> (recurrence spec), derived from an authored literal so the schedule
-/// is fixed at publish time.
+/// Timer and Cron take their trigger identity from an authored literal, so that it is fixed when the workflow is
+/// published.
 /// </summary>
 public sealed class TimerCronProviderTests
 {
     private readonly TimerTriggerStimulusProvider _timerTrigger = new();
-    private readonly TimerRecurringScheduleProvider _timerSchedule = new();
     private readonly CronTriggerStimulusProvider _cronTrigger = new();
-    private readonly CronRecurringScheduleProvider _cronSchedule = new();
 
     [Fact]
     public void TriggerProviderIds_AreExplicitAndStable()
@@ -29,33 +25,25 @@ public sealed class TimerCronProviderTests
     }
 
     [Fact]
-    public void Timer_TriggerAndSchedule_ShareStimulusIdentity()
+    public void Timer_DescribesItsStimulus()
     {
         var node = Node(Timer.ActivityType, nameof(Timer.Interval), "PT5M");
 
         var trigger = Assert.Single(_timerTrigger.Describe(node).Descriptors);
-        var schedule = Assert.Single(_timerSchedule.Describe(node));
 
         Assert.Equal("Timer", trigger.StimulusType);
         Assert.Equal(TimerStimulus.Hash("PT5M"), trigger.StimulusHash);
-        Assert.Equal(trigger.StimulusHash, schedule.StimulusHash);
-        Assert.Equal(RecurringScheduleKind.Interval, schedule.Kind);
-        Assert.Equal("PT5M", schedule.Expression);
     }
 
     [Fact]
-    public void Cron_TriggerAndSchedule_ShareStimulusIdentity()
+    public void Cron_DescribesItsStimulus()
     {
         var node = Node(Cron.ActivityType, nameof(Cron.Expression), "0 * * * *");
 
         var trigger = Assert.Single(_cronTrigger.Describe(node).Descriptors);
-        var schedule = Assert.Single(_cronSchedule.Describe(node));
 
         Assert.Equal("Cron", trigger.StimulusType);
         Assert.Equal(CronStimulus.Hash("0 * * * *"), trigger.StimulusHash);
-        Assert.Equal(trigger.StimulusHash, schedule.StimulusHash);
-        Assert.Equal(RecurringScheduleKind.Cron, schedule.Kind);
-        Assert.Equal("0 * * * *", schedule.Expression);
     }
 
     [Fact]
@@ -64,9 +52,7 @@ public sealed class TimerCronProviderTests
         var node = Node("Elsa.WriteLine", nameof(Timer.Interval), "PT5M");
 
         Assert.False(_timerTrigger.Describe(node).IsRecognized);
-        Assert.Empty(_timerSchedule.Describe(node));
         Assert.False(_cronTrigger.Describe(node).IsRecognized);
-        Assert.Empty(_cronSchedule.Describe(node));
     }
 
     [Fact]
@@ -76,46 +62,40 @@ public sealed class TimerCronProviderTests
         var cronNode = Node(Cron.ActivityType, nameof(Cron.Expression), literal: null);
 
         Assert.Throws<ArgumentException>(() => _timerTrigger.Describe(timerNode));
-        Assert.Throws<ArgumentException>(() => _timerSchedule.Describe(timerNode));
         Assert.Throws<ArgumentException>(() => _cronTrigger.Describe(cronNode));
-        Assert.Throws<ArgumentException>(() => _cronSchedule.Describe(cronNode));
     }
 
     [Theory]
     [InlineData(Timer.ActivityType, nameof(Timer.Interval), "   ")]
     [InlineData(Cron.ActivityType, nameof(Cron.Expression), "   ")]
-    public void TriggerAndScheduleProviders_Throw_WhenLiteralIsBlank(string activityType, string inputName, string literal)
+    public void Providers_Throw_WhenLiteralIsBlank(string activityType, string inputName, string literal)
     {
         var node = Node(activityType, inputName, literal);
 
         if (activityType == Timer.ActivityType)
         {
             Assert.Throws<ArgumentException>(() => _timerTrigger.Describe(node));
-            Assert.Throws<ArgumentException>(() => _timerSchedule.Describe(node));
         }
         else
         {
             Assert.Throws<ArgumentException>(() => _cronTrigger.Describe(node));
-            Assert.Throws<ArgumentException>(() => _cronSchedule.Describe(node));
         }
     }
 
     [Theory]
     [InlineData(Timer.ActivityType, nameof(Timer.Interval))]
     [InlineData(Cron.ActivityType, nameof(Cron.Expression))]
-    public void TriggerAndScheduleProviders_Throw_WhenInputIsNonLiteral(string activityType, string inputName)
+    public void Providers_Throw_WhenInputIsNonLiteral(string activityType, string inputName)
     {
         var node = Node(activityType, inputName, literal: null, inputBinding: ExpressionBinding(inputName));
 
         if (activityType == Timer.ActivityType)
         {
             Assert.Throws<ArgumentException>(() => _timerTrigger.Describe(node));
-            Assert.Throws<ArgumentException>(() => _timerSchedule.Describe(node));
         }
         else
         {
             Assert.Throws<ArgumentException>(() => _cronTrigger.Describe(node));
-            Assert.Throws<ArgumentException>(() => _cronSchedule.Describe(node));
         }
     }
 

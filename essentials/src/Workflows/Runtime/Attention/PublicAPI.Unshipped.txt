@@ -60,7 +60,6 @@ Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord.WorkflowDefiniti
 Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord.WorkflowExecutionId.get -> string!
 Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord.WorkflowExecutionId.init -> void
 Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord.WorkflowRuntimeAttentionRecord(string! WorkflowExecutionId, string! WorkflowDefinitionId, string? IncidentId, Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionKind Kind, string! Generation, System.DateTimeOffset OccurredAt, System.DateTimeOffset LastObservedAt, int Count, string? SanitizedSummary) -> void
-Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecords
 Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot
 Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot.<Clone>$() -> Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot!
 Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot.Deconstruct(out int TotalCount, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord!>! Records, out string? ErrorCode, out string? Detail) -> void
@@ -77,7 +76,6 @@ Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot.TotalCount.ini
 Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot.WorkflowRuntimeAttentionSnapshot(int TotalCount, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord!>! Records, string? ErrorCode = null, string? Detail = null) -> void
 Elsa.Workflows.Runtime.Attention.WorkflowsRuntimeRetainedAttentionFeature
 Elsa.Workflows.Runtime.Attention.WorkflowsRuntimeRetainedAttentionFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Runtime.Attention.WorkflowsRuntimeRetainedAttentionFeature.PostConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Workflows.Runtime.Attention.WorkflowsRuntimeRetainedAttentionFeature.WorkflowsRuntimeRetainedAttentionFeature() -> void
 const Elsa.Workflows.Runtime.Attention.WorkflowsRuntimeRetainedAttentionFeature.FeatureName = "WorkflowsRuntimeRetainedAttention" -> string!
 static Elsa.Workflows.Runtime.Attention.UnplaceableWorkReport.operator !=(Elsa.Workflows.Runtime.Attention.UnplaceableWorkReport? left, Elsa.Workflows.Runtime.Attention.UnplaceableWorkReport? right) -> bool
@@ -86,8 +84,6 @@ static Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionQuery.operator !
 static Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionQuery.operator ==(Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionQuery? left, Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionQuery? right) -> bool
 static Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord.operator !=(Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord? left, Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord? right) -> bool
 static Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord.operator ==(Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord? left, Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord? right) -> bool
-static Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecords.MapFault(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! execution, System.DateTimeOffset observedAt) -> Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord!
-static Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecords.MapIncident(Elsa.Workflows.Runtime.Core.Models.IncidentState! incident, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! execution, System.DateTimeOffset observedAt) -> Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord!
 static Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot.Unavailable(string! errorCode, string? detail = null) -> Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot!
 static Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot.operator !=(Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot? left, Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot? right) -> bool
 static Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot.operator ==(Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot? left, Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot? right) -> bool
@@ -103,4 +99,3 @@ override Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord.ToStrin
 override Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionSnapshot.ToString() -> string!
-static readonly Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecords.UrgencyComparer -> System.Collections.Generic.IComparer<Elsa.Workflows.Runtime.Attention.WorkflowRuntimeAttentionRecord!>!
