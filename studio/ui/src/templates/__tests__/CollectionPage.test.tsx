@@ -77,6 +77,26 @@ describe("StudioCollectionPage", () => {
     expect(host.querySelector("footer")?.textContent).toBe("2 secrets");
   });
 
+  it("moves focus to Try again when loading more fails, also when the browser left it on the button", () => {
+    const paging = { onLoadMore() {} };
+    const host = render({ items: secrets, paging });
+    const loadMore = buttons(host, "Load more")[0];
+    loadMore.focus();
+    loadMore.click();
+    update({ items: secrets, paging: { ...paging, loadingMore: true } });
+    update({ items: secrets, paging, error: "The server is not reachable." });
+    expect(document.activeElement).toBe(buttons(host, "Try again")[0]);
+  });
+
+  it("scrolls to a notice when it appears", () => {
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    render({ items: secrets });
+    expect(scrolled).not.toHaveBeenCalled();
+    update({ notice: "smtp could not be deleted." });
+    expect(scrolled).toHaveBeenCalledOnce();
+  });
+
   it("keeps focus in the page when Try again disappears, unless the user moved on", () => {
     const search = { value: "", onChange() {} };
     const host = render({ search, error: "The server is not reachable." });

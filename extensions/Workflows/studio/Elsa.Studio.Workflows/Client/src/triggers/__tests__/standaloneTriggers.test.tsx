@@ -262,6 +262,17 @@ describe("mounted standalone trigger interactions (component evidence)", () => {
     await vi.waitFor(() => expect(denied.textContent).toContain("You don't have permission to view this list."));
     expect(denied.textContent).not.toContain("No triggers yet");
   });
+  it("says when it could not check the user's rights, and offers creating once it can", async () => {
+    const identity = vi.fn().mockRejectedValueOnce(new Error("Identity is offline.")).mockResolvedValue(actor);
+    const context = { baseUrl: "https://backend.example/", http: { getJson: vi.fn(async (path: string) => path.endsWith("trigger-identity") ? identity() : { items: [trigger()] }) } } as unknown as StudioEndpointContext;
+    const { container } = mount(<TriggersRoute api={apiStub(context)} view="list" navigate={vi.fn()} />);
+    await vi.waitFor(() => expect(container.textContent).toContain("Identity is offline."));
+    expect(container.textContent).toContain("Daily accounting");
+    expect(button(container, "New trigger")).toBeUndefined();
+    flushSync(() => button(container, "Try again").click());
+    await vi.waitFor(() => expect(button(container, "New trigger")).toBeDefined());
+    expect(container.textContent).not.toContain("Identity is offline.");
+  });
   it("retains the proposed change on conflict and requires a fresh server review", async () => {
     const api = apiStub();
     const client = { preview: vi.fn(async () => preview), apply: vi.fn().mockRejectedValueOnce(new StudioHttpError(409, "Revision changed")).mockResolvedValue({ requestId: "retry", disposition: "Applied", revision: 3 }), read: vi.fn(async () => trigger(2)), subscription: vi.fn(async () => subscription(4)) } as unknown as TriggerClient;

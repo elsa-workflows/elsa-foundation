@@ -14,6 +14,7 @@ import { createTemplateDocumentAdapter } from "./templateDocumentAdapter";
 import { getDialogs } from "../shared/dialogs";
 import { applyCreateDialogPrefill, createDialogAttachment, createDialogKind, templateListAttachment, templateListKind } from "../weaver/workflowLibraryWeaver";
 import { useWorkflowPageWeaver } from "../weaver/useWorkflowLibraryWeaver";
+import { describeListError } from "../shared/describeListError";
 import { StudioLink } from "../shared/StudioLink";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 
@@ -43,10 +44,13 @@ export function WorkflowTemplatesPage(props: Props) {
     queryKey, enabled: !templateId, staleTime: 0, retry: false,
     queryFn: async () => {
       const [templates, activities] = await Promise.all([listWorkflowTemplates(context), listActivities(context)]);
-      return { templates: templates ?? [], catalog: activities.activities ?? [] };
+      if (!templates) throw new Error("This backend does not provide workflow templates.");
+      return { templates, catalog: activities.activities ?? [] };
     }
   });
-  const { templates, catalog } = library.data ?? nothingLoaded;
+  const { denied, message: loadError } = describeListError(library.error);
+  const loaded = denied ? undefined : library.data;
+  const { templates, catalog } = loaded ?? nothingLoaded;
   const query = search.trim().toLowerCase();
   const filteredTemplates = useMemo(() => templates.filter(item => `${item.name} ${item.description ?? ""}`.toLowerCase().includes(query)), [query, templates]);
   // Spec 1193 FR-024: the visible template list as Weaver context, by template identity and persisted revision only.
@@ -54,12 +58,12 @@ export function WorkflowTemplatesPage(props: Props) {
   const listGeneration = useRef(globalThis.crypto?.randomUUID?.() ?? `generation-${Date.now()}`);
   useEffect(() => {
     const snapshots = props.weaver?.library?.snapshots;
-    if (!snapshots || templateId || !library.data) return;
+    if (!snapshots || templateId || !loaded) return;
     const attachment = templateListAttachment(query, null, listed, { clientId: ai.clientId, generationId: listGeneration.current });
     const key = `${templateListKind}:${listGeneration.current}`;
     snapshots.set(key, attachment);
     return () => { if (snapshots.get(key) === attachment) snapshots.delete(key); };
-  }, [ai.clientId, library.data, listed, props.weaver, query, templateId]);
+  }, [ai.clientId, loaded, listed, props.weaver, query, templateId]);
   // Spec 1193 FR-023: the open "Use template" dialog's values; a prefill may choose a listed template, and Create stays the user's.
   const dialogTemplates = useMemo(() => templates.map(item => ({ id: item.id, name: item.name, description: item.description, revision: item.revision, content: item.content })), [templates]);
   useWorkflowPageWeaver<CreateWorkflowDraft | null>({
@@ -103,7 +107,7 @@ export function WorkflowTemplatesPage(props: Props) {
       searchInput.current?.focus();
       await library.refetch();
     }
-    catch (error) { setError(error instanceof Error ? error.message : String(error)); }
+    catch (error) { setError(`“${template.name}” could not be deleted. ${error instanceof Error ? error.message : String(error)}`); }
     finally { setBusy(false); }
   };
   if (templateId) return (
@@ -118,8 +122,8 @@ export function WorkflowTemplatesPage(props: Props) {
   return <>
     <StudioCollectionPage title="Workflow templates" description="Starting points for new workflows. A workflow made from a template is an independent copy."
       resource={{ singular: "template", plural: "templates" }} items={filteredTemplates} getKey={template => template.id}
-      loading={library.isFetching} error={library.error?.message} onRefresh={async () => { await library.refetch(); }}
-      create={{ onCreate: () => begin("template"), disabled: !library.data }}
+      loading={library.isFetching} error={loadError} onRefresh={async () => { await library.refetch(); }}
+      create={{ onCreate: () => begin("template"), disabled: !loaded }}
       search={{ value: search, onChange: setSearch, inputRef: searchInput }}
       onOpen={template => open(template.id)}
       rowActions={{ getLabel: template => template.name, getItems: template => {

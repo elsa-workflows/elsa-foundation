@@ -55,7 +55,7 @@ export interface StudioCollectionPageProps<T> {
   truncated?: boolean;
   /** For a list the server returns in parts. Leave out `totalCount` when the server doesn't tell it, and `onLoadMore` when every item is loaded. */
   paging?: { totalCount?: number; loadingMore?: boolean; onLoadMore?(): void };
-  /** Feedback about the last action on an item, such as a failed test. */
+  /** Feedback about the last action on an item, such as a failed test. Leave it out while there is none: the page scrolls to it when it appears. */
   notice?: React.ReactNode;
 }
 
@@ -76,6 +76,10 @@ export function StudioCollectionPage<T>({
   </StudioButton> : null;
   const { retryRef, resultsRef, keepFocus } = useFocusAfterLoad(loading || paging?.loadingMore === true);
   const searchRef = useRef<HTMLInputElement>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const hasNotice = Boolean(notice);
+  // The action can come from a row far below the notice.
+  useEffect(() => { if (hasNotice) noticeRef.current?.scrollIntoView?.({ block: "nearest" }); }, [hasNotice]);
   useImperativeHandle(search?.inputRef, () => searchRef.current!);
   const retryButton = <StudioButton ref={retryRef} onClick={() => { keepFocus(); void onRefresh(); }} disabled={loading}><RefreshCw size={16} aria-hidden="true" />Try again</StudioButton>;
   const failure = `${capitalize(plural)} could not be loaded`;
@@ -104,7 +108,7 @@ export function StudioCollectionPage<T>({
         </select>
       </StudioField>)}
     </StudioCollectionToolbar> : null}
-    {notice}
+    {notice ? <div ref={noticeRef}>{notice}</div> : null}
     {error && hasItems ? <StudioAlert tone="danger"><div className="studio-collection-failure"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
     <div ref={resultsRef} role="group" aria-labelledby={titleId} tabIndex={-1}>
       {hasItems || loading ? <CollectionTable {...{ title, items, getKey, columns, onOpen, rowActions }} loadingLabel={`Loading ${plural}`} />
@@ -125,16 +129,17 @@ export function StudioCollectionPage<T>({
 function useFocusAfterLoad(busy: boolean) {
   const retryRef = useRef<HTMLButtonElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
-  const requested = useRef<{ row: number } | null>(null);
+  const requested = useRef<{ row: number; button: Element | null } | null>(null);
   useEffect(() => {
     if (busy || !requested.current) return;
-    const { row } = requested.current;
+    const { row, button } = requested.current;
     requested.current = null;
-    if (document.activeElement && document.activeElement !== document.body) return;
+    // The user moved on. A quick load can end before the browser takes the focus from its disabled button.
+    if (![null, document.body, button].includes(document.activeElement)) return;
     const added = row > 0 ? resultsRef.current?.querySelector<HTMLElement>(`tbody tr[tabindex]:nth-child(${row + 1})`) : null;
     (added ?? retryRef.current ?? resultsRef.current)?.focus();
   }, [busy]);
-  return { retryRef, resultsRef, keepFocus: (row = 0) => { requested.current = { row }; } };
+  return { retryRef, resultsRef, keepFocus: (row = 0) => { requested.current = { row, button: document.activeElement }; } };
 }
 
 /** Without items, the table shows placeholder rows. Roles are explicit because the phone layout replaces the table display. */

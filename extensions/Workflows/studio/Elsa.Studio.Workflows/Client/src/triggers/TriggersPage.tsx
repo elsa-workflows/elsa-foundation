@@ -2,12 +2,12 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Zap } from "lucide-react";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { StatusChip, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
+import { StatusChip, StudioAlert, StudioButton, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import { StudioLink } from "../shared/StudioLink";
 import { usePagedCollection } from "../shared/usePagedCollection";
 import type { TriggerClient } from "./api";
 import { CreateTriggerDialog } from "./CreateTriggerDialog";
-import { Findings, actionReason, allowed, label, triggerPath, triggersPath, useTriggerLoad } from "./shared";
+import { Findings, actionReason, allowed, errorMessage, label, triggerPath, triggersPath, useTriggerLoad } from "./shared";
 import { resolveTriggerTypeSummary, triggerStateTone } from "./triggerTypePresentation";
 import type { TriggerView } from "./types";
 
@@ -16,7 +16,7 @@ export function TriggersPage({ api, client, initialCreateOpen, navigate }: {
 }) {
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(initialCreateOpen);
-  const { result: actor } = useTriggerLoad(signal => client.actor(signal), "actor");
+  const { result: actor, reload: reloadActor } = useTriggerLoad(signal => client.actor(signal), "actor");
   const term = search.trim();
   const { pages: _, ...triggers } = usePagedCollection(["triggers", api.backend.baseUrl, term], async (cursor, signal) => {
     let page = await client.list({ search: term, after: cursor }, signal);
@@ -40,10 +40,14 @@ export function TriggersPage({ api, client, initialCreateOpen, navigate }: {
         id: "edit", label: "Edit configuration", disabled: !allowed(trigger.actions, "SaveConfiguration"), title: actionReason(trigger.actions, "SaveConfiguration"),
         onSelect: () => navigate(`${triggerPath(trigger.id)}?edit=configuration`)
       }] }}
+      notice={actor.state === "error" && !triggers.error ? <StudioAlert tone="danger">
+        What you may do here could not be checked. {errorMessage(actor.error)} <StudioButton onClick={reloadActor}>Try again</StudioButton>
+      </StudioAlert> : undefined}
       empty={{ icon: <Zap size={20} />, description: "Create an HTTP, event or schedule trigger, then choose the workflows it starts." }}
       columns={[
         { id: "name", header: "Name", render: trigger => <>
           <StudioLink className="studio-row-link" href={triggerPath(trigger.id)} navigateToStudioPath={navigate}>{trigger.name}</StudioLink>
+          {trigger.origin.configurationReadOnly ? <small className="wf-trigger-muted">Source-managed</small> : null}
           <Findings items={trigger.findings} variant="inline" />
         </> },
         { id: "type", header: "Type", render: trigger => {
