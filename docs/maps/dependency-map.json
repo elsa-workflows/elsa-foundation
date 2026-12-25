@@ -3167,11 +3167,6 @@
           "path": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj"
         },
         {
-          "type": "internal",
-          "id": "Elsa.Workflows.Design.Core",
-          "path": "essentials/src/Workflows/Design/Core/Elsa.Workflows.Design.Core.csproj"
-        },
-        {
           "type": "external",
           "id": "CShells.Abstractions",
           "version": "0.0.36"
