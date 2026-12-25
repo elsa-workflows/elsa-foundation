@@ -18,7 +18,7 @@ const output = { x: 420, y: 8, width: 240, height: 80 };
 const graph = { x: 0, y: 0, width: 660, height: 96 };
 
 function node(id: string, x: number, y: number, extra: Partial<Node> = {}, runtime?: Record<string, unknown>): Node {
-  return { id, position: { x, y }, data: runtime ? { runtime: { faultCount: 0, incidentCount: 0, hasBlockingIncident: false, selected: false, ...runtime } } : {}, ...extra };
+  return { id, position: { x, y }, data: runtime ? { runtime: { incidentCount: 0, hasBlockingIncident: false, selected: false, ...runtime } } : {}, ...extra };
 }
 
 describe("getReadableFitViewport", () => {

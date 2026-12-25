@@ -3541,9 +3541,7 @@ describe("workflows module", () => {
               authoredActivityId: "root",
               activityType: "Elsa.Flowchart",
               status: "Faulted",
-              subStatus: "InputMaterializationFailed",
-              incidentIds: ["incident-1"],
-              faultCount: 1
+              incidentIds: ["incident-1"]
             }),
             activityExecution()
           ],
@@ -3932,14 +3930,8 @@ function activityExecution(overrides: Partial<Record<string, unknown>> = {}) {
     scheduledAt: "2026-06-18T01:00:01Z",
     startedAt: "2026-06-18T01:00:01Z",
     completedAt: "2026-06-18T01:00:03Z",
-    schedulingActivityExecutionId: null,
     parentActivityExecutionId: null,
-    branchId: null,
-    iterationId: null,
-    callStackDepth: 0,
     incidentIds: [],
-    faultCount: 0,
-    aggregateFaultCount: 0,
     metadata: {},
     ...overrides
   };

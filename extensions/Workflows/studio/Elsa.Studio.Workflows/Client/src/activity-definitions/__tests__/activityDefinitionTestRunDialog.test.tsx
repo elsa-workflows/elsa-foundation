@@ -15,8 +15,11 @@ const api = vi.hoisted(() => ({
   getActivityDraftTestRunByIdempotencyKey: vi.fn(),
   getActivityVersionTestRunByIdempotencyKey: vi.fn(),
   startActivityVersionTestRun: vi.fn(),
-  getActivityExecutionInspection: vi.fn()
+  getActivityExecutionInspection: vi.fn(),
+  getActivityExecutionValuePayload: vi.fn()
 }));
+
+vi.mock("../../runs/activities/activityExecutionValuePayloadApi", () => ({ getActivityExecutionValuePayload: api.getActivityExecutionValuePayload }));
 
 vi.mock("../../publishing/publishingApi", async importOriginal => ({
   ...await importOriginal<typeof import("../../publishing/publishingApi")>(),
@@ -91,6 +94,7 @@ describe("ActivityDefinitionTestRunDialog", () => {
       snapshot("ActivityInput", "FirstName", "Jack", "2026-07-20T00:00:02Z", "first-name"),
       snapshot("ActivityInput", "LastName", "Bauer", "2026-07-20T00:00:02Z", "last-name")
     ]));
+    api.getActivityExecutionValuePayload.mockImplementation(async (_context, _run, _activity, evidenceId: string) => ({ evidenceId, payload: evidenceId }));
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -118,7 +122,7 @@ describe("ActivityDefinitionTestRunDialog", () => {
     expect(document.body.querySelector("[aria-label='Result status']")).toBeNull();
     const result = document.body.querySelector("[aria-label='Test run result']")!;
     expect(result.querySelector(".ad-test-run-stage")?.textContent).toBe("Completed");
-    expect(result.querySelector("[aria-label='Outputs']")?.textContent).toContain("Hello, Jack Bauer!");
+    await waitFor(() => expect(result.querySelector("[aria-label='Outputs']")?.textContent).toContain("Hello, Jack Bauer!"));
     expect(result.querySelector(".ad-selected-record")).toBeNull();
     expect(buttonByText("Run again")).toBeTruthy();
 
@@ -470,17 +474,18 @@ function inspection(valueSnapshots: ActivityExecutionInspectionValueSnapshot[]) 
 
 function snapshot(subject: string, name: string, value: string, capturedAt: string, inputKey?: string): ActivityExecutionInspectionValueSnapshot {
   return {
+    evidenceId: value,
     name,
     subject,
     inputKey,
     captureMode: "Payload",
     capturedAt,
-    payload: value,
     type: { kind: "alias", id: "String", schema: null },
     captureReason: "Test evidence.",
     isSensitive: false,
+    accessState: "resolutionAvailable",
     metadata: {}
-  } as ActivityExecutionInspectionValueSnapshot;
+  };
 }
 
 function draft(): ActivityDefinitionDraftView {

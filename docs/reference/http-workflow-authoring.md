@@ -34,8 +34,8 @@ a larger body returns `413`. A request is also refused `413` when, as the workfl
 uploaded files count a third larger, as they are held in Base64. The upload limits (**File size limit**, **Allowed file extensions**, **Blocked file
 extensions** and **Allowed MIME types**) are checked before the workflow starts or resumes, and a failed check
 returns `413` or `415` with a JSON `message`. Each of these settings is a literal; publication refuses an expression.
-Publication refuses enabled `Authorize` and a configured `Policy`.
-Use a [standalone HTTP resource](../standalone-triggers.md) for authenticated source access.
+**Authorize** and **Policy** decide who may call the endpoint. They are checked before the body is read. See
+[Protect HTTP endpoints](../../website/docs/essentials/protect-http-endpoints.md).
 
 ## Synchronous request deadline
 

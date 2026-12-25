@@ -12,12 +12,12 @@ const { executionPulseDuration, useConfirmedExecutionMotion } = await import("..
 assert.equal(typeof React.act, "function", "The probe must use development React");
 
 function Probe() {
-  const motion = useConfirmedExecutionMotion({ identity: "scope", observationRevision: 1, confirmedRevision: 1, workflowExecutionId: "run", mode: "flowchart", enabled: true, ready: true, animateInitial: true,
+  const motion = useConfirmedExecutionMotion({ identity: "scope", observationRevision: 1, confirmedRevision: 1, workflowExecutionId: "run", enabled: true, ready: true, animateInitial: true,
     nodes: [{ id: "a", position: { x: 0, y: 0 }, data: { label: "A", activityVersionId: "1", childSlots: [], sourcePorts: [], acceptsInbound: true,
-      runtime: { activityExecutionId: "occurrence-a", faultCount: 0, incidentCount: 0, selected: false, hasBlockingIncident: false } } }], edges: [],
+      runtime: { activityExecutionId: "occurrence-a", incidentCount: 0, selected: false, hasBlockingIncident: false } } }],
     observations: [{ execution: { activityExecutionId: "occurrence-a", workflowExecutionId: "run", executableNodeId: "a", authoredActivityId: "a",
       activityType: "Elsa.WriteLine", activityTypeVersion: "1", status: "Completed", scheduledAt: "2026-10-27T00:00:00Z", executionSequence: 1, metadata: {} },
-      position: 1, previousActivityExecutionId: null, nextActivityExecutionId: null, attempt: null }] });
+      position: 1, previousActivityExecutionId: null, nextActivityExecutionId: null }] });
   return React.createElement("output", null, Object.keys(motion.nodePulses).join(","));
 }
 const container = dom.window.document.createElement("div"); dom.window.document.body.appendChild(container);

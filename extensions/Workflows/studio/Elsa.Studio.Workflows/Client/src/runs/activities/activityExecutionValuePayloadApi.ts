@@ -3,7 +3,6 @@ import { capabilityIds, resolveCapabilityLink } from "../../shared/capabilities"
 
 export interface ActivityExecutionValuePayload {
   evidenceId: string;
-  captureMode: string;
   payload: unknown;
 }
 
@@ -22,7 +21,6 @@ export async function getActivityExecutionValuePayload(
   workflowExecutionId: string,
   activityExecutionId: string,
   evidenceId: string,
-  expectedCaptureMode: string,
   signal?: AbortSignal
 ) {
   throwIfAborted(signal);
@@ -45,19 +43,12 @@ export async function getActivityExecutionValuePayload(
     if (response.evidenceId !== evidenceId) {
       throw new Error("The returned value belongs to a different capture.");
     }
-    if (normalizeCaptureMode(response.captureMode) !== normalizeCaptureMode(expectedCaptureMode)) {
-      throw new Error("The returned value uses a different capture mode.");
-    }
     if (!Object.hasOwn(response, "payload")) {
       throw new Error("The captured value response did not contain a payload.");
     }
 
     return response;
   });
-}
-
-function normalizeCaptureMode(mode: string) {
-  return mode.replace(/[^a-z]/gi, "").toLowerCase();
 }
 
 function withValuePayloadResolutionSlot<T>(signal: AbortSignal | undefined, operation: () => Promise<T>): Promise<T> {

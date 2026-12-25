@@ -57,7 +57,6 @@ import { ActivityDiagnosticList } from "./ActivityDefinitionDiagnosticsPanel";
 import { observeActivityDefinitions } from "./activityDefinitionObservability";
 import { getActivityExecutionInspection } from "../runs/runtimeApi";
 import type { ActivityExecutionInspection, ActivityExecutionInspectionValueSnapshot } from "../workflow-model/workflowTypes";
-import { evaluationSequence } from "../runs/activities/inputInspectionRows";
 import { runtimeValueContextId, RuntimeCapturedValue, RuntimeValueEvidenceCard, RuntimeValueEvidenceResolutionProvider } from "../runs/activities/RuntimeValueEvidence";
 import { WorkflowRunInputField } from "../run-workflow/WorkflowRunInputDialog";
 import { CopyValueButton } from "../executables/executableShared";
@@ -611,10 +610,9 @@ function ActivityTestRunEvidence({
               : inspectionStatus !== "ready" ? <p className="ad-test-run-note">Output evidence is unavailable.</p>
                 : outputSnapshots.length === 0 ? <p className="ad-test-run-note">No output snapshots were recorded for this execution.</p>
                   : <div className="wf-runtime-input-list ad-test-run-value-list" role="list" aria-label="Outputs">
-                    {outputSnapshots.map((snapshot, index) => <RuntimeValueEvidenceCard
-                      key={`${snapshot.name}:${index}`}
+                    {outputSnapshots.map(snapshot => <RuntimeValueEvidenceCard
+                      key={snapshot.evidenceId}
                       snapshot={snapshot}
-                      compactObjects
                       showCaptureMode={false}
                     />)}
                   </div>}
@@ -632,10 +630,9 @@ function ActivityTestRunEvidence({
                     : inspectionStatus !== "ready" ? <p className="ad-test-run-note">Recorded inputs are unavailable.</p>
                       : inputSnapshots.length === 0 ? <p className="ad-test-run-note">No input snapshots were recorded for this execution.</p>
                         : <div className="wf-runtime-input-list ad-test-run-value-list" role="list" aria-label="Recorded inputs">
-                          {inputSnapshots.map((snapshot, index) => <RuntimeValueEvidenceCard
-                            key={`${snapshot.name}:${index}`}
+                          {inputSnapshots.map(snapshot => <RuntimeValueEvidenceCard
+                            key={snapshot.evidenceId}
                             snapshot={snapshot}
-                            compactObjects
                             showCaptureMode={false}
                           />)}
                         </div>}
@@ -799,16 +796,9 @@ function latestSnapshotPerValue(snapshots: ActivityExecutionInspectionValueSnaps
   for (const snapshot of snapshots) {
     const key = snapshot.inputKey?.trim() || snapshot.name;
     const current = latest.get(key);
-    if (!current || compareCaptures(snapshot, current) >= 0) latest.set(key, snapshot);
+    if (!current || (Date.parse(snapshot.capturedAt) || 0) >= (Date.parse(current.capturedAt) || 0)) latest.set(key, snapshot);
   }
   return [...latest.values()];
-}
-
-function compareCaptures(left: ActivityExecutionInspectionValueSnapshot, right: ActivityExecutionInspectionValueSnapshot) {
-  const leftSequence = evaluationSequence(left);
-  const rightSequence = evaluationSequence(right);
-  if (typeof leftSequence === "number" && typeof rightSequence === "number" && leftSequence !== rightSequence) return leftSequence - rightSequence;
-  return (Date.parse(left.capturedAt) || 0) - (Date.parse(right.capturedAt) || 0);
 }
 
 function formatDuration(startedAt?: string | null, completedAt?: string | null) {

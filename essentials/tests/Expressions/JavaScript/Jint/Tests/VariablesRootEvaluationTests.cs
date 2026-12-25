@@ -179,15 +179,19 @@ public sealed partial class VariablesRootEvaluationTests
         Assert.Equal(["a"], reader.Reads);
     }
 
-    [Fact]
-    public async Task Liquid_iterates_the_variables_root_through_the_lookup()
+    [Theory]
+    [InlineData("{% for v in variables %}{{ v[0] }}={{ v[1] }};{% endfor %}", "region=eu;", true)]
+    [InlineData("{{ variables | keys | join: ',' }}", "region", false)]
+    [InlineData("{{ variables | json }}", """{"region":"eu"}""", true)]
+    [InlineData("{{ variables | base64 }}", "eyJyZWdpb24iOiJldSJ9", true)]
+    public async Task Liquid_reads_the_whole_variables_root_through_the_lookup(string template, string expected, bool readsValue)
     {
         await using var provider = BuildProvider();
         var evaluator = provider.GetRequiredService<IPortableExpressionEvaluator>();
         var reader = new Reader { ["region"] = Json("eu") };
         var definition = new ExpressionDefinition(
             "Liquid",
-            "{% for v in variables %}{{ v[0] }}={{ v[1] }};{% endfor %}",
+            template,
             new TypeReference("String"),
             new Dictionary<string, ExpressionParameterBinding>(),
             JsonSerializer.SerializeToElement(new { }),
@@ -195,8 +199,8 @@ public sealed partial class VariablesRootEvaluationTests
 
         var result = await evaluator.EvaluateAsync(new ExpressionEvaluationRequest(definition, new Dictionary<string, JsonElement>(), reader, CancellationToken.None));
 
-        Assert.Equal("region=eu;", result.GetString());
-        Assert.Equal(["region"], reader.Reads);
+        Assert.Equal(expected, result.GetString());
+        Assert.Equal(readsValue ? ["region"] : [], reader.Reads);
     }
 
     [Fact]

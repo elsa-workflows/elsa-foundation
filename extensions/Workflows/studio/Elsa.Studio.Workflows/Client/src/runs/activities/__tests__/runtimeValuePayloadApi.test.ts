@@ -6,11 +6,10 @@ import { getActivityExecutionValuePayload } from "../activityExecutionValuePaylo
 afterEach(clearApiCapabilityCache);
 
 describe("activity execution value payload client", () => {
-  it("uses the advertised templated relation and validates the response identity and capture mode", async () => {
+  it("uses the advertised templated relation and validates the response identity", async () => {
     const response = {
       evidenceId: "evidence/one",
-      captureMode: "DiagnosticSnapshot",
-      payload: { kind: "string", preview: "captured" }
+      payload: "captured"
     };
     const runtime = context(async url => url === "/capabilities" ? capabilitiesWithPayload : response);
     const controller = new AbortController();
@@ -20,7 +19,6 @@ describe("activity execution value payload client", () => {
       "workflow 1",
       "activity/1",
       "evidence/one",
-      "DiagnosticSnapshot",
       controller.signal
     )).resolves.toEqual(response);
 
@@ -31,19 +29,10 @@ describe("activity execution value payload client", () => {
     );
   });
 
-  it.each([
-    [{ evidenceId: "another-evidence", captureMode: "Payload", payload: "value" }, "different capture."],
-    [{ evidenceId: "evidence-1", captureMode: "Payload", payload: "value" }, "different capture mode"]
-  ])("rejects a payload response that does not match its evidence request", async (response, message) => {
-    const runtime = context(async url => url === "/capabilities" ? capabilitiesWithPayload : response);
+  it("rejects a payload response that belongs to another evidence record", async () => {
+    const runtime = context(async url => url === "/capabilities" ? capabilitiesWithPayload : { evidenceId: "another-evidence", payload: "value" });
 
-    await expect(getActivityExecutionValuePayload(
-      runtime,
-      "workflow-1",
-      "activity-1",
-      "evidence-1",
-      "DiagnosticSnapshot"
-    )).rejects.toThrow(message);
+    await expect(getActivityExecutionValuePayload(runtime, "workflow-1", "activity-1", "evidence-1")).rejects.toThrow("different capture.");
   });
 
   it("does not request evidence when the host does not advertise the payload relation", async () => {
@@ -53,8 +42,7 @@ describe("activity execution value payload client", () => {
       runtime,
       "workflow-1",
       "activity-1",
-      "evidence-1",
-      "Payload"
+      "evidence-1"
     )).rejects.toThrow("activity-execution-value-payload");
 
     expect(runtime.http.getJson).toHaveBeenCalledTimes(1);
@@ -65,14 +53,13 @@ describe("activity execution value payload client", () => {
     let resolveCapabilities!: (value: unknown) => void;
     const runtime = context(url => url === "/capabilities"
       ? new Promise(resolve => { resolveCapabilities = resolve; })
-      : Promise.resolve({ evidenceId: "evidence-1", captureMode: "Payload", payload: "value" }));
+      : Promise.resolve({ evidenceId: "evidence-1", payload: "value" }));
     const controller = new AbortController();
     const request = getActivityExecutionValuePayload(
       runtime,
       "workflow-1",
       "activity-1",
       "evidence-1",
-      "Payload",
       controller.signal
     );
 
@@ -89,17 +76,17 @@ describe("activity execution value payload client", () => {
     const oldHost = context(() => new Promise(resolve => { releaseCapabilities = resolve; }));
     const controllers = Array.from({ length: 3 }, () => new AbortController());
     const cancelledRequests = controllers.map(controller => getActivityExecutionValuePayload(
-      oldHost, "workflow-old", "activity-old", "evidence-old", "Payload", controller.signal
+      oldHost, "workflow-old", "activity-old", "evidence-old", controller.signal
     ).catch(error => error));
     const newHost = context(async url => url === "/capabilities"
       ? capabilitiesWithPayload
-      : { evidenceId: "evidence-new", captureMode: "Payload", payload: "new host value" });
+      : { evidenceId: "evidence-new", payload: "new host value" });
 
     try {
       await waitUntil(() => vi.mocked(oldHost.http.getJson).mock.calls.length === 1);
       controllers.forEach(controller => controller.abort());
       const request = getActivityExecutionValuePayload(
-        newHost, "workflow-new", "activity-new", "evidence-new", "Payload"
+        newHost, "workflow-new", "activity-new", "evidence-new"
       );
       await waitUntil(() => vi.mocked(newHost.http.getJson).mock.calls.length === 2);
       await expect(request).resolves.toMatchObject({ payload: "new host value" });
@@ -122,7 +109,7 @@ describe("activity execution value payload client", () => {
       return new Promise(resolve => {
         pending.push(() => {
           active--;
-          resolve({ evidenceId, captureMode: "Payload", payload: evidenceId });
+          resolve({ evidenceId, payload: evidenceId });
         });
       });
     });
@@ -130,8 +117,7 @@ describe("activity execution value payload client", () => {
       runtime,
       "workflow-1",
       "activity-1",
-      `evidence-${index}`,
-      "Payload"
+      `evidence-${index}`
     ));
 
     await waitUntil(() => pending.length === 3);

@@ -22,7 +22,7 @@ internal static class RetryWitness
     private static void CheckUntimedMaterial()
     {
         var workflow = Wf.Workflow("legacy", TestWf.AsBackground(Wf.Node<CallService>("leaf")));
-        var old = $$"""{"workflow":"legacy","root":"leaf","variables":{},"parents":[],"nodes":[{"Id":"leaf","Type":{{JsonSerializer.Serialize(typeof(CallService).FullName)}},"Slot":null,"Background":true,"Children":[],"Connections":[],"Gateways":[],"Captures":[],"Inputs":[]}]}""";
+        var old = $$"""{"workflow":"legacy","root":"leaf","variables":{},"parents":[],"nodes":[{"Id":"leaf","Type":{{JsonSerializer.Serialize(typeof(CallService).Name)}},"Slot":null,"Background":true,"Children":[],"Connections":[],"Gateways":[],"Captures":[],"Inputs":[]}]}""";
         if (NativeRecoveryMaterial.Describe(workflow).ToJsonString() != old)
             throw new InvalidOperationException("An untimed background node changed the legacy Native recovery material bytes.");
         Console.WriteLine("PASS recovery:untimed-background-material-unchanged");

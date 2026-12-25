@@ -13,8 +13,6 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 internal sealed class KernelRecordedValues(KernelRunReader reader, KernelRuns runs, IActivityInspectionContextAsync authorization)
     : IActivityExecutionValuePayloadReader
 {
-    private const RuntimePayloadCaptureMode CaptureMode = RuntimePayloadCaptureMode.Payload;
-
     /// <summary>What an activity execution recorded, without the values themselves.</summary>
     internal async ValueTask<IReadOnlyCollection<ActivityExecutionInspectionValueSnapshot>> ListAsync(KernelRunReader.Run run,
         ActivityExecutionInspectionProjection activity, CancellationToken cancellationToken)
@@ -42,7 +40,7 @@ internal sealed class KernelRecordedValues(KernelRunReader reader, KernelRuns ru
         {
             null => ActivityExecutionValuePayloadReadResult.NotFound(),
             { Payload: { } payload } => ActivityExecutionValuePayloadReadResult.Resolved(
-                new(evidenceId, CaptureMode.ToString(), JsonSerializer.Deserialize<JsonElement>(payload))),
+                new(evidenceId, JsonSerializer.Deserialize<JsonElement>(payload))),
             _ => ActivityExecutionValuePayloadReadResult.Unavailable()
         };
     }
@@ -66,10 +64,9 @@ internal sealed class KernelRecordedValues(KernelRunReader reader, KernelRuns ru
                 ActorRecordedValueKind.Output => ActivityExecutionInspectionValueSubject.ActivityOutput,
                 _ => ActivityExecutionInspectionValueSubject.VariableWrite
             },
-            value.Status == ActorRecordedValueStatus.Recorded ? CaptureMode : RuntimePayloadCaptureMode.MetadataOnly,
+            value.Status == ActorRecordedValueStatus.Recorded ? RuntimePayloadCaptureMode.Payload : RuntimePayloadCaptureMode.MetadataOnly,
             type is null ? null : new RuntimeValueTypeDescriptor(type.CollectionKind.ToString(), type.Alias, null),
             DateTimeOffset.FromUnixTimeMilliseconds(value.RecordedAt),
-            HasPayload: value.Status == ActorRecordedValueStatus.Recorded,
             CaptureReason: Reason(value),
             IsSensitive: withheld,
             Metadata: withheld ? Withheld(value, node) : new Dictionary<string, string>(),

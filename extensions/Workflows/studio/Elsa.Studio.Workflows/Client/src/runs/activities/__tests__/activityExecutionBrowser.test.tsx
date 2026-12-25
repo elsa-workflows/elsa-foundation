@@ -17,7 +17,7 @@ const execution = (id: number, node = "ordinary-node"): ActivityExecutionStateSu
   activityType: "Any.CustomActivity", activityTypeVersion: "1", status: "Completed", executionSequence: id, metadata: {},
   scheduledAt: "2026-10-25T10:00:00Z", startedAt: "2026-10-25T10:00:00Z", completedAt: "2026-10-25T10:00:00.005Z"
 });
-const entry = (id: number): ActivityExecutionBrowseEntry => ({ execution: { ...execution(id), executionSequence: id }, position: id, iterationPosition: id,
+const entry = (id: number): ActivityExecutionBrowseEntry => ({ execution: { ...execution(id), executionSequence: id }, position: id,
   previousActivityExecutionId: id > 1 ? `execution-${id - 1}` : null, nextActivityExecutionId: id < 10 ? `execution-${id + 1}` : null });
 const page = (items = [entry(9), entry(10)]): ActivityExecutionBrowsePage => ({ items, totalCount: 10, previousCursor: "earlier", nextCursor: null });
 const onResolve = vi.fn(), onSelect = vi.fn();
@@ -100,13 +100,13 @@ it("distinguishes unsupported, denied and failed contexts without retained rows"
   vi.mocked(browseActivityExecutions).mockRejectedValue(new Error("offline")); navigator({ refreshKey: 2 });
   await vi.waitFor(() => expect(container.textContent).toContain("could not be loaded")); expect(button("Retry")).toBeTruthy();
 });
-it("groups generic child executions and keeps retries distinct from iterations", async () => {
-  const children = [entry(4), { ...entry(5), attempt: { attemptNumber: 2 } }].map(item => ({ ...item, execution: { ...item.execution, iterationId: `iteration-${item.position}` } }));
+it("groups generic child executions by node", async () => {
+  const children = [entry(4), entry(5)];
   vi.mocked(browseActivityExecutions).mockResolvedValue(page(children)); const enter = vi.fn();
   flushSync(() => root.render(<ChildExecutionBrowser context={context} execution={execution(1, "any-composite")} refreshKey={0} labelFor={() => "Pinned child"} onEnter={enter} onIncident={vi.fn()} />));
   await vi.waitFor(() => expect(button("Child executions")).toBeTruthy());
-  click("Child executions"); await vi.waitFor(() => expect(container.textContent).toContain("Iteration 4"));
-  expect(container.textContent).toContain("Execution 5"); expect(container.textContent).toContain("Attempt 2"); click("Iteration 4");
+  click("Child executions"); await vi.waitFor(() => expect(container.textContent).toContain("Execution 4"));
+  expect(container.textContent).toContain("Execution 5"); click("Execution 4");
   expect(enter).toHaveBeenCalledWith(expect.objectContaining({ position: 4 }));
   expect(browseActivityExecutions).toHaveBeenCalledWith(context, "run", expect.objectContaining({ parentActivityExecutionId: "execution-1", executableNodeId: "ordinary-node" }), expect.any(AbortSignal));
 });
@@ -257,22 +257,20 @@ it("shows an unavailable selection when a refresh replaces the singleton with an
   expect(onSelect).not.toHaveBeenCalled();
 });
 
-it("labels recorded iterations with scope context and keeps attempts as executions", async () => {
-  const iteration = { ...entry(3), execution: { ...execution(3), executionSequence: 3, iterationId: "iteration-3" }, iterationPosition: 3 };
-  const retry = { ...entry(4), execution: { ...execution(4), executionSequence: 4, iterationId: "iteration-3" }, iterationPosition: 3, attempt: { attemptNumber: 2 } };
-  vi.mocked(browseActivityExecutions).mockResolvedValue({ items: [iteration, retry], totalCount: 4, previousCursor: null, nextCursor: null });
+it("labels the occurrence chooser with its scope context", async () => {
+  const [third, fourth] = [entry(3), entry(4)];
+  vi.mocked(browseActivityExecutions).mockResolvedValue({ items: [third, fourth], totalCount: 4, previousCursor: null, nextCursor: null });
   navigator({ selectedActivityExecutionId: "execution-3", contextLabel: "Prepare one item", collapseOnSelect: true });
-  await vi.waitFor(() => expect(container.textContent).toContain("Iteration 3"));
+  await vi.waitFor(() => expect(container.textContent).toContain("Execution 3 of 4"));
   expect(button("Previous occurrence of Prepare one item")).toBeTruthy();
   expect(button("Next occurrence of Prepare one item")).toBeTruthy();
-  expect(button("Choose occurrence of Prepare one item: Iteration 3, recorded execution 3 of 4")).toBeTruthy();
-  click("Iteration 3");
+  expect(button("Choose occurrence of Prepare one item: Execution 3, recorded execution 3 of 4")).toBeTruthy();
+  click("Execution 3 of 4");
   expect(container.querySelector("ol")?.textContent).toContain("Execution 4");
-  expect(container.querySelector("ol")?.textContent).toContain("Attempt 2");
   click("Execution 4");
-  expect(onSelect).toHaveBeenLastCalledWith(retry.execution);
+  expect(onSelect).toHaveBeenLastCalledWith(fourth.execution);
   expect(container.querySelector("ol")).toBeNull();
-  expect(document.activeElement).toBe(button("Choose occurrence of Prepare one item: Iteration 3, recorded execution 3 of 4"));
+  expect(document.activeElement).toBe(button("Choose occurrence of Prepare one item: Execution 3, recorded execution 3 of 4"));
 });
 
 it("does not steal focus after a delayed choice when user moved away", async () => {

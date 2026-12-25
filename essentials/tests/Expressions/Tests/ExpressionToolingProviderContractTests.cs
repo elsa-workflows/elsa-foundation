@@ -369,6 +369,31 @@ public sealed class ExpressionToolingProviderContractTests
         Assert.Equal("Liquid/Syntax", Assert.Single(result.Payload!.Diagnostics).Code);
     }
 
+    [Theory]
+    [InlineData("{{ name | uppercase }}")]
+    [InlineData("{{ name | date: '%Y' }}")]
+    public async Task Liquid_reports_a_filter_a_template_cannot_use(string source)
+    {
+        var scope = CreateScope("Liquid", []);
+
+        var result = await new LiquidExpressionToolingProvider().ValidateAsync(new(scope, source), CancellationToken.None);
+
+        Assert.Equal("Liquid/Filter", Assert.Single(result.Payload!.Diagnostics).Code);
+    }
+
+    [Fact]
+    public async Task Liquid_completes_only_the_filters_a_template_can_use()
+    {
+        const string source = "{{ value | ";
+        var scope = CreateScope("Liquid", []);
+
+        var result = await new LiquidExpressionToolingProvider().GetCompletionsAsync(new(scope, source, new(0, source.Length)), CancellationToken.None);
+
+        var filters = result.Payload!.Items.Where(item => item.Kind == ExpressionSymbolKind.Filter).Select(item => item.Label).ToArray();
+        Assert.Contains("base64", filters);
+        Assert.DoesNotContain("date", filters);
+    }
+
     [Fact]
     public async Task Liquid_exposes_the_composed_Fluid_tags_and_filters()
     {

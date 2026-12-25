@@ -29,7 +29,7 @@ export interface ActivityTimelineEntry {
 }
 
 function parentExecutionId(execution: ActivityExecutionStateSummary): string | null {
-  return execution.parentActivityExecutionId ?? execution.provenance?.parentActivityExecutionId ?? null;
+  return execution.parentActivityExecutionId ?? null;
 }
 
 function executionIncidentCount(execution: ActivityExecutionStateSummary): number {
@@ -187,20 +187,17 @@ export function buildActivityTimelineEntries(activities: readonly ActivityExecut
 
   const visit = (
     item: IndexedActivityExecution,
-    rawDepth: number,
+    depth: number,
     parentId: string | null,
     ancestorIds: readonly string[]
   ) => {
     const id = item.execution.activityExecutionId;
     const children = childrenByParent.get(id) ?? [];
     const stats = computeStats(id);
-    const effectiveDepth = parentId === null && typeof item.execution.callStackDepth === "number" && item.execution.callStackDepth > 0
-      ? item.execution.callStackDepth
-      : rawDepth;
 
     result.push({
       execution: item.execution,
-      depth: Math.min(effectiveDepth, 4),
+      depth: Math.min(depth, 4),
       parentId,
       hasChildren: children.length > 0,
       descendantCount: stats.descendants,
@@ -212,7 +209,7 @@ export function buildActivityTimelineEntries(activities: readonly ActivityExecut
     if (children.length > 0) {
       const nextAncestors = [...ancestorIds, id];
       for (const child of children) {
-        visit(child, effectiveDepth + 1, id, nextAncestors);
+        visit(child, depth + 1, id, nextAncestors);
       }
     }
   };

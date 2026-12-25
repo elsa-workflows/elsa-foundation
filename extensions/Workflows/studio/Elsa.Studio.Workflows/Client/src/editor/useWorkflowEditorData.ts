@@ -8,7 +8,6 @@ import { listActivities, listRecommendedActivityDefinitions } from "../activity-
 import { ApiCapabilityUnavailableError } from "../shared/capabilities";
 import type { RecommendedActivityDefinition } from "../activity-definitions/activityDefinitionTypes";
 import { listExpressionDescriptors } from "../expressions/expressionsApi";
-import { observeReusableActivity } from "../runs/activities/reusableActivityObservability";
 import { isIntrinsicCatalogItem } from "../workflow-model/intrinsicActivities";
 import type { WorkflowErrorInput } from "./editorTypes";
 import { describeWorkflowError } from "./editorHelpers";
@@ -94,11 +93,6 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
       ? activities
       : projectRecommendedPalette(activities, recommendedDefinitions);
     setPaletteCatalog(nextPaletteCatalog);
-    observeReusableActivity({
-      event: "picker-load",
-      surface: "workflow-designer",
-      outcome: nextPaletteCatalog.length > 0 ? "ready" : "empty"
-    });
     setActivityDescriptors(activities.map(toActivityDescriptor));
     setAvailabilityDiagnostics(null);
     setDescriptorStatus("ready");
@@ -162,11 +156,6 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
         // (null, versus a supported listing that returned nothing): the palette then degrades to
         // the full activity catalog instead of blocking the editor or rendering empty.
         if (error instanceof ApiCapabilityUnavailableError) return null;
-        observeReusableActivity({
-          event: "picker-load",
-          surface: "workflow-designer",
-          outcome: "failed"
-        });
         throw error;
       }),
       reloadExpressionDescriptors()

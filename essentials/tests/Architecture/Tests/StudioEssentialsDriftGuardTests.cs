@@ -36,10 +36,12 @@ public sealed class StudioEssentialsDriftGuardTests
     /// <summary>Capability declarations whose projects have independent or interchangeable shell selectors.</summary>
     private static readonly Dictionary<string, IReadOnlyDictionary<string, string[]>> ServerCapabilitySelectors = new(StringComparer.Ordinal)
     {
+        ["Elsa.Workflows.Runtime.KernelApi.csproj"] = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["elsa.api.runtime"] = ["WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeKernelHosting"]
+        },
         ["Elsa.Workflows.Runtime.Api.Http.csproj"] = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            // The shared HTTP library owns this declaration. Each Runtime API host can contribute it.
-            ["elsa.api.runtime"] = ["WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeKernelHosting"],
             ["elsa.api.user-tasks"] = ["WorkflowsRuntimeKernelUserTasksApi"]
         },
         ["Elsa.Secrets.csproj"] = new Dictionary<string, string[]>(StringComparer.Ordinal)

@@ -71,7 +71,7 @@ public sealed class StepWorkflowStateInspectionTests
     }
 
     private static ActivityExecutionInspectionProjection Projection(IReadOnlyDictionary<string, string> metadata) => new(
-        "body", "run", "node", "node", "Test", "1", ActivityExecutionStatus.Completed, null, 0,
-        DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "checkpoint", "checkpoint", DateTimeOffset.UnixEpoch,
-        new(null, null, null, null, null, null, null, null, new Dictionary<string, string>()), [], [], [], metadata);
+        "body", "run", "node", "node", "Test", "1", ActivityExecutionStatus.Completed, 0,
+        DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
+        null, [], [], [], metadata);
 }

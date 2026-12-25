@@ -159,10 +159,10 @@ public sealed class SavedStateMismatchKernelTests
     [Fact]
     public void A_frame_saved_without_an_activity_type_omits_it()
     {
-        var typed = JsonSerializer.Serialize(new Frame { Id = "f2", Node = "warehouse", ActivityType = "Kernel.Native.Event" });
+        var typed = JsonSerializer.Serialize(new Frame { Id = "f2", Node = "warehouse", ActivityType = "Event" });
         var untyped = JsonSerializer.Serialize(new Frame { Id = "f2", Node = "warehouse" });
 
-        Assert.Contains("\"ActivityType\":\"Kernel.Native.Event\"", typed, StringComparison.Ordinal);
+        Assert.Contains("\"ActivityType\":\"Event\"", typed, StringComparison.Ordinal);
         Assert.DoesNotContain("ActivityType", untyped, StringComparison.Ordinal);
     }
 

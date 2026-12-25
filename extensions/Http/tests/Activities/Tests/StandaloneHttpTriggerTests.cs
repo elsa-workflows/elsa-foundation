@@ -97,7 +97,7 @@ public sealed class StandaloneHttpTriggerTests
         await fixture.InvokeAsync();
         Assert.Equal(401, fixture.Http.Response.StatusCode);
         Assert.Equal(0, fixture.Port.Calls);
-        Assert.DoesNotContain("other-private-owner", fixture.Response().GetRawText());
+        Assert.Equal(0, fixture.Http.Response.Body.Length);
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public sealed class StandaloneHttpTriggerTests
                 partial ? [new("private-subscription-b", 1, "Admission", "target-unavailable")] : [], [new("recipient", RuntimeRecipientPhase.Pending)]);
             Receipt = new(RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, selection), false);
             Port = new(Receipt);
-            var collection = new ServiceCollection().AddLogging().AddPersistenceCore(scope.Persistence.Value);
+            var collection = HttpEndpointAuthorizationFixture.Services().AddPersistenceCore(scope.Persistence.Value);
             new Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(collection);
             if (withProcessor) collection.AddSingleton<IRuntimePostCommitOutboxProcessor>(Processor);
             collection.AddScoped<IRuntimeStandaloneHttpResponseReader>(provider => new RetainedReader(
@@ -324,7 +324,7 @@ public sealed class StandaloneHttpTriggerTests
             Port.ReadContext = () => SourceContext.GetAsync();
             middleware = new(new OrdersRoute(), accessor,
                 Microsoft.Extensions.Options.Options.Create(new HttpEndpointOptions { MaxRequestBodyBytes = maxBytes, SyncRequestTimeout = timeout ?? TimeSpan.FromSeconds(3) }),
-                SourceContext, NullLogger<StandaloneHttpTriggerMiddleware>.Instance, Reader, Port, Observer,
+                SourceContext, NullLogger<StandaloneHttpTriggerMiddleware>.Instance, services.GetRequiredService<HttpEndpointAuthorization>(), Reader, Port, Observer,
                 bodyParser: new HttpRequestBodyParser(), scopes: services.GetRequiredService<IPersistenceOperationScopeFactory>(), deliveryStore: Port);
         }
         internal Task InvokeAsync() => middleware.InvokeAsync(Http, _ => throw new InvalidOperationException("The reserved source must own the request."));

@@ -188,9 +188,9 @@ public sealed class StepCorrelationHostRecoveryTests
         return activity;
     }
 
-    private static IEnumerable<(string Id, ActivityExecutionStatus Status, string? Checkpoint, DateTimeOffset? EndedAt)>
+    private static IEnumerable<(string Id, ActivityExecutionStatus Status, DateTimeOffset? EndedAt)>
         CommittedActivityFacts(RunState run) => run.Activities.OrderBy(activity => activity.ActivityExecutionId, StringComparer.Ordinal)
-            .Select(activity => (activity.ActivityExecutionId, activity.Status, activity.LastCheckpointId, activity.CompletedAt));
+            .Select(activity => (activity.ActivityExecutionId, activity.Status, activity.CompletedAt));
 
     private static async Task AssertRunIdentityAsync(Elsa3ImportHost host, string id, PublishedWorkflow published, RunState run,
         WorkflowExecutionStatus status)

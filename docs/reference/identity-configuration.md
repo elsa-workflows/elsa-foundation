@@ -247,7 +247,7 @@ are covered in [Docker: Data Protection keys](../docker.md#data-protection-keys)
 
 The former `ApiSecurity.AllowAnonymous` setting has been removed, and no configuration disables authentication for a
 shell's API routes. Workflow-defined HTTP endpoints are anonymous unless their `HttpEndpoint` activity sets
-`Authorize`; see [Security posture](authentication-architecture.md#7-security-posture).
+`Authorize` or a `Policy`; see [Security posture](authentication-architecture.md#7-security-posture).
 
 ## Same-origin hosting
 

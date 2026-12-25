@@ -76,7 +76,6 @@ function inspectOutput(outputs, outputName, note) {
     checks: [
       inspectKeys("outputs.keys", keys, outputName),
       { field: `${outputName}.isRedacted`, expected: false, actual: safeValue(result?.isRedacted, [true, false]), matched: result?.isRedacted === false },
-      { field: `${outputName}.captureMode`, expected: "Payload", actual: safeValue(result?.captureMode, ["None", "MetadataOnly", "DiagnosticSnapshot", "Payload"]), matched: result?.captureMode === "Payload" },
       { field: `${outputName}.value.type`, expected: "object", actual: valueType, matched: valueType === "object" },
       inspectKeys(`${outputName}.value.keys`, valueKeys, "Note"),
       { field: `${outputName}.value.Note`, expected: note, actual: directPayloadNote, matched: directPayloadNote === "match" },
@@ -460,7 +459,7 @@ try {
     workflow: { name: workflow, definitionId, artifactId: artifact.artifactId, executionId, status: completed.instance.status },
     task: { id: open.id, executionId: completedTask.workflowExecutionId, status: completedTask.status, history: completionEntries, action: "Approve" },
     workflowHistory: { executionId, policyId: history.coverage.policyId, coverage: history.coverage.state, scopeComplete: history.scopeComplete, events },
-    output: { [outputName]: { Note: note }, captureMode: completed.outputs[outputName].captureMode },
+    output: { [outputName]: { Note: note } },
     screenshots
   }, null, 2)}\n`);
 } catch (error) {

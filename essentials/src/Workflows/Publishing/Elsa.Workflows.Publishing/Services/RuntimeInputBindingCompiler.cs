@@ -405,8 +405,7 @@ public sealed class RuntimeInputBindingCompiler(
     }
 
     /// <summary>
-    /// Spec 1231 FR-024: a variable-reference input (<c>VariableReference&lt;T&gt;</c> or
-    /// <c>ReadOnlyVariableReference&lt;T&gt;</c>) must be bound, and only to a declared variable through the
+    /// An input that binds a variable must be bound, and only to a declared variable through the
     /// <c>Variable</c> expression. An unbound one, or one bound to any other expression, is refused, naming the input.
     /// </summary>
     private static void EnsureVariableReferenceBindings(string nodeId, IReadOnlyCollection<InputDefinition> definitions, IReadOnlyCollection<ArgumentState> states)

@@ -119,7 +119,7 @@ public sealed class RegisteredControlFlowTests
 
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         Assert.Single(waiting.Native.Waits);
-        Assert.Equal("Kernel.Native.HostedComposite:Elsa.Switch",
+        Assert.Equal("HostedComposite:Elsa.Switch",
             Assert.Single(waiting.Native.Frames.Values, frame => frame.Node == "switch").ActivityType);
         var store = new InMemoryWorkflowExecutableStore();
         await store.SaveAsync(Executable(root));
@@ -302,7 +302,7 @@ public sealed class RegisteredControlFlowTests
         var waiting = await NativeTurn.StartAsync(model, workflow);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         Assert.Single(waiting.Native.Waits);
-        Assert.Equal($"Kernel.Native.HostedComposite:{type}",
+        Assert.Equal($"HostedComposite:{type}",
             Assert.Single(waiting.Native.Frames.Values, frame => frame.Node == "loop").ActivityType);
 
         var store = new InMemoryWorkflowExecutableStore();

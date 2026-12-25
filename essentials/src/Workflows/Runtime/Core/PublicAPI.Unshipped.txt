@@ -49,11 +49,6 @@ Elsa.Workflows.Runtime.Core.Constants.IncidentResolutionActionKinds
 Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys
 Elsa.Workflows.Runtime.Core.Constants.RuntimePostCommitIntentKinds
 Elsa.Workflows.Runtime.Core.Constants.TriggerNodeMetadata
-Elsa.Workflows.Runtime.Core.Contracts.IActivityExecutionInspectionStore
-Elsa.Workflows.Runtime.Core.Contracts.IActivityExecutionInspectionStore.FindAsync(string! workflowExecutionId, string! activityExecutionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection?>
-Elsa.Workflows.Runtime.Core.Contracts.IActivityExecutionInspectionStore.ListSummariesPageAsync(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage!>
-Elsa.Workflows.Runtime.Core.Contracts.IActivityExecutionInspectionWriter
-Elsa.Workflows.Runtime.Core.Contracts.IActivityExecutionInspectionWriter.SaveAsync(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection! projection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.IActivityTriggerStimulusProvider
 Elsa.Workflows.Runtime.Core.Contracts.IActivityTriggerStimulusProvider.Cardinality.get -> Elsa.Workflows.Runtime.Core.Models.TriggerCardinality
 Elsa.Workflows.Runtime.Core.Contracts.IActivityTriggerStimulusProvider.Describe(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! node) -> Elsa.Workflows.Runtime.Core.Models.ActivityTriggerStimulusResult!
@@ -106,8 +101,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimeExecutionIdGenerator.NewWorkflowEx
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeFaultClassification
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeFaultClassification.FailureCode.get -> string?
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeFaultClassification.IsRetryable.get -> bool
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimePayloadCapturePolicy
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimePayloadCapturePolicy.Decide(Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest! request) -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureDecision!
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver.Default.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver.Resolve(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable! executable) -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
@@ -437,122 +430,6 @@ Elsa.Workflows.Runtime.Core.Models.ActivationChannelDefinition.DisplayName.get -
 Elsa.Workflows.Runtime.Core.Models.ActivationChannelDefinition.DisplayName.set -> void
 Elsa.Workflows.Runtime.Core.Models.ActivationChannelDefinition.Name.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivationChannelDefinition.Name.set -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.ActivityExecutionAttemptLineage(int AttemptNumber, string! FirstAttemptActivityExecutionId, string? PreviousAttemptActivityExecutionId) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.AttemptNumber.get -> int
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.AttemptNumber.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.Deconstruct(out int AttemptNumber, out string! FirstAttemptActivityExecutionId, out string? PreviousAttemptActivityExecutionId) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.Equals(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.FirstAttemptActivityExecutionId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.FirstAttemptActivityExecutionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.PreviousAttemptActivityExecutionId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.PreviousAttemptActivityExecutionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.ActivityExecutionAttemptNavigation(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage! Lineage, string? NextAttemptActivityExecutionId, int TotalAttempts) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.Deconstruct(out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage! Lineage, out string? NextAttemptActivityExecutionId, out int TotalAttempts) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.Equals(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.Lineage.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.Lineage.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.NextAttemptActivityExecutionId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.NextAttemptActivityExecutionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.TotalAttempts.get -> int
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.TotalAttempts.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.ActivityExecutionBoundary(string! Kind, string! DefinitionId, string! DefinitionVersionId, string! Version, string! TemplateHash, Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin! InvocationOrigin, string! ExecutionScopeId, bool HasChildren, int DirectChildCount, long CommittedDescendantCount, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate! Aggregate, bool LayoutAvailable, string? ExecutableNodeId = null) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.Aggregate.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.Aggregate.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.CommittedDescendantCount.get -> long
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.CommittedDescendantCount.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.Deconstruct(out string! Kind, out string! DefinitionId, out string! DefinitionVersionId, out string! Version, out string! TemplateHash, out Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin! InvocationOrigin, out string! ExecutionScopeId, out bool HasChildren, out int DirectChildCount, out long CommittedDescendantCount, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate! Aggregate, out bool LayoutAvailable, out string? ExecutableNodeId) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.DefinitionId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.DefinitionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.DefinitionVersionId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.DefinitionVersionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.DirectChildCount.get -> int
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.DirectChildCount.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.Equals(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.ExecutableNodeId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.ExecutableNodeId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.ExecutionScopeId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.ExecutionScopeId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.HasChildren.get -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.HasChildren.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.InvocationOrigin.get -> Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.InvocationOrigin.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.Kind.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.Kind.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.LayoutAvailable.get -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.LayoutAvailable.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.TemplateHash.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.TemplateHash.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.Version.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.Version.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState.Matched = 1 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState.Mismatched = 2 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState.Unknown = 0 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.AccessBinding.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.AccessBinding.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.ActivityExecutionCursorFailureMetadata(string! CursorClass, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState BoundaryBinding, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState QueryBinding, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState AccessBinding, bool Recoverable, string! RecoveryAction) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.BoundaryBinding.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.BoundaryBinding.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.CursorClass.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.CursorClass.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.Deconstruct(out string! CursorClass, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState BoundaryBinding, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState QueryBinding, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState AccessBinding, out bool Recoverable, out string! RecoveryAction) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.Equals(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.QueryBinding.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorBindingState
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.QueryBinding.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.Recoverable.get -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.Recoverable.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.RecoveryAction.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.RecoveryAction.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.ActivityExecutionHierarchyAggregate(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus Status, long Total, long Scheduled, long Running, long Suspended, long Completed, long Faulted, long Cancelled, long BlockingIncidentCount, long RetryCount, long LastExecutionSequence) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.BlockingIncidentCount.get -> long
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.BlockingIncidentCount.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Cancelled.get -> long
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Cancelled.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Completed.get -> long
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Completed.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Deconstruct(out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus Status, out long Total, out long Scheduled, out long Running, out long Suspended, out long Completed, out long Faulted, out long Cancelled, out long BlockingIncidentCount, out long RetryCount, out long LastExecutionSequence) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Equals(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Faulted.get -> long
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Faulted.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.LastExecutionSequence.get -> long
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.LastExecutionSequence.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.RetryCount.get -> long
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.RetryCount.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Running.get -> long
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Running.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Scheduled.get -> long
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Scheduled.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Status.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Status.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Suspended.get -> long
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Suspended.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Total.get -> long
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Total.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus.Cancelled = 5 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus.Completed = 3 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus.Empty = 0 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus.Faulted = 4 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus.Running = 1 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus.Suspended = 2 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregateStatus
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorException
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorException.ActivityExecutionHierarchyCursorException(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorFailure failure, string! message, System.Exception? innerException = null, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata? metadata = null) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorException.Failure.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorFailure
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorException.Metadata.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorFailure
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorFailure.BindingMismatch = 1 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorFailure
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorFailure.Expired = 2 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorFailure
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorFailure.Invalid = 0 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyCursorFailure
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation.ActivityExecutionId.get -> string!
@@ -601,63 +478,33 @@ Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Activit
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ActivityType.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ActivityTypeVersion.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ActivityTypeVersion.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Attempt.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Attempt.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.AuthoredActivityId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.AuthoredActivityId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.CompletedAt.get -> System.DateTimeOffset?
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.CompletedAt.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.EnclosingExecutionScopeId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.EnclosingExecutionScopeId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Equals(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection? other) -> bool
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ExecutableNodeId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ExecutableNodeId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ExecutionScopeId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ExecutionScopeId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ExecutionSequence.get -> long
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ExecutionSequence.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.FirstCheckpointId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.FirstCheckpointId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Incidents.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentSummary!>!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Incidents.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.LastCheckpointId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.LastCheckpointId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.LastCommittedAt.get -> System.DateTimeOffset?
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.LastCommittedAt.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Metadata.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.OutcomeNames.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.OutcomeNames.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Provenance.get -> Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Provenance.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ScheduledAt.get -> System.DateTimeOffset
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ScheduledAt.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.StartedAt.get -> System.DateTimeOffset?
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.StartedAt.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Status.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Status.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.SubStatus.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.SubStatus.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.SupersededAt.get -> System.DateTimeOffset?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.SupersededAt.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.SupersededByActivityExecutionId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.SupersededByActivityExecutionId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ValueSnapshots.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot!>!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ValueSnapshots.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.WorkflowExecutionId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.WorkflowExecutionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage.ActivityExecutionInspectionSummaryPage(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery! query, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection!>! items, long totalCount, string? nextContinuationToken = null) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage.Equals(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection!>!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage.NextContinuationToken.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage.Page.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeStorePage<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection!>!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage.TotalCount.get -> long
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery.ActivityExecutionInspectionSummaryPageQuery(string! workflowExecutionId, int limit = 100, string? continuationToken = null) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery.WorkflowExecutionId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ActivityExecutionId.get -> string!
@@ -666,8 +513,6 @@ Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ActivityType.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ActivityTypeVersion.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ActivityTypeVersion.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.Attempt.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.Attempt.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.AuthoredActivityId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.AuthoredActivityId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.CompletedAt.get -> System.DateTimeOffset?
@@ -675,32 +520,22 @@ Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.Equals(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection? other) -> bool
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ExecutableNodeId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ExecutableNodeId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ExecutionScopeId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ExecutionScopeId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ExecutionSequence.get -> long
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ExecutionSequence.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.FirstCheckpointId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.FirstCheckpointId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.IncidentCount.get -> int
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.IncidentCount.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.LastCheckpointId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.LastCheckpointId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.LastCommittedAt.get -> System.DateTimeOffset?
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.LastCommittedAt.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.Metadata.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.OutcomeNames.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.OutcomeNames.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.Provenance.get -> Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.Provenance.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ScheduledAt.get -> System.DateTimeOffset
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ScheduledAt.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.StartedAt.get -> System.DateTimeOffset?
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.StartedAt.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.Status.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.Status.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.SubStatus.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.SubStatus.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.WorkflowExecutionId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.WorkflowExecutionId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot
@@ -712,13 +547,7 @@ Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Capt
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.CapturedAt.get -> System.DateTimeOffset
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.CapturedAt.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Equals(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.EvaluationId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.EvaluationId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.EvidenceId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Failure.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Failure.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.HasPayload.get -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.HasPayload.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.InputKey.get -> string?
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.InputKey.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.IsSensitive.get -> bool
@@ -727,10 +556,6 @@ Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Meta
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Metadata.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Name.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Name.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Phase.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Phase.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Sequence.get -> long?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Sequence.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Subject.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Subject.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Type.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeValueTypeDescriptor?
@@ -738,38 +563,6 @@ Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Type
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject.ActivityInput = 0 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject.ActivityOutput = 1 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject.ContainerVariable = 2 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.ActivityExecutionScope(string! ExecutionScopeId, string! WorkflowExecutionId, string! OuterActivityExecutionId, string! DefinitionId, string! DefinitionVersionId, string! Version, string! TemplateHash, Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin! InvocationOrigin, System.Collections.Generic.IReadOnlySet<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability>! Capabilities) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.Capabilities.get -> System.Collections.Generic.IReadOnlySet<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability>!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.Capabilities.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.Deconstruct(out string! ExecutionScopeId, out string! WorkflowExecutionId, out string! OuterActivityExecutionId, out string! DefinitionId, out string! DefinitionVersionId, out string! Version, out string! TemplateHash, out Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin! InvocationOrigin, out System.Collections.Generic.IReadOnlySet<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability>! Capabilities) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.DefinitionId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.DefinitionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.DefinitionVersionId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.DefinitionVersionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.Equals(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.ExecutionScopeId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.ExecutionScopeId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.InvocationOrigin.get -> Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.InvocationOrigin.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.OuterActivityExecutionId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.OuterActivityExecutionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.TemplateHash.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.TemplateHash.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.Version.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.Version.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.WorkflowExecutionId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.WorkflowExecutionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability.Cancellation = 4 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability.DurableValues = 0 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability.Services = 1 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability.Time = 3 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability.Tracing = 2 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability.TriggerEntry = 6 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability.WorkflowRootMutation = 5 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScopeCapability
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus.Cancelled = 6 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus.Completed = 4 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus
@@ -777,7 +570,6 @@ Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus.Faulted = 5 -> Elsa.W
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus.Recovered = 7 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus.Running = 1 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus.Scheduled = 0 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus.Superseded = 8 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus.Suspended = 3 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus.Waiting = 2 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus
 Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin
@@ -802,31 +594,6 @@ Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegmentKind.AuthoredN
 Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegmentKind.NestedPlacement = 4 -> Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegmentKind
 Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegmentKind.TemplateBoundary = 3 -> Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegmentKind
 Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegmentKind.WorkflowRoot = 1 -> Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegmentKind
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance!
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.ActivitySchedulingProvenance(string? ParentActivityExecutionId, string? SchedulingActivityExecutionId, string? SchedulingWorkflowExecutionId, string? BranchId, string? IterationId, string? ExecutionPathId, string? ExecutionScopeId, string? SchedulingCause, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage? Attempt = null) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.Attempt.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage?
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.Attempt.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.BranchId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.BranchId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.Deconstruct(out string? ParentActivityExecutionId, out string? SchedulingActivityExecutionId, out string? SchedulingWorkflowExecutionId, out string? BranchId, out string? IterationId, out string? ExecutionPathId, out string? ExecutionScopeId, out string? SchedulingCause, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage? Attempt) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.Equals(Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.ExecutionPathId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.ExecutionPathId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.ExecutionScopeId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.ExecutionScopeId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.IterationId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.IterationId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.Metadata.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.ParentActivityExecutionId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.ParentActivityExecutionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.SchedulingActivityExecutionId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.SchedulingActivityExecutionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.SchedulingCause.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.SchedulingCause.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.SchedulingWorkflowExecutionId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.SchedulingWorkflowExecutionId.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityTriggerStimulusResult
 Elsa.Workflows.Runtime.Core.Models.ActivityTriggerStimulusResult.Descriptors.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.TriggerStimulusDescriptor!>!
 Elsa.Workflows.Runtime.Core.Models.ActivityTriggerStimulusResult.IsRecognized.get -> bool
@@ -868,59 +635,6 @@ Elsa.Workflows.Runtime.Core.Models.BookmarkState.StimulusType.get -> string!
 Elsa.Workflows.Runtime.Core.Models.BookmarkState.StimulusType.init -> void
 Elsa.Workflows.Runtime.Core.Models.BookmarkState.WorkflowExecutionId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.BookmarkState.WorkflowExecutionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.ContentType.get -> string?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.ContentType.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.DiagnosticSnapshot(string! kind) -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.DisplayName.get -> string?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.DisplayName.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.ItemCount.get -> int?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.ItemCount.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Items.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot!>?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Items.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Kind.get -> string!
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Kind.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Length.get -> int?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Length.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Metadata.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.OmittedCount.get -> int?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.OmittedCount.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Preview.get -> string?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Preview.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Properties.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty!>?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Properties.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Reason.get -> string?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Reason.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.ReferenceId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.ReferenceId.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.ReferenceKind.get -> string?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.ReferenceKind.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Resolution.get -> Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotResolution?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Resolution.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Size.get -> long?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Size.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Truncated.get -> bool?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Truncated.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.TypeName.get -> string?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.TypeName.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Value.get -> object?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot.Value.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty!
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.Deconstruct(out string! Name, out Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot! Value) -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.DiagnosticSnapshotProperty(string! Name, Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot! Value) -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.Equals(Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.Name.get -> string!
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.Name.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.Value.get -> Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshot!
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.Value.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotResolution
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotResolution.CanResolve.get -> bool
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotResolution.CanResolve.init -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotResolution.DiagnosticSnapshotResolution(bool canResolve) -> void
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotResolution.Reason.get -> string?
-Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotResolution.Reason.init -> void
 Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference
 Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference!
 Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference.Deconstruct(out string! StorageProfile, out string! Locator, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
@@ -1351,17 +1065,6 @@ Elsa.Workflows.Runtime.Core.Models.RuntimeInputBindingSource.VariableMember = 7 
 Elsa.Workflows.Runtime.Core.Models.RuntimeInputBindingSource.VariableRead = 3 -> Elsa.Workflows.Runtime.Core.Models.RuntimeInputBindingSource
 Elsa.Workflows.Runtime.Core.Models.RuntimeInputBindingSource.WorkflowRequest = 2 -> Elsa.Workflows.Runtime.Core.Models.RuntimeInputBindingSource
 Elsa.Workflows.Runtime.Core.Models.RuntimeInputBindingSource.WorkflowRequestMember = 6 -> Elsa.Workflows.Runtime.Core.Models.RuntimeInputBindingSource
-Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure
-Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure!
-Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.Code.get -> string!
-Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.Code.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.Deconstruct(out string! Code, out string! Message, out string? IncidentId) -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.Equals(Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.IncidentId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.IncidentId.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.Message.get -> string!
-Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.Message.init -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.RuntimeInputEvaluationFailure(string! Code, string! Message, string? IncidentId = null) -> void
 Elsa.Workflows.Runtime.Core.Models.RuntimeModelMetadata
 Elsa.Workflows.Runtime.Core.Models.RuntimeOutputCapture
 Elsa.Workflows.Runtime.Core.Models.RuntimeOutputCapture.CaptureOnSuccessfulCompletion.get -> bool
@@ -1374,37 +1077,7 @@ Elsa.Workflows.Runtime.Core.Models.RuntimeOutputCapture.Storage.get -> Elsa.Work
 Elsa.Workflows.Runtime.Core.Models.RuntimeOutputCapture.StorageDriverKey.get -> string!
 Elsa.Workflows.Runtime.Core.Models.RuntimeOutputCapture.Type.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeValueTypeDescriptor!
 Elsa.Workflows.Runtime.Core.Models.RuntimeOutputCapture.ValueId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureDecision
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureDecision.CapturesEvidence.get -> bool
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureDecision.CapturesPayload.get -> bool
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureDecision.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureDecision.Mode.get -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureDecision.Reason.get -> string!
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureDecision.RuntimePayloadCaptureDecision(Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode mode, string! reason, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null) -> void
 Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode.DiagnosticSnapshot = 2 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode.MetadataOnly = 1 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode.None = 0 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode.Payload = 3 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest.ActivityExecutionId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest.IsSensitive.get -> bool
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest.RequestedAt.get -> System.DateTimeOffset
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest.RuntimePayloadCaptureRequest(Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject subject, string! workflowExecutionId, System.DateTimeOffset requestedAt, string? activityExecutionId = null, string? valueName = null, Elsa.Workflows.Runtime.Core.Models.RuntimeValueTypeDescriptor? type = null, bool isSensitive = false, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null) -> void
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest.Subject.get -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest.Type.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeValueTypeDescriptor?
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest.ValueName.get -> string?
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureRequest.WorkflowExecutionId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject.ActivityInput = 2 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject.ActivityOutput = 3 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject.ContainerVariable = 7 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject.Diagnostic = 6 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject.DurableValue = 4 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject.Incident = 5 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject.WorkflowInput = 0 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject.WorkflowOutput = 1 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject
 Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxClaim
 Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxClaim.ClaimedAt.get -> System.DateTimeOffset
 Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxClaim.FencingToken.get -> long
@@ -2308,28 +1981,6 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableStartPolicyContext.Requeste
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableStartPolicyContext.RunKind.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableStartPolicyContext.TenantId.get -> string?
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableStartPolicyContext.WorkflowExecutableStartPolicyContext(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity! executable, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableStartAuthorityKind authorityKind, string! requestedBy, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionAuthoritySnapshot! authority, Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind runKind, string? tenantId = null, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionPartition? partition = null, int dispatchNestingDepth = 0) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities.DistributedPlacement = 2 -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities.DurableTimers = 8 -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities.InProcessMailbox = 1 -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities.LeaseFencing = 4 -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities.None = 0 -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities.Passivation = 16 -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor.ActivatedAt.get -> System.DateTimeOffset
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor.AgentId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor.Capabilities.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor.LastCheckpointId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor.ProviderName.get -> string!
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor.Status.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorStatus
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor.WorkflowExecutionActorDescriptor(string! workflowExecutionId, string! agentId, string! providerName, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorStatus status, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorCapabilities capabilities, System.DateTimeOffset activatedAt, string? lastCheckpointId = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor.WorkflowExecutionId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorStatus
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorStatus.Active = 0 -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorStatus
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorStatus.Passivated = 2 -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorStatus
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorStatus.Passivating = 1 -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorStatus
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorStatus.Unavailable = 3 -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorStatus
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionAuthoritySnapshot
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionAuthoritySnapshot.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionAuthoritySnapshot.RootInitiator.get -> string!
@@ -2382,12 +2033,10 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchRequest.Trigger
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchRequest.Variables.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchRequest.WorkflowExecutionId.get -> string?
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.Agent.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor!
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.CommandDispatch.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchResult!
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.PinnedExecutable.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity!
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.PinnedSource.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceProvenance?
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.WorkflowExecutionId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.WorkflowExecutionStartDispatchResult(string! workflowExecutionId, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity! pinnedExecutable, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchResult! commandDispatch, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor! agent, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceProvenance? pinnedSource = null) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState!
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState.Authority.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionAuthoritySnapshot?
@@ -2764,21 +2413,6 @@ override Elsa.Workflows.Runtime.Core.Contracts.RuntimeSecretResolutionRequest.To
 override Elsa.Workflows.Runtime.Core.Extensions.WorkflowTestScopeProviderRegistration.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Extensions.WorkflowTestScopeProviderRegistration.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Extensions.WorkflowTestScopeProviderRegistration.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation.ToString() -> string!
@@ -2788,40 +2422,24 @@ override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentSummary.ToS
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery!
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegment.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegment.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegment.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.ActivityTypeStatusEntry.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.ActivityTypeStatusEntry.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.ActivityTypeStatusEntry.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.BookmarkState.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.BookmarkState.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.BookmarkState.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference.ToString() -> string!
@@ -2878,9 +2496,6 @@ override Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPage
 override Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.RuntimeRequirementCheckResult.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.RuntimeRequirementCheckResult.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.RuntimeRequirementCheckResult.ToString() -> string!
@@ -3083,7 +2698,6 @@ override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery.
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot.ToString() -> string!
-override sealed Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest? other) -> bool
 override sealed Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleActivationPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest? other) -> bool
 override sealed Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest? other) -> bool
 override sealed Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReferenceArtifactPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest? other) -> bool
@@ -3138,16 +2752,6 @@ static Elsa.Workflows.Runtime.Core.Exceptions.SecretBindingDiagnostics.WithheldV
 static Elsa.Workflows.Runtime.Core.Extensions.TestScopeProviderRegistrationExtensions.ClaimWorkflowTestScopeProvider(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Type! providerType, bool isInMemoryDefault = false) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Workflows.Runtime.Core.Extensions.WorkflowTestScopeProviderRegistration.operator !=(Elsa.Workflows.Runtime.Core.Extensions.WorkflowTestScopeProviderRegistration? left, Elsa.Workflows.Runtime.Core.Extensions.WorkflowTestScopeProviderRegistration? right) -> bool
 static Elsa.Workflows.Runtime.Core.Extensions.WorkflowTestScopeProviderRegistration.operator ==(Elsa.Workflows.Runtime.Core.Extensions.WorkflowTestScopeProviderRegistration? left, Elsa.Workflows.Runtime.Core.Extensions.WorkflowTestScopeProviderRegistration? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptNavigation? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBoundary? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionCursorFailureMetadata? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionHierarchyAggregate? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation.From(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! metadata) -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation?
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentCausation? right) -> bool
@@ -3156,34 +2760,22 @@ static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentSummary.opera
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentSummary.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentSummary? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentSummary? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPage? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryPageQuery? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.FromProjection(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection! projection) -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection!
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.MarkWithheld(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! metadata, Elsa.Workflows.Runtime.Core.Models.WithheldValue? withheld) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionScope? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin.Empty.get -> Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin!
 static Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin? left, Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin? left, Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegment.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegment? left, Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegment? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegment.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegment? left, Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOriginSegment? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.Empty.get -> Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance!
-static Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.From(string! workflowExecutionId, string? parentActivityExecutionId, string? schedulingActivityExecutionId, string? branchId, string? iterationId, string? executionPathId, string? executionScopeId, string? schedulingCause, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage? attempt = null) -> Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance!
-static Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance? left, Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance? left, Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityTriggerStimulusResult.Recognized(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.TriggerStimulusDescriptor!>! descriptors) -> Elsa.Workflows.Runtime.Core.Models.ActivityTriggerStimulusResult!
 static Elsa.Workflows.Runtime.Core.Models.ActivityTypeStatusEntry.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityTypeStatusEntry? left, Elsa.Workflows.Runtime.Core.Models.ActivityTypeStatusEntry? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.ActivityTypeStatusEntry.operator ==(Elsa.Workflows.Runtime.Core.Models.ActivityTypeStatusEntry? left, Elsa.Workflows.Runtime.Core.Models.ActivityTypeStatusEntry? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.BookmarkState.operator !=(Elsa.Workflows.Runtime.Core.Models.BookmarkState? left, Elsa.Workflows.Runtime.Core.Models.BookmarkState? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.BookmarkState.operator ==(Elsa.Workflows.Runtime.Core.Models.BookmarkState? left, Elsa.Workflows.Runtime.Core.Models.BookmarkState? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.operator !=(Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty? left, Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty.operator ==(Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty? left, Elsa.Workflows.Runtime.Core.Models.DiagnosticSnapshotProperty? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference.operator !=(Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference? left, Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference.operator ==(Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference? left, Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.DurableValueState.operator !=(Elsa.Workflows.Runtime.Core.Models.DurableValueState? left, Elsa.Workflows.Runtime.Core.Models.DurableValueState? right) -> bool
@@ -3234,8 +2826,6 @@ static Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQu
 static Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery.operator ==(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery? left, Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtifactPageQuery? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RoutingStructureMaterializationDiagnostics.Count.get -> long
 static Elsa.Workflows.Runtime.Core.Models.RoutingStructureMaterializationDiagnostics.Reset() -> void
-static Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.operator !=(Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure? left, Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure.operator ==(Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure? left, Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RuntimeModelMetadata.AreEqual(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! left, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RuntimeModelMetadata.Snapshot(System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 static Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxClaimTransitions.CanClaim(Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxItem! item, Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxClaimRequest! request) -> bool
@@ -3488,8 +3078,6 @@ Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseQuery.ParentActivityEx
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseQuery.WorkflowExecutionId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseQuery.AnchorActivityExecutionId.get -> string?
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowsePage.ActivityExecutionBrowsePage(long TotalCount, long Offset, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseEntry!>! Items) -> void
-Elsa.Workflows.Runtime.Core.Contracts.IActivityExecutionInspectionStore.SupportsExecutionBrowsing.get -> bool
-Elsa.Workflows.Runtime.Core.Contracts.IActivityExecutionInspectionStore.BrowseAsync(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowsePage!>
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseEntry
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseEntry.ToString() -> string!
 static Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseEntry.operator !=(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseEntry? left, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseEntry? right) -> bool
@@ -3516,10 +3104,6 @@ override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseQuery.Equals(
 override sealed Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseQuery.Equals(Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest? other) -> bool
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseQuery.Equals(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseQuery? other) -> bool
 override Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseQuery.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseQuery!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseEntry.Deconstruct(out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection! Execution, out long Position, out string? PreviousActivityExecutionId, out string? NextActivityExecutionId, out long? IterationPosition) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseEntry.IterationPosition.get -> long?
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseEntry.IterationPosition.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseEntry.ActivityExecutionBrowseEntry(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection! Execution, long Position, string? PreviousActivityExecutionId, string? NextActivityExecutionId, long? IterationPosition = null) -> void
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableRootWriteLeaseManager.ExecuteAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity!>! roots, string! leaseId, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! write, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableSourceReferenceWriter.TryDeleteDoomedAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference! expectedDoomedReference, System.DateTimeOffset now, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableDeletionGuard! deletionGuard, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableRootWriteLeaseManager.ExecuteFencedAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity!>! roots, string! leaseId, System.Func<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableRootWriteLease!>!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! write, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
@@ -4150,15 +3734,11 @@ Elsa.Workflows.Runtime.Core.Contracts.IWorkflowRunInspection
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowRunInspection.GetAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails?>
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution!
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.AttemptNumber.get -> int?
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.AttemptNumber.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution? other) -> bool
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.Incidents.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident!>!
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.Incidents.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.ParentActivityExecutionId.get -> string?
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.ParentActivityExecutionId.init -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.SchedulingActivityExecutionId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.SchedulingActivityExecutionId.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.StateView.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionStateView!
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.StateView.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.Summary.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary!
@@ -4200,8 +3780,6 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary.StartedA
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary.StartedAt.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary.Status.get -> string!
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary.Status.init -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary.SubStatus.get -> string?
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary.SubStatus.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails!
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.Activities.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityPage!
@@ -6129,27 +5707,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStandaloneRecipient.Select
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStandaloneRecipient.CanAdmit(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source, Elsa.Workflows.Runtime.Core.Models.RuntimeSubscriptionRecipient! recipient) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowHttpConnectionApplier
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowHttpConnectionApplier.ApplyAsync(System.Net.Http.HttpRequestMessage! request, string! name, string! tenantId, Elsa.Workflows.Runtime.Core.Contracts.IRuntimeSecretMask! mask, string! executionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.<Clone>$() -> Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection!
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.CaptureMode.get -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode?
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.CaptureMode.init -> void
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.CapturedAt.get -> System.DateTimeOffset
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.CapturedAt.init -> void
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.Deconstruct(out string! Name, out System.Text.Json.JsonElement? Value, out bool IsRedacted, out string? RedactionReason, out Elsa.Workflows.Runtime.Core.Models.RuntimeValueTypeDescriptor! Type, out System.DateTimeOffset CapturedAt) -> void
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.Equals(Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection? other) -> bool
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.IsRedacted.get -> bool
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.IsRedacted.init -> void
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.Name.get -> string!
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.Name.init -> void
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.RedactionReason.get -> string?
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.RedactionReason.init -> void
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.Type.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeValueTypeDescriptor!
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.Type.init -> void
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.Value.get -> System.Text.Json.JsonElement?
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.Value.init -> void
-Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.WorkflowOutputProjection(string! Name, System.Text.Json.JsonElement? Value, bool IsRedacted, string? RedactionReason, Elsa.Workflows.Runtime.Core.Models.RuntimeValueTypeDescriptor! Type, System.DateTimeOffset CapturedAt) -> void
-static Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.operator !=(Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection? left, Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection? right) -> bool
-static Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.operator ==(Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection? left, Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection? right) -> bool
 Elsa.Workflows.Runtime.Core.Constants.RuntimeIncidentFailureTypes
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeIncidentFailureTypes.SchedulerWorkPoisoned = "SchedulerWorkPoisoned" -> string!
 const Elsa.Workflows.Runtime.Core.Models.RuntimeOutputCapture.WorkflowVariableValueIdPrefix = "variable:" -> string!
@@ -6259,14 +5816,9 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimeRecoveryContinuationCodec.DecodeJs
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeRecoveryContinuationCodec.EncodeJson(string! purpose, System.ReadOnlySpan<byte> payload) -> string!
 Elsa.Workflows.Runtime.Core.Exceptions.WorkflowExecutableStartRejectedException.InputPath.get -> string?
 Elsa.Workflows.Runtime.Core.Exceptions.WorkflowExecutableStartRejectedException.InputPath.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject.VariableWrite = 3 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.CausedBy.get -> System.Collections.Generic.IReadOnlyList<string!>?
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.CausedBy.init -> void
-Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance.WithCausedBy(System.Collections.Generic.IEnumerable<string?>? causedBy) -> Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance!
 Elsa.Workflows.Runtime.Core.Models.RuntimeExpressionBinding.RuntimeExpressionBinding(string! language, string! expression, Elsa.Workflows.Runtime.Core.Models.RuntimeValueTypeDescriptor? resultType = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Expressions.Core.Models.ExpressionParameterBinding!>? parameters = null, System.Text.Json.JsonElement? options = null, string? capabilityProfile = null, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Core.Models.ValueConversionPlan!>? parameterConversionPlans = null, Elsa.Expressions.Core.Models.VariableReadFallback? variableReadFallback = null) -> void
 Elsa.Workflows.Runtime.Core.Models.RuntimeExpressionBinding.VariableReadFallback.get -> Elsa.Expressions.Core.Models.VariableReadFallback?
 Elsa.Workflows.Runtime.Core.Models.RuntimeJsonHashProjection
-Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject.VariableWrite = 8 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureSubject
 Elsa.Workflows.Runtime.Core.Models.ScriptBodyReadPlan
 Elsa.Workflows.Runtime.Core.Models.ScriptBodyReadPlan.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ScriptBodyReadPlan!
 Elsa.Workflows.Runtime.Core.Models.ScriptBodyReadPlan.Equals(Elsa.Workflows.Runtime.Core.Models.ScriptBodyReadPlan? other) -> bool
@@ -6852,9 +6404,6 @@ override Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleOcc
 override Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleOccurrenceOrigin.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleOccurrenceOrigin.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeKernelScheduleOccurrenceOrigin.ToString() -> string!
-override Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Services.Values.WorkflowOutputProjection.ToString() -> string!
 static Elsa.Workflows.Runtime.Core.Background.BackgroundEligibility.Check(Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilitySubject! subject) -> Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityRefusal?
 static Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilitySubject.ForPinnedNode(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! node) -> Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilitySubject!
 static Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence.operator !=(Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence? left, Elsa.Workflows.Runtime.Core.Contracts.PublishedActivityTestRunEvidence? right) -> bool
@@ -6965,20 +6514,21 @@ Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.TooLarge = 
 Elsa.Workflows.Runtime.Core.Models.RuntimeIngressWaitCandidate.RuntimeIngressWaitCandidate(string! stimulusType, string! stimulusHash, System.Text.Json.JsonElement? input, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! metadata, Elsa.Primitives.Models.ValueTypeDescriptor? payloadType = null, string? providerId = null) -> void
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskRecord.Deconstruct(out string! Id, out string! TenantId, out string! WorkflowExecutionId, out string! InvocationId, out string! ExecutableNodeId, out string! OperationKey, out string! Title, out string? Description, out string? AssigneeId, out string? GroupId, out string? ClaimantId, out System.Collections.Generic.IReadOnlyList<string!>! Actions, out System.Collections.Generic.IReadOnlyList<string!>! OptionalFormActions, out Elsa.Workflows.Runtime.Core.UserTasks.UserTaskForm? Form, out System.Text.Json.JsonElement Prefill, out Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus Status, out long Revision, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset UpdatedAt, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.UserTasks.UserTaskHistory!>! History, out Elsa.Workflows.Runtime.Core.UserTasks.UserTaskDecision? Decision) -> void
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskRecord.UserTaskRecord(string! Id, string! TenantId, string! WorkflowExecutionId, string! InvocationId, string! ExecutableNodeId, string! OperationKey, string! Title, string? Description, string? AssigneeId, string? GroupId, string? ClaimantId, System.Collections.Generic.IReadOnlyList<string!>! Actions, System.Collections.Generic.IReadOnlyList<string!>! OptionalFormActions, Elsa.Workflows.Runtime.Core.UserTasks.UserTaskForm? Form, System.Text.Json.JsonElement Prefill, Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus Status, long Revision, System.DateTimeOffset CreatedAt, System.DateTimeOffset UpdatedAt, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.UserTasks.UserTaskHistory!>! History, Elsa.Workflows.Runtime.Core.UserTasks.UserTaskDecision? Decision = null) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.ActivityExecutionInspectionValueSnapshot(string! EvidenceId, string! Name, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject Subject, Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode CaptureMode, Elsa.Workflows.Runtime.Core.Models.RuntimeValueTypeDescriptor? Type, System.DateTimeOffset CapturedAt, bool HasPayload, string! CaptureReason, bool IsSensitive, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, string? InputKey = null, string? EvaluationId = null, string? Phase = null, long? Sequence = null, Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure? Failure = null) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Deconstruct(out string! EvidenceId, out string! Name, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject Subject, out Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode CaptureMode, out Elsa.Workflows.Runtime.Core.Models.RuntimeValueTypeDescriptor? Type, out System.DateTimeOffset CapturedAt, out bool HasPayload, out string! CaptureReason, out bool IsSensitive, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, out string? InputKey, out string? EvaluationId, out string? Phase, out long? Sequence, out Elsa.Workflows.Runtime.Core.Models.RuntimeInputEvaluationFailure? Failure) -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.EvidenceId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.JobDelivery.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.JobDelivery!
-Elsa.Workflows.Runtime.Core.Models.JobDelivery.Deconstruct(out string! Reference, out string! JobName) -> void
 Elsa.Workflows.Runtime.Core.Models.JobDelivery.Equals(Elsa.Workflows.Runtime.Core.Models.JobDelivery? other) -> bool
 override Elsa.Workflows.Runtime.Core.Models.JobDelivery.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.JobDelivery.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.JobDelivery.ToString() -> string!
 static Elsa.Workflows.Runtime.Core.Models.JobDelivery.operator !=(Elsa.Workflows.Runtime.Core.Models.JobDelivery? left, Elsa.Workflows.Runtime.Core.Models.JobDelivery? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.JobDelivery.operator ==(Elsa.Workflows.Runtime.Core.Models.JobDelivery? left, Elsa.Workflows.Runtime.Core.Models.JobDelivery? right) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.Description.get -> string!
+Elsa.Workflows.Runtime.Core.Models.ActivationStrategyBuiltIns
+const Elsa.Workflows.Runtime.Core.Models.ActivationStrategyBuiltIns.Singleton = "Singleton" -> string!
+const Elsa.Workflows.Runtime.Core.Models.ActivationStrategyBuiltIns.CorrelatedSingleton = "CorrelatedSingleton" -> string!
+const Elsa.Workflows.Runtime.Core.Models.ActivationStrategyBuiltIns.Correlation = "Correlation" -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.Alias.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.Description.get -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.DisplayName.get -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.GetExclusiveKey(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext! context) -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.RequiresCorrelationId.get -> bool
@@ -6998,16 +6548,25 @@ override Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.ToString()
 static Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? left, Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? left, Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? right) -> bool
 Elsa.Workflows.Runtime.Core.Models.WithheldValueKind.Sensitive = 1 -> Elsa.Workflows.Runtime.Core.Models.WithheldValueKind
-Elsa.Workflows.Runtime.Core.Models.ActivationStrategyBuiltIns
-const Elsa.Workflows.Runtime.Core.Models.ActivationStrategyBuiltIns.Singleton = "Singleton" -> string!
-const Elsa.Workflows.Runtime.Core.Models.ActivationStrategyBuiltIns.CorrelatedSingleton = "CorrelatedSingleton" -> string!
-const Elsa.Workflows.Runtime.Core.Models.ActivationStrategyBuiltIns.Correlation = "Correlation" -> string!
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ActivityExecutionInspectionProjection(string! ActivityExecutionId, string! WorkflowExecutionId, string! ExecutableNodeId, string! AuthoredActivityId, string! ActivityType, string! ActivityTypeVersion, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus Status, string? SubStatus, long ExecutionSequence, System.DateTimeOffset ScheduledAt, System.DateTimeOffset? StartedAt, System.DateTimeOffset? CompletedAt, string? FirstCheckpointId, string? LastCheckpointId, System.DateTimeOffset? LastCommittedAt, Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance! Provenance, System.Collections.Generic.IReadOnlyCollection<string!>! OutcomeNames, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentSummary!>! Incidents, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot!>! ValueSnapshots, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, string? ExecutionScopeId = null, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage? Attempt = null, string? SupersededByActivityExecutionId = null, System.DateTimeOffset? SupersededAt = null) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Deconstruct(out string! ActivityExecutionId, out string! WorkflowExecutionId, out string! ExecutableNodeId, out string! AuthoredActivityId, out string! ActivityType, out string! ActivityTypeVersion, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus Status, out string? SubStatus, out long ExecutionSequence, out System.DateTimeOffset ScheduledAt, out System.DateTimeOffset? StartedAt, out System.DateTimeOffset? CompletedAt, out string? FirstCheckpointId, out string? LastCheckpointId, out System.DateTimeOffset? LastCommittedAt, out Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance! Provenance, out System.Collections.Generic.IReadOnlyCollection<string!>! OutcomeNames, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentSummary!>! Incidents, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot!>! ValueSnapshots, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, out string? ExecutionScopeId, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage? Attempt, out string? SupersededByActivityExecutionId, out System.DateTimeOffset? SupersededAt) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ActivityExecutionInspectionSummaryProjection(string! ActivityExecutionId, string! WorkflowExecutionId, string! ExecutableNodeId, string! AuthoredActivityId, string! ActivityType, string! ActivityTypeVersion, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus Status, string? SubStatus, long ExecutionSequence, System.DateTimeOffset ScheduledAt, System.DateTimeOffset? StartedAt, System.DateTimeOffset? CompletedAt, string? FirstCheckpointId, string? LastCheckpointId, System.DateTimeOffset? LastCommittedAt, Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance! Provenance, System.Collections.Generic.IReadOnlyCollection<string!>! OutcomeNames, int IncidentCount, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, string? ExecutionScopeId = null, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage? Attempt = null) -> void
-Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.Deconstruct(out string! ActivityExecutionId, out string! WorkflowExecutionId, out string! ExecutableNodeId, out string! AuthoredActivityId, out string! ActivityType, out string! ActivityTypeVersion, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus Status, out string? SubStatus, out long ExecutionSequence, out System.DateTimeOffset ScheduledAt, out System.DateTimeOffset? StartedAt, out System.DateTimeOffset? CompletedAt, out string? FirstCheckpointId, out string? LastCheckpointId, out System.DateTimeOffset? LastCommittedAt, out Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance! Provenance, out System.Collections.Generic.IReadOnlyCollection<string!>! OutcomeNames, out int IncidentCount, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, out string? ExecutionScopeId, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionAttemptLineage? Attempt) -> void
 Elsa.Workflows.Runtime.Core.Models.RuntimeHistoryQuery.RuntimeHistoryQuery(string! workflowExecutionId, int limit = 100, string? continuationToken = null, string? activityExecutionId = null, bool includeDescendants = false, string? name = null, string? search = null, string? accessBinding = null) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.Deconstruct(out Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary! Summary, out string? ParentActivityExecutionId, out string? SchedulingActivityExecutionId, out int? AttemptNumber, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident!>! Incidents, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionValue!>! Values, out Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionStateView! StateView) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.WorkflowRunInspectionActivityExecution(Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary! Summary, string? ParentActivityExecutionId, string? SchedulingActivityExecutionId, int? AttemptNumber, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident!>! Incidents, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionValue!>! Values, Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionStateView! StateView) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary.Deconstruct(out string! ActivityExecutionId, out string! ExecutableNodeId, out string! AuthoredActivityId, out string! ActivityType, out string! ActivityTypeVersion, out string! Status, out string? SubStatus, out long ExecutionSequence, out System.DateTimeOffset ScheduledAt, out System.DateTimeOffset? StartedAt, out System.DateTimeOffset? CompletedAt, out System.Collections.Generic.IReadOnlyList<string!>! OutcomeNames, out int IncidentCount) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary.WorkflowRunInspectionActivitySummary(string! ActivityExecutionId, string! ExecutableNodeId, string! AuthoredActivityId, string! ActivityType, string! ActivityTypeVersion, string! Status, string? SubStatus, long ExecutionSequence, System.DateTimeOffset ScheduledAt, System.DateTimeOffset? StartedAt, System.DateTimeOffset? CompletedAt, System.Collections.Generic.IReadOnlyList<string!>! OutcomeNames, int IncidentCount) -> void
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseEntry.ActivityExecutionBrowseEntry(Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection! Execution, long Position, string? PreviousActivityExecutionId, string? NextActivityExecutionId) -> void
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBrowseEntry.Deconstruct(out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection! Execution, out long Position, out string? PreviousActivityExecutionId, out string? NextActivityExecutionId) -> void
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ActivityExecutionInspectionProjection(string! ActivityExecutionId, string! WorkflowExecutionId, string! ExecutableNodeId, string! AuthoredActivityId, string! ActivityType, string! ActivityTypeVersion, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus Status, long ExecutionSequence, System.DateTimeOffset ScheduledAt, System.DateTimeOffset? StartedAt, System.DateTimeOffset? CompletedAt, System.DateTimeOffset? LastCommittedAt, string? ParentActivityExecutionId, System.Collections.Generic.IReadOnlyCollection<string!>! OutcomeNames, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentSummary!>! Incidents, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot!>! ValueSnapshots, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.Deconstruct(out string! ActivityExecutionId, out string! WorkflowExecutionId, out string! ExecutableNodeId, out string! AuthoredActivityId, out string! ActivityType, out string! ActivityTypeVersion, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus Status, out long ExecutionSequence, out System.DateTimeOffset ScheduledAt, out System.DateTimeOffset? StartedAt, out System.DateTimeOffset? CompletedAt, out System.DateTimeOffset? LastCommittedAt, out string? ParentActivityExecutionId, out System.Collections.Generic.IReadOnlyCollection<string!>! OutcomeNames, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionIncidentSummary!>! Incidents, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot!>! ValueSnapshots, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ParentActivityExecutionId.get -> string?
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.ParentActivityExecutionId.init -> void
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ActivityExecutionInspectionSummaryProjection(string! ActivityExecutionId, string! WorkflowExecutionId, string! ExecutableNodeId, string! AuthoredActivityId, string! ActivityType, string! ActivityTypeVersion, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus Status, long ExecutionSequence, System.DateTimeOffset ScheduledAt, System.DateTimeOffset? StartedAt, System.DateTimeOffset? CompletedAt, System.DateTimeOffset? LastCommittedAt, string? ParentActivityExecutionId, System.Collections.Generic.IReadOnlyCollection<string!>! OutcomeNames, int IncidentCount, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.Deconstruct(out string! ActivityExecutionId, out string! WorkflowExecutionId, out string! ExecutableNodeId, out string! AuthoredActivityId, out string! ActivityType, out string! ActivityTypeVersion, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionStatus Status, out long ExecutionSequence, out System.DateTimeOffset ScheduledAt, out System.DateTimeOffset? StartedAt, out System.DateTimeOffset? CompletedAt, out System.DateTimeOffset? LastCommittedAt, out string? ParentActivityExecutionId, out System.Collections.Generic.IReadOnlyCollection<string!>! OutcomeNames, out int IncidentCount, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ParentActivityExecutionId.get -> string?
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionSummaryProjection.ParentActivityExecutionId.init -> void
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.ActivityExecutionInspectionValueSnapshot(string! EvidenceId, string! Name, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject Subject, Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode CaptureMode, Elsa.Workflows.Runtime.Core.Models.RuntimeValueTypeDescriptor? Type, System.DateTimeOffset CapturedAt, string! CaptureReason, bool IsSensitive, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, string? InputKey = null) -> void
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSnapshot.Deconstruct(out string! EvidenceId, out string! Name, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject Subject, out Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode CaptureMode, out Elsa.Workflows.Runtime.Core.Models.RuntimeValueTypeDescriptor? Type, out System.DateTimeOffset CapturedAt, out string! CaptureReason, out bool IsSensitive, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, out string? InputKey) -> void
+Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject.VariableWrite = 2 -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionValueSubject
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.Deconstruct(out string! Reference, out string! JobName, out string! Pool) -> void
+Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode.MetadataOnly = 0 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode
+Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode.Payload = 1 -> Elsa.Workflows.Runtime.Core.Models.RuntimePayloadCaptureMode
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.WorkflowExecutionStartDispatchResult(string! workflowExecutionId, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity! pinnedExecutable, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchResult! commandDispatch, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceProvenance? pinnedSource = null) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.Deconstruct(out Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary! Summary, out string? ParentActivityExecutionId, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident!>! Incidents, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionValue!>! Values, out Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionStateView! StateView) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityExecution.WorkflowRunInspectionActivityExecution(Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary! Summary, string? ParentActivityExecutionId, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident!>! Incidents, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionValue!>! Values, Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionStateView! StateView) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary.Deconstruct(out string! ActivityExecutionId, out string! ExecutableNodeId, out string! AuthoredActivityId, out string! ActivityType, out string! ActivityTypeVersion, out string! Status, out long ExecutionSequence, out System.DateTimeOffset ScheduledAt, out System.DateTimeOffset? StartedAt, out System.DateTimeOffset? CompletedAt, out System.Collections.Generic.IReadOnlyList<string!>! OutcomeNames, out int IncidentCount) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivitySummary.WorkflowRunInspectionActivitySummary(string! ActivityExecutionId, string! ExecutableNodeId, string! AuthoredActivityId, string! ActivityType, string! ActivityTypeVersion, string! Status, long ExecutionSequence, System.DateTimeOffset ScheduledAt, System.DateTimeOffset? StartedAt, System.DateTimeOffset? CompletedAt, System.Collections.Generic.IReadOnlyList<string!>! OutcomeNames, int IncidentCount) -> void
