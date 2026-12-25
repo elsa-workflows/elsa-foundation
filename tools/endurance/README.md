@@ -1,0 +1,76 @@
+# Endurance test
+
+Runs a cluster of Elsa hosts from the Essentials image on PostgreSQL, gives it a mix of realistic work, and breaks something every
+few seconds. An independent check then judges whether Elsa kept its promises. Use it before a release, and after a change to how
+the engine stores, owns or repeats work.
+
+## Run it
+
+You need Linux with Docker, and an image. Name a published one, or
+[build one from your checkout](../../docker/profiles/README.md#build-essentials-from-your-checkout).
+
+```bash
+dotnet run -c Release --project tools/endurance -- --image elsaworkflows/elsa-essentials-host:<version> --duration 00:10:00
+```
+
+The exit code is 0 when nothing was found. Every option is a property of [`EnduranceSettings`](EnduranceSettings.cs), which says what
+it does and what the default is. The ones you need most:
+
+| Option | Meaning |
+|---|---|
+| `--duration 3.00:00:00` | Three days. The report is replaced every minute, so you can follow a long run. |
+| `--faults none` | Load only. Such a run may not repeat a single effect. |
+| `--faults "postgres hangs"` | One kind of fault, as the event log names it. Use it to find the cause of a finding. |
+| `--seed 42` | The same faults, on the same machines, in the same order. The moment they hit still differs a little. |
+| `--sharedDatabase true` | The engine uses the same database as the rest of Elsa, and then starts runs in another way. Test both. |
+| `--retention 00:15:00` | How long finished runs stay. Growth is only judged in a run of at least four times this. |
+
+Ctrl+C ends the load early, and the run is still judged. A second Ctrl+C ends it at once.
+
+The output folder holds `report.md`, `events.log` with every fault and finding in order, `resources.csv`, and the logs of each host.
+
+## What Elsa promises, and how that is checked
+
+A host can die between doing something and writing down that it did. So no engine can promise that an outside effect happens
+exactly once. Elsa promises this instead:
+
+| Promise | How the test checks it |
+|---|---|
+| Work that Elsa accepted is done completely, whatever fails. | Every accepted order shows all its steps to the outside world. |
+| Work that Elsa refused does not happen. After an unclear answer, it happens completely or not at all. | Refused orders have no effects. Orders with an unclear answer have none, or all. |
+| A step that was interrupted may run again. It then has the same `Idempotency-Key`, so the receiver can recognise it. | A step may arrive several times under one key, with the same content. A second key for a step is a finding: it would be a second payment. |
+| Once a step has completed, its result stays the same, and it doesn't run again. | The receiver gives each effect its own receipt. Later steps have to send back exactly those receipts. |
+| A start with an idempotency key can be asked again, and there is still one run. | The caller asks again after every unclear answer. |
+| An event reaches every run that was already waiting for it. | The test publishes an event once the wait is stored, and the run has to continue. |
+| A parent continues once with the result of each child. | The parent sends back the receipts of its children. |
+| A delay is never too short, and survives the host that started it. | The receiver measures the time between the steps. |
+| A timer starts one run each time that it is due. | Every run of the timer has one effect. |
+| Only one run of a singleton workflow is active. | The times between the first and the last step of the runs never overlap. |
+| After Elsa confirmed a cancellation, no later step runs. | The order stays open until after the moment at which the next step would have run. |
+| Nothing stays behind. | At the end no run, overdue message, wait or job of an ended run is left in the tables of the engine. |
+| A host that was down takes part again, and no host ends by itself. | Every host is ready within five minutes after a fault. A host that can't reach PostgreSQL while it starts may end, and is started again. |
+| A host does not leak, and tables do not grow once runs are deleted at the same rate as they are added. | Memory, threads, files and connections of a host that lives through the whole run, and the size of every table, in the last quarter against the second quarter. |
+
+"Accepted" means a 2xx answer. The reasons behind these promises are in
+[Ownership and fencing](../../docs/architecture/ownership-and-fencing.md).
+
+## What goes wrong during a run
+
+Each machine has faults of its own, so several things can be broken at the same time.
+
+| Machine | Faults |
+|---|---|
+| Every host | Its connections to PostgreSQL break, or stay open while no byte arrives |
+| Every host but the first | Killed, frozen for up to 40 seconds, or stopped and started like a deployment |
+| PostgreSQL | All sessions ended, restarted, killed, or frozen |
+
+The first host never goes down. That keeps the cluster reachable, and a leak only shows in a process that lives long.
+
+## Find your way
+
+- [`Scenarios`](Scenarios): one file for each kind of work, with the workflow, how it is driven and what must come out. Add one by
+  deriving from `Scenario` and listing it in `EnduranceRun`.
+- [`Orders`](Orders): the open orders, and the outside world that receives their effects.
+- [`Cluster`](Cluster): the hosts and their settings, PostgreSQL, the network between them, and the client.
+- [`Faults`](Faults): what breaks, and how it is repaired.
+- [`Checks`](Checks): what is judged.

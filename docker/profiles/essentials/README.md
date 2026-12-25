@@ -98,6 +98,29 @@ An Actor Foundation database created by an earlier preview cannot be upgraded, a
 Start with an empty one. See the
 [release notes](../../../docs/release-notes/4.0-preview.md#the-workflow-engine-uses-ef-migrations-7095).
 
+## Run several hosts
+
+Hosts that share the two databases of the PostgreSQL preset divide the work, and take over from each other when one stops.
+Give every host the same settings and keys, and add:
+
+```sh
+Elsa__Cluster__Membership__HostId=<a name that no other host has>
+Elsa__Cluster__Membership__EntityFrameworkCore__Enabled=true
+Elsa__Cluster__Membership__EntityFrameworkCore__Provider=PostgreSql
+Elsa__DataProtection__EntityFrameworkCore__Enabled=true
+Elsa__DataProtection__EntityFrameworkCore__Provider=PostgreSql
+```
+
+The baked shell keeps its locks on the disk of the container, where other hosts don't see them, so a host of a cluster refuses to
+start with it. Mount a copy of [`shells.json`](shells.json) at `/app/shells.json` that keeps them in the database: replace
+`"FileSystemDistributedLocking": {}` with `"DatabaseDistributedLocking": { "Provider": "PostgreSql" }`.
+
+A host that can't reach the database while it starts ends with an error. Let Docker or your orchestrator start it again, for example
+with `--restart unless-stopped`. A host that already runs waits for the database by itself.
+
+[Running several hosts as a cluster](../../../docs/host-feeds/clustering.md) explains these settings and how to roll out a new
+version. The [endurance test](../../../tools/endurance/README.md) runs this setup and breaks it.
+
 ## Build
 
 [Build the image from your checkout](../README.md#build-essentials-from-your-checkout). `settings/appsettings.json` and `settings/appsettings.Production.json` layer onto the

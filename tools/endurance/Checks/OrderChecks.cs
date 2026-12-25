@@ -1,0 +1,98 @@
+using Elsa.Endurance.Cluster;
+using Elsa.Endurance.Orders;
+using Elsa.Endurance.Scenarios;
+
+namespace Elsa.Endurance.Checks;
+
+/// <summary>What became of the orders of one scenario.</summary>
+internal sealed class ScenarioResult
+{
+    public int Complete { get; set; }
+    public int Refused { get; set; }
+    public int NeverStarted { get; set; }
+    public int Lost { get; set; }
+
+    /// <summary>Effects that arrived more than once under the same key, which Elsa allows after a fault.</summary>
+    public int RepeatedEffects { get; set; }
+
+    /// <summary>How long each complete order took, from the first request until its last effect.</summary>
+    public List<TimeSpan> Durations { get; } = [];
+}
+
+/// <summary>Judges every order by what the outside world saw, and closes it.</summary>
+internal sealed class OrderChecks(OrderBook orders, IReadOnlyCollection<Scenario> scenarios, EnduranceSettings settings, Findings findings)
+{
+    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
+
+    public IReadOnlyDictionary<Scenario, ScenarioResult> Results { get; } = scenarios.ToDictionary(scenario => scenario, _ => new ScenarioResult());
+
+    public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            // In the order in which they came, because some checks compare an order with an earlier one.
+            foreach (var order in orders.Open.OrderBy(order => order.Number)) Check(order, DateTimeOffset.UtcNow);
+            await Task.Delay(Interval, cancellationToken);
+        }
+    }
+
+    private void Check(Order order, DateTimeOffset now)
+    {
+        var effects = order.Effects;
+        var result = Results[order.Scenario];
+        var steps = order.Scenario.Steps(order);
+        if (order.Start is not null and not Answer.Refused && steps.All(step => effects.Any(effect => effect.Step == step)))
+        {
+            var completedAt = steps.Max(step => order[step]!.FirstSeen);
+            if (now - completedAt < settings.Settle + order.Scenario.PlannedWait) return;
+            result.Complete++;
+            result.Durations.Add(completedAt - order.OpenedAt);
+            CheckComplete(order, effects, steps);
+            if (completedAt - order.OpenedAt > settings.SlowAfter + order.Scenario.PlannedWait) findings.Add("slow order", order.Id, History(order, effects));
+        }
+        else
+        {
+            var limit = order.Start is Answer.Refused || order.Start is Answer.Unknown && effects.Count == 0 ? settings.SlowAfter : settings.LostAfter;
+            if (now - order.OpenedAt < limit + order.Scenario.PlannedWait) return;
+            CheckIncomplete(order, effects, result);
+        }
+
+        result.RepeatedEffects += effects.Sum(effect => effect.Deliveries - 1);
+        orders.Close(order);
+    }
+
+    private void CheckComplete(Order order, IReadOnlyList<Effect> effects, IReadOnlyCollection<string> steps)
+    {
+        foreach (var step in effects.GroupBy(effect => effect.Step))
+        {
+            if (!steps.Contains(step.Key)) findings.Add("step that should not run", order.Id, $"Step '{step.Key}'.");
+            if (step.Count() > 1) findings.Add("step done twice", order.Id, $"Step '{step.Key}' has {step.Count()} effects: {string.Join(", ", step.Select(effect => effect.Key))}.");
+        }
+
+        foreach (var effect in effects.Where(effect => effect.ContentChanged))
+            findings.Add("changed effect", order.Id, $"Step '{effect.Step}' was sent again with other content under key {effect.Key}.");
+        foreach (var problem in order.Scenario.Check(order))
+            findings.Add("wrong result", order.Id, problem);
+    }
+
+    private void CheckIncomplete(Order order, IReadOnlyList<Effect> effects, ScenarioResult result)
+    {
+        switch (order.Start)
+        {
+            case Answer.Refused:
+                result.Refused++;
+                if (effects.Count > 0) findings.Add("refused but started", order.Id, History(order, effects));
+                break;
+            case Answer.Unknown when effects.Count == 0:
+                result.NeverStarted++;
+                break;
+            default:
+                result.Lost++;
+                findings.Add("lost order", order.Id, History(order, effects));
+                break;
+        }
+    }
+
+    private static string History(Order order, IReadOnlyList<Effect> effects) =>
+        $"Start at {order.OpenedAt:HH:mm:ss}: {order.Start?.ToString() ?? "no answer"}. Effects: {string.Join(", ", effects.Select(effect => $"{effect.Step} at {effect.FirstSeen:HH:mm:ss}"))}.";
+}

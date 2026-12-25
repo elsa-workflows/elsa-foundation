@@ -1,0 +1,123 @@
+using System.Diagnostics;
+
+namespace Elsa.Endurance.Cluster;
+
+/// <summary>One Elsa host: a container with its own connection to PostgreSQL.</summary>
+internal sealed class ElsaHost : IAsyncDisposable
+{
+    // The exit code of a container that did not stop in time and was killed.
+    private const int Killed = 137;
+
+    private readonly EnduranceSettings _settings;
+    private readonly HostConfiguration _configuration;
+    private readonly PostgresServer _postgres;
+    private readonly string _container;
+    private Process? _process;
+    private int _starts;
+
+    public ElsaHost(string name, EnduranceSettings settings, HostConfiguration configuration, PostgresServer postgres)
+    {
+        Name = name;
+        _settings = settings;
+        _configuration = configuration;
+        _postgres = postgres;
+        Database = new DatabaseLink(postgres.Port);
+        Address = new Uri($"http://127.0.0.1:{FreePort.Find()}");
+        _container = $"elsa-endurance-{Address.Port}";
+    }
+
+    public string Name { get; }
+    public Uri Address { get; }
+    public DatabaseLink Database { get; }
+
+    /// <summary>Whether a load balancer sends requests here. It notices a stopped host, but not one that hangs.</summary>
+    public bool IsReady { get; private set; }
+
+    /// <summary>Whether the host ended although nobody asked it to.</summary>
+    public bool HasFailed => IsReady && _process!.HasExited;
+
+    /// <summary>
+    /// Starts a new container, which knows nothing of the one before it, and waits until it can work. A host that doesn't reach
+    /// PostgreSQL while it starts ends, and gets another try, as an orchestrator gives it.
+    /// </summary>
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        var limit = Stopwatch.StartNew();
+        using var client = new HttpClient { BaseAddress = Address, Timeout = TimeSpan.FromSeconds(5) };
+        Run();
+        while (!await IsHealthyAsync(client, cancellationToken))
+        {
+            if (limit.Elapsed > TimeSpan.FromMinutes(5)) throw new TimeoutException($"{Name} is not ready after five minutes. See the logs in {_settings.Output}.");
+            await Task.Delay(500, cancellationToken);
+            if (_process!.HasExited) Run();
+        }
+
+        IsReady = true;
+    }
+
+    /// <summary>Ends the host at once, as a power cut does.</summary>
+    public async Task KillAsync()
+    {
+        IsReady = false;
+        await Command.RunAsync("docker", "rm", "--force", _container);
+        await _process!.WaitForExitAsync();
+    }
+
+    /// <summary>Asks the host to stop, as a deployment does.</summary>
+    public async Task StopAsync()
+    {
+        IsReady = false;
+        await Command.RunAsync("docker", "stop", "--time", "60", _container);
+        await _process!.WaitForExitAsync();
+        if (_process.ExitCode == Killed) throw new InvalidOperationException($"{Name} did not stop within a minute.");
+    }
+
+    /// <summary>Freezes the host, as a paused virtual machine does. It doesn't notice that time passes.</summary>
+    public Task PauseAsync() => Command.RunAsync("docker", "pause", _container);
+
+    public Task ResumeAsync() => Command.RunAsync("docker", "unpause", _container);
+
+    /// <summary>Reads the memory in kB and the number of threads and open files, in that order, or nothing while the host is down or frozen.</summary>
+    public async Task<double[]?> MeasureAsync()
+    {
+        // The first process of the image is an init process, and Elsa is its only child.
+        const string script = "cd /proc/$(cat /proc/1/task/1/children) && awk '/^(VmRSS|Threads):/ { print $2 }' status && ls fd | wc -l";
+        try { return [.. (await Command.RunAsync("docker", "exec", _container, "sh", "-c", script)).Split('\n').Select(double.Parse)]; }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_process is not null) await KillAsync();
+        Database.Dispose();
+    }
+
+    private void Run()
+    {
+        var id = $"{Name}-{++_starts}";
+        var elsa = _postgres.ElsaConnection(Database.Port, id);
+        string[] run =
+        [
+            "docker", "run", "--rm", "--name", _container, "--network", "host",
+            "--volume", $"{_configuration.ShellsFile}:/app/shells.json:ro",
+            "--env-file", _configuration.EnvironmentFile,
+            "--env", $"ASPNETCORE_URLS={Address}",
+            "--env", $"Elsa__Cluster__Membership__HostId={id}",
+            "--env", $"ConnectionStrings__Elsa={elsa}",
+            "--env", $"Elsa__DataProtection__EntityFrameworkCore__ConnectionString={elsa}",
+            "--env", $"CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString={_postgres.EngineConnection(Database.Port, id)}",
+            _settings.Image
+        ];
+        _process = Process.Start(new ProcessStartInfo("sh", ["-c", "log=$0; exec \"$@\" > \"$log\" 2>&1", Path.Combine(_settings.Output, $"{id}.log"), .. run]))!;
+    }
+
+    private static async Task<bool> IsHealthyAsync(HttpClient client, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var ready = await client.GetAsync("health/ready", cancellationToken);
+            return ready.IsSuccessStatusCode;
+        }
+        catch (Exception notYet) when (notYet is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested) { return false; }
+    }
+}
