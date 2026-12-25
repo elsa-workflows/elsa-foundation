@@ -2458,99 +2458,6 @@
       "edges": []
     },
     {
-      "path": "essentials/src/Caching/Core/Elsa.Caching.Core.csproj",
-      "name": "Elsa.Caching.Core",
-      "kind": "source",
-      "domain": "Elsa.Caching",
-      "sub_domain": "Core",
-      "role": "contract",
-      "declared_target_framework": null,
-      "packable": true,
-      "package_id": "Elsa.Caching.Core",
-      "line": "A",
-      "edges": [
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Caching.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Primitives",
-          "version": "10.0.12"
-        }
-      ]
-    },
-    {
-      "path": "essentials/src/Caching/Memory/Elsa.Caching.Memory.csproj",
-      "name": "Elsa.Caching.Memory",
-      "kind": "source",
-      "domain": "Elsa.Caching",
-      "sub_domain": "Memory",
-      "role": "feature/implementation",
-      "declared_target_framework": null,
-      "packable": true,
-      "package_id": "Elsa.Caching.Memory",
-      "line": "B",
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Caching.Core",
-          "path": "essentials/src/Caching/Core/Elsa.Caching.Core.csproj"
-        },
-        {
-          "type": "external",
-          "id": "CShells.Abstractions",
-          "version": "0.0.36"
-        },
-        {
-          "type": "external",
-          "id": "Elsa.Specifications.PackageManifest.Generator",
-          "version": "0.0.2"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Caching.Memory",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Caching.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration.Abstractions",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Logging.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Options",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Primitives",
-          "version": "10.0.12"
-        }
-      ]
-    },
-    {
       "path": "essentials/src/Cli/Elsa.Cli/Elsa.Cli.csproj",
       "name": "Elsa.Cli",
       "kind": "source",
@@ -11129,11 +11036,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Caching.Memory",
-          "path": "essentials/src/Caching/Memory/Elsa.Caching.Memory.csproj"
-        },
-        {
-          "type": "internal",
           "id": "dotnet-elsa",
           "path": "essentials/src/Cli/Elsa.Cli/Elsa.Cli.csproj"
         },
@@ -12025,50 +11927,6 @@
           "type": "internal",
           "id": "Elsa.Attention.Core",
           "path": "essentials/src/Attention/Core/Elsa.Attention.Core.csproj"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.NET.Test.Sdk",
-          "version": "18.0.0"
-        },
-        {
-          "type": "external",
-          "id": "coverlet.collector",
-          "version": "6.0.2"
-        },
-        {
-          "type": "external",
-          "id": "xunit",
-          "version": "2.9.3"
-        },
-        {
-          "type": "external",
-          "id": "xunit.runner.visualstudio",
-          "version": "3.1.5"
-        }
-      ]
-    },
-    {
-      "path": "essentials/tests/Caching/Tests/Elsa.Caching.Tests.csproj",
-      "name": "Elsa.Caching.Tests",
-      "kind": "test",
-      "domain": "Elsa.Caching",
-      "sub_domain": "Tests",
-      "role": "test",
-      "declared_target_framework": null,
-      "packable": false,
-      "package_id": null,
-      "line": null,
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Caching.Core",
-          "path": "essentials/src/Caching/Core/Elsa.Caching.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Caching.Memory",
-          "path": "essentials/src/Caching/Memory/Elsa.Caching.Memory.csproj"
         },
         {
           "type": "external",
@@ -13489,11 +13347,6 @@
           "type": "internal",
           "id": "Elsa.Serialization.Testing",
           "path": "essentials/tests/Serialization/Testing/Elsa.Serialization.Testing.csproj"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Caching.Memory",
-          "version": "10.0.10"
         },
         {
           "type": "external",
@@ -26639,11 +26492,6 @@
         },
         {
           "type": "external",
-          "id": "Microsoft.Extensions.Caching.Memory",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
           "id": "Microsoft.Extensions.DependencyInjection",
           "version": "10.0.10"
         },
@@ -26818,11 +26666,6 @@
         {
           "type": "external",
           "id": "Microsoft.EntityFrameworkCore.Sqlite",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Caching.Memory",
           "version": "10.0.10"
         },
         {
@@ -30727,11 +30570,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Caching.Core",
-          "path": "essentials/src/Caching/Core/Elsa.Caching.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Cluster.Core",
           "path": "essentials/src/Cluster/Core/Elsa.Cluster.Core.csproj"
         },
@@ -30973,11 +30811,6 @@
           "type": "internal",
           "id": "Elsa.Api.Capabilities",
           "path": "essentials/src/Api/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Caching.Memory",
-          "path": "essentials/src/Caching/Memory/Elsa.Caching.Memory.csproj"
         },
         {
           "type": "internal",
@@ -31322,16 +31155,6 @@
           "type": "internal",
           "id": "Elsa.Attention.Core",
           "path": "essentials/src/Attention/Core/Elsa.Attention.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Caching.Core",
-          "path": "essentials/src/Caching/Core/Elsa.Caching.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Caching.Memory",
-          "path": "essentials/src/Caching/Memory/Elsa.Caching.Memory.csproj"
         },
         {
           "type": "internal",
