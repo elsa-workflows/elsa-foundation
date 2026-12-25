@@ -77,11 +77,7 @@ internal sealed class LegacyTurn : INativeTurn
 
     public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) =>
         _turn.SetStatus((InstanceStatus)status, subStatus, output);
-    public void SetLabel(string name, string? value)
-    {
-        // The model sets this label itself, for a list that the legacy host does not have. Any other label a workflow asked for.
-        if (name != NativeLabels.AwaitsRetry) throw new NotSupportedException("The legacy host projects no labels.");
-    }
+    public void SetLabel(string name, string? value) => throw new NotSupportedException("The legacy host projects no labels.");
     public void RecordOutput(JsonNode output) => throw new NotSupportedException("The legacy host stores no values outside the state.");
 
     public string EffectKey(string node, string iteration, int attempt) =>
