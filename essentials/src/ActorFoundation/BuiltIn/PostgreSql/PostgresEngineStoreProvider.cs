@@ -112,7 +112,7 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
             var logger = settings.Logs.CreateLogger<PostgresPreviewHostedService>();
             var workers = JobWorkers.Create(settings.Jobs, _host.ScheduleActorType, MatchesScheduleAsync);
             // Each further owner is a node of its own: own name, own lease, own partitions, own request edge.
-            var owners = new List<IEngineOwner> { Create(_host.Node, Requests) };
+            var owners = new List<IEngineNode> { Create(_host.Node, Requests) };
             for (var index = 1; index < settings.InlineStarts.CommitOwners; index++)
             {
                 var node = $"{_host.Node}-local-{index}";

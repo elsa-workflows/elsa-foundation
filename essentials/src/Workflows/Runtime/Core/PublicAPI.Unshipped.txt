@@ -1,4 +1,10 @@
 #nullable enable
+Elsa.Workflows.Runtime.Core.Models.JobDelivery
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobDelivery(string! Reference, string! JobName) -> void
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobName.get -> string!
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobName.init -> void
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.Reference.get -> string!
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.Reference.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.CheckpointValueCapture.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture?
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.CheckpointValueCapture.init -> void
 Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture
@@ -13,6 +19,10 @@ override Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture.GetHas
 override Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture.ToString() -> string!
 static Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture.operator !=(Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture? left, Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture.operator ==(Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture? left, Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture? right) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.IJobDispatcher
+Elsa.Workflows.Runtime.Core.Contracts.IJobDispatcher.DispatchAsync(Elsa.Workflows.Runtime.Core.Models.JobDelivery! delivery, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Runtime.Core.Contracts.IJobRunner
+Elsa.Workflows.Runtime.Core.Contracts.IJobRunner.RunAsync(string! reference, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Elsa.Workflows.Runtime.Core.Exceptions.RuntimeHistoryIntegrityException
 Elsa.Workflows.Runtime.Core.Models.RuntimeHistoryAuthority.DeliveryObservation = 2 -> Elsa.Workflows.Runtime.Core.Models.RuntimeHistoryAuthority
 Elsa.Workflows.Runtime.Core.Models.RuntimeHistoryAuthority.Unspecified = 0 -> Elsa.Workflows.Runtime.Core.Models.RuntimeHistoryAuthority

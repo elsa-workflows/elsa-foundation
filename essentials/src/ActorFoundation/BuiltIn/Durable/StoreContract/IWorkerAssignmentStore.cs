@@ -62,8 +62,8 @@ internal interface IWorkerAssignmentTransaction
     Task<string?> ReadPendingResultAsync(WorkerJobIdentity job, CancellationToken token);
 
     /// <summary>
-    /// Gives the held, waiting job to a worker. False, with nothing written, when another job took the slot. The transaction can't be
-    /// used after that.
+    /// Gives the held job to a worker that has not started it. False, with nothing written, when another job took the slot. The
+    /// transaction can't be used after that.
     /// </summary>
     Task<bool> TryAssignAsync(WorkerJobGrant grant, CancellationToken token);
 

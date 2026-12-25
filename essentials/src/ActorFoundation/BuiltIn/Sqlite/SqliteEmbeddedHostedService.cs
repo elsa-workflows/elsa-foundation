@@ -10,7 +10,7 @@ namespace Kernel.Foundation.Sqlite;
 
 /// <summary>Runs an Embedded SQLite node for the lifetime of its application host.</summary>
 /// <remarks>A node on its own runs no background jobs. <see cref="SqliteEngineStoreProvider"/> starts it with job workers.</remarks>
-public sealed class SqliteEmbeddedHostedService : IEngineOwner
+public sealed class SqliteEmbeddedHostedService : IEngineNode
 {
     private readonly NodeHostedService _service;
 

@@ -221,15 +221,19 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.TryAddSingleton<IWorkflowExecutableStartPolicy, AllowWorkflowExecutableStartPolicy>();
         // IRuntimeSecretMask is a replacement contract: this host registers its default with TryAdd, so a host that composes
         // its own first keeps it, and a second registration fails startup here, naming each, instead of the last one winning.
-        var masks = services
-            .Where(descriptor => descriptor.ServiceType == typeof(IRuntimeSecretMask) && !descriptor.IsKeyedService)
-            .Select(descriptor => descriptor.ImplementationType?.FullName is { } implementation ? $"'{implementation}'"
-                : descriptor.ImplementationInstance?.GetType().FullName is { } instance ? $"an instance of '{instance}'"
-                : "a factory registration")
-            .ToArray();
+        var masks = ImplementationsOf(services, typeof(IRuntimeSecretMask));
         if (masks.Length > 1)
             throw new Elsa.Workflows.Runtime.Core.Exceptions.MultipleRuntimeSecretMasksException(masks);
+        if (ImplementationsOf(services, typeof(IJobDispatcher)) is { Length: > 1 } dispatchers)
+            throw new InvalidOperationException($"A host can leave its background jobs to one scheduler, but several are registered: {string.Join(", ", dispatchers)}.");
     }
+
+    private static string[] ImplementationsOf(IServiceCollection services, Type contract) => services
+        .Where(descriptor => descriptor.ServiceType == contract && !descriptor.IsKeyedService)
+        .Select(descriptor => descriptor.ImplementationType?.FullName is { } implementation ? $"'{implementation}'"
+            : descriptor.ImplementationInstance?.GetType().FullName is { } instance ? $"an instance of '{instance}'"
+            : "a factory registration")
+        .ToArray();
 
     internal void ConfigureServices(IServiceCollection services, KernelShellStorage storage)
     {
@@ -328,11 +332,13 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.AddSingleton(sp =>
         {
             storage.MigrateOptions = sp.GetRequiredService<IOptions<EfMigrateOptions>>().Value;
+            // The runtime looks for the dispatcher when it starts, because a dispatcher may use IJobRunner, which needs the runtime.
             return new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(), sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant, sp.GetRequiredService<KernelJobs>(),
-            sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
+            sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<IJobDispatcher>, sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
         });
+        services.AddSingleton<IJobRunner, KernelJobRunner>();
         if (storage.ServesStandaloneSources)
             services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability, KernelStandaloneEventAvailability>();
         if (PreparedStandaloneStarts)
