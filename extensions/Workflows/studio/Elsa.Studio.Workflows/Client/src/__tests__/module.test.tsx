@@ -34,8 +34,6 @@ describe("workflows module", () => {
       api.runtime.workflows = { autosaveEnabledByDefault: false };
     });
     await waitForEditor(container);
-    await waitForButtonByText(container, "Details");
-    await click(buttonByText(container, "Details"));
     const input = [...container.querySelectorAll<HTMLLabelElement>("label")].find(label => label.textContent?.startsWith("Display name"))!.control as HTMLInputElement;
     await fill(input, "Approve ");
     expect(input.value).toBe("Approve ");
@@ -538,6 +536,7 @@ describe("workflows module", () => {
     flushSync(() => first.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     await flushPromises();
     expect(first.getAttribute("aria-pressed")).toBe("true");
+    await click(inspectorPanel(container).querySelector("[data-tab-id='settings']"));
     expect(inspectorPanel(container).textContent).toContain("write-line-1");
 
     const second = container.querySelector<HTMLElement>(".wf-canvas .react-flow__node[data-id='write-line-2']")!;
@@ -621,14 +620,8 @@ describe("workflows module", () => {
     await waitForText(container, "Write Line");
     expect(container.querySelector("[role='tablist'][aria-label='Inspector']")?.textContent).toContain("Audit");
 
-    // With nothing selected the panel context mirrors the inspector's owner fallback: the inspected
-    // activity is the root scope owner while selectedActivity stays null.
     await click(buttonByText(container, "Audit"));
     expect(container.textContent).toContain("Module panel");
-    expect(captured.context?.inspectedIsScopeOwner).toBe(true);
-    expect(captured.context?.inspectedActivity?.nodeId).toBe("root");
-    expect(captured.context?.inspectedActivitySlots).toHaveLength(1);
-    expect(captured.context?.selectedActivity).toBeNull();
     expect(captured.context?.currentScopeOwner?.nodeId).toBe("root");
 
     // A panel loads its data when it mounts, so another visit has to mount it again.
@@ -638,7 +631,7 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it("provides a null inspected context to contributed panels when the draft has no root", async () => {
+  it("shows contributed panels for a draft without a root", async () => {
     vi.stubGlobal("ResizeObserver", class {
       observe() {}
       unobserve() {}
@@ -658,13 +651,8 @@ describe("workflows module", () => {
     await waitForText(container, "Audit");
     await click(buttonByText(container, "Audit"));
 
-    // No root activity: there is no scope owner to fall back to, so the panel still mounts and the
-    // inspected view is empty rather than crashing.
     expect(container.textContent).toContain("Module panel");
-    expect(captured.context?.inspectedActivity).toBeNull();
-    expect(captured.context?.inspectedIsScopeOwner).toBe(false);
-    expect(captured.context?.inspectedActivitySlots).toHaveLength(0);
-    expect(captured.context?.selectedActivity).toBeNull();
+    expect(captured.context?.currentScopeOwner).toBeNull();
 
     await unmount();
   });
@@ -954,6 +942,7 @@ describe("workflows module", () => {
     expect(buttonByText(container, "Add activity")).toBeNull();
 
     await click(container.querySelector(".wf-canvas .react-flow__node"));
+    await click(inspectorPanel(container).querySelector("[data-tab-id='settings']"));
 
     expect(inspectorPanel(container).textContent).toContain("write-line-root");
     expect(inspectorPanel(container).textContent).toContain("write-line-v1");
@@ -2719,8 +2708,8 @@ describe("workflows module", () => {
     expect(container.textContent).toContain("artifact-transient-1");
     expect(container.textContent).toContain("wfexec-1");
 
-    await click(buttonByText(container, "Activity"));
     await click(container.querySelector(".wf-canvas .react-flow__node"));
+    await click(container.querySelector("[aria-label='Inspector'] [data-tab-id='inputs']"));
     await waitForText(container, "Text");
     await fill(container.querySelector<HTMLInputElement>(".wf-property-row input[type='text']"), "Stale capsule clearing");
 

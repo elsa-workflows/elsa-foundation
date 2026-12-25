@@ -302,7 +302,9 @@ closes the sheet and restores a maximized panel. For news that the user did not 
 `openInspector()`: it opens the right panel and leaves the focus where it is.
 
 The right panel can have `tabs`, `activeTab` and `onSelectTab` instead of `content`. Their content is mounted when the user first
-opens the tab and then kept, also when the user selects something else: give it the ID of the selection as its `key`. Leave the
+opens the tab and then kept, also when the user selects something else: give it the ID of the selection as its `key`. A
+tab's `count` shows how many items it has, also when there are none. `subject` puts the name of the selection at the top of the panel,
+`menu` holds the less used actions on it, and `notice` shows what matters on every tab. Leave the
 `palette` out when the item can't be changed. The
 [task form editor](../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormDesigner.tsx) shows the parts together.
 

@@ -48,6 +48,12 @@
   overflow: auto;
 }
 
+.studio-editor-panel-notice {
+  display: grid;
+  flex: 0 0 auto;
+  gap: var(--studio-space-2);
+  padding: 0 var(--studio-space-3) var(--studio-space-2);
+}
 .studio-editor-workspace > aside > .studio-tabs { flex: 0 0 auto; border-block-end: 1px solid var(--studio-border); }
 .studio-editor-workspace > aside > [role="tabpanel"] { padding-block-start: var(--studio-space-3); }
 
@@ -58,7 +64,7 @@
 .studio-editor-workspace[data-inspector="collapsed"] > aside:last-child > header { justify-content: center; padding-inline: 0; }
 .studio-editor-workspace[data-palette="collapsed"] > aside:first-child > header > h3,
 .studio-editor-workspace[data-palette="collapsed"] > aside:first-child > :not(header),
-.studio-editor-workspace[data-inspector="collapsed"] > aside:last-child > header > h3,
+.studio-editor-workspace[data-inspector="collapsed"] > aside:last-child > header > :is(h3, .studio-overflow-menu),
 .studio-editor-workspace[data-inspector="collapsed"] > aside:last-child > :not(header) { display: none; }
 
 /* A maximized panel fills the workspace. */

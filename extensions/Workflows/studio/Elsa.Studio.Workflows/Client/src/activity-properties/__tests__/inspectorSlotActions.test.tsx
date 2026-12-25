@@ -116,11 +116,11 @@ function findButton(container: HTMLElement, text: string) {
 
 function activateTab(container: HTMLElement, label: string) {
   click([...container.querySelectorAll<HTMLButtonElement>("[role='tab']")]
-    .find(tab => tab.textContent === label)!);
+    .find(tab => tab.title === label)!);
 }
 
 describe("InspectorPanel slot actions", () => {
-  it("keeps full reusable identity, provider, lifecycle, and upgrade availability in the Inspector", () => {
+  it("says which version of a reusable activity is used, which is recommended, and links to it", () => {
     const node: ActivityNode = {
       ...forEachNode,
       activityVersionId: "invoice-version-2"
@@ -166,12 +166,8 @@ describe("InspectorPanel slot actions", () => {
       }
     }));
 
-    expect(container.textContent).toContain("invoice-definition");
-    expect(container.textContent).toContain("invoice-version-2");
-    expect(container.textContent).toContain("elsa.activity-graph");
-    expect(container.textContent).toContain("Active");
-    expect(container.textContent).toContain("Recommended v3.0.0 available");
-    expect(container.textContent).toContain("pinned and read-only");
+    expect(container.textContent).toContain("Version 2.0.0");
+    expect(container.textContent).toContain("Version 3.0.0 is recommended.");
     const sourceLink = container.querySelector<HTMLAnchorElement>("a[href='/workflows/activity-definitions?definition=invoice-definition&section=versions&version=invoice-version-2']")!;
     const draftLink = container.querySelector<HTMLAnchorElement>("a[href='/workflows/activity-definitions?definition=invoice-definition&section=versions&version=invoice-version-2&createDraftFrom=invoice-version-2']")!;
     expect(sourceLink).toBeTruthy();
@@ -277,35 +273,6 @@ function descriptor(overrides: Partial<StudioActivityDescriptor> = {}): StudioAc
 }
 
 describe("InspectorPanel tabbed layout", () => {
-  it("keeps Node ID under the title and Activity type in Details without the Activity version", () => {
-    const container = render(panelElement([]));
-    const context = container.querySelector<HTMLElement>(".wf-inspector-context")!;
-    expect(context.textContent).toContain("Node ID");
-    expect(context.textContent).toContain("foreach-1");
-    activateTab(container, "Details");
-    const detailsPanel = container.querySelector<HTMLElement>("[role='tabpanel']:not([hidden])")!;
-
-    expect(detailsPanel.textContent).not.toContain("Node ID");
-    expect(detailsPanel.textContent).toContain("Activity type");
-    expect(detailsPanel.textContent).toContain("Elsa.ForEach");
-    expect(detailsPanel.textContent).not.toContain("Activity version");
-    expect(detailsPanel.textContent).not.toContain("activity-foreach-v1");
-  });
-
-  it("moves the Activity version and reusable boundary into Version", () => {
-    const container = render(panelElement([], {}, {
-      selectedReusableDefinitionId: "invoice-definition",
-      selectedReusableSemanticVersion: "2.0.0"
-    }));
-    activateTab(container, "Version");
-    const versionPanel = container.querySelector<HTMLElement>("[role='tabpanel']:not([hidden])")!;
-
-    expect(versionPanel.textContent).toContain("Activity version");
-    expect(versionPanel.textContent).toContain("activity-foreach-v1");
-    expect(versionPanel.textContent).toContain("invoice-definition");
-    expect(versionPanel.textContent).toContain("Reusable boundary");
-  });
-
   it("renders a read-only Outputs section for each browsable output", () => {
     const container = render(panelElement([], {}, {
       selectedDescriptor: descriptor({

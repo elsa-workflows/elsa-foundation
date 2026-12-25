@@ -120,20 +120,8 @@ export interface WorkflowEditorPanelTab {
 export interface WorkflowDesignerPanelContext {
   definition: WorkflowDefinitionDetails["definition"];
   draft: WorkflowDraft;
-  selectedActivity: ActivityNode | null;
-  selectedActivityDescriptor: StudioActivityDescriptor | null;
-  selectedActivitySlots: ReturnType<typeof getChildSlots>;
-  // The inspector's view: the selected activity, or — with nothing selected — the scope OWNER
-  // (the container whose canvas is displayed). Panels mirroring the inspector should render from
-  // these; `selected*` stays strictly selection-based.
-  inspectedActivity: ActivityNode | null;
-  inspectedActivityDescriptor: StudioActivityDescriptor | null;
-  inspectedActivitySlots: ReturnType<typeof getChildSlots>;
-  // True only on the owner FALLBACK — nothing is selected and the owner is shown. NOT "the inspected
-  // activity is the scope owner": when an owner is itself explicitly selected (possible for
-  // unsupported designers) this is false even though `inspectedActivity === currentScopeOwner`.
-  inspectedIsScopeOwner: boolean;
   catalog: ActivityCatalogItem[];
+  /** The activity that contains what the canvas shows. */
   currentScopeOwner: ActivityNode | null;
   frames: ScopeFrame[];
 }

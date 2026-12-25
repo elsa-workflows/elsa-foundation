@@ -212,12 +212,12 @@ export function WorkflowActivityExecutionDetails({
     {
       id: "inputs",
       label: "Inputs",
-      trailing: inputRows.length > 0 ? <span className="wf-activity-tab-count" aria-hidden="true">{inputRows.length}</span> : undefined
+      count: inputRows.length || undefined
     },
     {
       id: "outputs",
       label: "Outputs",
-      trailing: outputCount > 0 ? <span className="wf-activity-tab-count" aria-hidden="true">{outputCount}</span> : undefined
+      count: outputCount || undefined
     },
     ...(compact ? [overviewTab] : []),
     { id: "events", label: "Events" }

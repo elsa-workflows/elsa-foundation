@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Plus, SlidersHorizontal, X } from "lucide-react";
+import { OverflowMenu } from "../disclosure/OverflowMenu";
+import type { OverflowMenuItem } from "../disclosure/types";
 import { StudioButton } from "../forms/Button";
 import { StudioSidePanelActions, StudioSidePanelResizeHandle, useStudioSidePanelLayout, type StudioSidePanel } from "../layout/SidePanelLayout";
 import { StudioTabPanel, StudioTabs } from "../layout/Tabs";
@@ -14,7 +16,14 @@ export interface StudioEditorPanel {
 /** A panel with several views of the same subject. A view is mounted when the user first opens it, and kept after that. */
 export interface StudioEditorTabbedPanel {
   title: string;
-  tabs: readonly { id: string; label: string; content: React.ReactNode }[];
+  /** The name of what is selected. It is shown in place of the title, which keeps naming the panel itself. */
+  subject?: string;
+  /** The less used actions on what is selected. */
+  menu?: OverflowMenuItem[];
+  /** What the user must know about the selection on every tab, above the tabs. */
+  notice?: React.ReactNode;
+  /** `count` is the number of items on the tab, so that the user need not open it to see that there are none. */
+  tabs: readonly { id: string; label: string; count?: number; content: React.ReactNode }[];
   activeTab: string;
   onSelectTab(id: string): void;
 }
@@ -120,7 +129,7 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
     if (!focusOpener()) (bar.querySelector<HTMLElement>(`[data-side="${closed}"]`) ?? bar.querySelector("button"))?.focus();
   }, [phoneWidth, sheet]);
 
-  const panel = (side: StudioSidePanel, title: string, content: React.ReactNode) => <aside aria-label={title} data-studio-side-panel={side}
+  const panel = (side: StudioSidePanel, title: string, content: React.ReactNode, { subject = title, menu = [] }: Pick<StudioEditorTabbedPanel, "subject" | "menu"> = {}) => <aside aria-label={title} data-studio-side-panel={side}
     onKeyDown={event => {
       if (maximizedSidePanel && !phoneWidth || !isUnusedEscape(event)) return;
       event.preventDefault();
@@ -128,7 +137,8 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
       else if (side === "inspector") focusOpener();
     }}>
     <header>
-      <h3>{title}</h3>
+      <h3 title={subject}>{subject}</h3>
+      {menu.length ? <OverflowMenu items={menu} ariaLabel={`More actions for ${subject}`} /> : null}
       {phoneWidth ? <StudioButton variant="ghost" size="sm" aria-label={`Close ${title.toLowerCase()}`} onClick={() => setSheet(null)}><X size={16} aria-hidden="true" /></StudioButton>
         : <StudioSidePanelActions side={side} panelLabel={title.toLowerCase()} collapsed={side === "palette" ? layout.paletteCollapsed : layout.inspectorCollapsed} maximized={maximizedSidePanel === side}
           onToggleCollapsed={() => layout.toggleSidePanelCollapsed(side)} onToggleMaximized={() => layout.toggleSidePanelMaximized(side)} />}
@@ -153,15 +163,17 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
       {palette ? <StudioButton variant="ghost" data-side="palette" onClick={() => openSheet("palette")}><Plus size={16} aria-hidden="true" />{palette.title}</StudioButton> : null}
       <StudioButton variant="ghost" data-side="inspector" onClick={() => openSheet("inspector")}><SlidersHorizontal size={16} aria-hidden="true" />{inspector.title}</StudioButton>
     </div> : resizeHandle("inspector", inspector.title)}
-    {panel("inspector", inspector.title, "tabs" in inspector ? <PanelTabs {...inspector} /> : <div className="studio-editor-panel-content">{inspector.content}</div>)}
+    {"tabs" in inspector ? panel("inspector", inspector.title, <PanelTabs {...inspector} />, inspector)
+      : panel("inspector", inspector.title, <div className="studio-editor-panel-content">{inspector.content}</div>)}
   </div>;
 }
 
-function PanelTabs({ title, tabs, activeTab, onSelectTab }: StudioEditorTabbedPanel) {
+function PanelTabs({ title, notice, tabs, activeTab, onSelectTab }: StudioEditorTabbedPanel) {
   const baseId = useId();
   const visited = useVisited(activeTab);
   return <>
-    <StudioTabs tabs={tabs.map(({ id, label }) => ({ id, label }))} activeTab={activeTab} onSelect={onSelectTab} ariaLabel={title} baseId={baseId} compact />
+    {notice ? <div className="studio-editor-panel-notice">{notice}</div> : null}
+    <StudioTabs tabs={tabs.map(({ id, label, count }) => ({ id, label, count }))} activeTab={activeTab} onSelect={onSelectTab} ariaLabel={title} baseId={baseId} compact />
     {tabs.map((tab, index) => <StudioTabPanel key={tab.id} baseId={baseId} index={index} hidden={tab.id !== activeTab} className="studio-editor-panel-content">
       {visited.has(tab.id) ? tab.content : null}
     </StudioTabPanel>)}
