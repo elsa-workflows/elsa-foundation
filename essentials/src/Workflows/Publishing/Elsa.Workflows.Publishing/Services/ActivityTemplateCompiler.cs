@@ -576,7 +576,6 @@ public sealed class ActivityTemplateCompiler(
 
         var hash = ExecutableActivityTemplateBehaviorHasher.Compute(
             executableRoot,
-            compilation.TemplateLocalResumeTargets,
             directRuntimeDependencies,
             closedTemplates,
             runtimeRequirements,
@@ -588,7 +587,6 @@ public sealed class ActivityTemplateCompiler(
             templateId,
             hash,
             executableRoot,
-            compilation.TemplateLocalResumeTargets,
             directRuntimeDependencies,
             closedTemplates,
             runtimeRequirements,

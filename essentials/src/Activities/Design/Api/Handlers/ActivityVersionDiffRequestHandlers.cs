@@ -124,7 +124,6 @@ public sealed class ActivityVersionDiffService(
             ToImplementation: new(
                 candidate.ProviderFingerprint,
                 candidate.NodeCount,
-                candidate.ResumeTargetCount,
                 ActivityLayoutHasher.Compute(draftLayout.Records),
                 draftLayout.Records.Count,
                 candidate.RuntimeRequirements)
@@ -186,7 +185,6 @@ public sealed class ActivityVersionDiffService(
         ActivityDefinitionVersionLayout? layout) => new(
         version.ProviderFingerprint,
         version.ResourceMeasurements.LocalNodeCount,
-        version.ResumeTargetCount,
         LayoutHash: layout is null ? null : ActivityLayoutHasher.Compute(layout.Records),
         LayoutCount: layout?.Records.Count,
         RuntimeRequirements: version.RuntimeRequirements.ToArray())

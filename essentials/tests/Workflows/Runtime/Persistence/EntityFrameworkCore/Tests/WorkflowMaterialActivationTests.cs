@@ -312,7 +312,7 @@ public sealed class WorkflowMaterialActivationTests
             var executable = new WorkflowExecutable(new(artifactId, "logical-definition", "native-version", "1", "sha256:" + artifactId),
                 new ExecutableNode("node", "node", "test/activity", "1", "test", JsonSerializer.SerializeToElement(new { }),
                     new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
-                new Dictionary<string, WorkflowExecutableResumeTarget>(), _clock.GetUtcNow(), new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
+                _clock.GetUtcNow(), new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
             await Materials.SaveAsync(executable);
             return (await Materials.FindMaterialAsync(artifactId))!;
         }

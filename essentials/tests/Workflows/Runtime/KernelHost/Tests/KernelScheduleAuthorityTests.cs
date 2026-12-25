@@ -292,7 +292,7 @@ public sealed class KernelScheduleAuthorityTests
         var executable = ExecutableOf("immutable-artifact", definition,
             trigger ?? Node("trigger", Types.Timer, [Literal("Interval", "PT3S", "String")]));
         if (persistenceMode is { } mode)
-            executable = new(executable.Identity, executable.RootActivity, executable.ResumeTargets, executable.CreatedAt,
+            executable = new(executable.Identity, executable.RootActivity, executable.CreatedAt,
                 executable.CompatibilityMetadata, executable.InputContract, executable.Dependencies, executable.RuntimeRequirements,
                 executable.StorageDriverRequirements, executable.IncidentStrategy, mode, executable.WorkflowVariables, executable.ValuePolicies);
         var references = new InMemoryWorkflowExecutableSourceReferenceStore();

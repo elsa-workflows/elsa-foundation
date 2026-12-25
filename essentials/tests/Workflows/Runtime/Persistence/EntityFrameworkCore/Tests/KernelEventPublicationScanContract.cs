@@ -130,7 +130,7 @@ internal static class KernelEventPublicationScanContract
                 new ExecutableNode(Node, "authored", "test/event", "1.0.0",
                     new RuntimeActivityDescriptor("test", "1.0.0", JsonSerializer.SerializeToElement(new { })),
                     new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
-                new Dictionary<string, WorkflowExecutableResumeTarget>(), Now, new Dictionary<string, string>(),
+                Now, new Dictionary<string, string>(),
                 incidentStrategy: IncidentStrategyBuiltIns.FaultReference), token);
             await references.SaveAsync(new(WorkflowActivationReferenceIdentity.Create(activation), identity.ArtifactId,
                 "definition", definition, "1", definition, identity.DefinitionVersionId, identity.ArtifactVersion, Now, Now,

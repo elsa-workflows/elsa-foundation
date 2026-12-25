@@ -130,7 +130,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
             new Dictionary<string, RuntimeInputBinding> { ["Text"] = binding }, new Dictionary<string, string>(),
             outputCaptures: new Dictionary<string, RuntimeOutputCapture>());
         return new WorkflowExecutable(new WorkflowExecutableIdentity("artifact-member", "definition", "version", "1", "hash-member"),
-            node, new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UtcNow, new Dictionary<string, string>(),
+            node, DateTimeOffset.UtcNow, new Dictionary<string, string>(),
             IncidentStrategyBuiltIns.FaultReference);
     }
 
@@ -153,7 +153,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
             new Dictionary<string, RuntimeInputBinding> { ["Text"] = binding }, new Dictionary<string, string>(),
             outputCaptures: new Dictionary<string, RuntimeOutputCapture>());
         await fixture.Executable.SaveAsync(new WorkflowExecutable(new WorkflowExecutableIdentity("artifact-member", "definition", "version", "1", "hash-member"),
-            node, new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UtcNow, new Dictionary<string, string>(),
+            node, DateTimeOffset.UtcNow, new Dictionary<string, string>(),
             IncidentStrategyBuiltIns.FaultReference));
 
         var row = await fixture.Context.WorkflowExecutables.SingleAsync();

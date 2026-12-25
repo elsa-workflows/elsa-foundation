@@ -452,11 +452,11 @@ public sealed class SourceOwnedProviderPublicationPassTests : IAsyncLifetime
             var root = new ExecutableNode("root", "root", request.ActivityTypeKey, request.CandidateVersion,
                 new RuntimeActivityDescriptor(Consumer, "1", request.Provider.Payload),
                 new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
-            return ValueTask.FromResult(new ActivityTemplateCompilation(root, new Dictionary<string, WorkflowExecutableResumeTarget>(), [],
+            return ValueTask.FromResult(new ActivityTemplateCompilation(root, [],
                 [new(Consumer, "1")], [], measurements, request.ProviderFingerprint, [], []));
 
             ValueTask<ActivityTemplateCompilation> Refuse(string code, string message) => ValueTask.FromResult(new ActivityTemplateCompilation(
-                null, new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [], measurements, request.ProviderFingerprint, [],
+                null, [], [], [], measurements, request.ProviderFingerprint, [],
                 [new(code, ActivityDiagnosticSeverity.Error, message, subject)]));
         }
 

@@ -12,7 +12,7 @@ public sealed class KernelPersistenceModeTests
     public void Uses_the_mode_of_the_workflow_and_otherwise_the_default_of_the_host()
     {
         var executable = Executable(Node("write", Types.WriteLine));
-        var chosen = new WorkflowExecutable(executable.Identity, executable.RootActivity, executable.ResumeTargets,
+        var chosen = new WorkflowExecutable(executable.Identity, executable.RootActivity,
             executable.CreatedAt, executable.CompatibilityMetadata, executable.InputContract, executable.Dependencies,
             executable.RuntimeRequirements, executable.StorageDriverRequirements, executable.IncidentStrategy,
             persistenceMode: PersistenceMode.Ephemeral);

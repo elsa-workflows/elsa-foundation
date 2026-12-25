@@ -28,7 +28,7 @@ const context = {
       if (path.includes("runtime/workflows/executables")) return { items: params.has("empty") ? [] : [{
         artifactId: "hello-artifact", artifactVersion: "1.0.0", artifactHash: "sha256:example", definitionId: "hello", definitionVersionId: "hello-v1",
         sourceKind: "WorkflowDefinitionVersion", sourceId: "hello-v1", sourceVersion: "1.0.0", createdAt: "2026-11-03T10:00:00Z",
-        rootActivityType: "Elsa.Flowchart", nodeCount: 1, resumeTargetCount: 0,
+        rootActivityType: "Elsa.Flowchart", nodeCount: 1,
         references: [{
           sourceReferenceId: "published-hello", artifactId: "hello-artifact", sourceKind: "definition", sourceId: "hello",
           sourceVersion: "1.0.0", definitionId: "hello", definitionVersionId: "hello-v1", artifactVersion: "1.0.0",

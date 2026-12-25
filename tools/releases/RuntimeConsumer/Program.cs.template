@@ -19,14 +19,13 @@ using var scope = provider.CreateScope();
 var codec = scope.ServiceProvider.GetRequiredService<IReleaseRuntimeArtifactCodec>();
 var root = new ExecutableNode("root", "authored-root", "sample.Activity", "1.0.0", "sample.consumer",
     JsonSerializer.SerializeToElement(new { }), new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
-var resume = new Dictionary<string, WorkflowExecutableResumeTarget>();
 var compatibility = new Dictionary<string, string>();
-var hash = ActivityTemplateHasher.Compute(root, resume, [], [], [], [], "provider/1", compatibility);
-if (hash != "sha256:82189d4ffd4a775a87743a10a428873bdcc6a27735d9b9d38b5c48457f20b4d0")
+var hash = ActivityTemplateHasher.Compute(root, [], [], [], [], "provider/1", compatibility);
+if (hash != "sha256:4be5345d09675df0a2512c4b301c609ca206221ff9f80dec643a4e2fd3df33fa")
     throw new InvalidOperationException("The installed Runtime hasher changed the original publication vector.");
 var requirements = new[] { new RuntimeRequirement("sample.consumer", "1") };
-hash = ActivityTemplateHasher.Compute(root, resume, [], [], requirements, [], "provider/1", compatibility);
-var template = new ExecutableActivityTemplate("activity-template-" + hash[7..], hash, root, resume, [], [], requirements,
+hash = ActivityTemplateHasher.Compute(root, [], [], requirements, [], "provider/1", compatibility);
+var template = new ExecutableActivityTemplate("activity-template-" + hash[7..], hash, root, [], [], requirements,
     "provider/1", compatibility, DateTimeOffset.UnixEpoch);
 var encoded = codec.EncodeTemplate(new(new("source", null, null), template));
 var bytes = encoded.GetPayloadBytes();

@@ -284,7 +284,7 @@ public sealed class KernelShellManagedScheduleTests
             material.Identity with { DefinitionId = definition, DefinitionVersionId = $"{definition}-{version}", ArtifactVersion = version });
 
     private static WorkflowExecutable WithMode(WorkflowExecutable material, PersistenceMode? mode, WorkflowExecutableIdentity? identity = null) =>
-        new(identity ?? material.Identity, material.RootActivity, material.ResumeTargets, material.CreatedAt, material.CompatibilityMetadata,
+        new(identity ?? material.Identity, material.RootActivity, material.CreatedAt, material.CompatibilityMetadata,
             material.InputContract, material.Dependencies, material.RuntimeRequirements, material.StorageDriverRequirements,
             material.IncidentStrategy, mode, material.WorkflowVariables, material.ValuePolicies);
 

@@ -111,7 +111,6 @@ public sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
             executable.RootActivity.ActivityType,
             executable.RootActivity.ActivityTypeVersion,
             executable.Nodes.Count,
-            executable.ResumeTargets.Count,
             references.Count(reference => reference.IsLive(now)),
             retention.CountFor(artifactId),
             Node(executable.RootActivity, includeSourceDetails: false),
@@ -292,7 +291,6 @@ public sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
             executable.RootActivity.ActivityType,
             executable.RootActivity.ActivityTypeVersion,
             executable.Nodes.Count,
-            executable.ResumeTargets.Count,
             liveReferences,
             retainedExecutions,
             references.Select(reference => ExecutableSourceReferenceView.From(reference, now)).ToArray());

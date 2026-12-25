@@ -184,7 +184,6 @@ function Fixture() {
               rootActivityType: "Elsa.Sequence",
               rootActivityVersion: "1",
               nodeCount: 1,
-              resumeTargetCount: 0,
               rootActivity: {
                 executableNodeId: "golden-root",
                 authoredActivityId: "golden-root",

@@ -18,7 +18,7 @@ public sealed class RuntimeIntrinsicReleaseTests
         var fixture = new RuntimeReleaseFixture(); var original = RuntimeReleaseFixture.Workflow();
         var compatibility = new Dictionary<string, string> { ["slice"] = value };
         if (extra) compatibility.Add("unknown", "opaque");
-        var workflow = new WorkflowExecutable(original.Identity, original.RootActivity, original.ResumeTargets, original.CreatedAt,
+        var workflow = new WorkflowExecutable(original.Identity, original.RootActivity, original.CreatedAt,
             compatibility, original.InputContract, original.Dependencies, original.RuntimeRequirements, original.StorageDriverRequirements, original.IncidentStrategy);
         var member = fixture.Add(fixture.Codec.EncodeWorkflow(new(RuntimeReleaseFixture.Scope, workflow)));
         var facts = await fixture.Verify(member); var site = Assert.Single(facts.Sites);

@@ -329,7 +329,6 @@ public sealed class SourceOwnedActivityVersionPublisher(
         });
         var templateHash = ExecutableActivityTemplateBehaviorHasher.Compute(
             root,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal),
             [],
             [],
             [new(version.ConsumerKey, version.ConsumerSchemaVersion)],
@@ -340,7 +339,6 @@ public sealed class SourceOwnedActivityVersionPublisher(
             $"activity-template-{templateHash["sha256:".Length..]}",
             templateHash,
             root,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal),
             [],
             [],
             [new(version.ConsumerKey, version.ConsumerSchemaVersion)],

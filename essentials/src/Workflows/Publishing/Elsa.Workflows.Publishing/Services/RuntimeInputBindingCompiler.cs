@@ -148,7 +148,7 @@ public sealed class RuntimeInputBindingCompiler(
     private void ReportConversion(JsonConversionDiagnostic diagnostic, InputDefinition? input)
     {
         var warning = ExecutionWarning.FromJsonConversion(diagnostic.Code, diagnostic.Path, diagnostic.TargetType, diagnostic.Converter, $"nodes.{ConversionNodeId}.inputs.{input?.ReferenceKey ?? "default"}");
-        ConversionWarnings?.Report(input?.IsSensitive == true ? warning.ProtectedForm! : warning);
+        ConversionWarnings?.Report(input?.HidesValue() == true ? warning.ProtectedForm! : warning);
     }
 
     IReadOnlyDictionary<string, RuntimeInputBinding> IActivityTemplateInputBindingCompiler.CompileGraphInputs(
@@ -456,11 +456,8 @@ public sealed class RuntimeInputBindingCompiler(
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(state);
 
-        return CompileAuthored(
-            nodeId,
-            ToInputDefinition(contract),
-            state,
-            ActivityValuePolicy.Default);
+        var input = ToInputDefinition(contract);
+        return CompileAuthored(nodeId, input, state, DeclaredPolicy(input));
     }
 
     /// <summary>Compiles a published boundary input that has no authored state or declared default.</summary>
@@ -473,11 +470,11 @@ public sealed class RuntimeInputBindingCompiler(
 
         var input = ToInputDefinition(contract);
         if (!UsesReusableExpressionDefault(boundary, contract))
-            return CompileUnbound(nodeId, input, ActivityValuePolicy.Default);
+            return CompileUnbound(nodeId, input, DeclaredPolicy(input));
 
         ValidateDeclaration(input);
         var type = ToValueTypeDescriptor(input);
-        var policy = ValuePolicyCombiner.ToProtectionPolicy(ActivityValuePolicy.Default);
+        var policy = ValuePolicyCombiner.ToProtectionPolicy(DeclaredPolicy(input));
         return new RuntimeInputBinding(contract.ReferenceKey, type, policy, RuntimeInputBindingSource.Literal,
             literal: ValueEnvelope.Absent(type, policy), metadata: BuildInputMetadata(input));
     }
@@ -517,12 +514,8 @@ public sealed class RuntimeInputBindingCompiler(
     private static ActivityValuePolicy DeclaredPolicy(InputDefinition inputDefinition) =>
         ValuePolicyCombiner.ApplyInputDeclaration(
             ActivityValuePolicy.Default,
-            HidesValue(inputDefinition),
+            inputDefinition.HidesValue(),
             inputDefinition.IsCredential == true);
-
-    // An activity or workflow that takes an input in a password box means it as a secret, whether or not it is also marked as one.
-    internal static bool HidesValue(InputDefinition input) =>
-        input.IsSensitive == true || input.IsCredential == true || string.Equals(input.UiHint, "password", StringComparison.OrdinalIgnoreCase);
 
     // A pinned contract's policy already carries what publication pinned. Its credential flag is applied again from
     // the flag itself, which is read explicitly and never inferred from the policy's RequiresEncryption.

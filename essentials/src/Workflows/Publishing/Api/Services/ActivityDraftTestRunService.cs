@@ -297,7 +297,6 @@ internal sealed class ActivityDraftTestRunService(
         var executable = new WorkflowExecutable(
             new(artifactId, wrapperDefinitionId, wrapperVersionId, "draft", artifactHash),
             placement.Root,
-            placement.ResumeTargets,
             now,
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -466,7 +465,6 @@ internal sealed class ActivityDraftTestRunService(
         var executable = new WorkflowExecutable(
             new(artifactId, wrapperDefinitionId, wrapperVersionId, version.Version, artifactHash),
             placement.Root,
-            placement.ResumeTargets,
             now,
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -564,7 +562,7 @@ internal sealed class ActivityDraftTestRunService(
         if (stored.Identity.ArtifactId != proposed.Identity.ArtifactId || stored.Identity.ArtifactHash != proposed.Identity.ArtifactHash)
             throw new InvalidDataException("The saved Test Run wrapper identity conflicts with preparation.");
         // Hashes exclude node inspection metadata and do not cover every wrapper contract field.
-        // Check the actual winner's complete payload, including template provenance and resume targets.
+        // Check the actual winner's complete payload, including template provenance.
         // Only first-writer producer attribution and creation time are independent publication facts.
         var winner = JsonSerializer.SerializeToNode(stored, Elsa.Serialization.Core.JsonBaseline.Options)!.AsObject();
         var candidate = JsonSerializer.SerializeToNode(proposed, Elsa.Serialization.Core.JsonBaseline.Options)!.AsObject();
@@ -1064,7 +1062,8 @@ internal sealed class ActivityDraftTestRunService(
                 throw Reject("activity.test-run.input-invalid", $"Activity input '{input.ReferenceKey}' cannot be null.");
             var targetType = new ValueTypeDescriptor(input.Type.Alias, input.Type.CollectionKind);
             // The contract driver encodes the boundary snapshot; it is not an external payload profile.
-            var policy = ValueProtectionPolicy.InstanceInline;
+            var policy = ValuePolicyCombiner.ToProtectionPolicy(
+                ValuePolicyCombiner.ApplyInputDeclaration(ActivityValuePolicy.Default, input.HidesValue(), isCredential: false));
             var literal = value.Value.Value.ValueKind == JsonValueKind.Null
                 ? ValueEnvelope.Null(targetType, policy)
                 : ValueEnvelope.Inline(targetType, value.Value.Value, policy);
@@ -1110,7 +1109,6 @@ internal sealed class ActivityDraftTestRunService(
         ClosedTemplateCount = template.ClosedTemplates.Count,
         RuntimeRequirements = template.RuntimeRequirements.Select(x => new ActivityRuntimeRequirementDeclaration(x.ConsumerKey, x.SchemaVersion)).ToArray(),
         ResourceMeasurements = measurements,
-        ResumeTargetCount = template.ResumeTargets.Count,
         Lifecycle = ActivityDefinitionVersionLifecycle.Active,
         PublishedAt = now,
         CreatedAt = now,

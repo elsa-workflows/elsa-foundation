@@ -53,7 +53,7 @@ public sealed class TriggerTargetPersistenceModeTests
         new("artifact", Definition, "version", "1", "sha256:artifact"),
         new("node", "node", "test/activity", "1.0.0", "test", JsonSerializer.SerializeToElement(new { }),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
-        new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
+        DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
         new(WorkflowExecutableInputContract.CurrentVersion, []), [], [], [], IncidentStrategyBuiltIns.FaultReference, mode);
 
     private sealed class Modes(PersistenceMode hostDefault) : IRuntimePersistenceModeResolver

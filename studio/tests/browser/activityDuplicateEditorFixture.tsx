@@ -511,7 +511,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
         if (runCanvas && url === "/runtime/workflows/executables/editor-artifact") return {
           artifactId: "editor-artifact", artifactHash: executableIdentityFieldsFixture ? `sha256:${"abcdef0123456789".repeat(4)}` : "fixture-artifact-hash", createdAt: "2026-10-27T10:00:00Z",
           rootActivityType: draft.state.rootActivity!.activityVersionId, rootActivityVersion: "1.0.0",
-          nodeCount: runtimeNodes.length, resumeTargetCount: 0, references: [], rootActivity: compiled(draft.state.rootActivity!),
+          nodeCount: runtimeNodes.length, references: [], rootActivity: compiled(draft.state.rootActivity!),
           ...(executableIdentityFieldsFixture ? {
             chosenReference: { sourceReferenceId: "fixture-reference", selection: "requested", layout: draft.layout },
             references: [{

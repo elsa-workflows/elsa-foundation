@@ -7,14 +7,13 @@ public static class ExecutableActivityTemplateBehaviorHasher
 {
     public static string Compute(
         ExecutableNode root,
-        IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> resumeTargets,
         IReadOnlyCollection<ExecutableActivityTemplateDependency> directDependencies,
         IReadOnlyCollection<ExecutableActivityTemplateIdentity> closedTemplates,
         IReadOnlyCollection<RuntimeRequirement> runtimeRequirements,
         IReadOnlyCollection<RuntimeStorageDriverRequirement> storageDriverRequirements,
         string providerFingerprint,
         IReadOnlyDictionary<string, string> compatibilityMetadata)
-        => ActivityTemplateHasher.Compute(root, resumeTargets, directDependencies, closedTemplates,
+        => ActivityTemplateHasher.Compute(root, directDependencies, closedTemplates,
             runtimeRequirements, storageDriverRequirements, providerFingerprint, compatibilityMetadata);
 
     public static string ComputeCanonicalValueHash(object value) => ActivityTemplateHasher.ComputeCanonicalValueHash(value);

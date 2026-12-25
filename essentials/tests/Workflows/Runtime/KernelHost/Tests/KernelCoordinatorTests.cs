@@ -405,7 +405,7 @@ public sealed class KernelCoordinatorTests
         using var host = new Host();
         var served = await host.ActivateAsync(ExecutableOf("ticks@1", "ticks", HttpWorkflow("ticks", "ok")), "ticks-1");
         var ticks = Ticks("ticks@2");
-        var ephemeral = new WorkflowExecutable(ticks.Identity, ticks.RootActivity, ticks.ResumeTargets, ticks.CreatedAt, ticks.CompatibilityMetadata,
+        var ephemeral = new WorkflowExecutable(ticks.Identity, ticks.RootActivity, ticks.CreatedAt, ticks.CompatibilityMetadata,
             ticks.InputContract, ticks.Dependencies, ticks.RuntimeRequirements, ticks.StorageDriverRequirements, ticks.IncidentStrategy, chosen);
 
         var refused = await host.ActivateAsync(ephemeral, "ticks-2", coordinator: host.NewCoordinator(host.Switch, defaultMode: hostDefault));
@@ -1586,7 +1586,7 @@ public sealed class KernelCoordinatorTests
         var different = Orders("orders@1", "replacement");
         var replacement = MapPrototype(new WorkflowExecutable(
             published.Identity with { ArtifactHash = "sha256:replacement" }, different.RootActivity,
-            different.ResumeTargets, different.CreatedAt, different.CompatibilityMetadata, different.IncidentStrategy));
+            different.CreatedAt, different.CompatibilityMetadata, different.IncidentStrategy));
         Assert.Equal(original.Id, replacement.Id);
         Assert.NotNull(original.ExecutableSelection);
         Assert.NotEqual(original.ExecutableSelection, replacement.ExecutableSelection);

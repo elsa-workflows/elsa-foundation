@@ -685,7 +685,6 @@ public sealed class WorkflowExecutableRootWriteLeaseManagerTests
                     JsonSerializer.SerializeToElement(new { })),
                 inputBindings: new Dictionary<string, RuntimeInputBinding>(),
                 metadata: new Dictionary<string, string>()),
-            resumeTargets: new Dictionary<string, WorkflowExecutableResumeTarget>(),
             createdAt: _timeProvider.GetUtcNow(),
             compatibilityMetadata: new Dictionary<string, string>(),
             inputContract: null,

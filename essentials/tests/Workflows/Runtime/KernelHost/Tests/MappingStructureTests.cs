@@ -202,7 +202,7 @@ public sealed class MappingStructureTests
     {
         var model = Executable(Graph("approve", out _), Variable("v-out", "out"));
         var metadata = scope is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["runtime.scope"] = scope };
-        var executable = new WorkflowExecutable(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, metadata,
+        var executable = new WorkflowExecutable(model.Identity, model.RootActivity, model.CreatedAt, metadata,
             model.InputContract, model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy,
             model.PersistenceMode, model.WorkflowVariables, model.ValuePolicies);
 

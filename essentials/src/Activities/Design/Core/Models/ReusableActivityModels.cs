@@ -181,7 +181,11 @@ public sealed record ActivityInputContract(
     string? Category = null,
     float Order = 0,
     string? UiHint = null,
-    JsonElement? UiSpecifications = null) : IActivityContractValueMember;
+    JsonElement? UiSpecifications = null) : IActivityContractValueMember
+{
+    /// <summary>Whether the input takes a secret, because it is typed into a password box.</summary>
+    public bool HidesValue() => PasswordBox.IsHintedBy(UiHint);
+}
 
 public sealed record ActivityOutputContract(
     string ReferenceKey,
@@ -376,7 +380,6 @@ public sealed record ActivityVersionDiff(
 public sealed record ActivityVersionImplementationFacts(
     string? ProviderFingerprint = null,
     long? NodeCount = null,
-    long? ResumeTargetCount = null,
     string? LayoutHash = null,
     int? LayoutCount = null,
     IReadOnlyList<ActivityRuntimeRequirementDeclaration>? RuntimeRequirements = null)
@@ -400,7 +403,6 @@ public sealed record ActivityDraftDiffCandidate(
     string? TemplateHash,
     string? ProviderFingerprint,
     long? NodeCount,
-    long? ResumeTargetCount,
     IReadOnlyList<ActivityRuntimeRequirementDeclaration> RuntimeRequirements,
     IReadOnlyList<ActivityDependencyItem> Dependencies,
     IReadOnlyList<ActivityVersionChange> ProviderCompatibilityChanges,

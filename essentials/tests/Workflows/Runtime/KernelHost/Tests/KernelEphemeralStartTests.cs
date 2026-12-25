@@ -173,7 +173,7 @@ public sealed class KernelEphemeralStartTests
             [Node("start", Types.HttpEndpoint, [Literal("Path", "ephemeral"), Literal("SupportedMethods", new[] { "POST" }),
                 Literal("CanStartWorkflow", true, "Boolean")]),
             SetOutput("output", "copy", Result("value", "start", "ParsedContent")), .. steps]));
-        return new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+        return new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, mode, model.WorkflowVariables);
     }
 

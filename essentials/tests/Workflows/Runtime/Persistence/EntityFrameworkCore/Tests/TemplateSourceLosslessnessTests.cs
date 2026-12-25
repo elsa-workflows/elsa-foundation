@@ -28,8 +28,8 @@ public sealed class TemplateSourceLosslessnessTests
         var root = new ExecutableNode("node", "node", "fixture", "1", "fixture.consumer", JsonSerializer.SerializeToElement(new { }),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
         var requirements = new[] { new RuntimeRequirement("fixture.consumer", "1") };
-        var hash = ActivityTemplateHasher.Compute(root, new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], requirements, [], "fingerprint", new Dictionary<string, string>());
-        var template = new ExecutableActivityTemplate("template", hash, root, new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], requirements,
+        var hash = ActivityTemplateHasher.Compute(root, [], [], requirements, [], "fingerprint", new Dictionary<string, string>());
+        var template = new ExecutableActivityTemplate("template", hash, root, [], [], requirements,
             "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch); await store.SaveAsync(template);
         if (change != "valid")
         {
