@@ -559,9 +559,9 @@ jobs:
           MYSQL_PORT: ${{ job.services.mysql.ports[3306] }}
         run: |
           CHECK=(dotnet "essentials/tests/ActorFoundation/Store/EngineRun/$BIN/Kernel.Ef.Run.dll")
-          PG="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=nl9"
-          MS="Server=localhost,$MSSQL_PORT;User Id=sa;Password=$MSSQL_PASSWORD;TrustServerCertificate=True;Database=nl9"
-          MY="server=127.0.0.1;port=$MYSQL_PORT;database=nl9;SslMode=Required"
+          PG="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=engine"
+          MS="Server=localhost,$MSSQL_PORT;User Id=sa;Password=$MSSQL_PASSWORD;TrustServerCertificate=True;Database=engine"
+          MY="server=127.0.0.1;port=$MYSQL_PORT;database=engine;SslMode=Required"
           failed=()
           run() {
             local check=$1 engine=$2 connection=$3
@@ -640,7 +640,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Native/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Native/Run/packages.lock.json', 'essentials/tests/ActorFoundation/Simulation/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
@@ -831,7 +831,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Store/EntityFramework/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('essentials/tests/ActorFoundation/Store/EntityFramework/packages.lock.json', 'essentials/tests/ActorFoundation/Store/EngineRun/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
       - name: Build provider runners

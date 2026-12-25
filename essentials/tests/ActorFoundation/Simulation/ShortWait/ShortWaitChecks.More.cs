@@ -212,7 +212,7 @@ internal static partial class ShortWaitChecks
             Need(Json.Read<List<string>>(store.Instances[id.Id].State).SequenceEqual(["sealed", "unsealed", "done"]), "replacement did not replay the in-flight input exactly once");
             await replacement.DisposeAsync();
         });
-        await Check("a take during a release waits for it, and the next take gets a later epoch", async () =>
+        await Check("a take during a release does nothing, and the next take gets a later epoch", async () =>
         {
             long clock = 100; var store = new InMemoryStore(1, () => clock); var wire = new DelayedCommit(store);
             var worker = new Worker("same-owner", 0, wire, new WorkflowInstance([new Ordering()]), new WorkerOptions { Monotonic = () => clock, ShortWait = TimeSpan.FromSeconds(2) });

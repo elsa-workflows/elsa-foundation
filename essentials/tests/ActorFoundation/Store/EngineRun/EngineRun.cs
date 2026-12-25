@@ -434,7 +434,7 @@ static class EngineRun
         Console.WriteLine($"engine deadlocks counted: {counted}; deadlock or key errors answered as a stale fence (E1): {ef.KeyViolationsAsFence - masked}; positions of 1 2 3: {positions}; rows: {string.Join(" ", rows)}");
         var landed = new[] { ax, ay }.Count(a => a == "landed");
         // PostgreSQL's counter lags behind the deadlock; the store's own answer does not.
-        var deadlocked = counted > 0 || ef.KeyViolationsAsFence > masked || new[] { ax, ay }.Contains("failed: " + target.DeadlockCode);
+        var deadlocked = counted > 0 || ef.KeyViolationsAsFence > masked || new[] { ax, ay }.Any(answer => answer.Contains(target.DeadlockCode));
         var clean = done && waited && counted == 0 && landed == 1 && new[] { ax, ay }.All(a => a is "landed" or "not landed") && ef.KeyViolationsAsFence == masked && positions == "1 1 1";
         Console.WriteLine(unordered
             ? $"lockorder negative: {(deadlocked ? "DEADLOCKED, broken by the engine" : clean ? "serialized, no deadlock" : "other")}"
