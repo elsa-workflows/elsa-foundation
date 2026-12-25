@@ -99,7 +99,7 @@ public sealed class WorkflowVersionDeletionGuardTests
     }
 
     [Fact]
-    public async Task An_unpublished_caller_counts_until_it_is_deleted_permanently()
+    public async Task An_unpublished_caller_counts_until_it_is_deleted_permanently_and_its_runs_are_finished()
     {
         await PublishAsync("invoice", "1.0.0", Child);
         await PublishAsync("orders", "1.0.0", Executable("orders-v1", Child));
@@ -107,7 +107,12 @@ public sealed class WorkflowVersionDeletionGuardTests
         await UnpublishAsync("orders");
         Assert.Contains("which is unpublished but can still be restored", await RefusalAsync("1.0.0"), StringComparison.Ordinal);
 
+        // Its runs go on without it.
         _definitions.Deleted = "orders";
+        _runs.Add("orders", new("orders-v1", "orders:1.0.0"));
+        Assert.Contains("unfinished runs of another workflow", await RefusalAsync("1.0.0"), StringComparison.Ordinal);
+
+        _runs.Clear();
         await CheckAsync("1.0.0");
     }
 

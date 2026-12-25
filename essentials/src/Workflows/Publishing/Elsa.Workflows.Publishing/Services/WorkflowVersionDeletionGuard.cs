@@ -105,6 +105,7 @@ internal sealed class WorkflowVersionDeletionGuard(
 
         var definitionId = publications.First().DefinitionId;
         var activations = publications.Select(publication => publication.ActivationId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var restorable = false;
         foreach (var slot in await slots.ListByDefinitionAsync(definitionId, cancellationToken))
         {
             // An interrupted publish or unpublish can leave a slot active while its publication is retired.
@@ -112,12 +113,12 @@ internal sealed class WorkflowVersionDeletionGuard(
             {
                 if (activations.Contains(active)) return Use.Published;
             }
-            else if (slot.UnpublishedActivationId is { } unpublished && activations.Contains(unpublished)) return Use.Restorable;
+            else if (slot.UnpublishedActivationId is { } unpublished && activations.Contains(unpublished)) restorable = true;
         }
 
         await foreach (var run in unfinishedRuns!.ListAsync(definitionId, cancellationToken))
             if (isTheirRun(run)) return Use.Running;
-        return Use.None;
+        return restorable ? Use.Restorable : Use.None;
     }
 
     private static WorkflowExecutableSourceReference[] Published(IEnumerable<WorkflowExecutableSourceReference> references) =>
