@@ -156,7 +156,7 @@ internal sealed partial class PostgresRootCheckpointStatements
         batch.BatchCommands.Add(ranges);
 
         // Then the appended rows' Playback rows, classified here.
-        var classified = cohort.Select(item => EfStore.ClassifyPlayback(item.Stage.Partition, item.Position, item.Journal, sqlite: false)).ToArray();
+        var classified = cohort.Select(item => EfStore.ClassifyPlayback(item.Stage.Partition, item.Position, item.Journal)).ToArray();
         var candidates = classified.SelectMany(row => row.Candidates).ToArray();
         const string candidateSource = """
             (SELECT * FROM unnest($1::integer[], $2::bigint[], $3::integer[], $4::text[], $5::text[], $6::text[])
@@ -168,7 +168,7 @@ internal sealed partial class PostgresRootCheckpointStatements
                 Array(NpgsqlDbType.Integer, candidates.Select(c => c.Partition)), Array(NpgsqlDbType.Bigint, candidates.Select(c => c.Position)),
                 Array(NpgsqlDbType.Integer, candidates.Select(c => c.Slot)), Array(NpgsqlDbType.Text, candidates.Select(c => c.Activity)),
                 Array(NpgsqlDbType.Text, candidates.Select(c => c.Observation)), Array(NpgsqlDbType.Text, candidates.Select(c => c.Parent))];
-            var rows = new NpgsqlBatchCommand(EfStore.PlaybackRows(candidateSource, bounded: true));
+            var rows = new NpgsqlBatchCommand(EfStore.PlaybackRows(candidateSource));
             rows.Parameters.AddRange(Candidates());
             batch.BatchCommands.Add(rows);
             var scopes = new NpgsqlBatchCommand(EfStore.PlaybackScopeRowsFromWriter(candidateSource));

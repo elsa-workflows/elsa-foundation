@@ -89,8 +89,8 @@ class CorePreviewCompositionTests(unittest.TestCase):
         source = """
             internal const int StoreSchemaVersion = 3;
             internal const int JournalCodecVersion = 1;
-            internal static StoreFormat RootShipped => Current with { MessageProtocol = 40 };
-            internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 42 };
+            internal static StoreFormat Plain { get; } = new(1, 2, 3);
+            internal static StoreFormat Shipped { get; } = Plain with { MessageProtocol = 42 };
         """
         with patch.object(acceptance, "STORE_VERSIONS") as versions:
             versions.read_text.return_value = source
