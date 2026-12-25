@@ -55,7 +55,8 @@ internal sealed class Elsa3DefinitionConverter(
                 new Elsa3ConvertedDefinition(state, boundaryOutcomes, outcomeMappings)
                 {
                     Layout = layout,
-                    StartedIncidentStrategy = plan.StartedIncidentStrategy
+                    StartedIncidentStrategy = plan.StartedIncidentStrategy,
+                    StartedActivationStrategy = plan.StartedActivationStrategy
                 },
                 Ordered(plan.Diagnostics));
         }

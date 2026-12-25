@@ -1,5 +1,6 @@
 .studio-detail-sections {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--studio-page-gap);
   max-width: 52rem;
 }
@@ -23,6 +24,9 @@
   justify-content: space-between;
   gap: var(--studio-space-2) var(--studio-space-4);
 }
+/* A long description wraps before a button does. */
+.studio-page-section > header > div:first-child { flex: 1 1 16rem; min-width: 0; }
+.studio-page-section > header button { white-space: nowrap; }
 .studio-page-section > header :is(h3, p) { margin: 0; }
 .studio-page-section > header h3 { font-size: var(--studio-section-title-size); font-weight: 600; }
 .studio-page-section > header p { margin-block-start: var(--studio-space-1); color: var(--studio-text-muted); }

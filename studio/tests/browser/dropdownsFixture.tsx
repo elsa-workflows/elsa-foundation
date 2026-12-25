@@ -19,7 +19,7 @@ function DropdownsFixture() {
         visibleVariables={[{ referenceKey: "request", name: "Request", scopeId: "workflow", isWorkflowScope: true }, { referenceKey: "payload", name: "Payload", scopeId: "workflow", isWorkflowScope: true }]}
         onSelect={selection => setTarget(selection ? `${selection.scopeId}::${selection.referenceKey}` : "")} />
     </section>
-    <section aria-label="Settings" className="modules-form" style={{ maxWidth: 360 }}>
+    <section aria-label="Settings" style={{ display: "grid", gap: 12, maxWidth: 360 }}>
       <label>Response mode<select aria-label="Response mode" defaultValue="sync"><option value="sync">Wait for workflow response</option><option value="async">Accept and run in background</option></select></label>
     </section>
     <section aria-label="Toolbar" className="wf-toolbar-field" style={{ maxWidth: 360 }}>

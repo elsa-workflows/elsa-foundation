@@ -18,9 +18,13 @@ internal sealed class Elsa3ConversionPlan(Elsa3ConversionRequest request, Elsa3W
 {
     public Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies ValuePolicies { get; init; } = Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies.Off;
     public Elsa.Primitives.Models.IncidentStrategyReference? IncidentStrategy { get; set; }
+    public string? ActivationStrategy { get; set; }
 
     /// <summary>See <see cref="Elsa3ConvertedDefinition.StartedIncidentStrategy"/>.</summary>
     public Elsa.Primitives.Models.IncidentStrategyReference? StartedIncidentStrategy { get; set; }
+
+    /// <summary>See <see cref="Elsa3ConvertedDefinition.StartedActivationStrategy"/>.</summary>
+    public string? StartedActivationStrategy { get; set; }
     public Elsa3ConversionRequest Request { get; } = request;
 
     /// <summary>The private, normalized clone.</summary>

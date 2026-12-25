@@ -189,6 +189,14 @@ describe("personal backends of a signed-in user",()=>{
       {schemaVersion:1,value:{profiles:[stored(mine("other-tab")),stored(mine("this-tab"))]}},expect.objectContaining({headers:{"If-Match":'"2"'}}));
     expect(connections.getSnapshot().profiles.map(profile=>profile.id)).toEqual(["a","b","other-tab","this-tab"]);
   });
+  it("drops an earlier connection error once a backend is saved",async()=>{
+    const {connections} = controller();
+    connections.hostContext.http.putJson = vi.fn().mockResolvedValue({revision:"1"});
+    await connections.connect("missing");
+    expect(connections.getSnapshot().error).not.toBeNull();
+    await connections.create(mine("new"));
+    expect(connections.getSnapshot().error).toBeNull();
+  });
   it("keeps what another tab changed on the same backend, and doesn't bring a deleted one back",async()=>{
     const {connections} = controller();
     const http = connections.hostContext.http;
@@ -200,6 +208,7 @@ describe("personal backends of a signed-in user",()=>{
     await connections.change("shared",{name:"Renamed"});
     expect(connections.getSnapshot().profiles.at(-1)).toMatchObject({name:"Renamed",environment:"Production"});
     await expect(connections.change("shared",{name:"Again"})).rejects.toThrow("It was deleted somewhere else.");
+    expect(connections.getSnapshot().profiles.map(profile=>profile.id)).toEqual(["a","b"]);
     expect(http.putJson).toHaveBeenCalledTimes(1);
   });
   it.each([[403,"You don't have permission"],[409,"at the same moment"],[500,"The Studio server answered with an error."]])("says why a change failed with %i, without the server's words",async(status,reason)=>{

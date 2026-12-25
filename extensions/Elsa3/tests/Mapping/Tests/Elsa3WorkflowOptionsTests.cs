@@ -25,15 +25,32 @@ public sealed class Elsa3WorkflowOptionsTests
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.DoesNotContain(result.Diagnostics, d => d.Path == "$.options.activationStrategyType");
+        Assert.Null(result.Value!.State.StrategyOptions?.ActivationStrategyType);
     }
 
     [Theory]
-    [InlineData("Elsa.Workflows.Runtime.ActivationValidators.SingletonStrategy, Elsa.Workflows.Runtime")]
-    [InlineData("Elsa.Workflows.Runtime.ActivationValidators.CorrelatedSingletonStrategy, Elsa.Workflows.Runtime")]
-    [InlineData("Elsa.Workflows.Runtime.ActivationValidators.CorrelationStrategy, Elsa.Workflows.Runtime")]
+    [InlineData("Elsa.Workflows.Runtime.ActivationValidators.SingletonStrategy, Elsa.Workflows.Runtime", "Singleton", "another workflow dispatches")]
+    [InlineData("Elsa.Workflows.Runtime.ActivationValidators.SingletonStrategy", "Singleton", "another workflow dispatches")]
+    [InlineData("Elsa.Workflows.Runtime.ActivationValidators.CorrelatedSingletonStrategy, Elsa.Workflows.Runtime", "CorrelatedSingleton", "refuses a start without a correlation id")]
+    [InlineData("Elsa.Workflows.Runtime.ActivationValidators.CorrelationStrategy, Elsa.Workflows.Runtime", "Correlation", "only a run of a workflow that also uses Correlation")]
+    public async Task A_built_in_activation_strategy_keeps_its_name(string source, string alias, string warning)
+    {
+        var result = await ConvertAsync(options => options.ActivationStrategyType = source);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(alias, result.Value!.State.StrategyOptions?.ActivationStrategyType);
+        var diagnostic = Assert.Single(result.Diagnostics, d => d.Path == "$.options.activationStrategyType");
+        Assert.Equal(Elsa3MigrationDiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.ActivationStrategyLimitsDiffer, diagnostic.Code);
+        Assert.Contains(warning, diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Acme.Workflows.SingletonStrategy, Acme")]
+    [InlineData("Elsa.Workflows.Runtime.ActivationValidators.SingletonStrategy, Acme")]
     [InlineData("Acme.Workflows.OnlyOnWeekdays, Acme")]
     [InlineData("Elsa.Workflows.ActivationValidators.AllowAlwaysStrategy, Acme")]
-    public async Task An_activation_strategy_that_can_refuse_a_start_is_refused_with_guidance(string source)
+    public async Task A_custom_activation_strategy_is_refused_with_guidance(string source)
     {
         var result = await ConvertAsync(options => options.ActivationStrategyType = source);
 
@@ -41,7 +58,7 @@ public sealed class Elsa3WorkflowOptionsTests
         var diagnostic = Assert.Single(result.Diagnostics, d => d.Path == "$.options.activationStrategyType");
         Assert.Equal(Elsa3MigrationDiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported, diagnostic.Code);
-        Assert.Contains("set the workflow's activation strategy to Always", diagnostic.Guidance);
+        Assert.Contains("write it as an Elsa 4 activation strategy", diagnostic.Guidance);
         Assert.DoesNotContain(source, diagnostic.Message + diagnostic.Guidance, StringComparison.Ordinal);
     }
 
@@ -134,6 +151,7 @@ public sealed class Elsa3WorkflowOptionsTests
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.DoesNotContain(result.Diagnostics, d => d.Path?.StartsWith("$.options.", StringComparison.Ordinal) == true);
         Assert.Null(result.Value!.State.StrategyOptions?.IncidentStrategy);
+        Assert.Null(result.Value.State.StrategyOptions?.ActivationStrategyType);
     }
 
     /// <summary>Each option is part of the import plan's identity, so changing one in Elsa 3 asks for a new review.</summary>

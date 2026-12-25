@@ -16,9 +16,11 @@ namespace Elsa.Activities.Compensation.Activities;
 /// </para>
 /// </remarks>
 [ActivityPalette(AncestorActivityTypes = [CompensationScope.ActivityTypeKey], Description = "Confirm requires an enclosing Compensation Scope.")]
-[Activity("Elsa.Confirm", Icon = "BadgeCheck")]
+[Activity(ActivityTypeKey, Icon = "BadgeCheck")]
 public sealed class Confirm : IActivity
 {
+    internal const string ActivityTypeKey = "Elsa.Confirm";
+
     /// <summary>Asks Studio for the target picker that lists the enclosing compensation scopes (spec 258 FR-320).</summary>
     public const string TargetUIHint = "compensation-confirm-target";
 

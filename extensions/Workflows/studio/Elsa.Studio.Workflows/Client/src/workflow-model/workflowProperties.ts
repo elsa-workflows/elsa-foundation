@@ -52,6 +52,17 @@ export function updateIncidentStrategyReference(
   };
 }
 
+export function readActivationStrategy(strategyOptions: unknown): string | null {
+  if (!isPlainRecord(strategyOptions)) return null;
+  const { activationStrategyType } = strategyOptions;
+  return typeof activationStrategyType === "string" && activationStrategyType.trim().length > 0 ? activationStrategyType : null;
+}
+
+export function updateActivationStrategy(strategyOptions: unknown, alias: string | null): WorkflowStrategyOptions {
+  const { activationStrategyType: _previous, ...others } = isPlainRecord(strategyOptions) ? strategyOptions : {};
+  return alias ? { ...others, activationStrategyType: alias } : others;
+}
+
 export const persistenceModes: readonly PersistenceMode[] = ["Durable", "Balanced", "Ephemeral"];
 
 export function isPersistenceMode(value: unknown): value is PersistenceMode {

@@ -96,20 +96,27 @@ internal abstract class EngineDialect
             workflow.Id == EF.Property<string>(row, nameof(JournalEntryEntity.Actor))));
     }
 
+    /// <summary>Whether a query can take the first rows for each row of another table.</summary>
+    internal virtual bool CanLimitPerRow => true;
+
+    /// <summary>The statement that makes the queries of a transaction keep their plans, on a database that would plan them again and again.</summary>
+    protected virtual string KeepPlans => "";
+
     /// <summary>Begins a transaction whose queries all see the store as it is at the first one.</summary>
     internal abstract ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token);
 
     /// <summary>
     /// The first query of a snapshot: the time of the database, in Unix milliseconds. It refuses a store of another format.
     /// </summary>
-    internal virtual async Task<long> ReadSnapshotTimeAsync(KernelDb db, CancellationToken token)
+    /// <param name="keepPlans">Whether the snapshot's queries keep one plan, whatever their parameters are.</param>
+    internal virtual async Task<long> ReadSnapshotTimeAsync(KernelDb db, bool keepPlans, CancellationToken token)
     {
         try
         {
-            var stamp = await db.Database.SqlQueryRaw<SnapshotStamp>($"""
-                SELECT "StoreSchema", "MessageProtocol", "JournalCodec", {Clock} AS "Now"
+            var stamp = (await db.Database.SqlQueryRaw<SnapshotStamp>($"""
+                {(keepPlans ? KeepPlans : "")}SELECT "StoreSchema", "MessageProtocol", "JournalCodec", {Clock} AS "Now"
                 FROM "{StoreVersionEntity.Table}" WHERE "Id" = {StoreVersionEntity.MarkerId}
-                """).SingleOrDefaultAsync(token);
+                """).ToListAsync(token)).SingleOrDefault();
             RequireSnapshotFormat(db, stamp?.StoreSchema, stamp?.MessageProtocol, stamp?.JournalCodec);
             return stamp!.Now;
         }
@@ -218,6 +225,8 @@ internal abstract class EngineDialect
         internal override ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token) =>
             connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
 
+        protected override string KeepPlans => "SET LOCAL plan_cache_mode = force_generic_plan; ";
+
         protected override string Clock => RootClockMilliseconds;
 
         protected override string ForShare => "FOR SHARE";
@@ -275,6 +284,8 @@ internal abstract class EngineDialect
                 ids.Contains(EF.Property<string>(row, nameof(JournalEntryEntity.Actor))));
         }
 
+        internal override bool CanLimitPerRow => false;
+
         protected override string Clock => SqliteCommitDialect.MillisecondClock;
 
         protected override string ForShare => "";
@@ -285,7 +296,7 @@ internal abstract class EngineDialect
         internal override ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token) =>
             new(((SqliteConnection)connection).BeginTransaction(deferred: true));
 
-        internal override async Task<long> ReadSnapshotTimeAsync(KernelDb db, CancellationToken token)
+        internal override async Task<long> ReadSnapshotTimeAsync(KernelDb db, bool keepPlans, CancellationToken token)
         {
             // The snapshot begins when a query reads a table.
             var now = await db.Database.SqlQueryRaw<long>($"SELECT {Clock} AS \"Value\" FROM (SELECT count(*) FROM main.sqlite_schema)").SingleAsync(token);

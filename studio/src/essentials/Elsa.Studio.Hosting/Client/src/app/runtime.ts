@@ -1,4 +1,4 @@
-import type { AuthSession, StudioActivityDefinitionRuntimeSettings, StudioRuntimeSettings, StudioWorkflowRuntimeSettings } from "../sdk";
+import type { AuthSession, StudioActivityDefinitionRuntimeSettings, StudioRuntimeSettings, StudioWorkflowRuntimeSettings } from "@elsa-workflows/studio-sdk";
 
 export interface StudioRuntimeConfig {
   branding?: StudioBrandingConfig;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { formatStudioDate, useStudioTimeZone, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import {
   StatusChip, StudioAlert, StudioButton, StudioDetailPage, StudioFactList, StudioPageSection, StudioShellBreadcrumbs, TechnicalDetails,
@@ -21,7 +21,7 @@ type Navigate = (path: string) => void;
 
 export function UpgradePlanPage({ context, planId, navigate }: { context: StudioEndpointContext; planId: string; navigate: Navigate }) {
   useStudioTimeZone();
-  const { plan: query, results: resultsQuery, busy, problem, apply, check } = useUpgradePlan(context, planId);
+  const { plan: query, results: resultsQuery, busy, problem: lastProblem, apply, check } = useUpgradePlan(context, planId);
   const plan = query.data;
   const results = resultsQuery.data ?? [];
   const failed = query.isError ? upgradeErrorMessage(query.error, "load it")
@@ -30,23 +30,18 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
     ...plan.replacements.map(item => ({ kind: "ActivityVersion", definitionId: item.from.definitionId })), ...plan.steps.map(step => step.target)
   ] : []);
   const stages = [...plan?.stages ?? []].sort((left, right) => left.order - right.order);
+  // A reload of the plan can show that the step was applied after all.
+  const problem = stages.some(stage => stage.stageId === lastProblem?.stageId && stage.status !== "applied") ? lastProblem : null;
   const finished = stages.length > 0 && stages.every(stage => stage.status === "applied");
   const blocked = plan ? planProblems(plan) : [];
   const next = plan && blocked.length === 0 && problem?.kind !== "outdated" ? nextReadyActivityUpgradeStage(plan) : null;
-  const awaiting = finished || next ? [] : results.filter(result => result.awaitingPublications.length > 0);
+  const awaiting = finished || next || resultsQuery.isPlaceholderData ? [] : results.filter(result => result.awaitingPublications.length > 0);
   const drafts = results.flatMap(result => result.drafts.map(draft => ({ ...draft, stageId: result.stageId })));
-  const headingRef = useRef<HTMLDivElement>(null);
-  const [appliedStep, setAppliedStep] = useState(false);
-  // The button that applied a step goes away with it. The steps then get the focus, so that the next one is near.
-  useEffect(() => {
-    if (!appliedStep || busy) return;
-    setAppliedStep(false);
-    if (document.activeElement === document.body) headingRef.current?.focus();
-  }, [appliedStep, busy]);
 
   const first = plan?.replacements[0];
   const restart = plan?.replacements.length === 1 && first ? newUpgradePath(first.from.definitionId, first.from.versionId, first.to.versionId) : upgradesPath;
-  const run = (work: Promise<void>) => { setAppliedStep(true); void work; };
+  // Without an answer, applying again could change the draft twice. The server says first what became of the step.
+  const mustCheck = problem?.kind === "unknown" && !problem.canRepeat;
 
   return <StudioDetailPage title="Upgrade plan" subject="upgrade plan"
     description="Each step changes one draft. Nothing is published for you."
@@ -65,13 +60,13 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
         </StudioFactList>
       </StudioPageSection>
       <StudioPageSection title="Steps">
-        <div ref={headingRef} tabIndex={-1} className="activity-upgrade-steps">
-          {problem ? <Problem problem={problem} busy={busy} onRestart={() => navigate(restart)} onApply={id => run(apply(id))} onCheck={id => run(check(id))} /> : null}
+        <div className="activity-upgrade-steps">
           {blocked.map(text => <StudioAlert key={text} tone="danger">{text}</StudioAlert>)}
           {stages.length === 0 ? <p>There is nothing to upgrade.</p> : <ol>
             {stages.map(stage => <Step key={stage.stageId} stage={stage} plan={plan} names={names} navigate={navigate}
               drafts={drafts.filter(draft => draft.stageId === stage.stageId)}
-              onApply={stage === next ? () => run(apply(stage.stageId)) : undefined} busy={busy} />)}
+              problem={problem?.stageId === stage.stageId ? problem : null} onRestart={() => navigate(restart)}
+              onApply={stage === next ? () => void (mustCheck ? check : apply)(stage.stageId) : undefined} busy={busy} />)}
           </ol>}
           {finished ? <p role="status">All steps are applied. Open the drafts to test and publish them.</p> : null}
         </div>
@@ -82,20 +77,15 @@ export function UpgradePlanPage({ context, planId, navigate }: { context: Studio
   </StudioDetailPage>;
 }
 
-function Problem({ problem, busy, onRestart, onApply, onCheck }: {
-  problem: StepProblem; busy: boolean; onRestart(): void; onApply(stageId: string): void; onCheck(stageId: string): void;
-}) {
+function Problem({ problem, onRestart }: { problem: StepProblem; onRestart(): void }) {
   if (problem.kind === "failed") return <StudioAlert tone="danger">{problem.message}</StudioAlert>;
   if (problem.kind === "outdated") return <StudioAlert tone="warning"><div className="studio-page-alert">
     <span>Something in this plan changed, or its time ran out. The step was not applied. Prepare the upgrade again to continue.</span>
     <StudioButton onClick={onRestart}>Prepare again</StudioButton>
   </div></StudioAlert>;
-  return <StudioAlert tone="warning"><div className="studio-page-alert">
-    <span>{problem.canRepeat ? "The server never received this step." : "Studio could not find out whether the step was applied."}</span>
-    {problem.canRepeat
-      ? <StudioButton disabled={busy} onClick={() => onApply(problem.stageId)}>Try again</StudioButton>
-      : <StudioButton disabled={busy} onClick={() => onCheck(problem.stageId)}>Check again</StudioButton>}
-  </div></StudioAlert>;
+  return <StudioAlert tone="warning">
+    {problem.canRepeat ? "The server never received this step." : "Studio could not find out whether the step was applied."}
+  </StudioAlert>;
 }
 
 const stageLabels: Record<ActivityUpgradeStage["status"], { label: string; tone: StudioStatusTone }> = {
@@ -105,20 +95,36 @@ const stageLabels: Record<ActivityUpgradeStage["status"], { label: string; tone:
   blocked: { label: "Not possible", tone: "danger" }
 };
 
-function Step({ stage, plan, names, drafts, navigate, onApply, busy }: {
+function Step({ stage, plan, names, drafts, navigate, problem, onRestart, onApply, busy }: {
   stage: ActivityUpgradeStage;
   plan: ActivityUpgradePlan;
   names: Map<string, DefinitionName>;
   /** What the step produced, once it is applied. */
   drafts: ActivityUpgradeAppliedDraft[];
   navigate: Navigate;
+  problem: StepProblem | null;
+  onRestart(): void;
   /** Set on the step to do now. */
   onApply?(): void;
   busy: boolean;
 }) {
   const status = stageLabels[stage.status];
   const steps = plan.steps.filter(step => stage.stepIds.includes(step.stepId));
-  return <li><div className="activity-upgrade-step">
+  const applyLabel = problem?.kind !== "unknown" ? "Apply" : problem.canRepeat ? "Try again" : "Check again";
+  const itemRef = useRef<HTMLLIElement>(null);
+  const pressed = useRef(false);
+  // The button goes away once the step is applied or the plan is outdated. The step then takes the focus, so that its draft and the next step are near.
+  // The page would otherwise move a lost focus to its first section, in an effect that runs after this one.
+  useLayoutEffect(() => {
+    if (!pressed.current || onApply) return;
+    pressed.current = false;
+    if (document.activeElement === document.body) itemRef.current?.focus();
+  });
+  // A message or a draft makes the step longer, which can push it out of view.
+  useEffect(() => {
+    if (problem || document.activeElement === itemRef.current) itemRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [problem, drafts.length]);
+  return <li ref={itemRef} tabIndex={-1}><div className="activity-upgrade-step">
     <div className="activity-upgrade-step-text">
       {steps.map(step => <div key={step.stepId}>
         <strong>{names.get(step.target.definitionId)?.name ?? step.target.definitionId}</strong>
@@ -128,9 +134,10 @@ function Step({ stage, plan, names, drafts, navigate, onApply, busy }: {
           : blockingProblems(step.diagnostics).map(text => <StudioAlert key={text} tone="danger">{text}</StudioAlert>)}
       </div>)}
       {drafts.map(draft => <StudioLink key={draft.draftId} className="studio-button" data-variant="default" data-size="sm" href={draftPath(draft, plan.planId)} navigateToStudioPath={navigate}>Open the draft</StudioLink>)}
+      {problem ? <Problem problem={problem} onRestart={onRestart} /> : null}
     </div>
     {onApply
-      ? <StudioButton variant="primary" aria-disabled={busy} onClick={() => { if (!busy) onApply(); }}>{busy ? "Applying…" : "Apply"}</StudioButton>
+      ? <StudioButton variant="primary" aria-disabled={busy} onClick={() => { if (busy) return; pressed.current = true; onApply(); }}>{busy ? "Applying…" : applyLabel}</StudioButton>
       : <StatusChip tone={status.tone}>{status.label}</StatusChip>}
   </div></li>;
 }

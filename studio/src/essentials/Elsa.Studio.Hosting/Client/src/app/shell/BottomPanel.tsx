@@ -1,7 +1,7 @@
 import { StudioIconButton, StudioTabPanel, StudioTabs, tabElementIds } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Maximize2, Minimize2 } from "lucide-react";
-import type { StudioPanelContribution } from "../../sdk";
+import type { StudioPanelContribution } from "@elsa-workflows/studio-sdk";
 
 const bottomPanelHeightStorageKey = "elsa-studio-bottom-panel-height";
 const activeBottomPanelStorageKey = "elsa-studio-active-bottom-panel";

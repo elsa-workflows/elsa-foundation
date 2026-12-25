@@ -18,6 +18,8 @@ test("upgrades an activity and the workflow that uses it, across a reload and a 
   await expect(page).toHaveURL(/plan=plan-1/);
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Publish before you continue" })).toBeVisible();
+  // The button is gone, so the keyboard goes on from the step that it applied.
+  await expect(page.getByRole("listitem").filter({ hasText: "Send invoice" }).filter({ hasText: "Applied" })).toBeFocused();
 
   await page.reload();
   const draftLink = page.getByRole("region", { name: "Publish before you continue" }).getByRole("link", { name: "Open the draft" });
@@ -45,6 +47,55 @@ for (const width of [320, 1440]) test(`fits a ${width}px wide page`, async ({ pa
   await page.getByRole("button", { name: "Review upgrade", exact: true }).click();
   await expect(page.getByRole("button", { name: "Apply", exact: true })).toBeVisible();
   expect(await scrollsSideways(page)).toBe(false);
+});
+
+for (const [width, height] of [[390, 700], [1280, 800]]) test(`keeps the step that is worked on in view in a long plan, ${width}px wide`, async ({ page }) => {
+  await mockServer(page);
+  await page.setViewportSize({ width, height });
+  const plan = firstPlan(false);
+  const stages = Array.from({ length: 14 }, (_, order) => ({
+    ...plan.stages[0], stageId: `stage-${order}`, order, status: order < 11 ? "applied" as const : "ready" as const, receiptId: order < 11 ? `receipt-${order}` : null
+  }));
+  let result: "refuse" | "lose" | "apply" = "refuse";
+  await page.route("**/upgrade-plans/plan-1", route => route.fulfill({ json: { ...plan, stages } }));
+  await page.route("**/upgrade-plans/plan-1/receipts/*", async route => {
+    const stage = stages.find(item => item.receiptId && route.request().url().endsWith(`/${item.receiptId}`));
+    if (!stage) return route.fulfill({ status: 404, json: { title: "Not found" } });
+    // The drafts of the steps arrive later than the plan.
+    await new Promise(resolve => setTimeout(resolve, 100));
+    return route.fulfill({ json: { receiptId: stage.receiptId, stageId: stage.stageId, status: "applied", result: {
+      stageId: stage.stageId, drafts: [{ kind: "ActivityDraft", draftId: `draft-${stage.order}`, definitionId: "activity-child" }], awaitingPublications: []
+    } } });
+  });
+  await page.route("**/upgrade-plans/plan-1/apply", route => {
+    if (result === "lose") return route.abort();
+    if (result === "refuse") return route.fulfill({ status: 403, json: { title: "Forbidden" } });
+    Object.assign(stages[11], { status: "applied", receiptId: "receipt-11" });
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(`${upgrades}?plan=plan-1`);
+  await expect(page.getByRole("link", { name: "Open the draft" })).toHaveCount(11);
+  const step = page.getByRole("region", { name: "Steps" }).getByRole("listitem").nth(11);
+  const apply = page.getByRole("button", { name: "Apply", exact: true });
+
+  await apply.focus();
+  await apply.press("Enter");
+  await expect(step.getByRole("alert")).toHaveText("You don't have permission to apply this step.");
+  await expect(step).toBeInViewport({ ratio: 1 });
+  await expect(apply).toBeFocused();
+
+  result = "lose";
+  await apply.press("Enter");
+  await expect(step.getByRole("alert")).toHaveText("The server never received this step.");
+  await expect(step).toBeInViewport({ ratio: 1 });
+  const retry = step.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeFocused();
+
+  result = "apply";
+  await retry.press("Enter");
+  await expect(page.getByRole("link", { name: "Open the draft" })).toHaveCount(12);
+  await expect(step).toBeFocused();
+  await expect(step).toBeInViewport({ ratio: 1 });
 });
 
 const scrollsSideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);

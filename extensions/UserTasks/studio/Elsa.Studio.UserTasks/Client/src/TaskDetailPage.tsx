@@ -140,18 +140,20 @@ export function TaskDetail({ api, id, identity, onBack, accessNotice }: { api: E
   const releasable = supportsRelease && task.claimantId === identity.userId && task.status === "Claimed" && identity.canAct;
   const respondable = supportsResponse && own && !terminal && !pending && task.actions.length > 0;
   const manageable = supportsReassign && identity.canManage && !terminal && !pending;
+  const recorded = supportsResponse && pending;
+  const unconfirmed = Boolean(attempt.current) && !busy;
   return <StudioDetailPage {...page} status={<TaskStatus status={task.status} />}
     actions={<div ref={taskTools} className="user-task-detail-tools">
       <StudioButton aria-controls="user-task-history-dialog" aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}><HistoryIcon size={16} aria-hidden="true" />History</StudioButton>
       {manageable ? <OverflowMenu ariaLabel="Task actions" items={[{ id: "reassign", label: "Reassign task", onSelect: () => { setTarget(null); setReassignError(""); setReassignOpen(true); }, disabled: stale || sending }]} /> : null}
     </div>}
-    notice={<>
-      {accessNotice}
-      {readOnly && !terminal ? <StudioAlert tone="info">{recordAllowsActions ? "This backend provides read-only access to task records." : "This task record is read-only."}</StudioAlert> : null}
-      {supportsResponse && pending ? <StudioAlert tone="info">Your response is recorded. The workflow will continue when delivery completes. You can leave this page.</StudioAlert> : null}
+    notice={recorded || failure || unconfirmed ? <>
+      {recorded ? <StudioAlert tone="info">Your response is recorded. The workflow will continue when delivery completes. You can leave this page.</StudioAlert> : null}
       {failure ? <StudioAlert tone="danger">{failure}</StudioAlert> : null}
-      {attempt.current && !busy ? <StudioAlert tone="warning">Your response may not have arrived. {stale ? "Refresh" : "Retry it, or refresh"} the task to check. You can leave once it is confirmed.</StudioAlert> : null}
-    </>}>
+      {unconfirmed ? <StudioAlert tone="warning">Your response may not have arrived. {stale ? "Refresh" : "Retry it, or refresh"} the task to check. You can leave once it is confirmed.</StudioAlert> : null}
+    </> : undefined}>
+    {accessNotice}
+    {readOnly && !terminal ? <StudioAlert tone="info">{recordAllowsActions ? "This backend provides read-only access to task records." : "This task record is read-only."}</StudioAlert> : null}
     {task.description ? <p className="user-task-description">{task.description}</p> : null}
     {(task.form || claimable || releasable || respondable) ? <StudioPageSection title={readOnly ? "Task form" : "Your response"}>
       {task.form ? Renderer ? <div ref={responseRef} className="user-tasks user-task-response" data-final={terminal || undefined}><Renderer form={task.form} value={data} onChange={next => { edited.current = true; setData(next); if (Object.keys(errors).length > 0) setFailure(""); setErrors(previous => Object.fromEntries(Object.entries(previous).filter(([key]) => Object.is(data[key], next[key])))); }} readOnly={!canComplete || sending} errors={errors} /></div>

@@ -1,5 +1,5 @@
 import { CirclePlay, GitBranch, House, LayoutGrid, SlidersHorizontal, type LucideIcon } from "lucide-react";
-import type { StudioNavigationContribution, StudioNavigationPlacement } from "../../sdk";
+import type { StudioNavigationContribution, StudioNavigationPlacement } from "@elsa-workflows/studio-sdk";
 import { getSettingsSectionGroups, isSettingsSurfacePath, resolveSettingsSection } from "../settings/settingsSections";
 import { settingsPathFor } from "../settings/settingsPaths";
 import { resolveActiveNavigationItem } from "./active";

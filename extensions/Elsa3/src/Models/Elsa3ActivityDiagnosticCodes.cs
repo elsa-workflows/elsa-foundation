@@ -31,7 +31,7 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string NoCounterpart = "ELS3-ACTIVITY-NO-COUNTERPART";
 
     /// <summary>
-    /// The workflow names an incident strategy other than an Elsa 3 built-in, or an activation strategy other than Always.
+    /// The workflow names an incident or activation strategy that is not an Elsa 3 built-in.
     /// The converter cannot carry it over: the author changes the definition in Elsa 3 and exports again (#6068).
     /// </summary>
     public const string WorkflowOptionUnsupported = "ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED";
@@ -310,6 +310,12 @@ public static class Elsa3ActivityDiagnosticCodes
     /// mode decides (#6068, #6690).
     /// </summary>
     public const string CommitStrategyNotCarried = "ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED";
+
+    /// <summary>
+    /// The workflow has an activation strategy. In Elsa 4 it also limits the runs that another workflow dispatches. One that looks at the
+    /// correlation id refuses a start without one, and Correlation only sees runs of workflows that use it too.
+    /// </summary>
+    public const string ActivationStrategyLimitsDiffer = "ELS3-BEHAVIOUR-ACTIVATION-STRATEGY-LIMITS-DIFFER";
 
     /// <summary>The workflow, or an activity, chooses which values the Elsa 3 log keeps. Elsa 4 records none until someone turns it on (#6793).</summary>
     public const string LogPersistenceNotCarried = "ELS3-BEHAVIOUR-LOG-PERSISTENCE-NOT-CARRIED";

@@ -1,6 +1,6 @@
 import React, { lazy, Suspense } from "react";
 import { House } from "lucide-react";
-import type { ElsaStudioModuleApi } from "../../sdk";
+import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 
 const HomePage = lazy(() => import("./HomePage").then(module => ({ default: module.HomePage })));
 

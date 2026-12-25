@@ -11,9 +11,10 @@
 }
 
 /* The switch is made for the head of a small panel. Here it is a control of the page. */
-.studio-collection-views { max-width: 100%; overflow-x: auto; }
+/* The padding leaves room for the focus ring, which scrolling would cut off. */
+.studio-collection-views { max-width: 100%; margin: -4px; padding: 4px; overflow-x: auto; }
 
-.studio-collection-views .studio-peer-view-switch button {
+:is(.studio-collection-views, .studio-page-actions) .studio-peer-view-switch button {
   min-height: var(--studio-control-height);
   padding-inline: var(--studio-space-3);
   font-size: var(--studio-body-size);
@@ -169,7 +170,8 @@ th > .studio-collection-select {
     width: auto;
     transform: translateY(-50%);
   }
-  .studio-collection-results tbody tr:has(> [data-kind="actions"]) { padding-inline-end: 13rem; }
+  .studio-collection-results tbody tr:has(> [data-kind="actions"]) { padding-inline-end: 3.5rem; }
+  .studio-collection-results tbody tr:has(> [data-kind="status"]):has(> [data-kind="actions"]) { padding-inline-end: 13rem; }
   .studio-collection-results tr:has(> [data-kind="actions"]) td[data-kind="status"] { inset-inline-end: 3.5rem; }
   .studio-collection-results tr[aria-hidden] td:not(:first-child, :nth-child(2)) { display: none; }
   .studio-collection-results td:not(:first-child, [data-kind="status"], [data-kind="actions"], [data-priority="low"])

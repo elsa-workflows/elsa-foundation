@@ -31,13 +31,10 @@ async function selectByKey(list: Locator, key: string, label: RegExp) {
   await expect(next).toBeFocused();
 }
 
-// The owned Studio host has no Server management key, so both Server tabs show the not-connected state and its setup help.
-async function notConnected(section: Locator) {
-  await expect(section.getByRole("button", { name: "Administrator setup", exact: true })).toBeVisible();
-  return section.getByText(/^Server module management is not connected\. Ask your administrator/);
-}
+export async function settingsTabsJourney(page: Page, info: TestInfo, capture: Capture) {
+  await modulesPage(page, info, capture);
+  await packageFeedsPage(page, info, capture);
 
-export async function settingsTabsJourney(page: Page, info: TestInfo, capture: (page: Page, info: TestInfo, name: string) => Promise<void>) {
   // The app scrolls inside its viewport. Keep keyboard-state screenshots and also expose
   // actual panel content for visual review without changing the focused control.
   const read = async (name: string, target: Locator) => {
@@ -51,114 +48,128 @@ export async function settingsTabsJourney(page: Page, info: TestInfo, capture: (
     await capture(page, info, name);
     await focused.dispose();
   };
-  for (const [route, selector, prefix] of [
-    ["modules", ".modules-page", "modules"],
-    ["package-feeds", ".package-feeds-page", "feeds"],
-    ["feature-management", ".feature-management-page", "features"]
-  ]) {
-    await page.goto(`/settings/${route}`);
-    const section = page.locator(`${selector}:visible`);
-    const hosts = section.getByRole("tablist", { name: "Hosts", exact: true });
-    await expect(hosts).toBeVisible();
-    for (const host of ["studio", "server"]) {
-      await selectByKey(hosts, host === "studio" ? "Home" : "End", new RegExp(`^${host}`, "i"));
-      await expect(section.getByRole("button", { name: /^Refresh/ }).first()).toBeEnabled();
-      await assertLinkedTabs(section);
-      await capture(page, info, `${prefix}-${host}`);
-      if (prefix === "modules" && host === "server") await read("modules-unavailable-content", await notConnected(section));
-      if (prefix === "feeds" && host === "studio") {
-        await checkFeedIconActions(page, section, name => capture(page, info, name));
-        await read("feeds-operations-content", section.getByRole("heading", { name: "Operations", exact: true }));
-        await read("feeds-retention-content", section.getByRole("heading", { name: "Retention", exact: true }));
-        await read("feeds-ledger-content", section.getByRole("heading", { name: "Change ledger", exact: true }));
-      }
-      if (prefix === "feeds" && host === "server") await read("feeds-unavailable-content", await notConnected(section));
-      if (prefix === "features") {
-        // Feature management opens on its Capabilities overview (#5338); the feature list is the All features view.
-        await section.getByRole("navigation", { name: "Feature views", exact: true }).getByRole("button", { name: "All features", exact: true }).click();
-        const feature = section.locator(".feature-management-feature-button").first();
-        await read(`features-${host}-list-content`, feature);
-        await feature.click();
-        await read(`features-${host}-inspector-content`, section.locator(".feature-management-inspector-heading"));
-      }
-      const inspector = section.getByRole("tablist", { name: "Inspector", exact: true });
-      if (prefix === "modules" && await inspector.count()) {
-        await selectByKey(inspector, "Home", /^Overview$/);
-        if (host === "studio") await read("modules-overview-content", section.getByRole("heading", { name: "Overview", exact: true }));
-        for (const label of ["Contributions", "Package", "Manifest", "Diagnostics"]) {
-          await selectByKey(inspector, "ArrowRight", new RegExp(`^${label}$`));
-          await assertLinkedTabs(section);
-          if (host === "studio" && ["Manifest", "Diagnostics"].includes(label)) {
-            await capture(page, info, `modules-${label.toLowerCase()}`);
-            await read(`modules-${label.toLowerCase()}-content`, section.getByRole("heading", { name: label, exact: true }));
-          }
-        }
-      }
-    }
-    if (prefix === "features") {
-      const pattern = /\/modularity\/features(?:\?.*)?$/;
-      await page.route(pattern, route => route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Acceptance catalog unavailable", status: 503 }) }));
-      try {
-        await section.getByRole("button", { name: "Refresh features", exact: true }).click();
-        const panel = section.locator(".feature-management-host-panel");
-        const alert = panel.locator(":scope > .studio-alert[data-tone='danger']");
-        await expect(alert).toBeVisible();
-        await info.attach("controlled-catalog-error", { body: "Injected HTTP 503 at the selected feature catalog request to inspect feedback spacing and recovery; this is a controlled UI fault, not an observed backend outage.", contentType: "text/plain" });
-        const gap = await panel.evaluate(element => ({
-          actual: element.querySelector(".feature-management-layout")!.getBoundingClientRect().top - element.querySelector(".studio-alert[data-tone='danger']")!.getBoundingClientRect().bottom,
-          expected: parseFloat(getComputedStyle(element.parentElement!).rowGap)
-        }));
-        expect(gap.expected).toBeGreaterThan(0);
-        expect(gap.actual, "Feature feedback must retain the page gap").toBeCloseTo(gap.expected, 1);
-        await assertLinkedTabs(section);
-        await capture(page, info, "features-error");
-      } finally { await page.unroute(pattern); }
-      await section.getByRole("button", { name: "Refresh features", exact: true }).click();
-      await expect(section.locator(".feature-management-host-panel > .studio-alert[data-tone='danger']")).toHaveCount(0);
-      await expect(section.getByRole("button", { name: "Refresh features", exact: true })).toBeEnabled();
-      await assertLinkedTabs(section);
-    }
-    await page.addScriptTag({ content: axe.source });
-    const violations = await section.evaluate(async element => {
-      const result = await (window as unknown as Window & { axe: typeof axe }).axe.run(element, { runOnly: { type: "rule", values: ["aria-valid-attr-value"] } });
-      return result.violations.map(violation => violation.id);
-    });
-    expect(violations).toEqual([]);
+  await page.goto("/settings/feature-management");
+  const section = page.locator(".feature-management-page:visible");
+  const hosts = section.getByRole("tablist", { name: "Hosts", exact: true });
+  await expect(hosts).toBeVisible();
+  for (const host of ["studio", "server"]) {
+    await selectByKey(hosts, host === "studio" ? "Home" : "End", new RegExp(`^${host}`, "i"));
+    await expect(section.getByRole("button", { name: /^Refresh/ }).first()).toBeEnabled();
+    await assertLinkedTabs(section);
+    await capture(page, info, `features-${host}`);
+    // Feature management opens on its Capabilities overview (#5338); the feature list is the All features view.
+    await section.getByRole("navigation", { name: "Feature views", exact: true }).getByRole("button", { name: "All features", exact: true }).click();
+    const feature = section.locator(".feature-management-feature-button").first();
+    await read(`features-${host}-list-content`, feature);
+    await feature.click();
+    await read(`features-${host}-inspector-content`, section.locator(".feature-management-inspector-heading"));
   }
+  const pattern = /\/modularity\/features(?:\?.*)?$/;
+  await page.route(pattern, route => route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Acceptance catalog unavailable", status: 503 }) }));
+  try {
+    await section.getByRole("button", { name: "Refresh features", exact: true }).click();
+    const panel = section.locator(".feature-management-host-panel");
+    const alert = panel.locator(":scope > .studio-alert[data-tone='danger']");
+    await expect(alert).toBeVisible();
+    await info.attach("controlled-catalog-error", { body: "Injected HTTP 503 at the selected feature catalog request to inspect feedback spacing and recovery; this is a controlled UI fault, not an observed backend outage.", contentType: "text/plain" });
+    const gap = await panel.evaluate(element => ({
+      actual: element.querySelector(".feature-management-layout")!.getBoundingClientRect().top - element.querySelector(".studio-alert[data-tone='danger']")!.getBoundingClientRect().bottom,
+      expected: parseFloat(getComputedStyle(element.parentElement!).rowGap)
+    }));
+    expect(gap.expected).toBeGreaterThan(0);
+    expect(gap.actual, "Feature feedback must retain the page gap").toBeCloseTo(gap.expected, 1);
+    await assertLinkedTabs(section);
+    await capture(page, info, "features-error");
+  } finally { await page.unroute(pattern); }
+  await section.getByRole("button", { name: "Refresh features", exact: true }).click();
+  await expect(section.locator(".feature-management-host-panel > .studio-alert[data-tone='danger']")).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Refresh features", exact: true })).toBeEnabled();
+  await assertLinkedTabs(section);
+  await page.addScriptTag({ content: axe.source });
+  const violations = await section.evaluate(async element => {
+    const result = await (window as unknown as Window & { axe: typeof axe }).axe.run(element, { runOnly: { type: "rule", values: ["aria-valid-attr-value"] } });
+    return result.violations.map(violation => violation.id);
+  });
+  expect(violations).toEqual([]);
 }
 
-async function checkFeedIconActions(page: Page, section: Locator, capture: (name: string) => Promise<void>) {
-  const refresh = section.getByRole("button", { name: "Refresh package feeds", exact: true });
-  await expect(refresh).toHaveAttribute("title", "Refresh package feeds");
-  const feeds = section.getByRole("region", { name: "Studio feeds", exact: true });
-  const edit = feeds.getByRole("button", { name: /^Edit / }).first();
-  const deleteButton = feeds.getByRole("button", { name: /^Delete / }).first();
+type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
-  // Measure the page's icon actions first: the modal Edit feed dialog takes them out of the accessibility tree.
-  for (const [button, size] of [[refresh, "32px"], [edit, "28px"], [deleteButton, "28px"]] as const) {
-    await expect(button).toHaveCSS("width", size);
-    await expect(button).toHaveCSS("height", size);
-    await expect(button.locator("svg")).toHaveCSS("width", "16px");
-  }
-  await edit.press("Enter");
-  const editor = page.getByRole("dialog", { name: "Edit feed" });
-  const close = editor.getByRole("button", { name: "Close edit feed", exact: true });
-  await expect(close).toHaveAttribute("title", "Close edit feed");
-  await expect(close).toHaveClass(/studio-dialog-close/);
-  await expect(close.locator("svg")).toHaveCSS("width", "16px");
-  await capture("feeds-edit-dialog");
-  await close.press("Enter");
+async function selectHost(page: Page, list: Locator, host: "Server" | "Studio") {
+  await selectByKey(list, host === "Server" ? "Home" : "End", new RegExp(`^${host}$`));
+  await expect(page).toHaveURL(new RegExp(`host=${host.toLowerCase()}`));
+}
+
+// The owned Studio host has no management key for the server, so the server's views explain how to connect it.
+const notConnected = "The server is not connected";
+
+async function modulesPage(page: Page, info: TestInfo, capture: Capture) {
+  await page.goto("/settings/modules?host=studio");
+  const hosts = page.getByRole("tablist", { name: "Modules views", exact: true });
+  await selectHost(page, hosts, "Server");
+  await expect(page.getByRole("heading", { name: notConnected })).toBeVisible();
+  await capture(page, info, "modules-server");
+  await selectHost(page, hosts, "Studio");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row").nth(1)).toBeVisible();
+  await capture(page, info, "modules-studio");
+
+  // A module far down the list still opens at the top of its page.
+  await table.getByRole("row").last().getByRole("cell").first().click();
+  await expect(page.locator(".studio-detail-page").getByRole("heading", { level: 2 })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Modules", exact: true }).click();
+  await expect(table).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search modules" }).fill("Elsa.Studio.Workflows");
+  const module = table.getByRole("row").filter({ hasText: "Workflows" }).first();
+  await module.getByRole("cell").first().click();
+  await expect(page.getByRole("heading", { name: "Details", exact: true })).toBeVisible();
+  await capture(page, info, "module-detail");
+  await page.getByRole("button", { name: "Manifest", exact: true }).click();
+  await page.getByRole("region", { name: "Manifest", exact: true }).scrollIntoViewIfNeeded();
+  await capture(page, info, "module-manifest");
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Modules", exact: true }).click();
+  await expect(hosts.getByRole("tab", { selected: true })).toHaveText("Studio");
+}
+
+async function packageFeedsPage(page: Page, info: TestInfo, capture: Capture) {
+  await page.goto("/settings/package-feeds?host=studio");
+  const hosts = page.getByRole("tablist", { name: "Hosts", exact: true });
+  await selectHost(page, hosts, "Server");
+  await expect(page.getByRole("heading", { name: notConnected })).toBeVisible();
+  await capture(page, info, "feeds-server");
+  await selectHost(page, hosts, "Studio");
+  const feeds = page.getByRole("region", { name: "Feeds table" });
+  await expect(feeds).toBeVisible();
+  const refresh = page.getByRole("button", { name: "Refresh package feeds", exact: true });
+  await expect(refresh).toHaveCSS("width", "32px");
+  await expect(refresh).toHaveCSS("height", "32px");
+  await capture(page, info, "feeds-studio");
+
+  const actions = feeds.getByRole("button", { name: /^Actions for / }).first();
+  const chooseAction = async (name: string) => {
+    await actions.click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  await chooseAction("Edit");
+  const editor = page.getByRole("dialog", { name: /^Edit / });
+  await expect(editor).toBeVisible();
+  await capture(page, info, "feeds-edit-dialog");
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(editor).toBeHidden();
-  await expect(edit).toBeFocused();
+  await expect(actions).toBeFocused();
 
-  await deleteButton.hover();
-  await capture("feeds-delete-hover");
-  await deleteButton.click();
-  const confirmation = page.getByRole("dialog", { name: "Delete feed", exact: true });
-  await expect(confirmation.getByRole("button", { name: "Delete feed", exact: true })).toBeVisible();
+  await chooseAction("Delete");
+  const confirmation = page.getByRole("dialog", { name: "Delete feed?", exact: true });
   await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(confirmation).toBeHidden();
-  await expect(deleteButton).toBeVisible();
-  // Cancel returns focus to the Delete action that opened the confirmation.
-  await expect(deleteButton).toBeFocused();
+  await expect(actions).toBeFocused();
+
+  // An unsaved number is kept while the user looks around on the page, and Discard restores the saved one.
+  const keep = page.getByLabel("Old versions to keep of each package");
+  const saved = await keep.inputValue();
+  await keep.fill(saved === "7" ? "8" : "7");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+  await capture(page, info, "feeds-unsaved");
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(keep).toHaveValue(saved);
 }

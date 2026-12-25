@@ -1,6 +1,6 @@
 import React, { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
-import { notificationToastDurationMs, type StudioNotificationController, type StudioNotificationEntry } from "../../sdk";
+import { notificationToastDurationMs, type StudioNotificationController, type StudioNotificationEntry } from "@elsa-workflows/studio-sdk";
 import { notificationController } from "../notifications";
 import type { ToastDurationPreference } from "../toastDurationPreference";
 import { focusIfConnected, NotificationLevelIcon, notificationLevelLabel, runNotificationAction } from "./notificationShared";

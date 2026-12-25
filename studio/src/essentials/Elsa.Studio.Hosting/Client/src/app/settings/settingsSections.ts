@@ -5,7 +5,7 @@ import {
   type NavigationAccess
 } from "../navigation/placement";
 import { resolveActiveNavigationItem } from "../navigation/active";
-import type { StudioNavigationContribution, StudioNavigationPlacement } from "../../sdk";
+import type { StudioNavigationContribution, StudioNavigationPlacement } from "@elsa-workflows/studio-sdk";
 import { isSettingsDeepLinkPath, isSettingsRootPath, settingsPathFor } from "./settingsPaths";
 
 export const settingsAccessDeniedMessage = "You don't have access to this section.";

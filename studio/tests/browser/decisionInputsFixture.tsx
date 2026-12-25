@@ -81,7 +81,7 @@ const scoring = {
 };
 
 const descriptor: StudioActivityDescriptor = {
-  typeName: "Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision",
+  typeName: "Elsa.EvaluateDecision",
   displayName: "Evaluate Decision",
   inputs: [
     {

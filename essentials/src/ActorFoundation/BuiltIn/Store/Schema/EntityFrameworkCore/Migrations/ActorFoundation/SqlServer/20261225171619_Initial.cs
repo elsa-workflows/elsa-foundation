@@ -74,7 +74,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     StateWire = table.Column<byte[]>(type: "varbinary(max)", nullable: true),
                     ParkAt = table.Column<long>(type: "bigint", nullable: true),
                     ParkRevision = table.Column<long>(type: "bigint", nullable: true),
-                    ParkGeneration = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L),
                     ParkJobResult = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
                     ParkClearing = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
                     ParkClearingKind = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
@@ -84,7 +83,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 {
                     table.PrimaryKey("PK_elsa_engine_actor", x => x.Id);
                     table.CheckConstraint("CK_elsa_engine_actor_ParkClearing", "IIF([ParkClearing] IS NULL, 1, 0) = IIF([ParkCleared] IS NULL, 1, 0) AND IIF([ParkClearing] IS NULL, 1, 0) = IIF([ParkClearingKind] IS NULL, 1, 0) AND ([ParkClearing] IS NULL OR [Status] = 2 AND [ParkAt] IS NOT NULL AND [ParkCleared] > 0 AND [ParkClearingKind] IN ('kernel.terminate', 'kernel.delete'))");
-                    table.CheckConstraint("CK_elsa_engine_actor_ParkGeneration", "[ParkGeneration] >= 0");
                     table.CheckConstraint("CK_elsa_engine_actor_ParkRevision", "[ParkRevision] > 0");
                 });
 
@@ -389,15 +387,13 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     KeepUntil = table.Column<long>(type: "bigint", nullable: true),
                     Done = table.Column<bool>(type: "bit", nullable: false),
                     ReplyTo = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
-                    KeptBy = table.Column<short>(type: "smallint", nullable: true),
-                    ReleasedBy = table.Column<long>(type: "bigint", nullable: true)
+                    KeptBy = table.Column<short>(type: "smallint", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_elsa_engine_message", x => new { x.Id, x.InboxScope })
                         .Annotation("SqlServer:Clustered", false);
                     table.CheckConstraint("CK_elsa_engine_message_KeptBy", "[KeptBy] IS NULL OR ([KeptBy] IN (0, 1) AND [Done] = 1)");
-                    table.CheckConstraint("CK_elsa_engine_message_ReleasedBy", "[ReleasedBy] IS NULL OR ([ReleasedBy] > 0 AND [InboxScope] IN (-4, -5))");
                 });
 
             migrationBuilder.CreateTable(
@@ -1024,13 +1020,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 filter: "[LastSequence] IS NOT NULL");
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_engine_message_CohortGroups",
-                table: "elsa_engine_message",
-                columns: new[] { "Partition", "Seen", "Due", "Seq" },
-                filter: "[EventMatch] IS NULL AND [Done] = 0 AND [InboxScope] = -4 AND [Id] >= 'operator/' AND [Id] < 'operator0'")
-                .Annotation("SqlServer:Include", new[] { "Target" });
-
-            migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Jobs",
                 table: "elsa_engine_message",
                 columns: new[] { "Partition", "Target", "JobGeneration" },
@@ -1051,7 +1040,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Partition_Due",
                 table: "elsa_engine_message",
-                columns: new[] { "Partition", "Due" },
+                columns: new[] { "Partition", "Due", "Seq" },
                 filter: "[Done] = 0");
 
             migrationBuilder.CreateIndex(
@@ -1071,12 +1060,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 columns: new[] { "Partition", "Target", "Seq" },
                 filter: "[InboxScope] = -4 AND [Id] >= 'operator/' AND [Id] < 'operator0' AND [Done] = 0")
                 .Annotation("SqlServer:Include", new[] { "Due" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_elsa_engine_message_Released",
-                table: "elsa_engine_message",
-                columns: new[] { "Partition", "Target", "ReleasedBy", "Seq" },
-                filter: "[ReleasedBy] IS NOT NULL AND [Done] = 0");
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Self",

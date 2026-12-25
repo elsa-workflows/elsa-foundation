@@ -1,4 +1,4 @@
-import { resolveBackendPath, withDefaultHeaders, type StudioWeaverToolResult, type StudioEndpointContext } from "../../sdk";
+import { resolveBackendPath, withDefaultHeaders, type StudioWeaverToolResult, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { WeaverActionProposalPayload, WeaverClarificationRequest, WeaverStreamEvent } from "./weaverTypes";
 import { mapAdmittedContextAttachment } from "./weaverClient";
 

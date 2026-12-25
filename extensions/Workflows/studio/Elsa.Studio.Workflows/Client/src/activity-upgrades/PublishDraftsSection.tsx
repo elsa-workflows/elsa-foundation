@@ -51,9 +51,10 @@ export function PublishDraftsSection({ context, planId, results, names, navigate
   }
 
   const ready = versions.every(Boolean);
+  const checking = published.some(query => query.isFetching);
   return <StudioPageSection title="Publish before you continue" description="The next steps use a new version of these activities. Test and publish their drafts, then continue here."
     actions={<>
-      <StudioButton disabled={published.some(query => query.isFetching)} onClick={() => published.forEach(query => void query.refetch())}>Check again</StudioButton>
+      <StudioButton aria-disabled={checking} onClick={() => { if (!checking) published.forEach(query => void query.refetch()); }}>Check again</StudioButton>
       <StudioButton variant="primary" aria-disabled={!ready || continuing} onClick={() => { if (ready && !continuing) void proceed(); }}>{continuing ? "Preparing…" : "Continue"}</StudioButton>
     </>}>
     <StudioListContainer role="list">

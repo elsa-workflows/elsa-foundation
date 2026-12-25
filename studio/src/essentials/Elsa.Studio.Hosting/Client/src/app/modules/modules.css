@@ -1,0 +1,7 @@
+.package-note { margin: 0; color: var(--studio-text-muted); }
+.package-drop-zone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--studio-space-3); padding: var(--studio-space-4); border: 1px dashed var(--studio-border); border-radius: var(--studio-radius); color: var(--studio-text-muted); }
+.package-drop-zone[data-dragging] { border-color: var(--studio-accent); background: var(--studio-row-hover); }
+.package-cleanup-report { display: grid; justify-items: start; gap: var(--studio-space-3); }
+.package-cleanup-report > :not(button) { width: 100%; }
+.module-manifest { max-height: 480px; margin: 0; overflow: auto; font: 12px/1.5 var(--studio-font-mono); }
+.package-address { overflow-wrap: anywhere; }

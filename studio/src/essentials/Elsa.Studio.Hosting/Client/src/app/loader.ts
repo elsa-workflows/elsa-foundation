@@ -2,9 +2,10 @@ import type {
   ElsaStudioModule,
   ElsaStudioModuleApi,
   StudioModuleDiagnostic,
-  StudioModuleManifest
-} from "../sdk";
-import type {StudioModuleHostContext, StudioModuleInstance} from "../sdk";
+  StudioModuleManifest,
+  StudioModuleHostContext,
+  StudioModuleInstance
+} from "@elsa-workflows/studio-sdk";
 
 export interface StudioLoadedModule {manifest: StudioModuleManifest; instance: StudioModuleInstance}
 
