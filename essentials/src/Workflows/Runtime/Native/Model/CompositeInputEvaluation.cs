@@ -8,7 +8,7 @@ internal sealed record NativeCompositeInputPass(IReadOnlyList<NativeCompositeInp
 internal sealed partial class Burst
 {
     internal bool CanStageCompositeInputs(Frame frame, Node node) =>
-        options.RepeatableRegisteredInputs && frame.SelectiveRetry && frame.Parent is not null &&
+        options.RepeatableRegisteredInputs && frame.SelectiveRetry &&
         node.Type == typeof(HostedComposite) && node.CompositeVariables is not { Count: > 0 };
 
     private bool CanRetryInputEvaluation(Frame frame, Node node) =>

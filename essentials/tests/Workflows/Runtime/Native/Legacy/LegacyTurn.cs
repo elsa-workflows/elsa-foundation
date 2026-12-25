@@ -40,7 +40,6 @@ internal sealed class LegacyTurn : INativeTurn
     public bool MayHaveRun() => _turn.Inbox.Any(_turn.Redelivered);
 
     public void Hold(Contract.Message message) => _turn.Hold(_source[message]);
-    public void Reply(Contract.Message message, object? reply) => _turn.Reply(_source[message], Request.Response, reply);
 
     public bool TargetsCurrentLife(Contract.Message message) =>
         _turn.Instance.Creation > 0 && _source[message].TargetCreation == _turn.Instance.Creation;

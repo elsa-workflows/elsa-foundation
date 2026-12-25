@@ -57,11 +57,7 @@ public sealed record ActivityFault(string Code, string Message)
 /// <summary>What a suspended activity waits for. The model turns each into a kernel registration.</summary>
 public abstract record Trigger;
 internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption,
-    DateTimeOffset? MatchDeadline = null) : Trigger
-{
-    // Used only by the simulator fixtures, which put a second key on the same wait.
-    internal string? CompatibilityKey { get; init; }
-}
+    DateTimeOffset? MatchDeadline = null) : Trigger;
 internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout, string? OpeningWaitPrefix = null) : Trigger;
 public sealed record TimerTrigger(long Milliseconds) : Trigger
 {
@@ -182,23 +178,16 @@ public class ActivityContext
     /// <summary>The host's outbound HTTP, for an activity that runs as a background job; null where the host composes none.</summary>
     internal object? PrototypeBackgroundServices { get; init; }
 
-    /// <summary>The host's script engine, for <c>RunJavaScript</c>; null where the host composes none.</summary>
-    public INativeScripts? Scripts { get; internal init; }
-
     /// <summary>
     /// The workflow state this step's script may read and write (#6792, spec 1264): the variables visible where it runs,
     /// the workflow's outputs, its correlation id and its instance name. Its writes apply in the step's own commit. Null
     /// for a node whose script uses no workflow state, and for any other activity.
     /// </summary>
-    /// <remarks>
-    /// Interim piece of ADR 0101 slice 3 (#6779): the contract there names no variable surface for a leaf, and removes
-    /// <see cref="Scripts"/> from the context. Slice 3 decides where this goes when Run JavaScript becomes its module class.
-    /// </remarks>
     public INativeStepState? StepState { get; internal init; }
     internal bool HasPublishedVariableAccess { get; init; }
     internal bool HasPublishedWorkflowStateAccess { get; init; }
 
-    /// <summary>The workflow's <c>UndefinedAsNull</c>, which <c>RunJavaScript</c> passes to <see cref="Scripts"/>.</summary>
+    /// <summary>The workflow's <c>UndefinedAsNull</c>, for an activity that evaluates a script.</summary>
     public bool UndefinedAsNull { get; internal init; }
 
     /// <summary>The workflow's <c>DefaultOnNull</c>, which a hosted activity's inputs are admitted under.</summary>
@@ -226,7 +215,6 @@ public class ActivityContext
 public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
     string IterationPath = "")
 {
-    internal Func<IServiceProvider, object>? CreateActivity { get; init; }
     internal object? ActivationRegistration { get; init; }
     internal string? KeyPrefix { get; init; }
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
@@ -445,31 +433,6 @@ internal static class RegisteredLeaf
 }
 
 /// <summary>
-/// The host's script engine for <c>RunJavaScript</c>: it runs a program that sees its arguments as <c>args</c>, a
-/// writable local copy (spec 1228), and returns the program's result and its outcome selection on separate channels
-/// (spec 1208 FR-007): only a returned <c>complete(result, outcomes)</c> selects, and any other returned value is the
-/// result alone. The host bounds its time, statements and recursion, as the old core's evaluator does. It reads workflow
-/// state only through the step state it is given, whose writes the engine applies with the step's commit, so a run
-/// inside the turn is safe to repeat. While the token is cancelled, any exception it throws
-/// abandons the turn (an engine's own cancellation exception included). An invalid completion value throws
-/// <see cref="NativeScriptCompletionException"/>; any other exception faults the activity. With <c>undefinedAsNull</c>,
-/// the workflow's policy (<c>UndefinedAsNull</c>), an <c>undefined</c> member of the result is null;
-/// without it the member is dropped.
-/// </summary>
-public interface INativeScripts
-{
-    ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Runs a program that may also read and write the step's workflow state through <paramref name="state"/> (#6792,
-    /// spec 1264). An engine that serves no workflow state runs the program without it.
-    /// </summary>
-    /// <remarks>Interim piece of ADR 0101 slice 3 (#6779); see <see cref="ActivityContext.StepState"/>.</remarks>
-    ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, INativeStepState? state, CancellationToken cancellationToken) =>
-        EvaluateAsync(script, arguments, undefinedAsNull, cancellationToken);
-}
-
-/// <summary>
 /// The workflow state one script step sees (#6792, spec 1264; ADR 0090 kept by ADR 0099). Reads give the committed value
 /// of the variable visible where the step runs, nearest scope first, or what this step already wrote. Writes are kept by
 /// the engine and applied in the step's own commit, before its captures, with the node's
@@ -490,7 +453,7 @@ public interface INativeStepState
     /// <summary>Whether the variable is read-only to the script: a loop's item or index.</summary>
     bool IsReadOnly(string name);
 
-    /// <summary>Writes a variable's whole value; throws <see cref="NativeScriptCompletionException"/> for a name the script may not write.</summary>
+    /// <summary>Writes a variable's whole value; throws <see cref="NativeStepStateRefusedException"/> for a name the script may not write.</summary>
     void WriteVariable(string name, JsonNode? value);
 
     /// <summary>A workflow output: one this step set, else the committed one.</summary>
@@ -515,37 +478,8 @@ public readonly record struct NativeVariableRead(bool Found, JsonNode? Value, st
     public static NativeVariableRead Refused(string refusal) => new(false, null, refusal);
 }
 
-/// <summary>How a script selected its outcomes (spec 1208 FR-001, FR-007).</summary>
-public enum NativeScriptSelection
-{
-    /// <summary>The script returned ordinary data, or <c>complete(result)</c> without outcomes: <c>Done</c>.</summary>
-    Unspecified,
-
-    /// <summary>The script returned <c>complete(result, names)</c> with one or more names.</summary>
-    Named,
-
-    /// <summary>The script returned <c>complete(result, [])</c>: no outgoing path.</summary>
-    Empty,
-}
-
-/// <summary>A script's result and its outcome selection; <see cref="Outcomes"/> is empty unless the selection is named.</summary>
-public sealed record NativeScriptResult(JsonNode? Value, NativeScriptSelection Selection = NativeScriptSelection.Unspecified, IReadOnlyList<string>? Outcomes = null)
-{
-    /// <summary>The selected names, distinct and in the order selected.</summary>
-    public IReadOnlyList<string> Outcomes { get; init; } = Outcomes ?? [];
-
-    /// <summary>
-    /// Whether the script returned a value, JSON <c>null</c> included: a <c>null</c> <see cref="Value"/> is then a returned
-    /// <c>null</c>, not <c>undefined</c>. The designer's result writes the one and leaves out the other.
-    /// </summary>
-    public bool Returned { get; init; }
-}
-
-/// <summary>A script returned an invalid completion value (spec 1208 FR-007a, FR-007b); the activity faults with <see cref="Code"/>.</summary>
-public sealed class NativeScriptCompletionException(string code, string message) : InvalidOperationException(message)
-{
-    public string Code { get; } = code;
-}
+/// <summary>The step's workflow state refused a read or a write; the activity faults with <see cref="INativeStepState.RefusedCode"/>.</summary>
+public sealed class NativeStepStateRefusedException(string message) : InvalidOperationException(message);
 
 public sealed class StartContext<TTrigger> : ActivityContext
 {

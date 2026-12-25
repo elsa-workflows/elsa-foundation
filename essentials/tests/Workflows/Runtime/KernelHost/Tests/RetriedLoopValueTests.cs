@@ -6,7 +6,7 @@ using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using DoActivity = Elsa.Activities.Do.Activities.Do;
 using Native = Kernel.Native;
@@ -60,7 +60,7 @@ public sealed class RetriedLoopValueTests
         {
             var waiting = Assert.Single(run.Native.Frames.Values, frame => frame.Intervention is not null);
             return await FinishBurstAsync(await run.DeliverAsync(model, new Contract.Message(operation, Native.NativeRetry.Kind, JsonSerializer.Serialize(
-                new Native.NativeRetry(operation, waiting.Id, waiting.Intervention!.Id, "operator repaired the condition") { RequireSelective = true }))));
+                new Native.NativeRetry(operation, waiting.Id, waiting.Intervention!.Id, "operator repaired the condition")))));
         }
 
         async Task<NativeTurn> FinishBurstAsync(NativeTurn turn)

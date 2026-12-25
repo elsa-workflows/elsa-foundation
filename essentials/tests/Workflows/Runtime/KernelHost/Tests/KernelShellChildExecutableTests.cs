@@ -20,7 +20,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -159,7 +159,7 @@ public sealed class KernelShellChildExecutableTests
                 var registry = services.GetRequiredService<KernelServing>().Registry;
                 Check(!registry.Contains(child.Identity.ArtifactId),
                     "the cold installed owner does not serve the unpublished artifact");
-                registry.Add(new Workflow(child.Identity.ArtifactId, TestWf.WriteLine("unrelated", "replacement"),
+                registry.Add(new Workflow(child.Identity.ArtifactId, Wf.SetOutput("unrelated", "result", "replacement"),
                     definition: child.Identity.DefinitionId) { ExecutableSelection = "unrelated material" });
                 var reads = await shell.ReadAsync(token);
                 var ingress = await shell.IngressAsync(token);
@@ -204,8 +204,7 @@ public sealed class KernelShellChildExecutableTests
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);
             new KernelActivitiesHttpFeature().ConfigureServices(services);
-            Compiled.RegisterFixtureActivities(services, projectPrototypeRequests: false);
-            UseRegisteredHttpActivities(services);
+            Compiled.InstallActivities(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }
@@ -231,7 +230,7 @@ public sealed class KernelShellChildExecutableTests
                 old.CreatedAt, old.CompatibilityMetadata, old.IncidentStrategy);
             var material = runtimeServices.GetRequiredService<IWorkflowExecutableStore>();
             await material.SaveAsync(old, token);
-            var selectedStart = KernelWorkflowActor.Start(NativeExecutionModel.Start(MapPrototype(old)));
+            var selectedStart = KernelWorkflowActor.Start(NativeExecutionModel.Start(MapShipped(old)));
             Check(await material.DeleteAsync(old.Identity.ArtifactId, token), "old unreferenced material was removed before protection");
             await material.SaveAsync(replacement, token);
             var protector = new KernelExecutableProtection(shellServices.GetRequiredService<IServiceScopeFactory>(), Scope, scope, serving,

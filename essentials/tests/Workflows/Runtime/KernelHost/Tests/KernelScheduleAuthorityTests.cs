@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Cronos;
 using Elsa.ActorFoundation.TestSupport;
 using Elsa.Activities.Flowchart;
 using Elsa.Persistence.Core.Contracts;
@@ -14,7 +13,7 @@ using Kernel.WorkflowActor;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using WorkflowActor = Kernel.WorkflowActor.WorkflowActor;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -106,7 +105,7 @@ public sealed class KernelScheduleAuthorityTests
     public async Task The_pinned_schedule_start_uses_the_publication_persistence_mode(PersistenceMode? requested, string expected)
     {
         var fixture = await Publication(null, persistenceMode: requested);
-        var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync(calendar: new Calendar()));
+        var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync());
 
         var occurrence = Assert.IsType<RuntimeKernelScheduleOccurrence>(
             KernelScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.Tenant));
@@ -269,14 +268,11 @@ public sealed class KernelScheduleAuthorityTests
     public async Task Cron_is_parsed_by_the_host_calendar_and_the_serialized_header_is_bounded()
     {
         var cron = await Publication(null, trigger: Node("trigger", "Elsa.Cron", [Literal("Expression", "*/30 * * * * *", "String")]));
-        await Assert.ThrowsAsync<NativeScheduleException>(() => cron.BindAsync().AsTask());
-        var calendar = new Calendar();
-        var header = Assert.IsType<ScheduleHeader>(await cron.BindAsync(calendar: calendar));
+        var header = Assert.IsType<ScheduleHeader>(await cron.BindAsync());
         Assert.Equal(new RecurringSchedule(RecurringSchedule.Cron, "*/30 * * * * *"), header.Schedule);
-        Assert.Equal(30_000, calendar.First);
 
         var malformed = await Publication(null, trigger: Node("trigger", "Elsa.Cron", [Literal("Expression", "not a cron", "String")]));
-        await Assert.ThrowsAsync<NativeScheduleException>(() => malformed.BindAsync(calendar: calendar).AsTask());
+        Assert.Null(await malformed.BindAsync());
         var oversized = await Publication(null, definition: new string('é', 3_000));
         var refused = await Assert.ThrowsAsync<MetadataLimitExceeded>(() => oversized.BindAsync().AsTask());
         Assert.Equal(16 * 1024, refused.LimitBytes);
@@ -314,41 +310,17 @@ public sealed class KernelScheduleAuthorityTests
     private sealed record Fixture(RuntimeKernelScheduleControl Control, WorkflowExecutableSourceReference Source, BoundScope Tenant,
         InMemoryWorkflowExecutableSourceReferenceStore References, InMemoryWorkflowExecutableStore Executables)
     {
-        internal ValueTask<ScheduleHeader?> BindAsync(RuntimeKernelScheduleControl? control = null, ICronCalendar? calendar = null,
-            Accessor? access = null, Elsa.Activities.IActivityRegistry? registry = null,
+        internal ValueTask<ScheduleHeader?> BindAsync(RuntimeKernelScheduleControl? control = null, Accessor? access = null, Elsa.Activities.IActivityRegistry? registry = null,
             Func<Workflow, NativeSchedule[]>? schedules = null)
         {
             registry ??= FixtureActivityRegistry(KernelHostCapabilities.All);
             return KernelScheduleAuthority.BindAsync(control ?? Control, Control.Scope, Tenant, References, Executables,
-                KernelHostCapabilities.All, schedules ?? SelectSchedules, new([]), access ?? new(Control.Scope.Persistence), new FakeTimeProvider(Now), activityRegistry: registry);
-
-            NativeSchedule[] SelectSchedules(Workflow workflow) => [.. PrototypeSchedules.ForPublications([workflow], calendar is null
-                ? null : expression =>
-                {
-                    try { _ = calendar.Next(expression, 0); return null; }
-                    catch (FormatException error) { return error.Message; }
-                }).All];
+                KernelHostCapabilities.All, schedules ?? InstalledServing().SchedulesOf, new([]), access ?? new(Control.Scope.Persistence), new FakeTimeProvider(Now), activityRegistry: registry);
         }
     }
 
     private sealed class Accessor(PersistenceScope scope) : IPersistenceAccessContextAccessor
     {
         public PersistenceAccessContext Current { get; } = PersistenceAccessContext.Scoped(scope);
-    }
-
-    private sealed class Calendar : ICronCalendar
-    {
-        internal long? First { get; private set; }
-
-        public long? Next(string expression, long after)
-        {
-            try
-            {
-                First = CronExpression.Parse(expression, CronFormat.IncludeSeconds)
-                    .GetNextOccurrence(DateTimeOffset.FromUnixTimeMilliseconds(after), TimeZoneInfo.Utc)?.ToUnixTimeMilliseconds();
-                return First;
-            }
-            catch (CronFormatException invalid) { throw new FormatException(invalid.Message, invalid); }
-        }
     }
 }

@@ -2,7 +2,7 @@ using System.Text.Json;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
 
@@ -19,7 +19,6 @@ public sealed class RetryAfterUpgradeTests
         """
         {
           "InterventionEnabled": true,
-          "InterventionPolicy": 5,
           "Mode": "Balanced",
           "Started": true,
           "Next": 3,
@@ -132,7 +131,7 @@ public sealed class RetryAfterUpgradeTests
         fail = false;
         // The description is compared twice: when the retry is accepted, and when the accepted retry runs.
         run = await run.DeliverAsync(Open(), new Contract.Message("retry-1", NativeRetry.Kind,
-            JsonSerializer.Serialize(new NativeRetry("operator-1", item.Id, item.Intervention!.Id, "repaired") { RequireSelective = true })));
+            JsonSerializer.Serialize(new NativeRetry("operator-1", item.Id, item.Intervention!.Id, "repaired"))));
         Assert.Contains(run.Recorded, entry => entry.ValueKind == JsonValueKind.String && entry.GetString()!.StartsWith("recovery:operator-1:Accepted:", StringComparison.Ordinal));
         run = await run.ResumeAsync(Open());
 

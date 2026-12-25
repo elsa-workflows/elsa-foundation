@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Serialization.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Activities = Elsa.Activities;
 using Native = Kernel.Native;
 
@@ -34,13 +34,11 @@ public sealed class RegistrationBindingParityTests
     }
 
     [Theory]
-    [InlineData(true, false, null)]
-    [InlineData(true, true, null)]
-    [InlineData(false, true, "hosted.unavailable")]
-    public async Task A_pinned_leaf_activates_only_through_its_selected_registration(bool selected, bool otherFactory, string? failure)
+    [InlineData(true, null)]
+    [InlineData(false, "hosted.unavailable")]
+    public async Task A_pinned_leaf_activates_only_through_its_selected_registration(bool selected, string? failure)
     {
         var registeredCalls = 0;
-        var otherCalls = 0;
         var registration = new Activities.ActivityRegistration(typeof(RenamedInput), Descriptor("1.1.0"), _ =>
         {
             registeredCalls++;
@@ -50,12 +48,7 @@ public sealed class RegistrationBindingParityTests
             "run", "f1", "body", 1, "effect")
         {
             PinnedVersion = "1.0.0",
-            ActivationRegistration = selected ? registration : null,
-            CreateActivity = otherFactory ? _ =>
-            {
-                otherCalls++;
-                return new RenamedInput();
-            } : null
+            ActivationRegistration = selected ? registration : null
         };
 
         var receipt = await new RegisteredLeafInvocation().RunAsync(Empty, call, CancellationToken.None);
@@ -63,7 +56,6 @@ public sealed class RegistrationBindingParityTests
         Assert.Equal(failure, receipt.Fault?.Code);
         if (selected) Assert.Equal("retained", receipt.Result?.GetValue<string>());
         Assert.Equal(selected ? 1 : 0, registeredCalls);
-        Assert.Equal(0, otherCalls);
     }
 
     [Fact]
@@ -145,7 +137,6 @@ public sealed class RegistrationBindingParityTests
             RunRegisteredLeaf = async (call, token) =>
             {
                 Assert.Same(selected, call.ActivationRegistration);
-                Assert.Null(call.CreateActivity);
                 try { return result = await runner.RunAsync(provider, call, token); }
                 catch (InvalidOperationException exception)
                 {

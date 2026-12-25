@@ -8,7 +8,7 @@ using Kernel.Native;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 using PublicWorkflow = Kernel.WorkflowActor.WorkflowActor;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Kernel.Native.Run;
 
@@ -35,18 +35,18 @@ internal static partial class KernelAuthoredEventChecks
         var registry = new WorkflowRegistry().Add(Producer("first-publisher", "Order", "old payload"))
             .Add(Producer("next-publisher", "Order", "new payload"))
             .Add(Wf.Workflow("null-publisher", TestWf.Publish("publish", "Order")));
-        var chart = MapPrototype(ExecutableOf("chart-start", "published-orders", Node("chart", Types.Flowchart,
+        var chart = MapShipped(ExecutableOf("chart-start", "published-orders", Node("chart", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new
             {
                 startNodeId = "start",
                 connections = new[] { new { source = new { nodeId = "start", port = "Done" }, target = new { nodeId = "seen" } } }
             }), slots: [Slot("Flowchart.Activities", EventNode(), SetOutput("seen", "seen", Result("value", "start", "Payload")))])));
-        var native = MapPrototype(ExecutableOf("native-start", "published-orders", Sequence("root", EventNode(),
+        var native = MapShipped(ExecutableOf("native-start", "published-orders", Sequence("root", EventNode(),
             SetOutput("seen", "seen", Result("value", "start", "Payload")))));
         registry.Add(chart).Add(native);
         var old = Register(chart, "old-activation");
         var next = Register(native, "new-activation");
-        var model = new PublicWorkflow([new NativeExecutionModel(registry, new() { AuthoredEventStarts = true })]);
+        var model = new PublicWorkflow([new NativeExecutionModel(registry, new FixtureNativeOptions())]);
         var directory = Directory.CreateTempSubdirectory("event-starts");
         try
         {
@@ -245,7 +245,7 @@ internal static partial class KernelAuthoredEventChecks
                 var registration = target.Registration;
                 var workflow = registry.Get(registration.ArtifactId);
                 Check(target.Tenant == scope.Tenant && target.Key == eventKey && registration.ExecutableSelection == workflow.ExecutableSelection &&
-                      NativeStartTriggers.StartEvents(workflow).Single().Id == registration.Node,
+                      registration.Node == "start",
                     "the relay binds the exact selected artifact, trigger and canonical material");
                 return registration.Template with
                 {

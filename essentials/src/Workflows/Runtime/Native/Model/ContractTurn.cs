@@ -46,7 +46,6 @@ internal sealed class ContractTurn(Models.ITurn turn, bool structuralJournal = f
     public Contract.ChildFinished ChildFinished(Contract.Message message) => JsonSerializer.Deserialize<Contract.ChildFinished>(message.Payload!)!;
     public bool MayHaveRun() => false;
     public void Hold(Contract.Message message) => turn.Hold(message);
-    public void Reply(Contract.Message message, object? reply) => turn.Reply(message, "response", reply);
 
     public string SendToSelf(string kind, object? payload = null, long? dueAt = null) =>
         turn.Send(Actor, kind, payload, dueAt);

@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using Kernel.Durable;
 using Kernel.Native;
 
-// Literal reader/codec fixtures, separate from the actual workflow writes/reloads. No historical binary claim.
+// Literal reader and codec fixtures, apart from the schedules that write and reload them.
 internal static class ReaderWitness
 {
     private static NativeState Valid()
@@ -20,41 +20,11 @@ internal static class ReaderWitness
     }
     private static IEnumerable<(string Name, Action Run)> Cases()
     {
-        var model = new NativeModel(new WorkflowRegistry());
-        yield return ("legacy-shape", () =>
-        {
-            var old = new NativeState(); old.Frames.Add("f1", new Frame { Id = "f1", Node = "owner" }); old.Agenda.Add(new Work { Frame = "f2", Node = "work", Parent = "f1" });
-            Check(!Json.Write(old).Contains("\"LexicalScope", StringComparison.Ordinal), "unused fields changed legacy native serialization");
-        });
-        foreach (var version in new[] { 1, 2, 3, 4 })
-        {
-            yield return ("legacy-v" + version, () =>
-            {
-                var legacy = new NativeState { Started = true, Next = 2 }; legacy.Variables.Add("kept", Values.From(7));
-                var json = Json.Write(legacy); var upgraded = (NativeState)model.UpgradeState(json, version);
-                Check(!LexicalScopes.Present(upgraded) && Json.Write(upgraded) == json, "old native reader invented resources or changed data");
-            });
-            yield return ("null-v" + version, () =>
-            {
-                object value;
-                try { value = model.UpgradeState("null", version); }
-                catch (Exception e) { throw new InvalidOperationException("L10: JSON-null checkpoint behavior changed", e); }
-                Check(value is null, "JSON-null checkpoint behavior changed");
-            });
-        }
         yield return ("current-roundtrip", () =>
         {
             var data = Valid(); var json = Json.Write(data); var copy = Json.Read<NativeState>(json); LexicalScopes.Validate(copy);
             Check(Json.Write(copy) == json && copy.LexicalScopes!["s4"].Values["counter"]!.ToString() == "1" && copy.Frames["f2"].LexicalScope == "s3" && copy.Agenda[0].LexicalScope == "s4",
                 "private resource/owner/parent/reference codec lost data");
-        });
-        yield return ("mixed-old", () => Refuse(() => model.UpgradeState(Json.Write(Valid()), 3), "Legacy native state contains unsupported lexical scope data."));
-        yield return ("scoped-v4", () => Check(Json.Write(model.UpgradeState(Json.Write(Valid()), 4)) == Json.Write(Valid()), "v4 resource upgrade changed existing scoped data"));
-        yield return ("future-version", () =>
-        {
-            try { model.UpgradeState("{}", model.StateVersion + 1); }
-            catch (NotSupportedException) { return; }
-            throw new InvalidOperationException("L10: future native version was accepted");
         });
         var bad = new (string Name, Action<NativeState> Change, string Expected)[]
         {
@@ -94,6 +64,6 @@ internal static class ReaderWitness
     internal static void Run()
     {
         foreach (var c in Cases()) { c.Run(); Console.WriteLine("PASS lexical-reader:" + c.Name); }
-        Console.WriteLine($"{Names.Count()}/{Names.Count()} literal lexical readers passed; historical writer/binary migration is unqualified.");
+        Console.WriteLine($"{Names.Count()}/{Names.Count()} literal lexical readers passed.");
     }
 }

@@ -89,7 +89,7 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
     [Input] public string Method { get; set; } = "POST";
     /// <summary>The route's opt-out of the release rule: its caller is answered when the turn ends, not after its commit.</summary>
     [Input] public bool RespondBeforeCommit { get; set; }
-    /// <summary>Whether a request on its route starts a run where one begins; false, it only waits (<see cref="NativeStartTriggers"/>).</summary>
+    /// <summary>Whether a request on its route starts a run where one begins; false, it only waits (<see cref="StartOption"/>).</summary>
     [Input] public bool CanStartWorkflow { get; set; } = true;
     /// <summary>
     /// Whether the result also holds the request in the designer's shape, as <c>Request</c> (spec 1257). The request's own

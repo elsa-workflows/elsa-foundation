@@ -38,16 +38,15 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.Parallel("root", null,
                 Wf.Node<Padding>("padding"))));
             var native = new NativeExecutionModel(registry, new() { SelfSends = false });
-            // The earlier runner uses the canonical Native shape without features requiring v14.
-            var v13 = new PostgresRootTerminateChecks.ObservedNative(native, 13);
-            var v14 = new PostgresRootTerminateChecks.ObservedNative(native, native.StateVersion);
+            var previous = new PostgresRootTerminateChecks.ObservedNative(native, native.StateVersion);
+            var next = new PostgresRootTerminateChecks.ObservedNative(native, native.StateVersion + 1);
             var committed = new Dictionary<string, InstanceRow>(StringComparer.Ordinal);
             var exact = await StartAsync("exact");
             var overflow = await StartAsync("overflow");
             EfStore.RootImage saved;
             long previousEpoch;
             int exactPadding;
-            await using (var original = await OwnAsync("original", new PublicActor([v13])))
+            await using (var original = await OwnAsync("original", new PublicActor([previous])))
             {
                 (saved, exactPadding) = await GrowAsync(original, exact, extraBytes: 0);
                 await GrowAsync(original, overflow, extraBytes: 1);
@@ -56,12 +55,12 @@ internal static class ShippedNativeTerminalEnvelopeChecks
 
             var selected = await reads.GetAsync(scope, exact, token);
             Check(selected is { Selection: not null, Header.Status: Contract.ActorStatus.Running, Header.EndedAt: null } &&
-                Version(saved) == 13, "the preceding owner leaves a selectable v13 running root");
+                Version(saved) == previous.StateVersion, "the preceding owner leaves a selectable running root");
             Check(await runtime.TerminateAsync(scope, TerminalOperation, selected!, cancellationToken: token) is
                 { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } target } && target == exact,
                 "the shipped ingress admits selected Terminate for the exact creation");
 
-            await using var successor = await OwnAsync("successor", new PublicActor([v14]));
+            await using var successor = await OwnAsync("successor", new PublicActor([next]));
             var ended = await DriveAsync(successor, exact, saved.Revision + 1);
             var terminal = await reads.GetAsync(scope, exact, token);
             Check(successor.Epoch > previousEpoch && ended.Status == InstanceStatus.Cancelled &&
@@ -70,7 +69,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 terminal.Header.EndedAt == ended.TerminalAt && terminal.Header.Ref == exact,
                 "the replacement owner stamps the exact terminal revision and time and publishes the matching terminal selection");
             var terminalState = State(ended);
-            Check(Version(ended) == native.StateVersion && v14.UpgradedOnTerminate && v14.OrdinaryTurns == 0 &&
+            Check(Version(ended) == next.StateVersion && next.UpgradedOnTerminate && next.OrdinaryTurns == 0 &&
                 terminalState.Frames.Values.Single(frame => frame.Node == "padding").State!.GetValue<string>().Length == exactPadding &&
                 ReceiptModel.IsClosed(terminalState),
                 "Terminate upgrades before any ordinary turn and closes the receipt with the padding intact");

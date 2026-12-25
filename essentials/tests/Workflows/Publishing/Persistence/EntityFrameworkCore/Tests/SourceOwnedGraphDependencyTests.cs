@@ -65,6 +65,10 @@ public sealed class SourceOwnedGraphDependencyTests : IAsyncLifetime
     public async Task Source_owned_composites_that_use_class_and_composite_versions_publish_with_edges_and_projection()
     {
         await using var scope = OpenScope();
+        // Until somebody opens the usage view there is none, and publishing does not start one.
+        scope.Design.ActivityDependencyProjections.Add(new ActivityDependencyProjectionState { Id = ActivityDependencyProjectionState.CurrentId, RebuildId = "first" });
+        await scope.Design.SaveChangesAsync();
+        scope.Design.ChangeTracker.Clear();
         var writeLine = await PublishWriteLineAsync(scope);
 
         var s = await PublishGraphAsync(scope, "source-s", "Migrated.S", writeLine, childIsWriteLine: true);

@@ -5,7 +5,7 @@ using Kernel.Foundation.Contracts;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Declared = Elsa.Activities;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;

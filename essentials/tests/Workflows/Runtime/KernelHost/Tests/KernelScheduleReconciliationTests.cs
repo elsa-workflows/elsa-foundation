@@ -16,7 +16,7 @@ using Kernel.WorkflowActor;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Actor = Kernel.WorkflowActor.WorkflowActor;
 using ContractAdmission = Kernel.Foundation.Contracts.Admission;
 using Native = Kernel.Native;
@@ -155,7 +155,7 @@ public sealed class KernelScheduleReconciliationTests
             "an escaping schedule fault is reported immediately, without waiting for shell shutdown");
 
         static Native.NativeSchedule[] SelectSchedules(Native.Workflow workflow) =>
-            [.. Native.PrototypeSchedules.ForPublications([workflow]).All];
+            Compiled.InstalledServing().SchedulesOf(workflow);
 
         RuntimeKernelScheduleOccurrence Offer(TriggerScope scope, long generation) =>
             new(scope, Key, Schedule.Id, "Green", "publication", 1, generation, Timer, Now, Now.AddMinutes(1),

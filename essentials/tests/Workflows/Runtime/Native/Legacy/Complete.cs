@@ -15,11 +15,6 @@ namespace Kernel.Native;
 /// </summary>
 public sealed class Complete : Activity, IPrototypeCompositeDefinition, IPrototypeBoundaryExit
 {
-    IReadOnlyDictionary<string, string> IPrototypeCompositeDefinition.BoundInputMarkers =>
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [nameof(ComputedOutcome)] = nameof(Computed) };
-
-    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context) { }
-
     public const string OutcomeRequiredFaultCode = "activity.graph.complete.outcome-required";
     public const string OutcomeConflictFaultCode = "activity.graph.complete.outcome-conflict";
     public const string ComputedOutcomeInvalidFaultCode = "activity.graph.complete.computed-outcome-invalid";

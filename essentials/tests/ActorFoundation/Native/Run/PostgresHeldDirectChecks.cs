@@ -205,7 +205,7 @@ internal static class PostgresHeldDirectChecks
     {
         await source.PrepareOwnerAsync(stop);
         var (roots, count) = await source.BindWorkerPartitionAsync(0, stop);
-        var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]);
+        var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry, new FixtureNativeOptions())]);
         var type = new ActorAdapter(source.WorkerHeaders(roots), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,
             rootTimedJobClock: source.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, rootTerminalOutputLimit: EfStore.RootContentBytes);
         var worker = new Worker(node, 0, source, type, options with { Partitions = count });

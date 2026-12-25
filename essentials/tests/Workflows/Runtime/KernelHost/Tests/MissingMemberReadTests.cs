@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using Declared = Elsa.Activities;
 using Native = Kernel.Native;
@@ -44,7 +44,7 @@ public sealed class MissingMemberReadTests
     [Fact]
     public async Task A_missing_member_of_a_variable_fails_the_run()
     {
-        var workflow = MapPrototype(Executable(Sequence("root",
+        var workflow = InstalledActivityTests.MapInstalled(Executable(Sequence("root",
             Set("set", "v-order", Request("value", "order")),
             SetOutput("output", "picked", VariableMember("value", "v-order", "customerid"))), Variable("v-order", "current")));
 
@@ -54,7 +54,7 @@ public sealed class MissingMemberReadTests
     [Fact]
     public async Task A_missing_member_of_a_result_fails_the_run()
     {
-        var workflow = MapPrototype(Executable(Sequence("root", InstalledActivityTests.Installed("producer"),
+        var workflow = InstalledActivityTests.MapInstalled(Executable(Sequence("root", InstalledActivityTests.Installed("producer"),
             SetOutput("output", "picked", ResultMember("value", "producer", "Customer", "nam")))));
 
         var turn = await NativeTurn.StartAsync(workflow, Answering(new() { ["customer"] = new JsonObject { ["name"] = "Ada" } }, []));
@@ -74,7 +74,7 @@ public sealed class MissingMemberReadTests
     public async Task Only_an_optional_input_that_accepts_null_reads_a_missing_member_as_null(bool required, bool nullable, bool accepted)
     {
         var received = new List<JsonObject>();
-        var workflow = MapPrototype(Executable(Sequence("root", Reader(required, nullable, "customerid"))));
+        var workflow = InstalledActivityTests.MapInstalled(Executable(Sequence("root", Reader(required, nullable, "customerid"))));
 
         var turn = await NativeTurn.StartAsync(workflow, Answering([], received), Input());
 
@@ -94,7 +94,7 @@ public sealed class MissingMemberReadTests
     public async Task A_value_without_members_fails_even_an_optional_input_that_accepts_null(params string[] segments)
     {
         var received = new List<JsonObject>();
-        var workflow = MapPrototype(Executable(Sequence("root", Reader(required: false, nullable: true, segments))));
+        var workflow = InstalledActivityTests.MapInstalled(Executable(Sequence("root", Reader(required: false, nullable: true, segments))));
 
         AssertFailed(await NativeTurn.StartAsync(workflow, Answering([], received), Input()), "VF-SEL-003");
         Assert.Empty(received);
@@ -115,7 +115,7 @@ public sealed class MissingMemberReadTests
     public async Task A_member_of_a_source_without_a_value_is_read_as_null()
     {
         // A producer that did not run, and a variable nothing set, keep the meaning a whole-value read gives them.
-        var workflow = MapPrototype(Executable(Sequence("root",
+        var workflow = InstalledActivityTests.MapInstalled(Executable(Sequence("root",
             SetOutput("output", "picked", VariableMember("value", "v-order", "customerId"))), Variable("v-order", "current")));
 
         Assert.Equal(Contract.ActorStatus.Finished, (await NativeTurn.StartAsync(workflow)).Status);
@@ -153,14 +153,14 @@ public sealed class MissingMemberReadTests
         // The step read the member when it started. A branch beside it gives the variable another shape while it waits.
         var wait = Node("wait", Types.Event, [Literal("EventName", "approved", "String"), VariableMember("CorrelationId", "v-order", "customerId")]);
         var replace = Set("replace", "v-order", Literal("value", JsonSerializer.Deserialize<JsonElement>(replacement)));
-        var workflow = MapPrototype(Executable(Sequence("root", Set("set", "v-order", Request("value", "order")),
+        var workflow = InstalledActivityTests.MapInstalled(Executable(Sequence("root", Set("set", "v-order", Request("value", "order")),
             Node("branches", Types.Parallel,
                 structure: Structure("elsa.parallel.structure", new
                 {
                     branches = new[] { new { name = "first", activity = "wait" }, new { name = "second", activity = "replace" } }
                 }),
                 slots: [Slot("Parallel.Branch[first]", wait), Slot("Parallel.Branch[second]", replace)])), Variable("v-order", "current")));
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions());
         var waiting = await NativeTurn.StartAsync(model, workflow, Input());
         Assert.True(waiting.Status == Contract.ActorStatus.Running, waiting.Output?.ToJsonString());
 
@@ -184,7 +184,7 @@ public sealed class MissingMemberReadTests
         using var scope = provider.CreateScope();
         var installed = scope.ServiceProvider.GetServices<Declared.ActivityRegistration>().ToArray();
         var registry = new KernelActivityRegistry(
-            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], []);
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], [], InstalledServices());
         var wait = Node("wait", Types.Event, [VariableMember("EventName", "v-order", "customerId"), Literal("CanStartWorkflow", false, "Boolean")]);
         var replace = Set("replace", "v-order", Literal("value", JsonSerializer.Deserialize<JsonElement>(replacement)));
         var executable = Executable(Sequence("root", Set("set", "v-order", Request("value", "order")),
@@ -255,7 +255,7 @@ public sealed class MissingMemberReadTests
         Native.Binding member = new Native.VariableBinding("input", "order") { Member = new("total") };
         if (inExpression) member = new Native.HostExpressionBinding("JavaScript", "total * 2", [new("total", member)]);
         var workflow = new Native.Workflow("placing", Native.Wf.GraphActivity("placed",
-            new Native.GraphBoundary { Inputs = [new("Total")] }, Native.TestWf.Notify("body", Native.Binding.Literal("placed")), ("Total", member)));
+            new Native.GraphBoundary { Inputs = [new("Total")], Outputs = [new("placed")] }, Native.Wf.SetOutput("body", "placed", true), ("Total", member)));
 
         var turn = await NativeTurn.StartAsync(workflow, input: Input());
 
@@ -267,9 +267,9 @@ public sealed class MissingMemberReadTests
     public async Task A_reusable_activitys_default_that_does_not_evaluate_names_its_input()
     {
         // A default sees the inputs given before it.
-        var boundary = new Native.GraphBoundary { Inputs = [new("Order"), new("Total", Default: new Native.VariableBinding("Order") { Member = new("total") })] };
+        var boundary = new Native.GraphBoundary { Inputs = [new("Order"), new("Total", Default: new Native.VariableBinding("Order") { Member = new("total") })], Outputs = [new("placed")] };
         var workflow = new Native.Workflow("placing", Native.Wf.GraphActivity("placed", boundary,
-            Native.TestWf.Notify("body", Native.Binding.Literal("placed")), ("Order", new Native.VariableBinding("input", "order"))));
+            Native.Wf.SetOutput("body", "placed", true), ("Order", new Native.VariableBinding("input", "order"))));
 
         var turn = await NativeTurn.StartAsync(workflow, input: Input());
 
@@ -338,7 +338,7 @@ public sealed class MissingMemberReadTests
     public async Task A_variable_is_named_as_its_author_named_it()
     {
         // The engine keeps a variable whose name starts with @ under another one.
-        var workflow = MapPrototype(Executable(Sequence("root", SetOutput("output", "picked", VariableMember("value", "v-order", "customerid"))),
+        var workflow = InstalledActivityTests.MapInstalled(Executable(Sequence("root", SetOutput("output", "picked", VariableMember("value", "v-order", "customerid"))),
             Variable("v-order", "@order", new { customerId = "cust-7" })));
 
         AssertFailed(await NativeTurn.StartAsync(workflow), "VF-SEL-001", "variable '@order'");
@@ -349,17 +349,19 @@ public sealed class MissingMemberReadTests
     [InlineData("headers", "X-Order")]
     public async Task A_request_key_the_kernel_keeps_in_lower_case_is_found_as_it_was_declared(string member, string key)
     {
-        var workflow = MapPrototype(Executable(Sequence("root",
+        var workflow = InstalledActivityTests.MapInstalled(Executable(Sequence("root",
             Node("http", Types.HttpEndpoint, [Literal("Path", "orders/{orderId}", "String"), Literal("CanStartWorkflow", true, "Boolean")]),
             SetOutput("output", "picked", ResultMember("value", "http", "Request", member, key)))));
-        var request = new Native.HttpRequest("GET", "/workflows/orders/42", null)
+        var request = new JsonObject
         {
-            Headers = new Dictionary<string, string> { ["X-Order"] = "42" },
-            RouteValues = new Dictionary<string, string> { ["orderId"] = "42" },
+            ["method"] = "GET",
+            ["path"] = "/workflows/orders/42",
+            ["headers"] = new JsonObject { ["X-Order"] = "42" },
+            ["routeValues"] = new JsonObject { ["orderId"] = "42" }
         };
 
-        var turn = await NativeTurn.StartAsync(new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow)), workflow,
-            triggerNode: "http", trigger: Native.Values.From(request));
+        var turn = await NativeTurn.StartAsync(new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions()), workflow,
+            triggerNode: "http", trigger: request);
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         Assert.Contains("42", turn.Output!["picked"]!.ToJsonString(), StringComparison.Ordinal);
@@ -408,7 +410,7 @@ public sealed class MissingMemberReadTests
         using var scope = declared.CreateScope();
         Declared.ActivityRegistration[] installed = [.. scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()];
         Declared.IActivityRegistry registry = new KernelActivityRegistry(
-            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], []);
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], [], InstalledServices());
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         var received = new List<JsonObject>();
         return (new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
@@ -429,7 +431,7 @@ public sealed class MissingMemberReadTests
     private static JsonObject Input() => new() { ["order"] = JsonNode.Parse(Order) };
 
     private static Task<NativeTurn> ReadIntoOutput(RuntimeInputBinding binding) =>
-        NativeTurn.StartAsync(MapPrototype(Executable(Sequence("root", SetOutput("output", "picked", binding)))), input: Input());
+        NativeTurn.StartAsync(InstalledActivityTests.MapInstalled(Executable(Sequence("root", SetOutput("output", "picked", binding)))), input: Input());
 
     private static void AssertFailed(NativeTurn turn, string code, params string[] named)
     {

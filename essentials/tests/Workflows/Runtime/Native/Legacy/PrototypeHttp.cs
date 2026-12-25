@@ -19,5 +19,5 @@ public static class PrototypeHttp
     /// other HttpEndpoint of the workflow is a wait.
     /// </summary>
     public static IEnumerable<Node> StartEndpoints(Workflow workflow) =>
-        NativeStartTriggers.StartsOf(workflow.Root).Where(node => node.Type == typeof(HttpEndpoint) && NativeStartTriggers.CanStart(node));
+        NativeStartTriggers.StartsOf(workflow.Root).Where(node => node.Type == typeof(HttpEndpoint) && StartOption.CanStart(node));
 }

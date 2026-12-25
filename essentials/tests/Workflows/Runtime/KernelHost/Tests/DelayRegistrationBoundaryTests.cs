@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Scheduling;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
 using DelayActivity = Elsa.Activities.Scheduling.Activities.Delay;
@@ -69,6 +69,7 @@ public sealed class DelayRegistrationBoundaryTests
         var installed = Assert.Single(Installed(scope.ServiceProvider), registration => registration.Descriptor.Type == Types.Delay);
         Assert.Equal(Activities.ActivityKind.Waiting, installed.Descriptor.Kind);
         Assert.True(installed.Descriptor.WaitsOnTimerOnly);
+        Assert.Equal(Activities.SideEffectProfile.ReplaySafe, installed.Descriptor.SideEffects);
         Assert.Null(installed.KeyPrefix);
         Assert.Equal(typeof(DelayActivity), installed.ImplementationType);
         Assert.IsType<DelayActivity>(installed.Create(scope.ServiceProvider));

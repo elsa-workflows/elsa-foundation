@@ -145,7 +145,7 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
         var actor = header.Ref;
         var checkpoint = await ReadNativeCheckpointAsync(header, token);
         if (checkpoint?.State.Retries?.GetValueOrDefault(operation) is { } prior)
-            return prior.Request.RequireSelective && prior.Request.Reason == reason &&
+            return prior.Request.Reason == reason &&
                 ActivityRetryToken(actor, prior.Request.Source, prior.Request.Incident) == mark
                 ? Results.Accepted()
                 : Results.Conflict(new { status = "ActivityRetryOperationConflict" });
@@ -156,7 +156,7 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
         var binding = foundation.Tenant;
         var ingress = await operators.Open((scope, target, kind) =>
             scope.Tenant == binding.Tenant && target == actor && kind == NativeRetry.Kind, token);
-        var request = new NativeRetry(operation, selected.ActivityExecutionId, selected.IncidentId, reason) { RequireSelective = true };
+        var request = new NativeRetry(operation, selected.ActivityExecutionId, selected.IncidentId, reason);
         var admission = await ingress.SendAsync(binding, new Target.Ref(actor), Guid.NewGuid().ToString("N"), NativeRetry.Kind,
             JsonSerializer.Serialize(request), cancellationToken: token);
         if (admission.Reason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull)

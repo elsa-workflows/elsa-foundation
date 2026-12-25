@@ -6,7 +6,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Activities = Elsa.Activities;
 using Native = Kernel.Native;
 using Contract = Kernel.Foundation.Contracts;
@@ -74,7 +74,7 @@ public sealed class RegisteredParallelTests
         var root = Fork(null,
             Node("child", "Tests.Leaf", descriptorType: Activities.ActivityRegistry.CatalogConsumer),
             Node("wait", Types.Event, [Literal("EventName", "finish", "String")]));
-        using var host = new Host(root, runLeaf: (call, _) =>
+        using var host = new Host(SelectiveItemRetryTests.Retryable(root), runLeaf: (call, _) =>
         {
             invocations.Add(call);
             return ValueTask.FromResult(invocations.Count == 1
@@ -82,7 +82,6 @@ public sealed class RegisteredParallelTests
                     Fault: new Native.ActivityFault("tests.retry", "Retry this child."))
                 : new Native.Transition(Native.TransitionKind.Complete, null, "Done"));
         });
-        host.Workflow.InterventionRequested = true;
         var waiting = await NativeTurn.StartAsync(host.Model, host.Workflow);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         var source = Assert.Single(waiting.Native.Frames.Values, frame => frame.Node == "child");
@@ -213,7 +212,7 @@ public sealed class RegisteredParallelTests
         public Host(ExecutableNode root, Native.NativeFlaw flaw = Native.NativeFlaw.None,
             Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? runLeaf = null)
         {
-            _services = BuildServices();
+            _services = BuildServices(SelectiveItemRetryTests.AddRetryableItems);
             var registry = _services.GetRequiredService<Activities.IActivityRegistry>();
             Workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, null, activityRegistry: registry);
             Assert.Equal(typeof(Native.HostedComposite), Workflow.Nodes["parallel"].Type);
@@ -239,8 +238,7 @@ public sealed class RegisteredParallelTests
             services.AddSingleton<Activities.IActivityRegistry>(provider =>
             {
                 var installed = provider.GetServices<Activities.ActivityRegistration>().ToArray();
-                // The prototype supplies only activities missing from the installed fixture. A synthetic
-                // entry must not make an older version selectable for a real installed activity.
+                // The shipped modules supply only what this fixture does not register itself, so that no activity has two versions.
                 var keys = installed.Select(item => item.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
                 var others = FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => !keys.Contains(item.Descriptor.Type));
                 return new KernelActivityRegistry([.. others, .. installed], [], provider);

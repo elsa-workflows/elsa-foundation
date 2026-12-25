@@ -302,9 +302,6 @@ public sealed class Workflow
         }
     }
 
-    // Private M0 experiment; this request is not a product incident-strategy setting.
-    internal bool InterventionRequested { get; set; }
-
     // The host selects this only for private published activity test material.
     internal bool ReturnRootResult { get; init; }
 

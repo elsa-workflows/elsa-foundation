@@ -14,7 +14,7 @@ using Elsa.Workflows.Runtime.KernelHosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using Native = Kernel.Native;
 
@@ -51,26 +51,22 @@ public sealed class ReadableResultsKernelTests
     [InlineData(Types.Timer, "Result", null, "interval")]
     [InlineData(Types.RunJavaScript, "$result", null, "")]
     [InlineData(Types.RunJavaScript, "result", null, "value")]
-    [InlineData(Types.HttpEndpoint, "Request", null, "Request")]
-    [InlineData(Types.HttpEndpoint, "Request", "path", "Request", "path")]
-    [InlineData(Types.HttpEndpoint, "Request", "headers", "Request", "headers")]
-    [InlineData(Types.HttpEndpoint, "Request", "headers/Content-Type", "Request", "headers.content-type")]
-    [InlineData(Types.HttpEndpoint, "Request", "query", "Request", "query")]
-    [InlineData(Types.HttpEndpoint, "Request", "body", "Request", "body")]
-    [InlineData(Types.HttpEndpoint, "RouteData", "id", "RouteValues", "id")]
-    [InlineData(Types.HttpEndpoint, "ParsedContent", null, "Body")]
+    [InlineData(Types.HttpEndpoint, "Request", null, "request")]
+    [InlineData(Types.HttpEndpoint, "Request", "path", "request", "path")]
+    [InlineData(Types.HttpEndpoint, "Request", "headers", "request", "headers")]
+    [InlineData(Types.HttpEndpoint, "Request", "headers/Content-Type", "request", "headers.content-type")]
+    [InlineData(Types.HttpEndpoint, "Request", "query", "request", "query")]
+    [InlineData(Types.HttpEndpoint, "Request", "body", "request", "body")]
+    [InlineData(Types.HttpEndpoint, "RouteData", "id", "routeData", "id")]
+    [InlineData(Types.HttpEndpoint, "ParsedContent", null, "parsedContent")]
     public void A_read_maps_to_the_designer_shapes_path(string type, string projection, string? member, string path, string? picked = null)
     {
         var read = member is null ? Result("text", "producer", projection) : ResultMember("text", "producer", projection, member.Split('/'));
         var producer = type == Types.SendHttpRequest ? SendHttp("producer", Inputs(type)) : Node("producer", type, Inputs(type));
         var executable = Executable(Sequence("root", producer, WriteLine("reader", read)));
-        var workflow = type == Types.SendHttpRequest ? MapRegisteredHttp(executable) : MapPrototype(executable);
+        var workflow = type == Types.SendHttpRequest ? MapRegisteredHttp(executable) : MapShipped(executable);
 
         Assert.Equal(new Native.ResultBinding("producer", path) { Member = picked is null ? null : new(picked) }, workflow.Nodes["reader"].Inputs["text"]);
-        if (type is Types.SendHttpRequest or Types.RunJavaScript)
-            Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["producer"].Type);
-        else
-            Assert.True(MappingStructureTests.LiteralOf(workflow.Nodes["producer"], "DesignerResult")!.GetValue<bool>());
     }
 
     [Fact]
@@ -98,14 +94,14 @@ public sealed class ReadableResultsKernelTests
     {
         var root = Sequence("root", [Node("respond", Types.WriteHttpResponse, [Literal("StatusCode", 0, "Int32"), Literal("Body", "ok", "String")]),
             .. Reads("respond", "$result")]);
-        var workflow = MapPrototype(Executable(root));
+        var workflow = MapShipped(Executable(root));
 
         var turn = await NativeTurn.StartAsync(workflow);
 
         Assert.Equal(200, turn.Output!["$result"]!["statusCode"]!.GetValue<int>());
         Assert.Equal("ok", turn.Output["$result"]!["body"]!.GetValue<string>());
         var response = Assert.Single(turn.Emitted, item => item.Channel == "response").Item;
-        Assert.Equal(200, response!["StatusCode"]!.GetValue<int>());
+        Assert.Equal(200, response!["statusCode"]!.GetValue<int>());
     }
 
     [Theory]
@@ -234,7 +230,7 @@ public sealed class ReadableResultsKernelTests
         var root = Sequence("root", [SendHttp("send", [Literal("Url", "https://partner.example/items/7", "Uri")]),
             .. Reads("send", "$result")]);
         var workflow = MapRegisteredHttp(Executable(root));
-        using var handler = new Answers(true, new string('a', Native.NativeHttpOptions.DefaultMaxResponseBytes + 1));
+        using var handler = new Answers(true, new string('a', 256 * 1_024 + 1));
         using var services = HttpServices(handler);
         var model = HttpModel(workflow, services);
 
@@ -311,18 +307,21 @@ public sealed class ReadableResultsKernelTests
             Literal("CanStartWorkflow", true, "Boolean")]),
             .. Reads("http", "Request"), SetOutput("path", "path", ResultMember("value", "http", "Request", "path")),
             SetOutput("text", "text", ResultMember("value", "http", "Request", "body"))]);
-        var workflow = MapPrototype(Executable(root));
-        var request = new Native.HttpRequest("POST", "/workflows/orders/42", JsonNode.Parse(body))
+        var workflow = MapShipped(Executable(root));
+        var request = new JsonObject
         {
-            Headers = new Dictionary<string, string> { ["Content-Type"] = "application/json" },
-            Query = new Dictionary<string, string> { ["x"] = "1" },
-            RouteValues = new Dictionary<string, string> { ["id"] = "42" },
-            EndpointPath = "orders/42",
-            BodyText = body,
+            ["method"] = "POST",
+            ["path"] = "/workflows/orders/42",
+            ["body"] = JsonNode.Parse(body),
+            ["headers"] = new JsonObject { ["Content-Type"] = "application/json" },
+            ["query"] = new JsonObject { ["x"] = "1" },
+            ["routeValues"] = new JsonObject { ["id"] = "42" },
+            ["endpointPath"] = "orders/42",
+            ["bodyText"] = body
         };
 
-        var turn = await NativeTurn.StartAsync(new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow)), workflow,
-            triggerNode: "http", trigger: Native.Values.From(request));
+        var turn = await NativeTurn.StartAsync(new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions()), workflow,
+            triggerNode: "http", trigger: request);
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         var designer = Designer(new HttpRequestModel("orders/42", "POST",
@@ -331,59 +330,6 @@ public sealed class ReadableResultsKernelTests
         AssertJson(designer, turn.Output!["Request"]);
         Assert.Equal("orders/42", turn.Output["path"]!.GetValue<string>());
         Assert.Equal(body, turn.Output["text"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public async Task The_http_edge_stamps_the_endpoint_path_and_the_body_text_it_parsed()
-    {
-        const string body = "{ \"amount\": 12 }";
-        var serving = new KernelServing().WithPrototypeHttp();
-        await serving.ServeHostWorkflowAsync(new Native.Workflow("orders", Native.PrototypeHttp.HttpEndpoint("start", "orders/{id}")));
-        var ingress = new CapturingIngress();
-        var handler = new KernelHttpRequestHandler(serving, _ => ValueTask.FromResult<Contract.IIngress>(ingress), _ => ValueTask.FromResult(0L),
-            EmbeddedTenant.Bind(PersistenceScope.DefaultValue), "/workflows/http", TimeSpan.FromSeconds(10), maxRequestBodyBytes: 4096);
-        var context = new DefaultHttpContext();
-        const string path = "/workflows/http/Orders/42/";
-        context.Request.Path = path;
-        context.Request.Method = "POST";
-        context.Request.ContentType = "application/json";
-        context.Request.Body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body));
-        context.Features.GetRequiredFeature<IHttpRequestFeature>().RawTarget = path;
-        context.Features.Set<IHttpRequestBodyDetectionFeature>(new HasBody());
-
-        await handler.HandleAsync(context);
-
-        var start = Assert.IsType<Contract.Target.Start>(ingress.Target);
-        var trigger = Find(JsonNode.Parse(start.Spec.Input!), node => node is JsonObject o && o.ContainsKey("EndpointPath"))!;
-        Assert.Equal("Orders/42", trigger["EndpointPath"]!.GetValue<string>());
-        Assert.Equal("orders/42", Native.DesignerHttpResults.Request(Native.Values.To<Native.HttpRequest>(trigger)!)["path"]!.GetValue<string>());
-        Assert.Equal(body, trigger["BodyText"]!.GetValue<string>());
-        Assert.Equal(12, trigger["Body"]!["amount"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public void A_request_the_edge_did_not_stamp_reads_its_path_and_body_as_text()
-    {
-        // A request stored before spec 1257: the full path without its slashes, and the parsed body written as JSON.
-        var model = Native.DesignerHttpResults.Request(new Native.HttpRequest("get", "/orders/42/", JsonNode.Parse("{\"a\": 1}")));
-
-        Assert.Equal("orders/42", model["path"]!.GetValue<string>());
-        Assert.Equal("GET", model["method"]!.GetValue<string>());
-        Assert.Equal("{\"a\":1}", model["body"]!.GetValue<string>());
-        Assert.False(model.ContainsKey("form"));
-    }
-
-    [Fact]
-    public async Task A_native_activity_without_DesignerResult_keeps_its_native_result()
-    {
-        // Native-authored workflows read Value, Interval and Expression, as before.
-        var workflow = new Native.Workflow("native", Native.TestWf.Sequence("root",
-            Native.Wf.Node<Native.Timer>("tick", ("Interval", "00:01:00")),
-            Native.Wf.SetOutput("out", "value", new Native.ResultBinding("tick", "Interval"))));
-
-        var turn = await NativeTurn.StartAsync(workflow);
-
-        Assert.Equal("00:01:00", turn.Output!["value"]!.GetValue<string>());
     }
 
     // ---- helpers -------------------------------------------------------------------------------------------------------
@@ -405,7 +351,7 @@ public sealed class ReadableResultsKernelTests
 
     private static async Task<JsonObject> RunAsync(ExecutableNode root, Native.NativeExecutionOptions? options = null)
     {
-        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(root)), options);
+        var turn = await NativeTurn.StartAsync(MapShipped(Executable(root)), options);
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         return turn.Output!.AsObject();
     }
@@ -420,23 +366,6 @@ public sealed class ReadableResultsKernelTests
     {
         public ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request) =>
             ValueTask.FromResult(new JavaScriptScriptEvaluationResult(returned ? JsonSerializer.SerializeToElement(value) : null));
-    }
-
-    private static JsonNode? Find(JsonNode? node, Func<JsonNode, bool> match) => node switch
-    {
-        null => null,
-        _ when match(node) => node,
-        JsonObject o => o.Select(member => Find(member.Value, match)).FirstOrDefault(found => found is not null),
-        JsonArray a => a.Select(item => Find(item, match)).FirstOrDefault(found => found is not null),
-        // The start's input holds the trigger as JSON text in places.
-        JsonValue v when v.TryGetValue<string>(out var text) && text.StartsWith('{') => Find(TryParse(text), match),
-        _ => null,
-    };
-
-    private static JsonNode? TryParse(string text)
-    {
-        try { return JsonNode.Parse(text); }
-        catch (JsonException) { return null; }
     }
 
     private sealed class HasBody : IHttpRequestBodyDetectionFeature

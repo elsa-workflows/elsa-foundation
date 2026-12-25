@@ -1,6 +1,6 @@
 using Elsa.Primitives.Models;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -11,18 +11,6 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// </summary>
 public sealed class CatalogDefaultsMappingTests
 {
-    [Fact]
-    public void An_http_endpoint_with_the_catalogs_defaults_maps_as_one_without_them()
-    {
-        var withDefaults = MapPrototype(Executable(Node("in", Types.HttpEndpoint,
-            [Literal("Path", "orders", "String"), Literal("SupportedMethods", new[] { "GET" }), Literal("CanStartWorkflow", false, "Boolean")])));
-        var without = MapPrototype(Executable(Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String")])));
-
-        Assert.Equal(Inputs(without.Root), Inputs(withDefaults.Root));
-        Assert.Equal("GET", Assert.IsType<Native.LiteralBinding>(withDefaults.Root.Inputs["Method"]).Value!.GetValue<string>());
-        Assert.False(Assert.IsType<Native.LiteralBinding>(withDefaults.Root.Inputs[Native.NativeStartTriggers.Input]).Value!.GetValue<bool>());
-    }
-
     [Fact]
     public void A_send_http_request_with_the_catalogs_timeout_waits_as_long_as_one_without_it()
     {
@@ -39,7 +27,4 @@ public sealed class CatalogDefaultsMappingTests
         Assert.Equal(60_000, without.Root.Hosted!.Background!.DefaultTimeoutMilliseconds);
     }
 
-    private static IEnumerable<(string, string)> Inputs(Native.Node node) =>
-        node.Inputs.OrderBy(input => input.Key, StringComparer.Ordinal)
-            .Select(input => (input.Key, Assert.IsType<Native.LiteralBinding>(input.Value).Value!.ToJsonString()));
 }

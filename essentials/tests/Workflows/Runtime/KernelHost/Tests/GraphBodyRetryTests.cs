@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
 using Native = Kernel.Native;
@@ -47,7 +47,7 @@ public sealed class GraphBodyRetryTests
         Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
         Assert.Equal(7, finished.Output?["result"]?.GetValue<int>());
         Assert.Equal("Approved", finished.Native.Results["observer"]!["selection"]!.GetValue<string>());
-        Assert.False(Native.LexicalScopes.Present(finished.Native));
+        Assert.Null(finished.Native.LexicalScopes);
         Assert.Equal(["healthy", "body", "body", "body", "successor"], fixture.Calls);
 
         var replay = await finished.DeliverAsync(fixture.Open(), Retry(failedAgain, "repaired"));
@@ -146,16 +146,11 @@ public sealed class GraphBodyRetryTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task A_graph_body_outside_selective_scheduling_keeps_ordinary_incident_routing(
-        bool generalIntervention, bool continueWithIncidents)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_graph_body_outside_selective_scheduling_keeps_ordinary_incident_routing(bool continueWithIncidents)
     {
-        // Use an inline body so background's selective-only restriction cannot mask a widened general intervention gate.
         using var fixture = new Fixture(selective: false, continueWithIncidents);
-        fixture.Workflow.InterventionRequested = generalIntervention;
         var end = await NativeTurn.StartAsync(fixture.Open(), fixture.Workflow);
         Assert.Empty(end.Jobs);
         Assert.DoesNotContain(end.Native.Frames.Values, frame => frame.Intervention is not null);
@@ -170,7 +165,7 @@ public sealed class GraphBodyRetryTests
             Assert.Equal("item.failed", end.SubStatus);
             Assert.Equal(["body"], fixture.Calls);
         }
-        Assert.False(Native.LexicalScopes.Present(end.Native));
+        Assert.Null(end.Native.LexicalScopes);
     }
 
     private static Native.Frame AssertPending(NativeTurn turn)
@@ -181,7 +176,7 @@ public sealed class GraphBodyRetryTests
 
     private static Contract.Message Retry(Native.Frame source, string operation) =>
         new(operation, Native.NativeRetry.Kind, JsonSerializer.Serialize(
-            new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item") { RequireSelective = true }));
+            new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item")));
 
     private static void AssertVerdict(NativeTurn turn, string verdict) =>
         Assert.Contains(turn.Recorded, record => record.ValueKind == JsonValueKind.String &&

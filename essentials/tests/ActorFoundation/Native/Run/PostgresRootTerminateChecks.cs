@@ -48,8 +48,8 @@ internal static class PostgresRootTerminateChecks
             Wf.Node<DirectApprovalWorkflow>("approval"), Wf.Node<Idle>("idle"))))
             .Add(Wf.Workflow(instantDefinition, TestWf.Sequence("instant")));
         var native = new NativeExecutionModel(registry);
-        var writer = new ObservedNative(native, 13);
-        var reader = new ObservedNative(native, native.StateVersion, fallback ? 400_000 : 0);
+        var writer = new ObservedNative(native, native.StateVersion);
+        var reader = new ObservedNative(native, native.StateVersion + 1, fallback ? 400_000 : 0);
         var upgradedActor = new PublicActor([reader]);
         var actor = (await runtime.StartAsync(tenant, "start", NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
         var authorized = actor;
@@ -82,7 +82,7 @@ internal static class PostgresRootTerminateChecks
                 cancellationToken: stop)).Outcome == Contract.AdmissionOutcome.Accepted, "the first authored approval is admitted");
             await Drive(owner, image => image is { Revision: 2 });
             Check((await Control(tenant, "pause", Contract.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Accepted,
-                "the v13 writer accepts Suspend");
+                "the preceding writer accepts Suspend");
             prior = await Drive(owner, image => image is { Revision: 3, Suspended: true });
             priorEpoch = ((Worker)owner).Epoch;
             Check(Enumerable.Range(1, 3).All(revision => declaredGrowth.GetValueOrDefault(revision) > 0),
@@ -91,9 +91,9 @@ internal static class PostgresRootTerminateChecks
             Check(chosen is { Header.EndedAt: null } && RootSelection.MatchesRunning(cursor, chosen.Selection, tenant.Tenant, actor.Id),
                 "the running projection carries a running selection");
             before = await ReadEncodedContent(prior.Actor.Id);
-            Check(Version(prior) == 13 && ReceiptModel.IsOpen(Json.Read<NativeState>(prior.State!)) &&
+            Check(Version(prior) == writer.StateVersion && ReceiptModel.IsOpen(Json.Read<NativeState>(prior.State!)) &&
                 before.Bytes is > payloadLength and < 16_457_728,
-                "the actual Native workflow checkpoints v13 near the limit with its receipt open");
+                "the actual Native workflow checkpoints near the limit with its receipt open");
 
             Check((await basic.SendAsync(tenant, new Contract.Target.Ref(actor), "later", CompositeSignal.Kind,
                 Json.Write(new CompositeSignal(frame, "approve", "Grace")), cancellationToken: stop)).Outcome ==
@@ -201,16 +201,16 @@ internal static class PostgresRootTerminateChecks
             var encoded = await ReadEncodedContent(ended.Actor.Id);
             if (fallback)
             {
-                Check(Version(ended) == 13 && ended.State == prior.State && ended.TypeData == prior.TypeData &&
+                Check(Version(ended) == writer.StateVersion && ended.State == prior.State && ended.TypeData == prior.TypeData &&
                     ended.Labels.OrderBy(label => label.Key).SequenceEqual(prior.Labels.OrderBy(label => label.Key)) && encoded == before,
-                    "the explicitly selected unavailable-model owner preserves the v13 state and headers byte for byte");
+                    "the explicitly selected unavailable-model owner preserves the stored state and headers byte for byte");
             }
             else
             {
                 var terminalState = Json.Read<NativeState>(ended.State!);
                 var retained = terminalState.Frames.Values.Single(item => item.Node == "approval")
                     .State!.AsArray().Single()!.GetValue<string>();
-                Check(Version(ended) == native.StateVersion && reader.UpgradedOnTerminate &&
+                Check(Version(ended) == reader.StateVersion && reader.UpgradedOnTerminate &&
                     ReceiptModel.IsClosed(terminalState) &&
                     retained.Length == payloadLength && retained.AsSpan().IndexOfAnyExcept('x') < 0,
                     "the first upgraded turn cancels the root and closes the receipt");
@@ -313,7 +313,7 @@ internal static class PostgresRootTerminateChecks
 
         async Task<long> ProveExpandedWriteRefused()
         {
-            var upgraded = reader.UpgradeState(prior.State!, 13);
+            var upgraded = reader.UpgradeState(prior.State!, writer.StateVersion);
             reader.TerminateMetadata(upgraded);
             var expandedState = JsonSerializer.Serialize(upgraded, native.StateType);
             Check(reader.UpgradedOnTerminate && expandedState.Length > 16 * 1024 * 1024 - 24 * 1024 &&
@@ -325,9 +325,9 @@ internal static class PostgresRootTerminateChecks
             Check(fence.Epoch > priorEpoch, "the oversized candidate uses a current selected fence");
             var stored = (await probe.LoadAsync([prior.Actor.Id], stop)).Single();
             var header = JsonNode.Parse(prior.TypeData)!.AsObject();
-            header["Version"] = native.StateVersion;
+            header["Version"] = reader.StateVersion;
             var labels = prior.Labels.ToDictionary(StringComparer.Ordinal);
-            labels["version"] = native.StateVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            labels["version"] = reader.StateVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var change = new FoundationHeaderChange(header.ToJsonString(), labels);
             var expanded = stored.WithFoundationState(expandedState) with
             {
@@ -518,13 +518,9 @@ internal static class PostgresRootTerminateChecks
         internal bool UpgradedOnTerminate { get; private set; }
         public override object UpgradeState(string state, int fromVersion)
         {
-            var current = base.UpgradeState(state, fromVersion);
-            if (fromVersion == 13)
-            {
-                if (padding != 0) ((NativeState)current).Variables.Add("upgrade-padding", JsonValue.Create(new string('x', padding)));
-                upgraded = current;
-            }
-            return current;
+            upgraded = base.UpgradeState(state, fromVersion);
+            if (padding != 0) ((NativeState)upgraded).Variables.Add("upgrade-padding", JsonValue.Create(new string('x', padding)));
+            return upgraded;
         }
         public override ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken cancellationToken)
         {
