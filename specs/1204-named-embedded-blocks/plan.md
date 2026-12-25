@@ -22,7 +22,7 @@ The owner approved this scope and autonomous end-to-end delivery on 3 November. 
 
 Keep #3610 as the canonical request and **Program**, preserving its original success criteria. Native parent/sub-issue relationships own the hierarchy; Project 67 schedules it. The current organization has no native Spike type: S001 uses native Task plus `type:spike`. File Bugs only for reproduced defects.
 
-The table records the original established decomposition. Owner triage on 9 November retired duplicate wrappers #3739/#3740/#3741 and #3747, without completing their original acceptance. The current native hierarchy is Program #3610 → Features #3744 (T002/T003), #3745 (T004) and #3746 (T005/T006); the Program itself owns T007. Delivered #3738/#3742 and #3743 retain their historical evidence. See the [current program ownership](../../docs/program-goals/named-embedded-blocks.md#current-checkpoint) and unchanged serial task order below.
+The table records the original established decomposition. Owner triage on 9 November retired duplicate wrappers #3739/#3740/#3741 and #3747, without completing their original acceptance. The current native hierarchy is Program #3610 → Features #3744 (T002/T003), #3745 (T004) and #3746 (T005/T006); the Program itself owns T007. Delivered #3738/#3742 and #3743 retain their historical evidence. See the [current program ownership](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/named-embedded-blocks.md#current-checkpoint) and unchanged serial task order below.
 
 | Established Epic (historical) | Features | Leaves, in dependency order |
 |---|---|---|

@@ -5,7 +5,7 @@
 Cut the JIT-heavy share of the reference `Elsa.Server` cold start by publishing the **container** image with
 **ReadyToRun (R2R)** AOT pre-compilation of the app's own assemblies, and honestly **measure** the win against the
 size cost. This is program unit 2 of [First-Request / Cold-Start
-Readiness](../../docs/program-goals/first-request-cold-start-readiness.md), sized by the spec-129 baseline: host
+Readiness](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/first-request-cold-start-readiness.md), sized by the spec-129 baseline: host
 build is ~2.5 s and Kestrel startup ~5 s before any activation, dominated by assembly load + JIT of the ~90
 project assemblies (`docs/reports/cold-start-readiness-2026-07.md`).
 

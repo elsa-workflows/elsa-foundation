@@ -9,7 +9,7 @@ decision_context: Owner-ratified all-EF direction recorded by Sipke Schoorstra i
 Status: accepted (2026-09-12). Sipke Schoorstra ratified the all-EF product direction. Review of
 this text verifies fidelity to that decision; it does not reopen the selected destination.
 
-Program goal: [EF Core Persistence](../program-goals/ef-core-persistence.md).
+Program goal: [EF Core Persistence](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md).
 
 Tracking:
 

@@ -32,9 +32,9 @@ contract/spec; this establishment does not approve unresolved architecture, rele
 
 - [Parity #2771](elsa3-parity.md) and #1152 retain their other scope and sequencing. [ADR 0085 D10](../adr/0085-elsa-3-parity-identity-administration-and-scope.md#d10-non-identity-scope)
   routes this owner-requested revisit here, superseding only StateMachine's former deferral.
-- [Native Compensation and Saga Recovery #3035](native-compensation.md) keeps its semantics and authority.
+- [Native Compensation and Saga Recovery #3035](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/native-compensation.md) keeps its semantics and authority.
   Investigate composition; state changes/cancellation do not themselves compensate external effects.
-- [Unified Execution #2892](unified-execution.md) owns its model/hosting work. M0 compares current seams and
+- [Unified Execution #2892](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-execution.md) owns its model/hosting work. M0 compares current seams and
   reuses existing scheduling, inbox, event, persistence, identity and publication authorities.
 - Initiative #3052 concerns conversion and core value/expression decisions. This program has no matching
   Initiative ancestry or board topic. Any future dependency on its governed contracts follows that initiative's

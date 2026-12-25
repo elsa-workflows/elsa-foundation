@@ -9,7 +9,7 @@ decision_context: Owner decision on issue #1818 after the per-context inventory 
 Status: accepted (2026-09-18). Sipke Schoorstra accepted the recommendation that came out of the
 #1818 inventory: keep the application loops everywhere, enable `EnableRetryOnFailure` nowhere.
 
-Program goal: [EF Core Persistence](../program-goals/ef-core-persistence.md).
+Program goal: [EF Core Persistence](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/ef-core-persistence.md).
 
 Tracking:
 

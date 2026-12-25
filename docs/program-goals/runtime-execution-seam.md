@@ -1,6 +1,6 @@
 # Runtime Execution Seam
 
-> **Historical objectives parked until 2026-11-21** by [ADR 0080 D0](../adr/0080-elsa-4-simplification-decisions.md#d0--focus). The owner-authorized [unified execution continuation](unified-execution.md) closed on 14 November 2026, superseded by the [clean-slate kernel](clean-slate-kernel.md) (#4229).
+> **Historical objectives parked until 2026-11-21** by [ADR 0080 D0](../adr/0080-elsa-4-simplification-decisions.md#d0--focus). The owner-authorized [unified execution continuation](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-execution.md) closed on 14 November 2026, superseded by the [clean-slate kernel](clean-slate-kernel.md) (#4229).
 
 Status: Historical objectives parked until 2026-11-21; the Program #2892 continuation closed on 14 November 2026, superseded by the clean-slate kernel (#4229).
 
@@ -10,7 +10,7 @@ Steward(s): Joey plus the incoming runtime architect.
 
 ## Unified execution continuation (18 October 2026)
 
-The owner approved [Program #2892](unified-execution.md) for end-to-end delivery. Its lifecycle compatibility and BPMN integration work is active under #2905, reusing the completed native proof below. This supersedes the earlier research-only boundary for that named program; unrelated historical objectives in this bucket remain parked.
+The owner approved [Program #2892](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/unified-execution.md) for end-to-end delivery. Its lifecycle compatibility and BPMN integration work is active under #2905, reusing the completed native proof below. This supersedes the earlier research-only boundary for that named program; unrelated historical objectives in this bucket remain parked.
 
 ## Native background activity proof (2026-10-17)
 

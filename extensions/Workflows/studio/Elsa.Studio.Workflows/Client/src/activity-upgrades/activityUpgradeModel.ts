@@ -141,6 +141,7 @@ export async function createActivityUpgradeReceiptId(planId: string, idempotency
 }
 
 async function sha256(value: string) {
+  // eslint-disable-next-line no-restricted-syntax -- hashes opaque ids, not JSON
   const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)]
     .map(byte => byte.toString(16).padStart(2, "0"))
