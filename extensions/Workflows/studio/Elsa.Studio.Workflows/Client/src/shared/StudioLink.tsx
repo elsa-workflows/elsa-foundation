@@ -1,6 +1,6 @@
 import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { type AnchorHTMLAttributes, type MouseEvent } from "react";
-import { isStudioWorkspaceTabClick, openStudioWorkspaceTab, requestStudioNavigation } from "@elsa-workflows/studio-sdk";
+import { isStudioWorkspaceTabClick, openStudioWorkspaceTab } from "@elsa-workflows/studio-sdk";
 import { pathBeforeStudioSegment } from "./studioHostPath";
 
 export function defaultStudioPathNavigation(path: string) {
@@ -112,7 +112,7 @@ export function StudioLink({
     }
     if (!shouldInterceptStudioLinkClick(event, targetHref)) return;
     event.preventDefault();
-    if (!requestStudioNavigation(window.location.pathname, targetHref)) return;
+    // The host asks about unsaved changes when the page changes.
     navigateToStudioPath(targetHref);
   };
   return <a {...rest} href={targetHref} onClick={handleClick}>{children}</a>;

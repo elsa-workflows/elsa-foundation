@@ -9,10 +9,6 @@ namespace Kernel.Durable;
 /// </summary>
 public interface IActorType
 {
-    /// <summary>A referenced address whose equality with this actor affects admission. Routers can identify
-    /// references from the wire kind before the stored model is loaded. This grants no sender authority.</summary>
-    string? SelfReference(Delivery delivery) => null;
-
     /// <summary>Whether this implementation enforces the public operator protocol for this row.</summary>
     bool SupportsFoundationOperator(InstanceRow? row) => false;
 
@@ -63,7 +59,7 @@ public interface IActorType
     ValueTask<TurnOutcome> TurnAsync(TurnInput input);
 
     /// <summary>
-    /// Park: the actor faults with the error, its messages are consumed, the partition goes on. <paramref name="pending"/>
+    /// Park: the actor faults with the error, its messages are consumed, the partition goes on. <c>pending</c>
     /// is the history its turns in memory left, for an actor that was never written (decision 4).
     /// </summary>
     TurnOutcome Park(InstanceRow? row, string actor, IReadOnlyList<Delivery> taken, StartSpec? spec, string error);
@@ -110,7 +106,6 @@ public sealed class Delivery(Message message, long seq)
     internal string? ReplyTenant;
     internal LiveReplyRoute? ReplyRoute => Message.ReplyTo is { } address ? new(address, ReplyTenant) : null;
     internal object? StarterAmbient;    // belongs to this local creator; never written
-    internal string? UncheckedReference;
     internal long Seq = seq;         // allocated store sequence, or local post order until promotion
     // F7 puts fresh completions first. Held completions keep their priority and newest-first order after a take.
     internal long InboxOrder => CompletedOrder != 0 && !Message.FoundationHeldJobResult ? long.MinValue : Message.DeliveryOrder(Seq);
@@ -119,8 +114,6 @@ public sealed class Delivery(Message message, long seq)
     internal long CompletedOrder;    // ordinal when the driver published its result in this owner
     internal long CompletedAt;       // a durable ticket alone cannot establish when its result became ready
     internal volatile bool AwaitingJobMark; // a queued volatile job promoted behind the poll horizon
-    public bool HasRequestAddress => RequestAddress is not null;
-    internal string? RequestAddress;   // a single live response to a retryable PostRequest; never persisted
     internal bool Durable;            // it is a row
     /// <summary>A completion produced by this worker from its own issued ticket, including an unwritten job.</summary>
     public bool IsWorkerJobCompletion => CompletedJob && Message.Kind == Kinds.JobFinished;
@@ -198,8 +191,6 @@ public sealed class TurnInput
     internal ChildIssuer ChildIds { get; }
     internal Slot Slot { get; }
     public string Actor { get; }
-    public bool IsSelf(Message delivery, string? address) => address == Actor || address == delivery.Target.Id ||
-        address is not null && (Slot.Aliases?.Contains(address) == true || Slot.SelfReferences?.GetValueOrDefault(address) == true);
     public InstanceRow? Row => Slot.CurrentRow;
     public InstanceRow? Previous => Slot.Row;
     public long Creation => Row?.Creation ?? Spec?.Creation?.Generation ?? 0;
@@ -293,10 +284,10 @@ public sealed class TurnOutcome(string instance)
 
     internal void ReplyTo(Delivery delivery, object? value, bool creationRefusal)
     {
-        if ((delivery.RequestAddress ?? delivery.Message.ReplyTo) is { } route)
+        if (delivery.Message.ReplyTo is { } route)
             Replied.Add(new(delivery.Message.InboxKey, route, Request.Response, value)
             {
-                Rpc = delivery.RequestAddress is not null, Tenant = delivery.ReplyTenant,
+                Tenant = delivery.ReplyTenant,
                 RefusedInput = creationRefusal ? delivery.Message : null
             });
     }
@@ -327,7 +318,7 @@ public sealed class TurnOutcome(string instance)
     /// <summary>The cancelled messages that may have a row. The turn knows the others were only ever in memory, and the worker forgets them.</summary>
     internal IEnumerable<InboxKey> CancelledRows => Cancelled.Where(key => !Volatile.Contains(key));
 
-    internal bool Durable => Window is not null || Replied.Exists(r => r.Rpc) || !InMemory && (Row is not null || Journal is not null || CancelledRows.Any() || Consumed.Exists(i => i.Durable) || Sent.Exists(m => !Volatile.Contains(m.InboxKey)));
+    internal bool Durable => Window is not null || !InMemory && (Row is not null || Journal is not null || CancelledRows.Any() || Consumed.Exists(i => i.Durable) || Sent.Exists(m => !Volatile.Contains(m.InboxKey)));
 }
 
 /// <summary>What a turn leaves in this process for the actor's next turn. It is never written.</summary>
@@ -336,7 +327,6 @@ internal sealed record ActorMemory(object? Value);
 /// <summary>A reply to one consumed request, after commit; it does not subscribe a workflow observer.</summary>
 public sealed record RequestReply(InboxKey Message, string To, string Channel, object? Item)
 {
-    internal bool Rpc { get; init; }
     internal bool FromFoundation { get; init; }
     internal string? Tenant { get; init; }
     internal LiveReplyRoute Route => new(To, Tenant);
@@ -423,20 +413,6 @@ public sealed class DurableTurn
         }
     }
 
-    /// <summary>Answer a volatile RPC through the committed per-request reply pipeline. Other deliveries use their
-    /// own reply contract. A fresh attempt after transport failure can recover the committed decision.</summary>
-    public bool HasRequestRoute(Message request) => _input.Taken.Any(i => ReferenceEquals(i.Message, request) && i.RequestAddress is not null);
-
-    public bool TryReply(Message request, object? item)
-    {
-        var delivery = _input.Taken.FirstOrDefault(i => ReferenceEquals(i.Message, request));
-        if (delivery?.RequestAddress is not { } to) return false;
-        if (_held.Contains(request.InboxKey) || _replied.Any(r => r.Message == request.InboxKey))
-            throw new InvalidOperationException("An RPC reply must consume its request once.");
-        _replied.Add(new RequestReply(request.InboxKey, to, Request.Response, item) { Rpc = true });
-        return true;
-    }
-
     public bool Redelivered(Message message) => !Services.Has(Flaw.HideDeliveryHistory) && (_input.Taken.FirstOrDefault(i => i.Message.InboxKey == message.InboxKey)?.Again ?? false);
 
     // A message's id is derived from its sender and revision; fixed-width ordinals preserve order within one turn.
@@ -447,25 +423,8 @@ public sealed class DurableTurn
         return SendNext(target, kind, payload, options);
     }
 
-    /// <summary>A trusted actor type replies from the address on an input routed to it, or that address saved
-    /// in its checkpoint. The physical message ID and sender creation always come from this actor.</summary>
-    public string SendFromReceivedAddress(string? receivedAt, InstanceRef target, string kind, object? payload, SendOptions? options = null)
-    {
-        Kinds.RequireApplicationSend(kind);
-        FoundationMetadataLimits.RequireKind(kind, nameof(kind));
-        if (!FoundationMetadataLimits.FitsTarget(target.Id))
-            throw new MetadataLimitExceeded(nameof(target), FoundationMetadataLimits.TargetBytes);
-        if (!FoundationMetadataLimits.FitsSender(receivedAt))
-            throw new MetadataLimitExceeded(nameof(receivedAt), FoundationMetadataLimits.SenderBytes);
-        var id = Send(IssuedAt(_ordinal), target, kind, payload, options, receivedAt, boundMessage: true);
-        _ordinal++;
-        return id;
-    }
-
-    private string SendNext(InstanceRef target, string kind, object? payload, SendOptions? options = null, string? receivedAt = null)
-    {
-        return Send(IssuedAt(_ordinal++), target, kind, payload, options, receivedAt);
-    }
+    private string SendNext(InstanceRef target, string kind, object? payload, SendOptions? options = null) =>
+        Send(IssuedAt(_ordinal++), target, kind, payload, options);
 
     private InboxKey IssuedAt(int ordinal) => InboxKey.Issued($"{Origin}#{Revision}.{ordinal:D4}");
 
@@ -496,18 +455,16 @@ public sealed class DurableTurn
         return id;
     }
 
-    private string Send(InboxKey id, InstanceRef target, string kind, object? payload, SendOptions? options = null, string? receivedAt = null, bool encodedPayload = false, bool boundMessage = false, long jobGeneration = 0)
+    private string Send(InboxKey id, InstanceRef target, string kind, object? payload, SendOptions? options = null, bool encodedPayload = false, long jobGeneration = 0)
     {
         if (options is { Delay: not null, DueAt: not null })
             throw new ArgumentException("Supply either an absolute due time or a delay.", nameof(options));
         var due = options?.DueAt;
         if (options?.Delay is { } delay) due = Services.Now + (long)delay.TotalMilliseconds;
         var body = encodedPayload ? (string?)payload : payload is null ? null : Json.Write(payload);
-        var message = (new Message(id.Id, target, kind, body, receivedAt ?? Id, options?.Start,
+        var message = (new Message(id.Id, target, kind, body, Id, options?.Start,
             due, TargetCreation: options?.TargetCreation ?? options?.Start?.Creation?.Generation ?? (target == Actor && _input.Creation > 0 ? _input.Creation : null), SenderCreation: _input.Creation)
             { JobGeneration = jobGeneration }).WithInboxScope(id.Scope);
-        if (boundMessage && !FoundationMetadataLimits.FitsComposed(message))
-            throw new MetadataLimitExceeded(nameof(payload), FoundationMetadataLimits.MessageContentBytes);
         _sent.Add(kind is Kinds.Job or Kinds.JobDeadline or Kinds.Meet or Kinds.Publish ? message.AsKernelTicket() : message);
         return id.Id;
     }

@@ -22,7 +22,7 @@
     <ProjectReference Include="..\..\..\src\Elsa.Http\Elsa.Http.csproj" />
     <ProjectReference Include="..\..\..\src\Workflows\Runtime\Elsa.Workflows.Runtime.Http.csproj" />
     <ProjectReference Include="..\..\..\..\..\essentials\src\Activities\Testing\Elsa.Activities.Testing.csproj" />
-    <ProjectReference Include="..\..\..\..\..\essentials\src\Activities\Primitives\Elsa.Activities.Primitives\Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\..\..\essentials\src\Activities\Primitives\Elsa.Activities.Primitives.csproj" />
     <ProjectReference Include="..\..\..\..\..\essentials\src\Serialization\SystemText\Elsa.Serialization.SystemText.csproj" />
     <ProjectReference Include="..\..\..\..\..\essentials\src\Primitives\Primitives\Elsa.Primitives.csproj" />
     <ProjectReference Include="..\..\..\..\..\essentials\tests\Serialization\Testing\Elsa.Serialization.Testing.csproj" />

@@ -6,14 +6,12 @@ using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Graph.Design.Services;
-using Elsa.Activities.Flowchart.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Publishing.Core.Requests;
-using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Publishing.Services;
@@ -242,7 +240,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var bodyExecutable = await TestCompiler.Create(new FakeVersionStore(WorkflowVersion(Node("body", Text("body")))),
             bodyVersionStore, _activityStructureService, registry).CompileAsync(new("version-1", WorkflowExecutableReferenceScope.Published,
             DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null, "body-"));
-        var bodyHash = ExecutableActivityTemplateBehaviorHasher.Compute(bodyExecutable.RootActivity,
+        var bodyHash = ActivityTemplateHasher.Compute(bodyExecutable.RootActivity,
             [], [], bodyExecutable.RuntimeRequirements, bodyExecutable.StorageDriverRequirements, "body", new Dictionary<string, string>());
         var bodyTemplate = new ExecutableActivityTemplate("body-template", bodyHash, bodyExecutable.RootActivity,
             [], [], bodyExecutable.RuntimeRequirements, "body", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch,

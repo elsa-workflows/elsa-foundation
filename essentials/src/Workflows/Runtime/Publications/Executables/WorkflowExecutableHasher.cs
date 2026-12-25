@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 /// <summary>
 /// Computes the content-addressable identity of a compiled workflow executable: the deterministic SHA-256
 /// <c>ArtifactHash</c> over a canonical rendering of the executable node tree, and the derived
-/// <c>ArtifactId</c>. Extracted from <see cref="WorkflowExecutableCompiler"/> (#418) so hashing and
+/// <c>ArtifactId</c>. Extracted from <c>WorkflowExecutableCompiler</c> (#418) so hashing and
 /// artifact-id formatting can change independently of activity-tree compilation.
 /// </summary>
 /// <remarks>
@@ -53,21 +53,6 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         string? activationStrategy = null) =>
         ComputeBehavioralHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables,
             incidentStrategy, valuePolicies, outputStorageDrivers, valueRecording, activationStrategy);
-
-    public bool MatchesHash(WorkflowExecutable executable)
-    {
-        ArgumentNullException.ThrowIfNull(executable);
-        if (executable.InputContract is not { } contract)
-            return false;
-
-        // A behavioral Decision pin that does not read never matches.
-        if (executable.Nodes.Any(node => node.Metadata.ContainsKey(ExecutableDecisionPinMetadata.BehavioralKey) && ExecutableDecisionPinMetadata.Read(node.Metadata) is null))
-            return false;
-
-        return StringComparer.Ordinal.Equals(ComputeHash(executable.RootActivity, contract, executable.Dependencies,
-            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies,
-            executable.OutputStorageDrivers, executable.ValueRecording, executable.ActivationStrategy), executable.Identity.ArtifactHash);
-    }
 
     private static string ComputeBehavioralHash(
         ExecutableNode rootActivity,

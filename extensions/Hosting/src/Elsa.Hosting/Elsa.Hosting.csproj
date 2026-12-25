@@ -12,7 +12,7 @@
     <ProjectReference Include="../../../../essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
     <ProjectReference Include="../../../../essentials/src/Activities/Design/Reconciliation/Clr/Elsa.Activities.Design.Reconciliation.Clr.csproj" />
     <ProjectReference Include="../../../../essentials/src/Activities/Flowchart/Elsa.Activities.Flowchart.csproj" />
-    <ProjectReference Include="../../../../essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Activities/Primitives/Elsa.Activities.Primitives.csproj" />
     <ProjectReference Include="../../../../essentials/src/Activities/Scheduling/Elsa.Activities.Scheduling.csproj" />
     <ProjectReference Include="../../../../essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj" />
     <ProjectReference Include="../../../../essentials/src/Events/Elsa.Events/Elsa.Events.csproj" />

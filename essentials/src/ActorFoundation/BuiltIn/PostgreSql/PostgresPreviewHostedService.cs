@@ -19,54 +19,15 @@ internal sealed class PostgresPreviewHostedService : IEngineNode
     /// logged at Warning, beside the kill's own Warning. A <see cref="StopAsync"/> that joins a stop already under way kills
     /// nothing: its deadline ends only its own wait.</param>
     /// <param name="requests">The held callers the node answers, on a store with held replies (<see cref="PostgresPreviewHosting.StartAsync"/>).</param>
+    /// <param name="auxiliaryActor">A second, distinct actor that the same node owns.</param>
+    /// <param name="protectChildBirths">Protects every prepared child birth before its parent's checkpoint commits.</param>
+    /// <param name="inlineStarts">The starts this node may run before their first commit.</param>
     public PostgresPreviewHostedService(Func<KernelDb> create, string node, IActorType actor, Action<string> endProcess,
-        LoopOptions? options = null, ILogger<PostgresPreviewHostedService>? logger = null, PostgresDirectRequests? requests = null)
-        : this(create, node, actor, endProcess, options, logger, requests, auxiliaryActor: null)
-    {
-    }
-
-    /// <summary>Creates one owner for the primary actor and a distinct auxiliary actor on a qualified store.</summary>
-    public static PostgresPreviewHostedService CreateWithAuxiliaryActor(Func<KernelDb> create, string node, IActorType actor,
-        IActorType auxiliaryActor, Action<string> endProcess, LoopOptions? options = null,
-        ILogger<PostgresPreviewHostedService>? logger = null, PostgresDirectRequests? requests = null)
-    {
-        Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return new(create, node, actor, endProcess, options, logger, requests, auxiliaryActor);
-    }
-
-    /// <summary>Creates an owner that protects every prepared child birth before committing its parent checkpoint.</summary>
-    public static PostgresPreviewHostedService CreateWithChildBirthProtection(Func<KernelDb> create, string node, IActorType actor,
-        ProtectChildBirthsAsync protectChildBirths, Action<string> endProcess,
-        LoopOptions? options = null,
-        ILogger<PostgresPreviewHostedService>? logger = null, PostgresDirectRequests? requests = null, IActorType? auxiliaryActor = null)
-    {
-        ArgumentNullException.ThrowIfNull(protectChildBirths);
-        if (auxiliaryActor is not null) Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return new(create, node, actor, endProcess, options, logger, requests, auxiliaryActor, protectChildBirths);
-    }
-
-    /// <summary>Creates the PostgreSQL owner with inline start promotion.</summary>
-    internal static PostgresPreviewHostedService CreateInlineQualification(Func<KernelDb> create, string node, IActorType actor,
-        IActorType? auxiliaryActor, PostgresDirectRequests requests, ProtectChildBirthsAsync protectChildren, InlineRootRequests inlineStarts,
-        Action<string> endProcess, ILogger<PostgresPreviewHostedService> logger)
-    {
-        ArgumentNullException.ThrowIfNull(requests);
-        ArgumentNullException.ThrowIfNull(protectChildren);
-        ArgumentNullException.ThrowIfNull(inlineStarts);
-        if (auxiliaryActor is not null) Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return new(create, node, actor, endProcess, null, logger, requests, auxiliaryActor, protectChildren, inlineStarts);
-    }
-
-    /// <summary>Confirms an exact protected child using the same installed store as the owner.</summary>
-    public static ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(Func<KernelDb> create, BoundScope scope,
-        ActorRef child, string issuance, CancellationToken cancellationToken = default) =>
-        EfStore.ConfirmRootChildBirthAsync(create, scope, child, issuance, cancellationToken);
-
-    private PostgresPreviewHostedService(Func<KernelDb> create, string node, IActorType actor, Action<string> endProcess,
-        LoopOptions? options, ILogger<PostgresPreviewHostedService>? logger, PostgresDirectRequests? requests, IActorType? auxiliaryActor,
-        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null)
+        LoopOptions? options = null, ILogger<PostgresPreviewHostedService>? logger = null, PostgresDirectRequests? requests = null,
+        IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null)
     {
         ArgumentNullException.ThrowIfNull(endProcess);
+        if (auxiliaryActor is not null) Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
         if (requests is not null && requests.Node != node)
             throw new ArgumentException($"The held callers wait for node '{requests.Node}', and this node is '{node}'.", nameof(requests));
 
@@ -81,6 +42,11 @@ internal sealed class PostgresPreviewHostedService : IEngineNode
                     localRequests: requests, jobWorkers: JobWorkers);
             }, logger);
     }
+
+    /// <summary>Confirms an exact protected child using the same installed store as the owner.</summary>
+    public static ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(Func<KernelDb> create, BoundScope scope,
+        ActorRef child, string issuance, CancellationToken cancellationToken = default) =>
+        EfStore.ConfirmRootChildBirthAsync(create, scope, child, issuance, cancellationToken);
 
     internal Func<Action<Exception>, CancellationToken, Task<RuntimeNode>>? StartNode { get; init; }
     /// <summary>Runs the background jobs of this store. Set it before the start.</summary>

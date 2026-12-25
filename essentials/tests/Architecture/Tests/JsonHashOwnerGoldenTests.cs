@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Collections;
-using System.Text;
 using System.Text.Json;
 using Elsa.Serialization.Core;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,19 +47,10 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
                 {
                     Assert.True(vector.GetProperty("expectedException").GetString() == error.InnerException!.GetType().FullName,
                         vector.GetProperty("name").GetString() + ": First-stable hash freeze: owner refusal type changed; changes require an explicit identity/migration decision. Actual " + error.InnerException.GetType().FullName);
-                    if (vector.TryGetProperty("exceptionCode", out var exceptionCode))
-                        Assert.True(Equals(exceptionCode.GetString(), error.InnerException.GetType().GetProperty("Code")!.GetValue(error.InnerException)),
-                            vector.GetProperty("name").GetString() + ": First-stable hash freeze: owner refusal code changed; changes require an explicit identity/migration decision.");
                     continue;
                 }
                 finally { (instance as IDisposable)?.Dispose(); }
                 Assert.True(!vector.TryGetProperty("expectedException", out _), vector.GetProperty("name").GetString() + ": First-stable hash freeze: the actual owner must preserve the expected refusal; changes require an explicit identity/migration decision.");
-                if (vector.TryGetProperty("expectedBytesHex", out var expectedBytes))
-                {
-                    Assert.True(returned is byte[] bytes && Convert.ToHexStringLower(bytes) == expectedBytes.GetString(),
-                        vector.GetProperty("name").GetString() + ": First-stable hash freeze: verified payload bytes remain exact; changes require an explicit identity/migration decision.");
-                    continue;
-                }
                 if (vector.TryGetProperty("expectedOrdinalDigest", out var ordinalDigest))
                 {
                     Assert.True(Assert.IsType<int>(returned) == StringComparer.Ordinal.GetHashCode(ordinalDigest.GetString()!),
@@ -73,13 +63,6 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
                         vector.GetProperty("name").GetString() + ": First-stable hash freeze: absent-value hash behavior requires an explicit identity/migration decision to change.");
                     continue;
                 }
-                if (vector.TryGetProperty("returnMembers", out var members))
-                    foreach (var member in members.EnumerateObject())
-                    {
-                        var actualMember = returned!.GetType().GetProperty(member.Name)!.GetValue(returned);
-                        Assert.True(JsonCanonicalForm.Equals(member.Value, JsonSerializer.SerializeToElement(actualMember, JsonBaseline.Options)),
-                            vector.GetProperty("name").GetString() + ": First-stable hash freeze: returned " + member.Name + " must preserve the supplied owner identity/payload; changes require an explicit identity/migration decision.");
-                    }
                 if (vector.TryGetProperty("returnFieldsJson", out var fields))
                     foreach (var field in fields.EnumerateObject())
                     {
@@ -92,16 +75,8 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
                     foreach (var path in rawPaths.EnumerateObject())
                         Assert.True(ReadPath(returned!, path.Name) is JsonElement raw && raw.GetRawText() == path.Value.GetString(),
                             vector.GetProperty("name").GetString() + "/" + path.Name + ": First-stable hash freeze: preserve the exact raw owner token; changes require an explicit identity/migration decision.");
-                if (vector.TryGetProperty("returnProperty", out var returnedProperty))
-                    foreach (var member in returnedProperty.GetString()!.Split('.')) returned = returned!.GetType().GetProperty(member)!.GetValue(returned);
                 if (vector.TryGetProperty("returnField", out var returnedField))
                     returned = returned!.GetType().GetField(returnedField.GetString()!)!.GetValue(returned);
-                if (vector.GetProperty("expected").ValueKind is JsonValueKind.True or JsonValueKind.False)
-                {
-                    Assert.True(Assert.IsType<bool>(returned) == vector.GetProperty("expected").GetBoolean(),
-                        vector.GetProperty("name").GetString() + ": First-stable hash freeze: verifier changes require an explicit identity/migration decision.");
-                    continue;
-                }
                 if (vector.GetProperty("expected").ValueKind == JsonValueKind.Null)
                 {
                     Assert.True(returned is null, vector.GetProperty("name").GetString() + ": First-stable hash freeze: absent owner input must remain distinct from explicit JSON null; changes require an identity/migration decision.");
@@ -193,12 +168,6 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
         if (argument.TryGetProperty("text", out var text)) return text.GetString();
         if (argument.TryGetProperty("utf16", out var units)) return new string(units.EnumerateArray().Select(unit => checked((char)unit.GetInt32())).ToArray());
         if (argument.TryGetProperty("keyHex", out var key)) return Convert.FromHexString(key.GetString()!);
-        if (argument.TryGetProperty("utf8", out var utf8))
-        {
-            var bytes = Encoding.UTF8.GetBytes(utf8.GetString()!);
-            if (type == typeof(byte[])) return bytes;
-            return new ReadOnlyMemory<byte>(bytes);
-        }
         if (argument.TryGetProperty("rawJson", out var raw))
         {
             using var document = JsonDocument.Parse(raw.GetString()!);

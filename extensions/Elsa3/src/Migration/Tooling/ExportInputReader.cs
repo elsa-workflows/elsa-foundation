@@ -73,6 +73,8 @@ internal static class ExportInputReader
             : (new ExportInput(items, findings), null);
     }
 
+    internal static IReadOnlyList<Elsa3WorkflowDefinition> Parse(byte[] content, out string? findingCode) => Parse(content, out findingCode, out _);
+
     /// <summary>
     /// Parses one file into the definitions it holds. A file that is not valid JSON yields none and
     /// <see cref="Elsa3MigrationToolingCodes.InputUnreadable"/>; an element that is no Elsa 3 definition is left out, and
@@ -81,8 +83,6 @@ internal static class ExportInputReader
     /// model does not read is left out too, and <paramref name="unreadableParts"/> gets the JSON path of that part
     /// (member names and indexes only, never a value). A UTF-8 byte order mark is accepted, as the startup import accepts it.
     /// </summary>
-    internal static IReadOnlyList<Elsa3WorkflowDefinition> Parse(byte[] content, out string? findingCode) => Parse(content, out findingCode, out _);
-
     internal static IReadOnlyList<Elsa3WorkflowDefinition> Parse(byte[] content, out string? findingCode, out IReadOnlyList<string> unreadableParts)
     {
         findingCode = null;

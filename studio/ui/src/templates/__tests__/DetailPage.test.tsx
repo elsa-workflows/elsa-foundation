@@ -125,4 +125,17 @@ describe("StudioDetailPage", () => {
     update({ save: { ...save, dirty: false }, children: section });
     expect(document.activeElement).toBe(input);
   });
+
+  it("moves the focus to the first field that kept the save from going through", async () => {
+    const { host } = render({ save: { dirty: true, saving: false, error: "Enter a name.", onSave() {}, onDiscard() {} }, children: <StudioPageSection title="Details"><input /><input aria-invalid /></StudioPageSection> });
+    host.querySelector("form")!.requestSubmit();
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelectorAll("input")[1]));
+  });
+
+  it("keeps the focus among the sections when an action removes its own button", () => {
+    const { host, update } = render({ children: <StudioPageSection title="Response"><button>Approve</button></StudioPageSection> });
+    button(host, "Approve").focus();
+    update({ children: <StudioPageSection title="Response">Approved</StudioPageSection> });
+    expect(document.activeElement).toBe(host.querySelector(".studio-detail-sections"));
+  });
 });

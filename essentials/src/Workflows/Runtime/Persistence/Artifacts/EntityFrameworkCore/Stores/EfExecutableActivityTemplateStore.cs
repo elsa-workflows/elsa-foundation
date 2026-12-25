@@ -326,7 +326,7 @@ public sealed partial class EfExecutableActivityTemplateStore(
         SchemaVersion = RuntimeSchemaWriteVersion.Artifact(context), Revision = 1, IncarnationId = incarnationId
     };
 
-    private static ExecutableActivityTemplate Read(ExecutableActivityTemplateEntity row, TemplateIdentity identity, RuntimeSourceReadLimits? sourceLimits = null)
+    private static ExecutableActivityTemplate Read(ExecutableActivityTemplateEntity row, TemplateIdentity identity)
     {
         if (EfSchemaVersion.NotReadable(RuntimeArtifactEfModule.Chain, row.SchemaVersion) ||
             identity.TemplateId is null || row.Id != CreateId(identity.Scope, identity.TemplateId) || row.ScopeKey != Encode(identity.Scope) || row.ScopeKeyHash != Hash(identity.Scope) ||
@@ -335,26 +335,11 @@ public sealed partial class EfExecutableActivityTemplateStore(
         try
         {
             var content = RuntimeArtifactEfModule.Chain.Upcast<ExecutableActivityTemplateEntity>(row.SchemaVersion, (nameof(row.ContentJson), row.ContentJson))[nameof(row.ContentJson)]!;
-            ExecutableActivityTemplate value;
-            if (sourceLimits is null)
-            {
-                using var envelopeDocument = JsonDocument.Parse(content);
-                var envelope = envelopeDocument.RootElement;
-                if (!StringComparer.Ordinal.Equals(ReadString(envelope, "collection"), "executableActivityTemplate") || !StringComparer.Ordinal.Equals(Decode(ReadString(envelope, "templateHash")), row.TemplateHash) || !envelope.TryGetProperty("template", out var template) || template.ValueKind != JsonValueKind.Object)
-                    throw new InvalidDataException("The persisted executable activity template envelope projection is corrupt.");
-                value = RuntimeArtifactJson.Deserialize<ExecutableActivityTemplate>(template.GetRawText());
-            }
-            else
-            {
-                using var document = JsonDocument.Parse(content, new JsonDocumentOptions { MaxDepth = sourceLimits.MaxJsonDepth }); var envelope = document.RootElement;
-                if (envelope.EnumerateObject().Any(property => property.Name is not ("collection" or "templateHash" or "template")))
-                    throw new RuntimeSourceReadException("runtime_source_template_envelope_unsupported", true);
-                if (!envelope.TryGetProperty("collection", out _) || !envelope.TryGetProperty("templateHash", out _) || !envelope.TryGetProperty("template", out _))
-                    throw new RuntimeSourceReadException("runtime_source_stored_content_invalid");
-                if (envelope.GetProperty("collection").GetString() != "executableActivityTemplate" || Decode(envelope.GetProperty("templateHash").GetString()!) != row.TemplateHash)
-                    throw new InvalidDataException("The persisted executable activity template envelope projection is corrupt.");
-                value = RuntimeArtifactJson.DeserializeBounded<ExecutableActivityTemplate>(envelope.GetProperty("template").GetRawText(), sourceLimits.MaxJsonDepth);
-            }
+            using var envelopeDocument = JsonDocument.Parse(content);
+            var envelope = envelopeDocument.RootElement;
+            if (!StringComparer.Ordinal.Equals(ReadString(envelope, "collection"), "executableActivityTemplate") || !StringComparer.Ordinal.Equals(Decode(ReadString(envelope, "templateHash")), row.TemplateHash) || !envelope.TryGetProperty("template", out var template) || template.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("The persisted executable activity template envelope projection is corrupt.");
+            var value = RuntimeArtifactJson.Deserialize<ExecutableActivityTemplate>(template.GetRawText());
             Validate(value);
             if (value.TemplateId != Decode(row.TemplateId) || value.TemplateHash != row.TemplateHash)
                 throw new InvalidDataException("The persisted executable activity template projection is corrupt.");

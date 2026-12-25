@@ -277,6 +277,7 @@ export function recipientDispatchTone(dispatch: string): StudioStatusTone {
       return "success";
     case "DispatchCommitted":
     case "AdmissionUnknown":
+    case "Refused":
       return "warning";
     case "Failed":
       return "danger";

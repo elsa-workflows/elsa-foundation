@@ -6,6 +6,10 @@ namespace Elsa.Activities.Design.Api.Models;
 
 public sealed record ActivityAuthoringCatalogView(IReadOnlyCollection<ActivityAuthoringDescriptorView> Activities);
 
+/// <param name="IconName">
+/// The icon from <c>[Activity(Icon)]</c>: a lucide name, <c>asset:package/path</c> or <c>ext:name</c>. Null when the
+/// activity declares none or the value was unsafe.
+/// </param>
 public sealed record ActivityAuthoringDescriptorView(
     string ActivityVersionId,
     string ActivityTypeKey,
@@ -23,10 +27,6 @@ public sealed record ActivityAuthoringDescriptorView(
     ActivityAuthoringTemplateView AuthoringTemplate,
     ActivityAuthoringIntrinsicView? Intrinsic = null,
     ActivityAuthoringProvenanceView? Provenance = null,
-    /// <summary>
-    /// Optional designer icon from <c>[Activity(Icon)]</c>: a lucide name, <c>asset:package/path</c>,
-    /// or <c>ext:name</c>. Null when the activity does not declare one or the value was unsafe.
-    /// </summary>
     string? IconName = null)
 {
     /// <summary>Portable authoring facets, including collection-derived outcome rules; never runtime admission rules.</summary>

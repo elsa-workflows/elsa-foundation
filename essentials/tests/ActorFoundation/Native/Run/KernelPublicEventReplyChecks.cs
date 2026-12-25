@@ -202,7 +202,7 @@ internal static partial class KernelAuthoredEventChecks
         return 0;
 
         PostgresDirectRequests CreateEdge(string node, string actorType) => protectedObserver
-            ? PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, node, actorType, (_, _) => ValueTask.FromResult(true))
+            ? PostgresPreviewHosting.CreateRequests(Open, node, actorType, protectRootStart: (_, _) => ValueTask.FromResult(true))
             : PostgresPreviewHosting.CreateRequests(Open, node, actorType);
 
         async Task<IAsyncDisposable> StartLocalOwnerAsync()

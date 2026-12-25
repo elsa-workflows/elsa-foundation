@@ -18,6 +18,12 @@ internal static class LegacyWorkflowHashFixture
         })!;
     }
 
+    /// <summary>Whether the executable's own hash is the hash of its content.</summary>
+    public static bool MatchesHash(this IWorkflowExecutableHasher hasher, WorkflowExecutable executable) =>
+        executable.Identity.ArtifactHash == hasher.ComputeHash(executable.RootActivity, executable.InputContract!, executable.Dependencies,
+            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies,
+            executable.OutputStorageDrivers, executable.ValueRecording, executable.ActivationStrategy);
+
     public static WorkflowExecutable WithBinding(WorkflowExecutable original, RuntimeInputBinding binding, IWorkflowExecutableHasher? reidentifyWith = null)
     {
         var old = original.RootActivity;

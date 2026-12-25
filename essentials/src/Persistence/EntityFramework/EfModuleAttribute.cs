@@ -10,7 +10,7 @@ namespace Elsa.Persistence.EntityFramework;
 /// <remarks>
 /// Assembly-level and constant-argument-only by design: readable as metadata
 /// (<see cref="System.Reflection.CustomAttributeData"/>) without running any module code, which is what
-/// a package loader needs to decide whether a module may activate before it loads. <see cref="AllowMultiple"/>
+/// a package loader needs to decide whether a module may activate before it loads. <see cref="AttributeUsageAttribute.AllowMultiple"/>
 /// covers the two assemblies that carry two contexts today (Identity, Runtime.Distributed). A <c>null</c>
 /// provider property means that provider is unsupported for this module — see
 /// <see cref="EfModuleDescriptor.RequireProviderContext"/> — not a binding to chase down.

@@ -64,16 +64,6 @@ public static class EfRelationalProviderBinding
     public static void UseSqlite(DbContextOptionsBuilder builder, string connectionString, string historyTableName, string? migrationsAssembly = null, string? schema = null) =>
         Bind(builder, SqliteEngine, connectionString, historyTableName, Named(migrationsAssembly), schema);
 
-    /// <summary>
-    /// Adds the same serialized pooled-connection open mitigation used by SQLite bindings, preserving a consumer's
-    /// existing provider, connection and migration options. Every opener sharing that pool must use the mitigation.
-    /// </summary>
-    public static void ConfigureSqliteConnectionSafety(DbContextOptionsBuilder builder)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        EfSqliteSerialOpenInterceptor.EnsureAdded(builder);
-    }
-
     public static void UseSqlServer(DbContextOptionsBuilder builder, string connectionString, string historyTableName, string? migrationsAssembly = null, string? schema = null) =>
         Bind(builder, SqlServerEngine, connectionString, historyTableName, Named(migrationsAssembly), schema);
 
@@ -229,7 +219,7 @@ public static class EfRelationalProviderBinding
         builder.ReplaceService<IModelSource, EfRelationalModelSource>();
         // Microsoft.Data.Sqlite can lend one pooled connection to two opens that check out at once (#2209).
         if (engine == SqliteEngine)
-            ConfigureSqliteConnectionSafety(builder);
+            EfSqliteSerialOpenInterceptor.EnsureAdded(builder);
 
         if (schema is null)
             return;

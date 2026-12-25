@@ -71,18 +71,6 @@ export function RunHistoryTimeline({ context, workflowExecutionId, filters, onFi
   useEffect(() => { setSearch(filters.search); }, [filters.search]);
   useEffect(() => { if (followEnd && pending) showNew(); }, [followEnd, showNew, pending]);
   useEffect(() => { if (followEnd && enabled) end.current?.scrollIntoView({ block: "nearest" }); }, [enabled, followEnd, items.length]);
-  useEffect(() => {
-    if (!filtersOpen && !overviewOpen && !coverageOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      if (filtersOpen) { setFiltersOpen(false); filtersTriggerRef.current?.focus(); }
-      else if (overviewOpen) { setOverviewOpen(false); overviewTriggerRef.current?.focus(); }
-      else if (coverageOpen) { setCoverageOpen(false); coverageTriggerRef.current?.focus(); }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [coverageOpen, filtersOpen, overviewOpen]);
 
   const revealNew = () => {
     onManualNavigation?.();

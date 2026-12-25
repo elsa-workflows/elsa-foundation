@@ -933,12 +933,10 @@ public sealed class EfReusableActivityImportCommand(
     private const int ProviderSafeIdBatchSize = 200;
 
     /// <summary>
-    /// Reads many Activities Design rows in one query per chunk, the batched sibling of <see cref="FindScopedAsync{TRow}"/>.
-    /// Every check the single read makes is made here per row: the lookup is by hashed identity inside the tenant
-    /// partition, one hash resolving to more than one row is refused, and the exact residual and tenant comparison
-    /// still decides whether the row is the one that was asked for. An identity missing from the result therefore
-    /// means exactly what <c>null</c> means for the single read, and a drifted row still fails closed under its own
-    /// identity rather than being re-inserted or silently skipped.
+    /// Reads many Activities Design rows in one query per chunk. The lookup is by hashed identity inside the tenant
+    /// partition. A hash that resolves to more than one row is refused, and so is a row whose own identity or tenant is
+    /// not the one asked for, so a drifted row fails under its own identity instead of being inserted again or skipped.
+    /// An identity that is missing from the result has no row.
     /// </summary>
     private static async Task<Dictionary<string, TRow>> FindScopedManyAsync<TRow>(
         IQueryable<TRow> rows,

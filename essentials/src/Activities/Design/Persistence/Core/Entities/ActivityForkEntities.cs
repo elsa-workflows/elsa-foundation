@@ -7,7 +7,7 @@ namespace Elsa.Activities.Design.Persistence.Core.Entities;
 
 /// <summary>
 /// Explicit lifecycle for a bounded reusable-activity fork reservation.
-/// Expiry is derived from <see cref="ExpiresAt"/> and never requires a write merely to reject use.
+/// Expiry is derived from <c>ExpiresAt</c> and never requires a write merely to reject use.
 /// </summary>
 public enum ActivityForkCandidateStatus
 {

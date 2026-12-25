@@ -53,7 +53,7 @@ internal interface IRootScheduleTransaction
 
     /// <summary>
     /// Writes a workflow's birth, lineage and first message. False, with nothing written, when the birth already exists. Throws
-    /// <see cref="RootAdmissionRefused"/> when another workflow holds its exclusive key.
+    /// <see cref="Kernel.Durable.RootAdmissionRefused"/> when another workflow holds its exclusive key.
     /// </summary>
     Task<bool> TryCreateWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token);
 

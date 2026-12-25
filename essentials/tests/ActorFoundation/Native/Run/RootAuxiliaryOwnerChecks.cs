@@ -87,10 +87,10 @@ internal static class RootAuxiliaryOwnerChecks
         catch (NotSupportedException) { Console.WriteLine("ok the store refuses a schedule control for another actor type"); }
 
         IHostedService owner = sqlite is not null
-            ? sqlite.CreateHostedServiceWithAuxiliaryActor(primary, auxiliary, Escalate, fenceInBatch: fenceInBatch)
+            ? sqlite.CreateHostedService(primary, Escalate, fenceInBatch: fenceInBatch, auxiliaryActor: auxiliary)
                 .WithJobs(scope.Tenant, primary, auxiliary)
             : fenceInBatch
-                ? PostgresPreviewHostedService.CreateWithAuxiliaryActor(Open, node, primary, auxiliary, Escalate, requests: requests)
+                ? new PostgresPreviewHostedService(Open, node, primary, Escalate, requests: requests, auxiliaryActor: auxiliary)
                     .WithJobs(scope.Tenant, primary, auxiliary)
                 : new PostgresPreviewHostedService(Open, node, primary, Escalate, requests: requests)
                 {

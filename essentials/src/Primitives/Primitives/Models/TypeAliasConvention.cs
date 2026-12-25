@@ -14,13 +14,13 @@ namespace Elsa.Primitives.Models;
 ///   <c>Int32</c>, <c>Boolean</c>, <c>DateTime</c>, <c>Guid</c>, …). <c>System.Object</c> is the dynamic kind,
 ///   <c>Any</c>: any valid JSON value (spec 1228 FR-017).</item>
 ///   <item>For every other type: its <see cref="Type.FullName"/> (dotted, namespace-qualified) with NO
-///   assembly name and NO version. A type without a namespace gets the prefix <c>global.</c>. (<see cref="Type.Name"/> is used only in the degenerate case where
+///   assembly name and NO version. A type without a namespace gets the prefix <c>global.</c>. (<see cref="System.Reflection.MemberInfo.Name"/> is used only in the degenerate case where
 ///   <see cref="Type.FullName"/> is null, e.g. open generic parameters.)</item>
 /// </list>
 /// <para>
 /// Reflection-only safety: every decision is made by matching <see cref="Type.FullName"/> against a static
 /// map — there are NO <c>typeof()</c> identity comparisons — so the convention works unchanged on types loaded
-/// in a <see cref="System.Reflection.MetadataLoadContext"/>.
+/// in a <c>MetadataLoadContext</c>.
 /// </para>
 /// </remarks>
 public static class TypeAliasConvention

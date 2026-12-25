@@ -9,7 +9,7 @@ namespace Elsa.Activities.Design.Persistence.Core.Contracts;
 /// <c>(DefinitionId, Version)</c> is contributed again with a hash that differs only by
 /// input presentation (<c>Tier</c>, display label or help text).
 /// Identity, provenance, and every other write-once key stay on the original row.
-/// Implementations compare-and-swap on <paramref name="expectedOldHash"/>, stamp a new
+/// Implementations compare-and-swap on the expected old hash, stamp a new
 /// concurrency token and <c>LastModifiedAt</c>, and treat a row already at the incoming
 /// hash as success so two nodes reconciling during a rolling deploy do not clobber each other.
 /// </summary>

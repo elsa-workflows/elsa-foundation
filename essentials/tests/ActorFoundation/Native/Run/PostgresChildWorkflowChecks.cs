@@ -270,8 +270,8 @@ internal static class PostgresChildWorkflowChecks
         {
             var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(15) };
             if (protection is not null && fenceInBatch is null)
-                return PostgresPreviewHostedService.CreateWithChildBirthProtection(Open, name, actor, protection.ProtectAsync,
-                    Escalate, options: loop, requests: requests).WithJobs(scope.Tenant, actor);
+                return new PostgresPreviewHostedService(Open, name, actor, Escalate, loop, requests: requests,
+                    protectChildBirths: protection.ProtectAsync).WithJobs(scope.Tenant, actor);
             return new PostgresPreviewHostedService(Open, name, actor, Escalate, loop, requests: requests)
             {
                 StartNode = fenceInBatch is null ? null : (onFault, stop) =>

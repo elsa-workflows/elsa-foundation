@@ -109,7 +109,7 @@ public sealed class Elsa3Activity
     /// <summary>
     /// Everything not modelled above (statusCode, content, contentType, path,
     /// supportedMethods, cases, mode, workflowDefinitionId, schema, ...). Each value
-    /// is typically the <see cref="TypedValue"/> shape — deserialize on demand.
+    /// is typically an object with a type and an expression; deserialize it on demand.
     /// </summary>
     [JsonExtensionData]
     public IDictionary<string, JsonElement> AdditionalProperties { get; set; }

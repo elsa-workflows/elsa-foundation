@@ -10,7 +10,7 @@ namespace Elsa.Cluster.Core.Models;
 /// <para>
 /// Carried on the feature class, in the style of <c>[UsesEfModule]</c>: constant arguments only, naming the family and
 /// the version by the labels the family's <c>[EfSchemaFamily]</c> declaration spells, so it can be read as metadata
-/// without loading anything the family's module owns. <see cref="AllowMultiple"/> because a feature can need several
+/// without loading anything the family's module owns. <see cref="AttributeUsageAttribute.AllowMultiple"/> because a feature can need several
 /// families; it is dormant until every requirement is met.
 /// </para>
 /// <para>

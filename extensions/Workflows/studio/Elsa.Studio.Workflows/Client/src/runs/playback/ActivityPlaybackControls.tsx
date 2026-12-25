@@ -68,17 +68,6 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
   const optionsPopoverId = useId();
   const optionsTriggerRef = useRef<HTMLButtonElement>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  useEffect(() => {
-    if (!optionsOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      setOptionsOpen(false);
-      optionsTriggerRef.current?.focus();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [optionsOpen]);
   const cursor = playback.cursor, page = playback.page;
   const range = page ? safePlaybackRange(page) : null;
   const position = cursor ? String(playbackOrdinal(cursor.position) + 1n) : null;

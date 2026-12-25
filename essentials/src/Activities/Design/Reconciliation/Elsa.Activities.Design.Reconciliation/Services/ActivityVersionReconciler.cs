@@ -26,13 +26,12 @@ namespace Elsa.Activities.Design.Reconciliation.Services;
 /// 1. Find the parent definition by its surrogate Id or by the natural key
 ///    <c>(SourceKind, SourceId, ActivityTypeKey)</c>.
 /// 2. If no parent exists, persist a fresh Definition + Version with immutable provenance.
-///    The version carries an immutable <see cref="ActivityDefinitionVersion.ReconcilliationHash"/>
-///    computed from its content.
+///    The version carries a hash of its content.
 ///    A parent that is edited in Studio on this host takes no version from a source: the candidate is refused and recorded.
 /// 3. If the parent exists but the specific Version number does not, append the Version
-///    with immutable provenance (including ProvisioningHash).
+///    with immutable provenance and its hash.
 /// 4. If <c>(DefinitionId, Version)</c> is already persisted, compute the incoming hash
-///    and compare to the persisted ProvisioningHash:
+///    and compare to the persisted one:
 ///    - Hash difference that is only input presentation (<c>Tier</c>, display label or help text)
 ///      → refresh the stored version in place so the catalog picks up the new disclosure group or UI wording.
 ///      Pre-GA: the first upgrade after those fields enter the hash re-reconciles existing rows

@@ -26,12 +26,6 @@ Use `services.AddConnections()` to register defaults, then replace these service
   refused unless the request sets `AllowNeedsAuthorization` (authorization begin and callback).
   Callers that need credentials receive `ConnectionUnavailableException`, which implements
   `IRuntimeFaultClassification` so the runtime records it as a non-retryable fault.
-  A supplied `ExpectedIncarnationId` must match the exact document used for settings/credentials,
-  refusing unknown identities and delete/recreate under the same name. An optional positive
-  `ExpectedVersion` guards a current preview observation from that same read. Omit that revision
-  guard for normal settings/credential rotation while retaining a mapping's resource identity.
-  Metadata exposes both observations; legacy null incarnation/zero revision remains unknown, never
-  a confirmed match.
 - `IConnectionGrantWriter` for compare-and-swap grant writes (expected secret version).
 - `IAccessTokenSource` implementations, keyed by `Kind`, for named credentials
   (`Elsa:Credentials:<name>`). Cloud-vendor kinds belong in an extension package.

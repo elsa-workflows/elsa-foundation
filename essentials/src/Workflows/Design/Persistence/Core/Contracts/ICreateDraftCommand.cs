@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Design.Persistence.Core.Contracts;
 /// <summary>
 /// Lifecycle-origination command that creates a <c>WorkflowDefinitionDraft</c> with the supplied
 /// (or empty) State and a corresponding <c>WorkflowDefinitionDraftLayout</c> (empty unless
-/// <paramref name="initialLayout"/> is supplied). It owns the full origination flow — per-Draft
+/// <c>initialLayout</c> is supplied). It owns the full origination flow — per-Draft
 /// lock, in-lock validation gate, atomic flush — and publishes <c>DraftCreated</c> followed by
 /// <c>DraftValidated</c>.
 /// </summary>

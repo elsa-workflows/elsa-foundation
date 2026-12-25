@@ -115,8 +115,7 @@ internal static class ShippedScheduleOwnerModeChecks
         {
             if (sqlite is not null)
             {
-                var service = wantsManaged ? sqlite.CreateHostedServiceWithAuxiliaryActor(primary, schedule, Escalate) :
-                    sqlite.CreateHostedService(primary, Escalate);
+                var service = sqlite.CreateHostedService(primary, Escalate, auxiliaryActor: wantsManaged ? schedule : null);
                 try
                 {
                     await service.StartAsync(token);

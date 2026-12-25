@@ -39,7 +39,7 @@ internal static class QualifiedInlineRootCoreChecks
             var ordinary = new Worker("ordinary", 0, store, new ActorAdapter(new InlineHeaders(), actor), options);
             await ordinary.TakeAsync(token);
             var excluded = Creator(pure);
-            Check(ordinary.TryQueueQualifiedInlineStart(excluded, model.CaptureInlineMaterial(pure)) is null,
+            Check(TryQueue(ordinary, excluded, model.CaptureInlineMaterial(pure)) is null,
                 "a default qualified owner refuses local Ephemeral starts");
             await ordinary.ReleaseAsync(token);
 
@@ -47,14 +47,14 @@ internal static class QualifiedInlineRootCoreChecks
             await owner.GainSetAsync([0, 1], token);
             var fresh = Creator(pure);
             var differentModel = new NativeExecutionModel(new WorkflowRegistry().Add(pure));
-            Check(owner.TryQueueQualifiedInlineStart(fresh, new object()) is null &&
-                owner.TryQueueQualifiedInlineStart(fresh, model.CaptureInlineMaterial(waiting)) is null &&
-                owner.TryQueueQualifiedInlineStart(fresh, differentModel.CaptureInlineMaterial(pure)) is null &&
+            Check(TryQueue(owner, fresh, new object()) is null &&
+                TryQueue(owner, fresh, model.CaptureInlineMaterial(waiting)) is null &&
+                TryQueue(owner, fresh, differentModel.CaptureInlineMaterial(pure)) is null &&
                 owner.QueuedInlineRootCount == 0 && trace.ToString().Length == 0 && store.Instances.Count == 0,
                 "invalid material is refused before queueing, registry fallback, or Park");
             var completed = Queue(owner, fresh, pure);
             Check(!completed.IsCompleted, "queue acknowledgement does not claim a committed start");
-            Check(owner.TryQueueQualifiedInlineStart(fresh, model.CaptureInlineMaterial(pure)) is null,
+            Check(TryQueue(owner, fresh, model.CaptureInlineMaterial(pure)) is null,
                 "an exact pending creator cannot be queued twice");
             Check(await SettleAsync(owner, completed) == new InlineRootResult(InlineRootDisposition.WriteFree, InstanceStatus.Finished),
                 "the selected first turn reports a write-free end");
@@ -94,10 +94,10 @@ internal static class QualifiedInlineRootCoreChecks
             var lost = Queue(owner, Creator(pure, partition: 1), pure);
             var retained = Queue(owner, Creator(pure), pure);
             Check(owner.QueuedInlineRootCount == options.MaxBatch &&
-                owner.TryQueueQualifiedInlineStart(Creator(pure), model.CaptureInlineMaterial(pure)) is null,
+                TryQueue(owner, Creator(pure), model.CaptureInlineMaterial(pure)) is null,
                 "the pending inline batch caps all queued captures");
-            Check((await owner.LoseAsync([1], token)).SequenceEqual([1]) &&
-                await lost.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost) &&
+            await owner.LoseAsync([1], token);
+            Check(!owner.Holds(1) && store.Partitions[1].Owner is null && await lost.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost) &&
                 !retained.IsCompleted && owner.QueuedInlineRootCount == 1,
                 "partial handoff drops that partition's queued capture and receipt");
             Check(await owner.GainAsync(1, token), "the same owner can regain the released partition");
@@ -128,10 +128,10 @@ internal static class QualifiedInlineRootCoreChecks
             var discarded = Queue(bounded, Creator(pure, partition: 1, input: MaximumInput()), pure);
             var replacement = Creator(pure, input: MaximumInput());
             Check(bounded.QueuedInlineRootCount == 1 &&
-                bounded.TryQueueQualifiedInlineStart(replacement, model.CaptureInlineMaterial(pure)) is null,
+                TryQueue(bounded, replacement, model.CaptureInlineMaterial(pure)) is null,
                 "a maximum legal input fits, but three such captures do not fit while one waits outside the queue");
-            Check((await bounded.LoseAsync([1], token)).SequenceEqual([1]) &&
-                await discarded.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost),
+            await bounded.LoseAsync([1], token);
+            Check(!bounded.Holds(1) && store.Partitions[1].Owner is null && await discarded.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost),
                 "handover settles the queued maximum input without giving it a turn");
             var replacementReceipt = Queue(bounded, replacement, pure);
             now += 100;
@@ -168,8 +168,8 @@ internal static class QualifiedInlineRootCoreChecks
                 Check(bounded.Holds(1), "handover is committing the old partition's memory before dropping the fence");
                 duringHandover = Place(ForPartition("prefer-leaving", 1), pure);
             };
-            Check((await bounded.LoseAsync([1], token)).SequenceEqual([1]) &&
-                await handingOver.Receipt.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
+            await bounded.LoseAsync([1], token);
+            Check(!bounded.Holds(1) && store.Partitions[1].Owner is null && await handingOver.Receipt.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
                 duringHandover is { Creator.Target.Partition: 0 } available &&
                 await SettleAsync(bounded, available.Receipt) == new InlineRootResult(InlineRootDisposition.WriteFree, InstanceStatus.Finished),
                 "a start whose preferred fence is still held but handing over queues on the remaining fence");
@@ -222,7 +222,9 @@ internal static class QualifiedInlineRootCoreChecks
         {
             const string tenant = "ephemeral-fixture";
             var spec = WorkflowActorType.Start(NativeExecutionModel.Start(workflow, Modes.Ephemeral));
-            var operation = Guid.NewGuid().ToString("N");
+            string operation;
+            do operation = Guid.NewGuid().ToString("N");
+            while (InstanceRef.Spread(tenant + "_" + operation, 2) != partition);
             var target = address ?? InstanceRef.In(partition, tenant + "_" + operation);
             var reference = store.ReferenceFor(tenant, new(target.Id, 1));
             return FoundationRootCreator.Create(target, operation, FoundationRootCreator.OperationDigest(operation),
@@ -241,8 +243,13 @@ internal static class QualifiedInlineRootCoreChecks
             return await completion;
         }
         Task<InlineRootResult> Queue(Worker owner, Message creator, Workflow material) =>
-            owner.TryQueueQualifiedInlineStart(creator, model.CaptureInlineMaterial(material))
+            TryQueue(owner, creator, model.CaptureInlineMaterial(material))
             ?? throw new InvalidOperationException("The test owner could not queue its qualified creator.");
+        // The name chooses among the partitions the owner holds, so the creator must already be addressed to that one.
+        Task<InlineRootResult>? TryQueue(Worker owner, Message creator, object material) =>
+            owner.TryPlaceQualifiedInlineStart(NameOf(creator.Target), creator.Start! with { Creation = null }, material, null, null, target =>
+                target == creator.Target ? creator : throw new InvalidOperationException($"The owner placed the start at {target.Id}, not at {creator.Target.Id}."))?.Receipt;
+        static string NameOf(InstanceRef target) => target.Id[(target.Id.IndexOf('/') + 1)..];
     }
 
     internal static string MaximumInput()

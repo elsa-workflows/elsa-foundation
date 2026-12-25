@@ -246,6 +246,7 @@ A section that lists entries, such as package feeds, shows them in a `StudioSect
 `getKey`, `columns` and `rowActions` of a collection page, and its rows stack on a phone in the same way.
 
 Saving keeps the user on the page. After a successful save, let `onSave` confirm it with `api.notifications.notify`.
+On a page with `save`, when a value prevents the save, pass that field's `error` to its `StudioField`: the page then moves the focus to the first such field.
 The breadcrumb leads back to the list. Call `useStudioUnsavedChanges({ dirty, saving, dialogs, subject })`
 of the SDK in the page: every way out, the breadcrumb included, then asks before it discards changes. The [secret page](../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretEditorPage.tsx)
 shows the parts together.

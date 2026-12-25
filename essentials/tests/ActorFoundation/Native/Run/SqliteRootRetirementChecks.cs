@@ -3,6 +3,7 @@ using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using JournalEntryEntity = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.JournalEntryEntity;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native.Run;
@@ -74,6 +75,7 @@ internal static partial class SqliteHostLifetimeChecks
                     cancellationToken: token)).Outcome == Contract.ActorRetentionPolicyChangeOutcome.Applied, "the store records the retention policy");
                 await sweeps.CheckTwoHostsAsync([expired, aged, .. many]);
                 await sweeps.CheckExpiryAsync(reader, expired);
+                Require(await FindsHistoryByKeyAsync(), "a deletion finds the history of its runs with an index on both columns");
                 // This run was deleted by a command and not by a sweep.
                 await sweeps.CheckExpiryAsync(reader, finished);
                 Require(await reader.ReadFirstRootAsync(scope.Tenant, protectedActor.Id, token) is { Revision: 1, Status: InstanceStatus.Finished },
@@ -158,6 +160,20 @@ internal static partial class SqliteHostLifetimeChecks
                 var root = await AdmitAsync(definition);
                 await WaitForRootAsync(reader, scope.Tenant, root, 1, token);
                 return root;
+            }
+
+            async Task<bool> FindsHistoryByKeyAsync()
+            {
+                await using var engine = EngineDialect.For(db).Open(db);
+                string[] ids = [.. Enumerable.Range(0, 1_000).Select(index => $"{index % 32}/run-{index}")];
+                await using var command = EngineDialect.For(db).OfWorkflows<JournalEntryEntity>(engine, ids).CreateDbCommand();
+                command.CommandText = "EXPLAIN QUERY PLAN " + command.CommandText;
+                await db.Database.OpenConnectionAsync(token);
+                await using var plan = await command.ExecuteReaderAsync(token);
+                while (await plan.ReadAsync(token))
+                    if (plan.GetString(3) is var step && step.StartsWith("SEARCH", StringComparison.Ordinal) && step.Contains("Partition=? AND Actor=?", StringComparison.Ordinal))
+                        return true;
+                return false;
             }
 
             string Seal(EfStore.RootImage image, Contract.ActorRef reference) =>

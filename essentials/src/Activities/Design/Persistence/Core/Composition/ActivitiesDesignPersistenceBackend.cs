@@ -2,7 +2,6 @@ using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Stores;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Primitives.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Activities.Design.Persistence.Core.Composition;
@@ -31,7 +30,6 @@ public sealed class ActivitiesDesignPersistenceBackend
         typeof(IActivityDefinitionAuthoringStore),
         typeof(IActivityDefinitionDraftStore),
         typeof(IActivityDefinitionVersionPublicationStore),
-        typeof(IActivityPublicationSnapshotReader),
         typeof(IActivityDefinitionLayoutStore),
         typeof(IActivityDraftValidationStore),
         typeof(IActivityForkStore),

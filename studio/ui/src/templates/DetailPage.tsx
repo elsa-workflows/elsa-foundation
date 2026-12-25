@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { SkeletonRows, StudioAlert } from "../feedback/FeedbackStates";
 import { StudioButton } from "../forms/Button";
@@ -86,11 +86,22 @@ function SaveForm({ dirty, saving, error, onSave, onDiscard, loading, titleId, c
     if (!saving && document.activeElement === document.body && focused.current instanceof HTMLElement) focused.current.focus();
   }, [saving]);
   const barRef = useSaveBarHeight();
-  return <form aria-labelledby={titleId} aria-busy={saving} noValidate onSubmit={event => {
+  const formRef = useRef<HTMLFormElement>(null);
+  const [attempted, setAttempted] = useState(false);
+  useEffect(() => {
+    if (!attempted) return;
+    setAttempted(false);
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [attempted]);
+  const save = async () => {
+    await onSave();
+    setAttempted(true);
+  };
+  return <form ref={formRef} aria-labelledby={titleId} aria-busy={saving} noValidate onSubmit={event => {
     event.preventDefault();
     if (blocked || loading) return;
     focused.current = document.activeElement;
-    void onSave();
+    void save();
   }}>
     <fieldset disabled={saving} onKeyUp={showWholeField}>{children}</fieldset>
     <footer ref={barRef} className="studio-save-bar">
