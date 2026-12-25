@@ -27,15 +27,18 @@ state. The kernel host drops the four refusals, so the inputs pass to Native by 
 |---|---|---|
 | `event:<name>` (today's) | Event start registrations, every Event wait, external `Target.Event` ingress | a publish with no correlation id |
 | `event-correlation:<sha256(length(name) ":" name correlation)>` (new) | Event waits with that correlation id | a publish with that correlation id |
+| `event-start:<sha256(event:<name>)>` (new) | Event start registrations | a publish with any correlation id |
 
 Name and correlation id are hashed together, the name prefixed by its length so no two pairs read alike. The key has
-one fixed length, so a long event name cannot push it past the kernel's 1024-byte key limit. The new key does not start
-with `event:`, so the standalone event relay and the event start store do not see it.
+one fixed length, so a long event name cannot push it past the kernel's 1024-byte key limit. The new keys do not start
+with `event:`, so the standalone event relay does not see them.
 
 - A wait without a correlation id subscribes `event:<name>` only (unchanged).
 - A wait with correlation `c` subscribes `event:<name>` and the correlation key. An uncorrelated publish reaches it on
   the first; a publish with `c` on the second; a publish with another correlation id on neither.
-- A publish with `c` publishes the correlation key only. Starts and uncorrelated waits do not hear it (spec FR-004).
+- A publish with `c` publishes the correlation key, and the start key with `c` beside the payload
+  (`CorrelatedEventStart`). Uncorrelated waits hear neither (spec FR-004).
+- An Event start node has two registrations in the event start store, one per key.
 
 ### Native activities
 
@@ -64,12 +67,4 @@ with `event:`, so the standalone event relay and the event start store do not se
 
 ### Kernel host
 
-- `NativeActivityShapes`: remove the four `Unmodelled` rules; the inputs pass by name to the new Native inputs. The
-  limits remark states that a correlated publish starts no run on this host.
-
-## Risks
-
-- Option B of the clarification, if chosen, adds a second start key per Event start node in
-  `KernelEventPublicationRelay` and the store's event starts. This design leaves room for it: the correlation key is
-  separate.
-- Other sessions edit `NativeActivityShapes.cs`; expect merge conflicts there only.
+- `NativeActivityShapes`: remove the four `Unmodelled` rules; the inputs pass by name to the new Native inputs.
