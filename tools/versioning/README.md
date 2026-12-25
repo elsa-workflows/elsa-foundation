@@ -349,15 +349,6 @@ the colliding version, refusing to lower an entry, resetting `last_publish_commi
 one that is not, and the end-to-end acceptance — a repair followed by a publish that succeeds at one past the feed's
 version.
 
-## Merge245 incident recovery
-
-The manual, default read-only exact20 recovery path for consolidation M4 is documented in
-[the recovery runbook](recovery/README.md). It uses original pinned artifacts and the shared
-`publish-state` workflow lock; installing the mechanism does not authorize publication or restart
-the normal publishers. This incident path does not change the normal computation/repair rules above. The incident is
-closed: its workflow, `publish-exact20-recovery.yml`, was deleted with the lean CI (20 Nov 2026), and `recover-exact20
---execute` only runs from that workflow, so only the read-only preflight remains.
-
 ## Verify a Foundation preview package
 
 Download the exact ID and version from the [Foundation Feedz service index](https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json).

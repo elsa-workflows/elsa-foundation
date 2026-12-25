@@ -58,7 +58,7 @@ internal sealed class WorkflowInbox(KernelDb db, ActorFoundationDbContext engine
     internal async Task AddAsync(StoredMessage row, CancellationToken token)
     {
         (row.Partition, row.Target) = (workflow.Partition, workflow.Id);
-        await EngineDialect.For(db).NumberAsync(engine, row, token);
+        await EngineDialect.For(db).NumberAsync(engine, [row], token);
         engine.Add(row);
     }
 

@@ -59,11 +59,12 @@ This feature satisfies one Design-owned contribution contract (#1283):
 
 - `PublishedWorkflowDeletionGuard : IWorkflowDefinitionPublicationDeletionGuard` (and the base
   `IWorkflowDefinitionPermanentDeletionGuard`) — the publication check that vetoes permanently deleting a
-  definition a live publication still references. The marker sub-contract carries composition weight: the
+  definition a live publication still references. The caller gets HTTP 409 with what to do first
+  (`WorkflowDefinitionStillPublishedException`). The marker sub-contract carries composition weight: the
   design lane's permanent-delete command refuses outright (HTTP 501) on any host where no publication
   check is composed, so composing this feature is what makes permanent deletion available at all.
-  Contract semantics: [design-persistence extension-point
-  catalog](../../Design/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md#contributor-interfaces).
+  Contract semantics are on
+  [the interface](../../Design/Persistence/Core/Contracts/IWorkflowDefinitionPublicationDeletionGuard.cs).
 
 The engine registers one independent event subscriber for a Design-side event (spec 147, #1157):
 

@@ -17,6 +17,8 @@ internal static class HttpWorkflowResponse
     internal static HttpRequestReply Present(EventReply reply, bool admissionOnly = false)
     {
         var headers = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        // The active run belongs to another request, so its id is not for this caller.
+        if (reply.Refusal == EventRefusal.AlreadyRunning) return Text(409, "the workflow is already running");
         if (reply.RunId is { } runId) headers[WorkflowInstanceIdHeader] = [runId];
         if (reply is { Status: EventReplyStatus.Refused, RetryAfter: { } retry, Refusal: { } reason })
         {

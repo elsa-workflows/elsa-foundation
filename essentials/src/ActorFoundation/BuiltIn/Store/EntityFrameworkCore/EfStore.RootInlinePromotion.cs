@@ -357,14 +357,12 @@ public sealed partial class EfStore : IInlineRootStore
                 checked(now + ReceiptWindow), token, requiresPreparation: SharedStart is null))
                 return false;
             await AppendRunJournalAsync(db, Stage.Partition, Position, Stage.Actor, JournalRevision, Journal, token);
-            await using (var engine = EngineDialect.For(db).Open(db))
-            {
-                FirstTurnWriter.AddWorkflow(db, engine, First, now);
-                await engine.SaveChangesAsync(token);
-            }
+            await using var engine = EngineDialect.For(db).Open(db);
+            FirstTurnWriter.AddWorkflow(db, engine, First, now);
+            await engine.SaveChangesAsync(token);
             return (Output is null || await Output.BindCheckpointAsync(db, token)) &&
                 (RecordedValues is null || await RecordedValues.BindCheckpointAsync(db, token)) &&
-                (First.ChildEffects is null || await First.ChildEffects.BindAsync(db, Stage.Tenant, token)) &&
+                await ChildWriter.TrySaveAsync(db, engine, Stage.Tenant, First.ChildEffects, token) &&
                 (Park is null || await BindParkAsync(db, Park, now, token)) &&
                 await ReadInlineClockAsync(db, token) < Math.Min(Stage.Deadline, currentLease) &&
                 !(LeaseRemaining?.Invoke() <= TimeSpan.Zero);

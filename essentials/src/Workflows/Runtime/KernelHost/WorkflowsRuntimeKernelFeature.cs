@@ -5,6 +5,7 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Options;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -53,6 +54,13 @@ public class WorkflowsRuntimeKernelFeature : IShellFeature, IPostConfigureShellS
     public virtual void ConfigureServices(IServiceCollection services)
     {
         services.TryAddSingleton<IRuntimePersistenceModeResolver>(new KernelPersistenceModeResolver(DefaultPersistenceMode));
+        services.TryAddEnumerable(
+        [
+            ServiceDescriptor.Singleton<IWorkflowActivationStrategy, SingletonStrategy>(),
+            ServiceDescriptor.Singleton<IWorkflowActivationStrategy, CorrelatedSingletonStrategy>(),
+            ServiceDescriptor.Singleton<IWorkflowActivationStrategy, CorrelationStrategy>()
+        ]);
+        services.TryAddSingleton<WorkflowActivationStrategies>();
         services.Replace(ServiceDescriptor.Scoped<Elsa.Activities.IActivityRegistry, KernelActivityRegistry>());
         services.TryAddScoped(provider => (provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All).ForActivities);
     }
@@ -86,7 +94,8 @@ public class WorkflowsRuntimeKernelFeature : IShellFeature, IPostConfigureShellS
             ActivityRegistry = provider.GetService<Elsa.Activities.IActivityRegistry>(),
             EventPublications = provider.GetService<IKernelEventPublicationRegistration>(),
             TriggerIndexes = provider.GetServices<Elsa.Activities.ITriggerIndex>().ToArray(),
-            PersistenceModes = provider.GetRequiredService<IRuntimePersistenceModeResolver>()
+            PersistenceModes = provider.GetRequiredService<IRuntimePersistenceModeResolver>(),
+            ActivationStrategies = provider.GetRequiredService<WorkflowActivationStrategies>()
         });
     }
 

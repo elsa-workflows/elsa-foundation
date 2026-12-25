@@ -2,9 +2,6 @@ using CShells;
 using Elsa.Locking.Core;
 using Elsa.Tasks.Core;
 using Elsa.Tasks.Core.Attributes;
-using Elsa.Workflows.Publishing.Core.Contracts;
-using Elsa.Persistence.Core.Contracts;
-using Elsa.Persistence.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -22,9 +19,7 @@ internal sealed class RebuildActivityUsageStartupTask(
         {
             // Hosts may enumerate startup contributors without composing the task runner or
             // locking. Resolve optional maintenance collaborators only inside its failure boundary.
-            await using var scope = scopeFactory.CreateAsyncScope();
-            scope.ServiceProvider.GetRequiredService<IPersistenceAccessContextBinder>().Bind(
-                PersistenceAccessContext.PrivilegedAcrossScopes(new("activity-usage-startup-rebuild")));
+            await using var scope = scopeFactory.CreateActivityUsageUpdateScope("activity-usage-startup-rebuild");
             var locks = scope.ServiceProvider.GetRequiredService<IDistributedLockProvider>();
             var settings = scope.ServiceProvider.GetRequiredService<ShellSettings>();
             // Optional maintenance owns its lock failure policy; the generic SingleNodeTask
@@ -32,7 +27,7 @@ internal sealed class RebuildActivityUsageStartupTask(
             await using var handle = await locks.AcquireLockAsync(
                 $"elsa:activity-usage-rebuild:{settings.Id.Name}", cancellationToken: cancellationToken);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, handle.HandleLostToken);
-            await scope.ServiceProvider.GetRequiredService<IActivityDependencyProjectionRebuildCoordinator>()
+            await scope.ServiceProvider.GetRequiredService<EfActivityDependencyProjectionUpdater>()
                 .RebuildAsync(linked.Token);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

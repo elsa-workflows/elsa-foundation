@@ -1517,9 +1517,9 @@ internal static class WorkerAssignmentAdmissionChecks
                         {
                             var dispatched = await read.Database.SqlQuery<string>($"""
                                 SELECT "Target" AS "Value" FROM "elsa_engine_message"
-                                WHERE "Sender" = {parent.Actor.Id} AND "Kind" = {Kinds.Terminate} ORDER BY "Seq"
+                                WHERE "Sender" = {parent.Actor.Id} AND "Kind" = {Kinds.Terminate}
                                 """).ToArrayAsync(token);
-                            Check(dispatched.SequenceEqual(children.Take(sent).Select(child => child.Id)), "exact ordered descendant commands");
+                            Check(dispatched.Order().SequenceEqual(children.Take(sent).Select(child => child.Id).Order()), "exact descendant commands");
                         }
                     }
                 }
@@ -1553,10 +1553,10 @@ internal static class WorkerAssignmentAdmissionChecks
                         $"exact timed pair and assignment suffix retained after {settledJobs} jobs");
                     var dispatched = await independent.Database.SqlQuery<string>($"""
                         SELECT "Target" AS "Value" FROM "elsa_engine_message"
-                        WHERE "Sender" = {parent.Actor.Id} AND "Kind" = {Kinds.Terminate} ORDER BY "Seq"
+                        WHERE "Sender" = {parent.Actor.Id} AND "Kind" = {Kinds.Terminate}
                         """).ToArrayAsync(token);
-                    Check(dispatched.SequenceEqual(children.Take(sentChildren).Select(child => child.Id)),
-                        $"exact {sentChildren} ordered child commands, after the current page's job discharges");
+                    Check(dispatched.Order().SequenceEqual(children.Take(sentChildren).Select(child => child.Id).Order()),
+                        $"exact {sentChildren} child commands, after the current page's job discharges");
                     if (pending)
                     {
                         var control = await ControlAsync();

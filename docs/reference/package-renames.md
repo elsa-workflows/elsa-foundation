@@ -73,7 +73,7 @@ Decision: [ADR 0094 amendment](../adr/0094-agent-definitions-own-authored-conten
 
 Reused identifiers: `Elsa.Agent`, `Elsa.Agent.Core`, `Elsa.Agent.Api`, `Elsa.Agent.Anthropic` and `Elsa.Agent.Persistence.EntityFrameworkCore` were Weaver package ids until stage 1, as were the capability `elsa.api.agent` (v1) and the EF history `ElsaAgent`. Stage 2 reuses them on purpose for user-defined agents. The publish-state record is keyed by package id and is never removed, so the reused ids continue their version sequence above the Weaver-era `4.0.x-preview` versions instead of restarting; a consumer that pinned a Weaver-era `Elsa.Agent*` package moves to `Elsa.Weaver.*`, and a Studio module that required `elsa.api.agent` for the Weaver client now requires `elsa.api.weaver`.
 
-Frozen records keep the old words: dated reports, evidence folders, ADR text and the consolidation ledgers describe what happened then.
+Frozen records keep the old words: dated reports, evidence folders and ADR text describe what happened then.
 
 ## 2026-11-10: the agent spec and the docs take the new words (stage 3 of the agent rename)
 

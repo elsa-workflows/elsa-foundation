@@ -22,13 +22,18 @@ public sealed class ActivityUpgradePlanner(
     ISystemClock clock) : IActivityUpgradePlanner, IActivityUpgradePlanRefresher
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
+    private const string RootNotAffectedCode = "activity.upgrade.root-not-affected";
 
     public async ValueTask<ActivityUpgradePlan> PlanAsync(ActivityUpgradePlanRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ValidateRequest(request);
 
-        var discovery = await discoverySource.DiscoverAsync(request, cancellationToken);
+        return await PlanAsync(request, await discoverySource.DiscoverAsync(request, cancellationToken), cancellationToken);
+    }
+
+    private async Task<ActivityUpgradePlan> PlanAsync(ActivityUpgradePlanRequest request, ActivityUpgradeDiscovery discovery, CancellationToken cancellationToken)
+    {
         var authorizedOwners = await AuthorizeOwnersAsync(discovery.Owners, request, cancellationToken);
         var groupedOwners = authorizedOwners
             .GroupBy(owner => ReferenceKey(owner.Owner), StringComparer.Ordinal)
@@ -47,11 +52,12 @@ public sealed class ActivityUpgradePlanner(
             .ToList();
         foreach (var root in request.Roots.Where(root => groupedOwners.All(owner => !MatchesRoot(owner, root))))
         {
-            if (diagnostics.All(x => x.Code != "activity.upgrade.root-not-affected" || !StringComparer.Ordinal.Equals(x.Subject.Id, root.Id)))
+            if (diagnostics.All(x => x.Code != RootNotAffectedCode || !StringComparer.Ordinal.Equals(x.Subject.Id, root.Id)))
                 diagnostics.Add(RootNotAffected(root));
         }
         var owners = groupedOwners
-            .OrderBy(x => x.DependencyPaths.Min(path => path.Count))
+            // The longest path puts an owner after every other owner that it uses.
+            .OrderBy(x => x.DependencyPaths.Max(path => path.Count))
             .ThenBy(x => KindOrder(x.Owner.Kind))
             .ThenBy(x => x.Owner.DefinitionId, StringComparer.Ordinal)
             .ThenBy(x => x.Owner.DraftId ?? x.Owner.VersionId, StringComparer.Ordinal)
@@ -207,9 +213,8 @@ public sealed class ActivityUpgradePlanner(
         while (latest.SuccessorPlanId is not null)
             latest = await planStore.FindAsync(latest.SuccessorPlanId, cancellationToken)
                      ?? throw new InvalidOperationException($"Successor plan '{latest.SuccessorPlanId}' is unavailable.");
-        var combined = (StringComparer.Ordinal.Equals(latest.PlanId, predecessor.PlanId)
-                ? []
-                : latest.Replacements)
+        // An owner that waited for these publications may also use a version the plan replaces itself.
+        var combined = latest.Replacements
             .Concat(replacements)
             .GroupBy(x => x.FromVersionId, StringComparer.Ordinal)
             .Select(x => x.Select(y => y.ToVersionId).Distinct(StringComparer.Ordinal).Count() == 1
@@ -220,17 +225,35 @@ public sealed class ActivityUpgradePlanner(
         if (SameReplacements(latest.Replacements, combined))
             return latest;
 
-        var successor = await PlanAsync(new(
+        var successorRequest = new ActivityUpgradePlanRequest(
             combined,
-            latest.Binding!.Roots,
+            latest.Binding!.Roots.Select(root => AppliedDraft(root, latest) ?? root).Distinct().ToArray(),
             latest.Binding.IncludeTransitiveDependents,
             latest.Binding.CreateDraftsForPublishedDependents,
             request.TenantId,
             request.AccessProfileFingerprint,
-            latest.PlanId), cancellationToken);
+            latest.PlanId);
+        var discovery = await discoverySource.DiscoverAsync(successorRequest, cancellationToken);
+        var finished = discovery.Diagnostics
+            .Where(x => x.Code == RootNotAffectedCode && latest.AppliedDrafts?.Any(draft => draft.Kind == x.Subject.Kind && draft.DraftId == x.Subject.Id) == true)
+            .ToArray();
+        var roots = successorRequest.Roots.Where(root => finished.All(x => x.Subject.Id != root.Id)).ToArray();
+        if (roots.Length == 0)
+            return latest;
+
+        var successor = await PlanAsync(
+            successorRequest with { Roots = roots },
+            discovery with { Diagnostics = discovery.Diagnostics.Except(finished).ToArray() },
+            cancellationToken);
         await planStore.LinkSuccessorAsync(latest.PlanId, successor.PlanId, cancellationToken);
         return successor;
     }
+
+    /// <summary>The draft that has an upgraded root's changes, and that a later publication may have to change again.</summary>
+    private static ActivityUpgradeRoot? AppliedDraft(ActivityUpgradeRoot root, ActivityUpgradePlan plan) =>
+        plan.AppliedDrafts?.FirstOrDefault(draft => StringComparer.Ordinal.Equals(draft.Created ? draft.SourceVersionId : draft.DraftId, root.Id)) is { } draft
+            ? new(draft.Kind, draft.DraftId)
+            : null;
 
     private static void ValidateRequest(ActivityUpgradePlanRequest request)
     {
@@ -389,7 +412,7 @@ public sealed class ActivityUpgradePlanner(
         reference.DraftId ?? reference.VersionId;
 
     private static ActivityDiagnostic RootNotAffected(ActivityUpgradeRoot root) => new(
-        "activity.upgrade.root-not-affected",
+        RootNotAffectedCode,
         ActivityDiagnosticSeverity.Error,
         "The selected root does not contain an authorized dependency on a requested source version.",
         new(root.Kind, root.Id));

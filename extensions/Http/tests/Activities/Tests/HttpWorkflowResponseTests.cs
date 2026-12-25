@@ -49,6 +49,15 @@ public sealed class HttpWorkflowResponseTests
     }
 
     [Fact]
+    public void Answers_a_conflict_without_the_id_of_the_run_that_is_in_the_way()
+    {
+        var response = HttpWorkflowResponse.Present(new EventReply(EventReplyStatus.Refused, RunId: "someone-elses", Refusal: EventRefusal.AlreadyRunning));
+
+        Assert.Equal(409, response.StatusCode);
+        Assert.Empty(response.Headers);
+    }
+
+    [Fact]
     public void Keeps_every_value_of_a_header_live_and_in_a_held_test_run_reply()
     {
         using var document = JsonDocument.Parse("""{"statusCode":200,"headers":{"X-Tag":["one","two"]}}""");

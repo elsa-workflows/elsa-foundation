@@ -90,9 +90,12 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         public Task<string?> FindStartedAsync(string tenant, string operationDigest, CancellationToken token) =>
             _statements.ReadStartReceiptAsync(db, tenant, operationDigest, liveOnly: true, token);
 
+        public Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor, CancellationToken token) =>
+            ExclusiveStarts.CreateAsync(db, tenant, root.Creator.Start!, root.Reference, ct => FindStartedAsync(tenant, operationDigest, ct),
+                ct => WriteRootAsync(tenant, operationDigest, root, keepFor, ct), token);
+
         // One statement claims the receipt and writes the birth and the first message.
-        public async Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor,
-            CancellationToken token)
+        private async Task<string?> WriteRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor, CancellationToken token)
         {
             var (header, payload) = root.Encode();
             var write = await _statements.WriteStartAsync(db, new(tenant, operationDigest, root.Reference,

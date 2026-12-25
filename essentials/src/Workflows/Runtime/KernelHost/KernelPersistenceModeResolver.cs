@@ -7,5 +7,7 @@ internal sealed class KernelPersistenceModeResolver(PersistenceMode defaultMode)
 {
     public PersistenceMode Default => defaultMode;
 
-    public PersistenceMode Resolve(WorkflowExecutable executable) => executable.PersistenceMode ?? defaultMode;
+    // An activation strategy needs recorded runs, so the default cannot make the runs of such a workflow Ephemeral.
+    public PersistenceMode Resolve(WorkflowExecutable executable) => executable.PersistenceMode ??
+        (defaultMode == PersistenceMode.Ephemeral && executable.ActivationStrategy is not null ? PersistenceMode.Balanced : defaultMode);
 }

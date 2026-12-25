@@ -17,12 +17,15 @@ internal static class ProtectedStartRules
     /// <summary>The operation of the start that an Event target asks for. An Event target starts one workflow.</summary>
     internal static string EventOperation(string target) => "~prepared-event-start/1:" + target;
 
-    /// <summary>The start a local owner runs for this request, or null when the request cannot be one.</summary>
+    /// <summary>
+    /// The start a local owner runs for this request, or null when the request cannot be one. An owner runs a start before it is
+    /// recorded, so it cannot take one that may have to be refused for the sake of another root.
+    /// </summary>
     internal static StartSpec? CreateInlineSpec(string operationId, Contract.StartSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
         if (!FoundationMetadataLimits.IsOutsideMessageId(operationId) || !FoundationMetadataLimits.FitsName(spec.Type) ||
-            !spec.Ephemeral || !Enum.IsDefined(spec.History))
+            !spec.Ephemeral || !Enum.IsDefined(spec.History) || spec.ExclusiveKey is not null)
             return null;
         StartSpec start;
         try

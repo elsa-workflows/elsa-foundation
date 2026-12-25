@@ -201,7 +201,7 @@ Response: `201 Created` with `ActivityUpgradePlanView`.
   "planId": "upgrade-plan-1",
   "createdAt": "2026-07-15T12:40:00Z",
   "expiresAt": "2026-07-15T13:10:00Z",
-  "status": "Ready",
+  "status": "ready",
   "replacements": [
     {
       "from": {
@@ -317,7 +317,7 @@ Response: `200 OK`.
 ```json
 {
   "planId": "upgrade-plan-1",
-  "status": "Applied",
+  "status": "applied",
   "appliedAt": "2026-07-15T12:45:00Z",
   "drafts": [
     {

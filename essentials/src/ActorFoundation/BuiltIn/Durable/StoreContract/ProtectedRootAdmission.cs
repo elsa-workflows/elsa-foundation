@@ -57,7 +57,13 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
                 if (started is not null) return Duplicate(started);
                 throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
             }
-            started = await store.WriteAsync((transaction, ct) => StartAsync(transaction, prepared, ct), token, caller);
+            try { started = await store.WriteAsync((transaction, ct) => StartAsync(transaction, prepared, ct), token, caller); }
+            catch (RootAdmissionRefused)
+            {
+                // The refusal rolled back. Left behind, the preparation would keep the executable protected until cleanup finds it.
+                await store.WriteAsync((transaction, ct) => transaction.TryRemovePreparationAsync(prepared.Stage, ct), token, caller);
+                throw;
+            }
             if (started is not null) return Duplicate(started);
 
             attempt?.Committed();

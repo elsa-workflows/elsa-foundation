@@ -545,7 +545,8 @@ public sealed record ActivityUpgradeStage(
     int Order,
     ActivityUpgradeStageStatus Status,
     IReadOnlyList<string> StepIds,
-    IReadOnlyList<string> DependsOnStageIds);
+    IReadOnlyList<string> DependsOnStageIds,
+    string? ReceiptId = null);
 
 public sealed record ActivityUpgradePlanBinding(
     IReadOnlyList<ActivityUpgradeRoot> Roots,

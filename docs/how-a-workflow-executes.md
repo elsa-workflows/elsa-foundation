@@ -57,7 +57,7 @@ A client that may retry a start, for example after a timeout or a `429`, sends a
 - **Different request.** A repeat with the same key that would start something else is refused with
   `409`, `commandDispatchStatus: "Rejected"` and `reason: "IdempotencyKeyConflict"`. Its
   `workflowExecutionId` is the derived operation id and names no run. The comparison covers the inputs, the
-  selected publication and, when the token names a user (`UserId` claim), that user: a key another
+  correlation id, the selected publication and, when the token names a user (`UserId` claim), that user: a key another
   user already used answers this conflict. Inputs are compared exactly as sent, member order
   included, so send the same body on every attempt. A retry after the workflow was republished is
   also refused with `409`, either as this conflict or as a stale publication. Read the first run by
@@ -73,6 +73,16 @@ A client that may retry a start, for example after a timeout or a `429`, sends a
 - **Ephemeral workflows.** An inline start of an Ephemeral workflow keeps no durable receipt, so a
   key cannot be honoured there. Such a request is refused with `409` and
   `reason: "IdempotencyKeyRequiresDurableStart"`. Send Ephemeral starts without a key.
+
+#### Allowing one active run
+
+A workflow can name an activation strategy, such as `Singleton`. A start through the Execute API or an
+HTTP request then carries a key, and the transaction that
+creates the run also claims that key in `elsa_engine_exclusive_start`. A start whose key belongs to an active run is refused
+with `409`, `commandDispatchStatus: "Rejected"`, `reason: "AlreadyRunning"` and the active run in
+`activeWorkflowExecutionId`. Nothing releases the key when a run ends: the next start sees that the holder ended and takes
+the key over. See [activation strategies](../website/docs/essentials/activation-strategies.md) for the rules and for writing
+your own.
 
 ### 3. Run and commit a turn
 

@@ -976,8 +976,8 @@
         }
       }
     ],
-    "canonical": "{\"asOf\":\"2026-07-15T09:30:00\\u002B00:00\",\"items\":[],\"rebuildId\":\"rebuild-\\u00E9\",\"sequence\":3e0}",
-    "expected": "6815BEC5DF77BAD82C5FD3D48847E284CBC72A0B154B7F25EB629B93A2E1806F"
+    "canonical": "{\"items\":[],\"rebuildId\":\"rebuild-\\u00E9\",\"sequence\":3e0}",
+    "expected": "A1BD77B3FA044C57C038FB90BCC0ACF1120494519AEE7DBF99E64D9529443EA5"
   },
   {
     "name": "absent/HashElement",

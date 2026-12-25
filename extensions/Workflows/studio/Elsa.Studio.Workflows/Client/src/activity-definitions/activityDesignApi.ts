@@ -517,7 +517,8 @@ export async function redactActivityDefinitionManagementCache(queryClient: Query
     queryClient.cancelQueries({ queryKey: activityDesignKeys.definitionCollections }),
     queryClient.cancelQueries({ queryKey: activityDesignKeys.definitionResources })
   ]);
-  queryClient.setQueriesData({ queryKey: activityDesignKeys.definitionCollections }, emptyManagementPage);
+  // The upgrade page keeps a plain list under this key, the other pages a page of results.
+  queryClient.setQueriesData({ queryKey: activityDesignKeys.definitionCollections }, (cached: unknown) => Array.isArray(cached) ? [] : emptyManagementPage());
   queryClient.setQueriesData({ queryKey: activityDesignKeys.definitionResources }, () => null);
 }
 

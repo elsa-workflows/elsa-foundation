@@ -2472,6 +2472,27 @@ public sealed partial class EfWorkflowDesignPersistenceTests
     }
 
     [Fact]
+    public async Task Ef_permanent_delete_passes_on_a_refusal_and_keeps_the_definition()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = Create(connection);
+        await db.Database.EnsureCreatedAsync();
+        var access = new TestAccessor(PersistenceAccessContext.Scoped(new PersistenceScope("tenant-a")));
+        db.Definitions.Add(new WorkflowDefinition { Id = "published", TenantId = "tenant-a", Name = "Published", DeletedAt = DateTimeOffset.UnixEpoch });
+        await db.SaveChangesAsync();
+        var refusal = new WorkflowDefinitionStillPublishedException("published", ["default"]);
+
+        var actual = await Assert.ThrowsAsync<WorkflowDefinitionStillPublishedException>(() =>
+            new EfDeleteWorkflowDefinitionPermanentlyCommand(db, access, new EfDesignAtomicWriter(db, access), [new RefusingPublicationGuard(refusal)])
+                .Execute(new DesignOperationKey("delete-published"), "published"));
+
+        Assert.Same(refusal, actual);
+        Assert.Equal("published", (await db.Definitions.AsNoTracking().SingleAsync()).Id);
+        Assert.Empty(await db.Operations.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
     public async Task Ef_permanent_delete_retires_the_reconcilers_draft_clone_and_discard_markers()
     {
         // #6070: reconciliation clones a draft, and discards an unsaved one of an older version, under keys per
@@ -3442,6 +3463,10 @@ public sealed partial class EfWorkflowDesignPersistenceTests
     {
         public string? SeenDefinitionId { get; private set; }
         public Task EnsureCanDeleteAsync(string definitionId, CancellationToken cancellationToken = default) { SeenDefinitionId = definitionId; return Task.CompletedTask; }
+    }
+    private sealed class RefusingPublicationGuard(Exception refusal) : IWorkflowDefinitionPublicationDeletionGuard
+    {
+        public Task EnsureCanDeleteAsync(string definitionId, CancellationToken cancellationToken = default) => Task.FromException(refusal);
     }
     private sealed class RecordingDeletionGuard : IWorkflowDefinitionPermanentDeletionGuard
     {

@@ -37,32 +37,20 @@ export async function hiddenInstalledActivityJourney(page: Page, info: TestInfo,
   await capture(page, info, "installed-hidden-toolbox");
 
   await page.goto(studioBackendLink(page, "/settings/workflows-activity-availability"));
-  await expect(page.getByText("Loading availability…", { exact: true })).toHaveCount(0, { timeout: 30_000 });
-  await page.getByLabel("Filter activities", { exact: true }).fill(waiting!.displayName);
-  const row = page.locator(".availability-activity-row").filter({ hasText: waiting!.displayName });
+  await page.getByRole("searchbox", { name: "Search activities", exact: true }).fill(waiting!.displayName);
+  const row = page.locator(".activity-availability-row").filter({ hasText: waiting!.displayName });
   await expect(row).toHaveCount(1);
-  await expect(row.locator(".availability-activity-description")).toHaveText(reason);
-  await expect(row.locator(".availability-state")).toHaveText("Host blocked");
-  // At every width the row shows its name and reason whole, and the page does not scroll sideways (#6407).
-  for (const part of [row.locator(".availability-activity-title-line strong"), row.locator(".availability-activity-description")]) {
-    const clipped = await part.evaluate(element => ({ x: element.scrollWidth - element.clientWidth, y: element.scrollHeight - element.clientHeight }));
-    expect(clipped, "The row's name and reason are not clipped or cut short").toEqual({ x: 0, y: 0 });
-  }
-  const list = (await page.locator(".availability-activity-list").boundingBox())!;
-  const toggle = (await row.getByRole("switch").boundingBox())!;
-  expect(toggle.x + toggle.width, "The row's switch stays inside the list").toBeLessThanOrEqual(list.x + list.width);
-  const overflow = await page.evaluate(() => [document.documentElement, document.body, ...document.querySelectorAll(".content, .settings-pane, .availability-body, .availability-activity-list")]
+  await expect(row.getByRole("checkbox", { name: waiting!.displayName, exact: true })).toBeDisabled();
+  await expect(row).toContainText("Blocked by the server");
+  await expect(row).toContainText(reason);
+  const overflow = await page.evaluate(() => [document.documentElement, document.body, ...document.querySelectorAll(".content, .settings-pane, .studio-detail-page")]
     .map(element => element.scrollWidth - element.clientWidth));
   expect(Math.max(...overflow), "No horizontal overflow on the Activity availability page").toBeLessThanOrEqual(0);
   await row.scrollIntoViewIfNeeded();
   await capture(page, info, "installed-hidden-availability");
 
-  // The row's details give the whole reason at any width.
-  await row.locator(".availability-activity-open").click();
-  const details = page.getByRole("complementary", { name: `${waiting!.displayName} details`, exact: true });
-  await expect(details).toBeVisible();
-  await expect(details.locator(".availability-details-status")).toContainText("Host blocked");
-  await expect(details.locator(".availability-details-status")).toContainText(reason);
-  await details.scrollIntoViewIfNeeded();
+  await row.getByRole("button", { name: `Details of ${waiting!.displayName}`, exact: true }).click();
+  await expect(row.getByRole("definition").filter({ hasText: waitingKey })).toBeVisible();
+  await row.scrollIntoViewIfNeeded();
   await capture(page, info, "installed-hidden-details");
 }

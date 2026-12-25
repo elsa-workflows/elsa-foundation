@@ -1,6 +1,7 @@
 using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Services;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Persistence.Core.Contracts;
@@ -318,6 +319,7 @@ public sealed class KernelCoordinatorTests
             {
                 TriggerIndexes = triggerIndexes ?? [],
                 PersistenceModes = new KernelPersistenceModeResolver(defaultMode),
+                ActivationStrategies = new([new SingletonStrategy(), new CorrelatedSingletonStrategy(), new CorrelationStrategy()]),
                 ActivityRegistry = useStandaloneMapper ? null : activityRegistry ?? FixtureActivityRegistry((serving ?? Serving).Capabilities,
                     additional: _installed)
             };
@@ -402,6 +404,22 @@ public sealed class KernelCoordinatorTests
         Assert.Contains(NativeMappingRefusedException.PersistenceModeUnsupported, refused.Diagnostic, StringComparison.Ordinal);
         Assert.Contains("tick", refused.Diagnostic, StringComparison.Ordinal);
         Assert.Equal(served.Slot.ActiveActivationId, refused.Slot.ActiveActivationId);
+        Assert.Empty(host.Schedules.Calls);
+    }
+
+    [Theory]
+    [InlineData("Mine", null, "CorrelatedSingleton, Correlation, Singleton")]
+    [InlineData("Singleton", PersistenceMode.Ephemeral, "Balanced or Durable")]
+    [InlineData("CorrelatedSingleton", null, "Node 'tick'")]
+    [InlineData("Correlation", null, "a schedule")]
+    public async Task An_activation_strategy_that_would_not_hold_is_refused(string strategy, PersistenceMode? mode, string explanation)
+    {
+        using var host = new Host();
+
+        var refused = await host.ActivateAsync(WithActivationStrategy(Ticks("ticks@1"), strategy, mode), "ticks-1");
+
+        Assert.Equal(WorkflowActivationOutcome.Failed, refused.Outcome);
+        Assert.Contains(explanation, refused.Diagnostic, StringComparison.Ordinal);
         Assert.Empty(host.Schedules.Calls);
     }
 
