@@ -20,6 +20,8 @@ namespace Kernel.Sim;
 /// </summary>
 internal static class ScheduleChecks
 {
+    private const string StartWait = "schedule";
+
     private const string EveryHalfMinute = "*/30 * * * * *";
 
     /// <summary>A stand-in for the host's cron reading: one expression, every 30 seconds on the clock.</summary>
@@ -70,11 +72,6 @@ internal static class ScheduleChecks
               ordersSchedule.Start() is { Workflow: "orders@2", Definition: "orders" } &&
               Refused(() => new PrototypeSchedules(new WorkflowRegistry().Add(Orders("orders@1")).Add(Orders("orders@2")))),
             $"a schedule is keyed by its definition and starts the version it was built from, and two versions of one definition with one schedule are refused ({string.Join(", ", versioned.All.Select(s => s.Key))})");
-        check(Argument(() => ScheduleActor.SetAsync(null!, null!, "k", 1, new RecurringSchedule(RecurringSchedule.Interval, "soon"), "s")) &&
-              Argument(() => ScheduleActor.SetAsync(null!, null!, "k", 1, new RecurringSchedule(RecurringSchedule.Interval, "PT0.0001S"), "s")) &&
-              Argument(() => ScheduleActor.SetAsync(null!, null!, "k", 1, new RecurringSchedule("weekly", "x"), "s")) &&
-              Argument(() => ScheduleActor.SetAsync(null!, null!, "k", 1, new RecurringSchedule(RecurringSchedule.Cron, "* * *"), "s", new Calendar())),
-            "setting a schedule that does not read is refused before anything is sent");
 
         var model = new NativeExecutionModel(registry);
         await using var driver = new ContractWorkload.InMemoryDriver(4, Flaw.None, new PublicWorkflow([model]),
@@ -87,7 +84,7 @@ internal static class ScheduleChecks
             var outcomes = new List<Contract.AdmissionOutcome>();
             foreach (var s in table.All)
             {
-                await ScheduleActor.RegisterRunAsync(driver.Ingress, scope, s.StartKey, s.Start());
+                await driver.Ingress.SetStartAsync(scope, s.StartKey, StartWait, WorkflowActor.WorkflowActor.Start(s.Start()));
                 outcomes.Add((await SetScheduleAsync(driver.Ingress, scope, s.Key,
                     new ScheduleHeader(new(s.Kind, s.Value), s.StartKey, 1))).Outcome);
             }
@@ -201,7 +198,7 @@ internal static class ScheduleChecks
         check((await Runs("tick")).Finished == 9, $"an unchanged schedule set again keeps its pending occurrence ({(await Runs("tick")).Finished})");
 
         // Stop disarms the schedule and leaves it to be set again; Terminate ends it for good.
-        var stopped = await ScheduleActor.StopAsync(driver.Ingress, scope, tick.Key, 40);
+        var stopped = await driver.Ingress.SendAsync(scope, new Contract.Target.Key(tick.Key), "stop", ScheduleActor.StopKind, "40");
         await driver.PassAll(4);
         await Step(10 * 60_000);
         var schedule = (await List(ScheduleActor.ActorType)).Single(v => v.Header.TypeData.Contains("\"Revision\":30", StringComparison.Ordinal));
@@ -225,7 +222,7 @@ internal static class ScheduleChecks
         // A run registration removed (an unpublished definition) leaves the occurrence nothing to start.
         var flowSchedule = table.All.Single(s => s.Workflow == "flow-tick");
         var flowBefore = (await Runs("flow-tick")).Finished;
-        await ScheduleActor.RegisterRunAsync(driver.Ingress, scope, flowSchedule.StartKey, null);
+        await driver.Ingress.SetStartAsync(scope, flowSchedule.StartKey, StartWait, null);
         await Step(2 * 61_000);
         check((await Runs("flow-tick")).Finished == flowBefore, $"without its run registered, an occurrence starts nothing ({flowBefore}, {(await Runs("flow-tick")).Finished})");
         check((await Runs("tick")).Running == 0 && (await Runs("flow-tick")).Running == 0 && (await Runs("cron-tick")).Running == 0 && (await Runs("deep-start")).Running == 0, "every scheduled run finished");
@@ -257,7 +254,8 @@ internal static class ScheduleChecks
             authorizeOperator: (_, _) => true, alsoTypes: [actor]);
         var scope = ContractScopes.Bind("managed-schedules");
         await driver.TakeAll();
-        await ScheduleActor.RegisterRunAsync(driver.Ingress, scope, "legacy-start", new PrototypeSchedules(Registry(), CronError).All.Single(x => x.Workflow == "tick").Start());
+        await driver.Ingress.SetStartAsync(scope, "legacy-start", StartWait, WorkflowActor.WorkflowActor.Start(
+            new PrototypeSchedules(Registry(), CronError).All.Single(x => x.Workflow == "tick").Start()));
         var first = new ScheduleHeader(new(RecurringSchedule.Interval, "PT1S"), "legacy-start", 10) { Authority = "blue" };
         var born = await driver.Ingress.SendAsync(scope, new Contract.Target.Key("managed", new(ScheduleActor.ActorType,
             JsonSerializer.Serialize(first), History: Contract.History.Minimal)), "managed-start", Contract.Kinds.Start);
@@ -584,12 +582,6 @@ internal static class ScheduleChecks
         public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => actor.RestoreWaits(header, state);
         public long TerminalGrowth(Contract.ActorHeader header, string state) => actor.TerminalGrowth(header, state);
         public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => actor.ProtectsDeletion(header, state, now);
-    }
-
-    private static bool Argument(Func<ValueTask<Contract.Admission>> set)
-    {
-        try { set().AsTask().GetAwaiter().GetResult(); return false; }
-        catch (ArgumentException) { return true; }
     }
 
     private static bool Refused(Action build)

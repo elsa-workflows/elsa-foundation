@@ -89,11 +89,10 @@ function visibility(value: boolean) {
 }
 
 describe("StudioRefreshControl", () => {
-  it("is manual by default, preserves exact resting text, forwards the ref and exposes its stable slot", async () => {
+  it("is manual by default, names its icon button, forwards the ref and exposes its stable slot", async () => {
     const buttonRef = React.createRef<HTMLButtonElement>();
     render({ buttonRef });
     expect(container.firstElementChild?.getAttribute("data-studio-slot")).toBe("studio.page-header.refresh");
-    expect(main().textContent).toBe("Refresh");
     expect(main().getAttribute("aria-label")).toBe("Refresh executables");
     expect(buttonRef.current).toBe(main());
     expect(trigger()).toBeNull();
@@ -102,7 +101,6 @@ describe("StudioRefreshControl", () => {
     click(main());
     await settle();
     expect(refresh.onRefresh).toHaveBeenCalledTimes(1);
-    expect(main().textContent).toBe("Refresh");
   });
 
   it("requires explicit auto opt-in and still starts in manual mode", async () => {
@@ -120,7 +118,6 @@ describe("StudioRefreshControl", () => {
     render({ autoRefresh: true });
     select("Every 15 seconds");
     expect(refresh.onRefresh).not.toHaveBeenCalled();
-    expect(main().textContent).toBe("Refresh");
     expect(document.getElementById(main().getAttribute("aria-describedby")!)?.textContent).toContain("Every 15 seconds");
     await advance(14_999);
     expect(refresh.onRefresh).not.toHaveBeenCalled();
@@ -142,7 +139,6 @@ describe("StudioRefreshControl", () => {
     await advance(1);
     expect(refresh.onRefresh).toHaveBeenCalledTimes(1);
     select("Manual");
-    expect(main().textContent).toBe("Refresh");
     await advance(600_000);
     expect(refresh.onRefresh).toHaveBeenCalledTimes(1);
   });

@@ -331,7 +331,7 @@ describe("Decisions Studio journeys", () => {
     await vi.waitFor(() => expect(host.textContent).toContain("The decision changed. Refresh and try again."));
     expect(host.querySelector("tbody tr")).not.toBeNull();
     expect(host.querySelector(".decision-conflict")).toBeNull();
-    expect(button(host, "Refresh").disabled).toBe(false);
+    expect(host.querySelector<HTMLButtonElement>('button[aria-label="Refresh decisions"]')!.disabled).toBe(false);
   });
   it("keeps one rules editor mounted while switching between Rules, Tests and Settings", async () => {
     const api = stubApi(), { host } = mount(<DecisionsPage api={api} navigate={vi.fn()} assetId={asset.id} />);

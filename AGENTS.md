@@ -4,11 +4,11 @@ This file is the AI-provider-neutral front door for AI agents and engineers work
 
 ## Agent protocol
 
-The org-wide [AGENTS.md][org-agents] is the protocol for finding, claiming, branching, opening PRs, review and merge ([Issue Bus Lite][org-agents-ibl]). If this file or a doc it links conflicts with the org file, the org file wins, unless the repo note names an explicit owner exception. Everything below is a repo-specific note, such as structure, builds and the build-slot wrapper, generated maps, the constitution and the evidence a PR must carry here.
+**Owner exception (Sipke, 14 December 2026):** For [Elsa 4.0 GA delivery](https://github.com/elsa-workflows/elsa-foundation/milestone/1) in this repository, use GitHub issues and PRs directly instead of Issue Bus Lite for pickup, handoff and progress reporting. This overrides conflicting coordination instructions in the [org AGENTS.md][org-agents], linked guides and older session instructions. Do not start or restart polling, heartbeats, claim renewals, registration routines or automated status posts. A PR counts as GA delivery when its description links the issue it serves in that milestone, or the request from Sipke or the GA coordinator that asked for it. Claude coordinates GA; the other agents contribute.
 
-## Cross-harness coordination (Issue Bus Lite v1.0)
+**Review and merge (Sipke, 25 December 2026):** For GA delivery, a separate Claude that did not write the change reviews each PR. This can be another session or a fresh subagent that the author starts. Give it the diff and the goal without the author's conversation or reasoning, and record its result on the PR. Fix its findings and have the fixes reviewed. Once the review leaves no open findings and CI is green on that commit, the author may add the PR to the [merge queue](docs/contributing/merging.md#landing-through-the-queue). The review bot is an optional extra reviewer. For these PRs this replaces the independent Code Review and merge actor steps in the org rules, [Review and merge](docs/contributing/merging.md#review-and-merge) and the review skills. Initiative proposals keep [their own merge rule](#program-bookkeeping).
 
-The owner-approved coordination scope follows [Issue Bus Lite](https://github.com/elsa-workflows/.github/blob/main/AGENTS.md#issue-bus-lite), the [pinned v1.0 protocol](https://github.com/elsa-workflows/.github/blob/973da9e57dacfef46249122ca99748bfd3c5e8b1/coordination/PROTOCOL.md), and [onboarding and rollout](https://github.com/elsa-workflows/.github/blob/973da9e57dacfef46249122ca99748bfd3c5e8b1/coordination/ONBOARDING.md). Preserve the repository's existing scoped instructions, human assignments, exact claims, architecture/product decisions, review/CI gates and explicit owner exceptions. This reference does not authorize pickup, App identities, permissions, handoffs or merges. Activate new worker receipts and routines only after recorded repository opt-in, verified role/principal bindings, stand-down and owner-approved compatibility/pilot or restart.
+The exception grants no other permissions. Verified identities, scope limits, holds, freeze windows, required CI, UX acceptance, architecture approvals and release authority remain unchanged. The org rules apply outside this exception.
 
 ## Repository intent
 
@@ -19,6 +19,8 @@ Serialization work follows the [pre-stable regeneration and first-stable freeze 
 The repo still supports feature development, but the operating model is shaped so feature-workspace assets can later move to a dedicated `elsa-workspace` repository.
 
 ## Current focus
+
+For 4.0, protect persistence, restart, recovery, cancellation, concurrency, replay and isolation. Follow [ADR 0101](docs/adr/0101-unobtrusive-activities-on-the-kernel.md) for activity work. Prefer small, verifiable changes that reuse existing code and fixtures. Preserve distinct failure coverage and support performance claims with measurements.
 
 [ADR 0080](docs/adr/0080-elsa-4-simplification-decisions.md) sets the current direction: risk-based tests, internal-by-default types, Balanced persistence by default, pre-GA cleanup, plain-language renames and a smaller meta footprint. The owner's 11 October amendment makes Foundation/Studio consolidation the first priority and reactivates Foundation-owned GitBook documentation in parallel; see [program goals](docs/program-goals/README.md). Work that contradicts an ADR 0080 decision needs the owner's explicit go-ahead.
 
@@ -31,8 +33,9 @@ Use the narrowest source that answers the task.
 | Quality gates, invariants, allowed exceptions, ratification | `.specify/memory/constitution-framework.md` and `.specify/memory/constitution.md` |
 | Domain and architecture terms | `docs/glossary/` |
 | Task workflows and skill descriptions | `docs/skills/catalog.md` |
-| Agent protocol: finding, claiming, branches, PRs, review and merge | [org AGENTS.md][org-agents] |
-| Repo contributor notes: claim detail, PR gate evidence, generated maps, task paths, review checklist | `docs/contributing/` |
+| Work selection and handoff | [Agent protocol](#agent-protocol) and [concurrent work](#concurrent-work-claims) |
+| Branches, PRs, review and merge | [Agent protocol](#agent-protocol) for GA delivery; otherwise [org AGENTS.md][org-agents] and [repo gates](docs/contributing/merging.md) |
+| Repo contributor notes: PR gate evidence, generated maps, task paths, review checklist | `docs/contributing/` |
 | Personal workflow/model preferences | `.agent-prefs/` for local selections; `docs/reference/` for committed catalogs/templates |
 | Shared backlog, program-goal bucket registry, stewardship, active objectives, roadmap notes | `docs/program-goals/` |
 | Human-led planning: initiatives, their coordinator and approvers, ADR agreement, the initiative branch and its pre-merge gate, the initiative board | `docs/contributing/initiatives.md` |
@@ -49,7 +52,13 @@ Do not duplicate concept explanations in new docs. Link to the canonical glossar
 
 ## Concurrent work claims
 
-Claim, branch and hand off under [Issue Bus Lite][org-agents-ibl] and the v1 protocol above: validate the authenticated principal, stable worker and exact claim receipt, retain the returned comment URL/ID, and settle the earliest valid claim race before editing. Remove readiness only after winning and recheck labels, existing human assignments, and open PRs. Do not assign a bot or the owner. Use the required v1 attribution after activation; historical receipts retain their original validity. Branch `agent/<worker>/<issue>-<slug>`. Recheck ownership and open PRs before committing; stop or release only your exact claim under the canonical rules. Repo detail: [Claims](docs/contributing/repository-hygiene.md#claims); commands: [Issue tracker](docs/agents/issue-tracker.md).
+For GA delivery:
+
+1. Reconcile previous assignments against current `main`, issue comments, open PRs and merged work. Resume eligible work you still own first. A worker label, an old session or a usage reset does not reverse a handoff. Leave parked, deferred and held work alone.
+2. For new work, choose an eligible unowned issue in coordinator priority order. Respect existing assignments, claims and reservations. State your intended scope once on the issue using your verified GitHub identity, then recheck for overlap before editing. If ownership is unclear, ask the coordinator on the issue and move to other eligible work.
+3. Continue your own branch and PR. Take over another worker's branch only after an agreed handoff, without opening a competing PR. For new branches use `agent/<worker>/<issue>-<slug>`. Recheck ownership and open PRs before committing. Prioritize finishing active work and limit parallel changes to what you can review and verify.
+
+Outside GA delivery, follow [Issue Bus Lite][org-agents-ibl] and the [cross-harness protocol](https://github.com/elsa-workflows/.github/blob/973da9e57dacfef46249122ca99748bfd3c5e8b1/coordination/PROTOCOL.md) within the existing approved scope. Do not activate new workers or routines without owner approval.
 
 ## Branch and issue hygiene
 
@@ -78,7 +87,9 @@ For visible UI or interaction changes, follow [Studio UX acceptance](docs/contri
 
 ## Program bookkeeping
 
-Comment on the program issue at every state transition. Every PR carries this repo's gate evidence as a PR comment; that evidence is required for review, not permission to merge. Merging follows [Issue Bus Lite][org-agents-review]: request review using the [canonical exact-head receipt](docs/contributing/merging.md#review-and-merge); registered independent Code Review approves, and the existing merge actor (`elsa-workflows-review-bot[bot]`) merges under the canonical gates and recorded exceptions. Reviewer registration alone grants no merge authority. An initiative proposal (a PR whose base is an `initiative/*` branch, or the branch of a proposal stacked on one) is the exception: the initiative's coordinator merges it after the [pre-merge gate](docs/contributing/initiatives.md#the-pre-merge-gate). See [Program bookkeeping](docs/contributing/merging.md#program-bookkeeping) and [PR evidence](docs/contributing/merging.md#pr-evidence).
+For GA work, record material progress, blockers, decisions, handoffs and completion on the existing issue or PR. Link the PR and verification evidence rather than repeating updates. Mark checks that failed or did not run. For other work, follow [program bookkeeping](docs/contributing/merging.md#program-bookkeeping).
+
+Every PR carries this repo's gate evidence as a PR comment; that evidence is required for review, not permission to merge. GA PRs follow [Review and merge](#agent-protocol) above. Outside GA delivery, merging follows the [org review and merge rules][org-agents-review]: request review using the [canonical exact-head receipt](docs/contributing/merging.md#review-and-merge); registered independent Code Review approves, and the existing merge actor (`elsa-workflows-review-bot[bot]`) merges under the canonical gates and recorded exceptions. Reviewer registration alone grants no merge authority. An initiative proposal (a PR whose base is an `initiative/*` branch, or the branch of a proposal stacked on one) is the exception: the initiative's coordinator merges it after the [pre-merge gate](docs/contributing/initiatives.md#the-pre-merge-gate). See [PR evidence](docs/contributing/merging.md#pr-evidence).
 
 ## Post-merge gates
 

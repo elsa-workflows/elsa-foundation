@@ -25,8 +25,8 @@ internal static class RootSelfTimedUnionChecks
                 {
                     DataSource = Path.Combine(directory!.FullName, "union.db")
                 }.ConnectionString);
-            KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, new(Probe.ActorType, false))
-                : KernelDb.ForRoots(options.Options, publicEventHost: new(Probe.ActorType, false));
+            KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, new(Probe.ActorType))
+                : KernelDb.ForRoots(options.Options, publicEventHost: new(Probe.ActorType));
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using var db = Open();
             const string tenant = "mixed-sends";

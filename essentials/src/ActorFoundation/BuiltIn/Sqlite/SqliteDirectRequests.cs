@@ -26,7 +26,7 @@ public static partial class SqliteEmbeddedHosting
         using var file = AcquireFile(databasePath);
         using var db = KernelDb.ForRoots(file.Options);
         pressure ??= RootAdmissionPressure.CreateDefault();
-        var publicEventHost = new RootPublicEventHost(actorType, protectRootStart is not null) { AuthoredStandaloneTenant = authoredStandaloneTenant };
+        var publicEventHost = new RootPublicEventHost(actorType) { AuthoredStandaloneTenant = authoredStandaloneTenant };
         return new(file.Path, node, actorType, window, publicEventHost,
             pressure, protectRootStart);
     }
@@ -199,15 +199,6 @@ public static partial class SqliteEmbeddedHosting
             public Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token) =>
                 WriteAsync(request.Tenant, RootAdmissionKind.Input, (admission, attempt, ct) =>
                     admission.PublishRequestAsync(request, key, payload, ct, attempt), token);
-
-            public Task<Contract.Admission?> AdmitKeyAsync(HeldRootRequest request, Contract.Target.Key key, string kind,
-                string? payload, CancellationToken token)
-            {
-                if (key.Spec is not null && protectRootStart is not null)
-                    throw new NotSupportedException("Held caller-key starts do not support configured root-start protection.");
-                return WriteAsync(request.Tenant, key.Spec is null ? RootAdmissionKind.Input : RootAdmissionKind.Start,
-                    (admission, attempt, ct) => admission.AdmitKeyedRequestAsync(request, key, kind, payload, owner.actorType, ct, attempt), token);
-            }
 
             public async ValueTask<long> ReadClockAsync(CancellationToken token)
             {

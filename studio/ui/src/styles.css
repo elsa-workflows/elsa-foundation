@@ -8,3 +8,5 @@
 @import "./disclosure/disclosure.css";
 @import "./templates/CollectionPage.css";
 @import "./templates/DetailPage.css";
+@import "./templates/EditorPage.css";
+@import "./templates/EditorWorkspace.css";

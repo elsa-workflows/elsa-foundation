@@ -56,7 +56,7 @@ describe("workflow definition route browse session", () => {
     await click(button(document.body, "Delete saved view"));
     await waitForCondition(() => expect(finishDelete).toBeTypeOf("function"));
     updateEndpoint("https://current.example/");
-    await click(button(container, "Refresh"));
+    await click(button(container, "Refresh workflow definitions"));
     await waitForText(container, "Current backend workflow");
     await fill(container.querySelector<HTMLInputElement>('input[aria-label="Search all workflows"]'), "current search");
     await waitForCondition(() => expect(requests.at(-1)?.searchParams.get("searchTerm")).toBe("current search"));
@@ -114,7 +114,7 @@ describe("workflow definition route browse session", () => {
     await click(button(container, "Delete"));
     await waitForCondition(() => expect(finishDelete).toBeTypeOf("function"));
     updateEndpoint("https://current.example/");
-    await click(button(container, "Refresh"));
+    await click(button(container, "Refresh workflow definitions"));
     await waitForText(container, "Current backend workflow");
     await click(container.querySelector('[role="treeitem"][data-tree-key="unfiled"]'));
     expect(new URLSearchParams(window.location.search).get("unfiled")).toBe("true");
@@ -144,7 +144,7 @@ describe("workflow definition route browse session", () => {
     await click(button(createDialog(), "Create"));
     await waitForCondition(() => expect(finishCreate).toBeTypeOf("function"));
     updateEndpoint("https://current.example/");
-    await click(button(container, "Refresh"));
+    await click(button(container, "Refresh workflow definitions"));
     await waitForText(container, "Current backend workflow");
     finishCreate?.(created());
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -173,7 +173,7 @@ describe("workflow definition route browse session", () => {
     await click(button(document.body, "Move"));
     await waitForCondition(() => expect(finishMove).toBeTypeOf("function"));
     updateEndpoint("https://current.example/");
-    await click(button(container, "Refresh"));
+    await click(button(container, "Refresh workflow definitions"));
     await waitForText(container, "Current backend workflow");
     await click(row(container, "Current backend workflow")!.querySelector("input[type='checkbox']"));
     await click(button(container, "Move to folder"));
@@ -380,7 +380,7 @@ describe("workflow definition route browse session", () => {
     expect(row(container, "Recovered approval workflow")).toBeNull();
     expect(button(container, "Next")).toBeNull();
     expect(requests).toHaveLength(2);
-    await click(button(container, "Refresh"));
+    await click(button(container, "Refresh workflow definitions"));
     await waitForCondition(() => expect(requests).toHaveLength(3));
     const retry = new URL(requests.at(-1)!);
     expect(retry.searchParams.get("searchTerm")).toBe("approval");

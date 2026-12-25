@@ -146,14 +146,6 @@ public sealed class PostgresDirectRequests : IReplyTransport
     private sealed class Admission(PostgresRootAdmission admission, EfStore store, ProtectRootStartAsync? protectRootStart,
         string? startType) : IHeldRootAdmission
     {
-        public Task<Contract.Admission?> AdmitKeyAsync(HeldRootRequest request, Contract.Target.Key key, string kind,
-            string? payload, CancellationToken token)
-        {
-            if (key.Spec is not null && protectRootStart is not null)
-                throw new NotSupportedException("Held caller-key starts do not support configured root-start protection.");
-            return admission.AdmitKeyedRequestAsync(request, key, kind, payload, startType, token);
-        }
-
         public Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token) =>
             admission.PublishRequestAsync(request, key, payload, token);
 

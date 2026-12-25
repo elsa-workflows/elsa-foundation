@@ -1,7 +1,7 @@
 namespace Kernel.Store.Conformance;
 
 /// <summary>
-/// K1b: the node lease (ownership-and-fencing.md, "The partition record", "The node's heartbeat" and the acceptance
+/// The node lease (ownership-and-fencing.md, "The partition record", "The node's heartbeat" and the acceptance
 /// cases NL-1 to NL-10), the store-level parts. Process p owns partitions; q and r are other processes.
 /// A case whose acceptance names a store mutation fails under it (<c>semantic-flaw</c>); the others carry a negative control.
 /// </summary>
@@ -285,7 +285,7 @@ internal static class NodeLeaseChecks
     }
 
     /// <summary>
-    /// The store-level parts of NL-8 (the reconciliation itself is the Worker's, K1b slice 4). A release that landed, a
+    /// The store-level parts of NL-8 (the reconciliation itself is the Worker's). A release that landed, a
     /// release that did not, a retake that landed with its answer lost, and retakes one at a time with heartbeats between.
     /// The negative control: while p lives, a row listed as p's is not q's to take, so only p can settle it.
     /// </summary>

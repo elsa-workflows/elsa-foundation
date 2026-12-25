@@ -12,7 +12,7 @@ this page is a reference for persisted records, their writers and their query pa
 
 The physical inventory below comes from [KernelDb and EfStore](../../essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EfStore.cs),
 [SQL engine mappings](../../essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/Engines.cs) and
-[MongoStore](../../prototypes/kernel-model/mongo/Kernel.Mongo/MongoStore.cs).
+[MongoStore](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/mongo/Kernel.Mongo/MongoStore.cs).
 The [store contract](../../essentials/src/ActorFoundation/BuiltIn/Durable/Store.cs) states the operations independently of either provider.
 The [in-memory store](../../essentials/src/ActorFoundation/BuiltIn/Durable/InMemoryStore.cs) is the executable reference,
 not another physical schema.
@@ -147,16 +147,16 @@ A sequence value and a journal position have different allocation rules.
 The [checkpoint contract](../../essentials/src/ActorFoundation/BuiltIn/Durable/Store.cs) deliberately keeps workflow
 fields and durable-layer fields in one instance row. There is no separate physical record per activity or variable
 in these providers. The kernel does not search inside model state.
-The separate [values-by-reference witness](../../prototypes/kernel-model/models/Values/VALUES.md) does not add a values table or
+The separate [values-by-reference witness](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Values/VALUES.md) does not add a values table or
 collection to `KernelDb` or `MongoStore`; it uses an external directory through existing jobs.
-MongoDB's [document-size experiment](../../prototypes/kernel-model/MONGO.md#5-findings)
+MongoDB's [document-size experiment](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/MONGO.md#5-findings)
 records a 16 MiB document limit: the instance envelope shares that limit with its state string. This is a provider
 constraint, not a chosen inline-value threshold. The proposed recovery reserve keeps every committed envelope 312 KiB below that limit, so a
 recover's `ParkRecord` always fits ([observability](observability.md#recover)).
 
 ### Optional commit-time facts
 
-The [shared commit-clock probe](../../prototypes/kernel-model/models/Clock.Run/README.md) is the canonical account
+The [shared commit-clock probe](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Clock.Run/README.md) is the canonical account
 of the optional API and its qualification limits. The logical
 [instance row](../../essentials/src/ActorFoundation/BuiltIn/Durable/Store.cs) now has nullable `CommitTimes`, separate
 from opaque `State`: a serialized map of reference strings to nullable 64-bit epoch milliseconds. New requests
@@ -270,8 +270,8 @@ The separate checked fence runs before the data writes. The batch path includes 
 SQL Server defaults to a checked fence; PostgreSQL, SQLite and MySQL default to the batch fence.
 MongoDB supports both; its batch path uses the partition clock remembered from its own take and falls back to
 checked fencing when that local knowledge is absent. A stale fence cannot authorize partial checkpoint writes.
-The [engine findings](../../prototypes/kernel-model/ENGINES.md) and
-[MongoDB findings](../../prototypes/kernel-model/MONGO.md) qualify provider behavior and failure handling.
+The [engine findings](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/ENGINES.md) and
+[MongoDB findings](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/MONGO.md) qualify provider behavior and failure handling.
 
 Instance subscriptions apply in turn order: each turn's subscribes precede its unsubscribes. The normal EF batch
 writes the final desired membership of each named wait once; an idempotency fallback uses tolerant statements if
@@ -342,7 +342,7 @@ range under serialization. The poll returns the scoped identity and match as wel
 fields; no new poll predicate selects a private domain. The dated run's retained PostgreSQL plan captured a drained
 inbox: a sequential scan removed 1,106 rows by filter, with no qualifying message. That is a drained query-shape
 observation, not a representative backlog plan. Loaded-workload plans and isolated wider-key cost remain unmeasured;
-the [run provenance](../../prototypes/kernel-model/measurements/write-cost-2026-11-14/provenance.json) identifies the retained capture.
+the [run provenance](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/measurements/write-cost-2026-11-14/provenance.json) identifies the retained capture.
 The current EF/Mongo implementations have no index or lookup query for a stored commit-time reference.
 No EF foreign-key relationships are declared between these tables. Target, parent and instance references are
 application fields; a durable message may target an instance that has not been created or has already ended.
@@ -354,7 +354,7 @@ skipping a locked earlier message can break ordering. MySQL's take uses READ COM
 ## Invariants carried by the records
 
 These are store requirements, not a claim that every provider, failure mode and workload is production-qualified.
-The [qualification findings](../../prototypes/kernel-model/FINDINGS.md) retain known gaps and measured coverage.
+The [qualification findings](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/FINDINGS.md) retain known gaps and measured coverage.
 
 - **Fence:** every take advances epoch. An owner commit must match both its epoch and its believed partition position.
   The fence, checkpoint changes, consumed inputs and outgoing messages are one transaction.
@@ -411,7 +411,7 @@ Logical row growth and physical write amplification are different quantities.
 | Partition metadata | Fixed partition count | One ownership/cursor record per virtual partition (1,024 by default), plus MongoDB's outside-add clock per partition. Before the node lease amendment, every owned row was renewed by its owner's beat about three times per lease: on PostgreSQL about 161 MB of WAL an hour on an idle four-node cluster at 1,024 (below). Under the amendment an idle process renews one node record per heartbeat; K1b measures it. |
 | Optional commit facts, in-memory prototype only | Retained in the logical instance row; model-owned references can be released in a later commit | Unreleased captures grow the metadata map. The workflow-owned terminal fact remains until instance removal. No EF/Mongo column, TTL or measured WAL cost follows from this probe. |
 
-The [PostgreSQL write-volume measurement](../../prototypes/kernel-model/WRITES.md) supplies the following historical observations,
+The [PostgreSQL write-volume measurement](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/WRITES.md) supplies the following historical observations,
 not provider-independent capacity promises. It predates the scoped inbox keys, exact match, allocator objects and
 custom-handle registry described above; it does not measure that newer physical shape.
 The measurement used PostgreSQL 17.11, a checked fence, three nodes and
@@ -443,7 +443,7 @@ inbox identity, event allocators, custom handles, guarded windows or immutable c
 has no qualified physical-provider mapping. Further measurements must isolate new identity domains, sequence/lock work and contention, and separate baseline
 from guarded-window runs; the updated baseline below does not isolate every such cost.
 
-The [14 November scoped-inbox measurement](../../prototypes/kernel-model/WRITES.md#14-november-scoped-inbox-foundation)
+The [14 November scoped-inbox measurement](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/WRITES.md#14-november-scoped-inbox-foundation)
 uses the current provider shape at kernel source `1b101defd87ae0275f0e2c2762ee317315a881e3`, PostgreSQL 17.11 and
 an in-batch fence. It runs the existing cost harness on four fresh databases: Full, State, Minimal and Full with a
 4 KiB incompressible pad. Each finishes with 2,215 instances, none unfinished and no unconsumed messages.
@@ -470,7 +470,7 @@ relations still had dead tuples. Reclaiming tuples need not shrink files, and a 
 These samples do not establish sustained vacuum capacity, production sizing, tuning defaults or steady-state bloat.
 The linked report retains the complete case data, tuple observations and source/provenance limits.
 
-The [K1 ownership costs](../../prototypes/kernel-model/PARTITIONS.md#k1-costs-ownership-of-a-set-in-the-integrated-worker-slice-8-19-november)
+The [K1 ownership costs](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/PARTITIONS.md#k1-costs-ownership-of-a-set-in-the-integrated-worker-slice-8-19-november)
 (19 November, PostgreSQL 17.11, 1,024 virtual partitions, four nodes of 256) were measured in the integrated Worker for
 scattered and contiguous sets, under the per-partition lease that the node lease amendment replaces. A set take, the
 store's set release and a beat were one statement each over the set's rows (the beat and a take with deaths added one
@@ -483,5 +483,5 @@ conflicts with a partitioned unique key that omits the partition column. Adding 
 change deduplication scope and store operations. Lazy/delta snapshots, segmented checkpoints, completed-instance retirement and durable
 response receipts are not added to this provider contract by this page. Candidate retention/receipt designs require
 separate approval and qualification; the current tables and sweep predicates above remain the reference.
-The [PostgreSQL guidance](../../prototypes/kernel-model/POSTGRES.md) (16 November) holds the partitioned-inbox fit report, the
+The [PostgreSQL guidance](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/POSTGRES.md) (16 November) holds the partitioned-inbox fit report, the
 measured-against-recommended tuning table and the case for values by reference.

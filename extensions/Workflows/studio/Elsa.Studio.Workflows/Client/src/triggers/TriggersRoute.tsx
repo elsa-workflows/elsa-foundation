@@ -65,19 +65,21 @@ function TriggerDetails({
   initialEdit?: boolean;
   navigate(path: string): void;
 }) {
-  const { result, reload } = useTriggerLoad(async signal => { const [trigger, types] = await Promise.all([client.read(id, signal), client.types(signal)]); return { trigger, types }; }, id);
+  const { result, latest, reload } = useTriggerLoad(async signal => { const [trigger, types] = await Promise.all([client.read(id, signal), client.types(signal)]); return { trigger, types }; }, id);
   const [editing, setEditing] = useState(initialEdit);
   const [requestOpen, setRequestOpen] = useState(false);
   const [command, setCommand] = useState<TriggerCommand>();
   const [activeTab, setActiveTab] = useState<"overview" | "subscriptions" | "deliveries" | "configuration">(initialEdit ? "configuration" : "overview");
   const tabsBaseId = useId();
 
-  const trigger = result.state === "loaded" ? result.value.trigger : undefined;
-  const descriptor = result.state === "loaded" ? result.value.types.items.find(item => item.typeKey === trigger?.typeKey && item.schemaVersion === trigger.schemaVersion) : undefined;
+  const refreshing = result.state === "loading";
+  // The header keeps the trigger during a refresh, so that its buttons stay in place.
+  const { trigger, types } = latest ?? {};
+  const descriptor = types?.items.find(item => item.typeKey === trigger?.typeKey && item.schemaVersion === trigger.schemaVersion);
   const presentations = api.triggerTypePresentations?.list() ?? [];
   const editors = api.triggerConfigurationEditors?.list() ?? [];
   const typePresentation = trigger
-    ? resolveTriggerTypeSummary(trigger.typeKey, trigger.schemaVersion, result.state === "loaded" ? result.value.types.items : [], presentations, editors)
+    ? resolveTriggerTypeSummary(trigger.typeKey, trigger.schemaVersion, types?.items ?? [], presentations, editors)
     : undefined;
   const TypeIcon = typePresentation?.icon;
   const canEdit = Boolean(descriptor && trigger && allowed(trigger.actions, "SaveConfiguration"));
@@ -104,9 +106,9 @@ function TriggerDetails({
         description={trigger?.description || undefined}
         refresh={{
           id: `standalone-trigger-${id}`,
-          label: "Refresh",
+          label: "Refresh trigger",
           onRefresh: reload,
-          refreshing: result.state === "loading",
+          refreshing,
           active: !requestOpen && !editing && !command,
           autoRefresh: true
         }}
@@ -117,7 +119,7 @@ function TriggerDetails({
               <>
                 <StudioButton
                   variant={lifecycleAction.variant}
-                  disabled={!allowed(trigger.actions, lifecycleAction.kind)}
+                  disabled={refreshing || !allowed(trigger.actions, lifecycleAction.kind)}
                   title={actionReason(trigger.actions, lifecycleAction.kind)}
                   onClick={() => setCommand({ kind: lifecycleAction.kind })}
                 >
@@ -125,7 +127,7 @@ function TriggerDetails({
                 </StudioButton>
                 {allowed(trigger.actions, "DeleteTrigger") ? <OverflowMenu
                   ariaLabel="More trigger actions"
-                  items={[{ id: "delete", label: "Delete trigger", destructive: true, onSelect: () => setCommand({ kind: "DeleteTrigger" }) }]}
+                  items={[{ id: "delete", label: "Delete trigger", destructive: true, disabled: refreshing, onSelect: () => setCommand({ kind: "DeleteTrigger" }) }]}
                 /> : null}
               </>
             ) : null}

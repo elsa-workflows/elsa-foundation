@@ -1184,11 +1184,11 @@ def self_test() -> int:
     check("this process is alive and a finished one is not", process_alive(os.getpid()) and not process_alive(finished.pid))
 
     # Restore and build.
-    filter_json, outside = solution_filter(["tests/A/A.Tests.csproj", "prototypes/P/P.Tests.csproj", "tests/A/A.Tests.csproj"],
+    filter_json, outside = solution_filter(["tests/A/A.Tests.csproj", "elsewhere/P/P.Tests.csproj", "tests/A/A.Tests.csproj"],
                                            {"tests/A/A.Tests.csproj", "src/A/A.csproj"})
     check("the filter holds the solution's projects once, relative to the work directory",
           filter_json == {"solution": {"path": "../../Elsa.Server.slnx", "projects": ["tests/A/A.Tests.csproj"]}})
-    check("a project outside the solution is built by path", outside == ["prototypes/P/P.Tests.csproj"])
+    check("a project outside the solution is built by path", outside == ["elsewhere/P/P.Tests.csproj"])
     root = os.path.abspath(os.sep + os.path.join("repo", "w"))
     absolute = os.path.join(root, "src", "A", "A.csproj")
     output = (f"  Determining projects to restore...\n{absolute} : error NU1004: The project reference B has changed. [{absolute}]\n"
@@ -1316,15 +1316,15 @@ def self_test() -> int:
         "studio/src/Workflows/Client/package.json": package("@x/workflows", "@x/ui"),
         "studio/src/Workflows/Client/src/a.test.ts": "",
         "studio/examples/host/package.json": package("@x/host", "@x/workflows"),
-        "extensions/Etl/studio/Etl/Client/package.json": package("@x/etl", "@x/sdk"),
-        "extensions/Etl/studio/Etl/Client/node_modules/dep/package.json": package("dep"),
-        "extensions/Etl/src/Other/package.json": package("@x/not-a-member"),
+        "extensions/Decisions/studio/Decisions/Client/package.json": package("@x/decisions", "@x/sdk"),
+        "extensions/Decisions/studio/Decisions/Client/node_modules/dep/package.json": package("dep"),
+        "extensions/Decisions/src/Other/package.json": package("@x/not-a-member"),
         "studio/not/a/package/package.json": package("@x/override-line"),
     }
     tree = affected_tests.Tree(sorted(files), lambda wanted: {path: files.get(path, "") for path in wanted})
     members = studio_packages(tree)
     check("workspace members come from the packages list only, an extension's Client included",
-          sorted(members) == ["extensions/Etl/studio/Etl/Client", "studio/examples/host", "studio/src/Hosting/Sdk",
+          sorted(members) == ["extensions/Decisions/studio/Decisions/Client", "studio/examples/host", "studio/src/Hosting/Sdk",
                               "studio/src/Hosting/Ui", "studio/src/Workflows/Client"])
     check("a tree without the Studio workspace has no packages", studio_packages(affected_tests.Tree([], lambda wanted: {})) == {})
     picked, why = studio_selection(["studio/src/Hosting/Ui/src/button.tsx"], members)
@@ -1332,9 +1332,9 @@ def self_test() -> int:
           picked == ["studio/examples/host", "studio/src/Hosting/Ui", "studio/src/Workflows/Client"] and "depend" in why)
     picked, _ = studio_selection(["studio/src/Hosting/Sdk/src/api.ts"], members)
     check("a package without a test script is not run, its dependents are",
-          picked == ["extensions/Etl/studio/Etl/Client", "studio/examples/host", "studio/src/Hosting/Ui", "studio/src/Workflows/Client"])
+          picked == ["extensions/Decisions/studio/Decisions/Client", "studio/examples/host", "studio/src/Hosting/Ui", "studio/src/Workflows/Client"])
     check("an extension's Client package is selected by its own path",
-          studio_selection(["extensions/Etl/studio/Etl/Client/src/x.ts"], members)[0] == ["extensions/Etl/studio/Etl/Client"])
+          studio_selection(["extensions/Decisions/studio/Decisions/Client/src/x.ts"], members)[0] == ["extensions/Decisions/studio/Decisions/Client"])
     picked, why = studio_selection(["studio/tsconfig.base.json"], members)
     check("a shared Studio root file selects every package with tests", len(picked) == 4 and "tsconfig.base.json" in why)
     renamed = {("Studio" + path[6:] if path.startswith("studio/") else path): text for path, text in files.items()}

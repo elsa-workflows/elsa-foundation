@@ -458,9 +458,6 @@ public sealed class ReadableResultsKernelTests
             Target = target;
             return ValueTask.FromResult(new Contract.Reply(null, null, Contract.ActorStatus.Finished));
         }
-
-        public ValueTask SetStartAsync(Contract.BoundScope scope, string key, string wait, Contract.StartSpec? spec, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 
     private sealed class Answers(bool answer, string body = "ok") : HttpMessageHandler

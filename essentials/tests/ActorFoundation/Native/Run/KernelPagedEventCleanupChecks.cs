@@ -18,17 +18,9 @@ internal static partial class KernelAuthoredEventChecks
         var directory = Directory.CreateTempSubdirectory("paged-event-cleanup");
         try
         {
-            var (open, ingress, _, owner, _, _) = await OpenAsync(model, provider,
+            var (open, _, _, owner, _, _) = await OpenAsync(model, provider,
                 Path.Combine(directory.FullName, "store.db"), inBatch: false, token);
             await owner.DisposeAsync();
-
-            var references = new List<string>();
-            foreach (var id in new[] { "one", "two", "three" })
-            {
-                var claim = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, id)),
-                    id, Contract.Kinds.Start, cancellationToken: token);
-                references.Add(claim.Actor?.Id ?? throw new InvalidOperationException("The cleanup fixture needs committed births."));
-            }
 
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             const string eventId = "expired-publication";
@@ -48,23 +40,16 @@ internal static partial class KernelAuthoredEventChecks
                     ?? throw new InvalidOperationException("The cleanup publication did not land.");
                 Check(await RootPublicEventDispatch.ChangeAsync(db, item, item.Position, Contract.PublicationStatus.DeadLettered, token),
                     "the fixture has a durable dead-letter state");
-                await RootPublicEventLiveWaits.RememberPublishedAsync(db, occurrence,
-                    Enumerable.Range(0, 1_341).Select(index => $"delivery-{index:D4}").ToArray(), token);
-                foreach (var reference in references)
-                    await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "elsa_engine_event_target"
-                            ("Tenant", "Publication", "Registration", "Key", "Wait", "EventId", "Start", "Payload", "PayloadEscaped", "Reference")
-                        VALUES ({scope.Tenant}, {occurrence}, {Guid.NewGuid().ToString("N")}, {key}, {"wait"}, {eventId}, {"start"}, {body}, false, {reference})
-                        """, token);
+                await AddReceiptsAsync(db, occurrence, 1_341);
                 await transaction.CommitAsync(token);
             }
 
-            Check(!await SweepAsync(now) && await CountsAsync() == (1_341, 3, 1),
+            Check(!await SweepAsync(now) && await CountsAsync() == (1_341, 1),
                 "a dead letter keeps its body and delivery identities through the longer deduplication window");
             var after = receiptUntil + 1;
-            foreach (var expected in new[] { (341, 2, 1), (0, 1, 1), (0, 0, 0) })
+            foreach (var expected in new[] { (341, 1), (0, 0) })
                 Check(await SweepAsync(after) && await CountsAsync() == expected,
-                    $"one sweep leaves {expected.Item1} receipts, {expected.Item2} materialized starts and {expected.Item3} publication");
+                    $"one sweep leaves {expected.Item1} receipts and {expected.Item2} publication");
             Check(!await SweepAsync(after), "the final sweep releases the occurrence");
 
             const int small = RootPublicEventPublications.CleanupPage + 20;
@@ -82,8 +67,7 @@ internal static partial class KernelAuthoredEventChecks
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "elsa_engine_event_publication" SET "ReceiptUntil" = {receiptUntil} WHERE "Occurrence" = 'small-001'
                     """, token);
-                await RootPublicEventLiveWaits.RememberPublishedAsync(db, "small-002",
-                    Enumerable.Range(0, 1_001).Select(index => $"delivery-{index:D4}").ToArray(), token);
+                await AddReceiptsAsync(db, "small-002", 1_001);
                 await transaction.CommitAsync(token);
             }
 
@@ -92,7 +76,38 @@ internal static partial class KernelAuthoredEventChecks
             Check(await SweepAsync(now) && await SmallAsync() == (2, 1) && !await SweepAsync(now), "the next sweep deletes the rest");
             Check(await HorizonsAsync() == string.Join(',', Enumerable.Range(0, 3).Select(tenant => until + small - 3 + (tenant - small % 3 + 3) % 3)),
                 "each tenant's horizon stands at its latest expired publication");
+
+            await using (var db = open())
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(token);
+                await RootPublicEventPublications.InsertAsync(db, scope.Tenant, key, "awaited", "awaited", Guid.NewGuid(), "awaited", "kept", now - 20_000,
+                    receiveThrough: null, until, token);
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition", "Tenant", "Registration", "RetainFrom", "CatchAfter", "CatchThrough")
+                    SELECT "Key", '0/waiter', 'wait', 0, "Tenant", 'registration', "KeepUntil", "Ordinal" - 1, "Ordinal"
+                    FROM "elsa_engine_event_publication" WHERE "Occurrence" = 'awaited'
+                    """, token);
+                await transaction.CommitAsync(token);
+            }
+            Check(!await SweepAsync(now), "an expired event stays for a wait that was there before the deadline and has not looked at it yet");
+            await using (var db = open())
+                await db.Database.ExecuteSqlRawAsync("""
+                    UPDATE "elsa_engine_subscription" SET "CatchAfter" = "CatchThrough", "CatchThrough" = NULL WHERE "Actor" = '0/waiter'
+                    """, token);
+            Check(!await SweepAsync(until) && await SweepAsync(until + 1), "the event is deleted after that, but not before its deadline has passed");
+            await using (var db = open())
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(token);
+                Check(await RootPublicEventPublications.RetentionThresholdAsync(db, scope.Tenant, until - 5_000, token) == until + 1,
+                    "a wait that starts after the clock moved back does not count on events that are already deleted");
+            }
             return 0;
+
+            Task<int> AddReceiptsAsync(KernelDb db, string publication, int count) =>
+                db.Database.ExecuteSqlInterpolatedAsync($"""
+                    WITH RECURSIVE delivery(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM delivery WHERE n < {count})
+                    INSERT INTO "elsa_engine_event_live_receipt" ("Occurrence", "Delivery") SELECT {publication}, 'delivery-' || n FROM delivery
+                    """, token);
 
             async Task<bool> SweepAsync(long at)
             {
@@ -105,15 +120,12 @@ internal static partial class KernelAuthoredEventChecks
                 return changed;
             }
 
-            async Task<(int Receipts, int Starts, int Publications)> CountsAsync()
+            async Task<(int Receipts, int Publications)> CountsAsync()
             {
                 await using var db = open();
                 return (
                     await db.Database.SqlQuery<int>($"""
                         SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_event_live_receipt" WHERE "Occurrence" = {occurrence}
-                        """).SingleAsync(token),
-                    await db.Database.SqlQuery<int>($"""
-                        SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_event_target" WHERE "Publication" = {occurrence}
                         """).SingleAsync(token),
                     await db.Database.SqlQuery<int>($"""
                         SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_event_publication" WHERE "Occurrence" = {occurrence}

@@ -34,7 +34,7 @@ and the [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/7
 
 Sources: Elsa 3 measured 15 November ([receipt](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/evidence/elsa3-cost/RECEIPT.md), default
 configuration, counted until the call returned; its "not apples to apples" section lists the differences in
-guarantees). Elsa 4 and the kernel from [NATIVE.md section 5](../../prototypes/kernel-model/NATIVE.md#5-what-it-costs)
+guarantees). Elsa 4 and the kernel from [NATIVE.md section 5](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md#5-what-it-costs)
 and the [#2531 closeout](https://github.com/elsa-workflows/elsa-foundation/issues/2531), which gives 64 and 48 on main
 at its close. Ten Durable WriteLines cost 230 PostgreSQL round trips on Elsa 4 and 22 on the prototype. The kernel
 figures are prototype measurements; no kernel product exists.
@@ -49,8 +49,8 @@ provider and MongoDB possible; the actor model as its own replaceable layer; syn
 **Evidence.** A standalone prototype (`prototypes/kernel-model/`, on main since #4250–#4260) carries the design:
 deterministic simulation with mutation checks in CI, store conformance on PostgreSQL, SQL Server, SQLite, MySQL and
 MongoDB, a runtime conformance suite (with an Orleans reference adapter until its retirement on 19 November), killed-connection stress, and native, Flowchart
-(graph engine), StateMachine, BPMN, ETL, agent and values-by-reference spikes. Its [README](../../prototypes/kernel-model/README.md),
-[DESIGN.md](../../prototypes/kernel-model/DESIGN.md) and [FINDINGS.md](../../prototypes/kernel-model/FINDINGS.md) record
+(graph engine), StateMachine, BPMN, ETL, agent and values-by-reference spikes. Its [README](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/README.md),
+[DESIGN.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/DESIGN.md) and [FINDINGS.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/FINDINGS.md) record
 what is built, run and unverified. Prototype checks are design evidence; they qualify no product.
 
 ## Decision
@@ -149,7 +149,7 @@ its heartbeat renews, and covers every partition it owns; a partition row carrie
 by the independent review on 19 November ([verdict](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7006654424))). The kernel writes its own commit SQL on PostgreSQL,
 SQL Server, SQLite and MySQL, with the fence in the batch; EF Core keeps the schema, migrations and cold paths
 ([ownership and fencing](../architecture/ownership-and-fencing.md),
-[PARTITIONS.md](../../prototypes/kernel-model/PARTITIONS.md), [COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md)).
+[PARTITIONS.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/PARTITIONS.md), [COMMIT-SQL.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md)).
 *Amended 23 December 2026:* [ADR 0102](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) replaces the handwritten commit SQL
 with a writer that builds its SQL from the EF model. The fence stays in the batch.
 
@@ -177,7 +177,7 @@ event is refused at publish, a standalone trigger does not accept it as a target
 parent's step. **Balanced** (default): one commit per wait; activities since the last commit may run again after a crash.
 **Durable:** a commit after every activity. History is Full by default, with State and Minimal per
 workflow, and viewer rows are projected from the journal after the commit
-([NATIVE.md](../../prototypes/kernel-model/NATIVE.md), [storage model](../architecture/storage-model.md)).
+([NATIVE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md), [storage model](../architecture/storage-model.md)).
 
 ### 7. The effect key
 
@@ -427,7 +427,8 @@ that had them.
 | [0080](0080-elsa-4-simplification-decisions.md) simplification | Amend | D2's modes keep their names on turn boundaries; D0 gains the kernel program (owner, 17 November: now, with the proposal; the amendment and registry row are in the program plan's PR) |
 | [0094](0094-agent-definitions-own-authored-content-and-providers-publish-activities.md) agent content | Amend, terminology | "Agent turn" becomes "agent request" when agents run on the kernel, since a turn is the kernel's term |
 | 0052–0062 execution evidence | Removed | Never accepted; the program was closed as not planned |
-| 0087 ETL, 0088 Rules, 0095 Decisions | Keep, revisit | Domain ownership holds; each runs as an execution model or job on the kernel when built |
+| [0087](https://github.com/elsa-workflows/elsa-foundation/blob/917765bddd0a091f983d150f1533db7515b68f40/docs/adr/0087-etl-owns-its-execution-domain.md) ETL, [0088](https://github.com/elsa-workflows/elsa-foundation/blob/917765bddd0a091f983d150f1533db7515b68f40/docs/adr/0088-rules-owns-its-execution-domain.md) Rules | Removed | Built for the old core. The owner took both modules out of 4.0 on 25 December 2026; they come back as an execution model or job on the kernel, under the reserved domain names `Elsa.Etl` and `Elsa.Rules` |
+| 0095 Decisions | Keep, revisit | Domain ownership holds; it runs as an execution model or job on the kernel when built |
 | 0063 BPMN library, 0064 Flowchart dead paths, 0086 compensation | Keep | The kernel hosts Bpmn.Semantics; the graph engine keeps dead-path joins; compensation semantics are the models' |
 | 0027, 0028, 0045, 0046, 0048, 0089, 0090 variables and value flow | Keep | Layer 3 native-model semantics; a step's unit of work commits with its turn |
 | 0043 publication slots, 0038–0040 artifacts, 0079 host package sets | Keep | Definition, artifact and hosting rules; the route table is built from publications |
@@ -462,8 +463,8 @@ already superseded.
 - [Design sketch, draft 5](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md) and the
   [walkthrough](https://vowful-mustard-pd8t.here.now/).
 - [Program plan, coexistence, retirement and rollback](../program-goals/clean-slate-kernel.md).
-- Prototype: [README](../../prototypes/kernel-model/README.md), [DESIGN](../../prototypes/kernel-model/DESIGN.md),
-  [FINDINGS](../../prototypes/kernel-model/FINDINGS.md), [NATIVE](../../prototypes/kernel-model/NATIVE.md),
-  [ENGINES](../../prototypes/kernel-model/ENGINES.md), [MONGO](../../prototypes/kernel-model/MONGO.md),
-  [WRITES](../../prototypes/kernel-model/WRITES.md), [COMMIT-SQL](../../prototypes/kernel-model/COMMIT-SQL.md),
-  [PARTITIONS](../../prototypes/kernel-model/PARTITIONS.md).
+- Prototype: [README](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/README.md), [DESIGN](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/DESIGN.md),
+  [FINDINGS](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/FINDINGS.md), [NATIVE](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md),
+  [ENGINES](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/ENGINES.md), [MONGO](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/MONGO.md),
+  [WRITES](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/WRITES.md), [COMMIT-SQL](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md),
+  [PARTITIONS](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/PARTITIONS.md).

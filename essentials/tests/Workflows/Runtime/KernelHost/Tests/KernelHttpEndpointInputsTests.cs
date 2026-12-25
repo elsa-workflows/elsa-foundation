@@ -532,8 +532,5 @@ public sealed class KernelHttpEndpointInputsTests
             if (Hang) await Task.Delay(Timeout.Infinite, cancellationToken);
             return new Contract.Reply(null, null);
         }
-
-        public ValueTask SetStartAsync(Contract.BoundScope scope, string key, string wait, Contract.StartSpec? spec,
-            CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
     }
 }

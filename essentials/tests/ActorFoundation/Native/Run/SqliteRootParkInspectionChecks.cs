@@ -25,7 +25,7 @@ internal static partial class SqliteHostLifetimeChecks
             var file = Path.Combine(directory.FullName, "park.db");
             if (fenceInBatch)
             {
-                await using var utf16 = OpenFoundationDb(file, publicEventHost: new(ParkKind, ProtectsStarts: false));
+                await using var utf16 = OpenFoundationDb(file, publicEventHost: new(ParkKind));
                 await utf16.Database.OpenConnectionAsync(token);
                 await utf16.Database.ExecuteSqlRawAsync("PRAGMA encoding = 'UTF-16le'; CREATE TABLE kept (id); DROP TABLE kept", token);
                 await ProductStore.PrepareAsync(utf16, token);

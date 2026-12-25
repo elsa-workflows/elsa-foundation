@@ -24,7 +24,7 @@ internal static class WorkerDiscoveryBoundaries
         var binding = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Set a fresh private PostgreSQL database.");
         var dbOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(binding).AddInterceptors(probe).Options;
-        var eventHost = new RootPublicEventHost(Kind, true);
+        var eventHost = new RootPublicEventHost(Kind);
         KernelDb Open() => KernelDb.ForRoots(dbOptions, eventHost);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         await using (var db = Open())

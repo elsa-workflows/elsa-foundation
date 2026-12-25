@@ -32,7 +32,7 @@ internal static class RootAdmissionPressureChecks
                 options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
             var actor = new PressureActor();
-            var eventHost = new RootPublicEventHost(actor.Type, false);
+            var eventHost = new RootPublicEventHost(actor.Type);
             KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, eventHost)
                 : KernelDb.ForRoots(options.Options, publicEventHost: eventHost);
             var store = new EfStore(Open, postgres);

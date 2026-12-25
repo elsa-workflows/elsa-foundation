@@ -52,7 +52,7 @@ internal static class ShippedWriteBudget
                 settings.GssEncryptionMode == GssEncryptionMode.Require)
                 throw new ArgumentException("The wire meter requires a disposable plaintext loopback PostgreSQL connection.");
             observerOptions.UseNpgsql(connection);
-            wire = Wire.Start("postgres", $"Host=127.0.0.1;Port={settings.Port}");
+            wire = Wire.Start("127.0.0.1", settings.Port);
             settings.Port = wire.LocalPort;
             settings.GssEncryptionMode = GssEncryptionMode.Disable;
             settings.Pooling = true;
@@ -70,7 +70,7 @@ internal static class ShippedWriteBudget
 
         IDisposable? sqliteFile = null;
         DbContextOptions<KernelDb>? hostedOptions = null;
-        KernelDb At(DbContextOptions<KernelDb> settings) => postgres ? PostgresPreviewHosting.CreateShippedContext(settings, PublicActor.ActorType, protectsStarts: false)
+        KernelDb At(DbContextOptions<KernelDb> settings) => postgres ? PostgresPreviewHosting.CreateShippedContext(settings, PublicActor.ActorType)
             : KernelDb.ForRoots(settings);
         KernelDb Open() => At(hostedOptions ?? options.Options);
         KernelDb Observe() => At(observerOptions.Options);
@@ -93,7 +93,7 @@ internal static class ShippedWriteBudget
             }
             else
             {
-                await ProductStore.InstallSqliteAsync(path!, PublicActor.ActorType, protectsStarts: false, token);
+                await ProductStore.InstallSqliteAsync(path!, PublicActor.ActorType, token);
                 (sqliteFile, hostedOptions) = HoldSqliteFile(path!, token);
                 await using (var hosted = Open()) sqlite!.Path = hosted.Database.GetDbConnection().DataSource;
                 var requests = SqliteEmbeddedHosting.CreateRequests(path!, Node, PublicActor.ActorType);

@@ -99,7 +99,7 @@ describe("workflow definition bulk deletion", () => {
     dialogs(() => new Promise<boolean>(resolve => { finish = resolve; }));
     await click(button(container, "Delete selected"));
     updateEndpoint("https://other.example/");
-    await click(button(container, "Refresh"));
+    await click(button(container, "Refresh workflow definitions"));
     await waitForCondition(() => expect(fixture.fetchMock.mock.calls.some(([url]) => String(url).startsWith("https://other.example/"))).toBe(true));
     finish(true);
     await new Promise(resolve => setTimeout(resolve, 0));

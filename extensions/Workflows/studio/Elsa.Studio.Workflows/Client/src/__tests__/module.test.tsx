@@ -4548,7 +4548,7 @@ describe("workflows module", () => {
     );
 
     await waitForText(container, "Temporary definition failure.");
-    await click(buttonByText(container, "Refresh"));
+    await click(buttonByLabel(container, "Refresh workflow definitions"));
     await waitForText(container, "Recovered workflow");
 
     expect(definitionRequests).toEqual([
@@ -4806,7 +4806,7 @@ describe("workflows module", () => {
     })));
     await vi.waitFor(() => expect(container.querySelector(".wf-status-line")).toBeNull());
     await vi.waitFor(() => expect(container.querySelector(".wf-selection-bar")).toBeNull());
-    expect(document.activeElement).toBe(buttonByText(container, "Refresh"));
+    expect(document.activeElement).toBe(buttonByLabel(container, "Refresh workflow definitions"));
     await unmount();
   });
 

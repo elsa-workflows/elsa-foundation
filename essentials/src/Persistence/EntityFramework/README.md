@@ -95,7 +95,7 @@ Oracle container leg is the first of the three conditions ADR 0075 requires to r
 
 ## Shared persistence resources
 
-Workbench can opt into named persistence resources through `AddEfPersistenceResources`. A resource
+Workbench and Foundation Host support named persistence resources through `AddEfPersistenceResources`. A resource
 selects a `Provider` and `ConnectionName` together; the connection value remains in the host's existing
 `ConnectionStrings` configuration. An enabled enrolled feature inherits, in order, its shell binding,
 the shell default, the root `Elsa:Persistence:DefaultResource`, or its existing legacy settings. A
@@ -111,7 +111,7 @@ Runtime participants must agree on its provider and context options. The four-mo
 proves the default-shell workflow path. Opt-in Runtime identities have activation and migration-placement
 evidence, but that does not establish each one's data behavior. The separate diagnostics layout for
 Structured Logs and OpenTelemetry is enrolled and modeled, but its two-target host/database proof remains
-pending; do not treat it as a verified layout yet.
+pending; do not treat it as a verified layout yet. Decisions is enrolled as well and has its own context.
 
 Resource selection supplies only provider and connection-name patches. It does not set schema, pooling,
 migration policy, or migration permission. Without applicable resource selection, legacy configuration

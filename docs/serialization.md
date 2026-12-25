@@ -88,7 +88,6 @@ The guard also pins these semantic roles separately:
 | `WeaverToolCallOutcome.Result` | The owned `WeaverToolResult` protocol projection; its payload data remains JSON. |
 | `RuntimePreflightProblemDetails.Diagnostics` | An owned diagnostic projection; its three current producers supply empty lists. No arbitrary data producer is admitted by this role. |
 | `ActivityLayoutRecordsPayload`, `ActivityNodePresentationPayload` | Owner converters for layout/presentation request alternatives, including named node metadata. |
-| `EtlPipelineV2` | Its owner converter writes the explicit pipeline protocol; carried connector/configuration values remain JSON. |
 | `StimulusResumeRecipient` | A user task record carries its resume recipient. The owner converter reads and writes a typed projection of identifiers, a stimulus hash and times, validates what it reads, and carries no free-form data. |
 
 These are exact member/contract classifications. They grant no subtree or dictionary exemption. The generated-wire

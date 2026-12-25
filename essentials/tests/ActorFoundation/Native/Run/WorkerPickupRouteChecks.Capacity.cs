@@ -32,7 +32,7 @@ internal static partial class WorkerPickupRouteChecks
         {
             var path = await SqliteEmbeddedHosting.InstallShippedFileAsync(Path.Combine(folder.FullName, "capacity.db"),
                 token,
-                new RootPublicEventHost(Kind, true), ProductStore.MigrateSqliteAsync);
+                new RootPublicEventHost(Kind), ProductStore.MigrateSqliteAsync);
             var scope = Elsa.ActorFoundation.TestSupport.ContractScopes.Bind("default");
             var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, protectRootStart: Protect);
             var starts = requests.BindProtectedRootStarts(scope);
@@ -109,7 +109,7 @@ internal static partial class WorkerPickupRouteChecks
                 }
                 var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                     { DataSource = path, Pooling = false }.ToString()).Options;
-                var jobs = new EfStore(() => KernelDb.ForRoots(options, new RootPublicEventHost(Kind, true)), false, fenceInBatch).WorkerJobs;
+                var jobs = new EfStore(() => KernelDb.ForRoots(options, new RootPublicEventHost(Kind)), false, fenceInBatch).WorkerJobs;
                 var page = await jobs.ReadQueuedWorkerJobsAsync(new(scope.Tenant, JobPool.Default), 0, null, 24, token);
                 Check(page.Jobs.Length == RefillKeys.Length - limit && page.Jobs.All(row => row.OccupiedSlots == limit),
                     $"queued siblings remain visible with the exact count of {limit} occupied slots");

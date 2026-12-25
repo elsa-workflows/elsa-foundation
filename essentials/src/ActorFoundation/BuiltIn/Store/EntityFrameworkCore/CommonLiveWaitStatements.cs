@@ -37,7 +37,7 @@ internal abstract class CommonLiveWaitStatements : LiveWaitStatements
             FROM proposed w, "elsa_engine_actor" i
             WHERE s."Key" = w."Key" AND s."Actor" = w."Actor" AND s."Wait" = w."Wait"
                 AND i."Id" = s."Actor" AND i."Partition" = s."Partition"
-                AND s."Registration" IS NULL AND s."Start" IS NULL AND i."Tenant" = {tenant} AND i."Reference" IS NOT NULL
+                AND s."Registration" IS NULL AND i."Tenant" = {tenant} AND i."Reference" IS NOT NULL
                 AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."ParkAt" IS NULL
             """;
         return db.Database.ExecuteSqlInterpolatedAsync(BindProposed(query, packed), token);
@@ -69,7 +69,7 @@ internal abstract class CommonLiveWaitStatements : LiveWaitStatements
                 AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference" AND b."Creation" = 1
             WHERE s."Tenant" = {candidate.Tenant} AND s."Key" = {candidate.Key} AND s."Actor" = {candidate.Actor}
                 AND s."Wait" = {candidate.Wait} AND s."Registration" = {candidate.Registration}
-                AND s."CatchThrough" IS NOT NULL AND s."Start" IS NULL AND i."Tenant" = s."Tenant"
+                AND s."CatchThrough" IS NOT NULL AND i."Tenant" = s."Tenant"
                 AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."ParkAt" IS NULL
             /*lock-wait*/
             """;
@@ -136,12 +136,6 @@ internal sealed class PostgresLiveWaitStatements : CommonLiveWaitStatements
 
     private protected override string ShareWait => "FOR SHARE OF i, s";
 
-    internal override Task<int> RememberPublishedAsync(KernelDb db, string occurrence, string[] deliveryIds, CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "elsa_engine_event_live_receipt" ("Occurrence", "Delivery")
-            SELECT {occurrence}, deliveries.value FROM unnest({deliveryIds}::text[]) AS deliveries(value)
-            """, token);
-
     internal override Task<List<string>> ClaimPublishedAsync(KernelDb db, string occurrence, string[] deliveryIds, CancellationToken token) =>
         db.Database.SqlQuery<string>($"""
             INSERT INTO "elsa_engine_event_live_receipt" ("Occurrence", "Delivery")
@@ -166,12 +160,6 @@ internal sealed class SqliteLiveWaitStatements : CommonLiveWaitStatements
         """;
 
     private protected override string ShareWait => "";
-
-    internal override Task<int> RememberPublishedAsync(KernelDb db, string occurrence, string[] deliveryIds, CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "elsa_engine_event_live_receipt" ("Occurrence", "Delivery")
-            SELECT {occurrence}, deliveries.value FROM json_each({Json.Write(deliveryIds)}) deliveries
-            """, token);
 
     // The WHERE keeps SQLite from reading ON CONFLICT as a join's ON.
     internal override Task<List<string>> ClaimPublishedAsync(KernelDb db, string occurrence, string[] deliveryIds, CancellationToken token) =>

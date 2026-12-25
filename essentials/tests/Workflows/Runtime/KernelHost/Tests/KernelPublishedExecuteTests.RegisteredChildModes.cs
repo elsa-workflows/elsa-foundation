@@ -317,6 +317,8 @@ public sealed partial class KernelPublishedExecuteTests
 
     private sealed class RegisteredChildModeResolver : IRuntimePersistenceModeResolver
     {
+        public PersistenceMode Default => PersistenceMode.Balanced;
+
         public PersistenceMode Resolve(WorkflowExecutable executable) =>
             executable.PersistenceMode ?? (executable.Identity.ArtifactId == "child-resolver" ? PersistenceMode.Durable : PersistenceMode.Balanced);
     }

@@ -5,5 +5,7 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 
 internal sealed class KernelPersistenceModeResolver(PersistenceMode defaultMode) : IRuntimePersistenceModeResolver
 {
+    public PersistenceMode Default => defaultMode;
+
     public PersistenceMode Resolve(WorkflowExecutable executable) => executable.PersistenceMode ?? defaultMode;
 }

@@ -179,6 +179,8 @@
   margin-left: auto;
 }
 
+.wf-detail-header__actions .studio-refresh-buttons .studio-refresh-main { width: 28px; height: 28px; }
+
 .wf-page--run-workbench > .wf-lazy-state {
   min-height: 0;
   flex: 1 1 0;
@@ -328,9 +330,9 @@
   margin-left: auto;
 }
 
-.wf-actions button:where(:not(.studio-button)),
-.wf-toolbar button:where(:not(.studio-button)),
-.wf-editor-actions button:where(:not(.studio-button)),
+.wf-actions button:where(:not(.studio-button, .studio-icon-button)),
+.wf-toolbar button:where(:not(.studio-button, .studio-icon-button)),
+.wf-editor-actions button:where(:not(.studio-button, .studio-icon-button)),
 .wf-link-button:where(:not(.studio-button)) {
   display: inline-flex;
   min-height: 32px;
@@ -358,9 +360,9 @@
 }
 
 /* Shared buttons own their hover recipe, including the primary foreground/background pair. */
-.wf-actions button:where(:not(.studio-button)):hover,
-.wf-toolbar button:where(:not(.studio-button)):hover,
-.wf-editor-actions button:where(:not(.studio-button)):hover,
+.wf-actions button:where(:not(.studio-button, .studio-icon-button)):hover,
+.wf-toolbar button:where(:not(.studio-button, .studio-icon-button)):hover,
+.wf-editor-actions button:where(:not(.studio-button, .studio-icon-button)):hover,
 .wf-link-button:where(:not(.studio-button)):hover {
   background: var(--wf-panel-muted);
 }
@@ -5619,11 +5621,6 @@ button.wf-reference-select {
   .wf-detail-header__actions {
     justify-content: flex-start;
     margin-left: 0;
-  }
-
-  /* A phone keeps the run actions on one row: Refresh shows its icon, and its aria-label still names it. */
-  .wf-detail-header__optional-label {
-    display: none;
   }
 
   .wf-page--run-workbench > .wf-toolbar {

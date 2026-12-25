@@ -57,9 +57,4 @@ internal sealed partial class PostgresRootAdmissionStatements
             WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
                 AND m."EventMatch" IS NULL AND NOT m."Done" AND NOT (m."Id" >= 'operator/' AND m."Id" < 'operator0') ORDER BY m."Seq"
             """).AsNoTracking().ToListAsync(token);
-
-    internal override Task LockCallerKeyAsync(KernelDb db, string key, CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
-            SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended({key}, 48602345))
-            """, token);
 }

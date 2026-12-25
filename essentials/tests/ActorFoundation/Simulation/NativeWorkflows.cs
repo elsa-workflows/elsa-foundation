@@ -35,12 +35,12 @@ public static class NativeWorkflows
         registry.Add(Workflow("n-seq", Sequence("root",
                 WriteLine("w1", "one"), Set("s1", "count", Expr("count + 1")), WriteLine("w2", Expr("'count ' + count")),
                 Notify("notify", Expr("'hello ' + input.key")), Set("s2", "count", Expr("count + 1")),
-                // Round 5 C: the two outbound activities that carry the effect key (N7 reads it from the host's transport).
+                // The two outbound activities that carry the effect key (N7 reads it from the host's transport).
                 Post("http", "https://partner.example/orders", Expr("input.key")), TestWf.Email("mail", "ops@example.com", Expr("'order ' + input.key"), "sent"),
                 If("if", Expr("count == 2"), Set("then", "branch", "then"), Set("else", "branch", "else")),
                 Set("out", "output", Expr("branch + ' ' + count"))),
             ("count", 0), ("branch", null), ("output", null)));
-        // Round 5 C: outbound effects where a replay can reorder the agenda (N7). A timer branch and an event branch run
+        // Outbound effects where a replay can reorder the agenda (N7). A timer branch and an event branch run
         // in parallel; the event branch sends twice from one node in a While loop and the timer branch sends after three
         // writes; a ForEach then sends twice from one node. When a lost turn took the event alone and its replay takes the
         // due timer too, the frame numbers shift between branches: the keys must not. The bodies name the iteration only,
@@ -75,7 +75,7 @@ public static class NativeWorkflows
                     [new("f1", "f2"), new("f1", "f3"), new("f2", "f4"), new("f3", "f4")], ("f4", Gateway.ParallelJoin)),
                 Set("out", "output", Expr("'flow ' + joined"))),
             ("joined", 0), ("output", null)));
-        // The graph engine's shapes (NATIVE.md, section 6): a loop from the start node with a fork and an implicit join
+        // The graph engine's shapes: a loop from the start node with a fork and an implicit join
         // in its body (a join per round), the decision that leaves it (its untaken side is a dead path every round), a
         // first-wins race between an event and a timer (the loser is cancelled; the join behind it is released), and an
         // All join after a decision (it fires on one live and one dead arrival). Which racer wins depends on the run, so

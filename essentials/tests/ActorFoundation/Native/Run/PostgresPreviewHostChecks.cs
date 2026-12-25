@@ -42,7 +42,7 @@ internal static class PostgresPreviewHostChecks
         }
 
         var data = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open(DbContextOptions<KernelDb> options) => PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false);
+        KernelDb Open(DbContextOptions<KernelDb> options) => PostgresPreviewHosting.CreateShippedContext(options, actor.Type);
         await using (var db = Open(data))
         {
             if (!await PostgresFixtureDatabase.IsEmptyAsync(db, stop))

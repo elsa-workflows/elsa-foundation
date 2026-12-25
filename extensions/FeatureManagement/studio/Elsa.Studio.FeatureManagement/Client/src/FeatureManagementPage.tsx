@@ -1,5 +1,4 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { RefreshCcw } from "lucide-react";
 import {
   defaultStudioHostId,
   notifyStudioNavigationGuardReleased,
@@ -19,9 +18,7 @@ import {
   StudioShellBreadcrumbs,
   StudioTabPanel,
   StudioTabs,
-  StudioToggleButton,
-  StudioToolbar,
-  StudioToolbarGroup
+  StudioToggleButton
 } from "@elsa-workflows/studio-ui";
 import { buildCapabilityGroups, getCapabilityDefinition } from "./capabilities";
 import {
@@ -558,17 +555,12 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
 
   return (
     <section className="studio-page feature-management-page">
-      <StudioPageHeader headingLevel={2} title={<>Features</>} description={<>{activeHost.label}: {enabledCount} enabled of {draft.length} available{dirty ? " - Unsaved changes" : ""}</>} actions={<><StudioToolbar>
-          <StudioToolbarGroup>
-            <StudioButton className="studio-icon-button" aria-label="Refresh features" title="Refresh" onClick={() => refreshHost()} disabled={loading || applying}>
-              <RefreshCcw size={15} />
-            </StudioButton>
-            <StudioButton onClick={reset} disabled={!dirty || loading || applying || readOnly}>Reset</StudioButton>
-            <StudioButton variant="primary" onClick={openReview} disabled={!dirty || loading || applying || readOnly}>
-              Review changes
-            </StudioButton>
-          </StudioToolbarGroup>
-        </StudioToolbar></>} />
+      <StudioPageHeader headingLevel={2} title={<>Features</>} description={<>{activeHost.label}: {enabledCount} enabled of {draft.length} available{dirty ? " - Unsaved changes" : ""}</>}
+        refresh={{ id: activeHost.id, label: "Refresh features", onRefresh: () => refreshHost(), refreshing: loading, disabled: applying }}
+        actions={<>
+          <StudioButton onClick={reset} disabled={!dirty || loading || applying || readOnly}>Reset</StudioButton>
+          <StudioButton variant="primary" onClick={openReview} disabled={!dirty || loading || applying || readOnly}>Review changes</StudioButton>
+        </>} />
 
       <StudioTabs
         tabs={hosts.map(host => ({ id: host.id, label: host.label }))}

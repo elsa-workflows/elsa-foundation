@@ -3,7 +3,7 @@ using Kernel.Runtime;
 namespace Kernel.Durable;
 
 /// <summary>
-/// K1b slice 5b: the host's watchdog (ownership-and-fencing, "Liveness follows the Worker's passes"). A client that is
+/// The host's watchdog (ownership-and-fencing, "Liveness follows the Worker's passes"). A client that is
 /// stuck and never resumes, while its connection stays open, holds its rows' locks however the leases run; the watchdog
 /// ends that. When an owner-path store call (commit, take, poll, load or heartbeat) has outlasted twice the lease, it
 /// first closes that call's connection from its own thread: it cancels the call's token, and the store aborts the call

@@ -502,7 +502,7 @@ describe("Activity Definitions experience", () => {
     await waitForText(rendered.container, "Invoice evaluator");
     expect(rendered.container.querySelectorAll(".studio-overflow-menu-trigger")).toHaveLength(1);
     failRefresh = true;
-    click(buttonByText(rendered.container, "Refresh"));
+    click(rendered.container.querySelector<HTMLButtonElement>('button[aria-label="Refresh activity definitions"]')!);
     await waitForText(rendered.container, "Refresh failed; showing retained data");
     expect(rendered.container.querySelectorAll(".studio-overflow-menu-trigger")).toHaveLength(0);
     await rendered.unmount();
@@ -717,7 +717,7 @@ describe("Activity Definitions experience", () => {
     expect.soft(rendered.container.querySelector<HTMLInputElement>("input[placeholder='Name, type key, or category']")?.value).toBe("invoice pending");
     expect.soft(controlByLabel<HTMLSelectElement>(rendered.container, "Provider").value).toBe("visual-graph");
     expect.soft(controlByLabel<HTMLSelectElement>(rendered.container, "Rows per page").value).toBe("10");
-    click(buttonByText(rendered.container, "Refresh"));
+    click(rendered.container.querySelector<HTMLButtonElement>('button[aria-label="Refresh activity definitions"]')!);
     await waitFor(() => expect(getJson.mock.calls.length).toBeGreaterThan(requestCountBeforeReturn));
     const restoredRequests = getJson.mock.calls.slice(requestCountBeforeReturn).map(([url]) => String(url));
     expect.soft(restoredRequests.some(url => {
@@ -887,7 +887,7 @@ describe("Activity Definitions experience", () => {
     expect(window.location.pathname).toBe("/workflows/activity-definitions");
     expect(window.history.state.elsaActivityDefinitions.collection).toEqual(editorCollection);
     expect(rendered.container.querySelector<HTMLInputElement>("input[placeholder='Name, type key, or category']")?.value).toBe("origin history search");
-    click(buttonByText(rendered.container, "Refresh"));
+    click(rendered.container.querySelector<HTMLButtonElement>('button[aria-label="Refresh activity definitions"]')!);
     await waitFor(() => expect(getJson.mock.calls.some(([url]) => String(url).includes("search=origin+history+search"))).toBe(true));
     await rendered.unmount();
   }, 20000);
@@ -1886,7 +1886,7 @@ describe("Activity Definitions experience", () => {
     const rendered = renderPage(getJson);
     await waitForText(rendered.container, "Invoice evaluator");
 
-    click(buttonByText(rendered.container, "Refresh"));
+    click(rendered.container.querySelector<HTMLButtonElement>('button[aria-label="Refresh activity definitions"]')!);
     await waitForText(rendered.container, "Refresh failed; showing retained data");
 
     expect(rendered.container.textContent).toContain("Invoice evaluator");
@@ -2088,7 +2088,7 @@ describe("Activity Definitions experience", () => {
     click(buttonByText(rendered.container, "Next"));
     await waitForText(rendered.container, "Loaded later page");
     expireContinuation = true;
-    click(buttonByText(rendered.container, "Refresh"));
+    click(rendered.container.querySelector<HTMLButtonElement>('button[aria-label="Refresh activity definitions"]')!);
     await waitForText(rendered.container, title);
     expect(rendered.container.textContent).not.toContain("Loaded later page");
     expect(rendered.container.querySelector("[role='row'][tabindex='0']")).toBeNull();

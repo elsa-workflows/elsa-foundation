@@ -372,6 +372,7 @@ public sealed class KernelRunListTests
         builder.Services.AddSingleton<IWorkflowExecutableSourceReferenceStore, InMemoryWorkflowExecutableSourceReferenceStore>();
         builder.Services.AddSingleton(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)));
         builder.Services.AddSingleton<IRuntimeDurableValueStorageDriverRegistry>(new RuntimeDurableValueStorageDriverRegistry([]));
+        builder.Services.AddSingleton<IRuntimePersistenceModeResolver>(new KernelPersistenceModeResolver(PersistenceMode.Durable));
         var feature = new WorkflowsRuntimeKernelRetainedApiFeature();
         feature.ConfigureServices(builder.Services);
         feature.PostConfigureServices(builder.Services);
@@ -405,6 +406,9 @@ public sealed class KernelRunListTests
         client.DefaultRequestHeaders.Add("X-Fixture-Tenant", Tenant);
         client.DefaultRequestHeaders.Add("X-Fixture-Read", "yes");
         client.DefaultRequestHeaders.Add("X-Fixture-Inspect", "yes");
+
+        var mode = Assert.Single(links, link => link.Rel == "runtime-persistence-mode");
+        Assert.Equal("Durable", (await client.GetFromJsonAsync<JsonElement>("/" + mode.Href)).GetProperty("persistenceMode").GetString());
 
         var list = await client.GetFromJsonAsync<WorkflowInstanceListView>("/runtime/workflows/instances/page");
         var row = Assert.Single(list!.Items);

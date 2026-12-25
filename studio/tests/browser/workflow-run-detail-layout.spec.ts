@@ -59,7 +59,7 @@ for (const width of [390, 1440, 2400]) {
     await expect(heading).toHaveAttribute("title", "Run · Billing workflow");
     await expect(page.getByRole("heading", { name: "Run · Billing workflow", exact: true })).toHaveCount(1);
     await expect(header.getByRole("button", { name: "Refresh execution", exact: true })).toBeVisible();
-    await expect(header.getByRole("button", { name: "Refresh execution", exact: true })).toHaveAttribute("data-size", "sm");
+    expect((await header.getByRole("button", { name: "Refresh execution", exact: true }).boundingBox())!.height).toBeLessThanOrEqual(28);
     await expect(header.getByText("Running", { exact: true })).toBeVisible();
     await expect(canvas.locator(":scope > header")).toHaveCount(0);
     await expect(canvas.locator(".wf-instance-breadcrumb")).toHaveCount(0);

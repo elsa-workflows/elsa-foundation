@@ -9,7 +9,6 @@ import "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/styles
 import "../../../extensions/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Client/src/styles.css";
 import "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/styles.css";
 import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
-import "../../../extensions/Etl/studio/Elsa.Studio.Etl/Client/src/styles.css";
 import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const params = new URLSearchParams(location.search);
@@ -49,7 +48,6 @@ function Fixture() {
       <div className="decisions-page"><StudioField label="Decision value"><input disabled defaultValue="Decision collision" /></StudioField></div>
       <div className="connections-page"><StudioField label="Connection setting"><input defaultValue="Connection collision" /></StudioField></div>
       <div className="feature-management-setting"><StudioField label="Feature setting"><input type="text" defaultValue="Settings collision" /></StudioField></div>
-      <div className="etl-editor-field"><StudioField label="ETL setting"><input defaultValue="ETL collision" /></StudioField></div>
       <div style={{ background: "repeating-linear-gradient(45deg,transparent,transparent 6px,#8882 6px,#8882 12px)", padding: 12, "--studio-field-surface": "transparent" } as React.CSSProperties}>
         <StudioField label="Transparent surface"><input defaultValue="Real legend gap" /></StudioField>
       </div>

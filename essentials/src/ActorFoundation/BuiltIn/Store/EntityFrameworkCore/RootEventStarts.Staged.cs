@@ -6,6 +6,8 @@ namespace Kernel.EntityFramework;
 
 internal static partial class RootEventStarts
 {
+    internal sealed class FanoutExceeded(string message) : StoreException(Failure.Definite, message);
+
     // Freeze the authority while accepting the publication. Its body stays in the ticket or publication row
     // until the fenced dispatcher materializes the pending starts in pages.
     internal static async Task<(int Count, long Bytes)> StageMatchesAsync(KernelDb db, string tenant, RootPublicEventTicket ticket,
@@ -16,7 +18,7 @@ internal static partial class RootEventStarts
         if (matches.Count > available || bytes > availableBytes)
         {
             if (ticket.Author is null)
-                throw new RootPublicEventStarts.FanoutExceeded("The public Event's protected start authorities exceed the acceptance limit.");
+                throw new FanoutExceeded("The public Event's protected start authorities exceed the acceptance limit.");
             throw new StoreException(Failure.Definite, "The author's protected start authorities exceed the checkpoint limit.");
         }
         if (matches.Count == 0) return default;

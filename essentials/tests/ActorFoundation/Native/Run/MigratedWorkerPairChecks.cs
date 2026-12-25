@@ -60,7 +60,7 @@ internal static class MigratedWorkerPairChecks
     private static Func<KernelDb> OpenStore(string provider, string path)
     {
         var options = new DbContextOptionsBuilder<KernelDb>();
-        var host = new RootPublicEventHost(Kind, true);
+        var host = new RootPublicEventHost(Kind);
         if (provider == "postgres")
         {
             options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
@@ -84,7 +84,7 @@ internal static class MigratedWorkerPairChecks
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the pair uses a fresh PostgreSQL database");
                 await ProductStore.PrepareAsync(db, token);
             }
-            else await ProductStore.InstallSqliteAsync(path, Kind, protectsStarts: true, token);
+            else await ProductStore.InstallSqliteAsync(path, Kind, token);
         }
 
         var inBatch = fence == "in-batch";
