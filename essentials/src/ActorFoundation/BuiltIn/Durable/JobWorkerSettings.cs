@@ -19,8 +19,14 @@ public interface IJobHandlers
 /// <param name="JobsPerHost">How many jobs this host runs at once.</param>
 /// <param name="JobsPerWorkflow">How many jobs of one workflow run at once, over all hosts.</param>
 /// <param name="QueueChanged">Learns when too many jobs start to wait, and when the workers have caught up.</param>
+/// <param name="Offer">Passes a job on to another scheduler, or null when this host runs the jobs that it takes.</param>
 public sealed record JobWorkerSettings(IJobHandlers Handlers, IReadOnlyList<BoundScope> Tenants, int JobsPerHost, int JobsPerWorkflow,
-    Action<JobQueueState> QueueChanged);
+    Action<JobQueueState> QueueChanged, Func<JobOffer, CancellationToken, ValueTask>? Offer = null);
+
+/// <summary>A job that another scheduler may start.</summary>
+/// <param name="Reference">Starts the job once, on any host. A repeated reference does nothing.</param>
+/// <param name="Name">The name of the job's handler.</param>
+public sealed record JobOffer(string Reference, string Name);
 
 /// <summary>The jobs of all hosts, when the queue became full or stopped being full.</summary>
 /// <param name="IsFull">Whether the host should start fewer jobs.</param>
@@ -39,8 +45,9 @@ public sealed record WaitingJob(string Tenant, string ActorType, ActorRef Actor,
 
 /// <summary>The code that runs one job.</summary>
 /// <param name="Actor">Runs the job.</param>
+/// <param name="Name">The name that another scheduler knows the job by, or null when the job always runs on the host that takes it.</param>
 /// <param name="Schedule">The schedule that the job belongs to. The engine runs a schedule's job only while this schedule is current.</param>
-public sealed record JobHandler(ActorHandler Actor, JobSchedule? Schedule = null);
+public sealed record JobHandler(ActorHandler Actor, string? Name = null, JobSchedule? Schedule = null);
 
 /// <summary>One schedule of a workflow definition.</summary>
 public sealed record JobSchedule(string Definition, string Key);

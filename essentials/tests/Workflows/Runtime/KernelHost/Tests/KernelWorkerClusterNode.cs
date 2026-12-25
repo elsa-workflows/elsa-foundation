@@ -67,7 +67,7 @@ internal static class KernelWorkerClusterNode
         return 0;
     }
 
-    internal static WebApplication Build(Settings settings)
+    internal static WebApplication Build(Settings settings, IJobDispatcher? dispatcher = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -96,6 +96,7 @@ internal static class KernelWorkerClusterNode
         new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(services);
         var http = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
         http.ConfigureServices(services);
+        if (dispatcher is not null) services.AddSingleton(dispatcher);
         services.AddActivity<CallService>();
         services.AddActivity<RequestServiceCall>();
         services.AddJob<ServiceCall, ServiceAnswer, ServiceCallHandler>(ServiceCallHandler.Job,

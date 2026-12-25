@@ -3,7 +3,7 @@ using Kernel.Durable;
 namespace Kernel.Foundation.Hosting;
 
 /// <summary>Runs the engine owners of one host and the job workers that they share.</summary>
-internal sealed class LocalOwners(IReadOnlyList<IEngineOwner> owners, JobWorkers workers) : IEngineOwner
+internal sealed class LocalOwners(IReadOnlyList<IEngineNode> owners, JobWorkers workers) : IEngineOwner
 {
     // Leaves the owners time to stop within the default shutdown timeout of a .NET host, which is 30 seconds.
     private static readonly TimeSpan JobGrace = TimeSpan.FromSeconds(10);
@@ -35,6 +35,8 @@ internal sealed class LocalOwners(IReadOnlyList<IEngineOwner> owners, JobWorkers
         await workers.DrainAsync(JobGrace, token);
         await Task.WhenAll(owners.Select(owner => owner.StopAsync(token)));
     }
+
+    public Task RunJobAsync(string reference, CancellationToken abandon) => workers.RunOfferedAsync(reference, abandon);
 
     public async ValueTask DisposeAsync()
     {
