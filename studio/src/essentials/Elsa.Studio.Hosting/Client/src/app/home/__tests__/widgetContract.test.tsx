@@ -422,6 +422,7 @@ function authenticatedManager(overrides: Partial<AuthSession> = {}): AuthProvide
 
   return {
     getSession: () => session,
+    subscribe: () => () => undefined,
     getCapabilities: async () => ({ ownershipMode: "foundation-owned", providers: [] }),
     initialize: async () => session,
     login: async () => undefined,

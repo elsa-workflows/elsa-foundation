@@ -143,6 +143,7 @@ function createManager(permissions: string[]): AuthProviderManager {
   const capabilities: AuthCapabilities = { ownershipMode: "foundation-owned", providers: [] };
   return {
     getSession: () => session,
+    subscribe: () => () => undefined,
     getCapabilities: async () => capabilities,
     initialize: async () => session,
     login: async () => undefined,

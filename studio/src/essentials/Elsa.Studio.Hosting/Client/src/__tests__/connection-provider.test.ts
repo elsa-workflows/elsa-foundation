@@ -2,7 +2,7 @@ import {afterEach,describe,expect,it,vi} from "vitest";
 import {initializeStudioModules,registerStudioModuleInstances} from "../app/loader";
 import {ConfiguredBackendConnection} from "../app/connection";
 import {createStudioRegistry} from "../app/registry";
-import {StudioBackendConnection,StudioHttpError,studioConnectionError,anonymousAuthSession,createEndpointContext,createDialogController,type StudioModuleHostContext,type StudioModuleManifest,type StudioConnectionController} from "../sdk";
+import {StudioBackendConnection,StudioHttpError,studioConnectionError,anonymousAuthSession,createEndpointContext,createDialogController,type StudioModuleHostContext,type StudioModuleManifest,type StudioConnectionController,type AuthProviderManager,type AuthSession} from "../sdk";
 const host:StudioModuleHostContext={host:createEndpointContext("http://localhost:3000"),identity:anonymousAuthSession,authManager:null,dialogs:createDialogController().api,configuration:{},signal:new AbortController().signal};
 const manifest=(id:string):StudioModuleManifest=>({id,displayName:id,entry:`/${id}.js`,version:"1",styles:[],requiredHostVersion:"*",requiredSdkVersion:"*",capabilities:["host-initialization"]});
 const options={hostVersion:"1",sdkVersion:"1"};
@@ -78,5 +78,12 @@ describe("document-owned connection providers",()=>{
   await expect(write).rejects.toMatchObject({name:"AbortError"});expect(active.pendingWrites).toBe(0);
   await expect(active.context.http.getJson("workflows")).rejects.toMatchObject({name:"AbortError"});expect(request).toHaveBeenCalledOnce();
  });
-
+ it("says to every request that the session has ended, also after the first one found out",async()=>{
+  let session:AuthSession={status:"authenticated",subject:"alice",roles:[],permissions:[]};
+  const manager={getSession:()=>session} as AuthProviderManager;
+  const active=new StudioBackendConnection({id:"fixed",name:"Fixed",baseUrl:"http://backend.example/",environment:"Development",source:"configuration"},manager,session);
+  session=anonymousAuthSession;
+  for(let i=0;i<2;i++) await expect(active.context.http.getJson("workflows")).rejects.toMatchObject({name:"AbortError",message:"Your session has ended. Sign in again to continue."});
+  expect(active.disposed).toBe(true);
+ });
 });

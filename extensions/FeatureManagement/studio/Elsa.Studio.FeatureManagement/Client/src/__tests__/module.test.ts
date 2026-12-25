@@ -2171,6 +2171,7 @@ function authenticatedProvider(permissions: string[]): AuthWrapper {
   const session = { status: "authenticated" as const, roles: [], permissions };
   const manager: AuthProviderManager = {
     getSession: () => session,
+    subscribe: () => () => undefined,
     getCapabilities: async () => ({ ownershipMode: "foundation-owned", providers: [] }),
     initialize: async () => session,
     login: async () => undefined,
