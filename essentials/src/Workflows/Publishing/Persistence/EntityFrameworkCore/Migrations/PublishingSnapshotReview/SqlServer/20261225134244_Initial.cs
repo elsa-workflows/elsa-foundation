@@ -108,35 +108,6 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.P
                 });
 
             migrationBuilder.CreateTable(
-                name: "elsa_publication_projection_intents",
-                columns: table => new
-                {
-                    Id = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    IntentId = table.Column<string>(type: "nvarchar(1200)", maxLength: 1200, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    IntentIdHash = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    IntentIdOrderKey = table.Column<byte[]>(type: "varbinary(902)", maxLength: 902, nullable: false),
-                    PublicationId = table.Column<string>(type: "nvarchar(1200)", maxLength: 1200, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    PublicationIdHash = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    ProjectionKind = table.Column<string>(type: "nvarchar(1200)", maxLength: 1200, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    ProjectionKindHash = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    Operation = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    Status = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    AttemptCount = table.Column<int>(type: "int", nullable: false),
-                    NextAttemptAtUtcTicks = table.Column<long>(type: "bigint", nullable: true),
-                    NextAttemptAtOffsetMinutes = table.Column<int>(type: "int", nullable: true),
-                    LastFailureCode = table.Column<string>(type: "nvarchar(344)", maxLength: 344, nullable: true),
-                    LastFailureMessage = table.Column<string>(type: "nvarchar(1368)", maxLength: 1368, nullable: true),
-                    TenantId = table.Column<string>(type: "nvarchar(1200)", maxLength: 1200, nullable: true, collation: "Latin1_General_100_BIN2"),
-                    TenantIdHash = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
-                    Revision = table.Column<long>(type: "bigint", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_elsa_publication_projection_intents", x => x.Id);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "elsa_publication_records",
                 columns: table => new
                 {
@@ -151,6 +122,7 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.P
                     ArtifactId = table.Column<string>(type: "nvarchar(1200)", maxLength: 1200, nullable: false, collation: "Latin1_General_100_BIN2"),
                     SourceReferenceId = table.Column<string>(type: "nvarchar(1200)", maxLength: 1200, nullable: true, collation: "Latin1_General_100_BIN2"),
                     ExpectedSlotRevision = table.Column<long>(type: "bigint", nullable: false),
+                    RequestFingerprint = table.Column<string>(type: "nvarchar(1200)", maxLength: 1200, nullable: true),
                     Status = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
                     CreatedAtUtcTicks = table.Column<long>(type: "bigint", nullable: false),
                     CreatedAtOffsetMinutes = table.Column<int>(type: "int", nullable: false),
@@ -245,22 +217,6 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.P
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_publication_projection_intents_SchemaVersion",
-                table: "elsa_publication_projection_intents",
-                column: "SchemaVersion");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_elsa_publication_projection_intents_scope_intentId",
-                table: "elsa_publication_projection_intents",
-                columns: new[] { "TenantIdHash", "IntentIdHash" },
-                unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_elsa_publication_projection_intents_scope_publication_order",
-                table: "elsa_publication_projection_intents",
-                columns: new[] { "TenantIdHash", "PublicationIdHash", "IntentIdOrderKey", "IntentIdHash" });
-
-            migrationBuilder.CreateIndex(
                 name: "IX_elsa_publication_records_SchemaVersion",
                 table: "elsa_publication_records",
                 column: "SchemaVersion");
@@ -304,9 +260,6 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.P
 
             migrationBuilder.DropTable(
                 name: "elsa_publication_policies");
-
-            migrationBuilder.DropTable(
-                name: "elsa_publication_projection_intents");
 
             migrationBuilder.DropTable(
                 name: "elsa_publication_records");

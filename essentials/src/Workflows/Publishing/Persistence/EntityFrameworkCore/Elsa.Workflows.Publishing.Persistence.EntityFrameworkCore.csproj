@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>EF Core persistence for the Publishing ledger (P01-P06) and the ordered reusable-activity publication commands.</Description>
+    <Description>EF Core persistence for the Publishing ledger and the ordered reusable-activity publication commands.</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CShells.Abstractions" />
