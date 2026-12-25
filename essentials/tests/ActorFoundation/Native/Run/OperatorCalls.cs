@@ -9,7 +9,7 @@ namespace Kernel.Native.Run;
 internal static class OperatorCalls
 {
     /// <summary>The admission's receipt, or null when it refused the command or its caller was late.</summary>
-    internal static async Task<PostgresRootAdmission.Receipt?> AdmitRootOperatorAsync(this PostgresRootAdmission admission, string tenant,
+    internal static async Task<Receipt?> AdmitRootOperatorAsync(this PostgresRootAdmission admission, string tenant,
         string reference, string operation, string kind, long? due, TimeSpan? keepFor, CancellationToken token, string? selection = null,
         bool thenDelete = false, HeldReply? reply = null, bool requireExactTarget = false, bool retryFailedDelivery = false) =>
         await admission.OperateAsync(new(tenant, reference, operation, kind, selection)

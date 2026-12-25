@@ -5,6 +5,18 @@ namespace Kernel.Durable;
 
 internal enum HeldRootAdmission { Accepted, Duplicate, Refused, Expired, NoWaiter }
 
+internal static class HeldRootAdmissions
+{
+    /// <summary>What an admission means to the caller that waits for it. Without an admission the caller was too late.</summary>
+    internal static HeldRootAdmission ForCaller(this Contract.Admission? admission) => admission?.Outcome switch
+    {
+        null => HeldRootAdmission.Expired,
+        Contract.AdmissionOutcome.Accepted => HeldRootAdmission.Accepted,
+        Contract.AdmissionOutcome.Duplicate => HeldRootAdmission.Duplicate,
+        _ => HeldRootAdmission.Refused
+    };
+}
+
 internal sealed record HeldRootRequest(string Tenant, string Node, Request Caller, bool ReleaseBeforeCommit, TimeSpan? KeepFor)
 {
     internal bool SingleWait { get; init; }
