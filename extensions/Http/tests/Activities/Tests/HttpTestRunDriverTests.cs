@@ -125,7 +125,6 @@ public sealed class HttpTestRunDriverTests
         var executable = new WorkflowExecutable(
             identity,
             node,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             DateTimeOffset.UtcNow,
             new Dictionary<string, string>(),
             IncidentStrategyBuiltIns.FaultReference);

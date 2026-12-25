@@ -1995,7 +1995,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         ActivityContract? activityContract = null)
     {
         var node = new ExecutableNode("node", "node", "test", "1", "consumer", JsonSerializer.SerializeToElement(new { }), new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: activityContract, outputCaptures: new Dictionary<string, RuntimeOutputCapture>());
-        return new WorkflowExecutable(new WorkflowExecutableIdentity(artifactId, "definition", "version", "1", artifactHash ?? $"hash-{artifactId}"), node, new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UtcNow, compatibilityMetadata ?? new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
+        return new WorkflowExecutable(new WorkflowExecutableIdentity(artifactId, "definition", "version", "1", artifactHash ?? $"hash-{artifactId}"), node, DateTimeOffset.UtcNow, compatibilityMetadata ?? new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
     }
 
     private static ActivityContract PinnedContract(SideEffectProfile profile) => new(
@@ -2063,7 +2063,6 @@ public sealed partial class EfRuntimeArtifactScopeTests
         return new WorkflowExecutable(
             identity,
             node,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             DateTimeOffset.UnixEpoch,
             new Dictionary<string, string>(),
             inputContract,
@@ -2076,7 +2075,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
     private static ExecutableActivityTemplate Template(string id, string hash)
     {
         var node = new ExecutableNode("node", "node", "test", "1", "consumer", JsonSerializer.SerializeToElement(new { }), new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), outputCaptures: new Dictionary<string, RuntimeOutputCapture>());
-        return new ExecutableActivityTemplate(id, hash, node, new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UtcNow);
+        return new ExecutableActivityTemplate(id, hash, node, [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UtcNow);
     }
 
     private sealed class Database : IAsyncDisposable

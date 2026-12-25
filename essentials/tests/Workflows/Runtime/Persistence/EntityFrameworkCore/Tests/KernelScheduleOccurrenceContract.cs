@@ -538,7 +538,7 @@ internal static partial class KernelScheduleOccurrenceContract
         new ExecutableNode(node, "authored", "test/activity", "1.0.0",
             new RuntimeActivityDescriptor("test", "1.0.0", JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
-        new Dictionary<string, WorkflowExecutableResumeTarget>(), Now, new Dictionary<string, string>(),
+        Now, new Dictionary<string, string>(),
         incidentStrategy: IncidentStrategyBuiltIns.FaultReference);
 
     private static EfRuntimeKernelScheduleOccurrenceStore Store(RuntimeDbContext context, Accessor access, TimeProvider clock,

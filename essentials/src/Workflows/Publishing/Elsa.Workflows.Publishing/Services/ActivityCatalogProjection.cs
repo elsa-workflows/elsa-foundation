@@ -108,7 +108,6 @@ public sealed class ActivityCatalogProjection : IActivityCatalogProjection
             ClosedTemplateCount = template.ClosedTemplates.Count,
             RuntimeRequirements = template.RuntimeRequirements.Select(x => new ActivityRuntimeRequirementDeclaration(x.ConsumerKey, x.SchemaVersion)).ToArray(),
             ResourceMeasurements = measurements,
-            ResumeTargetCount = template.ResumeTargets.Count,
             Lifecycle = ActivityDefinitionVersionLifecycle.Active,
             PublishedAt = now,
             CreatedAt = now,

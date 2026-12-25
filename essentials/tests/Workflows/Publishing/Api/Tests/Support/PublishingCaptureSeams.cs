@@ -140,7 +140,6 @@ internal sealed class CaptureWorkflowExecutableCompiler : IWorkflowExecutableCom
                 "1.0",
                 "capture-hash"),
             node,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             new DateTimeOffset(2026, 8, 17, 12, 0, 0, TimeSpan.Zero),
             new Dictionary<string, string>(),
             new IncidentStrategyReference("default", "1"));

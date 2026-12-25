@@ -64,7 +64,7 @@ public sealed class KernelShellHeldExecutableTests
             Node("respond", Types.WriteHttpResponse, [Literal("StatusCode", 202, "Int32"), Literal("Body", "waiting", "String")]),
             Node("wait", Types.Event, [Literal("EventName", eventName), Literal("CanStartWorkflow", false, "Boolean")]),
             WriteLine("finish", Literal("text", "finished"))));
-        var executable = new WorkflowExecutable(material.Identity, material.RootActivity, material.ResumeTargets, material.CreatedAt,
+        var executable = new WorkflowExecutable(material.Identity, material.RootActivity, material.CreatedAt,
             material.CompatibilityMetadata, material.InputContract, material.Dependencies, material.RuntimeRequirements,
             material.StorageDriverRequirements, material.IncidentStrategy, mode, material.WorkflowVariables, material.ValuePolicies);
         var expectedMode = (mode ?? PersistenceMode.Balanced).ToString();

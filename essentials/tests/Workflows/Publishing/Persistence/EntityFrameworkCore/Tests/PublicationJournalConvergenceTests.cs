@@ -581,7 +581,6 @@ internal static class PublicationJournalConvergence
             JsonSerializer.SerializeToElement(new { }),
             new Dictionary<string, RuntimeInputBinding>(),
             new Dictionary<string, string>()),
-        new Dictionary<string, WorkflowExecutableResumeTarget>(),
         DateTimeOffset.UtcNow,
         new Dictionary<string, string>(),
         IncidentStrategyBuiltIns.FaultReference);

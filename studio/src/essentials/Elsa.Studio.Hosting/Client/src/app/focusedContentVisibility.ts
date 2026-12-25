@@ -30,7 +30,7 @@ function createFocusObserver(document: Document) {
   const view = document.defaultView!;
   const roots = new Map<HTMLElement, number>();
   let frame = 0;
-  let padding: SavedStyle | null = null;
+  let padding: SavedStyle & { port: HTMLElement } | null = null;
   let clearance = 0;
   let toastLimit: SavedStyle | null = null;
 
@@ -97,18 +97,20 @@ function createFocusObserver(document: Document) {
       release();
       return;
     }
+    // A page or its results take the focus as a whole. Their start is in view, and scrolling to it would hide the space above.
+    if (focused.matches(".studio-page, .studio-detail-sections")) { release(); return; }
 
     // Measure the natural scrollport, never the padding footprint installed by a prior reveal.
     // Removing clearance may clamp scrollTop; restore its requested position after the final padding.
     const previousPadding = padding;
-    const previousScrollTop = previousPadding?.element.scrollTop;
+    const previousScrollTop = previousPadding?.port.scrollTop;
     restoreStyle(padding); padding = null;
     focused.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
     // Supporting help and validation belong to the reveal target as well as its border.
     const field = focused.closest<HTMLElement>(".studio-field")
       ?? focused.closest<HTMLElement>(".studio-form-control, label") ?? focused;
     let { port, visible, innerHeight } = geometry(field);
-    if (previousPadding && previousPadding.element !== port) clearance = 0;
+    if (previousPadding && previousPadding.port !== port) clearance = 0;
     if (!port || visible.bottom <= visible.top) { release(); return; }
 
     let boundedControl = false;
@@ -136,8 +138,10 @@ function createFocusObserver(document: Document) {
     const ownerBounds = port.getBoundingClientRect();
     let top = Math.max(visible.top, ownerBounds.top + port.clientTop + gap);
 
-    const host = document.querySelector<HTMLElement>(".studio-toast-host");
     restoreStyle(toastLimit); toastLimit = null;
+    const toasts = document.querySelector<HTMLElement>(".studio-toast-host");
+    // The toasts stand above the save bar, so they never cover its buttons.
+    const host = focused.closest(".studio-save-bar") ? null : toasts;
     if (host && host.getClientRects().length && overlapsHorizontally(target, host.getBoundingClientRect())) {
       const bounds = host.getBoundingClientRect();
       const controls = [...host.querySelectorAll<HTMLElement>(".studio-toast-dismiss")].map(button => {
@@ -178,15 +182,17 @@ function createFocusObserver(document: Document) {
     };
     const obstruction = safeBottom(target);
     let bottom = obstruction.bottom;
+    // On a page with a save bar the extra space goes above the bar, which then stays in place.
+    const spacer = field.closest<HTMLElement>("form:has(> .studio-save-bar) > fieldset") ?? port;
     const style = view.getComputedStyle(port);
     const base = parseFloat(style.paddingBlockEnd) || 0;
     const contentHeight = Math.max(0, port.clientHeight - (parseFloat(style.paddingBlockStart) || 0) - base);
     const reserve = obstruction.obstructedColumn && (target.bottom > bottom || clearance > 0)
       ? Math.min(contentHeight, Math.max(0, ownerBounds.top + port.clientTop + port.clientHeight - bottom)) : 0;
     if (reserve > 0) {
-      padding = previousPadding?.element === port ? previousPadding : saveStyle(port, "padding-block-end");
-      const scrollTop = previousPadding?.element === port ? previousScrollTop! : port.scrollTop;
-      port.style.setProperty("padding-block-end", `${base + reserve}px`, "important");
+      padding = previousPadding?.element === spacer ? previousPadding : { ...saveStyle(spacer, "padding-block-end"), port };
+      const scrollTop = previousPadding?.port === port ? previousScrollTop! : port.scrollTop;
+      spacer.style.setProperty("padding-block-end", `${spacer === port ? base + reserve : reserve}px`, "important");
       scrollInstantly(port, scrollTop);
     }
     clearance = reserve;

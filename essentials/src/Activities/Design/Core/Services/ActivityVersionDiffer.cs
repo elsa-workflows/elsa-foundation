@@ -561,8 +561,7 @@ public sealed class ActivityVersionDiffer : IActivityVersionDiffer
     {
         templateHash,
         facts?.ProviderFingerprint,
-        facts?.NodeCount,
-        facts?.ResumeTargetCount
+        facts?.NodeCount
     });
 
     private static ActivityVersionChangeArea MemberArea<T>(T member) => member is ActivityOutcomeContract

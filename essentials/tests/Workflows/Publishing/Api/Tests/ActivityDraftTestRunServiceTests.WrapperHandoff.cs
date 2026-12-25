@@ -71,7 +71,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         var changed = JsonSerializer.Deserialize<WorkflowExecutable>(json)!;
         if (defect == "incident")
         {
-            // The normal fixture has no resume targets. A different incident policy is another unhashed field.
+            // The incident policy is an unhashed field.
             changed = CopyWrapper(original, original.Identity, new("different-policy", "1"));
         }
         Assert.True(await fixture.Artifacts.DeleteAsync(original.Identity.ArtifactId)); await fixture.Artifacts.SaveAsync(changed);
@@ -164,7 +164,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
     }
 
     private static WorkflowExecutable CopyWrapper(WorkflowExecutable original, WorkflowExecutableIdentity pin, IncidentStrategyReference? incident = null) =>
-        new(pin, original.RootActivity, original.ResumeTargets, original.CreatedAt, original.CompatibilityMetadata,
+        new(pin, original.RootActivity, original.CreatedAt, original.CompatibilityMetadata,
             original.InputContract, original.Dependencies, original.RuntimeRequirements, original.StorageDriverRequirements,
             incident ?? original.IncidentStrategy, original.PersistenceMode, original.WorkflowVariables);
 

@@ -242,10 +242,10 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var bodyExecutable = await TestCompiler.Create(new FakeVersionStore(WorkflowVersion(Node("body", Text("body")))),
             bodyVersionStore, _activityStructureService, registry).CompileAsync(new("version-1", WorkflowExecutableReferenceScope.Published,
             DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null, "body-"));
-        var bodyHash = ExecutableActivityTemplateBehaviorHasher.Compute(bodyExecutable.RootActivity, bodyExecutable.ResumeTargets,
+        var bodyHash = ExecutableActivityTemplateBehaviorHasher.Compute(bodyExecutable.RootActivity,
             [], [], bodyExecutable.RuntimeRequirements, bodyExecutable.StorageDriverRequirements, "body", new Dictionary<string, string>());
         var bodyTemplate = new ExecutableActivityTemplate("body-template", bodyHash, bodyExecutable.RootActivity,
-            bodyExecutable.ResumeTargets, [], [], bodyExecutable.RuntimeRequirements, "body", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch,
+            [], [], bodyExecutable.RuntimeRequirements, "body", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch,
             bodyExecutable.StorageDriverRequirements);
         var bodyContract = new DesignContract("1", [new("Text", "Text", new("String"), false, true, null, "elsa.json")], [], []);
         var bodyPublication = DefaultPublication(_writeLineActivity.Id, _writeLineActivity.DefinitionId, bodyContract, bodyTemplate,

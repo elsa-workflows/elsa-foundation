@@ -558,7 +558,6 @@ internal static partial class WorkflowActivationCrashRepairContract
             JsonSerializer.SerializeToElement(new { }),
             new Dictionary<string, RuntimeInputBinding>(),
             new Dictionary<string, string>()),
-        new Dictionary<string, WorkflowExecutableResumeTarget>(),
         Now,
         new Dictionary<string, string>(),
         IncidentStrategyBuiltIns.FaultReference);

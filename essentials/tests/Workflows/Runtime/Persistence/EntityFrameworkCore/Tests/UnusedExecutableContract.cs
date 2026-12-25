@@ -277,7 +277,7 @@ internal static class UnusedExecutableContract
             new ExecutableNode("root", "authored", "test/activity", "1.0.0",
                 new RuntimeActivityDescriptor("test", "1.0.0", JsonSerializer.SerializeToElement(new { })),
                 new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
-            new Dictionary<string, WorkflowExecutableResumeTarget>(), Now.AddYears(-1), new Dictionary<string, string>(),
+            Now.AddYears(-1), new Dictionary<string, string>(),
             inputContract: null, dependencies: children.Select(child =>
                 new WorkflowExecutableDependency(child.Identity.ArtifactId, child.Identity.ArtifactHash, ["root"])).ToArray(),
             incidentStrategy: IncidentStrategyBuiltIns.FaultReference);

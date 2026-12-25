@@ -175,7 +175,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             Assert.Equal("2", overlay.SchemaVersion);
             Assert.Equal("String", Assert.Single(overlay.MemberReads!).Value.Selection.SelectedType!.Alias);
             Assert.Contains(new RuntimeRequirement(RuntimeReadSelection.RequirementKey, "1"), template.RuntimeRequirements);
-            Assert.Equal(template.TemplateHash, ExecutableActivityTemplateBehaviorHasher.Compute(template.Root, template.ResumeTargets,
+            Assert.Equal(template.TemplateHash, ExecutableActivityTemplateBehaviorHasher.Compute(template.Root,
                 template.DirectDependencies, template.ClosedTemplates, template.RuntimeRequirements, template.StorageDriverRequirements,
                 template.ProviderFingerprint, template.CompatibilityMetadata));
             calls = shape.Calls;
@@ -264,7 +264,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
                 Assert.DoesNotContain(template.DirectDependencies, dependency => dependency.OccurrenceId == "assign");
                 Assert.Contains(new RuntimeRequirement(RuntimeReadSelection.RequirementKey, "1"), template.RuntimeRequirements);
                 Assert.Contains(new RuntimeRequirement("intrinsic", "2"), template.RuntimeRequirements);
-                Assert.Equal(template.TemplateHash, ExecutableActivityTemplateBehaviorHasher.Compute(template.Root, template.ResumeTargets,
+                Assert.Equal(template.TemplateHash, ExecutableActivityTemplateBehaviorHasher.Compute(template.Root,
                     template.DirectDependencies, template.ClosedTemplates, template.RuntimeRequirements, template.StorageDriverRequirements,
                     template.ProviderFingerprint, template.CompatibilityMetadata));
             });
@@ -295,7 +295,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         {
             Assert.DoesNotContain(template.DirectDependencies, dependency => dependency.OccurrenceOverlay?.MemberReads is { Count: > 0 });
             Assert.Contains(new RuntimeRequirement(RuntimeReadSelection.RequirementKey, "1"), template.RuntimeRequirements);
-            Assert.Equal(template.TemplateHash, ExecutableActivityTemplateBehaviorHasher.Compute(template.Root, template.ResumeTargets,
+            Assert.Equal(template.TemplateHash, ExecutableActivityTemplateBehaviorHasher.Compute(template.Root,
                 template.DirectDependencies, template.ClosedTemplates, template.RuntimeRequirements, template.StorageDriverRequirements,
                 template.ProviderFingerprint, template.CompatibilityMetadata));
         });
@@ -391,9 +391,9 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var requirements = local.RuntimeRequirements.Concat(closed.SelectMany(template => template.RuntimeRequirements)).Distinct().OrderBy(x => x.ConsumerKey, StringComparer.Ordinal).ThenBy(x => x.SchemaVersion, StringComparer.Ordinal).ToArray();
         var drivers = local.StorageDriverRequirements.Concat(closed.SelectMany(template => template.StorageDriverRequirements)).Distinct().OrderBy(x => x.DriverKey, StringComparer.Ordinal).ToArray();
         var compatibility = new Dictionary<string, string>();
-        var legacyHash = ExecutableActivityTemplateBehaviorHasher.Compute(local.ExecutableRoot!, local.TemplateLocalResumeTargets, dependencies,
+        var legacyHash = ExecutableActivityTemplateBehaviorHasher.Compute(local.ExecutableRoot!, dependencies,
             identities, requirements, drivers, local.ProviderFingerprint, compatibility);
-        var legacy = new ExecutableActivityTemplate("activity-template-" + legacyHash["sha256:".Length..], legacyHash, local.ExecutableRoot!, local.TemplateLocalResumeTargets,
+        var legacy = new ExecutableActivityTemplate("activity-template-" + legacyHash["sha256:".Length..], legacyHash, local.ExecutableRoot!,
             dependencies, identities, requirements, local.ProviderFingerprint, compatibility, DateTimeOffset.UnixEpoch, drivers);
 
         ActivityDefinitionVersion Store(ExecutableActivityTemplate template, string id, string version)
@@ -472,7 +472,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var retained = await Place(oldVersion, "old-after");
         Assert.Equal(RuntimeReadSelectionMode.DeferredFit, retained.Selection!.Mode);
         Assert.Null(retained.ConversionPlan);
-        Assert.Equal(legacyHash, ExecutableActivityTemplateBehaviorHasher.Compute(legacy.Root, legacy.ResumeTargets, legacy.DirectDependencies, legacy.ClosedTemplates,
+        Assert.Equal(legacyHash, ExecutableActivityTemplateBehaviorHasher.Compute(legacy.Root, legacy.DirectDependencies, legacy.ClosedTemplates,
             legacy.RuntimeRequirements, legacy.StorageDriverRequirements, legacy.ProviderFingerprint, legacy.CompatibilityMetadata));
     }
 
@@ -593,9 +593,9 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     {
         var executable = await TestCompiler.Create(new FakeVersionStore(WorkflowVersion(root)), versions, _activityStructureService, registry)
             .CompileAsync(new("version-1", WorkflowExecutableReferenceScope.Published, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null, dependency.Id + "-"));
-        var hash = ExecutableActivityTemplateBehaviorHasher.Compute(executable.RootActivity, executable.ResumeTargets,
+        var hash = ExecutableActivityTemplateBehaviorHasher.Compute(executable.RootActivity,
             [], [], executable.RuntimeRequirements, executable.StorageDriverRequirements, dependency.Id, new Dictionary<string, string>());
-        var template = new ExecutableActivityTemplate(dependency.Id + "-template", hash, executable.RootActivity, executable.ResumeTargets, [], [],
+        var template = new ExecutableActivityTemplate(dependency.Id + "-template", hash, executable.RootActivity, [], [],
             executable.RuntimeRequirements, dependency.Id, new Dictionary<string, string>(), DateTimeOffset.UnixEpoch, executable.StorageDriverRequirements);
         var contract = new DesignContract("1", dependency.Inputs.Select(input =>
             new Elsa.Activities.Design.Core.Models.ActivityInputContract(input.ReferenceKey, input.Name, input.Type, false, true, null, "elsa.json")).ToArray(), [],

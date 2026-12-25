@@ -133,7 +133,7 @@ describe("Executable Inspector context (spec 1193 FR-028)", () => {
       const url = String(input);
       if (url.includes("/executables/artifact-1")) return response({
         artifactId: "artifact-1", artifactHash: "sha256:abc", createdAt: "2026-06-18T01:00:00Z", rootActivityType: "Elsa.WriteLine",
-        rootActivityVersion: "1.0.0", nodeCount: 1, resumeTargetCount: 0, liveSourceReferenceCount: 1, retainedExecutionCount: 0,
+        rootActivityVersion: "1.0.0", nodeCount: 1, liveSourceReferenceCount: 1, retainedExecutionCount: 0,
         rootActivity: { executableNodeId: "exec-root", authoredActivityId: "root", activityType: "Elsa.WriteLine",
           activityTypeVersion: "1.0.0", structureKind: null, inputBindings: [], childSlots: [], connections: [] },
         metadata: {}, chosenReference: { sourceReferenceId: "ref-1", selection: "newest-live", layout: [] }, references: []

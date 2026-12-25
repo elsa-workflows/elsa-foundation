@@ -366,7 +366,6 @@ public sealed class ActivityPublicationPreflightParityTests
                     new Dictionary<string, RuntimeInputBinding>(),
                     new Dictionary<string, RuntimeOutputCapture>(),
                     new Dictionary<string, string>()),
-                new Dictionary<string, WorkflowExecutableResumeTarget>(),
                 [],
                 [],
                 [],

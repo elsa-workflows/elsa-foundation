@@ -3,7 +3,7 @@
   gap: var(--studio-page-gap);
   max-width: 52rem;
 }
-.studio-detail-page:focus, .studio-detail-sections:focus { outline: none; }
+.studio-detail-sections:focus { outline: none; }
 
 .studio-page-section {
   display: grid;
@@ -33,12 +33,15 @@
   padding: 0;
   border: 0;
 }
+/* A field that gets the focus scrolls into view above the save bar, not behind it. */
+.studio-detail-page > form > fieldset * { scroll-margin-block-end: var(--studio-save-bar-height, 0px); }
 
 /* Stays in view, so a change far up a long page can be saved from anywhere. */
 .studio-save-bar {
   position: sticky;
   /* Down to the edge of Studio's content area, whose padding would let the page show below the bar. */
   inset-block-end: calc(-1 * var(--studio-content-padding-block, 0px));
+  margin-block-end: calc(-1 * var(--studio-content-padding-block, 0px));
   z-index: 1;
   display: flex;
   flex-wrap: wrap;

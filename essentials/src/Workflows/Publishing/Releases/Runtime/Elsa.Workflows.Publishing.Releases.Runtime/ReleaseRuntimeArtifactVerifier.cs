@@ -40,7 +40,7 @@ internal sealed class ReleaseRuntimeArtifactVerifier(RuntimeCapturedContentCache
                     return ValueTask.FromResult(inspection.Facts(new(member.Key.Kind, workflow.Executable.Identity.ArtifactId), Version(workflow.Executable.Identity.ArtifactVersion)));
                 case ReleaseRuntimeCodecs.TemplateKind:
                     var template = cache.Template(content, member.Key); inspection.Scope(template.Scope);
-                    var hash = ActivityTemplateHasher.Compute(template.Template.Root, template.Template.ResumeTargets, template.Template.DirectDependencies,
+                    var hash = ActivityTemplateHasher.Compute(template.Template.Root, template.Template.DirectDependencies,
                         template.Template.ClosedTemplates, template.Template.RuntimeRequirements, template.Template.StorageDriverRequirements,
                         template.Template.ProviderFingerprint, template.Template.CompatibilityMetadata);
                     if (hash != template.Template.TemplateHash || template.Template.TemplateId != "activity-template-" + hash[7..])

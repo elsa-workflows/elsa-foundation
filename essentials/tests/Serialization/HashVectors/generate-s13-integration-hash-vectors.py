@@ -78,7 +78,7 @@ def generate():
                     structure=None, activityContract=contract, intrinsicKind=None, intrinsicVariable=None)
 
     def template_behavior(root):
-        return dict(schemaVersion='1', root=root, resumeTargets=[], directDependencies=[], closedTemplates=[], runtimeRequirements=[],
+        return dict(schemaVersion='1', root=root, directDependencies=[], closedTemplates=[], runtimeRequirements=[],
                     storageDriverRequirements=[], providerFingerprint='provider', compatibilityMetadata=[])
 
     for mask, contract in template_contracts:

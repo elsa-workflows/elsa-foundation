@@ -62,7 +62,7 @@ public sealed class KernelShellChildExecutableTests
                 Literal("CanStartWorkflow", true, "Boolean")]),
             Node("dispatch", Types.Dispatch, [Literal("WorkflowDefinitionId", child.Identity.DefinitionId),
                 Literal("WaitForCompletion", true, "Boolean")])));
-        WorkflowExecutable WithIdentity(WorkflowExecutableIdentity identity) => new(identity, source.RootActivity, source.ResumeTargets,
+        WorkflowExecutable WithIdentity(WorkflowExecutableIdentity identity) => new(identity, source.RootActivity,
             source.CreatedAt, source.CompatibilityMetadata, new(WorkflowExecutableInputContract.CurrentVersion, []), source.Dependencies,
             source.RuntimeRequirements, source.StorageDriverRequirements, source.IncidentStrategy);
         var scope = EmbeddedTenant.Bind(Scope.Value);
@@ -229,7 +229,7 @@ public sealed class KernelShellChildExecutableTests
             var old = ExecutableOf("reused-artifact-id", "reused-definition", WriteLine("first-body", Literal("text", "old")));
             var newRoot = WriteLine("replacement-body", Literal("text", "replacement"));
             var replacement = new WorkflowExecutable(old.Identity with { ArtifactHash = "different-full-hash" }, newRoot,
-                old.ResumeTargets, old.CreatedAt, old.CompatibilityMetadata, old.IncidentStrategy);
+                old.CreatedAt, old.CompatibilityMetadata, old.IncidentStrategy);
             var material = runtimeServices.GetRequiredService<IWorkflowExecutableStore>();
             await material.SaveAsync(old, token);
             var selectedStart = KernelWorkflowActor.Start(NativeExecutionModel.Start(MapPrototype(old)));

@@ -117,7 +117,6 @@ public sealed class ActivityTemplateSecretAdmissionTests
             "template-exact-write-line",
             "hash-exact-write-line",
             exactRoot,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal),
             [],
             [],
             [],

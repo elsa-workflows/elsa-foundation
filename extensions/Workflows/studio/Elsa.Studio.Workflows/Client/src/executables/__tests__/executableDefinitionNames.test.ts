@@ -46,7 +46,6 @@ function executable(overrides: Partial<WorkflowExecutableSummary> = {}): Workflo
     rootActivityType: "Elsa.Workflows.TestActivity",
     rootActivityVersion: "1",
     nodeCount: 1,
-    resumeTargetCount: 0,
     references: [],
     ...overrides
   };

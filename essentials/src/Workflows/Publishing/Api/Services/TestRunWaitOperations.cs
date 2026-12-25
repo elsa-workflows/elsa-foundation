@@ -62,24 +62,15 @@ internal sealed class TestRunWaitOperations(
     {
         var waits = await control.ReadAsync(run.Scope.Scope, run.Execution, token);
         var result = new List<TestRunWaitContext>();
-        var declared = run.Executable.ResumeTargets.Values.ToLookup(target => target.ExecutableNodeId, StringComparer.Ordinal);
         foreach (var wait in waits)
         {
             if (!run.Executable.NodesById.TryGetValue(wait.NodeId, out var node)) continue;
             var separator = wait.Event.IndexOf(':');
             if (separator <= 0) continue;
             var keyNamespace = wait.Event[..separator];
-            var targets = declared[wait.NodeId].Select(target => Context(target.ResumeTargetId)).ToArray();
-            if (targets.Length == 0)
-                result.Add(Context(WorkflowExecutableResumeTarget.ComposeScopedId(wait.NodeId, "wait:" + keyNamespace)));
-            else if (targets is [var only])
-                result.Add(only);
-            else if (targets.Where(candidate => drivers.Any(driver => driver.Supports(candidate))).ToArray() is [var supported])
-                result.Add(supported);
-
-            TestRunWaitContext Context(string target) => new(run.Executable, node,
-                new BookmarkState(wait.WaitId, run.Execution, wait.FrameId, wait.NodeId, target, keyNamespace,
-                    wait.Event, null, new Dictionary<string, string>(), run.Scope.CreatedAt, run.Scope.Scope.ExpiresAt));
+            result.Add(new(run.Executable, node,
+                new BookmarkState(wait.WaitId, run.Execution, wait.FrameId, wait.NodeId, $"{wait.NodeId}:wait:{keyNamespace}", keyNamespace,
+                    wait.Event, null, new Dictionary<string, string>(), run.Scope.CreatedAt, run.Scope.Scope.ExpiresAt)));
         }
         return result;
     }

@@ -22,7 +22,7 @@ public sealed class KernelPersistenceModeTests
 
         services = [];
         new WorkflowsRuntimeKernelFeature { DefaultPersistenceMode = PersistenceMode.Durable }.ConfigureServices(services);
-        var chosen = new WorkflowExecutable(executable.Identity, executable.RootActivity, executable.ResumeTargets,
+        var chosen = new WorkflowExecutable(executable.Identity, executable.RootActivity,
             executable.CreatedAt, executable.CompatibilityMetadata, executable.InputContract, executable.Dependencies,
             executable.RuntimeRequirements, executable.StorageDriverRequirements, executable.IncidentStrategy,
             persistenceMode: PersistenceMode.Ephemeral);

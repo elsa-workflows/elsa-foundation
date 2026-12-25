@@ -494,7 +494,6 @@ public sealed partial class ActivityDraftTestRunServiceTests
         id,
         hash,
         root,
-        new Dictionary<string, WorkflowExecutableResumeTarget>(),
         dependencies ?? [],
         [],
         [],

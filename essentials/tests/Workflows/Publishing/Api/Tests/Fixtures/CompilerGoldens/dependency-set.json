@@ -28,7 +28,6 @@
     "inputs": [],
     "version": 1
   },
-  "resumeTargets": [],
   "rootActivity": {
     "activityType": "Sample.Sequence",
     "activityTypeVersion": "1.0.0",

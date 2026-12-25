@@ -28,7 +28,6 @@ function executable(overrides: Partial<WorkflowExecutableSummary> = {}): Workflo
     rootActivityType: "Elsa.Sequence",
     rootActivityVersion: "1.0.0",
     nodeCount: 3,
-    resumeTargetCount: 0,
     ...overrides
   };
 }

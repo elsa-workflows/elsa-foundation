@@ -30,7 +30,7 @@ public sealed partial class WorkflowExecutableHashContractTests
         var root = new ExecutableNode("root", "root", "Test", "1", new RuntimeActivityDescriptor("test", "1", JsonSerializer.SerializeToElement(new { })),
             bindings, new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>());
         WorkflowExecutable Artifact(string hash, WorkflowValuePolicies? policies = null) => new(
-            new("artifact", "definition", "version", "1", hash), root, new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UnixEpoch,
+            new("artifact", "definition", "version", "1", hash), root, DateTimeOffset.UnixEpoch,
             new Dictionary<string, string>(), new(1, [new("input", new TypeReference(member ? "Any" : "String"), false)]), [], null, null,
             IncidentStrategyBuiltIns.FaultReference, null, null, policies);
         var old = Artifact("sha256:" + oldPin);

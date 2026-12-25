@@ -124,7 +124,6 @@ internal static class ActivityUpgradeSeed
                 DirectDependencyCount = 1,
                 ClosedTemplateCount = 1,
                 RuntimeRequirements = [],
-                ResumeTargetCount = 0,
                 Lifecycle = ActivityDefinitionVersionLifecycle.Active,
                 PublishedAt = Now,
                 CreatedAt = Now,

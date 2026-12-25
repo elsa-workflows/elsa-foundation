@@ -3,7 +3,7 @@ import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studi
 import { SettingsRoute } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/SettingsRoute";
 import type { StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import { createNotificationController, type StudioNotificationController } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
-import { StudioField } from "@elsa-workflows/studio-ui";
+import { StudioDetailPage, StudioField, StudioPageSection } from "@elsa-workflows/studio-ui";
 import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
 import { useCompactNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/useCompactNavigation";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
@@ -16,12 +16,14 @@ const focusNotices = searchParams.has("focus-notices");
 const nestedFocus = searchParams.has("nested-focus");
 const largeFrame = searchParams.has("large-frame");
 const shortFocus = searchParams.has("short-focus");
+const saveBar = searchParams.has("save-bar");
 
 /** Isolated layout contract using the real shell, nested content hooks and notification controller. */
 function FocusedSettingsFields({ controller }: { controller: StudioNotificationController }) {
   const { contentRef } = useCompactNavigation();
   const supportingText = searchParams.get("supporting-text");
   const [invalid, setInvalid] = useState(supportingText === "error");
+  const [saveError, setSaveError] = useState<string | null>(null);
   const fields = Array.from({ length: 12 }, (_, index) => <StudioField key={index} label={`Setting ${index + 1}`}
     description={supportingText && index === 11 ? "Use a readable name. Supporting instructions remain available while editing this field." : undefined}
     error={supportingText && invalid && index === 11 ? "This name is already in use. Choose a different name before saving." : undefined}
@@ -45,7 +47,10 @@ function FocusedSettingsFields({ controller }: { controller: StudioNotificationC
       <div style={{ height: 240 }} aria-hidden="true" />
       <div data-nested-focus-port style={{ height: 260, overflowY: "auto" }}>{fields}</div>
       <div style={{ height: 400 }} aria-hidden="true" />
-    </> : fields}
+    </> : saveBar ? <StudioDetailPage title="Item" subject="item" save={{ dirty: true, saving: false, error: saveError,
+      onSave: () => setSaveError("The settings could not be saved. Check your connection and try again."), onDiscard: () => setSaveError(null) }}>
+      <StudioPageSection title="Details">{fields}</StudioPageSection>
+    </StudioDetailPage> : fields}
   </div>;
 }
 
@@ -92,7 +97,7 @@ export function SettingsFixture() {
         navigation={navigation}
         onNavigate={navigate}
         renderSection={section => (
-          <section style={{ padding: 8 }}>
+          <section style={saveBar ? undefined : { padding: 8 }}>
             <h2>{section.label}</h2>
             {focusNotices ? <FocusedSettingsFields controller={notifications} /> : <p>{section.path} host page.</p>}
           </section>
