@@ -32,12 +32,6 @@ internal abstract class RootWorkerStatements
     internal abstract Task<int> MarkAsync(KernelDb db, WorkerRoot root, long epoch, bool trial, long scope, string[] ids,
         CancellationToken token);
 
-    /// <summary>
-    /// The terminal revision of the exact unretired root when it has ended under its state family, held until the transaction
-    /// ends where the engine locks rows.
-    /// </summary>
-    internal abstract Task<List<long>> ReadTerminalAsync(KernelDb db, WorkerRoot root, CancellationToken token);
-
     /// <summary>The first births of the roots that the pairs of <paramref name="tenants"/> and <paramref name="references"/> name.</summary>
     internal abstract Task<List<WorkerRoot>> BindRootsAsync(KernelDb db, string[] tenants, string[] references, CancellationToken token);
 
@@ -57,11 +51,6 @@ internal abstract class RootWorkerStatements
     /// Reads the pending creator of the root <paramref name="reference"/> for a worker turn that holds no pinned scope.
     /// </summary>
     internal abstract Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference, CancellationToken token);
-
-    /// <summary>
-    /// Settles an ended root's inputs where the store carries child workflows, and drains its child cascade.
-    /// </summary>
-    internal abstract Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs, long terminalRevision, CancellationToken token);
 
     /// <summary>
     /// The nodes whose lease is live at the statement's start, which admission pressure divides its budget by. One on an
@@ -114,24 +103,6 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
                 AND "Id" = ANY({ids}) AND "EventMatch" IS NULL AND NOT "Done"
             """, token);
 
-    // The terminal revision of the exact unretired root, share-locked until the transaction ends: Finished, or a status
-    // that its state family ends under the family's prefix. S5b-3b: in a parked-operator set a protected Delete ends a
-    // parked root Faulted under a terminal mark, so a Faulted root with its terminal mark has ended there too.
-    internal override Task<List<long>> ReadTerminalAsync(KernelDb db, WorkerRoot root, CancellationToken token)
-    {
-        return db.Database.SqlQuery<long>($"""
-            SELECT i."TerminalRevision" AS "Value" FROM "elsa_engine_actor" i
-            JOIN "elsa_engine_root" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
-            WHERE b."Tenant" = {root.Tenant} AND b."Reference" = {root.Reference} AND b."Actor" = {root.Actor}
-                AND b."Creation" = 1 AND i."Partition" = {root.Partition} AND NOT i."Retired"
-                AND (i."Status" = {(int)InstanceStatus.Finished} OR
-                    i."Status" IN ({(int)InstanceStatus.Cancelled}, {(int)InstanceStatus.Faulted})
-                        AND starts_with(i."State", {RootState.Prefix}))
-                AND i."TerminalAt" IS NOT NULL AND i."TerminalRevision" = i."Revision" FOR SHARE OF i
-            """).ToListAsync(token);
-    }
-
     internal override Task<List<WorkerRoot>> BindRootsAsync(KernelDb db, string[] tenants, string[] references,
         CancellationToken token) =>
         db.Database.SqlQuery<WorkerRoot>($"""
@@ -167,9 +138,6 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
         await using var pinned = await BeginPinnedRootOperationAsync(db, token);
         return await PostgresRootAdmission.ReadPendingCreatorAsync(db, tenant, reference, token);
     }
-
-    internal override Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs, long terminalRevision, CancellationToken token) =>
-        inputs.SettleAsync(db, terminalRevision, token);
 
     internal override Task<int> CountLiveNodesAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<int>("""
@@ -215,20 +183,6 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
                 AND "Id" IN (SELECT value FROM json_each({Json.Write(ids)})) AND "EventMatch" IS NULL AND NOT "Done"
             """, token);
 
-    internal override Task<List<long>> ReadTerminalAsync(KernelDb db, WorkerRoot root, CancellationToken token) =>
-        db.Database.SqlQuery<long>($"""
-            SELECT i."Revision" AS "Value" FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b
-                ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference"
-            WHERE b."Tenant" = {root.Tenant} AND b."Reference" = {root.Reference} AND b."Actor" = {root.Actor}
-                AND b."Creation" = 1 AND i."Partition" = {root.Partition} AND NOT i."Retired"
-                AND (i."Status" = {(int)InstanceStatus.Finished} OR
-                    i."Status" IN ({(int)InstanceStatus.Cancelled}, {(int)InstanceStatus.Faulted})
-                        AND instr(i."State", {RootState.Prefix}) = 1 AND i."ParkAt" IS NULL)
-                AND i."TerminalAt" IS NOT NULL
-                AND i."TerminalRevision" = i."Revision"
-            """).ToListAsync(token);
-
     // BindWorkerRootsAsync refuses every store but PostgreSQL before it reads.
     internal override Task<List<WorkerRoot>> BindRootsAsync(KernelDb db, string[] tenants, string[] references,
         CancellationToken token) =>
@@ -243,12 +197,6 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
 
     internal override Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
         ReadSqlitePendingCreatorAsync(db, tenant, reference, token);
-
-    internal override async Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs,
-        long terminalRevision, CancellationToken token) =>
-        await SettleSqliteRootInputsAsync(db, inputs.Root.Reference, new(inputs.Root.Actor, 1), inputs.Keys,
-            inputs.HeldOperator is null ? null : [inputs.HeldOperator], false, token, issue: inputs.Issue, ended: inputs.Root) &&
-            await DrainRootChildCascadeAsync(db, inputs.Root, inputs.Keys, inputs.ChildReference, inputs.ChildHandle, terminalRevision, token);
 
     // The SQLite runtime runs one node.
     internal override Task<int> CountLiveNodesAsync(KernelDb db, CancellationToken token) => Task.FromResult(1);

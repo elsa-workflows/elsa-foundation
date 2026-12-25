@@ -1,5 +1,8 @@
 using Kernel.Durable;
 using Microsoft.EntityFrameworkCore;
+using RootBirthEntity = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RootBirthEntity;
+using StoredActor = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity;
+using StoredMessage = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Kernel.EntityFramework;
 
@@ -27,19 +30,30 @@ public sealed partial class EfStore
         return new(null, new RefusedRootInput(root, refusal));
     }
 
+    /// <summary>Refuses one message without a turn, for example the start of a workflow that no host can run.</summary>
     private sealed record RefusedRootInput(WorkerRoot Root, Message Refused) : QualifiedRootCheckpoint(0)
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            var statements = RootRefusalStatements.For(db);
+            await using var engine = EngineDialect.For(db).Open(db);
             var key = Refused.InboxKey;
-            var row = await statements.ReadRefusedAsync(db, Root, key, token);
-            if (row is null) return false;
-            var envelope = key.Scope == 0
-                ? statements.DecodeCreator(row, true) with { FoundationRootBinding = (Root.Actor, Root.Tenant, Root.Reference) }
-                : DecodeRootInput(db, row, Root.Reference, issue: null);
-            if (envelope != Refused) return false;
-            return await statements.SettleAsync(db, Root, key, keep: row.KeepUntil is not null, token) == 1;
+            var births = engine.Set<RootBirthEntity>().Where(birth => birth.Tenant == Root.Tenant && birth.Reference == Root.Reference &&
+                birth.Actor == Root.Actor && birth.Partition == Root.Partition && birth.Creation == 1 && birth.Fingerprint == Root.Fingerprint);
+            var messages = engine.Set<StoredMessage>().Where(row => row.Id == key.Id && row.InboxScope == key.Scope && row.Target == Root.Actor &&
+                row.Partition == Root.Partition && !row.Done && row.EventMatch == null && row.Due <= db.FencedAt);
+            // A start can only be refused while the workflow does not exist yet.
+            messages = key.Scope == 0
+                ? messages.Where(row => births.Any(birth => birth.Creator == row.Id) && !engine.Set<StoredActor>().Any(actor => actor.Id == row.Target))
+                : messages.Where(row => births.Any());
+            if (await messages.SingleOrDefaultAsync(token) is not { } row || Decode(db, WorkflowInbox.ToKernel(row)) != Refused) return false;
+            WorkflowInbox.Settle(engine, row);
+            try { await engine.SaveChangesAsync(token); }
+            catch (DbUpdateConcurrencyException) { return false; }
+            return true;
         }
+
+        private Message Decode(KernelDb db, MessageEntity row) => Refused.InboxKey.Scope == 0
+            ? PostgresRootAdmission.DecodeCreator(row, children: true) with { FoundationRootBinding = (Root.Actor, Root.Tenant, Root.Reference) }
+            : DecodeRootInput(db, row, Root.Reference, issue: null);
     }
 }

@@ -270,25 +270,13 @@ public sealed partial class EfStore
         }
     }
 
+    /// <summary>The messages that an ended workflow still receives. <paramref name="SettledJobs"/> ended with it.</summary>
     internal sealed record TerminalRootInputs(WorkerRoot Root, IReadOnlyList<InboxKey> Keys, FoundationSelfIssuer? Issue,
         Message? HeldOperator, string[] SettledJobs, Func<string, CreationAddress, string>? ChildReference,
         Func<string, string>? ChildHandle) : QualifiedRootCheckpoint(0)
     {
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken)
-        {
-            var terminal = await RootWorkerStatements.For(db).ReadTerminalAsync(db, Root, cancellationToken);
-            if (terminal.Count != 1) return false;
-            if (SettledJobs.Length > 0 && await db.Messages.AnyAsync(m => m.Target == Root.Actor && m.Partition == Root.Partition &&
-                    m.InboxScope == RootTimedJobScope && SettledJobs.Contains(m.Id) && !m.Done, cancellationToken)) return false;
-            return await RootWorkerStatements.For(db).SettleEndedRootWithChildrenAsync(db, this, terminal[0], cancellationToken);
-        }
-
-        // The settle every engine shares. PostgreSQL also takes it for a root with children (RootWorkerStatements).
-        internal async Task<bool> SettleAsync(KernelDb db, long terminalRevision, CancellationToken cancellationToken) =>
-            (await CloseEndedChildRegistryAsync(db, Root, Keys, cancellationToken)) &&
-                await SettleRootInputsAsync(db, Root.Reference, new(Root.Actor, 1), Keys,
-                    HeldOperator is null ? null : [HeldOperator], Issue, false, cancellationToken) &&
-                (await DrainRootChildCascadeAsync(db, Root, Keys, ChildReference, ChildHandle, terminalRevision, cancellationToken));
+        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken) =>
+            EndedWorkflowWriter.TrySaveAsync(db, this, cancellationToken);
     }
 
     private sealed record PreparedRoot(TurnCommit? JournalTurn, QualifiedRootCheckpoint Checkpoint);
@@ -803,7 +791,7 @@ public sealed partial class EfStore
 
     private static bool IsRootJobInput(InboxKey key) => key.Scope > 0 || DeadlineActor(key) is not null;
 
-    private static bool SameInputs(IEnumerable<Message> inputs, IEnumerable<InboxKey> expected)
+    internal static bool SameInputs(IEnumerable<Message> inputs, IEnumerable<InboxKey> expected)
     {
         var keys = inputs.Select(m => m.InboxKey).ToArray();
         return keys.Length == expected.Count() &&

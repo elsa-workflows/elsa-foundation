@@ -24,13 +24,6 @@ internal abstract class ParkPublicationStatements
         : db.Database.IsSqlite() ? SqliteParkPublicationStatements.Instance
         : throw new NotSupportedException("Park publications have no statements for this database engine.");
 
-    /// <summary>
-    /// Marks the root's pending publication ticket <paramref name="id"/> at <paramref name="sequence"/> and
-    /// <paramref name="attempts"/> done and kept as consumed. Returns how many rows it kept.
-    /// </summary>
-    internal abstract Task<int> KeepAsync(KernelDb db, EfStore.WorkerRoot root, string id, long sequence, int attempts,
-        CancellationToken token);
-
     /// <summary>At most two of the root's kept publication tickets.</summary>
     internal abstract Task<List<KeptPublication>> ReadKeptAsync(KernelDb db, EfStore.WorkerRoot root, CancellationToken token);
 
