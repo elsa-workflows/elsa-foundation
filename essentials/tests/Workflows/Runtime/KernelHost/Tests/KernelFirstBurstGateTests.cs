@@ -1,112 +1,84 @@
 using System.Text.Json.Nodes;
-using Elsa.Activities.Primitives;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
-using Kernel.Native;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 /// <summary>Which published workflows may run their first burst on the local owner before the run is recorded.</summary>
 public sealed class KernelFirstBurstGateTests
 {
-    private static bool Admits(Node root) => KernelPublishedRunDispatcher.IsOwnerFirstBurst(Wf.Workflow("gate", root));
+    private static bool Admits(ExecutableNode root) =>
+        KernelPublishedRunDispatcher.IsOwnerFirstBurst(MapShipped(Executable(root, Variable("v-name", "name"))));
 
     [Fact]
-    public void The_stock_WriteLine_registration_declares_first_burst()
+    public void Three_shipped_activities_have_no_effect_and_only_a_delay_waits_on_nothing_but_a_timer()
     {
-        var services = new ServiceCollection();
-        new ActivitiesPrimitivesFeature().ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
-        using var scope = provider.CreateScope();
-        var registration = Assert.Single(scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>(),
-            candidate => candidate.ImplementationType == typeof(Elsa.Activities.Primitives.Activities.WriteLine));
+        var shipped = FixtureActivityRegistry(KernelHostCapabilities.All).All.Select(registration => registration.Descriptor).ToArray();
 
-        Assert.True(registration.Descriptor.EffectFree);
-        Assert.Null(NativeExecutableMapper.FindPrototype(registration));
+        Assert.Equal([Types.Parallel, Types.Sequence, Types.WriteLine], shipped.Where(activity => activity.EffectFree).Select(activity => activity.Type).Order());
+        Assert.Equal([Types.Delay], shipped.Where(activity => activity.WaitsOnTimerOnly).Select(activity => activity.Type));
     }
 
     [Fact]
-    public void The_registered_trait_takes_precedence_over_the_native_type()
+    public void Activities_without_effects_and_with_literal_inputs_are_admitted()
     {
-        Assert.True(Admits(new Node("eligible", typeof(Inline)) { RegisteredFirstBurst = true }));
-        Assert.False(Admits(new Node("undeclared", typeof(WriteLine)) { RegisteredFirstBurst = false }));
-        Assert.False(Admits(TestWf.AsBackground(new Node("background", typeof(SendHttpRequest)) { RegisteredFirstBurst = true })));
-        Assert.False(Admits(new Node("external", typeof(RegisteredLeaf))
-        {
-            Hosted = new HostedActivityRef("Tests.External", External: true),
-            RegisteredFirstBurst = true
-        }));
+        Assert.True(Admits(Sequence("root", Line("one", "first"), Line("two", "second"))));
+        Assert.True(Admits(Parallel("fork", Line("left", "l"), Line("right", "r"))));
+        Assert.True(Admits(Sequence("root", Parallel("fork", Sequence("branch", Line("deep", "d")), Line("flat", "f")))));
+        Assert.True(Admits(Sequence("empty")));
+        Assert.True(Admits(Line("null-text", null)));
     }
 
     [Fact]
-    public void Declared_activity_types_with_literal_inputs_are_admitted()
+    public void Any_other_activity_keeps_the_workflow_out()
     {
-        Assert.True(Admits(TestWf.Sequence("root", TestWf.WriteLine("one", "first"), TestWf.WriteLine("two", "second"))));
-        Assert.True(Admits(TestWf.Parallel("fork", null, TestWf.WriteLine("left", "l"), TestWf.WriteLine("right", "r"))));
-        Assert.True(Admits(TestWf.Parallel("fork", 1, TestWf.WriteLine("left", "l"), TestWf.WriteLine("right", "r"))));
-        Assert.True(Admits(TestWf.Sequence("root", TestWf.Parallel("fork", null, TestWf.Sequence("branch", TestWf.WriteLine("deep", "d")), TestWf.WriteLine("flat", "f")))));
-        Assert.True(Admits(TestWf.Sequence("empty")));
-        Assert.True(Admits(TestWf.WriteLine("null-text", Binding.Literal(null))));
-    }
-
-    [Fact]
-    public void The_declaration_is_on_the_activity_type()
-    {
-        Assert.True(typeof(Sequence).IsDefined(typeof(EffectFreeAttribute), false));
-        Assert.True(typeof(Kernel.Native.Parallel).IsDefined(typeof(EffectFreeAttribute), false));
-        Assert.True(typeof(WriteLine).IsDefined(typeof(EffectFreeAttribute), false));
-        // A Delay waits, so it is not effect-free. It declares that its wait is a timer of the workflow itself.
-        Assert.True(typeof(Delay).IsDefined(typeof(TimerWaitAttribute), false));
-        foreach (var type in new[] { typeof(Event), typeof(Kernel.Native.Timer), typeof(Cron), typeof(Sequence), typeof(WriteLine), typeof(DispatchWorkflow) })
-            Assert.False(type.IsDefined(typeof(TimerWaitAttribute), false), type.Name);
-        // None of these is effect-free: loops, waits, output, scripts and anything that sends or calls out.
-        foreach (var type in new[] { typeof(While), typeof(For), typeof(ForEach), typeof(Do), typeof(Delay), typeof(Event), typeof(Kernel.Native.Timer),
-            typeof(PublishEvent), typeof(DispatchWorkflow), typeof(Elsa.Activities.Scripting.Activities.RunJavaScript), typeof(SendEmail), typeof(CallService), typeof(HttpEndpoint),
-            typeof(WriteLines), typeof(If), typeof(Switch), typeof(Flowchart) })
-            Assert.False(type.IsDefined(typeof(EffectFreeAttribute), false), type.Name);
-    }
-
-    [Fact]
-    public void An_undeclared_activity_type_anywhere_keeps_the_workflow_out()
-    {
-        Assert.False(Admits(TestWf.Sequence("root", TestWf.WriteLine("one", "first"), Wf.Node<Event>("wait"))));
-        Assert.False(Admits(TestWf.Parallel("fork", null, TestWf.WriteLine("left", "l"), Wf.Node<Kernel.Native.Timer>("right"))));
-        Assert.False(Admits(TestWf.While("loop", true, TestWf.WriteLine("body", "again"))));
-        Assert.False(Admits(TestWf.WriteLines("lines", Binding.Literal(new[] { "a", "b" }))));
+        var wait = Node("wait", Types.Event, [Literal("EventName", "ready", "String"), Literal("CanStartWorkflow", false, "Boolean")]);
+        Assert.False(Admits(Sequence("root", Line("one", "first"), wait)));
+        Assert.False(Admits(Parallel("fork", Line("left", "l"), wait)));
+        Assert.False(Admits(Node("loop", Types.While, [Literal("Condition", true, "Boolean")], Structure("elsa.while.structure", new { body = "body" }),
+            [Slot("While.Body", Line("body", "again"))])));
+        Assert.False(Admits(Node("lines", Types.WriteLines, [Literal("Lines", new[] { "a", "b" })])));
     }
 
     [Fact]
     public void A_delay_with_a_literal_duration_is_admitted()
     {
-        Assert.True(Admits(TestWf.Sequence("root", TestWf.WriteLine("before", "b"), TestWf.Delay("wait", 100), TestWf.WriteLine("after", "a"))));
-        Assert.True(Admits(TestWf.Delay("only", 1)));
+        Assert.True(Admits(Sequence("root", Line("before", "b"), Delay("wait"), Line("after", "a"))));
+        Assert.True(Admits(Delay("only")));
         // The gate does not count timers. A burst that arms two is refused by the owner and recorded by durable admission.
-        Assert.True(Admits(TestWf.Parallel("fork", null, TestWf.Delay("left", 100), TestWf.Delay("right", 100))));
-        Assert.False(Admits(TestWf.Sequence("root", TestWf.Delay("wait", Binding.Expr("50 + 50")))));
+        Assert.True(Admits(Parallel("fork", Delay("left"), Delay("right"))));
+        Assert.False(Admits(Sequence("root", Node("wait", Types.Delay, [VariableRead("Duration", "v-name")]))));
     }
 
     [Fact]
     public void An_input_that_is_not_a_short_literal_keeps_the_workflow_out()
     {
-        Assert.False(Admits(TestWf.WriteLine("variable", Binding.Var("name"))));
-        Assert.False(Admits(TestWf.WriteLine("expression", Binding.Expr("1 + 1"))));
-        Assert.False(Admits(TestWf.WriteLine("host", Binding.Host("JavaScript", "'text'"))));
-        Assert.False(Admits(TestWf.WriteLine("result", Binding.Result("other"))));
-        Assert.False(Admits(TestWf.WriteLine("object", Binding.Literal(new JsonObject { ["text"] = "nested" }))));
-        Assert.False(Admits(TestWf.WriteLine("array", Binding.Literal(new JsonArray("a")))));
-        Assert.True(Admits(TestWf.WriteLine("long", new string('x', 4_096))));
-        Assert.False(Admits(TestWf.WriteLine("longer", new string('x', 4_097))));
+        Assert.False(Admits(WriteLine("variable", VariableRead("text", "v-name"))));
+        Assert.False(Admits(WriteLine("expression", Expression("text", "JavaScript", "'text'", "String"))));
+        Assert.False(Admits(WriteLine("object", Literal("text", new { text = "nested" }))));
+        Assert.False(Admits(WriteLine("array", Literal("text", new[] { "a" }))));
+        Assert.True(Admits(Line("long", new string('x', 4_096))));
+        Assert.False(Admits(Line("longer", new string('x', 4_097))));
         // A literal that is not a string is measured by its JSON text.
-        Assert.True(Admits(TestWf.WriteLine("number", Binding.Literal(JsonNode.Parse("1" + new string('0', 4_095))))));
-        Assert.False(Admits(TestWf.WriteLine("long-number", Binding.Literal(JsonNode.Parse("1" + new string('0', 4_096))))));
+        Assert.True(Admits(WriteLine("number", Literal("text", JsonNode.Parse("1" + new string('0', 4_095))))));
+        Assert.False(Admits(WriteLine("long-number", Literal("text", JsonNode.Parse("1" + new string('0', 4_096))))));
     }
 
     [Fact]
     public void More_than_32_nodes_keep_the_workflow_out()
     {
-        Node Lines(int count) => TestWf.Sequence("root", [.. Enumerable.Range(0, count).Select(index => TestWf.WriteLine("line-" + index, "text"))]);
+        ExecutableNode Lines(int count) => Sequence("root", [.. Enumerable.Range(0, count).Select(index => Line("line-" + index, "text"))]);
         Assert.True(Admits(Lines(31)));
         Assert.False(Admits(Lines(32)));
     }
+
+    private static ExecutableNode Line(string id, string? text) => WriteLine(id, Literal("text", text, "String"));
+
+    private static ExecutableNode Delay(string id) => Node(id, Types.Delay, [Literal("Duration", "00:00:01", "TimeSpan")]);
+
+    private static ExecutableNode Parallel(string id, params ExecutableNode[] branches) => Node(id, Types.Parallel,
+        structure: Structure("elsa.parallel.structure", new { branches = branches.Select(branch => new { name = branch.ExecutableNodeId, activity = branch.ExecutableNodeId }) }),
+        slots: [.. branches.Select(branch => Slot($"Parallel.Branch[{branch.ExecutableNodeId}]", branch))]);
 }

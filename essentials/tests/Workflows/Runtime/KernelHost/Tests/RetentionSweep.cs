@@ -18,7 +18,7 @@ internal static class RetentionSweep
         var applied = await store.RetentionPolicies.TryApplyRetentionPolicyAsync(tenant, policy.Revision, new(Finished: TimeSpan.Zero),
             long.MaxValue, cancellationToken: token);
         Assert.Equal(Contract.ActorRetentionPolicyChangeOutcome.Applied, applied.Outcome);
-        var actor = new WorkflowActor([new NativeExecutionModel(services.GetRequiredService<KernelServing>().Registry)]);
+        var actor = new WorkflowActor([new NativeExecutionModel(services.GetRequiredService<KernelServing>().Registry, new FixtureNativeOptions())]);
         Assert.InRange((await store.RetentionPolicies.DeleteExpiredAsync(tenant, actor, 100, cancellationToken: token)).Deleted, 1, 100);
     }
 }

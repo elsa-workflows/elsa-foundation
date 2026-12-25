@@ -38,8 +38,8 @@ internal static class PostgresRootRetirementChecks
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("finish", TestWf.Sequence("instant")))
-            .Add(Wf.Workflow("protect", Wf.Node<Idle>("idle")));
-        var model = new ProtectedReceiptModel(new NativeExecutionModel(registry));
+            .Add(Wf.Workflow("protect", TestWf.Node<Idle>("idle")));
+        var model = new ProtectedReceiptModel(new NativeExecutionModel(registry, new NativeOptions()));
         var actorType = new PublicActor([model]);
 
         var target = await Start("first", "finish");

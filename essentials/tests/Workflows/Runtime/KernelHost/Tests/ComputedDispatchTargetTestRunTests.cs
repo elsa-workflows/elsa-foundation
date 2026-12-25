@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.Diagnostics;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using Declared = Elsa.Activities;
 using Native = Kernel.Native;
@@ -50,7 +50,7 @@ public sealed class ComputedDispatchTargetTestRunTests
     }
 
     private static Native.Workflow Child(string artifact) =>
-        new(artifact, new Native.Node("child-root", typeof(Native.WriteLine)), definition: "child-definition") { ExecutableSelection = "selection-" + artifact };
+        new(artifact, MapShipped(Executable(Sequence("child-root"))).Root, definition: "child-definition") { ExecutableSelection = "selection-" + artifact };
 
     private static async Task<NativeTurn> RunAsync(string target, string? testScopeId, Native.ServedDefinition served)
     {

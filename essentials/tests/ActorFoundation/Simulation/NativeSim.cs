@@ -412,7 +412,6 @@ public static class NativeSwitch
     {
         [NativeFlaw.NoDeadPaths] = "G3", [NativeFlaw.NoRoundReset] = "G2", [NativeFlaw.DeadPathRunsNode] = "G1", [NativeFlaw.CancelLeavesPaths] = "G5",
         [NativeFlaw.UnstableEffectKey] = "N7", [NativeFlaw.NodelessEffectKey] = "N7", [NativeFlaw.PathlessEffectKey] = "N7", [NativeFlaw.TurnLocalJoinOrdinal] = "N7",
-        [NativeFlaw.FlatRetryGeneration] = "N7",   // the sweep's mix has no retry; the smoke's double-retry shape shows it bites
         [NativeFlaw.FreshTurnSwapsLoopKeys] = "N7",
     };
 }

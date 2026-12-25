@@ -5,7 +5,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
@@ -48,7 +48,6 @@ public sealed class RegisteredFlowchartTests
         var store = new InMemoryWorkflowExecutableStore();
         await store.SaveAsync(executable);
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        Assert.False(workflow.InterventionRequested);
         var calls = new List<string>();
         var repaired = false;
         Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
@@ -268,7 +267,7 @@ public sealed class RegisteredFlowchartTests
 
     private static Contract.Message Retry(Native.Frame source, string operation) =>
         new(operation, Native.NativeRetry.Kind, JsonSerializer.Serialize(
-            new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item") { RequireSelective = true }));
+            new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item")));
 
     private static ExecutableNode Line(string id) =>
         WriteLine(id, Literal("text", id, "String"));

@@ -59,7 +59,7 @@ internal static partial class NativeHttpEdgeChecks
             .Add(Wf.Workflow("fault", TestWf.Sequence("main",
                 PrototypeHttp.HttpEndpoint("start", "fault"),
                 PrototypeHttp.Respond("held-response", "should not reach the caller", 201),
-                Wf.Node<Fails>("fail"))))
+                TestWf.Node<Fails>("fail"))))
             .Add(Wf.Workflow("hello", TestWf.Sequence("main",
                 PrototypeHttp.HttpEndpoint("start", "hello", "GET"),
                 PrototypeHttp.Respond("greeting", Binding.Expr("'hello ' + $start.Query.name"), headers: Binding.Literal(new JsonObject
@@ -93,7 +93,7 @@ internal static partial class NativeHttpEdgeChecks
                 PrototypeHttp.HttpEndpoint("start", "bad-headers"),
                 PrototypeHttp.Respond("refused", "never sent", headers: Binding.Literal(new JsonObject { ["Content-Type"] = "text/html" })))));
         var routes = new HttpRoutes(registry);
-        var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry)]), (requests, node)),
+        var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]), (requests, node)),
             new WorkerOptions { Lease = TimeSpan.FromMinutes(2), Monotonic = () => Now() - initial, Transport = transport, Flaws = flaws });
         await using var activation = await new DurableHost([worker]).ActivateAsync(0, token)
             ?? throw new InvalidOperationException("The Embedded owner could not activate.");
@@ -524,7 +524,7 @@ internal static partial class NativeHttpEdgeChecks
 
     public sealed class Fails : Activity
     {
-        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) =>
+        protected override ValueTask<Transition> ExecuteAsync(TestContext context) =>
             throw new InvalidOperationException("The authored response turn fails.");
     }
 }

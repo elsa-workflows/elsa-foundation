@@ -47,21 +47,19 @@ internal static class PostgresRootOperatorChecks
                 await admission.ReadDueRootOperatorAsync("blue", b.Id, ct) is null, "a pending creator admits the command and a due read excludes its future deadline");
             var completed = (await runtime.StartAsync(blue, "completed", NativeExecutionModel.Start("terminal"), cancellationToken: ct)).Actor!.Value;
             var host = await PostgresNativeRootOwner.PreparePartitionAsync(store, "operator-preview", 0,
-                new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()).Add(Wf.Workflow("terminal", Wf.Node<PurchaseFlowchart.Approval>("approval"))), 8, ct);
+                new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()).Add(Wf.Workflow("terminal", TestWf.Node<Gate>("approval"))), 8, ct);
             await using (var owner = await host.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected a new partition owner."))
             {
                 while (await basic.GetAsync(blue, a, ct) is null || await basic.GetAsync(blue, b, ct) is null || await store.ReadFirstRootAsync(PostgresMultiRootClient.Secondary, c.Id, ct) is null ||
                     await basic.GetAsync(blue, completed, ct) is null) await Pass(owner);
-                var ending = (await store.ReadFirstRootAsync("blue", completed.Id, ct))!;
-                var frame = Json.Read<NativeState>(ending.State!).Frames.Values.Single().Id;
-                await PostgresMultiRootClient.Send(basic, blue, completed, "finish", Json.Write(new CompositeSignal(frame, "approve", "done")),
+                await PostgresMultiRootClient.Send(basic, blue, completed, "finish", Gate.Open("approval", "done"),
                     Contract.AdmissionOutcome.Accepted, ct);
                 Check((await Send(blue, completed, "pending-terminal-op", Contract.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Accepted,
                     "a waiting root admits Suspend after its final ordinary input");
                 var command = (await admission.ReadDueRootOperatorAsync(blue.Tenant, completed.Id, ct))!;
                 while (await admission.ReadDueRootOperatorAsync(blue.Tenant, completed.Id, ct) is not null) await Pass(owner);
                 var terminal = await Image(completed);
-                Check(terminal.Status == InstanceStatus.Finished && terminal.Revision == ending.Revision + 1 && !terminal.Suspended &&
+                Check(terminal.Status == InstanceStatus.Finished && terminal.Revision == 2 && !terminal.Suspended &&
                     await Settled(command, currentCheckpoint: false), "an admitted Suspend after terminal completion settles without a new checkpoint");
 
             }
@@ -83,7 +81,7 @@ internal static class PostgresRootOperatorChecks
                 "an authorized exact-ref suspension is admitted");
             Check((await basic.SendAsync(blue, new Contract.Target.Ref(a), SuspendId, Contract.Kinds.Suspend, cancellationToken: ct)).Outcome ==
                 Contract.AdmissionOutcome.Refused, "replay checks the current host grant");
-            await Approve(a, "after-command", "Ada");
+            await Approve(a, "after-command", DirectApprovalWorkflow.First, "Ada");
             Check((await Send(blue, a, "pause-again", Contract.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Accepted,
                 "an ordinary approval and repeated Suspend are queued behind the command");
             Check((await Send(blue, b, SuspendId, Contract.Kinds.Resume)) is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var replay } && replay == a,
@@ -122,7 +120,7 @@ internal static class PostgresRootOperatorChecks
                 new WorkflowRegistry().Add(DirectApprovalWorkflow.Build()), ct);
             await using var owner = await host.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected a new partition owner.");
             Check(((Worker)owner).Epoch > epoch, "a fresh owner opens the suspended root at a higher epoch");
-            await Approve(root, "while-suspended", "Grace");
+            await Approve(root, "while-suspended", DirectApprovalWorkflow.Second, "Grace");
             for (var i = 0; i < 3; ++i) await Pass(owner);
             var pending = await admission.ReadPendingDirectAsync(blue.Tenant, root.Id, ct);
             Check(pending.Select(message => message.Id).SequenceEqual(["after-command", "while-suspended"]) &&
@@ -146,7 +144,7 @@ internal static class PostgresRootOperatorChecks
             } while (from is not null);
             Check(finished.Revision >= suspended.Revision + 2 && !HeaderSuspended(finished.TypeData) &&
                 entries.Where(entry => entry.Entry.StartsWith("\"approved:", StringComparison.Ordinal)).Select(entry => Json.Read<string>(entry.Entry))
-                    .SequenceEqual(["approved:after-command", "approved:while-suspended"]) && entries[^1].Entry == Json.Write("end") &&
+                    .SequenceEqual(["approved:first", "approved:second"]) && entries[^1].Entry == Json.Write("end") &&
                 (await admission.ReadPendingDirectAsync(blue.Tenant, root.Id, ct)).Count == 0,
                 "the resumed Native frame completes after both original approvals in order and once each");
             var occurrence = command.InboxKey.Id;
@@ -178,7 +176,7 @@ internal static class PostgresRootOperatorChecks
         var ordered = await admission.ReadPendingDirectAsync("blue", refs[0].Id, ct);
         var independent = (await admission.ReadPendingDirectAsync("blue", refs[1].Id, ct)).Single();
         Check(await admission.ReadDueRootOperatorAsync("blue", refs[2].Id, ct) is null &&
-            ordered is [{ Id: "before-command", Payload: "first", Operator: null }, { Id: "after-command", Kind: CompositeSignal.Kind, Operator: null }], "operator occurrences stay in their tenant and outside ordinary reads");
+            ordered is [{ Id: "before-command", Payload: "first", Operator: null }, { Id: "after-command", Kind: NativeKinds.Resume, Operator: null }], "operator occurrences stay in their tenant and outside ordinary reads");
         await using (var db = Open())
         {
             Check(await db.Messages.CountAsync(m => m.InboxScope == InboxKey.FoundationOccurrenceScope && m.Id.StartsWith("operator/") && !m.Done, ct) == 8 &&
@@ -360,13 +358,8 @@ internal static class PostgresRootOperatorChecks
 
         async Task<EfStore.RootImage> Image(Contract.ActorRef root) => (await store.ReadFirstRootAsync(blue.Tenant, root.Id, ct))!;
 
-        async Task Approve(Contract.ActorRef root, string id, string name)
-        {
-            var image = await Image(root);
-            var frame = Json.Read<NativeState>(image.State!).Frames.Values.Single().Id;
-            await PostgresMultiRootClient.Send(basic, blue, root, id, Json.Write(new CompositeSignal(frame, "approve", name)),
-                Contract.AdmissionOutcome.Accepted, ct);
-        }
+        Task Approve(Contract.ActorRef root, string id, string approval, string name) =>
+            PostgresMultiRootClient.Send(basic, blue, root, id, Gate.Open(approval, name), Contract.AdmissionOutcome.Accepted, ct);
 
         ValueTask<Contract.Admission> Send(Contract.BoundScope scope, Contract.ActorRef actor, string id, string kind, Contract.AddOptions? add = null) =>
             operatorApi.SendAsync(scope, new Contract.Target.Ref(actor), id, kind, options: add, cancellationToken: ct);

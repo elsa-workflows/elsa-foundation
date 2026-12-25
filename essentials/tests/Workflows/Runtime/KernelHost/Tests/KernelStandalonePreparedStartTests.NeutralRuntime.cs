@@ -29,7 +29,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
 using Contract = Kernel.Foundation.Contracts;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -148,7 +148,6 @@ public sealed partial class KernelStandalonePreparedStartTests
                 services.AddSingleton<TimeProvider>(clock);
                 services.AddSingleton<IWellKnownTypeRegistry, KernelPublishedExecuteTests.FixtureTypes>();
                 new EventsFeature().ConfigureServices(services);
-                new ActivitiesPrimitivesFeature().ConfigureServices(services);
                 WorkflowPublicationDefaults.Add(services);
                 new RuntimeArtifactsEntityFrameworkCoreFeature
                 {
@@ -175,7 +174,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability>(new PublishedEventAvailability(relayScope));
                 var kernel = new WorkflowsRuntimeKernelFeature();
                 kernel.ConfigureServices(services);
-                Compiled.RegisterFixtureActivities(services);
+                Compiled.InstallActivities(services);
                 kernel.PostConfigureServices(services);
                 return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             }

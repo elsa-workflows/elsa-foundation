@@ -24,7 +24,7 @@ public static partial class ExternalAuthenticationApi
         var api = endpoints.MapEndpointGroup(typeof(ExternalAuthenticationApiFeature).Assembly.GetName().Name!, ExternalAuthenticationApiJsonContext.WireContext, tag: "Identity");
         api.MapUnboundOperation("GET", ManagementPath + "/users", "ExternalIdentityUsers", typeof(ManagedIdentityUsersResponse), 200, null,
                 context => Run(context, InspectUsers, 65536), name: "ExternalIdentityUsers", containFailures: false)
-            .DisableCookieRedirect().RequirePermission(DefaultIdentityPermissionKeys.IdentityUsersRead);
+            .RequirePermission(DefaultIdentityPermissionKeys.IdentityUsersRead);
         Map("GET", "/users/{userId}/sessions", "Sessions", typeof(ManagedSessionPage), InspectSessions,
             DefaultIdentityPermissionKeys.IdentitySessionsRead, DefaultIdentityPermissionKeys.IdentityUsersRead);
         Map("GET", "/users/{userId}/links", "Links", typeof(ManagedIdentityLinkPage), InspectLinks,
@@ -41,7 +41,7 @@ public static partial class ExternalAuthenticationApi
         {
             var endpoint = api.MapUnboundOperation(method, ManagementPath + suffix, "ExternalIdentity" + name, response, 200, null,
                     context => Run(context, handler, 65536), name: "ExternalIdentity" + name, containFailures: false)
-                .DisableCookieRedirect().RequireAllPermissions(permission, otherPermission);
+                .RequireAllPermissions(permission, otherPermission);
             if (request is not null) endpoint.WithMetadata(new AcceptsMetadata(["application/json"], request, false));
         }
     }

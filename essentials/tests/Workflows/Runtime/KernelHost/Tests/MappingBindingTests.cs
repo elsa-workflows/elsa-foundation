@@ -1,7 +1,7 @@
 using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -18,7 +18,7 @@ public sealed class MappingBindingTests
             Node("script", Types.RunJavaScript, [Literal("script", "return 1;", "String")]),
         };
         var consumers = reads.Select((read, index) => WriteLine($"w{index}", read));
-        return MapPrototype(Executable(Sequence("root", [.. producers, .. consumers]), Variable("v-order", "order"), Variable("v-n", "n", 1, "Int32")));
+        return MapShipped(Executable(Sequence("root", [.. producers, .. consumers]), Variable("v-order", "order"), Variable("v-n", "n", 1, "Int32")));
     }
 
     private static Native.Binding Read(Native.Workflow workflow, int index) => workflow.Nodes[$"w{index}"].Inputs["text"];
@@ -71,7 +71,7 @@ public sealed class MappingBindingTests
         // Spec 1232: the kernel's expression and script requests read the policy from the workflow.
         var executable = WithUndefinedAsNull(Executable(Sequence("root", WriteLine("w", Literal("text", "plain", "String")))), undefinedAsNull);
 
-        Assert.Equal(undefinedAsNull, MapPrototype(executable).UndefinedAsNull);
+        Assert.Equal(undefinedAsNull, MapShipped(executable).UndefinedAsNull);
     }
 
     [Fact]
@@ -85,11 +85,11 @@ public sealed class MappingBindingTests
             Result("text", "http", "ParsedContent"),
             Result("text", "script", "result"));
 
-        Assert.Equal(new Native.ResultBinding("wait", "Payload"), Read(workflow, 0));
-        Assert.Equal(new Native.ResultBinding("wait", "Payload") { Member = new("amount") }, Read(workflow, 1));
-        Assert.Equal(new Native.ResultBinding("wait", "EventName"), Read(workflow, 2));
-        Assert.Equal(new Native.ResultBinding("http", "Request") { Member = new("method") }, Read(workflow, 3));
-        Assert.Equal(new Native.ResultBinding("http", "Body"), Read(workflow, 4));
+        Assert.Equal(new Native.ResultBinding("wait", "payload"), Read(workflow, 0));
+        Assert.Equal(new Native.ResultBinding("wait", "payload") { Member = new("amount") }, Read(workflow, 1));
+        Assert.Equal(new Native.ResultBinding("wait", "eventName"), Read(workflow, 2));
+        Assert.Equal(new Native.ResultBinding("http", "request") { Member = new("method") }, Read(workflow, 3));
+        Assert.Equal(new Native.ResultBinding("http", "parsedContent"), Read(workflow, 4));
         Assert.Equal(new Native.ResultBinding("script", "value"), Read(workflow, 5));
     }
 
@@ -115,7 +115,7 @@ public sealed class MappingBindingTests
         var mapped = script.Parameters.ToDictionary(p => p.Name, p => p.Value);
         Assert.Equal(new Native.VariableBinding("order"), mapped["order"]);
         Assert.Equal(new Native.VariableBinding("input", "Order"), mapped["request"]);
-        Assert.Equal(new Native.ResultBinding("wait", "Payload"), mapped["paid"]);
+        Assert.Equal(new Native.ResultBinding("wait", "payload"), mapped["paid"]);
         Assert.Equal("Hello", Assert.IsType<Native.LiteralBinding>(mapped["greeting"]).Value!.GetValue<string>());
         Assert.Equal(new Native.InstanceBinding(Native.InstanceField.Id), mapped["instance"]);
         Assert.Equal(new Native.InstanceBinding(Native.InstanceField.CorrelationId), mapped["correlation"]);
@@ -155,9 +155,9 @@ public sealed class MappingBindingTests
             Node("each", Types.ForEach, [Literal("Collection", new[] { 1, 2 })], Structure("elsa.foreach.structure", new { body = "item" }),
                 [Slot("ForEach.Body", WriteLine("item", Expression("text", "JavaScript", "variables[args.key]", "String", fallback: inLoop)))]),
             MappingStructureTests.Graph("approve", out _, assigned: Expression("value", "JavaScript", "variables[args.key]", "Int32", fallback: inBody)));
-        var workflow = MapPrototype(Executable(root, Variable("v-order", "order"), Variable("v-out", "out")));
+        var workflow = MapShipped(Executable(root, Variable("v-order", "order"), Variable("v-out", "out")));
 
-        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("order", "order") },
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", IterationVariableNames.Store("each", "currentItem")), new("order", "order") },
             Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["item"].Inputs["text"]).VariableReads);
         var body = Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["body-output"].Inputs["Value"]).VariableReads!;
         Assert.Equal(new Native.HostVariableRead("total", "total"), body[0]);
@@ -177,12 +177,12 @@ public sealed class MappingBindingTests
             Node("each", Types.ForEach, [Literal("Collection", new[] { 1, 2 })], Structure("elsa.foreach.structure", new { body = "item" }),
                 [Slot("ForEach.Body", WriteLine("item", Expression("text", "JavaScript", "variables.currentItem", "String", fallback: all)))]),
             MappingStructureTests.Graph("approve", out _, assigned: Expression("value", "JavaScript", "variables.total", "Int32", fallback: all)));
-        var workflow = MapPrototype(Executable(root, Variable("v-order", "order"), Variable("v-n", "n", 1, "Int32"), Variable("v-out", "out")));
+        var workflow = MapShipped(Executable(root, Variable("v-order", "order"), Variable("v-n", "n", 1, "Int32"), Variable("v-out", "out")));
 
         IEnumerable<(string, string?)> Reads(string node, string input) =>
             Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes[node].Inputs[input]).VariableReads!.Select(read => (read.Name, read.Variable));
         Assert.Equal([("n", "n"), ("order", "order"), ("out", "out")], Reads("plain", "Text"));
-        Assert.Equal([("currentItem", "currentItem"), ("currentIndex", "currentIndex"), ("n", "n"), ("order", "order"), ("out", "out")], Reads("item", "Text"));
+        Assert.Equal([("currentItem", IterationVariableNames.Store("each", "currentItem")), ("currentIndex", IterationVariableNames.Store("each", "currentIndex")), ("n", "n"), ("order", "order"), ("out", "out")], Reads("item", "Text"));
         // The body sees only its own variables, not the workflow's.
         Assert.Equal([("total", "total")], Reads("body-output", "Value"));
     }
@@ -199,11 +199,11 @@ public sealed class MappingBindingTests
         // A loop around the placed activity: the body sees none of it.
         var root = Each("around", "approve", true,
             MappingStructureTests.Graph("approve", out _, assigned: Expression("value", "JavaScript", "variables.total", "Int32", fallback: all), inner: inner));
-        var workflow = MapPrototype(Executable(root, Variable("v-out", "out")));
+        var workflow = MapShipped(Executable(root, Variable("v-out", "out")));
 
         IEnumerable<(string, string?)> Reads(string node, string input) =>
             Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes[node].Inputs[input]).VariableReads!.Select(read => (read.Name, read.Variable));
-        Assert.Equal([("currentItem", "currentItem"), ("currentIndex", "currentIndex"), ("total", "total")], Reads("line", "Text"));
+        Assert.Equal([("currentItem", IterationVariableNames.Store("in-body", "currentItem")), ("currentIndex", IterationVariableNames.Store("in-body", "currentIndex")), ("total", "total")], Reads("line", "Text"));
         Assert.Equal([("total", "total")], Reads("body-output", "Value"));
     }
 
@@ -230,7 +230,7 @@ public sealed class MappingBindingTests
             Each("d1", "d2", true, Count("d2", "d3", Each("d3", "count-between", false, Line("count-between")))),
             // A body's own variable of that name, under a loop in the body that hides its index.
             MappingStructureTests.Graph("approve", out _, variable: "currentIndex", inner: Each("in-body", "shadowed", false, Line("shadowed"))));
-        var workflow = MapPrototype(Executable(root, Variable("v-out", "out")));
+        var workflow = MapShipped(Executable(root, Variable("v-out", "out")));
 
         // Outside the body each list ends with the workflow's variable, which the placed activity's capture needs.
         IReadOnlyList<Native.HostVariableRead> All(string node) => Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes[node].Inputs["text"]).VariableReads!;
@@ -239,38 +239,23 @@ public sealed class MappingBindingTests
             Assert.Equal(new Native.HostVariableRead("out", "out"), All(node)[^1]);
             return [.. All(node).SkipLast(1)];
         }
-        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem") }, Reads("alone"));
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", IterationVariableNames.Store("hidden", "currentItem")) }, Reads("alone"));
         // The inner loop hides its index, so the outer loop's is read.
-        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, Reads("nested"));
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", IterationVariableNames.Store("inner", "currentItem")), new("currentIndex", IterationVariableNames.Store("outer", "currentIndex")) }, Reads("nested"));
         // The inner loop exposes its index, so that one is served, whatever the outer loop does.
-        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, Reads("served"));
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", IterationVariableNames.Store("exposing-inner", "currentItem")), new("currentIndex", IterationVariableNames.Store("exposing-inner", "currentIndex")) }, Reads("served"));
         // Neither loop declares an index, so the name is no variable at all: it reads undefined, as for one hidden loop.
-        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem") }, Reads("neither"));
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", IterationVariableNames.Store("both-inner", "currentItem")) }, Reads("neither"));
         // Three loops: the innermost exposes its index, so it is served and the outermost one's adds nothing.
-        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, Reads("innermost-served"));
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", IterationVariableNames.Store("a3", "currentItem")), new("currentIndex", IterationVariableNames.Store("a3", "currentIndex")) }, Reads("innermost-served"));
         // The innermost hides its index, so the middle loop's is read, and the outermost one's adds nothing.
-        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, Reads("middle-served"));
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", IterationVariableNames.Store("b3", "currentItem")), new("currentIndex", IterationVariableNames.Store("b2", "currentIndex")) }, Reads("middle-served"));
         // A For between two ForEach loops adds its own index and changes nothing about theirs.
-        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex"), new("index", "index") }, Reads("through-count"));
-        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("index", "index"), new("currentIndex", "currentIndex") }, Reads("count-between"));
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", IterationVariableNames.Store("c3", "currentItem")), new("currentIndex", IterationVariableNames.Store("c3", "currentIndex")), new("index", IterationVariableNames.Store("c2", "index")) }, Reads("through-count"));
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", IterationVariableNames.Store("d3", "currentItem")), new("index", IterationVariableNames.Store("d2", "index")), new("currentIndex", IterationVariableNames.Store("d1", "currentIndex")) }, Reads("count-between"));
         // Inside the body the list is the loop's item and the body's own variable, which the loop no longer hides; no
         // workflow variable is in it.
-        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", "currentItem"), new("currentIndex", "currentIndex") }, All("shadowed"));
-    }
-
-    [Theory]
-    [InlineData("false", false)]
-    [InlineData(" False ", false)]
-    [InlineData("true", true)]
-    public void An_index_switch_written_as_text_hides_the_index_as_publication_reads_it(string exposeIndex, bool listed)
-    {
-        var line = WriteLine("line", Expression("text", "JavaScript", "variables.currentIndex", "String", fallback: new VariableReadFallback([])));
-        var root = Node("each", Types.ForEach, [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", exposeIndex, "String")],
-            Structure("elsa.foreach.structure", new { body = "line" }), [Slot("ForEach.Body", line)]);
-        var workflow = MapPrototype(Executable(root));
-
-        var names = Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["line"].Inputs["text"]).VariableReads!.Select(read => read.Name);
-        Assert.Equal(listed, names.Contains("currentIndex"));
+        Assert.Equal(new Native.HostVariableRead[] { new("currentItem", IterationVariableNames.Store("in-body", "currentItem")), new("currentIndex", "currentIndex") }, All("shadowed"));
     }
 
     [Fact]
@@ -279,8 +264,8 @@ public sealed class MappingBindingTests
         // Placement rewrites the scope of a body's own variable to the placed boundary's id, for a plain read and for
         // a pinned parameter alike.
         var pinned = new Dictionary<string, ExpressionParameterBinding> { ["variables.total"] = new VariableExpressionParameterBinding("approve", "v-total", ExpressionParameterSurfaces.Variables) };
-        var plain = MapPrototype(Executable(MappingStructureTests.Graph("approve", out _, assigned: VariableRead("value", "v-total", scope: "approve")), Variable("v-out", "out")));
-        var script = MapPrototype(Executable(MappingStructureTests.Graph("approve", out _,
+        var plain = MapShipped(Executable(MappingStructureTests.Graph("approve", out _, assigned: VariableRead("value", "v-total", scope: "approve")), Variable("v-out", "out")));
+        var script = MapShipped(Executable(MappingStructureTests.Graph("approve", out _,
             assigned: Expression("value", "JavaScript", "variables.total", "Int32", parameters: pinned)), Variable("v-out", "out")));
 
         Assert.Equal(new Native.VariableBinding("total"), plain.Nodes["body-output"].Inputs["Value"]);
@@ -308,7 +293,7 @@ public sealed class MappingBindingTests
             ? Node("loop", Types.For, [Literal("Start", 0, "Int32"), Literal("End", 2, "Int32")], Structure("elsa.for.structure", new { body = "inside" }), [Slot("For.Body", inside)])
             : Node("loop", Types.ForEach, [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", false, "Boolean")],
                 Structure("elsa.foreach.structure", new { body = "inside" }), [Slot("ForEach.Body", inside)]);
-        Native.Workflow Map() => MapPrototype(Executable(MappingStructureTests.Graph("approve", out _, variable: name, inner: loop), Variable("v-out", "out")));
+        Native.Workflow Map() => MapShipped(Executable(MappingStructureTests.Graph("approve", out _, variable: name, inner: loop), Variable("v-out", "out")));
 
         if (!refused)
         {
@@ -330,7 +315,7 @@ public sealed class MappingBindingTests
             new("order", WorkflowScope, "v-order"),
             new("local", "root", "v-local"),
             new("ghost", WorkflowScope, "v-ghost")]);
-        var workflow = MapPrototype(Executable(
+        var workflow = MapShipped(Executable(
             Sequence("root", WriteLine("w0", Expression("text", "JavaScript", "variables[args.key]", "String", fallback: fallback))),
             Variable("v-order", "order")));
 
@@ -345,45 +330,21 @@ public sealed class MappingBindingTests
     [Fact]
     public void A_dispatch_names_the_definition_as_given()
     {
-        var workflow = MapPrototype(Executable(Node("dispatch", Types.Dispatch,
+        var workflow = MapShipped(Executable(Node("dispatch", Types.Dispatch,
             [Literal("WorkflowDefinitionId", "invoicing", "String"), Request("Inputs", "Order"), Literal("WaitForCompletion", true, "Boolean")])));
 
-        Assert.Equal(typeof(Native.DispatchWorkflow), workflow.Root.Type);
-        Assert.Equal("invoicing", Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["Workflow"]).Value!.GetValue<string>());
-        Assert.Equal(new Native.VariableBinding("input", "Order"), workflow.Root.Inputs["Input"]);
+        Assert.Equal("invoicing", Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["WorkflowDefinitionId"]).Value!.GetValue<string>());
+        Assert.Equal(new Native.VariableBinding("input", "Order"), workflow.Root.Inputs["Inputs"]);
         Assert.True(Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["WaitForCompletion"]).Value!.GetValue<bool>());
     }
 
     [Fact]
     public void A_dispatch_keeps_its_correlation_id()
     {
-        var workflow = MapPrototype(Executable(Node("dispatch", Types.Dispatch,
+        var workflow = MapShipped(Executable(Node("dispatch", Types.Dispatch,
             [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", true, "Boolean"),
                 Literal("CorrelationId", "acme-42", "String")])));
 
         Assert.Equal("acme-42", Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["CorrelationId"]).Value!.GetValue<string>());
-    }
-
-    [Fact]
-    public void An_event_keeps_its_correlation_id_and_match_deadline()
-    {
-        var workflow = MapPrototype(Executable(Node("wait", Types.Event,
-            [Literal("EventName", "paid", "String"), Literal("CanStartWorkflow", false, "Boolean"), Request("CorrelationId", "Order"),
-                Literal("ExpiresAt", "2026-12-31T00:00:00+00:00", "DateTimeOffset")])));
-
-        Assert.Equal(typeof(Native.Event), workflow.Root.Type);
-        Assert.Equal(new Native.VariableBinding("input", "Order"), workflow.Root.Inputs["CorrelationId"]);
-        Assert.Equal("2026-12-31T00:00:00+00:00", Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["ExpiresAt"]).Value!.GetValue<string>());
-    }
-
-    [Fact]
-    public void A_publish_event_keeps_its_correlation_id_and_local_flag()
-    {
-        var workflow = MapPrototype(Executable(Node("publish", Types.PublishEvent,
-            [Literal("EventName", "paid", "String"), Literal("CorrelationId", "order-1", "String"), Literal("IsLocalEvent", true, "Boolean")])));
-
-        Assert.Equal(typeof(Native.PublishEvent), workflow.Root.Type);
-        Assert.Equal("order-1", Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["CorrelationId"]).Value!.GetValue<string>());
-        Assert.True(Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["IsLocalEvent"]).Value!.GetValue<bool>());
     }
 }

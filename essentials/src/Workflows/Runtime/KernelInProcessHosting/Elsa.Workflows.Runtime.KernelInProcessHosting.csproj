@@ -11,6 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.TestSupport" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHosting" />
     <ProjectReference Include="../../../ActorFoundation/BuiltIn/PostgreSql/Elsa.ActorFoundation.BuiltIn.PostgreSql.csproj" />
     <ProjectReference Include="../../../ActorFoundation/BuiltIn/Sqlite/Elsa.ActorFoundation.BuiltIn.Sqlite.csproj" />

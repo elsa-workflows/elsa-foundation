@@ -46,7 +46,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using Declared = Elsa.Activities;
 
@@ -93,8 +93,6 @@ public sealed partial class KernelPublishedExecuteTests
             configureServices: services =>
             {
                 Declared.ActivityServiceCollectionExtensions.AddActivity<CredentialLeaf>(services);
-                services.AddScoped<Declared.IActivityRegistry>(provider => FixtureActivityRegistry(KernelHostCapabilities.All,
-                    additional: provider.GetServices<Declared.ActivityRegistration>()));
                 services.AddSingleton<RecordingCredentialResolver>();
                 services.AddSingleton<IRuntimeSecretResolver>(provider => provider.GetRequiredService<RecordingCredentialResolver>());
             });

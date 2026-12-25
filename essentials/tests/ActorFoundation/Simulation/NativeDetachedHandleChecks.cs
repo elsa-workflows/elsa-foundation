@@ -46,7 +46,7 @@ internal static class NativeDetachedHandleChecks
                     .SelectMany(turn => turn.Sent).Where(message => message.InboxScope == InboxKey.ChildCreatorScope))
                     creators.Add(new(message, store.Messages.ContainsKey(message.InboxKey), Handles()));
         });
-        var actor = new PublicWorkflow([new NativeExecutionModel(workflows)]);
+        var actor = new PublicWorkflow([new NativeExecutionModel(workflows, new NativeOptions())]);
         await using (var original = await Own("detached-original"))
         {
             await original.WokenAsync(null);

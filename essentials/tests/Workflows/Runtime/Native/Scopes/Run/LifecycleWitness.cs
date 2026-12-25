@@ -45,14 +45,15 @@ internal sealed class LifecycleWitness(string mode, bool nested, bool reverse, b
             children.Add(TestWf.Sequence("action-" + region, TestWf.Event(region + "-action-wait", "action-" + region),
                 Wf.Set(region + "-action-increment", "counter", Binding.Expr("counter + 1")),
                 Wf.Set(region + "-action-parent", "total", Binding.Expr("total + 1")),
-                Wf.Node<EchoScopeValue>(region + "-echo", ("Value", Binding.Var("counter"))).Capture(region + "-captured"),
+                TestWf.Node<EchoScopeValue>(region + "-echo", ("Value", Binding.Var("counter"))).Capture(region + "-captured"),
                 Wf.Set(region + "-outer", region + "-outer", Binding.Var("outer"))));
             children.Add(TestWf.Sequence("exit-" + region, TestWf.Event(region + "-exit-wait", "exit-" + region),
                 Wf.Set(region + "-exit-value", region + "-exit-value", Binding.Var("counter"))));
         }
         children.Add(TestWf.Sequence("reset-E", TestWf.Event("reset-wait", "reset-E"), Wf.Set("reset-read", "reset-read", Binding.Var("counter")), Wf.Set("reset-change", "counter", 1)));
         children.Add(Wf.Set("should-not-run", "escaped", true));
-        var session = Wf.Node<ScopeStages>("session").With(children.ToArray());
+        children.Add(TestWf.Node<Gate>("next-phase"));
+        var session = TestWf.Node<ScopeStages>("session").With(children.ToArray());
         var root = nested ? TestWf.Flowchart("outer", [session, Wf.Set("returned", "returned", true)], [new("session", "returned")]) : session;
         NativeWorkflows.Registry.Add(Wf.Workflow("lexical-lifecycle", root, ("outer", 9)));
         Apply(new("take", Actor.Id)); Add(new("start", _target, Kinds.Start, Start: NativeModel.Spec("lexical-lifecycle", mode) with { Creation = new(1, 0, "scopes") })); Drain();
@@ -83,7 +84,7 @@ internal sealed class LifecycleWitness(string mode, bool nested, bool reverse, b
     {
         for (var i = 0; i < 16; i++)
         {
-            var waits = _world.Store.Subscriptions.Where(s => s.Instance == _target.Id && s.Key.StartsWith("event:", StringComparison.Ordinal)).ToArray();
+            var waits = _world.Store.Subscriptions.Where(s => s.Instance == _target.Id && s.Key.StartsWith("event:", StringComparison.Ordinal) && s.Key != "event:gate:next-phase").ToArray();
             if (waits.Length == 0) return;
             if (reload) Reload();
             var wait = (reverse ? waits.OrderByDescending(s => s.Key, StringComparer.Ordinal) : waits.OrderBy(s => s.Key, StringComparer.Ordinal)).First();
@@ -93,7 +94,7 @@ internal sealed class LifecycleWitness(string mode, bool nested, bool reverse, b
         }
         throw new InvalidOperationException("L0: lexical phase exceeded its bound");
     }
-    private void Signal(string name) => Add(new("signal-" + ++_serial, _target, CompositeSignal.Kind, Json.Write(new CompositeSignal(_frame, name)), TargetCreation: 1));
+    private void Signal(string name) => Add(new("signal-" + ++_serial, _target, NativeKinds.Resume, Gate.Open("next-phase", name), TargetCreation: 1));
     private void Add(Message message) => Apply(new("add", M: message));
     private void Apply(Act action) { _world.Apply(action); if (_world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error); }
     private void Drain()
@@ -115,7 +116,7 @@ internal sealed class LifecycleWitness(string mode, bool nested, bool reverse, b
     }
 }
 
-internal sealed class ScopeStages : CompositeActivity, ISignalledComposite
+internal sealed class ScopeStages : CompositeActivity
 {
     public ScopeStages() { }
     internal sealed record State(string Parent, Dictionary<string, string> Scopes, string Phase, Dictionary<string, string> Pending);
@@ -130,22 +131,21 @@ internal sealed class ScopeStages : CompositeActivity, ISignalledComposite
         Refuse(context, () => context.ReleaseLexicalScope(parent), "Lexical scope still has children or work.", "parent-children");
         Refuse(context, () => context.ReleaseLexicalScope(e), "Lexical scope still has children or work.", "queued-work");
     }
-    public bool CanAccept(CompositeContext context) => context.ReadState<State>()!.Pending.Count == 0;
-    public void Accept(CompositeContext context, string messageId, CompositeSignal signal)
+    private static void Next(CompositeContext context, State state, string phase)
     {
-        var state = context.ReadState<State>()!;
-        if (signal.Name == "reset")
+        if (phase == "reset")
         {
             var old = state.Scopes["E"]; context.ReleaseLexicalScope(old);
             Refuse(context, () => context.ScheduleInScope(context.Children.Single(n => n.Id == "should-not-run"), old), "Lexical scope is missing or inaccessible.", "retired-handle");
             state.Scopes["E"] = context.CreateLexicalScope(Defaults(), state.Parent);
             Start(context, state, "reset", ["E"]);
         }
-        else Start(context, state, signal.Name);
+        else Start(context, state, phase);
     }
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
         var state = context.ReadState<State>()!;
+        if (child.Node == "next-phase") { Next(context, state, child.Result!.GetValue<string>()); return; }
         if (!state.Pending.Remove(child.Frame)) throw new InvalidOperationException("L6: lexical callback lost its phase owner");
         if (state.Pending.Count != 0)
         {
@@ -157,7 +157,11 @@ internal sealed class ScopeStages : CompositeActivity, ISignalledComposite
             foreach (var scope in state.Scopes.Values) context.ReleaseLexicalScope(scope);
             context.ReleaseLexicalScope(state.Parent); context.Complete(); return;
         }
-        else state = state with { Phase = "idle-" + state.Phase };
+        else
+        {
+            state = state with { Phase = "idle-" + state.Phase };
+            context.Schedule(context.Children.Single(n => n.Id == "next-phase"));
+        }
         context.SetState(state);
     }
     private static void Start(CompositeContext context, State state, string phase, string[]? regions = null)
@@ -178,5 +182,5 @@ internal sealed class EchoScopeValue : Activity<JsonNode?>
 {
     public EchoScopeValue() { }
     [Input] public JsonNode? Value { get; set; }
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => ValueTask.FromResult(Complete(Value));
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context) => ValueTask.FromResult(Complete(Value));
 }

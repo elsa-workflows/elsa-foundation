@@ -168,7 +168,7 @@ public sealed class ConnectionManagementHttpTests : ExternalAuthenticationHttpTe
     }
 
     [Fact]
-    public async Task Management_endpoints_declare_api_denial_behavior_and_their_complete_permission_requirements()
+    public async Task Management_endpoints_declare_their_owner_and_their_complete_permission_requirements()
     {
         await using var host = await HttpHost.Start();
         var endpoints = host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
@@ -177,7 +177,6 @@ public sealed class ConnectionManagementHttpTests : ExternalAuthenticationHttpTe
         foreach (var endpoint in endpoints)
         {
             Assert.Equal(typeof(ExternalAuthenticationApiFeature).Assembly.GetName().Name, endpoint.Metadata.GetMetadata<EndpointOwnershipMetadata>()!.OwnerId);
-            Assert.NotNull(endpoint.Metadata.GetMetadata<IDisableCookieRedirectMetadata>());
             var metadata = endpoint.Metadata.GetMetadata<EndpointSecurityDispositionMetadata>()!;
             Assert.Equal(EndpointSecurityDispositionKind.Permission, metadata.Kind);
             var parsed = new PermissionPolicyCodec().Parse(metadata.Value!);

@@ -77,14 +77,12 @@ internal static class PostgresHttpPreview
         {
             var waiting = await DriveAsync(first, store, actor, tenant.Tenant, 1);
             var otherWaiting = await DriveAsync(first, store, foreignActor, "other", 1);
-            var otherFrame = Json.Read<NativeState>(otherWaiting.State!).Frames.Values.Single(f => f.Node == "approve").Id;
-            var frame = Json.Read<NativeState>(waiting.State!).Frames.Values.Single(f => f.Node == "approve").Id;
             var born = await preview.TailAsync(tenant, actor, cancellationToken: stop);
             before = born.Next ?? throw new InvalidOperationException("The waiting workflow needs a journal bookmark.");
             Require(waiting.Status == InstanceStatus.Running && born.Items.All(item => item.Revision == 1),
                 "The first HTTP owner must leave a committed approval wait.");
-            app.MapPost("/approval", (Delegate)((HttpContext context) => DispatchAsync(context, actor, frame)));
-            app.MapPost("/approval/foreign", (Delegate)((HttpContext context) => DispatchAsync(context, foreignActor, otherFrame)));
+            app.MapPost("/approval", (Delegate)((HttpContext context) => DispatchAsync(context, actor)));
+            app.MapPost("/approval/foreign", (Delegate)((HttpContext context) => DispatchAsync(context, foreignActor)));
             await app.StartAsync(stop);
             client.BaseAddress = new Uri(app.Urls.Single());
 
@@ -93,7 +91,7 @@ internal static class PostgresHttpPreview
                 (await admission.ReadPendingDirectAsync("other", foreignActor.Id, stop)).Count == 0,
                 "A request for another tenant's live reference must leave both workflow inboxes empty.");
 
-            var expired = await ingress.RequestAsync(tenant, new Contract.Target.Ref(actor), Operation, CompositeSignal.Kind,
+            var expired = await ingress.RequestAsync(tenant, new Contract.Target.Ref(actor), Operation, NativeKinds.Resume,
                 null, null, new(null, await admission.ReadTimeAsync(stop) - 1), stop);
             Require(expired is { Error: "timeout", Status: Contract.ActorStatus.Running } && (await PendingAsync()).Count == 0,
                 "An already-expired public request must report the running actor without admitting input.");
@@ -172,7 +170,7 @@ internal static class PostgresHttpPreview
             transport.Count == originalCarriers && (await preview.TailAsync(tenant, actor, before, stop)).Items.SequenceEqual(suffix.Items),
             "A duplicate operation must leave the journal unchanged and cannot attach to an earlier reply.");
 
-        var replayStatus = await ingress.RequestAsync(tenant, new Contract.Target.Ref(actor), Operation, CompositeSignal.Kind,
+        var replayStatus = await ingress.RequestAsync(tenant, new Contract.Target.Ref(actor), Operation, NativeKinds.Resume,
             "changed", null, new(null, await admission.ReadTimeAsync(stop) + 250), stop);
         Require(replayStatus is { Error: "timeout", Status: Contract.ActorStatus.Finished },
             "The public contract must include the finished status when a duplicate times out.");
@@ -250,7 +248,7 @@ internal static class PostgresHttpPreview
             throw new InvalidOperationException($"No committed checkpoint at revision {revision}.");
         }
 
-        async Task<IResult> DispatchAsync(HttpContext context, Contract.ActorRef reference, string frame)
+        async Task<IResult> DispatchAsync(HttpContext context, Contract.ActorRef reference)
         {
             if (!int.TryParse(context.Request.Query["wait"], out var wait) || wait is < 1 or > 15_000)
                 return Results.BadRequest();
@@ -278,8 +276,8 @@ internal static class PostgresHttpPreview
                     return new(null, null, Error: "body");
 
                 token.ThrowIfCancellationRequested();
-                var payload = Json.Write(new CompositeSignal(frame, "approve", approver));
-                return await ingress.RequestAsync(tenant, new Contract.Target.Ref(reference), Operation, CompositeSignal.Kind,
+                var payload = Gate.Open("approve", approver);
+                return await ingress.RequestAsync(tenant, new Contract.Target.Ref(reference), Operation, NativeKinds.Resume,
                     payload, null, new(null, routeDeadline), token);
             }
         }

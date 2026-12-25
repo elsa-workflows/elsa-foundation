@@ -46,7 +46,7 @@ internal static class PostgresShippedHistoryChecks
         var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
             (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant));
         var runtime = new WorkflowRuntime(ingress, reads);
-        var actorType = new PublicActor([new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("finish", TestWf.Sequence("instant"))))]);
+        var actorType = new PublicActor([new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("finish", TestWf.Sequence("instant"))), new NativeOptions())]);
         var target = (await runtime.StartAsync(tenant, "retired", NativeExecutionModel.Start("finish"), cancellationToken: stop)).Actor!.Value;
         var kept = (await runtime.StartAsync(tenant, "kept", NativeExecutionModel.Start("finish"), cancellationToken: stop)).Actor!.Value;
         EfStore.RootImage finished;

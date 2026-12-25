@@ -12,7 +12,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
 using Native = Kernel.Native;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -162,7 +162,7 @@ public sealed class VariableWriteLifecycleKernelTests
 
     private static (NativeExecutionModel Model, Workflow Workflow) Model(ExecutableNode root)
     {
-        var workflow = MapPrototype(Executable(root,
+        var workflow = MapShipped(Executable(root,
             new RuntimeVariableDeclaration("count", "Count", new ValueTypeDescriptor("Int32"), Durable, Literal("Count", 0, "Int32"))));
         var services = new ServiceCollection();
         new ExpressionsFeature().ConfigureServices(services);

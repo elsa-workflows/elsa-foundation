@@ -4,7 +4,9 @@ public static class RuntimeMetadataKeys
 {
     internal const string KernelPersistenceOutcome = "elsa.kernel.start.persistence-outcome";
     internal const string KernelStartActorStatus = "elsa.kernel.start.actor-status";
-    internal const string KernelActiveRun = "elsa.kernel.start.active-run";
+
+    /// <summary>On a start that an activation strategy refused: the id of the active run.</summary>
+    public const string ActiveRunId = "elsa.kernel.start.active-run";
 
     public const string CheckpointReason = "runtime.checkpointReason";
     /// <summary>

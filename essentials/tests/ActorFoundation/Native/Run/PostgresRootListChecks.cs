@@ -33,9 +33,7 @@ internal static class PostgresRootListChecks
         var ct = timeout.Token;
         var blue = EmbeddedTenant.Bind("list-blue");
         var query = ApprovalQuery();
-        // A checkpoint names the oldest state version that can read it, which for an ordinary state is below the current one.
-        Kernel.Model.Contracts.IExecutionModel native = new NativeExecutionModel(new WorkflowRegistry());
-        var stateVersion = native.CheckpointVersion(native.CreateState(NativeExecutionModel.Start(DirectApprovalWorkflow.Definition)));
+        var stateVersion = new NativeExecutionModel(new WorkflowRegistry(), new NativeOptions()).StateVersion;
         await using var db = Open();
         if (saved is null)
         {
@@ -97,17 +95,14 @@ internal static class PostgresRootListChecks
         Check((await api.ListAsync(blue, query, cancellationToken: ct)).Items.Count == 0 &&
             await api.GetAsync(blue, unusual, ct) is null, "admitted creators do not project uncommitted actors");
         var approvalDefinition = Wf.Workflow(DirectApprovalWorkflow.Definition, TestWf.Sequence("approval-flow",
-            Wf.SetCorrelationId("list-correlation", CorrelationId), Wf.Node<DirectApprovalWorkflow>("approve")));
+            Wf.SetCorrelationId("list-correlation", CorrelationId), DirectApprovalWorkflow.Approval("approve")));
         var registry = new WorkflowRegistry().Add(approvalDefinition)
-            .Add(Wf.Workflow("terminal", Wf.Node<PurchaseFlowchart.Approval>("approval")));
+            .Add(Wf.Workflow("terminal", TestWf.Node<Gate>("approval")));
         var prepared = await PostgresNativeRootOwner.PreparePartitionAsync(store, "root-list", 0, registry, 16, ct);
         await using (var owner = await prepared.TryActivateAsync(ct) ?? throw new InvalidOperationException("Expected a fresh partition owner."))
         {
             while (await api.GetAsync(blue, completed, ct) is null || await store.ReadFirstRootAsync(PostgresMultiRootClient.Secondary, neighbor.Id, ct) is null) await Pump(owner);
-            var end = (await store.ReadFirstRootAsync(blue.Tenant, completed.Id, ct))!;
-            var frame = Json.Read<NativeState>(end.State!).Frames.Values.Single().Id;
-            var approval = Json.Write(new CompositeSignal(frame, "approve", "done"));
-            await Send(blue, completed, "finish", CompositeSignal.Kind, approval);
+            await Send(blue, completed, "finish", NativeKinds.Resume, Gate.Open("approval", "done"));
             PageToken? beforeSuspend = null;
             while (await api.TailAsync(blue, approvals[0], beforeSuspend, ct) is { Next: { } nextPage })
                 beforeSuspend = nextPage;

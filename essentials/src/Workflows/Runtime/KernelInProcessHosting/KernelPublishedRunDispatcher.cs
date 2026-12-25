@@ -202,7 +202,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             },
             { Reason: RefusalReason.AlreadyRunning, Actor: { } active } => new Dictionary<string, string>
             {
-                [RuntimeMetadataKeys.KernelActiveRun] = active.Id
+                [RuntimeMetadataKeys.ActiveRunId] = active.Id
             },
             _ => null
         };

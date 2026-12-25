@@ -6,7 +6,7 @@ using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
 using DoActivity = Elsa.Activities.Do.Activities.Do;
@@ -126,7 +126,6 @@ public sealed class SelectiveItemRetryTests
             $"pending=[{string.Join(", ", pending.Keys)}]; trace=[{string.Join(", ", trace)}]");
         Assert.DoesNotContain("successor", called);
         Assert.Equal(1, called.Count(node => node == "valid-body"));
-        VerifyCheckpointVersion(waiting.Native, Open(), 16, "Legacy native state contains unsupported composite input evaluation data.");
         var originalSecond = pending["second"];
         var malformed = JsonSerializer.Deserialize<Native.NativeState>(JsonSerializer.Serialize(waiting.Native))!;
         var malformedSource = malformed.Frames[originalSecond.Id];
@@ -389,7 +388,6 @@ public sealed class SelectiveItemRetryTests
         {
             Assert.Equal(continueWithIncidents ? Contract.ActorStatus.Finished : Contract.ActorStatus.Faulted, waiting.Status);
             Assert.DoesNotContain(waiting.Native.Frames.Values, frame => frame.Intervention is not null || frame.InputEvaluation is not null);
-            Assert.Equal(14, ((Models.IExecutionModel)Open()).CheckpointVersion(waiting.Native));
             Assert.Equal(continueWithIncidents ? new[] { "valid", "successor" } : [], calls.Select(call => call.Node));
             return;
         }
@@ -398,7 +396,6 @@ public sealed class SelectiveItemRetryTests
             Assert.Equal(Contract.ActorStatus.Finished, waiting.Status);
             Assert.Equal(["second", "valid", "first", "successor"], calls.Select(call => call.Node));
             Assert.Equal(["second", "valid", "first"], inputs.Reads);
-            Assert.Equal(14, ((Models.IExecutionModel)Open()).CheckpointVersion(waiting.Native));
             return;
         }
 
@@ -418,13 +415,6 @@ public sealed class SelectiveItemRetryTests
         Assert.Equal("True", original.Tag);
         Assert.Equal("w:/source", Assert.Single(original.VariableReads!).Key);
         Assert.Null(original.RecoveryInputs);
-        VerifyCheckpointVersion(waiting.Native, Open());
-
-        var nonselective = await waiting.DeliverAsync(Open(), Retry(original, "nonselective", requireSelective: false));
-        Assert.Null(nonselective.Native.Retries);
-        Assert.Equal(original.Id, PendingFirst(nonselective).Id);
-        Assert.Contains(nonselective.Recorded, record => record.ValueKind == JsonValueKind.String &&
-            record.GetString() == "recovery:nonselective:UnsupportedBoundary:");
 
         var stillBroken = await ApplyRetryAsync(await QueueRetryAsync(waiting, original, "still-broken"));
         var refaulted = PendingFirst(stillBroken);
@@ -449,7 +439,6 @@ public sealed class SelectiveItemRetryTests
         Assert.Equal(original.VariableReads, receipt.Source.VariableReads);
         Assert.Null(owed.RecoveryInputs);
         Assert.Equal(original.OperationKey, owed.OperationKey);
-        VerifyCheckpointVersion(queued.Native, Open());
         Assert.Single(calls);
 
         await RejectMalformedAsync(queued, checkpoint => checkpoint.Retries!["repair-first"].Source.InputEvaluation = evaluation with { Version = int.MaxValue },
@@ -528,38 +517,6 @@ public sealed class SelectiveItemRetryTests
                 descriptorType: Activities.ActivityRegistry.CatalogConsumer);
     }
 
-    private static void VerifyCheckpointVersion(Native.NativeState checkpoint, Native.NativeExecutionModel model,
-        int expectedVersion = 15, string expectedRefusal = "Legacy native state contains unsupported input evaluation data.")
-    {
-        var version = ((Models.IExecutionModel)model).CheckpointVersion(checkpoint);
-        Assert.Equal(expectedVersion, version);
-        var error = Assert.Throws<InvalidOperationException>(() => model.UpgradeState(JsonSerializer.Serialize(checkpoint), version - 1));
-        Assert.Equal(expectedRefusal, error.Message);
-
-        var previousOwner = new WorkflowActor([new PreviousCheckpointReader(version - 1)]);
-        var currentOwner = new WorkflowActor([model]);
-        Contract.ActorHeader Header(int savedVersion) => new(new("instance-1"), WorkflowActor.ActorType, "tenant",
-            Contract.ActorStatus.Running, null, null, null,
-            JsonSerializer.Serialize(new { Model = model.Key, Workflow = "bind-test", Version = savedVersion }),
-            new Dictionary<string, string>());
-        Assert.True(previousOwner.Withholds(Header(version)));
-        Assert.False(currentOwner.Withholds(Header(version)));
-        Assert.False(previousOwner.Withholds(Header(version - 1)));
-    }
-
-    private sealed class PreviousCheckpointReader(int version) : Models.IExecutionModel
-    {
-        public string Key => Native.NativeExecutionModel.ModelKey;
-        public Type StateType => typeof(Native.NativeState);
-        public int StateVersion => version;
-        public object CreateState(Models.WorkflowStart start) => throw new NotSupportedException();
-        public object UpgradeState(string state, int fromVersion) => throw new NotSupportedException();
-        public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => throw new NotSupportedException();
-        public long TerminalGrowth(Models.InstanceInfo instance, object state) => throw new NotSupportedException();
-    }
-
     [Theory]
     [InlineData(true, "then", "True", true, false)]
     [InlineData(false, "else", "False", true, false)]
@@ -584,7 +541,6 @@ public sealed class SelectiveItemRetryTests
         if (continueWithIncidents)
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        Assert.False(workflow.InterventionRequested);
         var expression = new BranchExpression(condition);
         var calls = new List<string>();
         var repaired = false;
@@ -683,7 +639,6 @@ public sealed class SelectiveItemRetryTests
         if (mode == SwitchModes.MatchAny)
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        Assert.False(workflow.InterventionRequested);
         var expression = new BranchExpression(matches);
         var calls = new List<string>();
         var failed = matches ? "case-body" : "fallback";
@@ -776,7 +731,6 @@ public sealed class SelectiveItemRetryTests
         if (continueWithIncidents)
             executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        Assert.False(workflow.InterventionRequested);
         var expression = new BranchExpression(true);
         var calls = new List<string>();
         var repaired = false;
@@ -969,12 +923,19 @@ public sealed class SelectiveItemRetryTests
         Assert.Equal(source.RecoveryInputs.ToJsonString(), unchanged.RecoveryInputs?.ToJsonString());
     }
 
+    /// <summary>Runs <paramref name="item"/> as an item an operator can retry.</summary>
+    internal static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Retryable(Elsa.Workflows.Runtime.Core.Models.ExecutableNode item) =>
+        Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer, slots: [Slot("Items", item)]);
+
+    internal static void AddRetryableItems(IServiceCollection services) =>
+        Activities.ActivityServiceCollectionExtensions.AddActivity<RetryableItems>(services);
+
     private static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Leaf(string node, bool background) =>
         Node(node, background ? "Tests.BackgroundItem" : "Tests.Leaf", descriptorType: Activities.ActivityRegistry.CatalogConsumer);
 
-    private static Contract.Message Retry(Native.Frame source, string operation, bool requireSelective = true) =>
+    internal static Contract.Message Retry(Native.Frame source, string operation) =>
         new(operation, Native.NativeRetry.Kind, JsonSerializer.Serialize(
-            new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item") { RequireSelective = requireSelective }));
+            new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item")));
 
     private sealed class BranchExpression(bool value) : Native.INativeExpressions, Native.INativeExpressionSession
     {

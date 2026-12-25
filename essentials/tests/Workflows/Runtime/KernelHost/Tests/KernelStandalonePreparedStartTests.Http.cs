@@ -42,7 +42,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Xunit;
 using Contract = Kernel.Foundation.Contracts;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -423,7 +423,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     await ExpectAnswerAsync(replay, actor);
                     using var unauthorizedReplay = await RequestAsync(client, heldPath, HeldKey, authorized: false);
                     Assert.Equal(HttpStatusCode.Unauthorized, unauthorizedReplay.StatusCode);
-                    Assert.False(unauthorizedReplay.Headers.Contains(KernelHttpEdge.WorkflowInstanceIdHeader));
+                    Assert.False(unauthorizedReplay.Headers.Contains(ShippedHttp.WorkflowInstanceIdHeader));
                     await using var operation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                     var delivery = await operation.ServiceProvider.GetRequiredService<IRuntimeIngressDeliveryStore>()
                         .FindDeliveryAsync(DeliveryScope, heldSource, token);
@@ -483,8 +483,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     proofs.Wrap((IRuntimePreparedStartAttemptProof)proof.ImplementationFactory!(provider))));
                 var kernel = new WorkflowsRuntimeKernelFeature();
                 kernel.ConfigureServices(services);
-                Compiled.RegisterFixtureActivities(services);
-                UseRegisteredHttpActivities(services);
+                Compiled.InstallActivities(services);
                 kernel.PostConfigureServices(services);
                 activities.PostConfigureServices(services);
                 var app = builder.Build();
@@ -616,7 +615,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                 await ExpectStatusAsync(result, HttpStatusCode.Created);
                 Assert.Equal(ResponseText, await result.Content.ReadAsStringAsync(token));
                 Assert.Equal("text/plain", result.Content.Headers.ContentType?.MediaType);
-                Assert.Equal(reference.Id, Assert.Single(result.Headers.GetValues(KernelHttpEdge.WorkflowInstanceIdHeader)));
+                Assert.Equal(reference.Id, Assert.Single(result.Headers.GetValues(ShippedHttp.WorkflowInstanceIdHeader)));
             }
 
             async Task ExpectStatusAsync(HttpResponseMessage result, HttpStatusCode expected) =>

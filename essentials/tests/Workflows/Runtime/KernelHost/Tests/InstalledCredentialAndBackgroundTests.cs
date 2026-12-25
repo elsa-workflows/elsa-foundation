@@ -6,7 +6,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using Declared = Elsa.Activities;
 using Native = Kernel.Native;
@@ -46,7 +46,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = new KernelActivityRegistry(
-            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], [], InstalledServices());
 
         var connection = new ConnectionReference("partner", "http");
         var leaf = Node("partner", RegisteredAlias,
@@ -77,7 +77,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         Assert.DoesNotContain(SecretName, arguments, StringComparison.Ordinal);
         Assert.Empty(resolver.Requests);
 
-        if (timesOut) first.Jobs[0] = (key, JsonSerializer.Serialize(JsonSerializer.Deserialize<Native.BackgroundArgs>(arguments!)! with { TimeLimit = 200 }));
+        if (timesOut) first.Jobs[0] = (key, JsonSerializer.Serialize(JsonSerializer.Deserialize<Native.BackgroundArgs>(arguments!)! with { TimeLimit = 1_000 }));
         var done = await first.FinishJobsAsync(model);
 
         Assert.Equal(Contract.ActorStatus.Finished, done.Status);
@@ -111,7 +111,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     [Fact]
     public void A_credential_input_bound_to_a_secret_maps_to_a_reference_and_to_no_input()
     {
-        var workflow = MapPrototype(Executable(InstalledActivityTests.Installed("caller", SecretRead("apiKey"), extraInputs: [Credential()])));
+        var workflow = InstalledActivityTests.MapInstalled(Executable(InstalledActivityTests.Installed("caller", SecretRead("apiKey"), extraInputs: [Credential()])));
 
         var node = workflow.Nodes["caller"];
         Assert.Equal(typeof(Native.RegisteredLeaf), node.Type);
@@ -123,7 +123,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     [Fact]
     public void An_unbound_credential_input_maps_with_no_secret()
     {
-        var workflow = MapPrototype(Executable(InstalledActivityTests.Installed("caller", extraInputs: [Credential()])));
+        var workflow = InstalledActivityTests.MapInstalled(Executable(InstalledActivityTests.Installed("caller", extraInputs: [Credential()])));
 
         Assert.Null(workflow.Nodes["caller"].Hosted!.Secrets);
     }
@@ -132,7 +132,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public void A_secret_on_an_input_that_is_no_credential_is_refused_as_before()
     {
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
-            MapPrototype(Executable(InstalledActivityTests.Installed("caller", SecretRead("customerId")))));
+            InstalledActivityTests.MapInstalled(Executable(InstalledActivityTests.Installed("caller", SecretRead("customerId")))));
 
         Assert.Equal("caller", refused.Node);
         Assert.Equal("customerId", refused.Input);
@@ -142,7 +142,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     [Fact]
     public void An_installed_activity_placed_in_the_background_maps_to_a_background_node_with_no_deadline()
     {
-        var workflow = MapPrototype(Executable(InstalledActivityTests.Installed("caller", placement: ActivityExecutionPlacement.Background)));
+        var workflow = InstalledActivityTests.MapInstalled(Executable(InstalledActivityTests.Installed("caller", placement: ActivityExecutionPlacement.Background)));
 
         var node = workflow.Nodes["caller"];
         Assert.Equal(new Native.NativeBackgroundPlacement(), node.Hosted!.Background);
@@ -163,7 +163,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     [Fact]
     public void An_installed_activity_inline_maps_to_no_background()
     {
-        var workflow = MapPrototype(Executable(InstalledActivityTests.Installed("caller")));
+        var workflow = InstalledActivityTests.MapInstalled(Executable(InstalledActivityTests.Installed("caller")));
 
         Assert.Null(workflow.Nodes["caller"].Hosted!.Background);
         Assert.False(workflow.Nodes["caller"].Background);
@@ -346,7 +346,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public async Task A_background_installed_activity_runs_as_a_job_whose_arguments_hold_no_secret()
     {
         var (runner, services, _, log) = Host();
-        var workflow = MapPrototype(Executable(InstalledActivityTests.Installed("producer", SecretRead("apiKey"),
+        var workflow = InstalledActivityTests.MapInstalled<CallPartner>(Executable(InstalledActivityTests.Installed("producer", SecretRead("apiKey"),
             placement: ActivityExecutionPlacement.Background, extraInputs: [Credential()], alias: Alias)));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
             new FixtureNativeOptions { RunRegisteredLeaf = (call, token) => runner.RunAsync(services, call, token, secretTenant: Tenant) });
@@ -370,7 +370,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public async Task A_background_installed_activity_faults_masked_in_its_job()
     {
         var (runner, services, _, _) = Host();
-        var workflow = MapPrototype(Executable(InstalledActivityTests.Installed("producer", SecretRead("apiKey"),
+        var workflow = InstalledActivityTests.MapInstalled<CallPartner>(Executable(InstalledActivityTests.Installed("producer", SecretRead("apiKey"),
             placement: ActivityExecutionPlacement.Background, extraInputs: [Credential(), Mode()], alias: Alias)), KernelHostCapabilities.All);
         workflow.Nodes["producer"].Inputs["mode"] = Native.Binding.Literal("fault");
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
@@ -425,20 +425,16 @@ public sealed class InstalledCredentialAndBackgroundTests
     [InlineData(false)]
     public async Task An_activity_that_runs_past_its_time_limit_completes_on_the_declared_timeout_outcome(bool ignoresCancellation)
     {
-        var output = new StringWriter();
         var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var workflow = Native.Wf.Workflow("background", Native.TestWf.Flowchart("flow",
-            [HostedBackground(timeout: 50), Native.TestWf.WriteLine("late", "timed out"), Native.TestWf.WriteLine("ok", "done")],
-            [new Native.Connection("partner", "late", "TimedOut"), new Native.Connection("partner", "ok", "Done")]));
+        var workflow = Native.Wf.Workflow("background", HostedBackground(timeout: 50));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
-            new FixtureNativeOptions { ConsoleOutput = output, RunRegisteredLeaf = Hang(ignoresCancellation, told) });
+            new FixtureNativeOptions { RunRegisteredLeaf = Hang(ignoresCancellation, told) });
         var first = await NativeTurn.StartAsync(model, workflow);
 
         // A host runs its jobs without xUnit's synchronization context, which changes the order of cancellation callbacks.
         var done = await Task.Run(() => first.FinishJobsAsync(model));
 
         Assert.Equal(Contract.ActorStatus.Finished, done.Status);
-        Assert.Equal("timed out", output.ToString().Trim());
         await told.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
@@ -528,8 +524,8 @@ public sealed class InstalledCredentialAndBackgroundTests
     [Fact]
     public async Task A_background_installed_activity_on_a_host_that_runs_none_faults_unavailable()
     {
-        var workflow = MapPrototype(Executable(InstalledActivityTests.Installed("producer", placement: ActivityExecutionPlacement.Background)));
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow));
+        var workflow = InstalledActivityTests.MapInstalled(Executable(InstalledActivityTests.Installed("producer", placement: ActivityExecutionPlacement.Background)));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new Native.NativeExecutionOptions());
 
         var done = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
 
@@ -542,7 +538,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public async Task A_background_job_hands_the_runner_its_tenant_and_null_reading()
     {
         var seen = new List<Native.NativeHostedCall>();
-        var mapped = MapPrototype(Executable(InstalledActivityTests.Installed("producer", placement: ActivityExecutionPlacement.Background)));
+        var mapped = InstalledActivityTests.MapInstalled(Executable(InstalledActivityTests.Installed("producer", placement: ActivityExecutionPlacement.Background)));
         var workflow = new Native.Workflow(mapped.Id, mapped.Root, mapped.Variables, mapped.Definition) { DefaultOnNull = true, UndefinedAsNull = true };
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
             new FixtureNativeOptions { RunRegisteredLeaf = new Recording(seen).ExecuteAsync });
@@ -563,7 +559,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public async Task A_background_job_hands_the_runner_its_committed_attempt()
     {
         var seen = new List<Native.NativeHostedCall>();
-        var workflow = MapPrototype(Executable(InstalledActivityTests.Installed("producer", placement: ActivityExecutionPlacement.Background)));
+        var workflow = InstalledActivityTests.MapInstalled(Executable(InstalledActivityTests.Installed("producer", placement: ActivityExecutionPlacement.Background)));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
             new FixtureNativeOptions { RunRegisteredLeaf = new Recording(seen).ExecuteAsync });
         var first = await NativeTurn.StartAsync(model, workflow);

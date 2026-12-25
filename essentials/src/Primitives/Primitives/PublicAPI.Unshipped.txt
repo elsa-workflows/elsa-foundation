@@ -276,3 +276,7 @@ static Elsa.Primitives.Models.WorkflowFile.operator ==(Elsa.Primitives.Models.Wo
 Elsa.Primitives.Models.BoundedTimeout
 static readonly Elsa.Primitives.Models.BoundedTimeout.OneDay -> System.TimeSpan
 static Elsa.Primitives.Models.BoundedTimeout.TryParse(System.Text.Json.Nodes.JsonNode? value, System.TimeSpan max, out System.TimeSpan? timeout) -> bool
+Elsa.Workflows.ActivationStrategyBuiltIns
+const Elsa.Workflows.ActivationStrategyBuiltIns.Singleton = "Singleton" -> string!
+const Elsa.Workflows.ActivationStrategyBuiltIns.CorrelatedSingleton = "CorrelatedSingleton" -> string!
+const Elsa.Workflows.ActivationStrategyBuiltIns.Correlation = "Correlation" -> string!

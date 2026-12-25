@@ -41,32 +41,32 @@ internal static class NativeChildSettlementCancelChecks
             TestWf.Parallel("branches", null,
                 TestWf.Dispatch("dispatch-a", ChildA, wait: true),
                 TestWf.Sequence("cancelling", TestWf.Dispatch("dispatch-b", ChildB, wait: true),
-                    Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), Wf.Node<Marker>(Markers[0]))),
-            Wf.Node<Marker>(Markers[1]))))
+                    TestWf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), TestWf.Node<Marker>(Markers[0]))),
+            TestWf.Node<Marker>(Markers[1]))))
         .Add(Wf.Workflow(AllSettled, TestWf.Sequence("steps", TestWf.Dispatch("dispatch-b", ChildB, wait: true),
-            Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), Wf.Node<Marker>(Markers[2]))))
+            TestWf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), TestWf.Node<Marker>(Markers[2]))))
         .Add(Wf.Workflow(Timed, TestWf.Parallel("branches", null,
             TestWf.Sequence("cancelling", TestWf.Dispatch("dispatch-b", ChildB, wait: true),
-                Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), Wf.Node<Marker>(Markers[3])),
-            TestWf.AsBackground(new Node("job", typeof(NativeLeafCancelChecks.HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) }),
+                TestWf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), TestWf.Node<Marker>(Markers[3])),
+            TestWf.Job<NativeLeafCancelChecks.HeldJob>("job", TimeSpan.FromMinutes(5)),
             TestWf.Delay("timer", 600_000))))
         .Add(Wf.Workflow(Detached, Wf.SetOutput("return", "value", "detached")))
-        .Add(Wf.Workflow(StartsFirst, TestWf.Sequence("steps", StartAndCancel(), Wf.Node<Marker>(Markers[4]))))
+        .Add(Wf.Workflow(StartsFirst, TestWf.Sequence("steps", StartAndCancel(), TestWf.Node<Marker>(Markers[4]))))
         .Add(Wf.Workflow(StartsLater, TestWf.Parallel("outer", null,
             TestWf.Dispatch("dispatch-b", ChildB, wait: true),
-            TestWf.Sequence("steps", Wait("go-wait", StartsGate), StartAndCancel(), Wf.Node<Marker>(Markers[4])))))
+            TestWf.Sequence("steps", Wait("go-wait", StartsGate), StartAndCancel(), TestWf.Node<Marker>(Markers[4])))))
         .Add(Wf.Workflow(SettlesAndStarts, TestWf.Sequence("steps", TestWf.Dispatch("dispatch-b", ChildB, wait: true),
-            StartAndCancel(), Wf.Node<Marker>(Markers[4]))))
+            StartAndCancel(), TestWf.Node<Marker>(Markers[4]))))
         .Add(Wf.Workflow(JobResult, TestWf.Parallel("branches", null,
             TestWf.Dispatch("dispatch-b", ChildB, wait: true),
-            TestWf.AsBackground(new Node("held", typeof(NativeLeafCancelChecks.HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) }),
-            TestWf.Sequence("cancelling", TestWf.AsBackground(new Node("job", typeof(ReleasedJob)) { JobTimeout = TimeSpan.FromMinutes(5) }),
-                Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), Wf.Node<Marker>(Markers[5])))));
+            TestWf.Job<NativeLeafCancelChecks.HeldJob>("held", TimeSpan.FromMinutes(5)),
+            TestWf.Sequence("cancelling", TestWf.Job<ReleasedJob>("job", TimeSpan.FromMinutes(5)),
+                TestWf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), TestWf.Node<Marker>(Markers[5])))));
 
     // One turn starts a child it waits for and one it does not, then cancels the run.
     private static Node StartAndCancel() => TestWf.Parallel("branches", null,
         TestWf.Dispatch("dispatch-a", ChildA, wait: true), TestWf.Dispatch("dispatch-detached", Detached, wait: false),
-        Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"));
+        TestWf.Node<NativeLeafCancelChecks.CancelStep>("cancel"));
 
     /// <summary>What the first owner committed, for the fresh owner to find unchanged.</summary>
     internal sealed record Started(Run Residual, Run AllSettled, Run Timed, Run StartsFirst, Run StartsLater, Run SettlesAndStarts,
@@ -347,14 +347,14 @@ internal static class NativeChildSettlementCancelChecks
     {
         internal static readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        protected override async ValueTask<Transition> ExecuteAsync(TestContext context)
         {
             await Release.Task.WaitAsync(context.CancellationToken);
             return Complete("released");
         }
     }
 
-    private static Node Wait(string id, string name) => Wf.Node<Event>(id, ("EventName", name), ("CanStartWorkflow", false));
+    private static Node Wait(string id, string name) => TestWf.Node<Event>(id, ("EventName", name), ("CanStartWorkflow", false));
 
     private static async Task<T> EventuallyAsync<T>(Func<Task<T?>> read, CancellationToken token) where T : class
     {
@@ -464,7 +464,7 @@ internal static class NativeChildSettlementCancelChecks
     {
         internal static readonly ConcurrentDictionary<string, bool> Ran = new();
 
-        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        protected override ValueTask<Transition> ExecuteAsync(TestContext context)
         {
             Ran[context.NodeId] = true;
             return new(Complete());

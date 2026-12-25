@@ -28,8 +28,7 @@ public sealed record GraphState(string Scope)
 /// with the one a Complete in its body names, which ends the rest of the body. Its result is its outputs, read in that
 /// scope as it completes. A nested GraphActivity is its own boundary.
 /// </summary>
-[InterventionParent(5)]
-public sealed class GraphActivity : CompositeActivity, IExitBoundary, IInterventionParent
+public sealed class GraphActivity : CompositeActivity, IExitBoundary
 {
     public const string CompleteOutcomeUnknownFaultCode = "activity.graph.complete.outcome-unknown";
     public const string EntryCompletedWithoutMappingFaultCode = "activity.graph.entry-completed-without-mapping";
@@ -65,15 +64,13 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary, IIntervent
         context.ScheduleInScope(context.Children[0], scope);
     }
 
-    bool IInterventionParent.CanRetryChild(Node definition, Frame parent, Frame child, string? lexicalScopeOwner) =>
+    // The body runs again in its original scope: the retry keeps the scope handle and any outputs already assigned.
+    internal static bool CanRetryBody(Node definition, Frame parent, Frame child, string? lexicalScopeOwner) =>
         parent.SelectiveRetry && child.SelectiveRetry &&
         definition.Graph is not null && definition.Children is [var body] && body.Id == child.Node &&
         child.Tag is null && child.Scope is null && child.LiveScope is null && lexicalScopeOwner == parent.Id &&
         parent.State is JsonObject state && state[nameof(GraphState.Scope)] is JsonValue handle &&
         handle.TryGetValue<string>(out var scope) && scope == child.LexicalScope;
-
-    // Admission has verified the original lexical frame. Keep the scope handle and any assigned outputs.
-    JsonNode? IInterventionParent.PrepareRetry(Node definition, JsonNode? state, RetryChild child) => state;
 
     protected internal override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
@@ -189,20 +186,5 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary, IIntervent
             throw new InvalidOperationException($"Set Output '{setOutput.Id}' in '{workflow}' needs a literal, non-blank output name.");
         if (boundary is not null && boundary.Graph?.Outputs.FirstOrDefault(o => o.Name == name) is not { Value: null })
             throw new InvalidOperationException($"Set Output '{setOutput.Id}' in '{workflow}' names '{name}', which GraphActivity '{boundary.Id}' does not declare as an output to assign.");
-    }
-
-    /// <summary>A Complete needs an enclosing GraphActivity, and each literal outcome must be one that boundary declares.</summary>
-    internal static void ValidateExit(Node complete, Node? boundary, string workflow)
-    {
-        if (boundary is null) throw new InvalidOperationException($"Complete '{complete.Id}' in '{workflow}' has no enclosing GraphActivity.");
-        if (complete.Captures.Count != 0) throw new InvalidOperationException($"Complete '{complete.Id}' in '{workflow}' has no result to capture.");
-        if (complete.Inputs.GetValueOrDefault("Outcome") is LiteralBinding { Value: JsonValue literal } && literal.TryGetValue<string>(out var key) &&
-            !string.IsNullOrWhiteSpace(key) && boundary.Graph?.CompleteOutcomes.ContainsKey(key) != true)
-            throw new InvalidOperationException($"Complete '{complete.Id}' in '{workflow}' names outcome '{key}', which GraphActivity '{boundary.Id}' does not declare.");
-        if (complete.Inputs.GetValueOrDefault("Outcomes") is LiteralBinding { Value: JsonArray listed })
-            foreach (var item in listed)
-                if (item is JsonValue entry && entry.TryGetValue<string>(out var listedKey) && !string.IsNullOrWhiteSpace(listedKey) &&
-                    boundary.Graph?.CompleteOutcomes.ContainsKey(listedKey) != true)
-                    throw new InvalidOperationException($"Complete '{complete.Id}' in '{workflow}' names outcome '{listedKey}', which GraphActivity '{boundary.Id}' does not declare.");
     }
 }

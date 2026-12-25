@@ -29,8 +29,8 @@ public sealed class PostgreSqlAppTests : IAsyncLifetime
                 await Task.WhenAll(apps.Select(app => Task.Run(() => app.StartAsync(token), token)));
 
                 var runs = await Task.WhenAll(Enumerable.Range(0, 20).Select(run =>
-                    apps[run % Instances].Runner.RunAsync<ChangingWorkflow, OrderRequest, string>(new("A-1", 1), token)));
-                var order = await apps[0].Runner.RunAsync<OrderWorkflow, OrderRequest, OrderResult>(new("A-1", 3), token);
+                    apps[run % Instances].Runner.RunAsync<ChangingWorkflow, OrderRequest, string>(new("A-1", 1), cancellationToken: token)));
+                var order = await apps[0].Runner.RunAsync<OrderWorkflow, OrderRequest, OrderResult>(new("A-1", 3), cancellationToken: token);
 
                 Assert.All(runs, run => Assert.Equal((WorkflowRunStatus.Completed, answer), (run.Status, run.Output)));
                 Assert.Equal(new OrderResult("A-1", 30m), order.Output);
@@ -62,7 +62,7 @@ public sealed class PostgreSqlAppTests : IAsyncLifetime
         Assert.Equal("new", await RunAsync(oldRelease));
 
         async Task<string?> RunAsync(TestApp app) =>
-            (await app.Runner.RunAsync<ChangingWorkflow, OrderRequest, string>(new("A-1", 1), token)).Output;
+            (await app.Runner.RunAsync<ChangingWorkflow, OrderRequest, string>(new("A-1", 1), cancellationToken: token)).Output;
     }
 
     private async Task UseInstancesAsync(Func<TestApp[], Task> use)

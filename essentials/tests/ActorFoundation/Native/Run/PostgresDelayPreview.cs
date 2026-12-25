@@ -34,8 +34,8 @@ internal static class PostgresDelayPreview
         var api = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 32),
             WorkflowActor.WorkflowActor.ActorType);
         var delayed = TestWf.Sequence(recall ? "slow" : "sequence", TestWf.Delay("wait", DelayMs), Wf.Set("finished-delay", "result", "continued"));
-        var body = recall ? TestWf.Sequence("sequence", TestWf.Parallel("race", 1, delayed, Wf.Node<PurchaseFlowchart.Approval>("win")),
-            Wf.Node<PurchaseFlowchart.Approval>("finish")) : delayed;
+        var body = recall ? TestWf.Sequence("sequence", TestWf.Parallel("race", 1, delayed, TestWf.Node<Gate>("win")),
+            TestWf.Node<Gate>("finish")) : delayed;
         var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, body));
         using var trace = new System.Diagnostics.Activity("postgres.delay.preview").Start();
         var applications = new List<(Message Input, long Now)>();
@@ -75,7 +75,7 @@ internal static class PostgresDelayPreview
             if (recall)
             {
                 var pending = await SendNoticeAsync(reference, due);
-                await ApproveAsync(reference, image, "win");
+                await ApproveAsync(reference, "win");
                 await DriveUntil(async () => (await store.ReadFirstRootAsync(scope.Tenant, reference.Id, stop))?.Revision > image.Revision);
                 var won = (await store.ReadFirstRootAsync(scope.Tenant, reference.Id, stop))!;
                 var waiting = Json.Read<NativeState>(won.State!);
@@ -112,7 +112,7 @@ internal static class PostgresDelayPreview
             var bookmark = new Contract.PageToken(restart.Cursor);
             await DriveUntil(() => Task.FromResult(ordinary.Count > 0));
             Check(ordinary is [var notice] && notice.Input == pending && notice.Now >= restart.Due && applications.Count == 0, "the original ordinary message must run once after the timer deadline");
-            await ApproveAsync(actor, (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!, "finish");
+            await ApproveAsync(actor, "finish");
             await DriveUntil(async () => (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))?.Status == InstanceStatus.Finished);
             var final = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
             var tail = await api.TailAsync(scope, actor, bookmark, stop);
@@ -176,11 +176,9 @@ internal static class PostgresDelayPreview
             return (await admission.ReadPendingDirectAsync(scope.Tenant, target.Id, stop)).Single();
         }
 
-        async Task ApproveAsync(Contract.ActorRef target, EfStore.RootImage image, string node)
+        async Task ApproveAsync(Contract.ActorRef target, string node)
         {
-            var frame = Json.Read<NativeState>(image.State!).Frames.Values.Single(f => f.Node == node);
-            var signal = new CompositeSignal(frame.Id, "approve", node);
-            var accepted = await api.SendAsync(scope, new Contract.Target.Ref(target), node, CompositeSignal.Kind, Json.Write(signal), cancellationToken: stop);
+            var accepted = await api.SendAsync(scope, new Contract.Target.Ref(target), node, NativeKinds.Resume, Gate.Open(node, node), cancellationToken: stop);
             Check(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the public approval must be accepted");
         }
 

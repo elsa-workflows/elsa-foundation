@@ -134,32 +134,32 @@ internal static class InlineRootPromotionChecks
                     TestWf.WriteLine("finish", "durable timer finished"))) { ExecutableSelection = "private-125-timer" };
                 var earlyTimers = new Workflow("inline-earlier-timer", TestWf.Parallel("both", null,
                     TestWf.Delay("first", 100), TestWf.Delay("earlier", 1_100))) { ExecutableSelection = "private-125-earlier-timer" };
-                var job = TestWf.AsBackground(new Node("timed", typeof(CallService)) { JobTimeout = TimeSpan.FromSeconds(3) });
+                var job = TestWf.Job<CallService>("timed", TimeSpan.FromSeconds(3));
                 job.Inputs.Add("Service", "inline-service");
                 job.Inputs.Add("Milliseconds", 250);
                 var timedJob = new Workflow("inline-timed", TestWf.Sequence("run", TestWf.Delay("short", 50), job,
                     Wf.SetOutput("job-output", "result", Binding.Result("timed")))) { ExecutableSelection = "private-125-timed" };
                 var terminal = new Workflow("inline-terminal", TestWf.Sequence("run", TestWf.Delay("short", 50),
-                    Wf.Node<FinishAcrossCutoff>("finish-across-cutoff"),
+                    TestWf.Node<FinishAcrossCutoff>("finish-across-cutoff"),
                     Wf.SetOutput("set-output", "result", "committed terminal"))) { ExecutableSelection = "private-125-terminal" };
                 var cancelled = new Workflow("inline-cancelled", TestWf.Sequence("run", TestWf.Delay("short", 50),
-                    Wf.Node<CancelAcrossCutoff>("cancel-across-cutoff"),
+                    TestWf.Node<CancelAcrossCutoff>("cancel-across-cutoff"),
                     Wf.SetOutput("set-output", "result", "after the cancel"))) { ExecutableSelection = "private-125-cancelled" };
                 var cancelledWait = new Workflow("inline-cancelled-wait", TestWf.Parallel("fork", null, TestWf.Event("event", "never"),
-                    Wf.Node<CancelNow>("cancel-now"))) { ExecutableSelection = "private-125-cancelled-wait" };
+                    TestWf.Node<CancelNow>("cancel-now"))) { ExecutableSelection = "private-125-cancelled-wait" };
                 // Each of these recalls the timer of its other branch, sent by an in-memory turn and still pending.
                 Workflow Recalling(string name, bool acrossCutoff, Node last) => new("inline-recall-" + name, TestWf.Sequence("run",
                     TestWf.Parallel("race", 1, TestWf.Delay("recalled", 1_380), acrossCutoff
-                        ? TestWf.Sequence("winner", TestWf.Delay("short", 50), Wf.Node<HoldAcrossCutoff>("hold"))
+                        ? TestWf.Sequence("winner", TestWf.Delay("short", 50), TestWf.Node<HoldAcrossCutoff>("hold"))
                         : TestWf.Delay("short", 50)), last)) { ExecutableSelection = "private-125-recall-" + name };
-                var cancelledRecallInMemory = Recalling("cancelled-in-memory", false, Wf.Node<CancelNow>("last"));
+                var cancelledRecallInMemory = Recalling("cancelled-in-memory", false, TestWf.Node<CancelNow>("last"));
                 var finishedRecallInMemory = Recalling("finished-in-memory", false, Wf.SetOutput("last", "result", "finished"));
-                var cancelledRecall = Recalling("cancelled", true, Wf.Node<CancelNow>("last"));
+                var cancelledRecall = Recalling("cancelled", true, TestWf.Node<CancelNow>("last"));
                 var finishedRecall = Recalling("finished", true, Wf.SetOutput("last", "result", "finished"));
-                var faultedRecall = Recalling("faulted", true, Wf.Node<FaultNow>("last"));
+                var faultedRecall = Recalling("faulted", true, TestWf.Node<FaultNow>("last"));
                 // The run waits for one of the children its cancelling turn starts, and not for the other.
                 Workflow StartingChild(string name, bool wait) => new("inline-cancelled-" + name, TestWf.Sequence("run", TestWf.Delay("short", 50),
-                    TestWf.Parallel("fork", null, TestWf.Dispatch("dispatch", "inline-selected-child", wait: wait), Wf.Node<CancelNow>("cancel-now"))))
+                    TestWf.Parallel("fork", null, TestWf.Dispatch("dispatch", "inline-selected-child", wait: wait), TestWf.Node<CancelNow>("cancel-now"))))
                     { ExecutableSelection = "private-125-cancelled-" + name };
                 var cancelledAttached = StartingChild("attached", wait: true);
                 var cancelledDetached = StartingChild("detached", wait: false);
@@ -170,20 +170,20 @@ internal static class InlineRootPromotionChecks
                     TestWf.Dispatch("dispatch", selectedChild.Id, wait: true), Wf.SetOutput("parent", "result", Binding.Result("dispatch", "Output.value"))))
                     { ExecutableSelection = "private-125-parent" };
                 var parkWorkflow = new Workflow("inline-park", TestWf.Sequence("run", TestWf.WriteLine("once", "before inline Park"), TestWf.Delay("failed-timer", 90),
-                    Wf.Node<FailAfterLocalTimer>("trigger-failure"), TestWf.WriteLine("after", "after inline Park")))
+                    TestWf.Node<FailAfterLocalTimer>("trigger-failure"), TestWf.WriteLine("after", "after inline Park")))
                     { ExecutableSelection = "private-125-park" };
-                var initialParkWorkflow = new Workflow("inline-park-first", TestWf.Sequence("run", Wf.Node<FailInitialTurn>("first-failure"),
+                var initialParkWorkflow = new Workflow("inline-park-first", TestWf.Sequence("run", TestWf.Node<FailInitialTurn>("first-failure"),
                     Wf.SetOutput("result", "input", Binding.Var("input", "marker")))) { ExecutableSelection = "private-125-initial-park" };
                 var orderedParkWorkflow = new Workflow("inline-park-ordered", TestWf.Parallel("fork", null,
-                    TestWf.Sequence("left", TestWf.Delay("left-timer", 90), Wf.Node<FailOrderedTurn>("ordered-failure"), TestWf.WriteLine("left-output", "left after recovery")),
+                    TestWf.Sequence("left", TestWf.Delay("left-timer", 90), TestWf.Node<FailOrderedTurn>("ordered-failure"), TestWf.WriteLine("left-output", "left after recovery")),
                     TestWf.Sequence("right", TestWf.Delay("right-timer", 90), TestWf.WriteLine("right-output", "right after recovery")),
                     TestWf.Sequence("later", TestWf.Delay("later-timer", 1_200), TestWf.WriteLine("later-output", "later after recovery"))))
                     { ExecutableSelection = "private-125-ordered-park" };
-                var shortJob = TestWf.AsBackground(new Node("short-job", typeof(ControlledJob)) { JobTimeout = TimeSpan.FromMilliseconds(900) });
-                var catchTimeout = Wf.Node<DirectApprovalWorkflow.CatchTimeout>("catch-timeout").With(shortJob);
+                var shortJob = TestWf.Job<ControlledJob>("short-job", TimeSpan.FromMilliseconds(900));
+                var catchTimeout = TestWf.Node<DirectApprovalWorkflow.CatchTimeout>("catch-timeout").With(shortJob);
                 var shortJobWorkflow = new Workflow("inline-short-job", TestWf.Sequence("run", catchTimeout,
                     Wf.SetOutput("job-result", "result", Binding.Result("catch-timeout")))) { ExecutableSelection = "private-125-short-job" };
-                var mixedJob = TestWf.AsBackground(new Node("mixed-job", typeof(CallService)) { JobTimeout = TimeSpan.FromMilliseconds(900) });
+                var mixedJob = TestWf.Job<CallService>("mixed-job", TimeSpan.FromMilliseconds(900));
                 mixedJob.Inputs.Add("Milliseconds", 100);
                 var mixedMailbox = new Workflow("inline-mixed-mailbox", TestWf.Parallel("parallel", null, TestWf.Delay("independent-timer", 350), mixedJob))
                     { ExecutableSelection = "private-125-mixed-mailbox" };
@@ -197,7 +197,7 @@ internal static class InlineRootPromotionChecks
                 var registry = new WorkflowRegistry().Add(selectedChild);
                 foreach (var inlineWorkflow in inlineWorkflows) registry.Add(inlineWorkflow);
                 var childStart = WorkflowActorType.Start(NativeExecutionModel.Start(selectedChild));
-                var model = new NativeExecutionModel(registry, new NativeExecutionOptions { UseStructuralJournal = true });
+                var model = new NativeExecutionModel(registry, new NativeOptions { UseStructuralJournal = true });
                 var actor = new WorkflowActorType([model]);
                 var spec = WorkflowActorType.Start(NativeExecutionModel.Start(workflow, Modes.Ephemeral));
                 long unwrittenRevision = 0;
@@ -439,7 +439,7 @@ internal static class InlineRootPromotionChecks
                     var cold = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
                     var coldModel = new NativeExecutionModel(new WorkflowRegistry().Add(workflow).Add(longTimer).Add(earlyTimers)
                         .Add(parent).Add(selectedChild).Add(parkWorkflow).Add(initialParkWorkflow).Add(orderedParkWorkflow),
-                        new NativeExecutionOptions { UseStructuralJournal = true });
+                        new NativeOptions { UseStructuralJournal = true });
                     var coldActor = new WorkflowActorType([coldModel]);
                     await cold.PrepareOwnerAsync(token);
                     var roots = postgres ? cold.BindWorkerNode(ActorAdapter.RootWithholding(coldActor, null))
@@ -1125,7 +1125,7 @@ internal static class InlineRootPromotionChecks
         internal static readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal static readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        protected override async ValueTask<Transition> ExecuteAsync(TestContext context)
         {
             Entered.TrySetResult();
             await Release.Task.WaitAsync(context.CancellationToken);
@@ -1138,7 +1138,7 @@ internal static class InlineRootPromotionChecks
         internal static readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal static readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        protected override async ValueTask<Transition> ExecuteAsync(TestContext context)
         {
             Entered.TrySetResult();
             await Release.Task.WaitAsync(context.CancellationToken);
@@ -1154,7 +1154,7 @@ internal static class InlineRootPromotionChecks
         internal static void Reset() => (Entered, Release) = (new(TaskCreationOptions.RunContinuationsAsynchronously),
             new(TaskCreationOptions.RunContinuationsAsynchronously));
 
-        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        protected override async ValueTask<Transition> ExecuteAsync(TestContext context)
         {
             Entered.TrySetResult();
             await Release.Task.WaitAsync(context.CancellationToken);
@@ -1164,12 +1164,12 @@ internal static class InlineRootPromotionChecks
 
     public sealed class FaultNow : Activity
     {
-        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Fault("inline.fault", "The step faulted its run."));
+        protected override ValueTask<Transition> ExecuteAsync(TestContext context) => new(Fault("inline.fault", "The step faulted its run."));
     }
 
     public sealed class CancelNow : Activity
     {
-        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Cancel("The step cancelled its run."));
+        protected override ValueTask<Transition> ExecuteAsync(TestContext context) => new(Cancel("The step cancelled its run."));
     }
 
     public sealed class FailAfterLocalTimer : CompositeActivity
@@ -1207,7 +1207,7 @@ internal static class InlineRootPromotionChecks
     public sealed class ControlledJob : Activity<string>
     {
         internal static readonly ConcurrentQueue<(string Actor, TaskCompletionSource<string> Exit)> Attempts = new();
-        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        protected override async ValueTask<Transition> ExecuteAsync(TestContext context)
         {
             var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             Attempts.Enqueue((context.Instance.Id, gate));

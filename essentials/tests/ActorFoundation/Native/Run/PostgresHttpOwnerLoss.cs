@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using Elsa.Workflows.Runtime.KernelHost;
-using Elsa.Workflows.Runtime.KernelHosting;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Postgres;
 using Kernel.Native;
@@ -14,7 +13,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Contract = Kernel.Foundation.Contracts;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 
 namespace Kernel.Native.Run;
 
@@ -47,12 +46,12 @@ internal static class PostgresHttpOwnerLoss
         }, stop);
         var api = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 16),
             WorkflowActor.WorkflowActor.ActorType, directRequests: receiver);
-        var serving = heldEvent ? await CreateEventServingAsync(stop) : null;
-        var actor = await StartAsync("order");
-
         var timely = loss == "before";
         var after = loss == "after";
         var wait = timely ? 20_000 : 4_000;
+        var http = heldEvent ? await ServeEventsAsync(TimeSpan.FromMilliseconds(wait), stop) : null;
+        var actor = await StartAsync("order");
+
         var (databaseTime, observedAt) = await PostgresHttpPreview.SampleClockAsync(admission, false, stop);
         await using var original = OwnerProcess.Start(fence, after ? "after" : "before", actor, heldEvent);
         var firstEpoch = await original.ReadEpochAsync(stop);
@@ -60,7 +59,6 @@ internal static class PostgresHttpOwnerLoss
         await original.ExpectAsync("checkpoint 1 1", stop);
 
         var waiting = await ImageAsync();
-        var frame = Json.Read<NativeState>(waiting.State!).Frames.Values.Single(f => f.Node == "approve").Id;
         var initial = await api.TailAsync(scope, actor, cancellationToken: stop);
         var bookmark = initial.Next ?? throw new InvalidOperationException("Expected the waiting checkpoint's bookmark.");
         Require(waiting.Revision == 1 && waiting.Status == InstanceStatus.Running &&
@@ -71,12 +69,10 @@ internal static class PostgresHttpOwnerLoss
         builder.Configuration.Sources.Clear();
         builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0));
         await using var app = builder.Build();
-        if (serving is null) app.MapPost("/approval", (Delegate)ApproveAsync);
+        if (http is null) app.MapPost("/approval", (Delegate)ApproveAsync);
         else
         {
-            var handler = new KernelHttpRequestHandler(serving, _ => ValueTask.FromResult<Contract.IIngress>(api), receiver.ReadClockAsync,
-                scope, "/workflows/http", TimeSpan.FromMilliseconds(wait), 64 * 1024, enforceRequestTimeout: true);
-            app.MapPost("/workflows/http/{**path}", handler.HandleAsync);
+            http.Map(app, scope, api);
         }
         await app.StartAsync(stop);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
@@ -122,6 +118,8 @@ internal static class PostgresHttpOwnerLoss
         Require(taken.Owner == OwnerNode(standby.Id) && taken.Now >= lease.Until && taken.Epoch == firstEpoch + 1 &&
             secondEpoch == taken.Epoch && taken.Position == lease.Position,
             "A different process must take the next epoch after the original lease expires.");
+        // The direct route is a preview endpoint of these checks; the event route is the shipped HTTP module.
+        var timeoutStatus = heldEvent ? HttpStatusCode.RequestTimeout : HttpStatusCode.GatewayTimeout;
         if (!timely)
         {
             var (expired, completedAt) = await response.WaitAsync(stop);
@@ -129,9 +127,9 @@ internal static class PostgresHttpOwnerLoss
             {
                 // The clock sample is bounded to 25 ms. Allow network and timer scheduling latency after expiry.
                 var offset = completedAt - replyRoute.Deadline;
-                Require(expired.StatusCode == HttpStatusCode.GatewayTimeout && offset is >= -25 and <= 750 && completedAt < lease.Until,
-                    $"Expected HTTP 504 near the recorded deadline and before takeover; deadline offset {offset} ms.");
-                Console.WriteLine($"Observed HTTP 504 at deadline offset {offset} ms, {lease.Until - completedAt} ms before lease expiry.");
+                Require(expired.StatusCode == timeoutStatus && offset is >= -25 and <= 750 && completedAt < lease.Until,
+                    $"Expected HTTP {(int)timeoutStatus} near the recorded deadline and before takeover; deadline offset {offset} ms.");
+                Console.WriteLine($"Observed HTTP {(int)timeoutStatus} at deadline offset {offset} ms, {lease.Until - completedAt} ms before lease expiry.");
             }
         }
 
@@ -173,9 +171,9 @@ internal static class PostgresHttpOwnerLoss
         Require(settled.Done && settled.ReplyTo is null, "The exact input must settle and clear its live reply route.");
         await standby.SendAsync("stop", stop);
         await standby.ExpectExitAsync(stop);
-        if (serving is not null && timely) await CheckReceiverResetAsync(serving);
+        if (http is not null && timely) await CheckReceiverResetAsync(http.Serving);
         carrier.RequireHealthy();
-        Console.WriteLine($"ok PostgreSQL HTTP {(heldEvent ? "event " : "")}owner loss {fence} {loss}: processes {original.Id}->{standby.Id}, epochs {firstEpoch}->{secondEpoch}, HTTP {(timely ? 202 : 504)}, one approval revision.");
+        Console.WriteLine($"ok PostgreSQL HTTP {(heldEvent ? "event " : "")}owner loss {fence} {loss}: processes {original.Id}->{standby.Id}, epochs {firstEpoch}->{secondEpoch}, HTTP {(timely ? 202 : (int)timeoutStatus)}, one approval revision.");
         return 0;
 
         async Task<(HttpResponseMessage Response, long CompletedAt)> ObserveResponseAsync()
@@ -190,19 +188,18 @@ internal static class PostgresHttpOwnerLoss
         Task<IResult> ApproveAsync(HttpContext context)
         {
             var due = DatabaseNow() + wait;
-            var payload = Json.Write(new CompositeSignal(frame, "approve", "Ada"));
+            var payload = Gate.Open("approve", "Ada");
             return PostgresHttpPreview.ServeAsync(context, wait,
-                token => api.RequestAsync(scope, new Contract.Target.Ref(actor), "approve", CompositeSignal.Kind,
+                token => api.RequestAsync(scope, new Contract.Target.Ref(actor), "approve", NativeKinds.Resume,
                     payload, null, new(null, due), token).AsTask(), stop);
         }
 
         async Task<Contract.ActorRef> StartAsync(string operation)
         {
-            var start = serving is null
+            var start = http is null
                 ? await new WorkflowRuntime(api, api).StartAsync(scope, operation,
                     NativeExecutionModel.Start(PostgresHeldDirectChecks.Definition), cancellationToken: stop)
-                : await api.SendAsync(scope, new Contract.Target.Start(KernelHttpEdge.Match(serving,
-                    new HttpRequest("POST", "/approval/start", null), "/approval/start")!.Spec), operation, Contract.Kinds.Start,
+                : await api.SendAsync(scope, new Contract.Target.Start(http.Start("POST", "approval/start")), operation, Contract.Kinds.Start,
                     cancellationToken: stop);
             return start is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } reference }
                 ? reference : throw new InvalidOperationException("The workflow start must be accepted.");
@@ -284,7 +281,7 @@ internal static class PostgresHttpOwnerLoss
             },
             OnJournal = _ => { if (pause == "after" && terminalPrepared) Pause("landed"); }
         };
-        var registry = heldEvent ? (await CreateEventServingAsync(stop)).Registry : new WorkflowRegistry().Add(PostgresHeldDirectChecks.Build());
+        var registry = heldEvent ? (await ServeEventsAsync(Lease, stop)).Serving.Registry : new WorkflowRegistry().Add(PostgresHeldDirectChecks.Build());
         var (host, worker) = await PostgresHeldDirectChecks.PrepareAsync(store, node, registry, workerOptions, stop);
         await host.HeartbeatAsync(Lease, stop);
         var activation = await host.ActivateAsync(0, stop);
@@ -361,9 +358,9 @@ internal static class PostgresHttpOwnerLoss
     private static Func<KernelDb> OpenDatabase(DbContextOptions<KernelDb> options) =>
         () => ProductStore.OpenPostgres(options);
 
-    private static async Task<KernelServing> CreateEventServingAsync(CancellationToken stop)
+    private static async Task<ShippedHttp> ServeEventsAsync(TimeSpan requestTimeout, CancellationToken stop)
     {
-        var serving = new KernelServing(capabilities: new(Schedules: false)).WithPrototypeHttp();
+        var http = new ShippedHttp(new(Schedules: false), requestTimeout);
         var chart = ExecutableOf("event-approval", "event-approval", Node("flow", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new
             {
@@ -373,8 +370,8 @@ internal static class PostgresHttpOwnerLoss
                 Node("open", Types.HttpEndpoint, EndpointInputs("approval/start", true)),
                 Node("approve", Types.HttpEndpoint, EndpointInputs("approval/wait", false)),
                 Node("answer", Types.WriteHttpResponse, [Literal("StatusCode", 202, "Int32"), Literal("Body", "approved")]))]));
-        await serving.ServeHostWorkflowAsync(MapPrototype(chart, serving.Capabilities), stop);
-        return serving;
+        await http.Serving.ServeHostWorkflowAsync(MapShipped(chart, http.Serving.Capabilities), stop);
+        return http;
 
         static object Edge(string from, string to) => new { source = new { nodeId = from, port = "Done" }, target = new { nodeId = to } };
         static Elsa.Workflows.Runtime.Core.Models.RuntimeInputBinding[] EndpointInputs(string path, bool start) =>

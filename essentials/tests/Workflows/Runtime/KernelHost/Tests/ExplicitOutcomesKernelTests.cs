@@ -12,7 +12,7 @@ using Kernel.WorkflowActor;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using Declared = Elsa.Activities;
 
@@ -35,7 +35,7 @@ public sealed class ExplicitOutcomesKernelTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = new KernelActivityRegistry(
-            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], [], InstalledServices());
         var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", Choice("single"), SetOutput("after", "after", Literal("Value", true)),
                 Node("delay", Types.Delay, [Literal("Duration", "00:00:05", "TimeSpan")]))),
             KernelHostCapabilities.All, definition: null, activityRegistry: registry);
@@ -84,7 +84,7 @@ public sealed class ExplicitOutcomesKernelTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = new KernelActivityRegistry(
-            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], [], InstalledServices());
 
         var leaf = Choice(shape, background);
         string[] ports = ["Done", "Approved", "Audit"];
@@ -130,7 +130,7 @@ public sealed class ExplicitOutcomesKernelTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = new KernelActivityRegistry(
-            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], [], InstalledServices());
         var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", Choice("ordered"))), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation();
         var options = new FixtureNativeOptions
@@ -341,7 +341,7 @@ public sealed class ExplicitOutcomesKernelTests
             slots: [Slot("Flowchart.Activities", [Node("in-stock", Types.If, [Literal("Condition", condition, "Boolean")], Structure("elsa.if.structure", new { then = (string?)null, @else = (string?)null })),
                 .. ports.Select(port => SetOutput($"on-{port}", port, Literal("Value", port, "String")))])]);
 
-        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(root)));
+        var turn = await NativeTurn.StartAsync(MapShipped(Executable(root)));
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         var output = Assert.IsType<JsonObject>(turn.Output);

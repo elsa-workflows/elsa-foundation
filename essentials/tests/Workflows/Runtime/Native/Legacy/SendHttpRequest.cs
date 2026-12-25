@@ -89,9 +89,9 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
     /// </summary>
     [Input] public bool DesignerResult { get; set; }
 
-    protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+    protected override async ValueTask<Transition> ExecuteAsync(TestContext context)
     {
-        if (context.PrototypeBackgroundServices is not NativeHttpOptions { Client: { } client } fixtureHttpOptions) return Fault("http.sender.unavailable", "The host composes no HTTP client for SendHttpRequest.");
+        if (context.Http is not { Client: { } client } fixtureHttpOptions) return Fault("http.sender.unavailable", "The host composes no HTTP client for SendHttpRequest.");
         if (!BoundedTimeout.TryParse(Timeout, MaxTimeout, out var timeout))
             return Fault("http.request.invalid", $"The timeout '{Timeout?.ToJsonString()}' is not milliseconds or a time span of at most a day.");
         if (!TryStatusCodes(ExpectedStatusCodes, out var expected))
@@ -155,17 +155,17 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
         ? DesignerResults.Complete(DesignerHttpResults.OutboundResponse(result?.StatusCode, result?.Body, result?.Headers), outcome)
         : Complete(result, outcome);
 
-    private async ValueTask<INativeHttpConnectionMask?> ApplyConnectionAsync(HttpRequestMessage request, ActivityContext context,
+    private async ValueTask<INativeHttpConnectionMask?> ApplyConnectionAsync(HttpRequestMessage request, TestContext context,
         CancellationToken cancellationToken)
     {
-        if (Connection is not { Length: > 0 } name || context.PrototypeBackgroundServices is not NativeHttpOptions { ApplyConnection: { } apply })
+        if (Connection is not { Length: > 0 } name || context.Http is not { ApplyConnection: { } apply })
             return null;
 
         var selectedKey = request.Headers.NonValidated[IdempotencyKeyHeader].ToArray();
         INativeHttpConnectionMask? mask;
         try
         {
-            mask = await apply(request, name, context.JobTenant, context.EffectKey, cancellationToken);
+            mask = await apply(request, name, context.Call.Tenant, context.EffectKey, cancellationToken);
         }
         catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
@@ -219,7 +219,7 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
         ? expected.Contains(status) ? status.ToString(CultureInfo.InvariantCulture) : UnmatchedOutcome
         : status is >= 200 and < 300 ? DoneOutcome : FailedOutcome;
 
-    private HttpRequestMessage? Request(ActivityContext context, out string? refused)
+    private HttpRequestMessage? Request(TestContext context, out string? refused)
     {
         refused = null;
         if (!Uri.TryCreate(Url, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"))

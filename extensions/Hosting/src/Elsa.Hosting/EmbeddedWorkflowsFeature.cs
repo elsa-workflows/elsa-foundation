@@ -23,7 +23,7 @@ public sealed class EmbeddedWorkflowsFeature : IShellFeature
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton(Workflows);
-        Workflows.AddActivitiesTo(services);
+        Workflows.AddTo(services);
         services.AddScoped<InstalledActivities>();
         services.AddScoped<IActivityDefinitionVersionStore>(provider => provider.GetRequiredService<InstalledActivities>());
         services.AddScoped<IActivityDefinitionLookup>(provider => provider.GetRequiredService<InstalledActivities>());

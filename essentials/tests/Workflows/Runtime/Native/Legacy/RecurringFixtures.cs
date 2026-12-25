@@ -67,6 +67,6 @@ public sealed class Cron : StatefulActivity<CronResult, Unit, JsonNode?>
 
 public static partial class TestWf
 {
-    public static Node Timer(string id, string interval) => Wf.Node<Timer>(id, ("Interval", interval));
-    public static Node Cron(string id, string expression) => Wf.Node<Cron>(id, ("Expression", expression));
+    public static Node Timer(string id, string interval) => Node<Timer>(id, ("Interval", interval));
+    public static Node Cron(string id, string expression) => Node<Cron>(id, ("Expression", expression));
 }

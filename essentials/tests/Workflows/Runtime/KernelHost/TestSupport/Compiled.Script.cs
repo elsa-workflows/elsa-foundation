@@ -6,29 +6,29 @@ using Microsoft.Extensions.DependencyInjection;
 using Activities = Elsa.Activities;
 using Native = Kernel.Native;
 
-namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+namespace Elsa.Workflows.Runtime.KernelHost.TestSupport;
 
-internal static partial class Compiled
+public static partial class Compiled
 {
-    internal static ServiceProvider ScriptFixtureServices(IJavaScriptScriptEvaluator evaluator)
+    public static ServiceProvider ScriptFixtureServices(IJavaScriptScriptEvaluator evaluator)
     {
         var services = new ServiceCollection().AddSingleton(evaluator);
         new ActivitiesScriptingFeature().ConfigureServices(services);
         return services.BuildServiceProvider();
     }
 
-    internal static Activities.ActivityRegistration ScriptRegistration(IServiceProvider services) =>
+    public static Activities.ActivityRegistration ScriptRegistration(IServiceProvider services) =>
         services.GetServices<Activities.ActivityRegistration>().Single(registration =>
             registration.Descriptor.Type == RunJavaScript.ActivityType && registration.ImplementationType == typeof(RunJavaScript));
 
-    internal static Native.Workflow MapRegisteredScript(WorkflowExecutable executable, IServiceProvider services)
+    public static Native.Workflow MapRegisteredScript(WorkflowExecutable executable, IServiceProvider services)
     {
         using var scope = services.CreateScope();
         var registry = FixtureActivityRegistry(KernelHostCapabilities.All, additional: [ScriptRegistration(scope.ServiceProvider)]);
         return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
     }
 
-    internal static Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> ScriptFixtureRunner(IServiceProvider services)
+    public static Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> ScriptFixtureRunner(IServiceProvider services)
     {
         var invocation = new RegisteredLeafInvocation();
         return (call, token) => invocation.RunInScopeAsync(services.CreateAsyncScope(), call, token, appliesConnections: false);

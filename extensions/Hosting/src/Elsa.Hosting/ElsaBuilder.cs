@@ -2,6 +2,7 @@ using CShells.Configuration;
 using Elsa.Activities;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Hosting;
@@ -49,6 +50,16 @@ public sealed class ElsaBuilder
     public ElsaBuilder AddActivity<TActivity>() where TActivity : class, IActivityImplementation
     {
         _workflows.AddActivity<TActivity>();
+        return this;
+    }
+
+    /// <summary>
+    /// Adds an activation strategy of your own. A workflow chooses it by its alias. One instance serves all starts,
+    /// so it can take singleton services of the app in its constructor.
+    /// </summary>
+    public ElsaBuilder AddActivationStrategy<TStrategy>() where TStrategy : class, IWorkflowActivationStrategy
+    {
+        _workflows.AddActivationStrategy<TStrategy>();
         return this;
     }
 

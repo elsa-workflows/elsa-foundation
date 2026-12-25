@@ -190,6 +190,11 @@ request it forwards to the right concrete handler:
 Forward targets from the cookie and OIDC modules are referenced **by name only** and checked against
 the scheme provider before use, so the OpenIddict module composes with — but never depends on — them.
 
+The cookie scheme answers refused callers with `401` or `403` too, so no Elsa route redirects a script to an
+HTML page. Only a route that starts a sign-in redirects to the login page: `_elsa/identity/challenge/{provider}`
+declares that with `AllowCookieRedirect()`. A page of your own that relies on the Elsa cookie needs the same. A
+signed-in caller without permission gets `403` there too.
+
 ---
 
 ## 5. The composition matrix

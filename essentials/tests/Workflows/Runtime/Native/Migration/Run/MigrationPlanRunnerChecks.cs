@@ -36,7 +36,7 @@ internal static class MigrationPlanRunnerChecks
         var model = new MigrationPlanModel(authority, (executionModel, from, to) =>
             executionModel is NativeExecutionModel.ModelKey or OtherExecutionModel.ModelKey &&
             registry.TryGet(from, out _) && registry.TryGet(to, out _));
-        var actorType = new PublicWorkflow([new NativeExecutionModel(registry), model, new OtherExecutionModel()]);
+        var actorType = new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions()), model, new OtherExecutionModel()]);
         var allowed = true;
         var creatorsReady = false;
         var service = NewOperator();

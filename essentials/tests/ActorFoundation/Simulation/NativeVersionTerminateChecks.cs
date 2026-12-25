@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -39,13 +38,13 @@ internal static class NativeVersionTerminateChecks
         var reads = new ActorList(store, 16);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("root", TestWf.Parallel("parallel", null,
-                Wf.Node<Padding>("padding"),
+                TestWf.Node<Idle>("idle"),
                 TestWf.Dispatch("child", "descendant", wait: true))))
             .Add(Wf.Workflow("descendant", TestWf.Event("wait", "never-delivered")));
-        var native = new NativeExecutionModel(registry);
-        // The fixture's v13 writer uses the shared canonical Native shape without the v14 background job recipe.
-        var writer = new ObservedNative(native, 13, growth);
-        var reader = new ObservedNative(native, 14, growth, expands ? 65_536 : 0);
+        var native = new NativeExecutionModel(registry, new NativeOptions());
+        var version = native.StateVersion;
+        var writer = new ObservedNative(native, version, growth);
+        var reader = new ObservedNative(native, version + 1, growth, expands ? 65_536 : 0);
         var firstActor = new Workflow([writer]);
         var nextActor = new Workflow(withoutMetadata ? [new StateOnlyNative(reader)] : [reader]);
         var opened = await new WorkflowRuntime(ingress, reads).StartAsync(bound, "start", NativeExecutionModel.Start("root"));
@@ -71,24 +70,23 @@ internal static class NativeVersionTerminateChecks
             var staged = Row(root)!;
             child = ChildRegistry.Read(staged.Children).Single().Id;
             var state = State(staged);
-            var padding = state.Frames.Values.Single(item => item.Node == "padding").Id;
             var header = (await reads.GetAsync(bound, reference))!.Header;
             originalGrowth = firstActor.TerminalGrowth(header, staged.State);
             var padSize = checked((int)(Envelope - originalGrowth -
                 RowBytes(staged, PublicHeaderReserve)));
-            await Send("grow", CompositeSignal.Kind, new CompositeSignal(padding, "grow", padSize.ToString(CultureInfo.InvariantCulture)));
-            await DriveUntil(first, () => State(Row(root)!).Frames[padding].State?.GetValue<string>().Length == padSize);
+            await Send("grow", ReceiptModel.Grow, padSize);
+            await DriveUntil(first, () => ReceiptModel.PaddingOf(State(Row(root)!)).Length == padSize);
             saved = Row(root)!;
             savedHeader = (await reads.GetAsync(bound, reference))!.Header;
             Console.WriteLine($"{title} v{System.Text.Json.Nodes.JsonNode.Parse(savedHeader.TypeData)?["Version"]} revision {saved.Revision}, " +
                 $"status {saved.Status}, state {Encoding.UTF8.GetByteCount(saved.State)}, terminal growth {originalGrowth}");
-            Verify(saved.Status == InstanceStatus.Running && HasNativeHeader(savedHeader, 13) &&
+            Verify(saved.Status == InstanceStatus.Running && HasNativeHeader(savedHeader, version) &&
                 ReceiptModel.IsOpen(State(saved)) && originalGrowth == growth && RowBytes(saved, PublicHeaderReserve) + originalGrowth ==
                     Envelope,
-                "the preceding owner commits v13 and an exact-envelope live checkpoint with an open receipt");
+                "the preceding owner commits its version and an exact-envelope live checkpoint with an open receipt");
         }
 
-        var upgraded = reader.UpgradeState(saved.State, 13);
+        var upgraded = reader.UpgradeState(saved.State, version);
         var upgradedJson = JsonSerializer.Serialize(upgraded, native.StateType);
         var delta = Encoding.UTF8.GetByteCount(upgradedJson) - Encoding.UTF8.GetByteCount(saved.State);
         // The expanding upgrade adds a second open receipt.
@@ -137,7 +135,7 @@ internal static class NativeVersionTerminateChecks
             var suspended = Row(root)!;
             retainedHeader = (await reads.GetAsync(bound, reference))!.Header;
             Verify(suspended.Status == InstanceStatus.Running && suspended.State == saved.State &&
-                HasNativeHeader(retainedHeader, 13, suspended: true) && reader.UpgradeVersions.Count > 0,
+                HasNativeHeader(retainedHeader, version, suspended: true) && reader.UpgradeVersions.Count > 0,
                 "a header-only Suspend commits on the expanding older checkpoint when the model has no metadata hook");
             priorRevision = suspended.Revision;
             reader.ResetObservations();
@@ -163,13 +161,13 @@ internal static class NativeVersionTerminateChecks
         if (expands)
             Verify(reader.UpgradeVersions.Count == 0 && reader.MetadataTerminations == 0 &&
                 ended.State == saved.State && final.TypeData == retainedHeader.TypeData &&
-                HasNativeHeader(final, 13, suspended: withoutMetadata) && ReceiptModel.IsOpen(State(ended)),
-                "termination preserves the opaque state, v13 header and the open receipt");
+                HasNativeHeader(final, version, suspended: withoutMetadata) && ReceiptModel.IsOpen(State(ended)),
+                "termination preserves the opaque state, previous header and the open receipt");
         else
-            Verify(reader.UpgradeVersions.Count > 0 && reader.UpgradeVersions.All(version => version == 13) &&
+            Verify(reader.UpgradeVersions.Count > 0 && reader.UpgradeVersions.All(from => from == version) &&
                 reader.MetadataTerminations == 1 && reader.TerminatedAnUpgradedState &&
-                HasNativeHeader(final, 14) && ReceiptModel.IsClosed(State(ended)),
-                "v14 termination upgrades v13 and closes the receipt");
+                HasNativeHeader(final, reader.StateVersion) && ReceiptModel.IsClosed(State(ended)),
+                "termination upgrades the previous version and closes the receipt");
 
         var terminalBytes = RowBytes(ended, HeaderBytes(final));
         Console.WriteLine($"{title} terminal bytes {terminalBytes} of {Envelope}");
@@ -251,7 +249,7 @@ internal static class NativeVersionTerminateChecks
             var upgraded = (NativeState)base.UpgradeState(state, fromVersion);
             if (padding != 0)
             {
-                upgraded.Variables.Add("padding", JsonValue.Create(new string('x', padding)));
+                upgraded.Variables.Add("upgrade-padding", JsonValue.Create(new string('x', padding)));
                 upgraded.Variables.Add(Receipt + "-of-the-upgrade", Open);
             }
             _upgraded.Add(upgraded);

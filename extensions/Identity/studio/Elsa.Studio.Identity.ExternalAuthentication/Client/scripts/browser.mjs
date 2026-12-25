@@ -329,9 +329,7 @@ try {
   await expect(partnerCard.getByText("revoked", { exact: true })).toBeVisible();
   await expect(partnerCard.getByRole("button", { name: "Revoke session", exact: true })).toBeDisabled();
   await expect(page.getByText("Loading user access…", { exact: true })).toHaveCount(0);
-  const cookieChallenge = await user.request.get(backend + "/resource", { maxRedirects: 0 });
-  expect(cookieChallenge.status()).toBe(302);
-  expect(new URL(cookieChallenge.headers().location).pathname).toBe("/backend/_elsa/identity/login");
+  expect((await user.request.get(backend + "/resource", { maxRedirects: 0 })).status()).toBe(401);
   expect((await (await user.request.get(backend + "/_elsa/identity/session")).json()).status).toBe("anonymous");
   expect((await user.request.get(backend + "/resource", { headers: { Authorization: `Bearer ${pair.accessToken}` } })).status()).toBe(401);
   expect((await user.request.post(backend + "/_elsa/identity/refresh", { data: { refreshToken: pair.refreshToken } })).status()).toBe(401);

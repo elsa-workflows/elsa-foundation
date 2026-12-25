@@ -19,44 +19,6 @@ namespace Kernel.Native;
 /// </summary>
 public sealed class Flowchart : CompositeActivity, IPrototypeCompositeDefinition, IPrototypeGraphEntries
 {
-    void IPrototypeCompositeDefinition.Map(PrototypeCompositeDefinition context)
-    {
-        var node = context.Node;
-        var structure = context.ReadStructure<PrototypeFlowchartStructure>("Flowchart", "elsa.flowchart.structure", "1.0.0");
-
-        var connections = (structure.Connections ?? []).Select(connection => new Connection(
-            connection.Source.NodeId, connection.Target.NodeId,
-            string.IsNullOrWhiteSpace(connection.Source.Port) ? "Done" : connection.Source.Port.Trim())).ToList();
-        var order = context.Children("Flowchart.Activities").ToList();
-        if (structure.StartNodeId is { Length: > 0 } start)
-        {
-            if (!order.Remove(start))
-                throw context.Refuse($"The start node '{start}' is not a child of the Flowchart. Choose one of its activities as the start.");
-            var targets = connections.Select(connection => connection.Target).ToHashSet(StringComparer.Ordinal);
-            if (targets.Contains(start) && order.Any(child => !targets.Contains(child)))
-                throw context.Refuse($"The start node '{start}' has an inbound connection while another activity has none, and this host would start at that one. Start at an activity no connection leads to.");
-            order.Insert(0, start);
-        }
-
-        foreach (var child in order) context.Place(child);
-        node.Connections.AddRange(connections);
-        foreach (var (child, metadata) in structure.NodeMetadata ?? new Dictionary<string, PrototypeFlowchartNode>())
-        {
-            if (metadata.PolicyKind is not { Length: > 0 } policy) continue;
-            node.Gateways[child] = policy.Trim() switch
-            {
-                "decision" => Gateway.Decision,
-                "parallelFork" => Gateway.ParallelFork,
-                "parallelJoin" => Gateway.ParallelJoin,
-                "inclusiveFork" => Gateway.InclusiveFork,
-                "inclusiveJoin" => Gateway.InclusiveJoin,
-                "firstWins" => Gateway.FirstWins,
-                "merge" => Gateway.Merge,
-                var other => throw context.Refuse($"The Flowchart policy '{other}' does not run on this host. Choose a gateway this host runs, or none.", child)
-            };
-        }
-    }
-
     IEnumerable<Node> IPrototypeGraphEntries.DirectStarts(Node node, bool events)
     {
         try { _ = GraphOf(node); }
@@ -74,12 +36,6 @@ public sealed class Flowchart : CompositeActivity, IPrototypeCompositeDefinition
         catch (Exception refused) when (refused is FlowchartExecutionException or ArgumentException) { return null; }
         return entry is null ? null : node.Children.FirstOrDefault(child => child.Id == entry.NodeId);
     }
-
-    private sealed record PrototypeFlowchartStructure(IReadOnlyList<PrototypeConnection>? Connections, string? StartNodeId,
-        IReadOnlyDictionary<string, PrototypeFlowchartNode>? NodeMetadata);
-    private sealed record PrototypeConnection(PrototypeEndpoint Source, PrototypeEndpoint Target);
-    private sealed record PrototypeEndpoint(string NodeId, string? Port);
-    private sealed record PrototypeFlowchartNode(string? PolicyKind);
 
     private static readonly ConditionalWeakTable<Node, FlowchartGraph> Graphs = new();
     private static readonly ConcurrentDictionary<FlowchartFlaws, FlowchartExecutionEngine> Engines = new();
@@ -246,11 +202,11 @@ public sealed class Flowchart : CompositeActivity, IPrototypeCompositeDefinition
     /// starting elsewhere, including one resumed from an older checkpoint, keeps its original loop boundaries.
     /// </summary>
     internal static bool IsEntry(Node flowchart, Node child) =>
-        (child.Type == typeof(HttpEndpoint) || child.Type == typeof(Timer) || child.Type == typeof(Cron)) &&
+        (child.Runs<HttpEndpoint>() || child.Runs<Timer>() || child.Runs<Cron>()) &&
         !flowchart.Connections.Any(connection => connection.Target == child.Id);
 
     internal static bool IsEventEntry(Node flowchart, Node child) =>
-        child.Type == typeof(Event) && NativeStartTriggers.CanStart(child) &&
+        child.Runs<Event>() && StartOption.CanStart(child) &&
         !flowchart.Connections.Any(connection => connection.Target == child.Id);
 
     private static string KindOf(Gateway gateway) => gateway switch

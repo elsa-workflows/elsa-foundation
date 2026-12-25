@@ -22,7 +22,7 @@ internal static partial class SqliteHostLifetimeChecks
         var directory = Directory.CreateTempSubdirectory(TimedJobKind);
         try
         {
-            await CheckReportedTimeoutAsync(Path.Combine(directory.FullName, "reported-timeout.db"), fenceInBatch, token);
+            await CheckNativeTimeLimitAsync(Path.Combine(directory.FullName, "native-time-limit.db"), fenceInBatch, token);
             var path = Path.Combine(directory.FullName, "timed.db");
             await InstallFoundationAsync(path, TimedJobKind, token);
             var scope = EmbeddedTenant.Bind(TimedJobKind);
@@ -73,6 +73,11 @@ internal static partial class SqliteHostLifetimeChecks
                 actor.TimeoutApplied == 1, "the database deadline wins and the actor applies one timeout");
             await RequireNoJobRowsAsync(expired);
 
+            // Only a passed deadline settles a job as "timeout"; a handler that throws that text reports an ordinary failure.
+            var reportedTimeout = await WaitForAsync(await StartAsync("reports-timeout"), 2);
+            Require(reportedTimeout is { Status: InstanceStatus.Finished, TerminalRevision: 2 } && actor.ReportedError == "The background job failed: timeout",
+                $"a handler that throws the text of a deadline settles as a failure (actual {reportedTimeout.Status}, {actor.ReportedError})");
+
             var terminalTimeout = await StartAsync("fault-on-timeout");
             var faulted = await WaitForAsync(terminalTimeout, 3);
             Require(faulted is { Status: InstanceStatus.Faulted, TerminalRevision: 3, TerminalAt: > 0, Jobs: null },
@@ -122,25 +127,19 @@ internal static partial class SqliteHostLifetimeChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    private static async Task CheckReportedTimeoutAsync(string path, bool fenceInBatch, CancellationToken token)
+    private static async Task CheckNativeTimeLimitAsync(string path, bool fenceInBatch, CancellationToken token)
     {
         await InstallFoundationAsync(path, NativeActor.ActorType, token);
         var scope = EmbeddedTenant.Bind(TimedJobKind);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, NativeActor.ActorType, cancellationToken: token);
         var registry = new Native.WorkflowRegistry()
-            .Add(Workflow("reported-error", Native.TestWf.AsBackground(new Native.Node("job", typeof(ReportsTimeoutText)),
-                defaultTimeoutMilliseconds: 20_000, timeoutOutcome: "TimedOut")))
-            .Add(Workflow("time-limit", Native.TestWf.AsBackground(new Native.Node("job", typeof(WaitsForItsLimit)),
-                defaultTimeoutMilliseconds: 2_000, timeoutOutcome: "TimedOut")));
-        var actor = new NativeActor([new Native.NativeExecutionModel(registry)]);
+            .Add(Workflow("time-limit", Native.TestWf.Job<WaitsForItsLimit>("job", 2_000, "TimedOut")));
+        var actor = new NativeActor([new Native.NativeExecutionModel(registry, new Native.NativeOptions())]);
         var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
-        await using var service = SqliteEmbeddedHostedService.ForFoundation(path, "native-reported-timeout", actor,
+        await using var service = SqliteEmbeddedHostedService.ForFoundation(path, "native-time-limit", actor,
             reason => throw new InvalidOperationException(reason), Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
         await service.StartAsync(token);
 
-        var reported = await RunAsync("reported-error");
-        Require(reported is { Status: InstanceStatus.Faulted, TerminalRevision: 2, Jobs: null } &&
-            SubStatus(reported) == "job", $"a direct Native job reporting timeout faults instead of taking TimedOut (actual {reported.Status}/{SubStatus(reported)} at {reported.TerminalRevision})");
         var limited = await RunAsync("time-limit");
         var journal = await store.ReadJournalOfAsync(0, limited.Actor.Id, 0, token);
         var reachedTimeout = journal.Sum(row => JsonSerializer.Deserialize<JsonElement[]>(row.Entries)!
@@ -148,7 +147,7 @@ internal static partial class SqliteHostLifetimeChecks
         Require(limited is { Status: InstanceStatus.Finished, TerminalRevision: 2, Jobs: null } &&
             reachedTimeout == 1, $"a passed time limit takes the declared TimedOut branch exactly once (actual {limited.Status} at {limited.TerminalRevision})");
         await service.StopAsync(token);
-        Require(service.LastError is null, "the classification controls leave a clean owner");
+        Require(service.LastError is null, "the time limit check leaves a clean owner");
 
         async Task<EfStore.RootImage> RunAsync(string definition)
         {
@@ -168,23 +167,11 @@ internal static partial class SqliteHostLifetimeChecks
         static Native.Workflow Workflow(string definition, Native.Node job) =>
             Native.Wf.Workflow(definition, Native.TestWf.Flowchart("flow",
                 [job, Native.Wf.Finish("elapsed", "TimedOut")], [new Native.Connection("job", "elapsed", "TimedOut")]));
-
-        static string? SubStatus(EfStore.RootImage image)
-        {
-            using var document = JsonDocument.Parse(image.TypeData);
-            return document.RootElement.TryGetProperty("SubStatus", out var value) ? value.GetString() : null;
-        }
-    }
-
-    public sealed class ReportsTimeoutText : Native.Activity<string>
-    {
-        protected override ValueTask<Native.Transition> ExecuteAsync(Native.ActivityContext context) =>
-            throw new InvalidOperationException("timeout");
     }
 
     public sealed class WaitsForItsLimit : Native.Activity<string>
     {
-        protected override async ValueTask<Native.Transition> ExecuteAsync(Native.ActivityContext context)
+        protected override async ValueTask<Native.Transition> ExecuteAsync(Native.TestContext context)
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, context.CancellationToken);
             return Complete("unexpected");
@@ -232,6 +219,7 @@ internal static partial class SqliteHostLifetimeChecks
         internal TaskCompletionSource InterruptedCancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal ConcurrentQueue<string> ChainedApplied { get; } = new();
         internal int TimeoutApplied { get; private set; }
+        internal string? ReportedError { get; private set; }
 
         public string Type => TimedJobKind;
         public bool Withholds(Contract.ActorHeader header) => false;
@@ -276,6 +264,10 @@ internal static partial class SqliteHostLifetimeChecks
                         TimeoutApplied++;
                         turn.End(Contract.ActorStatus.Finished);
                         break;
+                    case { Key: "reports-timeout", Error: { } reported }:
+                        ReportedError = reported;
+                        turn.End(Contract.ActorStatus.Finished);
+                        break;
                     case { Key: "fault-on-timeout", Error: "timeout" }:
                         turn.End(Contract.ActorStatus.Faulted);
                         break;
@@ -299,6 +291,8 @@ internal static partial class SqliteHostLifetimeChecks
                     return "success";
                 case "failure":
                     throw new InvalidOperationException("test failure");
+                case "reports-timeout":
+                    throw new InvalidOperationException("timeout");
                 case "legacy":
                     return "success";
                 case "timeout":

@@ -3,17 +3,16 @@ using System.Text.Json.Nodes;
 
 namespace Kernel.Native;
 
-[EffectFree]
 public sealed class WriteLine : Activity
 {
-    /// <summary>The fallback writer for standalone and prototype models without configured console output.</summary>
+    /// <summary>Where <see cref="WriteLine"/> and <see cref="WriteLines"/> write.</summary>
     public static TextWriter? Out { get; set; }
 
     [Input] public string? Text { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context)
     {
-        (context.ConsoleOutput ?? Out)?.WriteLine(Text);
+        Out?.WriteLine(Text);
         return new(Complete());
     }
 }
@@ -27,13 +26,13 @@ public sealed class WriteLines : Activity
 {
     [Input] public JsonNode? Lines { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context)
     {
         if (Lines is null) return new(Complete());
         if (Lines is not JsonArray lines || lines.Any(line => line is not (null or JsonValue)))
             return new(Fault("writelines.lines.invalid", "WriteLines takes a list of strings, numbers or Booleans."));
         var text = lines.Select(line => line is null ? "" : line.GetValueKind() == System.Text.Json.JsonValueKind.String ? line.GetValue<string>() : line.ToJsonString()).ToList();
-        var output = context.ConsoleOutput ?? WriteLine.Out;
+        var output = WriteLine.Out;
         foreach (var line in text) output?.WriteLine(line);
         return new(Complete());
     }
@@ -47,7 +46,7 @@ public sealed class Break : Activity
 {
     public const string Outcome = "Break";
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete(Outcome));
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context) => new(Complete(Outcome));
 }
 
 /// <summary>
@@ -64,7 +63,7 @@ public sealed class Fault : Activity
     [Input] public string? Category { get; set; }
     [Input] public string? FaultType { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) =>
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context) =>
         new(new Transition(TransitionKind.Fault, Fault: new ActivityFault(Coalesce(Code, DefaultCode), Coalesce(Message, DefaultMessage))
         {
             Category = Category,
@@ -79,7 +78,7 @@ public sealed class Inline : Activity<JsonNode?>
 {
     [Input] public JsonNode? Expression { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete(Expression));
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context) => new(Complete(Expression));
 }
 
 /// <summary>A side effect that is not safe to replay: a call to a partner that is not idempotent. The host performs it.</summary>
@@ -87,7 +86,7 @@ public sealed class Inline : Activity<JsonNode?>
 public sealed class SendNotification : Activity
 {
     [Input] public string? Message { get; set; }
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete());
+    protected override ValueTask<Transition> ExecuteAsync(TestContext context) => new(Complete());
 }
 
 /// <summary>Slow external work. Background: it runs as the kernel's background job, so the instance still takes a cancel or a timer meanwhile.</summary>
@@ -96,7 +95,7 @@ public sealed class CallService : Activity<string>
     [Input] public string Service { get; set; } = "";
     [Input] public long Milliseconds { get; set; }
 
-    protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+    protected override async ValueTask<Transition> ExecuteAsync(TestContext context)
     {
         if (Milliseconds > 0) await Task.Delay(TimeSpan.FromMilliseconds(Milliseconds), context.CancellationToken);
         return Complete($"answer of {Service}");
@@ -105,15 +104,9 @@ public sealed class CallService : Activity<string>
 
 public static partial class TestWf
 {
-    public static Node Notify(string id, Binding message) => Wf.Node<SendNotification>(id, ("Message", message));
+    public static Node Notify(string id, Binding message) => Node<SendNotification>(id, ("Message", message));
     public static Node Call(string id, Binding service, long milliseconds = 0) =>
-        AsBackground(Wf.Node<CallService>(id, ("Service", service), ("Milliseconds", milliseconds)));
-
-    public static Node AsBackground(Node node, string? timeoutInput = null, long defaultTimeoutMilliseconds = 0, string? timeoutOutcome = null)
-    {
-        node.BackgroundPlacement = new(timeoutInput, defaultTimeoutMilliseconds, timeoutOutcome);
-        return node;
-    }
+        Job<CallService>(id, null, ("Service", service), ("Milliseconds", milliseconds));
 
     /// <summary>The timeout rule the kernel host gives the model.</summary>
     public static TimeSpan? ReadTimeout(JsonNode value) =>

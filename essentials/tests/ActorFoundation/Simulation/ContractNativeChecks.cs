@@ -48,7 +48,7 @@ internal static class ContractNativeChecks
                 TestWf.Event("signal", "approval"),
                 TestWf.Post("send", "https://partner.invalid/notify"))));
         var sent = new List<NativeOutbound>();
-        var model = new PrototypeEffectModel(new NativeExecutionModel(registry), sent.Add);
+        var model = new PrototypeEffectModel(new NativeExecutionModel(registry, new NativeOptions()), sent.Add);
         var reference = (await runtime.StartAsync(scope, "start-native", NativeExecutionModel.Start("main", mode))).Actor!.Value;
         var target = new Contract.Target.Ref(reference);
         var owner = await Activate("native-first");
@@ -129,7 +129,7 @@ internal static class ContractNativeChecks
         };
         var scope = ContractScopes.Bind("native-retry-all");
         Node Branch(string name) => TestWf.Sequence("sequence-" + name, TestWf.Delay("delay-" + name, 100), Wf.Set("set-" + name, name, true));
-        var model = new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("timers", TestWf.Parallel("pair", null, Branch("one"), Branch("two")))));
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("timers", TestWf.Parallel("pair", null, Branch("one"), Branch("two")))), new NativeOptions());
         var faultAt = new HashSet<string>(["timers", "suppress-trip", "retry-all-trip"], StringComparer.Ordinal);
         var offeredTimers = new List<string>();
         var offeredTrips = new List<string>();
@@ -254,7 +254,7 @@ internal static class ContractNativeChecks
         var scope = ContractScopes.Bind("native-recovery");
         var registry = new WorkflowRegistry().Add(Wf.Workflow("timer", TestWf.Sequence("sequence",
             TestWf.Delay("delay", 100), Wf.Set("finished-delay", "result", "continued"))));
-        var model = new NativeExecutionModel(registry);
+        var model = new NativeExecutionModel(registry, new NativeOptions());
         Contract.IActorReads reads = new ActorList(store, 10);
         var timerOffers = 0;
         var worker = new Worker("native-recovery", 0, store, new ActorAdapter(store, new PublicWorkflow([model])),
@@ -325,7 +325,7 @@ internal static class ContractNativeChecks
         var scope = ContractScopes.Bind("native-rearm");
         var registry = new WorkflowRegistry().Add(Wf.Workflow("timer", TestWf.Sequence("sequence",
             TestWf.Delay("delay", 100), Wf.Set("finished-delay", "result", "continued"))));
-        var model = new NativeExecutionModel(registry);
+        var model = new NativeExecutionModel(registry, new NativeOptions());
         var firstFault = false;
         var secondFault = false;
         var rearmedFault = false;
@@ -676,7 +676,7 @@ internal static class ContractNativeChecks
         var scope = ContractScopes.Bind("native-wait-recovery");
         var registry = new WorkflowRegistry().Add(Wf.Workflow("waiting", TestWf.Sequence("sequence",
             TestWf.Event("wait", "approval"), Wf.Set("continue", "outcome", "matched"))));
-        var model = new NativeExecutionModel(registry);
+        var model = new NativeExecutionModel(registry, new NativeOptions());
         var siblingRefused = false;
         var worker = new Worker("recover-subscription", 0, store, new ActorAdapter(store, new PublicWorkflow([model])),
             new WorkerOptions
@@ -773,7 +773,7 @@ internal static class ContractNativeChecks
         var runtime = new PublicRuntime(ingress, reads);
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("job",
             TestWf.Parallel("parallel", null, TestWf.Call("lookup", "pricing"), Wf.Set("first", "a", 1),
-                Wf.Set("second", "b", 2), TestWf.Event("wait", "signal")))));
+                Wf.Set("second", "b", 2), TestWf.Event("wait", "signal")))), new NativeOptions());
         var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("job", Modes.Durable))).Actor!.Value;
         var instance = new Models.InstanceInfo(reference, scope.Tenant, model.Key, "job", null);
         var pendingWasRestorable = false;

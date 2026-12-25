@@ -18,7 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
-using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.TestSupport.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -198,8 +198,7 @@ public sealed class KernelEphemeralStartTests
             kernel.ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);
             new KernelActivitiesHttpFeature().ConfigureServices(services);
-            RegisterFixtureActivities(services, projectPrototypeRequests: false);
-            UseRegisteredHttpActivities(services);
+            InstallActivities(services);
             kernel.PostConfigureServices(services);
             _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             _shell = _services.GetRequiredService<KernelShellRuntime>();

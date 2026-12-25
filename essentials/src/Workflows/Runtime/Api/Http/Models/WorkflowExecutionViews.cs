@@ -517,7 +517,7 @@ public sealed record WorkflowExecutionStartDispatchView(
         {
             PersistenceOutcome = outcome,
             ActorStatus = metadata.GetValueOrDefault(RuntimeMetadataKeys.KernelStartActorStatus),
-            ActiveWorkflowExecutionId = metadata.GetValueOrDefault(RuntimeMetadataKeys.KernelActiveRun)
+            ActiveWorkflowExecutionId = metadata.GetValueOrDefault(RuntimeMetadataKeys.ActiveRunId)
         };
     }
 

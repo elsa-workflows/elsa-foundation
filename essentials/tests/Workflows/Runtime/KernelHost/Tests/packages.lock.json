@@ -489,6 +489,16 @@
           "Elsa.Workflows.Runtime.Graph": "[4.0.0-dev, )"
         }
       },
+      "elsa.activities.graph.runtime": {
+        "type": "Project",
+        "dependencies": {
+          "CShells.Abstractions": "[0.0.36, )",
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Expressions.Core": "[4.0.0-dev, )",
+          "Elsa.Serialization.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
+        }
+      },
       "elsa.activities.http": {
         "type": "Project",
         "dependencies": {
@@ -1216,9 +1226,19 @@
       "elsa.workflows.runtime.kernelhost.testsupport": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
+          "Elsa.Activities.ControlFlow": "[4.0.0-dev, )",
+          "Elsa.Activities.DispatchWorkflow.Design": "[4.0.0-dev, )",
+          "Elsa.Activities.Flowchart": "[4.0.0-dev, )",
+          "Elsa.Activities.Graph.Runtime": "[4.0.0-dev, )",
+          "Elsa.Activities.Http": "[4.0.0-dev, )",
+          "Elsa.Activities.Primitives": "[4.0.0-dev, )",
+          "Elsa.Activities.Scheduling": "[4.0.0-dev, )",
+          "Elsa.Activities.Scripting": "[4.0.0-dev, )",
+          "Elsa.Activities.Sequence": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Http": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.KernelHost": "[4.0.0-dev, )",
-          "Kernel.Native.Legacy": "[1.0.0, )"
+          "Elsa.Workflows.Runtime.KernelInProcessHosting": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.PreparedSchedules": "[4.0.0-dev, )"
         }
       },
       "elsa.workflows.runtime.kernelhosting": {
@@ -1338,21 +1358,6 @@
         "type": "Project",
         "dependencies": {
           "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "Kernel.Native.Legacy": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Primitives": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
-          "Kernel.Workflows": "[1.0.0, )"
-        }
-      },
-      "Kernel.Workflows": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
           "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )"
         }
       },

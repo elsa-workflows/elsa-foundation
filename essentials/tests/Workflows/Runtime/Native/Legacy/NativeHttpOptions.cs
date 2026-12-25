@@ -36,13 +36,3 @@ public interface INativeHttpConnectionMask : IDisposable
 {
     string Mask(string value);
 }
-
-public static class NativeHttpFixture
-{
-    public static NativeExecutionOptions WithHttp(this NativeExecutionOptions options, NativeHttpOptions? http)
-    {
-        options.PrototypeBackgroundServices = http;
-        options.ReadBackgroundTimeout = TestWf.ReadTimeout;
-        return options;
-    }
-}
