@@ -9,6 +9,8 @@ namespace Innovation.Studio;
 internal sealed record CancelRun(string Run);
 internal sealed record TaskDecision(string Run, string Task, bool Approve);
 
+internal sealed class PreviewChanged() : InvalidOperationException("The selected workflow or a dependency changed. Reload to review its version.");
+
 internal static class Connected
 {
     public static void MapConnected(this RouteGroupBuilder api, IServiceScopeFactory factory, Workspace workspace)
@@ -32,9 +34,10 @@ internal static class Connected
         {
             var file = workspace.Read(req.Name);
             if (file.Revision != req.Revision) throw new RevisionConflict();
-            var script = scripts.Compile(file.Source, req.Entry);
-            if (req.Artifact != script.ArtifactId)
-                throw new InvalidOperationException("The selected workflow or a dependency changed. Reload to review its version.");
+            PublishedScript script;
+            try { script = scripts.Compile(file.Source, req.Entry); }
+            catch (ScriptError) when (req.Artifact != null) { throw new PreviewChanged(); }
+            if (req.Artifact != script.ArtifactId) throw new PreviewChanged();
             return script;
         }
 

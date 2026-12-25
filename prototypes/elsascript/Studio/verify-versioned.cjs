@@ -50,6 +50,11 @@ verify(async ({serve, visit, capture, folder, options}) => {
     if (await button(p,"Save").isEnabled()) await button(p,"Save").click();
     await expect(button(p,"Publish and run")).toBeEnabled();
     await capture(p,"caller-preview");
+    await p.setViewportSize({width:390,height:844});
+    await capture(p,"editor-narrow");
+    await p.setViewportSize({width:1440,height:940});
+    await button(p,"Publish").click();
+    await expect(p.locator(".es-result")).toContainText("No run started");
     const stale = await visit(url,1360,"light");
     await file(stale,parent);
     await expect(stale.locator(".es-result")).toContainText("v1.2.0");
@@ -58,6 +63,7 @@ verify(async ({serve, visit, capture, folder, options}) => {
     first=await selected(p).inputValue();
     await expect(link(p)).toHaveCount(0);
     await button(p,"Back to editor").click();
+    await expect(p.locator(".es-result")).not.toContainText("No run started");
     await file(p,child);
     await edit(p,old.replace("1.2.0","1.3.0").replace("Windows","macOS"));
     await button(p,"Save").click();
@@ -66,7 +72,15 @@ verify(async ({serve, visit, capture, folder, options}) => {
     await capture(p,"replacement");
     await button(stale,"Publish").click();
     await expect(stale.locator(".es-warning")).toContainText("dependency changed");
+    await expect(button(stale,"Publish")).toBeDisabled();
+    await expect(button(stale,"Publish and run")).toBeDisabled();
+    await expect(stale.locator(".es-result")).toHaveCount(0);
     await capture(stale,"stale-preview");
+    await button(stale,"Reload").click();
+    await expect(stale.locator(".es-result")).toContainText("v1.3.0");
+    await expect(button(stale,"Publish")).toBeEnabled();
+    await expect(button(stale,"Publish and run")).toBeEnabled();
+    await capture(stale,"refreshed");
     await stale.close();
     await p.close();
   });

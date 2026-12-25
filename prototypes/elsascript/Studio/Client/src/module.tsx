@@ -116,6 +116,7 @@ function Workspace() {
   const [entry, setEntry] = useState<string>();
   const [preview, setPreview] = useState<Preview>();
   const [problem, setProblem] = useState<Issue>();
+  const [stale, setStale] = useState("");
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -137,7 +138,7 @@ function Workspace() {
   const [cursor, setCursor] = useState(-1);
   const [colors, setColors] = useState<Span[]>();
   const [checked, setChecked] = useState<string>();
-  const valid = !!preview && !problem && checked === text;
+  const valid = !!preview && !stale && !problem && checked === text;
   const fresh = valid && !dirty && file && run?.file === file.name && run.revision === file.revision;
   const running = fresh ? run?.active ?? idle : idle;
   const starts = React.useMemo(() => [0, ...Array.from(text.matchAll(/\n/g), m => m.index! + 1)], [text]);
@@ -155,7 +156,7 @@ function Workspace() {
   }, [selected, running]);
 
   function display(next: FileState, selected?: string) {
-    setPublished(""); setColors([]); setCursor(-1); setChecked(undefined);
+    setStale(""); setPublished(""); setColors([]); setCursor(-1); setChecked(undefined);
     setConflict(false); setFile(next); setText(next.source); setEntry(selected); setPreview(undefined);
     setProblem(undefined); setUndo([]); setRun(prev => prev?.task || prev?.wait ? prev : undefined); setInputs("");
   }
@@ -163,7 +164,10 @@ function Workspace() {
     setError(""); setBusy(true);
     try { await task(); }
     catch (e) {
-      if ((e as {status?: number}).status === 409) {
+      const status = (e as {status?: number}).status;
+      if (status === 412) {
+        setPublished(""); setStale((e as Error).message);
+      } else if (status === 409) {
         setConflict(true);
         setError(dirty ? (e as Error).message : "The file changed on disk. Reload it to review the changes before publishing.");
       } else setError((e as Error).message);
@@ -202,7 +206,7 @@ function Workspace() {
       request<Preview>("preview", { name: file.name, source: text, entry })
         .then(result => {
           if (!active) return;
-          setColors(result.colors ?? []); setProblem(result.problem); setChecked(text);
+          setStale(""); setColors(result.colors ?? []); setProblem(result.problem); setChecked(text);
           if (!result.problem) setPreview(result);
         })
         .catch(e => { if (active) { setProblem(e); setChecked(undefined); } });
@@ -250,7 +254,7 @@ function Workspace() {
       const result = await request<{run: string}>("publish-run", {
         name: file.name, revision: file.revision, entry: preview.entry, artifact: preview.artifact, inputs: values
       });
-      showHistory(result.run);
+      setPublished(""); showHistory(result.run);
       return;
     }
     try { await execute({name:file.name, revision:file.revision, entry:preview.entry, inputs:values}, setRun); }
@@ -298,6 +302,7 @@ function Workspace() {
           <Button type="submit" disabled={busy} variant="primary">Create draft</Button></div>
       </form>
     </dialog>}
+    {stale && !creating && <div className="es-warning" role="alert">{stale}</div>}
     {error && !creating && <div className="es-warning" role="alert">{error}</div>}
     {file && mount ? <>
       <div className="es-bar es-actions">
@@ -398,7 +403,7 @@ function Workspace() {
               {undo.length > 0 && <Button size="sm" disabled={!editable} onClick={() => {
                 change(undo[undo.length - 1]); setUndo(undo.slice(0, -1));
               }}><Undo2 size={14}/>Undo edit</Button>}
-              {preview && !valid && <StatusChip tone="warning">{problem ? "Last valid diagram" : "Checking…"}</StatusChip>}
+              {preview && !valid && <StatusChip tone="warning">{stale || problem ? "Last valid diagram" : "Checking…"}</StatusChip>}
             </div>
           </div>
           {problem && <div className="es-warning" role="alert">{problem.message}

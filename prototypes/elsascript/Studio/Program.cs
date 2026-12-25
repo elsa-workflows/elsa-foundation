@@ -65,7 +65,7 @@ async Task ServeAsync(IServiceScopeFactory? factory)
         catch (Exception e) when (req.Path.StartsWithSegments("/innovation") && !http.Response.HasStarted &&
             e is ArgumentException or IOException or InvalidOperationException or JsonException or UnauthorizedAccessException or InvalidDataException or ScriptError)
         {
-            http.Response.StatusCode = e is RevisionConflict ? 409 : 400;
+            http.Response.StatusCode = e switch { RevisionConflict => 409, PreviewChanged => 412, _ => 400 };
             await http.Response.WriteAsJsonAsync(new { error = e.Message, line = (e as ScriptError)?.At.Line });
         }
     });
