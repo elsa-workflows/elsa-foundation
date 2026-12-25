@@ -57,30 +57,12 @@ Write-Host ("[publish] artifact={0}" -f $pub.artifactId)
 $triggerUrl = "$BaseUrl/workflows/http/$path"
 Write-Host ("[trigger] {0} {1}" -f $Method, $triggerUrl)
 Start-Sleep -Seconds 1   # let the route table pick up the new trigger
-# Async HttpEndpoint replies 202 with body { started: [executionId...], resumed: [...] }.
-# We read the started id straight from that body, avoiding the instances-LIST endpoint, which is
-# broken in this build (GET /runtime/workflows/instances 500s: its per-instance incident Count query
-# 'list-by-workflow-execution' does not declare a Count operation). GetInstance (by id) works fine.
-$trigger = Invoke-Step "trigger via HTTP" {
-    $resp = Invoke-WebRequest $triggerUrl -Method $Method -WebSession $ctx.Session -UseBasicParsing
-    [pscustomobject]@{ Status = [int]$resp.StatusCode; Body = "$($resp.Content)" }
-}
-Write-Host ("[trigger] HTTP {0}; body={1}" -f $trigger.Status, $trigger.Body)
+# An endpoint that answers asynchronously replies 202 and names the run in a header.
+$response = Invoke-Step "trigger via HTTP" { Invoke-WebRequest $triggerUrl -Method $Method -WebSession $ctx.Session -UseBasicParsing }
+Assert-That 'the request was accepted' ($response.StatusCode -eq 202)
+$executionId = "$($response.Headers['x-elsa-workflow-instance-id'])"
+Assert-That 'the reply names the run' ($executionId -ne '')
 
-$execId = $null
-try { $execId = ($trigger.Body | ConvertFrom-Json).started | Select-Object -First 1 } catch {}
-if (-not $execId) {
-    Write-Host "Trigger returned no 'started' execution id; the HTTP trigger may not have started a run." -ForegroundColor Yellow
-    exit 1
-}
-Write-Host ("[observe] triggered execution={0}" -f $execId)
-$inst = Wait-WorkflowInstance -Ctx $ctx -ExecutionId $execId
+$inst = Wait-WorkflowInstance -Ctx $ctx -ExecutionId $executionId
 Show-WorkflowInstance -Instance $inst
-
-Write-Host ""
-if ($inst.instance.status -in @('Completed','Finished')) {
-    Write-Host "SUCCESS - HTTP request triggered the workflow. SERVER console should show:" -ForegroundColor Green
-    Write-Host "  $Message"
-} else {
-    Write-Host ("FINISHED with status '{0}' (see incidents above)." -f $inst.instance.status) -ForegroundColor Yellow
-}
+Assert-RunCompleted -Instance $inst -Nodes 'sequence-root', 'http-in', 'after-http'

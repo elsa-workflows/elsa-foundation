@@ -87,11 +87,6 @@ Pages read current committed metadata, so a workflow updated during a traversal 
 The product's historical fallback fields remain relevant to older execution records. This slice covers new
 in-memory actor-backed runs and their own read route.
 
-Run the Native workflow witness from `prototypes/kernel-model`.
-
-```sh
-```
-
 ## Migration plan outcomes from the journal
 
 From `prototypes/kernel-model`, run:
