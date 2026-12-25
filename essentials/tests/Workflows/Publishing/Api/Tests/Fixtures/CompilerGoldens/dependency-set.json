@@ -18,8 +18,8 @@
     }
   ],
   "identity": {
-    "artifactHash": "sha256:71cf03122d3f3c0542d948d2f57fe035d828142e6d1396198bf269b3fe5ece13",
-    "artifactId": "artifact-71cf03122d3f",
+    "artifactHash": "sha256:ef198ddf6b01405cccd309347dfffcd0b61f7d3f8201f560fb3df445dab134c6",
+    "artifactId": "artifact-ef198ddf6b01",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -30,7 +30,7 @@
   },
   "resumeTargets": [],
   "rootActivity": {
-    "activityType": "Elsa.Sequence",
+    "activityType": "Sample.Sequence",
     "activityTypeVersion": "1.0.0",
     "authoredActivityId": "dependency-root",
     "childSlots": [
@@ -121,9 +121,52 @@
       }
     ],
     "descriptor": {
-      "consumerKey": "elsa.clr-activity",
+      "consumerKey": "elsa.activity-registry",
       "payload": {
-        "typeAlias": "Elsa.Activities.Sequence.Activities.Sequence"
+        "background": null,
+        "effectFree": false,
+        "inputs": [],
+        "isTrigger": false,
+        "kind": "Composite",
+        "outcomes": [],
+        "outputs": [],
+        "presentation": {
+          "category": "Tests",
+          "description": null,
+          "icon": null,
+          "isDiscoverable": true,
+          "name": "Pinned Sequence",
+          "palette": null
+        },
+        "result": {
+          "collectionKind": "Single",
+          "type": "Elsa.Activities.ActivityUnit"
+        },
+        "sideEffects": "External",
+        "slots": [
+          {
+            "cardinality": "many",
+            "childProperty": null,
+            "collectionProperty": null,
+            "conditionProperty": null,
+            "displayName": "Activities",
+            "itemIdProperty": null,
+            "key": "Sequence.Activities",
+            "labelProperty": null,
+            "property": "activities",
+            "slotNameTemplate": null
+          }
+        ],
+        "structure": {
+          "kind": "elsa.sequence.structure",
+          "mode": "sequence",
+          "schemaVersion": "1.0.0",
+          "supportsScopedVariables": true
+        },
+        "type": "Sample.Sequence",
+        "valueOutcomes": null,
+        "version": "1.0.0",
+        "waitsOnTimerOnly": false
       },
       "schemaVersion": "1"
     },
@@ -137,10 +180,6 @@
       {
         "Key": "executionType",
         "Value": "Action"
-      },
-      {
-        "Key": "runtime.acceptsRescheduledFaultedChild",
-        "Value": "true"
       }
     ],
     "structure": {

@@ -73,8 +73,7 @@ public sealed class ExecutableNodeMetadataEnricher(IInlineEventPublisher eventPu
             node.ExecutionPlacement,
             node.ChildSlots.Select(slot => new ExecutableChildSlot(
                 slot.Name,
-                slot.Activities.Select(child => Rebuild(child, metadata)).ToArray(),
-                slot.OperatorSchedulingCapability)).ToArray(),
+                slot.Activities.Select(child => Rebuild(child, metadata)).ToArray())).ToArray(),
             node.Structure,
             node.ActivityContract,
             node.IntrinsicKind,

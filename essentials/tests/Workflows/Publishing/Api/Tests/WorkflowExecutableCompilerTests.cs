@@ -890,7 +890,7 @@ public sealed partial class WorkflowExecutableCompilerTests
 
     private readonly ActivityDefinitionVersion _writeLineActivity = ActivityVersion("activity-write-line", "Text", new TypeReference("String"));
     private readonly ActivityDefinitionVersion _writeLinesActivity = ActivityVersion("activity-write-lines", "Lines", new TypeReference("String", CollectionKind.List));
-    private readonly ActivityDefinitionVersion _sequenceActivity = ActivityVersion("activity-sequence", typeof(SequenceActivity).FullName!);
+    private readonly ActivityDefinitionVersion _sequenceActivity = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(SequenceActivity), "activity-sequence");
     private readonly ActivityDefinitionVersion _flowchartActivity = ActivityVersion("activity-flowchart", typeof(FlowchartActivity).FullName!);
     private readonly ActivityDefinitionVersion _legacyTriggerActivity = LegacyTriggerActivityVersion();
     private readonly IActivityStructureService _activityStructureService = ActivityStructureService();
@@ -1977,7 +1977,6 @@ public sealed partial class WorkflowExecutableCompilerTests
         var registry = TestWellKnownTypeRegistry.Create();
         var alias = TypeAliasConvention.CanonicalAlias(typeof(OutputProducingActivity));
         registry.RegisterType(typeof(OutputProducingActivity), alias);
-        registry.RegisterType(typeof(SequenceActivity), typeof(SequenceActivity).FullName!);
         var sourceVersion = ClrActivityVersion("activity-output-producer", "Test.OutputProducer", alias);
         sourceVersion.Outputs = [new("Value", "Value", new TypeReference("String"), null, "Value", null, false)];
         var source = new ActivityNode("producer", sourceVersion.Id, [], []);
@@ -2077,7 +2076,6 @@ public sealed partial class WorkflowExecutableCompilerTests
         var workflow = WorkflowVersion(SequenceNode("root", [producer, observe]),
             variables: [new("observed", "Observed", new(alias), null, new ArgumentValue(initial, "Literal"))]);
         var types = TestWellKnownTypeRegistry.Create();
-        types.RegisterType(typeof(SequenceActivity), typeof(SequenceActivity).FullName!);
         return TestCompiler.Create(new FakeVersionStore(workflow), new FakeActivityVersionStore([registered, _sequenceActivity]),
             _activityStructureService, types);
     }
@@ -3747,7 +3745,6 @@ public sealed partial class WorkflowExecutableCompilerTests
     {
         var registry = TestWellKnownTypeRegistry.Create();
         registry.RegisterType(typeof(ResumeProbeActivity), typeof(ResumeProbeActivity).FullName!);
-        registry.RegisterType(typeof(SequenceActivity), typeof(SequenceActivity).FullName!);
 
         return TestCompiler.Create(
             new FakeVersionStore(workflowVersion),

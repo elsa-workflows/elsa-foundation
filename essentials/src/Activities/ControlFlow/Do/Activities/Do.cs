@@ -1,14 +1,7 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
 using Elsa.Activities.ControlFlow;
 using Elsa.Activities.ControlFlow.Loops;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Do.Activities;
 
@@ -54,16 +47,13 @@ namespace Elsa.Activities.Do.Activities;
 /// completes, because the post-completion re-evaluation reads <c>false</c>.
 /// </para>
 /// </remarks>
-[Contracts.RepeatableCompositeInputs(onStart: false, onBodyCompleted: true)]
-[Activity(TypeKey, Icon = Icon)]
+[RepeatableCompositeInputs(onStart: false, onBodyCompleted: true)]
+[Activity("Elsa.Do", Icon = "RotateCcw")]
 [ActivityStructure("elsa.do.structure", "1.0.0")]
 [ActivityChildSlot("Do.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class Do : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeRematerializeInputsOnChildCompletion
+public sealed class Do : CompositeActivity, ICompositePublicationValidation
 {
-    private const string TypeKey = "Elsa.Do";
-    private const string Icon = "RotateCcw";
-
     public const string BodySlotName = "Do.Body";
     public const string StructureKind = "elsa.do.structure";
     public const string StructureSchemaVersion = "1.0.0";
@@ -72,28 +62,20 @@ public sealed class Do : Contracts.CompositeActivity, Contracts.ICompositePublic
     public const string BreakOutcome = ActivityOutcomes.Break;
 
     /// <summary>The boolean condition evaluated after each pass; the body repeats while it holds.</summary>
-    [ActivityInput(Key = nameof(Condition))]
+    [ActivityInput]
     public bool Condition { get; set; }
 
-    internal static Contracts.ActivityRegistration Register() => ControlFlowRegistration.Create<Do>(
-        TypeKey, Icon, new(StructureKind, StructureSchemaVersion),
-        [ControlFlowRegistration.Input<bool>(nameof(Condition))],
-        [new(BodySlotName, ActivityChildSlotCardinalities.Single, "body", "Body")]);
+    public override string? IterationOf(JsonElement? state, ChildActivation child) => child.Tag;
 
-    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
-        throw new InvalidOperationException("Do must be invoked through its structural callbacks.");
-
-    public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
-
-    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication) =>
+    void ICompositePublicationValidation.ValidatePublication(CompositePublication publication) =>
         RegisteredLoop.ValidateBody(publication, nameof(Do), BodySlotName);
 
-    public override void Execute(Contracts.CompositeContext context)
+    public override void Execute(CompositeContext context)
     {
         RegisteredLoop.ScheduleConditional(context, null, BodySlotName);
     }
 
-    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    public override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
         var pass = context.GetState<RegisteredLoop.LoopPass>();
         if (pass?.Body != child.Child || child.Tag != RegisteredLoop.Iteration(pass.Iteration) || RegisteredLoop.Stop(context, child)) return;
@@ -101,6 +83,6 @@ public sealed class Do : Contracts.CompositeActivity, Contracts.ICompositePublic
         else context.Complete();
     }
 
-    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child) =>
+    public override JsonElement? PrepareRetry(JsonElement? state, ChildActivation child) =>
         RegisteredLoop.PrepareConditionalRetry(state, child);
 }

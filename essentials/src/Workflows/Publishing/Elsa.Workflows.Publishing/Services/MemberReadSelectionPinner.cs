@@ -92,7 +92,7 @@ internal static class MemberReadSelectionPinner
             if (children.Zip(slot.Activities).All(pair => ReferenceEquals(pair.First, pair.Second)))
                 return slot;
             changed = true;
-            return new ExecutableChildSlot(slot.Name, children, slot.OperatorSchedulingCapability);
+            return new ExecutableChildSlot(slot.Name, children);
         }).ToArray();
 
         if (!changed)

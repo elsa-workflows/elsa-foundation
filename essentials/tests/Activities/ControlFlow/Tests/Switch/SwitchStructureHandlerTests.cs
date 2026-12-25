@@ -208,8 +208,8 @@ public sealed class SwitchStructureHandlerTests : IDisposable
     [Fact]
     public void CompileExecutableStructure_RejectsDuplicateCaseMatchValues()
     {
-        // Duplicate match values must be surfaced before execution (#291). The runtime SwitchNavigator
-        // only rejects them when the workflow runs; compilation rejects them at the design/compile stage
+        // Duplicate match values must be surfaced before execution (#291). The activity
+        // rejects them only in a published structure; compilation rejects them at the design/compile stage
         // so they never reach a published executable structure.
         var node = SeedCases("a", "a");
 

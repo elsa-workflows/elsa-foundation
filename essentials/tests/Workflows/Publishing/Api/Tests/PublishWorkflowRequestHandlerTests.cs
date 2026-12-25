@@ -65,19 +65,15 @@ public sealed partial class PublishWorkflowRequestHandlerTests
 
     private readonly InMemoryWorkflowExecutableStore _store = new();
     private readonly ActivityDefinitionVersion _writeLineActivity = ActivityVersion("activity-write-line", "Text", new TypeReference("String"));
-    private readonly ActivityDefinitionVersion _sequenceActivity = ActivityVersion(
-        "activity-sequence",
-        typeof(SequenceActivity).FullName!,
-        [],
-        StructureFacet(SequenceActivity.StructureKind, SequenceActivity.StructureSchemaVersion));
+    private readonly ActivityDefinitionVersion _sequenceActivity =
+        SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(SequenceActivity), "activity-sequence");
     private readonly ActivityDefinitionVersion _flowchartActivity = ActivityVersion(
         "activity-flowchart",
         typeof(FlowchartActivity).FullName!,
         [],
         StructureFacet(FlowchartActivity.StructureKind, FlowchartActivity.StructureSchemaVersion));
-    private readonly ActivityDefinitionVersion _ifActivity = ActivityVersion("activity-if", typeof(IfActivity).FullName!,
-        [new("Condition", "Condition", new("Boolean"), null, "Condition", null, false)],
-        StructureFacet(IfActivity.StructureKind, IfActivity.StructureSchemaVersion));
+    private readonly ActivityDefinitionVersion _ifActivity =
+        SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(IfActivity), "activity-if");
     private readonly IActivityStructureService _activityStructureService = ActivityStructureService();
     private readonly InMemoryWorkflowTriggerBindingStore _bindingStore = new();
     private readonly InMemoryWorkflowActivationAuthority _activationAuthority = new();

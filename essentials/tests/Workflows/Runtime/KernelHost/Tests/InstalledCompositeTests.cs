@@ -28,6 +28,7 @@ public sealed class InstalledCompositeTests
     private const string Stall = "Tests.Stall";
     private const string Throw = "Tests.Throw";
     private const string Undeclared = "Tests.Undeclared";
+    private const string UndeclaredResult = "Tests.UndeclaredResult";
     private const string Versioned = "Tests.Versioned";
     private const string Outside = "Tests.Outside";
     private const string Leaf = "Tests.Leaf";
@@ -375,6 +376,7 @@ public sealed class InstalledCompositeTests
     [Theory]
     [InlineData(Stall, InstalledComposites.StalledCode)]
     [InlineData(Undeclared, "hosted.outcome-undeclared")]
+    [InlineData(UndeclaredResult, "hosted.result-undeclared")]
     [InlineData(Stranger, InstalledComposites.ChildUnknownCode)]
     [InlineData(Canceller, InstalledComposites.ActivationUnknownCode)]
     [InlineData(Recorder, InstalledComposites.RecordUnsupportedCode)]
@@ -684,6 +686,7 @@ public sealed class InstalledCompositeTests
         Activities.ActivityServiceCollectionExtensions.AddActivity<StallActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<ThrowActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<UndeclaredActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<UndeclaredResultActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<VersionedActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<OutsideActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<LeafActivity>(services);
@@ -757,7 +760,7 @@ public sealed class InstalledCompositeTests
     [Activities.Activity(InOrder), Activities.Version("1.0.0"), Activities.ActivityOutcome("Done")]
     [Activities.ActivityStructure("tests.in-order.structure", "1.0.0", SupportsScopedVariables = true)]
     [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
-    public sealed class RunInOrderActivity : Activities.CompositeActivity
+    public sealed class RunInOrderActivity : Activities.CompositeActivity<JsonElement>
     {
         [Activities.ActivityInput] public string? Prefix { get; set; }
 
@@ -802,7 +805,7 @@ public sealed class InstalledCompositeTests
 
     [Activities.Activity(ObserveOutcomes), Activities.Version("1.0.0")]
     [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Single)]
-    public sealed class ObserveOutcomesActivity : Activities.CompositeActivity
+    public sealed class ObserveOutcomesActivity : Activities.CompositeActivity<JsonElement>
     {
         public override void Execute(Activities.CompositeContext context) => context.Schedule(context.Children("Steps").Single());
 
@@ -816,7 +819,7 @@ public sealed class InstalledCompositeTests
 
     [Activities.Activity(TryFirst), Activities.Version("1.0.0"), Activities.ActivityOutcome("Done"), Activities.ActivityOutcome("Exhausted")]
     [Activities.ActivityChildSlot("Attempts", "attempts", "Attempts", Activities.ActivityChildSlotCardinalities.Many)]
-    public sealed class TryInOrderActivity : Activities.CompositeActivity
+    public sealed class TryInOrderActivity : Activities.CompositeActivity<JsonElement>
     {
         public override void Execute(Activities.CompositeContext context) => Attempt(context, 0);
 
@@ -843,7 +846,7 @@ public sealed class InstalledCompositeTests
 
     [Activities.Activity(RetryOnce), Activities.Version("1.0.0"), Activities.ActivityOutcome("Done")]
     [Activities.ActivityChildSlot("Child", "child", "Child", Activities.ActivityChildSlotCardinalities.Single)]
-    public sealed class RetryOnceActivity : Activities.CompositeActivity
+    public sealed class RetryOnceActivity : Activities.CompositeActivity<JsonElement>
     {
         public override void Execute(Activities.CompositeContext context)
         {
@@ -985,11 +988,19 @@ public sealed class InstalledCompositeTests
         public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) { }
     }
 
+    [Activities.Activity(UndeclaredResult), Activities.Version("1.0.0")]
+    [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
+    public sealed class UndeclaredResultActivity : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context) => context.Complete(result: JsonSerializer.SerializeToElement(1));
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) { }
+    }
+
     private sealed record Counter(int Count);
 
     [Activities.Activity(Versioned), Activities.Version("1.0.0")]
     [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
-    public sealed class VersionedActivity : Activities.CompositeActivity
+    public sealed class VersionedActivity : Activities.CompositeActivity<JsonElement>
     {
         public override int StateVersion => 2;
 
@@ -1097,7 +1108,7 @@ public sealed class InstalledCompositeTests
 
     [Activities.Activity(Reader), Activities.Version("1.0.0")]
     [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
-    public sealed class ReaderActivity : Activities.CompositeActivity
+    public sealed class ReaderActivity : Activities.CompositeActivity<JsonElement>
     {
         // Declared, but read on demand through the context rather than set before the callback.
         [Activities.ActivityInput] public string? Late => null;

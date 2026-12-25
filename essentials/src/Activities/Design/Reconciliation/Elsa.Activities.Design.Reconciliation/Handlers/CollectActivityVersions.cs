@@ -28,9 +28,6 @@ public sealed class CollectActivityVersions(
     IEnumerable<IActivityReconciliationSource> sources)
     : IEventHandler<ActivityVersionsReconciling>
 {
-    /// <summary>The longest version id the runtime can store with a published activity.</summary>
-    private const int VersionIdMaximumLength = 128;
-
     public async Task Handle(ActivityVersionsReconciling domainEvent, CancellationToken cancellationToken)
     {
         foreach (var source in sources)
@@ -142,9 +139,9 @@ public sealed class CollectActivityVersions(
     private static string? StableVersionId(ActivityVersionReconciliationModel entry, int entryIndex)
     {
         var id = ActivityCatalogStableIds.VersionId(entry.ActivityTypeKey, entry.Version);
-        return id is not { Length: > VersionIdMaximumLength }
+        return id is not { Length: > ActivityCatalogStableIds.VersionIdMaximumLength }
             ? id
-            : throw Invalid(entry, entryIndex, $"'{id}' has {id.Length} characters. An activity type key and version may have {VersionIdMaximumLength - 1} together.");
+            : throw Invalid(entry, entryIndex, $"'{id}' has {id.Length} characters. An activity type key and version may have {ActivityCatalogStableIds.VersionIdMaximumLength - 1} together.");
     }
 
     private static InvalidActivityVersionReconciliationEntryException Invalid(

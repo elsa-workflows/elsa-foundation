@@ -1,7 +1,4 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
-using ChildActivation = ActivityContracts::Elsa.Activities.ChildActivation;
 using CShells.Features;
 using Elsa.Activities.ControlFlow.Loops;
 using Elsa.Activities.If.Internal;
@@ -10,7 +7,6 @@ using Elsa.Activities.Switch.Internal;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using SwitchActivity = Elsa.Activities.Switch.Activities.Switch;
 
@@ -34,13 +30,13 @@ public class ActivitiesControlFlowFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton(Elsa.Activities.If.Activities.If.Register());
-        services.AddSingleton(SwitchActivity.Register());
-        services.AddSingleton(Elsa.Activities.For.Activities.For.Register());
-        services.AddSingleton(Elsa.Activities.ForEach.Activities.ForEach.Register());
-        services.AddSingleton(Elsa.Activities.While.Activities.While.Register());
-        services.AddSingleton(Elsa.Activities.Do.Activities.Do.Register());
-        services.AddSingleton(Elsa.Activities.Parallel.Activities.Parallel.Register());
+        services.AddActivity<Elsa.Activities.If.Activities.If>();
+        services.AddActivity<SwitchActivity>();
+        services.AddActivity<Elsa.Activities.For.Activities.For>();
+        services.AddActivity<Elsa.Activities.ForEach.Activities.ForEach>();
+        services.AddActivity<Elsa.Activities.While.Activities.While>();
+        services.AddActivity<Elsa.Activities.Do.Activities.Do>();
+        services.AddActivity<Elsa.Activities.Parallel.Activities.Parallel>();
 
         services.AddKeyedSingleton<Func<int, JsonElement, ChildActivation, long?>>(
             typeof(Elsa.Activities.For.Activities.For), Elsa.Activities.For.Activities.For.RecoveryPosition);
@@ -54,7 +50,6 @@ public class ActivitiesControlFlowFeature : IShellFeature
         services.AddSingleton<IActivityStructureHandler, IfStructureHandler>();
         services.AddSingleton<IActivityStructureHandler>(new SwitchStructureHandler());
         services.AddSingleton<IActivityStructureHandler>(new SwitchStructureHandler(SwitchActivity.LegacyStructureSchemaVersion));
-        services.AddSingleton<IRuntimeStructureInputMaterializationPolicy, SwitchStructureInputPolicy>();
         services.AddSingleton<IActivityStructureHandler>(new LoopStructureHandler(LoopKind.ForEach));
         services.AddSingleton<IActivityStructureHandler>(new LoopStructureHandler(LoopKind.For));
         services.AddSingleton<IActivityStructureHandler>(new LoopStructureHandler(LoopKind.While));

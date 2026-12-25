@@ -30,7 +30,7 @@ public sealed class ConverterRevisionTests
         var sub = plan.Items.Single(item => item.SourceVersionId == "sub-v1");
         Assert.Equal(0, sub.ConverterRevision);
         Assert.Null(sub.WorkflowVersionId);
-        Assert.Equal(ReusableActivityImportIdentity.Create("activity-version", "sub-v1"), sub.ActivityDefinitionVersionId);
+        Assert.Equal(ReusableActivityImportIdentity.ActivityTypeKey("sub") + "@1.0.0", sub.ActivityDefinitionVersionId);
         Assert.Equal("caller-v1", plan.Items.Single(item => item.SourceVersionId == "caller-v1").WorkflowVersionId);
         Assert.All(mutation.Workflows, workflow => Assert.Equal("1.0.0", workflow.Version.Version));
         var activity = Assert.Single(mutation.Activities).Version;
@@ -61,11 +61,11 @@ public sealed class ConverterRevisionTests
 
         // New version identities, derived from the source version and the revision.
         Assert.Null(sub.WorkflowVersionId);
-        Assert.Equal(ReusableActivityImportIdentity.ActivityVersion("sub-v1", 1), sub.ActivityDefinitionVersionId);
+        Assert.Equal(ReusableActivityImportIdentity.ActivityVersion("sub", 1, 1), sub.ActivityDefinitionVersionId);
         Assert.Equal(ReusableActivityImportIdentity.WorkflowVersion("caller-v1", 1), caller.WorkflowVersionId);
         Assert.NotEqual(earlierSub.ActivityDefinitionVersionId, sub.ActivityDefinitionVersionId);
         Assert.NotEqual(ReusableActivityImportIdentity.WorkflowVersion("sub-v1", 1), ReusableActivityImportIdentity.WorkflowVersion("sub-v1", 2));
-        Assert.NotEqual(ReusableActivityImportIdentity.ActivityVersion("sub-v1", 1), ReusableActivityImportIdentity.ActivityVersion("sub-v1", 2));
+        Assert.NotEqual(ReusableActivityImportIdentity.ActivityVersion("sub", 1, 1), ReusableActivityImportIdentity.ActivityVersion("sub", 1, 2));
 
         // The caller's rewritten reference points at the revised activity version; the reusable has no workflow.
         Assert.Equal(sub.ActivityDefinitionVersionId, Assert.Single(caller.Rewrites).TargetActivityDefinitionVersionId);
@@ -111,7 +111,6 @@ public sealed class ConverterRevisionTests
 
         Assert.Equal(ReusableActivityPublicationStatus.Published, state.Status);
         var request = Assert.Single(publisher.Requests);
-        Assert.Equal(later.Version.Id, request.RequestedVersionId);
         Assert.Equal("1.1.0", request.Version);
         Assert.Equal(later.Version.DraftId, request.DraftId);
         Assert.NotEqual(earlier.Version.DraftId, request.DraftId);
@@ -141,7 +140,7 @@ public sealed class ConverterRevisionTests
         "sub",
         new ActivityDefinition { Id = "sub-definition", ActivityTypeKey = "elsa3.sub", Category = "Test" },
         new ImportedReusableActivityVersion(
-            ReusableActivityImportIdentity.ActivityVersion("sub-v1", revision), "sub-definition",
+            ReusableActivityImportIdentity.ActivityVersion("sub", 1, revision), "sub-definition",
             ReusableActivityImportIdentity.ImportedVersion(1, revision), "sub-v1",
             new ActivityContract("1", [], [], []), JsonSerializer.SerializeToElement(new { revision }), [], DateTimeOffset.UnixEpoch, revision),
         new ActivityDefinitionAuthoringState { Id = "sub-authoring", DefinitionId = "sub-definition" },

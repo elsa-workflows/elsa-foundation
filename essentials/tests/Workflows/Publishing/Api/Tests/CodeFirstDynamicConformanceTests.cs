@@ -450,7 +450,7 @@ public sealed class CodeFirstDynamicConformanceTests
 
     private static IReadOnlyCollection<ActivityDefinitionVersion> ActivityVersions() =>
     [
-        ActivityVersion(SequenceVersionId, "Elsa.Sequence", []),
+        SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(Elsa.Activities.Sequence.Activities.Sequence), SequenceVersionId),
         ActivityVersion(ProducerVersionId, typeof(GeneratedProducerActivity).FullName!, []),
         ActivityVersion(MemberVersionId, typeof(MemberScopedActivity).FullName!,
             [InputDefinition("payload-custom", TypeAliasConvention.CanonicalAlias(typeof(MemberScopedLiteral)))]),
@@ -486,13 +486,7 @@ public sealed class CodeFirstDynamicConformanceTests
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
             ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(
-                id switch
-                {
-                    // Producer/consumer catalog keys already carry the generated CLR type's full name.
-                    _ when id == SequenceVersionId => TypeAliasConvention.CanonicalAlias(typeof(Elsa.Activities.Sequence.Activities.Sequence)),
-                    _ => activityTypeKey
-                })),
+            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(activityTypeKey)),
             Inputs = inputs
         };
 

@@ -2,16 +2,9 @@
 
 **Spec**: [spec.md](spec.md) · **Research**: [research.md](research.md)
 
-No new table and no migration. Changes are to in-memory models, one JSON document field, and one optional request
-field.
+No new table and no migration. Changes are to in-memory models and one JSON document field.
 
 ## Changed
-
-### `PublishActivityDefinitionRequest` (Elsa.Workflows.Publishing.Api)
-
-| Field | Change | Rule |
-|---|---|---|
-| `RequestedVersionId` | **new**, `string?`, trailing optional | Blank → request invalid. Present → the catalog version, publication, layout, edges and source reference use it. Already in use → `PublicationConflict` (existing). Included in the request fingerprint. |
 
 ### `ReusableActivityImportReceipt` (Imp)
 

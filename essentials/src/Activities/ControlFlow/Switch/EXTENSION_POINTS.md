@@ -21,11 +21,11 @@ This module does not expose replaceable service contracts in v1. Its activity-ow
   `Switch/DuplicateCase` `ValidationError` for any `Switch` node that declares the same case match value
   more than once. This is the design-time, author-facing surface; it does not block saving the Draft, but
   the promotion gate blocks publishing a Draft that carries the error. The compile-time guard in
-  `SwitchStructureHandler.CompileExecutableStructure` and the runtime guard in `SwitchNavigator` are
+  `SwitchStructureHandler.CompileExecutableStructure` and the check in `Switch.StartChildren` are
   backstops; all three share the ordinal duplicate rule in `SwitchCaseRules`.
 
 ## Case conditions (4.1 / schema 2.0.0)
 
 The v2 handler projects each present `condition` container as a normal Boolean input at `Case:{caseId}:Condition`, including unbound containers. `caseId` is stable and unique; `match` remains the human label and outcome. Value is consumed from ordinary inputs and projected only if a legacy case remains. Child replacement retains arguments, identities and unknown payload fields. The v1 handler remains registered for existing definitions/artifacts.
 
-`SwitchStructureInputPolicy` contributes `IRuntimeStructureInputMaterializationPolicy` for this kind/schema. It reads conditions in case order through the constrained normal materializer, stopping at the first true condition or legacy match in MatchFirst, and materializing all conditions before any MatchAny body starts. The registered composite reads the compiled bindings through `CompositeContext.Input` and stores the selected labels and pending children in its state. See the [Runtime materialization contract](../../../Workflows/Runtime/Core/Contracts/IRuntimeStructureInputMaterializationPolicy.cs) and [Workflows.Design](../../../Workflows/Design/Api/EXTENSION_POINTS.md#iactivitystructurehandlerprojectinputs-core--elsaworkflowsdesigncore).
+The composite reads the compiled bindings through `CompositeContext.Input`, in case order: in MatchFirst up to the first true condition or legacy match, in MatchAny every condition before any body starts. It stores the selected labels and pending children in its state. See [Workflows.Design](../../../Workflows/Design/Api/EXTENSION_POINTS.md#iactivitystructurehandlerprojectinputs-core--elsaworkflowsdesigncore).
