@@ -2,7 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type StudioDialogApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { requestStudioNavigation, StudioWorkspaceTabProvider, type StudioDialogApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ConnectionsPage } from "../ConnectionsPage";
 import type { ConnectionDescriptorsResponse, ConnectionMetadata } from "../connectionTypes";
 
@@ -87,23 +87,57 @@ describe("Connections page", () => {
     expect(host.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it("reloads an accepted connection after the resumed list read precedes creation", async () => {
-    const pending = deferred<ConnectionMetadata>(); let accepted = false; let reads = 0;
+  it("lists a connection whose creation finishes while its workspace tab is in the background", async () => {
+    const pending = deferred<ConnectionMetadata>(); let accepted = false;
     const created = { ...connection, name: "late-api", displayName: "Late API" };
     const { context } = endpointContext({
-      getJson: vi.fn(async (url: string) => { if (url.startsWith("/connections?")) { reads++; return { items: accepted ? [created] : [] }; } return descriptors; }),
+      getJson: vi.fn(async (url: string) => url.startsWith("/connections?") ? { items: accepted ? [created] : [] } : descriptors),
       postJson: vi.fn(async () => { const result = await pending.promise; accepted = true; return result; })
     });
     const { host, setVisible } = renderPage(context);
     await waitFor(() => host.textContent?.includes("No connections yet") === true);
     await createConnection(host, created.name);
-    setVisible(false); setVisible(true);
-    await waitFor(() => reads >= 2 && host.textContent?.includes("No connections yet") === true);
-    expect(accepted).toBe(false);
+    setVisible(false);
     pending.resolve(created);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    setVisible(true);
     await waitFor(() => host.textContent?.includes(created.displayName!) === true);
-    expect(reads).toBeGreaterThanOrEqual(3); expect(notifications.notify).not.toHaveBeenCalled();
     expect(host.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("keeps an unsaved new connection when its workspace tab goes to the background and returns", async () => {
+    const { context } = endpointContext();
+    const { host, setVisible } = renderPage(context);
+    await waitFor(() => connectionRow(host) !== null);
+    click(button(host, "New connection"));
+    const name = host.querySelector<HTMLInputElement>(".connections-create-shell input[autocomplete='off']")!;
+    expect(requestStudioNavigation("/connections", "/", "close")).toBe(true);
+    changeInput(name, "billing-api");
+    expect(requestStudioNavigation("/connections", "/", "close")).toBe(false);
+
+    setVisible(false); setVisible(true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(name.isConnected).toBe(true);
+    expect(name.value).toBe("billing-api");
+  });
+
+  it("refreshes the list, with its search, when its workspace tab returns", async () => {
+    const queries: string[] = [];
+    const { context } = endpointContext({
+      getJson: vi.fn(async (url: string) => {
+        if (!url.startsWith("/connections?")) return descriptors;
+        queries.push(new URL(url, "https://server.example").searchParams.get("search") ?? "");
+        return { items: [connection] };
+      })
+    });
+    const { host, setVisible } = renderPage(context);
+    await waitFor(() => connectionRow(host) !== null);
+    changeSearch(host, "customer");
+    await waitFor(() => queries.length === 2);
+
+    setVisible(false); setVisible(true);
+    await waitFor(() => queries.length === 3);
+    expect(queries).toEqual(["", "customer", "customer"]);
   });
 
   it("returns to the refreshed collection without opening details when the created connection is present", async () => {
@@ -314,7 +348,12 @@ function renderPage(context: StudioEndpointContext, dialogs = createDialogs()) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  const render = (target: StudioEndpointContext, mode: "visible" | "hidden" = "visible") => flushSync(() => root.render(<React.Activity mode={mode}><ConnectionsPage context={target} dialogs={dialogs} notifications={notifications} /></React.Activity>));
+  let visible = true;
+  const render = (target: StudioEndpointContext, mode: "visible" | "hidden" = "visible") => {
+    visible = mode === "visible"; const active = visible;
+    const tab = { id: "connections", active, location: "/connections", isActive: () => visible, markPendingWork() {}, setTitle() {} };
+    flushSync(() => root.render(<React.Activity mode={mode}><StudioWorkspaceTabProvider value={tab}><ConnectionsPage context={target} dialogs={dialogs} notifications={notifications} /></StudioWorkspaceTabProvider></React.Activity>));
+  };
   render(context);
   cleanups.push(() => {
     flushSync(() => root.unmount());

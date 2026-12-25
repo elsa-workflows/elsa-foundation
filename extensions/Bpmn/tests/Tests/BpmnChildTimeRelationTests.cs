@@ -1,3 +1,4 @@
+using Elsa.Activities.Bpmn.Core;
 using System.Text.Json;
 using Elsa.Activities.Bpmn.Models;
 using Elsa.Expressions.Core.Models;
@@ -7,7 +8,6 @@ using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using BpmnProcessActivity = Elsa.Activities.Bpmn.Activities.BpmnProcess;
 
 namespace Elsa.Activities.Bpmn.Tests;
 
@@ -24,7 +24,7 @@ public sealed class BpmnChildTimeRelationTests : IDisposable
         new Elsa.Activities.Bpmn.Design.ActivitiesBpmnDesignFeature().ConfigureServices(services);
         _provider = services.BuildServiceProvider();
         _handler = Assert.Single(_provider.GetServices<IActivityStructureHandler>(), handler =>
-            handler.Kind == BpmnProcessActivity.StructureKind && handler.SchemaVersion == BpmnProcessActivity.StructureSchemaVersion);
+            handler.Kind == BpmnActivityIdentities.StructureKind && handler.SchemaVersion == BpmnActivityIdentities.StructureSchemaVersion);
     }
 
     public void Dispose() => _provider.Dispose();
@@ -593,7 +593,7 @@ public sealed class BpmnChildTimeRelationTests : IDisposable
             .ToArray();
         var structure = new BpmnAuthoredStructure(children, elements, flows);
         return new ActivityNode("process", "bpmn@1", [], [],
-            new(BpmnProcessActivity.StructureKind, BpmnProcessActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(structure, SerializerOptions)));
+            new(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion, JsonSerializer.SerializeToElement(structure, SerializerOptions)));
     }
 
     private static BpmnElement Element(string id, string type) => new(id, type);

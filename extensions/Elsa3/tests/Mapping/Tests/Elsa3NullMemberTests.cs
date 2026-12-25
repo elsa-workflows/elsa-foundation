@@ -207,7 +207,7 @@ public sealed class Elsa3NullMemberTests
     public async Task A_null_member_of_an_activity_resolved_by_name_gets_no_binding()
     {
         // A verbatim Elsa 4 catalog key binds members by name; Elsa 4's own default applies, as a reusable's did in Elsa 3.
-        var catalog = RealActivityCatalog.CreateWith(typeof(RetryOrderActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
         var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Root("Acme.RetryOrder", "note", Null, "")));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
@@ -225,7 +225,7 @@ public sealed class Elsa3NullMemberTests
     public async Task A_null_member_resolved_by_name_whose_Elsa_4_input_has_a_default_warns_how_to_keep_Elsa_3s_value(
         string type, string member, string elsa4Key, string elsa4Default)
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(RetryOrderActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
 
         var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Root(type, member, Null, "")));
 
@@ -242,7 +242,7 @@ public sealed class Elsa3NullMemberTests
     [Fact]
     public async Task A_null_member_resolved_by_name_whose_Elsa_4_input_has_no_default_converts_silently()
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(RetryOrderActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
 
         var result = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Root("Acme.RetryOrder", "note", Null, "")));
 

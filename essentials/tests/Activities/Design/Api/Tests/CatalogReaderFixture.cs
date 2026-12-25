@@ -8,8 +8,6 @@ using Elsa.Activities.Design.Core.Stores;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Filters;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Serialization.Core;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Activities.Design.Api.Tests;
 
@@ -26,11 +24,8 @@ internal static class CatalogReaderFixture
         IActivityFeatureAttributionResolver? resolver = null,
         IActivityAvailabilityEvaluator? availabilityEvaluator = null,
         IActivityAvailabilitySettingsStore? settingsStore = null,
-        IWellKnownTypeRegistry? typeRegistry = null,
-        Microsoft.Extensions.Options.IOptions<Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions>? availability = null,
         bool includeUnavailable = false,
-        IActivityRegistry? activityRegistry = null,
-        bool resolveFromServices = false)
+        IActivityRegistry? activityRegistry = null)
     {
         var definitionsStore = new InMemoryDefinitionStore(definitions);
         var versionsStore = new InMemoryVersionStore(versions);
@@ -38,25 +33,8 @@ internal static class CatalogReaderFixture
         var settings = settingsStore ?? new NullSettingsStore();
         var attribution = resolver ?? new NoFeatureAttribution();
         var request = new ListActivityAuthoringCatalog(includeUnavailable ? ActivityCatalogAvailability.All : ActivityCatalogAvailability.Addable);
-        if (!resolveFromServices)
-            return await new ActivityAuthoringCatalogReader(definitionsStore, versionsStore, evaluator, settings,
-                [new IntrinsicAuthoringDescriptorProvider()], attribution, typeRegistry, availability, activityRegistry)
-                .ListAsync(request, CancellationToken.None);
-
-        var services = new ServiceCollection()
-            .AddSingleton<IActivityDefinitionStore>(definitionsStore)
-            .AddSingleton<IActivityDefinitionVersionStore>(versionsStore)
-            .AddSingleton<IActivityAvailabilityEvaluator>(evaluator)
-            .AddSingleton<IActivityAvailabilitySettingsStore>(settings)
-            .AddSingleton<IBuiltInAuthoringDescriptorProvider, IntrinsicAuthoringDescriptorProvider>()
-            .AddSingleton<IActivityFeatureAttributionResolver>(attribution)
-            .AddScoped<ActivityAuthoringCatalogReader>();
-        if (typeRegistry is not null) services.AddSingleton(typeRegistry);
-        if (availability is not null) services.AddSingleton(availability);
-        if (activityRegistry is not null) services.AddSingleton(activityRegistry);
-        using var provider = services.BuildServiceProvider();
-        using var scope = provider.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<ActivityAuthoringCatalogReader>()
+        return await new ActivityAuthoringCatalogReader(definitionsStore, versionsStore, evaluator, settings,
+            [new IntrinsicAuthoringDescriptorProvider()], attribution, activityRegistry)
             .ListAsync(request, CancellationToken.None);
     }
 

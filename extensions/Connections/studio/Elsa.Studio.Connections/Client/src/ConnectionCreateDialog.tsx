@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { describeApiError, tryExtractValidationErrors, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { describeApiError, notifyStudioNavigationGuardReleased, studioNavigationRequestedEvent, tryExtractValidationErrors, useStudioWorkspaceRetainedEffect, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { AdvancedSection, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
 import { createConnection, updateConnection } from "./connectionsApi";
 import type {
@@ -62,13 +62,29 @@ export function ConnectionCreateDialog({
   const placementErrorId = useId();
   currentScopeRef.current = operationScope;
 
-  useLayoutEffect(() => {
+  useStudioWorkspaceRetainedEffect(() => {
     operationScope.active = true;
     return () => {
       operationScope.active = false;
       operationScope.generation++;
     };
   }, [operationScope]);
+
+  const content = JSON.stringify([name, displayName, tags, typeName, authScheme, settings, credentialInputs]);
+  const [initialContent] = useState(content);
+  const unsaved = submitting || content !== initialContent;
+  useLayoutEffect(() => {
+    if (!unsaved) return;
+    const guard = (event: Event) => event.preventDefault();
+    window.addEventListener(studioNavigationRequestedEvent, guard);
+    window.addEventListener("beforeunload", guard);
+    return () => {
+      window.removeEventListener(studioNavigationRequestedEvent, guard);
+      window.removeEventListener("beforeunload", guard);
+    };
+  }, [unsaved]);
+  // A hidden dialog still holds its edits, so only its removal releases the guard.
+  useStudioWorkspaceRetainedEffect(() => notifyStudioNavigationGuardReleased, []);
 
   const contextIsCurrent = boundContext === context;
   const visibleTypeName = contextIsCurrent ? typeName : initialTypeName(descriptors);

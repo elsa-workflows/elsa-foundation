@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Elsa.Activities;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
@@ -6,30 +5,10 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 // Keep the module's declarations about older compiled material with the installed registration.
 internal sealed class CompositeCompatibility(Type activityType)
 {
-    private static readonly ConditionalWeakTable<ActivityRegistration, CompositeCompatibility> Compatibility = new();
-
     internal static CompositeCompatibility? ForRegistration(ActivityRegistration registration) =>
-        Compatibility.TryGetValue(registration, out var compatibility) ? compatibility : ForExactRegistration(registration);
-
-    internal static void RecordLegacyDeclaration(ActivityRegistration registration, Type activityType)
-    {
-        if (typeof(CompositeActivity).IsAssignableFrom(activityType) && ForExactRegistration(registration) is null)
-            Compatibility.Add(registration, new CompositeCompatibility(activityType));
-    }
-
-    internal static CompositeCompatibility? ForExactRegistration(ActivityRegistration registration)
-    {
-        if (registration is not
-            {
-                FactoryBindsDeclaredImplementation: true,
-                ImplementationType: { } implementation,
-                Descriptor.Kind: ActivityKind.Composite
-            } ||
-            registration.BindingImplementationType != implementation || !typeof(CompositeActivity).IsAssignableFrom(implementation))
-            return null;
-
-        return Compatibility.GetValue(registration, static entry => new CompositeCompatibility(entry.ImplementationType!));
-    }
+        registration.ImplementationType is { } implementation && typeof(CompositeActivity).IsAssignableFrom(implementation)
+            ? new CompositeCompatibility(implementation)
+            : null;
 
     public bool ReadsPayloadDeclarations { get; } = CompositeStructureCompatibility.ReadsPayloadDeclarations(activityType);
 

@@ -1,10 +1,9 @@
 using CShells.Features;
 using Elsa.Activities;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -48,10 +47,7 @@ public class WorkflowsRuntimeKernelFeature : IShellFeature, IPostConfigureShellS
     public virtual void ConfigureServices(IServiceCollection services)
     {
         services.TryAddSingleton(new PersistenceModeOptions());
-        services.AddActivitySource<LegacyActivitySource>();
         services.Replace(ServiceDescriptor.Scoped<Elsa.Activities.IActivityRegistry, KernelActivityRegistry>());
-        services.TryAddScoped<IRuntimeActivityCapabilities>(provider =>
-            provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All);
         services.TryAddScoped(provider => (provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All).ForActivities);
     }
 

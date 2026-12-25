@@ -1,8 +1,7 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Core.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Xunit;
 
@@ -38,8 +37,8 @@ public sealed class ScopedActivityResultHashTests
     }
 
     // Regenerated once by S-9 before the first stable release; frozen from that release.
-    internal const string ExpectedExecutableHash = "sha256:d1f37f9aa352c6ada3256a4e4941e80bac9fa2a2ac79aae9ba4e63d878fa7f3e";
-    internal const string ExpectedTemplateHash = "sha256:401735d71f390f6ed9a0da1e01488b3e0697b4dd26df105630f6c6e301cf51c2";
+    internal const string ExpectedExecutableHash = "sha256:7d60a4b6e444a8b1ee61735c5421e05ac105552618d487d949cac8340a38ee08";
+    internal const string ExpectedTemplateHash = "sha256:a24b622aa0433f63b010d3f2e109bda97e0bb2a8d381f4dcf81795ab5867e153";
 
     /// <summary>
     /// A reference without a scope leaves the member out of its stored form, reads back with none, and hashes apart
@@ -77,7 +76,7 @@ public sealed class ScopedActivityResultHashTests
             activityType: "Tests.Consumer",
             activityTypeVersion: "1.0.0",
             descriptorType: "clr",
-            descriptorPayload: JsonSerializer.SerializeToElement(new { typeAlias = "Tests.Consumer" }),
+            descriptorPayload: JsonSerializer.SerializeToElement(new { type = "Tests.Consumer" }),
             inputBindings: new Dictionary<string, RuntimeInputBinding>
             {
                 ["customer-id"] = new(

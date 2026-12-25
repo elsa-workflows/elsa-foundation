@@ -1,9 +1,7 @@
-using Elsa.Activities.Bpmn.Contracts;
+using Elsa.Activities.Bpmn.Core;
 using Elsa.Activities.Bpmn.Design;
 using Elsa.Workflows.Publishing.Core.Contracts;
-using Elsa.Activities.Bpmn.Internal;
 using Elsa.Workflows.Design.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -12,24 +10,24 @@ namespace Elsa.Activities.Bpmn.Tests;
 public sealed class ActivitiesBpmnFeatureTests
 {
     [Fact]
-    public void Composite_registers_publication_metadata_without_classic_execution()
+    public void The_activities_are_registered_for_authoring_and_refused_at_publication()
     {
         var services = new ServiceCollection();
         new ActivitiesBpmnFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
 
-        Assert.IsType<BpmnProcessTriggerStimulusProvider>(Assert.Single(provider.GetServices<IActivityTriggerStimulusProvider>()));
-        Assert.IsType<BpmnProcessRecurringScheduleProvider>(Assert.Single(provider.GetServices<IRecurringTriggerScheduleProvider>()));
-        Assert.DoesNotContain(services, service => service.ServiceType == typeof(IBpmnProcessRuntime));
-        Assert.DoesNotContain(services, service => service.ServiceType == typeof(BpmnStateCodec));
-        Assert.DoesNotContain(services, service => service.ServiceType == typeof(BpmnWorkLedger));
-        Assert.Empty(provider.GetServices<CShells.Lifecycle.IShellInitializer>());
-        Assert.Empty(provider.GetServices<IActivityStructureHandler>());
-        Assert.DoesNotContain(services, service => service.ServiceType == typeof(IExecutableCompilationSource));
+        var registrations = scope.ServiceProvider.GetRequiredService<IActivityRegistry>().All;
+        Assert.Equal([BpmnActivityIdentities.DecisionType, BpmnActivityIdentities.ProcessType],
+            registrations.Select(registration => registration.Descriptor.Type).Order(StringComparer.Ordinal));
+        Assert.All(registrations, registration => Assert.StartsWith("This host cannot execute BPMN activities", registration.Unavailable));
+        // The trimmed outcome becomes both the result and the completion outcome, so it cannot hold a secret.
+        var decision = registrations.Single(registration => registration.Descriptor.Type == BpmnActivityIdentities.DecisionType);
+        Assert.Equal(SecretBindingRefusalReason.EchoedToOutput, Assert.Single(decision.Descriptor.Inputs).SecretBindingRefusal);
     }
 
     [Fact]
-    public void Design_registration_provides_authoring_without_runtime_services_and_is_repeatable()
+    public void Design_registration_provides_authoring_and_is_repeatable()
     {
         var services = new ServiceCollection();
         var feature = new ActivitiesBpmnDesignFeature();
@@ -39,30 +37,17 @@ public sealed class ActivitiesBpmnFeatureTests
         var handlers = provider.GetServices<IActivityStructureHandler>().ToArray();
         Assert.Equal(3, handlers.Length);
         Assert.All(handlers, item => Assert.True(item.SupportsScopedVariables));
-        var handler = Assert.Single(handlers, item => item.Kind == Activities.BpmnProcess.StructureKind &&
-            item.SchemaVersion == Activities.BpmnProcess.StructureSchemaVersion);
+        var handler = Assert.Single(handlers, item => item.Kind == BpmnActivityIdentities.StructureKind &&
+            item.SchemaVersion == BpmnActivityIdentities.StructureSchemaVersion);
         Assert.Equal(typeof(Models.BpmnAuthoredStructure), handler.AuthoredPayloadType);
         Assert.Equal(typeof(Models.BpmnAuthoredDocument), Assert.Single(handlers, item =>
-            item.Kind == Activities.BpmnProcess.StructureKind && item.SchemaVersion == Models.BpmnAuthoredDocument.SchemaVersion).AuthoredPayloadType);
+            item.Kind == BpmnActivityIdentities.StructureKind && item.SchemaVersion == Models.BpmnAuthoredDocument.SchemaVersion).AuthoredPayloadType);
         Assert.Null(Assert.Single(handlers, item => item.Kind == Models.BpmnDocumentScopeView.Kind &&
             item.SchemaVersion == Models.BpmnDocumentScopeView.SchemaVersion).AuthoredPayloadType);
         var validators = services.Where(item => item.ServiceType == typeof(Elsa.Workflows.Design.Validations.Core.Contracts.IDraftValidator)).ToArray();
         Assert.Equal(2, validators.Length);
         Assert.All(validators, item => Assert.Equal(ServiceLifetime.Scoped, item.Lifetime));
-        Assert.DoesNotContain(services, service => service.ServiceType == typeof(IBpmnProcessRuntime));
         Assert.DoesNotContain(typeof(ActivitiesBpmnDesignFeature).Assembly.GetReferencedAssemblies(),
             assembly => assembly.Name is "Elsa.Activities.Bpmn" or "Bpmn.Model" or "Bpmn.Semantics");
-    }
-
-    [Fact]
-    public void Composite_keeps_the_existing_CLR_type_owners()
-    {
-        var composite = typeof(ActivitiesBpmnFeature).Assembly;
-        Assert.Equal("Elsa.Activities.Bpmn.Composite", composite.GetName().Name);
-        Assert.Equal(composite, typeof(Activities.BpmnProcess).Assembly);
-        Assert.Equal(composite, typeof(IBpmnProcessRuntime).Assembly);
-        Assert.DoesNotContain(composite.GetReferencedAssemblies(),
-            assembly => assembly.Name is "Elsa.Activities.Bpmn" or "Elsa.Workflows.Runtime");
-        Assert.Equal("Elsa.Activities.Bpmn.Design", typeof(Models.BpmnAuthoredStructure).Assembly.GetName().Name);
     }
 }

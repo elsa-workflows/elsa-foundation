@@ -9,7 +9,7 @@
       "outputs": [],
       "rootActivity": {
         "nodeId": "mounted-activity",
-        "activityVersionId": "Elsa.Examples.Migrated.WriteLine@4.0.0-0",
+        "activityVersionId": "Elsa.Examples.Migrated.Greeting@1.0.0",
         "inputs": [
           {
             "referenceKey": "text",

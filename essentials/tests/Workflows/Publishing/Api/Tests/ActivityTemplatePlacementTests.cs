@@ -1,3 +1,4 @@
+using Elsa.Activities;
 using Elsa.Workflows.Publishing.Services;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
@@ -7,14 +8,12 @@ using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Sequence.Models;
 using Elsa.Activities.Primitives;
 using Elsa.Activities.Primitives.Activities;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Services.Values;
@@ -91,7 +90,7 @@ public sealed partial class ActivityTemplatePlacementTests
                 "1.0.0",
                 Json("""{"activities":["write"]}""")))
         {
-            InputContracts = structureInputs ? [new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(key, "Condition", new("Boolean"), false, false, false, null, ActivityValuePolicy.Default) { IsStructureInput = true }] : null
+            InputContracts = structureInputs ? [new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(key, "Condition", new("Boolean"), false, false, false, null, ActivityValuePolicy.Default) { IsStructureInput = true }] : null
         };
         var emptyOverlay = new ExecutableActivityTemplateOccurrenceOverlay("1", Json("[]"), null);
         var graphTemplate = Template(
@@ -212,12 +211,11 @@ public sealed partial class ActivityTemplatePlacementTests
         // FR-012 (spec 1230): a template provider's own background nodes pass the publication check when placed.
         foreach (var (leaf, criterion) in new[]
                  {
-                     (BackgroundLeaf("reader", BackgroundVariableReaderLeafAlias), "VF-BG-001 (C9): Background execution is not eligible for activity node 'node-"),
+                     (BackgroundLeaf("reader", accessesUndeclaredVariables: true), "VF-BG-001 (C9): Background execution is not eligible for activity node 'node-"),
                      (Node("bare", ActivityExecutionPlacement.Background), "VF-BG-001 (C3): Background execution is not eligible for activity node 'node-"),
                      (BackgroundLeaf("any", result: new ActivityResultContract(new("Any"), true, ActivityValuePolicy.Default, [])),
                          "VF-BG-001 (C3): Background execution is not eligible for activity node 'node-"),
                      (BackgroundLeaf("parent", children: [Node("child")]), "VF-BG-001 (C1): Background execution is not eligible for activity node 'node-"),
-                     (BackgroundLeaf("stateful", BackgroundStatefulLeafAlias), "VF-BG-001 (C2): Background execution is not eligible for activity node 'node-"),
                      (BackgroundLeaf("stream", result: new ActivityResultContract(new(typeof(Stream).FullName!), true, ActivityValuePolicy.Default, [])),
                          "VF-BG-001 (C4): Background execution is not eligible for activity node 'node-"),
                      (BackgroundLeaf("sensitive", result: new ActivityResultContract(new("Int32"), true, ActivityValuePolicy.Default with { IsSensitive = true }, [])),
@@ -239,41 +237,21 @@ public sealed partial class ActivityTemplatePlacementTests
         }
     }
 
-    [Fact]
-    public async Task Placement_defers_the_type_criteria_when_the_publishing_host_does_not_know_the_runtime_type()
-    {
-        // A design-only shell (for example an agent designed without the agent runtime) cannot resolve the type; the
-        // contract-visible criteria still pass, and admission and the worker check the type.
-        var template = Template("template-root", "hash-root", Node("root", BackgroundLeaf("unknown", "test.not-registered-here")));
-        var publication = Publication("definition-root", "version-root", "type.root", template);
-        var reference = Reference(publication, ExecutableLayoutSidecar.Empty);
-        var placer = CreatePlacer(new PublicationStore([publication]), new TemplateReader([template]), new SourceReader([reference]),
-            new Sha256ActivityPlacementHasher());
-
-        var placement = await placer.PlaceAsync(new(
-            publication, template, reference,
-            new ActivityInvocationOrigin([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow-version")]),
-            publication.ActivityTypeKey, new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>()));
-
-        var leaf = Assert.Single(Assert.Single(placement.Root.ChildSlots).Activities);
-        Assert.Equal(ActivityExecutionPlacement.Background, leaf.ExecutionPlacement);
-    }
-
-    // Spec 1231 T033 (FR-031, User Story 5 scenario 5): a design-only shell defers the type checks, yet the step-variable
-    // signals the pinned contract carries are refused at placement with VF-BG-001 (C9).
+    // Spec 1231 T033 (FR-031, User Story 5 scenario 5): the step-variable signals the pinned contract carries
+    // are refused at placement with VF-BG-001 (C9).
     [Theory]
-    [InlineData("marker", "[AccessesUndeclaredVariables]")]
-    [InlineData("writable", "input 'balance' is a VariableReference")]
-    [InlineData("read-only", "input 'balance' is a ReadOnlyVariableReference")]
-    public async Task Placement_without_the_runtime_type_refuses_a_contract_visible_step_variable_signal(string signal, string expected)
+    [InlineData("marker", "any visible variable by name")]
+    [InlineData("writable", "input 'balance' is a variable reference")]
+    [InlineData("read-only", "input 'balance' is a read-only variable reference")]
+    public async Task Placement_refuses_a_contract_visible_step_variable_signal(string signal, string expected)
     {
-        var unknown = BackgroundLeaf("unknown", "test.not-registered-here");
+        var unknown = BackgroundLeaf("unknown");
         var contract = unknown.ActivityContract!;
-        IReadOnlyList<Elsa.Activities.Runtime.Core.Models.ActivityInputContract> inputs = signal == "marker"
+        IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.ActivityInputContract> inputs = signal == "marker"
             ? []
             :
             [
-                new Elsa.Activities.Runtime.Core.Models.ActivityInputContract("balance", "Balance", new(VariableReferenceTypes.Alias), true, false, false, null, ActivityValuePolicy.Default)
+                new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract("balance", "Balance", new(ActivityInputVariableReference.TypeAlias), true, false, false, null, ActivityValuePolicy.Default)
                 {
                     VariableReference = new ActivityInputVariableReference(
                         signal == "writable" ? ActivityVariableAccess.ReadWrite : ActivityVariableAccess.Read, new("Decimal"))
@@ -282,7 +260,7 @@ public sealed partial class ActivityTemplatePlacementTests
         var leaf = new ExecutableNode(
             unknown.ExecutableNodeId, unknown.AuthoredActivityId, unknown.ActivityType, unknown.ActivityTypeVersion, unknown.Descriptor,
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), ActivityExecutionPlacement.Background,
-            activityContract: new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+            activityContract: new Elsa.Workflows.Runtime.Core.Models.ActivityContract(
                 contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind, contract.DescriptorPayload,
                 inputs, contract.Result, contract.Outcomes, contract.Activation, contract.SideEffectProfile,
                 supportsBackgroundExecution: true, accessesUndeclaredVariables: signal == "marker"));
@@ -311,9 +289,9 @@ public sealed partial class ActivityTemplatePlacementTests
         var withInput = new ExecutableNode(
             leaf.ExecutableNodeId, leaf.AuthoredActivityId, leaf.ActivityType, leaf.ActivityTypeVersion, leaf.Descriptor,
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), ActivityExecutionPlacement.Background,
-            activityContract: new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+            activityContract: new Elsa.Workflows.Runtime.Core.Models.ActivityContract(
                 contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind, contract.DescriptorPayload,
-                [new Elsa.Activities.Runtime.Core.Models.ActivityInputContract("token", "Token", new("String"), false, true, false, null, ActivityValuePolicy.Default)],
+                [new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract("token", "Token", new("String"), false, true, false, null, ActivityValuePolicy.Default)],
                 contract.Result, contract.Outcomes, contract.Activation, contract.SideEffectProfile, supportsBackgroundExecution: true));
         var template = Template("template-leaf", "hash-leaf", withInput);
         var publication = Publication("definition-leaf", "version-leaf", "type.leaf", template);
@@ -376,7 +354,7 @@ public sealed partial class ActivityTemplatePlacementTests
             new Dictionary<string, RuntimeOutputCapture>())).AsTask());
 
         Assert.Equal(
-            Elsa.Workflows.Runtime.Core.Exceptions.SecretBindingDiagnostics.NonClrConsumerRefused(
+            Elsa.Workflows.Runtime.Core.Exceptions.SecretBindingDiagnostics.UnregisteredActivityRefused(
                 "sequence", "condition", "sequence").Message,
             exception.Message);
     }
@@ -426,7 +404,7 @@ public sealed partial class ActivityTemplatePlacementTests
     {
         const string key = "Elsa.WriteLines";
         var aliases = TestWellKnownTypeRegistry.Create();
-        var version = SecretBindingCompilerFixture.ClrActivityVersion(typeof(WriteLines));
+        var version = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(WriteLines));
         var registry = SecretBindingCompilerFixture.RegistryOf([typeof(WriteLines)]);
         if (newerInstalled)
         {
@@ -449,7 +427,7 @@ public sealed partial class ActivityTemplatePlacementTests
         var references = new[] { Reference(graphPublication, ExecutableLayoutSidecar.Empty), Reference(writePublication, ExecutableLayoutSidecar.Empty) };
         var placer = new ActivityTemplatePlacer(new PublicationStore([graphPublication, writePublication]),
             new TemplateReader([graph, write]), new SourceReader(references), new Sha256ActivityPlacementHasher(),
-            structureService, inputCompiler, outputCompiler, aliases);
+            structureService, inputCompiler, outputCompiler);
 
         return await placer.PlaceAsync(new(graphPublication, graph, references[0],
             new([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow-version")]), graphPublication.ActivityTypeKey,
@@ -814,12 +792,12 @@ public sealed partial class ActivityTemplatePlacementTests
             {"inputs":[{"referenceKey":"amount","name":"Amount","type":{"alias":"Int32"},
               "default":{"syntax":"JavaScript","value":"42"}}]}
             """);
-        var input = new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
+        var input = new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(
             key, "Amount", new("Int32"), isRequired: false, isNullable: false, hasDefault: true,
             defaultValue: defaultSource, policy: ActivityValuePolicy.Default);
         var result = new ActivityResultContract(new ValueTypeDescriptor(TypeAliasConvention.AnyAlias), isRequired: true,
             ActivityValuePolicy.Default with { Lifecycle = ActivityValueLifecycle.Result }, projections: []);
-        var pinned = new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+        var pinned = new Elsa.Workflows.Runtime.Core.Models.ActivityContract(
             "type.compute", "1", consumer, payload, [input], result, [ActivityOutcomes.Done], new(consumer, consumer));
         var node = new ExecutableNode("nested-graph", "nested-graph", "type.compute", "1", new(consumer, "1", payload),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(),
@@ -852,7 +830,6 @@ public sealed partial class ActivityTemplatePlacementTests
         ExecutableNode? computeRoot = null,
         string? computeInputs = null,
         Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? readResolver = null,
-        Elsa.Serialization.Core.IWellKnownTypeRegistry? registry = null,
         Elsa.Activities.Design.Core.Models.ActivityContract? computeContract = null)
     {
         var formatOverlay = new ExecutableActivityTemplateOccurrenceOverlay(
@@ -898,7 +875,7 @@ public sealed partial class ActivityTemplatePlacementTests
             new PublicationStore([graphPublication, computePublication, formatPublication]),
             new TemplateReader([graphTemplate, computeTemplate, formatTemplate]),
             new SourceReader(references),
-            new Sha256ActivityPlacementHasher(), readResolver, registry);
+            new Sha256ActivityPlacementHasher(), readResolver);
         return (placer, new(
             graphPublication,
             graphTemplate,
@@ -909,12 +886,12 @@ public sealed partial class ActivityTemplatePlacementTests
             new Dictionary<string, RuntimeOutputCapture>()));
     }
 
-    private static Elsa.Activities.Runtime.Core.Models.ActivityContract RuntimeContractWithInputs(string[] inputKeys, string[] projectionKeys) => new(
+    private static Elsa.Workflows.Runtime.Core.Models.ActivityContract RuntimeContractWithInputs(string[] inputKeys, string[] projectionKeys) => new(
         "type.local",
         "1",
         "local",
         Json("{}"),
-        inputKeys.Select(key => new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
+        inputKeys.Select(key => new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(
             key,
             key,
             new ValueTypeDescriptor("Object"),
@@ -1000,12 +977,12 @@ public sealed partial class ActivityTemplatePlacementTests
         id, hash, root, new Dictionary<string, WorkflowExecutableResumeTarget>(), directDependencies ?? [], [], [], "fingerprint",
         new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
 
-    private static Elsa.Activities.Runtime.Core.Models.ActivityContract RuntimeContractWithCondition(string conditionTypeAlias = "Boolean") => new(
+    private static Elsa.Workflows.Runtime.Core.Models.ActivityContract RuntimeContractWithCondition(string conditionTypeAlias = "Boolean") => new(
         "type.sequence",
         "1",
         "sequence",
         Json("{}"),
-        [new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
+        [new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(
             "condition",
             "Condition",
             new ValueTypeDescriptor(conditionTypeAlias),
@@ -1027,8 +1004,7 @@ public sealed partial class ActivityTemplatePlacementTests
         IExecutableActivityTemplateReader templates,
         IWorkflowExecutableSourceReferenceReader references,
         IActivityPlacementHasher hasher,
-        Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? readResolver = null,
-        Elsa.Serialization.Core.IWellKnownTypeRegistry? registry = null) => new(
+        Elsa.Workflows.Design.Validations.Services.ScriptVariableReadResolver? readResolver = null) => new(
         publications,
         templates,
         references,
@@ -1036,66 +1012,32 @@ public sealed partial class ActivityTemplatePlacementTests
         new SequenceOccurrenceStructureService(),
         new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create()),
         new RuntimeOutputCaptureCompiler(),
-        registry ?? BackgroundLeafTypes(),
         readResolver);
 
-    private static Elsa.Serialization.Core.IWellKnownTypeRegistry BackgroundLeafTypes()
-    {
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(BackgroundWriteLeaf), BackgroundWriteLeafAlias);
-        registry.RegisterType(typeof(BackgroundVariableReaderLeaf), BackgroundVariableReaderLeafAlias);
-        registry.RegisterType(typeof(BackgroundStatefulLeaf), BackgroundStatefulLeafAlias);
-        return registry;
-    }
+    private static readonly JsonElement BackgroundLeafPayload =
+        SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(TestWriteLineActivity)).DescriptorPayload;
 
-    private const string BackgroundWriteLeafAlias = "test.background-write-leaf";
-    private const string BackgroundVariableReaderLeafAlias = "test.background-variable-reader-leaf";
-    private const string BackgroundStatefulLeafAlias = "test.background-stateful-leaf";
-
-    // An eligible background leaf as a template provider compiles it: a pinned contract naming a registered,
-    // [BackgroundExecutionSafe] CLR type through its activation capability.
+    // An eligible background leaf as a template provider compiles it: a pinned contract that supports it.
     private static ExecutableNode BackgroundLeaf(
         string id,
-        string alias = BackgroundWriteLeafAlias,
         ActivityResultContract? result = null,
-        ExecutableNode[]? children = null)
+        ExecutableNode[]? children = null,
+        bool accessesUndeclaredVariables = false)
     {
-        var contract = new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+        const string alias = "Tests.BackgroundLeaf";
+        var contract = new Elsa.Workflows.Runtime.Core.Models.ActivityContract(
             alias, "1", "clr", Json("{}"), [],
             result ?? new ActivityResultContract(new("Int32"), true, ActivityValuePolicy.Default, []), ["Done"],
-            new ActivityActivationRequirement("clr", alias), SideEffectProfile.External, supportsBackgroundExecution: true);
+            new ActivityActivationRequirement("clr", alias), SideEffectProfile.External, supportsBackgroundExecution: true, accessesUndeclaredVariables);
         return children is null
-            ? new(id, id, alias, "1", new(WellKnownRuntimeActivityConsumers.ClrActivity, "1", Json("{}")),
+            ? new(id, id, alias, "1", new(Elsa.Activities.ActivityRegistry.CatalogConsumer, "1", BackgroundLeafPayload),
                 new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), ActivityExecutionPlacement.Background,
                 activityContract: contract)
             : new(executableNodeId: id, authoredActivityId: id, activityType: alias, activityTypeVersion: "1",
-                descriptorType: WellKnownRuntimeActivityConsumers.ClrActivity, descriptorPayload: Json("{}"),
+                descriptorType: Elsa.Activities.ActivityRegistry.CatalogConsumer, descriptorPayload: BackgroundLeafPayload,
                 inputBindings: new Dictionary<string, RuntimeInputBinding>(), metadata: new Dictionary<string, string>(),
                 childSlots: [new ExecutableChildSlot("Activities", children)], activityContract: contract,
                 executionPlacement: ActivityExecutionPlacement.Background);
-    }
-
-    [Elsa.Activities.Runtime.Core.Attributes.BackgroundExecutionSafe]
-    private sealed class BackgroundWriteLeaf : Activity<int>
-    {
-        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(1));
-    }
-
-    [Elsa.Activities.Runtime.Core.Attributes.BackgroundExecutionSafe]
-    private sealed class BackgroundStatefulLeaf : Activity<int>, Elsa.Activities.Runtime.Core.Contracts.IStatefulActivity
-    {
-        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(1));
-
-        public ValueTask<ActivityTransition> ResumeAsync(Elsa.Activities.Runtime.Core.Models.ActivityResumeRequest request) => throw new NotSupportedException();
-    }
-
-    [Elsa.Activities.Runtime.Core.Attributes.BackgroundExecutionSafe]
-    private sealed class BackgroundVariableReaderLeaf : Activity<int>, IRuntimeScopedVariableReader
-    {
-        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(1));
     }
 
     private static ExecutableNode Node(string id, params ExecutableNode[] children) => new(

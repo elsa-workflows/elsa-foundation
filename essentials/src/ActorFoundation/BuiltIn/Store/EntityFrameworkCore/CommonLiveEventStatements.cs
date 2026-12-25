@@ -18,12 +18,12 @@ internal abstract class CommonLiveEventStatements : LiveEventStatements
         // retains that selection until it has reserved the operation and enqueued every matching delivery.
         FormattableString query = $"""
             SELECT i."Id" AS "Actor", b."Reference", i."Partition", s."Wait"
-            FROM "Subscriptions" s
-            JOIN "Instances" i ON i."Id" = s."Instance" AND i."Partition" = s."Partition"
-            JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference" AND b."Creation" = 1
-            WHERE s."Key" = {qualified} AND s."Start" IS NULL AND i."FoundationTenant" = {tenant}
-                AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."FoundationParkAt" IS NULL
+            FROM "elsa_engine_subscription" s
+            JOIN "elsa_engine_actor" i ON i."Id" = s."Actor" AND i."Partition" = s."Partition"
+            JOIN "elsa_engine_root" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
+                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference" AND b."Creation" = 1
+            WHERE s."Key" = {qualified} AND s."Start" IS NULL AND i."Tenant" = {tenant}
+                AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."ParkAt" IS NULL
                 /*exclude-skipped*/
             ORDER BY i."Partition", i."Id", s."Wait" LIMIT {FoundationMetadataLimits.MaxTurnSends + 1}
             /*share-waits*/
@@ -35,7 +35,7 @@ internal abstract class CommonLiveEventStatements : LiveEventStatements
         {
             format = format.Replace("/*exclude-skipped*/", """
                 AND NOT EXISTS (
-                    SELECT 1 FROM "FoundationParkSkippedEvents" skipped
+                    SELECT 1 FROM "elsa_engine_park_skipped_event" skipped
                     WHERE skipped."Reference" = b."Reference" AND skipped."Key" = s."Key"
                         AND skipped."Wait" = s."Wait" AND skipped."Event" = {4})
                 """, StringComparison.Ordinal);
@@ -50,20 +50,20 @@ internal abstract class CommonLiveEventStatements : LiveEventStatements
         // The subscription primary key is (Key, Instance, Wait). Use the same key order for the seek and the cursor.
         // PostgreSQL takes the same instance and subscription locks as its atomic live Event admission.
         FormattableString query = $"""
-            SELECT s."Instance", s."Wait", b."Reference", s."Partition"
-            FROM "Subscriptions" s
-            JOIN "Instances" i ON i."Id" = s."Instance" AND i."Partition" = s."Partition"
-            JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
-                AND b."Tenant" = i."FoundationTenant" AND b."Reference" = i."FoundationReference" AND b."Creation" = 1
-            WHERE s."Key" = {key} AND s."Start" IS NULL AND i."FoundationTenant" = {tenant}
-                AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."FoundationParkAt" IS NULL /*event-cursor*/
-            ORDER BY s."Instance", s."Wait" LIMIT {InMemoryStore.ParkPageLimit}
+            SELECT s."Actor", s."Wait", b."Reference", s."Partition"
+            FROM "elsa_engine_subscription" s
+            JOIN "elsa_engine_actor" i ON i."Id" = s."Actor" AND i."Partition" = s."Partition"
+            JOIN "elsa_engine_root" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
+                AND b."Tenant" = i."Tenant" AND b."Reference" = i."Reference" AND b."Creation" = 1
+            WHERE s."Key" = {key} AND s."Start" IS NULL AND i."Tenant" = {tenant}
+                AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."ParkAt" IS NULL /*event-cursor*/
+            ORDER BY s."Actor", s."Wait" LIMIT {InMemoryStore.ParkPageLimit}
             /*lock-waits*/
             """;
         var format = query.Format.Replace("/*lock-waits*/", ShareWaits, StringComparison.Ordinal);
         if (after is { } cursor)
         {
-            format = format.Replace("/*event-cursor*/", """AND (s."Instance", s."Wait") > ({4}, {5})""", StringComparison.Ordinal);
+            format = format.Replace("/*event-cursor*/", """AND (s."Actor", s."Wait") > ({4}, {5})""", StringComparison.Ordinal);
             query = FormattableStringFactory.Create(format, [.. query.GetArguments(), cursor.Instance, cursor.Wait]);
         }
         else query = FormattableStringFactory.Create(format, query.GetArguments());
@@ -73,14 +73,14 @@ internal abstract class CommonLiveEventStatements : LiveEventStatements
     internal override Task<SavedWaitReceipt?> ReadWaitReceiptAsync(KernelDb db, string tenant, string operation, CancellationToken token) =>
         db.Database.SqlQuery<SavedWaitReceipt>($"""
             SELECT receipt."Request", receipt."Cohort", receipt."Count"
-            FROM "FoundationPreparedWaitReceipts" receipt
+            FROM "elsa_engine_prepared_wait_receipt" receipt
             WHERE receipt."Tenant" = {tenant} AND receipt."Operation" = {operation}
             """).SingleOrDefaultAsync(token);
 
     internal override Task<int> InsertWaitReceiptAsync(KernelDb db, string tenant, string operation, string request, string cohort,
         int count, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationPreparedWaitReceipts" ("Tenant", "Operation", "Request", "Cohort", "Count")
+            INSERT INTO "elsa_engine_prepared_wait_receipt" ("Tenant", "Operation", "Request", "Cohort", "Count")
             VALUES ({tenant}, {operation}, {request}, {cohort}, {count})
             """, token);
 }
@@ -100,7 +100,7 @@ internal sealed class PostgresLiveEventStatements : CommonLiveEventStatements
     private protected override async Task InsertAsync(KernelDb db, List<MessageEntity> messages, long until, CancellationToken token)
     {
         var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Partition", "Kind", "Start", "Payload", "Due", "Seen",
+            INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Partition", "Kind", "Start", "Payload", "Due", "Seen",
                 "Attempts", "Trial", "Done", "KeepUntil", "ReplyTo", "JobGeneration")
             SELECT item.id, {InboxKey.FoundationOccurrenceScope}, item.actor, item.home, {Kinds.Event}, item.header,
                 {messages[0].Payload}::text, 0, 0, 0, 0, false, {until}, item.reply, 0

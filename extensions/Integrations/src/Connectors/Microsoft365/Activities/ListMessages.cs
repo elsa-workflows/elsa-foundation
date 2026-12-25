@@ -1,11 +1,10 @@
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Connectors.Microsoft365.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
-[Activity(Icon = "inbox")]
+[Activity("Microsoft365.ListMessages", Icon = "inbox")]
 [Version("1.0.0")]
 public sealed class ListMessages(
     IHttpClientFactory httpClientFactory,
@@ -27,7 +26,7 @@ public sealed class ListMessages(
     [ActivityInput(Key = nameof(UserId), DisplayName = "User id", Tier = InputTier.Optional, Description = "User id or UPN for a shared mailbox the signed-in user can access. Default /me.")]
     public string? UserId { get; set; }
 
-    protected override async ValueTask<ActivityTransition<IReadOnlyList<GraphMessage>>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         try
         {
@@ -45,11 +44,10 @@ public sealed class ListMessages(
                     path,
                     maxItems,
                     Connection,
-                    context,
                     context.CancellationToken,
                     Microsoft365Scopes.MailRead)
                 .ConfigureAwait(false);
-            return ActivityTransition.Complete<IReadOnlyList<GraphMessage>>(
+            return Complete(
                 pages.Select(GraphPayloads.ReadMessage).ToArray());
         }
         catch (Microsoft365ApiException exception)

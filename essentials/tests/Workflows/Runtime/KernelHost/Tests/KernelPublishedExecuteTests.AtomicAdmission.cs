@@ -202,8 +202,8 @@ public sealed partial class KernelPublishedExecuteTests
 
             async Task<AtomicRows> RowsAsync() => await stores.GetRequiredService<RuntimeDbContext>().Database.SqlQueryRaw<AtomicRows>("""
                 SELECT (SELECT count(*) FROM "RuntimeKernelExecutablePins") AS "Pins",
-                    (SELECT count(*) FROM "FoundationRootBirths") AS "Births",
-                    (SELECT count(*) FROM "FoundationPreparedRootStarts") AS "Prepared"
+                    (SELECT count(*) FROM "elsa_engine_root") AS "Births",
+                    (SELECT count(*) FROM "elsa_engine_prepared_start") AS "Prepared"
                 """).SingleAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
@@ -347,7 +347,7 @@ public sealed partial class KernelPublishedExecuteTests
             await using var command = transaction.Connection!.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
-                SELECT count(*) FROM public."FoundationRootBirths" WHERE xmin = pg_catalog.xid(pg_catalog.pg_current_xact_id())
+                SELECT count(*) FROM public."elsa_engine_root" WHERE xmin = pg_catalog.xid(pg_catalog.pg_current_xact_id())
                 """;
             if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) >= 2) edge.ArmGroupLoss(transaction);
             return result;

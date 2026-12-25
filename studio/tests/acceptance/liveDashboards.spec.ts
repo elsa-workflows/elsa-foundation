@@ -19,10 +19,6 @@ async function capture(page: Page, info: TestInfo, name: string) {
 const errors = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page }, info) => {
   if (process.env.UX_DASHBOARD_LIVE_OWNED !== "1") throw new Error("A real owned live profile is required; no skip or scripted fallback is allowed.");
-  await page.addInitScript(() => {
-    if (!localStorage.getItem("elsa-studio-theme-mode")) localStorage.setItem("elsa-studio-theme-mode", "light");
-    localStorage.setItem("elsa-studio-workspace-style", "linen");
-  });
   const observed: string[] = []; errors.set(page, observed);
   page.on("pageerror", error => observed.push(error.message));
   const source = info.outputPath("source.txt"); writeFileSync(source, process.env.UX_SOURCE_SHA ?? "unknown");

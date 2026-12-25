@@ -58,7 +58,7 @@ public sealed class CliAcceptanceLegTests
         "IdentityIamEntityFrameworkCore",
         "IdentityProviderConfigurationEntityFrameworkCore",
         "SecretsEntityFrameworkCore",
-        "AgentEntityFrameworkCore",
+        "AgentSourcesEntityFrameworkCore",
         "StudioDashboardEntityFrameworkCore",
         "StudioPreferencesEntityFrameworkCore",
         "WorkflowsDesignEntityFrameworkCore",

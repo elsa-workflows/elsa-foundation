@@ -15,24 +15,14 @@ public sealed partial class EfStore
     internal sealed record RootPointRow(string? Reference, int? Status, long? EndedAt, long? TerminalRevision, string? Header, long? ParkAt, string? ParkFault, long AsOf,
         int? StoreSchema, int? MessageProtocol, int? JournalCodec, long? ParkRevision, string? ParkResolution, string? ParentReference);
 
-    // Reach the listed actor's Instances row through its own birth: both seeks use a primary key. FoundationReference has no
+    // Reach the listed actor's Instances row through its own birth: both seeks use a primary key. Reference has no
     // index and retired rows stay in Instances, so matching on it would scan every retained run for each listed actor (#6906).
-    // On PostgreSQL the birth's actor is "C"-collated; compare it under the Instances key collation too, as LoadRootsAsync does.
-    internal static FormattableString WithRootParent(FormattableString query, bool postgres) => FormattableStringFactory.Create(
-        query.Format.Replace("/*parent*/", RootChildParentProjection(postgres), StringComparison.Ordinal), query.GetArguments());
-
-    private static string RootChildParentProjection(bool postgres) => $$"""
-        (SELECT p."Reference" FROM "FoundationRootBirths" own
-            JOIN "Instances" child ON {{(postgres ? PostgresChildInstanceKey : SqliteChildInstanceKey)}}
-                AND child."FoundationReference" = own."Reference" AND child."FoundationTenant" = own."Tenant"
-            JOIN "FoundationRootBirths" p ON p."Actor" = child."Parent" AND p."Tenant" = child."FoundationTenant" AND p."Creation" = 1
-            WHERE own."Reference" = l."Reference" AND own."Tenant" = l."Tenant")
+    /// <summary>Joins a page <c>l</c> of listed actors to what their own rows hold: <c>own."Header"</c> and <c>parent."Reference"</c>.</summary>
+    internal const string ListedActorRows = """
+        LEFT JOIN "elsa_engine_root" birth ON birth."Reference" = l."Reference" AND birth."Tenant" = l."Tenant"
+        LEFT JOIN "elsa_engine_actor" own ON own."Id" = birth."Actor"
+        LEFT JOIN "elsa_engine_root" parent ON parent."Actor" = own."Parent" AND parent."Creation" = 1 AND parent."Tenant" = l."Tenant"
         """;
-
-    private const string PostgresChildInstanceKey =
-        "child.\"Id\" = own.\"Actor\" COLLATE pg_catalog.\"default\" AND child.\"Id\" COLLATE pg_catalog.\"C\" = own.\"Actor\"";
-
-    private const string SqliteChildInstanceKey = "child.\"Id\" = own.\"Actor\"";
 
     // Apply the same complete-escape transform as the projector. List parameters can then be
     // cast to jsonb directly, without resolving a function through the client's search path.

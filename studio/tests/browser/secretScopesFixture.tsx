@@ -4,25 +4,14 @@ import type { ElsaStudioModuleApi, StudioEndpointContext } from "@elsa-workflows
 import { SecretEditorPage } from "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretEditorPage";
 import { SecretsPage } from "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretsPage";
 import type { CreateSecretRequest, SecretDescriptorsResponse, SecretMetadata } from "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/secretTypes";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const fixtureQuery = new URLSearchParams(window.location.search);
 const scenario = fixtureQuery.get("scenario") ?? "default";
 const overlayList = fixtureQuery.get("overlay") === "list";
-const requestedTheme = fixtureQuery.get("theme");
-const requestedMode = fixtureQuery.get("appearance") ?? fixtureQuery.get("mode");
-if (requestedTheme || requestedMode) {
-  const mode = requestedMode === "dark" ? "dark" : "light";
-  const themeId = requestedTheme === "porcelain" ? "builtin:porcelain" : requestedTheme === "graphite" ? "builtin:graphite" : "classic";
-  writeAppearancePreferences({
-    themeId,
-    mode,
-    ...(themeId.startsWith("builtin:") ? { workspaceStyle: "minimal" as const } : {})
-  });
-}
+setAppearanceMode((fixtureQuery.get("appearance") ?? fixtureQuery.get("mode")) === "dark" ? "dark" : "light");
 
 async function rejectAfterFixtureRelease(message: string): Promise<never> {
   await new Promise<void>(resolve => {
@@ -260,14 +249,14 @@ function Fixture() {
   const list = <SecretsPage context={context} dialogs={dialogs} navigate={navigate} />;
   const editorPage = <SecretEditorPage api={api} name={name} navigate={navigate} />;
   return (
-    <ThemeProvider>
+    <>
       {editor && !name && overlayList ? <>{list}{editorPage}</> : editor ? editorPage : list}
       <output data-testid="unexpected-secret-reads">{unexpectedReadCount}</output>
       <output data-testid="secret-list-requests">{listRequestCount}</output>
       <output data-testid="secret-mutation-requests">{mutationRequestCount}</output>
       {createdMetadata ? <output data-testid="created-secret-metadata">{JSON.stringify(createdMetadata)}</output> : null}
       {updatedMetadata ? <output data-testid="updated-secret-metadata">{JSON.stringify(updatedMetadata)}</output> : null}
-    </ThemeProvider>
+    </>
   );
 }
 

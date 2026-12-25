@@ -1,13 +1,12 @@
+using Elsa.Activities.Bpmn.Core;
 using System.Text.Json;
-using Elsa.Activities.Bpmn.Exceptions;
-using Elsa.Activities.Bpmn.Internal;
+using Bpmn.Semantics;
 using Elsa.Activities.Bpmn.Interchange.Services;
 using Elsa.Activities.Bpmn.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
-using BpmnProcessActivity = Elsa.Activities.Bpmn.Activities.BpmnProcess;
+using BpmnEventDefinitionTypes = global::Bpmn.Model.BpmnEventDefinitionTypes;
 
 namespace Elsa.Activities.Bpmn.Interchange.Tests;
 
@@ -61,7 +60,7 @@ public sealed class BpmnEventBasedGatewayInterchangeTests
         Assert.Equal(2, reimported.SequenceFlows.Count(flow => flow.SourceRef == "gw"));
 
         // The round-tripped authored structure still binds to the released graph.
-        var graph = BpmnGraphAdapter.Build(BridgeToExecutableNode(reimported));
+        var graph = BpmnGraphs.Build(reimported);
         Assert.Equal(BpmnElementFamilies.EventBasedGateway, BpmnElementFamilies.Resolve(graph.GetRequiredElement(gateway.ElementId)));
         Assert.NotNull(graph);
     }
@@ -90,8 +89,8 @@ public sealed class BpmnEventBasedGatewayInterchangeTests
         var gateway = structure.Elements.Single(element => element.ElementId == "gw");
         Assert.Equal(BpmnElementTypes.EventBasedGateway, gateway.ElementType);
 
-        // Graph validation runs on the analyze/commit path via BpmnGraph.From; the non-catch targets are rejected deterministically.
-        var exception = Assert.Throws<BpmnHostException>(() => BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
+        // Graph validation: the non-catch targets are rejected deterministically.
+        var exception = Assert.Throws<BpmnExecutionException>(() => BpmnGraphs.Build(structure));
         Assert.Contains("must target an intermediate catch event", exception.Message);
     }
 
@@ -102,37 +101,7 @@ public sealed class BpmnEventBasedGatewayInterchangeTests
             [],
             [],
             new ActivityNodeStructure(
-                BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion,
+                BpmnActivityIdentities.StructureKind,
+                BpmnActivityIdentities.StructureSchemaVersion,
                 JsonSerializer.SerializeToElement(structure, SerializerOptions)));
-
-    private static ExecutableNode BridgeToExecutableNode(BpmnAuthoredStructure structure)
-    {
-        var children = structure.Activities
-            .Select(activity => new ExecutableNode(
-                executableNodeId: activity.NodeId,
-                authoredActivityId: $"authored-{activity.NodeId}",
-                activityType: activity.ActivityVersionId,
-                activityTypeVersion: "1.0.0",
-                descriptorType: "test",
-                descriptorPayload: JsonSerializer.SerializeToElement(new { type = "test" }),
-                inputBindings: new Dictionary<string, RuntimeInputBinding>(),
-                metadata: new Dictionary<string, string>()))
-            .ToArray();
-
-        return new ExecutableNode(
-            executableNodeId: "node-p",
-            authoredActivityId: "authored-bpmn",
-            activityType: typeof(BpmnProcessActivity).FullName!,
-            activityTypeVersion: "1.0.0",
-            descriptorType: "test",
-            descriptorPayload: JsonSerializer.SerializeToElement(new { type = "test" }),
-            inputBindings: new Dictionary<string, RuntimeInputBinding>(),
-            metadata: new Dictionary<string, string>(),
-            childSlots: [new ExecutableChildSlot(BpmnProcessActivity.ActivitiesSlotName, children)],
-            structure: new ExecutableActivityStructure(
-                BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion,
-                JsonSerializer.SerializeToElement(new BpmnStructure(structure.Elements, structure.SequenceFlows))));
-    }
 }

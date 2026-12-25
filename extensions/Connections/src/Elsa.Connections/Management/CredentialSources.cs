@@ -1,0 +1,99 @@
+using Elsa.Connections.Core.Authorization;
+using Elsa.Connections.Core.Credentials;
+using Elsa.Connections.Core.Management;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Types;
+
+namespace Elsa.Connections.Management;
+
+/// <summary>Checks where a create or update request takes its credentials from: an inline value, an existing secret or a named credential.</summary>
+internal sealed class CredentialSources(ISecretManager secretManager, IConnectionPermissionGate permissionGate, TimeProvider timeProvider)
+{
+    /// <summary>Checks the shape only, so it can run before the permission gate.</summary>
+    public static void ValidateShape(IDictionary<string, ConnectionSecretFieldInput> inputs)
+    {
+        if (inputs is null)
+            throw new ArgumentException("Connection credential fields cannot be null.", "secretFields");
+        foreach (var (fieldName, input) in inputs)
+        {
+            if (input is null)
+                throw InvalidCredentialSource(fieldName);
+
+            var hasExistingSecret = !string.IsNullOrWhiteSpace(input.ExistingSecretName);
+            var hasValue = !string.IsNullOrWhiteSpace(input.Value);
+            var hasNamedCredential = !string.IsNullOrWhiteSpace(input.NamedCredentialName);
+            var sourceKind = input.SourceKind?.Trim();
+
+            if (string.IsNullOrWhiteSpace(sourceKind))
+            {
+                if (hasNamedCredential || (hasExistingSecret && hasValue))
+                    throw InvalidCredentialSource(fieldName);
+
+                continue;
+            }
+
+            if (string.Equals(sourceKind, ConnectionCredentialSourceKinds.Secret, StringComparison.OrdinalIgnoreCase))
+            {
+                if (hasNamedCredential || (hasExistingSecret && hasValue) || (!hasExistingSecret && !hasValue))
+                    throw InvalidCredentialSource(fieldName);
+                continue;
+            }
+
+            if (string.Equals(sourceKind, ConnectionCredentialSourceKinds.NamedCredential, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!hasNamedCredential || hasExistingSecret || hasValue)
+                    throw InvalidCredentialSource(fieldName);
+                continue;
+            }
+
+            throw InvalidCredentialSource(fieldName);
+        }
+    }
+
+    /// <summary>Binding a credential the request does not carry itself takes the bind-secret permission.</summary>
+    public async ValueTask EnsureMayBindAsync(
+        string tenantId,
+        IDictionary<string, ConnectionSecretFieldInput> inputs,
+        CancellationToken cancellationToken)
+    {
+        foreach (var input in inputs.Values)
+        {
+            var bindsExisting = !string.IsNullOrWhiteSpace(input.ExistingSecretName) ||
+                (!string.IsNullOrWhiteSpace(input.NamedCredentialName) &&
+                 string.Equals(input.SourceKind?.Trim(), ConnectionCredentialSourceKinds.NamedCredential, StringComparison.OrdinalIgnoreCase));
+            if (bindsExisting)
+            {
+                await permissionGate.EnsureBindSecretAsync(tenantId, cancellationToken);
+                return;
+            }
+        }
+    }
+
+    public async ValueTask EnsureExistingSecretsAvailableAsync(
+        string tenantId,
+        IDictionary<string, ConnectionSecretFieldInput> inputs,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        foreach (var input in inputs.Values)
+        {
+            if (string.IsNullOrWhiteSpace(input.ExistingSecretName))
+                continue;
+
+            var secret = await secretManager.FindAsync(tenantId, input.ExistingSecretName.Trim(), cancellationToken);
+            if (secret is null ||
+                !string.Equals(secret.TenantId, tenantId, StringComparison.Ordinal) ||
+                !string.Equals(secret.TypeName, SecretTypeNames.Text, StringComparison.OrdinalIgnoreCase) ||
+                secret.Status != SecretStatus.Active ||
+                secret.CurrentVersion is null ||
+                secret.ExpiresAt is { } expiresAt && expiresAt <= now)
+            {
+                throw new ArgumentException("The selected secret is unavailable for connection credentials.", nameof(inputs));
+            }
+        }
+    }
+
+    private static ArgumentException InvalidCredentialSource(string fieldName) =>
+        new($"Connection credential field '{fieldName}' must specify exactly one supported source.", "secretFields");
+}

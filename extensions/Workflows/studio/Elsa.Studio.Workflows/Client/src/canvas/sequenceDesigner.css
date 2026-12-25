@@ -22,7 +22,7 @@ html[data-workspace-style] .wf-sequence-content { width: min(100%, 30rem); }
 html[data-workspace-style] .wf-sequence-item:not(.is-selected):not(.wf-sequence-runtime) {
   border-color: transparent;
   background: var(--studio-panel);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--studio-shadow-md);
 }
 
 html[data-workspace-style] .wf-sequence-item.is-selected:not(.wf-sequence-runtime) {
@@ -238,7 +238,7 @@ html[data-workspace-style="minimal"] .wf-sequence-item.wf-sequence-runtime.is-se
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  color: var(--studio-warning);
+  color: var(--studio-warning-fg);
 }
 
 .wf-sequence-type,

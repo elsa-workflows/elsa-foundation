@@ -88,12 +88,6 @@ public interface IActivityExecutionHierarchyWriter
 
 public interface IActivityExecutionHierarchyStore : IActivityExecutionHierarchyReader, IActivityExecutionHierarchyWriter;
 
-public interface IActivityExecutionHierarchyCursorCodec
-{
-    string Encode(ActivityExecutionHierarchyCursorState state);
-    ActivityExecutionHierarchyCursorState Decode(string cursor);
-}
-
 public interface IWorkflowExecutableSourceReferenceReader
 {
     /// <summary>Exact scope-qualified, bounded consistent source read. Ordinary reads are not a fallback.</summary>

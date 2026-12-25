@@ -34,7 +34,7 @@ Every host runs background jobs, for all workflows of the cluster
 ([JobWorkers.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/JobWorkers.cs)):
 
 1. The workflow's owner saves the job with the turn that starts it, as a ticket and as a waiting row in
-   `FoundationWorkerAssignments`.
+   `elsa_engine_worker_assignment`.
 2. Any host with a free slot takes the job. The database hands out the slots of a workflow, so its limit holds over all
    hosts. The host has the job for 15 seconds and renews that every 5 seconds while the job runs.
 3. The host saves the result. The workflow's current owner applies it once, whichever host that is.

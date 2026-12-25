@@ -112,8 +112,8 @@ class CorePreviewCompositionTests(unittest.TestCase):
             expected = acceptance.shipped_markers()
             with closing(sqlite3.connect(path)) as store:
                 store.execute('PRAGMA journal_mode = WAL')
-                store.execute('CREATE TABLE "KernelStoreVersions" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec")')
-                store.executemany('INSERT INTO "KernelStoreVersions" VALUES (?, ?, ?, ?)', expected)
+                store.execute('CREATE TABLE "elsa_engine_store_version" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec")')
+                store.executemany('INSERT INTO "elsa_engine_store_version" VALUES (?, ?, ?, ?)', expected)
                 store.commit()
                 self.assertEqual((0, 0, 0), store.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone())
             checkpointed = path.with_name('checkpointed.sqlite')
@@ -121,7 +121,7 @@ class CorePreviewCompositionTests(unittest.TestCase):
             self.assertEqual(expected, acceptance.sqlite_markers(checkpointed))
             self.assertFalse(checkpointed.with_name('checkpointed.sqlite-shm').exists())
             with closing(sqlite3.connect(path)) as store, store:
-                store.execute('UPDATE "KernelStoreVersions" SET "MessageProtocol" = "MessageProtocol" + 1 WHERE "Id" = 1')
+                store.execute('UPDATE "elsa_engine_store_version" SET "MessageProtocol" = "MessageProtocol" + 1 WHERE "Id" = 1')
             with self.assertRaisesRegex(ValueError, "Expected SQLite shipped markers"):
                 acceptance.require_markers('SQLite', acceptance.sqlite_markers(path), expected)
 

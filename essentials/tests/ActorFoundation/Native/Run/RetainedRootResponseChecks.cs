@@ -57,7 +57,7 @@ internal static class RetainedRootResponseChecks
             await ProductStore.PrepareAsync(Open, token);
             await using var reinstalled = Open();
             Require(await reinstalled.Database.SqlQueryRaw<long>("""
-                SELECT count(*) AS "Value" FROM "FoundationRootResponses"
+                SELECT count(*) AS "Value" FROM "elsa_engine_root_response"
                 """).SingleAsync(token) > 0, "normal reinstallation preserves the first-response ledger");
         }
         else
@@ -87,10 +87,10 @@ internal static class RetainedRootResponseChecks
         await using var db = open();
         var reference = accepted.Actor.Id;
         var creator = await db.Database.SqlQuery<string>($"""
-            SELECT "Creator" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {reference}
+            SELECT "Creator" AS "Value" FROM "elsa_engine_root" WHERE "Reference" = {reference}
             """).SingleAsync(token);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationRootBirths" SET "Creator" = 'fixture-incorrect-creator' WHERE "Reference" = {reference}
+            UPDATE "elsa_engine_root" SET "Creator" = 'fixture-incorrect-creator' WHERE "Reference" = {reference}
             """, token);
         try
         {
@@ -100,7 +100,7 @@ internal static class RetainedRootResponseChecks
         finally
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "FoundationRootBirths" SET "Creator" = {creator} WHERE "Reference" = {reference}
+                UPDATE "elsa_engine_root" SET "Creator" = {creator} WHERE "Reference" = {reference}
                 """, token);
         }
         Require(await handoff.ReadResponseAsync(accepted.Actor, accepted.Issuance, ResponseKey, token)

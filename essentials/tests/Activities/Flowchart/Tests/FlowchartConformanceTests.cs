@@ -2,10 +2,9 @@ extern alias ActivityKit;
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Flowchart.Internal;
-using Elsa.Activities.Flowchart.Internal.Policies;
 using Elsa.Activities.Flowchart.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Kernel.Graph.Internal.Policies;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Contract = global::Elsa.Activities;

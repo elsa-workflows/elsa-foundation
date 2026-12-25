@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 
 /// <summary>The format of the stored messages, state and journal.</summary>
@@ -25,7 +27,7 @@ internal sealed class PartitionEntity
 /// <summary>A running node and its lease.</summary>
 internal sealed class NodeEntity
 {
-    public string Id { get; set; } = "";
+    [MaxLength(KeyLength.Name)] public string Id { get; set; } = "";
     public string ReadableStoreSchema { get; set; } = "";
     public string ReadableMessageProtocol { get; set; } = "";
     public string ReadableJournalCodec { get; set; } = "";
@@ -36,7 +38,7 @@ internal sealed class NodeEntity
 /// <summary>The current state of one actor.</summary>
 internal sealed class InstanceEntity
 {
-    public string Id { get; set; } = "";
+    [MaxLength(KeyLength.Actor)] public string Id { get; set; } = "";
     public int Partition { get; set; }
     public string Model { get; set; } = "";
     public string Definition { get; set; } = "";
@@ -53,33 +55,33 @@ internal sealed class InstanceEntity
     public string? Children { get; set; }
     public int StateVersion { get; set; }
     public bool Retired { get; set; }
-    public string? FoundationReference { get; set; }
-    public string? FoundationTenant { get; set; }
-    public string? FoundationHeader { get; set; }
-    public long? FoundationWriteRevision { get; set; }
-    public long? FoundationTerminalRevision { get; set; }
-    public long? FoundationTerminalAt { get; set; }
-    public byte[]? FoundationStateWire { get; set; }
-    public long? FoundationParkAt { get; set; }
-    public long? FoundationParkRevision { get; set; }
-    public long FoundationParkGeneration { get; set; }
-    public string? FoundationParkJobResult { get; set; }
-    public string? FoundationParkLiveJob { get; set; }
-    public string? FoundationParkClearing { get; set; }
-    public string? FoundationParkClearingKind { get; set; }
-    public long? FoundationParkCleared { get; set; }
+    public string? Reference { get; set; }
+    public string? Tenant { get; set; }
+    public string? Header { get; set; }
+    public long? WriteRevision { get; set; }
+    public long? TerminalRevision { get; set; }
+    public long? TerminalAt { get; set; }
+    public byte[]? StateWire { get; set; }
+    public long? ParkAt { get; set; }
+    public long? ParkRevision { get; set; }
+    public long ParkGeneration { get; set; }
+    public string? ParkJobResult { get; set; }
+    public string? ParkLiveJob { get; set; }
+    public string? ParkClearing { get; set; }
+    public string? ParkClearingKind { get; set; }
+    public long? ParkCleared { get; set; }
 }
 
 /// <summary>A message waiting for an actor, or kept until a duplicate can no longer arrive.</summary>
 internal sealed class MessageEntity
 {
     public long InboxScope { get; set; }
-    public string Id { get; set; } = "";
+    [MaxLength(KeyLength.Message)] public string Id { get; set; } = "";
     public long JobGeneration { get; set; }
     public byte[]? EventMatch { get; set; }
     public long Seq { get; set; }
     public int Partition { get; set; }
-    public string Target { get; set; } = "";
+    [MaxLength(KeyLength.Actor)] public string Target { get; set; } = "";
     public string Kind { get; set; } = "";
     public string? Payload { get; set; }
     public string? Sender { get; set; }
@@ -91,27 +93,25 @@ internal sealed class MessageEntity
     public long? KeepUntil { get; set; }
     public bool Done { get; set; }
     public string? ReplyTo { get; set; }
-    public short? FoundationKeptBy { get; set; }
-    public long? FoundationReleasedBy { get; set; }
+    public short? KeptBy { get; set; }
+    public long? ReleasedBy { get; set; }
 }
 
 /// <summary>An actor waiting for an event key.</summary>
 internal sealed class SubscriptionEntity
 {
-    public string Key { get; set; } = "";
-    public string Instance { get; set; } = "";
-    public string Wait { get; set; } = "";
+    [MaxLength(KeyLength.EventKey)] public string Key { get; set; } = "";
+    [MaxLength(KeyLength.Actor)] public string Actor { get; set; } = "";
+    [MaxLength(KeyLength.Name)] public string Wait { get; set; } = "";
     public int Partition { get; set; }
     public string? Start { get; set; }
-}
-
-/// <summary>An event kept for an actor that starts waiting later.</summary>
-internal sealed class EventEntity
-{
-    public string Key { get; set; } = "";
-    public string Id { get; set; } = "";
-    public string? Payload { get; set; }
-    public long KeepUntil { get; set; }
+    /// <summary>The tenant of a wait that also receives earlier events. The next four are set with it.</summary>
+    [MaxLength(KeyLength.Tenant)] public string? Tenant { get; set; }
+    public string? Registration { get; set; }
+    public long? RetainFrom { get; set; }
+    public long? CatchAfter { get; set; }
+    /// <summary>The last earlier event to look at. Null once the wait has caught up.</summary>
+    public long? CatchThrough { get; set; }
 }
 
 /// <summary>What one revision of an actor recorded.</summary>
@@ -119,7 +119,12 @@ internal sealed class JournalEntryEntity
 {
     public int Partition { get; set; }
     public long Position { get; set; }
-    public string Instance { get; set; } = "";
+    [MaxLength(KeyLength.Actor)] public string Actor { get; set; } = "";
     public long Revision { get; set; }
     public string Entries { get; set; } = "";
+    /// <summary>The number of the row's first entry in its actor's history. Null on a deletion marker, as the next three are.</summary>
+    public long? FirstSequence { get; set; }
+    public long? LastSequence { get; set; }
+    public long? EntryBytes { get; set; }
+    public long? RecordedAt { get; set; }
 }

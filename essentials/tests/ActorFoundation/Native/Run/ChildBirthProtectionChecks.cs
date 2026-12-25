@@ -70,16 +70,16 @@ internal sealed class ChildBirthProtectionChecks(Func<KernelDb> open, Contract.B
         // already inside either writer cannot pass this independent write, even if the birth is invisible.
         var parent = await ParentReferenceAsync(births[0], db, token);
         var partition = await db.Database.SqlQuery<int>($"""
-            SELECT b."Partition" AS "Value" FROM "FoundationRootBirths" b
+            SELECT b."Partition" AS "Value" FROM "elsa_engine_root" b
             WHERE b."Reference" = {parent}
             """).SingleAsync(token);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Partitions" SET "Position" = "Position" WHERE "Id" = {partition}
+            UPDATE "elsa_engine_partition" SET "Position" = "Position" WHERE "Id" = {partition}
             """, token);
         foreach (var child in births)
         {
             if (await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Reference" = {child.Actor.Id}) AS "Value"
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {child.Actor.Id}) AS "Value"
                 """).SingleAsync(token))
                 throw new InvalidOperationException("A child birth was already visible while it still awaited host protection.");
         }

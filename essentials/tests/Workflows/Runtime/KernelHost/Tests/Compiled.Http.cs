@@ -1,8 +1,7 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Http;
-using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Native = Kernel.Native;
 
@@ -18,8 +17,7 @@ internal static partial class Compiled
         {
             using var scope = provider.CreateScope();
             var prototypes = (Elsa.Activities.IActivityRegistry)fixtureRegistry.ImplementationFactory!(provider);
-            var http = scope.ServiceProvider.GetServices<Elsa.Activities.IActivitySource>().OfType<LegacyActivitySource>()
-                .SelectMany(source => source.Activities())
+            var http = scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>()
                 .Where(activity => activity.Descriptor.Type is Types.HttpEndpoint or Types.WriteHttpResponse).ToArray();
             if (http.Length != 2) throw new InvalidOperationException("The HTTP module must register both endpoint activities.");
             return new KernelActivityRegistry(prototypes.All.Where(activity =>
@@ -33,7 +31,7 @@ internal static partial class Compiled
         new KernelActivitiesHttpFeature().ConfigureServices(collection);
         using var services = collection.BuildServiceProvider();
         return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
-            activityRegistry: FixtureActivityRegistry(KernelHostCapabilities.All, [HttpSource(services)]));
+            activityRegistry: FixtureActivityRegistry(KernelHostCapabilities.All, additional: [SendHttpRegistration(services)]));
     }
 
     internal static Native.NativeExecutionModel HttpModel(Native.Workflow workflow, IServiceProvider services)
@@ -53,24 +51,16 @@ internal static partial class Compiled
         return services.BuildServiceProvider();
     }
 
-    internal static LegacyActivitySource HttpSource(IServiceProvider services)
-    {
-        var module = new ServiceCollection();
-        new KernelActivitiesHttpFeature().ConfigureServices(module);
-        return new LegacyActivitySource(
-            module.Where(service => service.ImplementationInstance is RuntimeActivityRegistration registration &&
-                    registration.ActivityType == typeof(Elsa.Activities.Http.Activities.SendHttpRequest))
-                .Select(service => (RuntimeActivityRegistration)service.ImplementationInstance!),
-            services);
-    }
+    internal static Elsa.Activities.ActivityRegistration SendHttpRegistration(IServiceProvider services) =>
+        services.GetServices<Elsa.Activities.ActivityRegistration>().Single(registration => registration.Descriptor.Type == Types.SendHttpRequest);
 
     internal static ExecutableNode SendHttp(string id, RuntimeInputBinding[]? inputs = null, RuntimeOutputCapture[]? captures = null,
         bool requireResponseMembers = false)
     {
         const string key = Types.SendHttpRequest;
         var version = VersionOf(key);
-        var kind = typeof(ClrActivityDescriptor).FullName!;
-        var payload = JsonSerializer.SerializeToElement(new { typeAlias = key });
+        var kind = Elsa.Activities.ActivityRegistry.CatalogConsumer;
+        var payload = JsonSerializer.SerializeToElement(new { type = key });
         var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default,
         [
             new("StatusCode", "statusCode", ResultType(typeof(int?)), requireResponseMembers, ActivityValuePolicy.Default),
@@ -79,7 +69,7 @@ internal static partial class Compiled
         ]);
         var contract = new ActivityContract(key, version, kind, payload, [], result, [], new ActivityActivationRequirement(kind, key));
         return new ExecutableNode(id, id, key, version,
-            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new RuntimeActivityDescriptor(Elsa.Activities.ActivityRegistry.CatalogConsumer, "1", payload),
             (inputs ?? []).ToDictionary(input => input.InputKey, StringComparer.Ordinal),
             (captures ?? []).ToDictionary(capture => capture.OutputName, StringComparer.Ordinal),
             new Dictionary<string, string>(), activityContract: contract);

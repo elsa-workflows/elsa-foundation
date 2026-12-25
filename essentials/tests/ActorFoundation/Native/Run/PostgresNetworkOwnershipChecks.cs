@@ -40,7 +40,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
     private record Partition(int Id, string? Owner, long Epoch, long Position);
     private record Transition(int Partition, string? Previous, long OldEpoch, string? Owner, long Epoch, bool Died,
         long? LeaseUntil, long At, string Transaction);
-    private record Target(string Reference, string Instance, int Partition);
+    private record Target(string Reference, string Actor, int Partition);
     private record WedgeSample(int Backend, long Revision, long SeenAt, long LeaseUntil);
     private record WatchdogSample(string Reason, long CancelMs, long EndMs);
 
@@ -117,7 +117,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             var departed = (await OwnersAsync())[target.Partition];
             var remaining = await QuerySingleAsync<long>($"""
                 SELECT "LeaseUntil" - floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint AS "Value"
-                FROM "Nodes" WHERE "Id" = {Victim}
+                FROM "elsa_engine_node" WHERE "Id" = {Victim}
                 """);
             Require(departed == original && remaining > 0, "The abruptly terminated victim must still hold a live database lease.");
             Log("crash-observed", new { remainingMs = remaining });
@@ -175,7 +175,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             complete.Items.Count(item => ProductStore.Decode(item) == "approved:" + Second) == 1,
             "The takeover must preserve the original prefix and one second approval.");
         var positions = await QueryAsync<long>($"""
-            SELECT "Position" AS "Value" FROM "Journal" WHERE "Instance" = {target.Instance} ORDER BY "Position"
+            SELECT "Position" AS "Value" FROM "elsa_engine_journal" WHERE "Actor" = {target.Actor} ORDER BY "Position"
             """);
         Require(positions.SequenceEqual([1L, 2L, 3L]), "The exact journal does not have three gapless positions.");
         await SendAsync(Second, "replacement", Contract.AdmissionOutcome.Duplicate);
@@ -303,7 +303,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
 
     private async Task<Partition[]> OwnersAsync()
     {
-        var rows = await QueryAsync<Partition>($"""SELECT "Id", "Owner", "Epoch", "Position" FROM "Partitions" ORDER BY "Id" """);
+        var rows = await QueryAsync<Partition>($"""SELECT "Id", "Owner", "Epoch", "Position" FROM "elsa_engine_partition" ORDER BY "Id" """);
         Require(rows.Count == Partitions && rows.Select(row => row.Id).SequenceEqual(Enumerable.Range(0, Partitions)),
             "The database does not have the full set of 1,024 physical fence rows.");
         return [.. rows];
@@ -322,7 +322,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
 
     private Task<bool> IsHeldAsync(int backend, int partition) => QuerySingleAsync<bool>($"""
         SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity WHERE pid = {backend} AND state = 'idle in transaction')
-        AND NOT EXISTS (SELECT 1 FROM "Partitions" WHERE "Id" = {partition} FOR UPDATE SKIP LOCKED) AS "Value"
+        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_partition" WHERE "Id" = {partition} FOR UPDATE SKIP LOCKED) AS "Value"
         """);
 
     private Task<bool> BackendExistsAsync(int backend, string tag) => QuerySingleAsync<bool>($"""
@@ -443,15 +443,15 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             if (Volatile.Read(ref _target) is not { } target) return result;
             using var command = (NpgsqlCommand)transaction.Connection!.CreateCommand();
             command.Transaction = (NpgsqlTransaction)transaction;
-            command.CommandText = """SELECT "Revision" FROM "Instances" WHERE "Id" = @actor AND xmin = pg_current_xact_id()::xid""";
-            command.Parameters.AddWithValue("actor", target.Instance);
+            command.CommandText = """SELECT "Revision" FROM "elsa_engine_actor" WHERE "Id" = @actor AND xmin = pg_current_xact_id()::xid""";
+            command.Parameters.AddWithValue("actor", target.Actor);
             if (await command.ExecuteScalarAsync(cancellationToken) is not 3L || Interlocked.Exchange(ref _target, null) is null)
                 return result;
             Volatile.Write(ref _entry, Stopwatch.GetTimestamp());
             using var observeCancellation = cancellationToken.Register(() => Volatile.Write(ref _cancel, ElapsedMs()));
             var backend = command.Connection!.ProcessID;
             var sample = (await fixture.QueryAsync<WedgeSample>($"""
-                SELECT {backend} AS "Backend", 3::bigint AS "Revision", "SeenAt", "LeaseUntil" FROM "Nodes" WHERE "Id" = {Victim}
+                SELECT {backend} AS "Backend", 3::bigint AS "Revision", "SeenAt", "LeaseUntil" FROM "elsa_engine_node" WHERE "Id" = {Victim}
                 """)).Single();
             await fixture.WriteSignalAsync("intercepted", Encode(sample));
             // Never complete and deliberately ignore the owner's cancellation. Its genuine pre-COMMIT transaction holds the fence.
@@ -484,11 +484,11 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         CREATE FUNCTION k12_observe_owner() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
             INSERT INTO k12_ownership_changes VALUES (NEW."Id", OLD."Owner", OLD."Epoch", NEW."Owner", NEW."Epoch", NEW."Died",
-                (SELECT "LeaseUntil" FROM "Nodes" WHERE "Id" = OLD."Owner"),
+                (SELECT "LeaseUntil" FROM "elsa_engine_node" WHERE "Id" = OLD."Owner"),
                 floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint, pg_current_xact_id()::text);
             RETURN NEW;
         END $$;
-        CREATE TRIGGER k12_observe_owner AFTER UPDATE OF "Owner" ON "Partitions"
+        CREATE TRIGGER k12_observe_owner AFTER UPDATE OF "Owner" ON "elsa_engine_partition"
             FOR EACH ROW WHEN (OLD."Owner" IS DISTINCT FROM NEW."Owner") EXECUTE FUNCTION k12_observe_owner();
         """;
 }

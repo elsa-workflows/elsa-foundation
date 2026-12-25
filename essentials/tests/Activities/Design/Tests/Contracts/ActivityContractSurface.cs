@@ -8,7 +8,7 @@ using Elsa.Primitives.Models;
 namespace Elsa.Activities.Design.Tests.Contracts;
 
 /// <summary>
-/// Deterministic projection of the CLR activity catalog produced by <c>ClrAssemblyScanner</c>, shaped for
+/// Deterministic projection of the catalog of installed activities, shaped for
 /// snapshot comparison against a committed baseline (#1119). Only members that describe the *contract* an
 /// author or a published workflow binds against are carried — inputs, outputs, outcome ports and the
 /// container structure. Descriptive metadata that no consumer binds to (descriptions, display names,
@@ -17,20 +17,20 @@ namespace Elsa.Activities.Design.Tests.Contracts;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Ordering is total and ordinal: activities by alias, inputs and outputs by reference key, outcome ports
+/// Ordering is total and ordinal: activities by type key, inputs and outputs by reference key, outcome ports
 /// by name. Declaration order is therefore <em>not</em> preserved. That is intentional — reordering
 /// <c>[ActivityOutcome]</c> attributes is not a contract change, and sorting keeps a real add/remove from
 /// being buried in a reshuffle.
 /// </para>
 /// <para>
 /// The document is serialized through <see cref="JsonNode"/> with sorted object members so a round trip is
-/// byte-stable regardless of the reflection order the scanner happened to walk members in.
+/// byte-stable regardless of the reflection order of the members.
 /// </para>
 /// </remarks>
 public static class ActivityContractSurface
 {
     /// <summary>The document schema id. Bump when the projection shape changes so a stale baseline fails loudly.</summary>
-    public const string SchemaId = "elsa.activity-contract-surface/1";
+    public const string SchemaId = "elsa.activity-contract-surface/2";
 
     private static readonly JsonSerializerOptions WriteOptions = new()
     {
@@ -40,12 +40,12 @@ public static class ActivityContractSurface
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    /// <summary>Projects scanner models into the normalized, fully ordered snapshot document.</summary>
+    /// <summary>Projects catalog models into the normalized, fully ordered snapshot document.</summary>
     public static JsonObject Build(IEnumerable<ActivityVersionReconciliationModel> models)
     {
         var activities = new JsonArray();
 
-        foreach (var model in models.OrderBy(Alias, StringComparer.Ordinal).ThenBy(model => model.ActivityTypeKey, StringComparer.Ordinal))
+        foreach (var model in models.OrderBy(model => model.ActivityTypeKey, StringComparer.Ordinal))
             activities.Add(BuildActivity(model));
 
         return new JsonObject
@@ -60,7 +60,7 @@ public static class ActivityContractSurface
 
     /// <summary>
     /// Drops the SemVer build-metadata segment (<c>1.0.0+&lt;git-sha&gt;</c>). No activity declares an explicit
-    /// <c>[Version]</c>, so the scanner falls back to the assembly's informational version, which the SDK
+    /// <c>[Version]</c>, so registration falls back to the assembly's informational version, which the SDK
     /// stamps with the source revision id — a baseline that recorded it would churn on every single commit.
     /// Build metadata is excluded from SemVer precedence by definition, so dropping it loses no contract.
     /// </summary>
@@ -70,14 +70,10 @@ public static class ActivityContractSurface
         return plus < 0 ? version : version[..plus];
     }
 
-    private static string Alias(ActivityVersionReconciliationModel model) =>
-        model.Descriptor is ClrActivityDescriptor descriptor ? descriptor.TypeAlias : model.ActivityTypeKey;
-
     private static JsonObject BuildActivity(ActivityVersionReconciliationModel model)
     {
         var activity = new JsonObject
         {
-            ["alias"] = Alias(model),
             ["activityTypeKey"] = model.ActivityTypeKey,
             ["version"] = StripBuildMetadata(model.Version),
             ["category"] = model.Category,

@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Scripting;
 using Elsa.Expressions;
 using Elsa.Expressions.Core.Contracts;
@@ -9,7 +9,6 @@ using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Jint;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -113,22 +112,14 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     }
 
     [Fact]
-    public void The_installed_script_has_a_single_direct_registration_with_the_exact_adapter()
+    public void The_installed_script_is_one_registered_class()
     {
         using var scope = _provider.CreateScope();
         var services = scope.ServiceProvider;
         var registration = Assert.Single(services.GetRequiredService<Elsa.Activities.IActivityRegistry>().All);
         var type = typeof(Elsa.Activities.Scripting.Activities.RunJavaScript);
-        var legacy = Assert.Single(new LegacyActivitySource([new RuntimeActivityRegistration(type)], services).Activities());
         Assert.Same(type, registration.ImplementationType);
-        Assert.True(registration.FactoryBindsDeclaredImplementation);
-        Assert.True(registration.UsesInvocationVariables);
         Assert.Null(registration.Unavailable);
-        Assert.Null(LegacyActivitySource.BridgeFor(registration));
-        Assert.Null(RegisteredLeafInvocation.AdapterBindingRefusal(type, registration.BindingImplementationType!));
-        Assert.Equal(JsonSerializer.Serialize(legacy.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
-        Assert.Contains("registered more than once", Assert.Throws<ArgumentException>(() =>
-            new Elsa.Activities.ActivityRegistry([legacy, registration])).Message, StringComparison.Ordinal);
     }
 
     [Theory]

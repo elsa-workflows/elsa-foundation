@@ -1,11 +1,10 @@
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Connectors.Microsoft365.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
-[Activity(Icon = "calendar")]
+[Activity("Microsoft365.ListEvents", Icon = "calendar")]
 [Version("1.0.0")]
 public sealed class ListEvents(
     IHttpClientFactory httpClientFactory,
@@ -29,12 +28,11 @@ public sealed class ListEvents(
     [ActivityInput(Key = nameof(UserId), DisplayName = "User id", Tier = InputTier.Optional, Description = "User id or UPN for a shared calendar the signed-in user can access. Default /me.")]
     public string? UserId { get; set; }
 
-    protected override async ValueTask<ActivityTransition<IReadOnlyList<GraphEvent>>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         if (StartDateTime == default || EndDateTime == default)
         {
-            return ActivityTransition.Fault<IReadOnlyList<GraphEvent>>(
-                new ActivityFault(Microsoft365ErrorCodes.InvalidInput, "List Events requires Start date time and End date time."));
+            return Fault(Microsoft365ErrorCodes.InvalidInput, "List Events requires Start date time and End date time.");
         }
 
         try
@@ -52,11 +50,10 @@ public sealed class ListEvents(
                     path,
                     maxItems,
                     Connection,
-                    context,
                     context.CancellationToken,
                     Microsoft365Scopes.CalendarsRead)
                 .ConfigureAwait(false);
-            return ActivityTransition.Complete<IReadOnlyList<GraphEvent>>(
+            return Complete(
                 pages.Select(GraphPayloads.ReadEvent).ToArray());
         }
         catch (Microsoft365ApiException exception)

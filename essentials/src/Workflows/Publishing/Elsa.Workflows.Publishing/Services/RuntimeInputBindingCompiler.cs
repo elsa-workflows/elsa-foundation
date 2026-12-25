@@ -1,13 +1,10 @@
-extern alias ActivityContracts;
-
 using JsonValueConversion = Elsa.Serialization.Core.JsonConversionContract;
 using System.Globalization;
 using System.Reflection;
-using Contracts = ActivityContracts::Elsa.Activities;
+using Contracts = Elsa.Activities;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Primitives.Models;
@@ -20,12 +17,11 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Services;
-using ActivityValuePolicy = Elsa.Activities.Runtime.Core.Models.ActivityValuePolicy;
+using ActivityInputContract = Elsa.Activities.Design.Core.Models.ActivityInputContract;
+using ActivityValuePolicy = Elsa.Workflows.Runtime.Core.Models.ActivityValuePolicy;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
-using RuntimeActivityDescriptor = Elsa.Activities.Runtime.Core.Models.RuntimeActivityDescriptor;
-using RuntimeActivityInputContract = Elsa.Activities.Runtime.Core.Models.ActivityInputContract;
-using RuntimeActivityRegistration = Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration;
-using WellKnownRuntimeActivityConsumers = Elsa.Activities.Runtime.Core.Models.WellKnownRuntimeActivityConsumers;
+using RuntimeActivityDescriptor = Elsa.Workflows.Runtime.Core.Models.RuntimeActivityDescriptor;
+using RuntimeActivityInputContract = Elsa.Workflows.Runtime.Core.Models.ActivityInputContract;
 
 namespace Elsa.Workflows.Publishing.Services;
 
@@ -39,19 +35,16 @@ namespace Elsa.Workflows.Publishing.Services;
 public sealed class RuntimeInputBindingCompiler(
     IWellKnownTypeRegistry wellKnownTypeRegistry,
     ValueConversionPlanResolver? conversionPlanResolver = null,
-    IEnumerable<RuntimeActivityRegistration>? installedActivities = null,
     IRuntimeDurableValueStorageDriverRegistry? storageDrivers = null) : IActivityTemplateInputBindingCompiler
 {
-    private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
     internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
 
     private readonly WorkflowValuePolicies _valuePolicies = WorkflowValuePolicies.Off;
     private bool DefersTemplateNullPolicy { get; init; }
     private RuntimeInputBindingCompiler ForNeutralTemplate() =>
-        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, WorkflowValuePolicies.Off, _installedActivities, storageDrivers)
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, WorkflowValuePolicies.Off, storageDrivers)
         {
             DefersTemplateNullPolicy = true,
-            ConversionActivityType = ConversionActivityType,
             ConversionRegistration = ConversionRegistration,
             ConversionWarnings = ConversionWarnings,
             ConversionNodeId = ConversionNodeId,
@@ -60,7 +53,7 @@ public sealed class RuntimeInputBindingCompiler(
 
     // A reusable template has no host workflow policy. Its retained null literal is admitted when placed into a host.
     internal void ValidateTemplateLiteralNulls(ExecutableNode source, IReadOnlyDictionary<string, RuntimeInputBinding> bindings,
-        Elsa.Activities.Runtime.Core.Models.ActivityContract? contract)
+        Elsa.Workflows.Runtime.Core.Models.ActivityContract? contract)
     {
         foreach (var binding in bindings.Values.Where(binding => binding.Literal?.Presence == ValuePresence.ExplicitNull))
         {
@@ -76,19 +69,16 @@ public sealed class RuntimeInputBindingCompiler(
     }
 
     private RuntimeInputBindingCompiler(IWellKnownTypeRegistry registry, ValueConversionPlanResolver resolver,
-        WorkflowValuePolicies policies,
-        RuntimeActivityRegistration[] installedActivities, IRuntimeDurableValueStorageDriverRegistry? storageDrivers)
-        : this(registry, resolver, storageDrivers: storageDrivers)
+        WorkflowValuePolicies policies, IRuntimeDurableValueStorageDriverRegistry? storageDrivers)
+        : this(registry, resolver, storageDrivers)
     {
         _valuePolicies = policies;
-        _installedActivities = installedActivities;
     }
 
     internal RuntimeInputBindingCompiler WithValuePolicies(WorkflowValuePolicies policies) =>
-        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, policies, _installedActivities, storageDrivers)
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, policies, storageDrivers)
         {
             DefersTemplateNullPolicy = DefersTemplateNullPolicy,
-            ConversionActivityType = ConversionActivityType,
             ConversionRegistration = ConversionRegistration,
             ConversionWarnings = ConversionWarnings,
             ConversionNodeId = ConversionNodeId,
@@ -131,71 +121,30 @@ public sealed class RuntimeInputBindingCompiler(
         requiresEncryption: true);
 
     private readonly ValueConversionPlanResolver resolvedConversionPlanResolver = conversionPlanResolver ?? new(wellKnownTypeRegistry: wellKnownTypeRegistry);
-    private Type? ConversionActivityType { get; init; }
     private Contracts.ActivityRegistration? ConversionRegistration { get; init; }
     private Elsa.Expressions.Core.Contracts.IExecutionWarningSink? ConversionWarnings { get; init; }
     private string? ConversionNodeId { get; init; }
 
-    internal RuntimeInputBindingCompiler WithConversionBoundary(Type? activityType, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings,
+    internal RuntimeInputBindingCompiler WithConversionBoundary(Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings,
         string nodeId, Contracts.ActivityRegistration? registration = null) =>
-        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _valuePolicies, _installedActivities, storageDrivers)
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _valuePolicies, storageDrivers)
         {
             DefersTemplateNullPolicy = DefersTemplateNullPolicy,
-            ConversionActivityType = activityType,
             ConversionRegistration = registration,
             ConversionWarnings = warnings,
             ConversionNodeId = nodeId,
             InstalledRegistry = InstalledRegistry
         };
 
-    internal RuntimeInputBindingCompiler ForPlacedOccurrence(ExecutableNode root, string nodeId)
-    {
-        // The compatible class that will hydrate the occurrence owns its member conversion, whatever version the template pins.
-        if (InstalledRegistry?.Find(root.ActivityType, root.ActivityTypeVersion) is not { BindingImplementationType: { } implementation } registration)
-            return this;
+    // The compatible class that will hydrate the occurrence owns its member conversion, whatever version the template pins.
+    internal RuntimeInputBindingCompiler ForPlacedOccurrence(ExecutableNode root, string nodeId) =>
+        root.Descriptor.ConsumerKey == Contracts.ActivityRegistry.CatalogConsumer &&
+        InstalledRegistry?.Find(root.ActivityType, root.ActivityTypeVersion) is { ImplementationType: not null } registration
+            ? WithConversionBoundary(warnings: null, nodeId, registration)
+            : this;
 
-        return root.Descriptor.ConsumerKey == Contracts.ActivityRegistry.CatalogConsumer ||
-            root.Descriptor.ConsumerKey == WellKnownRuntimeActivityConsumers.ClrActivity &&
-            ClrActivityTypeResolver.MatchesDeclarationAlias(wellKnownTypeRegistry, root.ActivityType, ClrActivityTypeResolver.ReadAlias(root.Descriptor), implementation)
-                ? WithConversionBoundary(implementation, warnings: null, nodeId, registration)
-                : this;
-    }
-
-    private JsonConversionContract ConversionFor(Type type, InputDefinition? input)
-    {
-        if (input is null) return JsonConversionContract.For(type);
-        var key = input.ReferenceKey;
-        RequireBoundMemberConversion(key);
-        if (ConversionRegistration is { FactoryBindsDeclaredImplementation: false })
-            return JsonConversionContract.For(type);
-
-        var registration = ConversionRegistration;
-        var member = registration?.FindInputMember(key);
-        var implementation = registration is null ? ConversionActivityType : registration.ImplementationType;
-        if (implementation is not null &&
-            (registration is null || registration.BindingImplementationType is null))
-            member ??= FindLegacyInputMember(implementation, key);
-        return JsonConversionContract.For(type, member);
-    }
-
-    private void RequireBoundMemberConversion(string key)
-    {
-        if (ConversionRegistration is not { FactoryBindsDeclaredImplementation: false } registration)
-            return;
-        if (HasMemberConversion(registration.FindInputMember(key)) ||
-            HasMemberConversion(FindLegacyInputMember(registration.ImplementationType, key)))
-            throw new InvalidOperationException($"VF-COER-001: Input '{key}' has member conversion without a class-bound factory.");
-    }
-
-    private static PropertyInfo? FindLegacyInputMember(Type? implementation, string key) =>
-        implementation?.GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(property =>
-            property.GetCustomAttribute<ActivityInputAttribute>(inherit: true) is { } attribute &&
-            (attribute.Key ?? property.Name) == key);
-
-    private static bool HasMemberConversion(PropertyInfo? property) =>
-        property is not null &&
-        (property.IsDefined(typeof(JsonConversionAttribute), inherit: true) ||
-         property.IsDefined(typeof(JsonConverterAttribute), inherit: true));
+    private JsonConversionContract ConversionFor(Type type, InputDefinition? input) =>
+        input is null ? JsonConversionContract.For(type) : JsonConversionContract.For(type, ConversionRegistration?.FindInputMember(input.ReferenceKey));
 
     private void ReportConversion(JsonConversionDiagnostic diagnostic, InputDefinition? input)
     {
@@ -490,7 +439,7 @@ public sealed class RuntimeInputBindingCompiler(
         IsConnectionTyped(type.Alias);
 
     private static bool IsConnectionTyped(string? alias) =>
-        string.Equals(alias, typeof(Elsa.Activities.Runtime.Core.Models.ConnectionReference).FullName, StringComparison.Ordinal);
+        string.Equals(alias, typeof(Contracts.ConnectionReference).FullName, StringComparison.Ordinal);
 
     public RuntimeInputBinding Compile(string nodeId, InputDefinition inputDefinition, ArgumentState state)
     {
@@ -714,7 +663,7 @@ public sealed class RuntimeInputBindingCompiler(
         IsCredential: contract.IsCredential ? true : null,
         ConnectionType: contract.ConnectionType,
         VariableAccess: contract.VariableReference is { } reference
-            ? reference.Access == Elsa.Activities.Runtime.Core.Models.ActivityVariableAccess.ReadWrite ? InputVariableAccess.ReadWrite : InputVariableAccess.Read
+            ? reference.Access == Elsa.Workflows.Runtime.Core.Models.ActivityVariableAccess.ReadWrite ? InputVariableAccess.ReadWrite : InputVariableAccess.Read
             : null);
 
     private InputDefinition ToInputDefinition(ActivityInputContract contract) => new(
@@ -759,7 +708,6 @@ public sealed class RuntimeInputBindingCompiler(
         AuthoredValueConversionRequest? conversion)
     {
         ValidateDeclaration(inputDefinition);
-        RequireBoundMemberConversion(inputDefinition.ReferenceKey);
         if (IsVariableReferenceInput(inputDefinition))
             return CompileVariableReferenceInput(nodeId, inputDefinition, value);
 
@@ -817,30 +765,15 @@ public sealed class RuntimeInputBindingCompiler(
         inputBindings.Deserialize<ArgumentState[]>(OccurrenceSerializerOptions) ?? [];
 
     /// <summary>
-    /// Refuses (<c>VF-ACT-012</c>) a secret reference on a node that would read the value anywhere but CLR
-    /// activation, or on an input the activity type declares it persists, returns or reads at publish. Every caller
+    /// Refuses (<c>VF-ACT-012</c>) a secret reference on a node that is not a registered activity, or on an input the
+    /// activity declares it persists, returns or reads at publish. Every caller
     /// passes all of the node's inputs at once, before any of them is compiled, so the refusal wins over a conversion
     /// refusal of any input of the node and names the ordinally first secret input.
     /// </summary>
-    public void EnsureSecretBindingsAdmissible(
+    public static void EnsureSecretBindingsAdmissible(
         string nodeId,
         RuntimeActivityDescriptor descriptor,
         IEnumerable<ArgumentState> inputStates)
-        => EnsureSecretBindingsAdmissible(nodeId, descriptor, inputStates, () => ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor));
-
-    internal void EnsureSecretBindingsAdmissible(string nodeId, ExecutableNode templateRoot, IEnumerable<ArgumentState> inputStates) =>
-        EnsureSecretBindingsAdmissible(nodeId, templateRoot.Descriptor, inputStates, () => ResolveTemplateDeclaration(templateRoot));
-
-    private Type? ResolveTemplateDeclaration(ExecutableNode templateRoot)
-    {
-        if (InstalledRegistry is { } registry && registry.All.Any(item => item.Descriptor.Type == templateRoot.ActivityType))
-            return ClrActivityTypeResolver.ResolveRegisteredDeclaration(wellKnownTypeRegistry, templateRoot, registry);
-
-        return ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, templateRoot.Descriptor, templateRoot.ActivityTypeVersion, _installedActivities);
-    }
-
-    internal static void EnsureSecretBindingsAdmissible(string nodeId, RuntimeActivityDescriptor descriptor,
-        IEnumerable<ArgumentState> inputStates, Func<Type?> resolveActivityType)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         ArgumentNullException.ThrowIfNull(inputStates);
@@ -848,38 +781,14 @@ public sealed class RuntimeInputBindingCompiler(
         if (secretInputKeys.Length == 0)
             return;
 
-        if (RegistryActivityDescriptorReader.Read(descriptor) is { } registered)
-        {
-            EnsureSecretInputsAccepted(nodeId, secretInputKeys,
-                registered.Inputs.Where(input => input.SecretBindingRefusal is not null)
-                    .ToDictionary(input => input.Key, input => (SecretBindingRefusalReason)input.SecretBindingRefusal!.Value, StringComparer.Ordinal),
-                registered.ValueOutcomes?.InputKey);
-            return;
-        }
+        if (RegistryActivityDescriptorReader.Read(descriptor) is not { } registered)
+            throw SecretBindingDiagnostics.UnregisteredActivityRefused(nodeId, secretInputKeys[0], descriptor.ConsumerKey);
 
-        var firstKey = secretInputKeys[0];
-        if (!StringComparer.Ordinal.Equals(descriptor.ConsumerKey, WellKnownRuntimeActivityConsumers.ClrActivity))
-            throw SecretBindingDiagnostics.NonClrConsumerRefused(nodeId, firstKey, descriptor.ConsumerKey);
-
-        var activityType = resolveActivityType() ?? throw SecretBindingDiagnostics.UnresolvedActivityTypeRefused(nodeId, firstKey);
-        if (typeof(IRuntimeActivityCheckpointParticipant).IsAssignableFrom(activityType))
-            throw SecretBindingDiagnostics.CheckpointParticipantRefused(nodeId, firstKey);
-
-        var refusals = activityType.GetCustomAttributes<RefusesSecretBindingAttribute>(inherit: true)
-            .GroupBy(attribute => attribute.InputKey, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First().Reason, StringComparer.Ordinal);
-        EnsureSecretInputsAccepted(nodeId, secretInputKeys, refusals,
-            activityType.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true)?.InputKey);
-    }
-
-    private static void EnsureSecretInputsAccepted(string nodeId, IEnumerable<string> secretInputKeys,
-        IReadOnlyDictionary<string, SecretBindingRefusalReason> refusals, string? valueOutcomesInputKey)
-    {
         foreach (var inputKey in secretInputKeys)
         {
-            if (refusals.TryGetValue(inputKey, out var reason))
+            if (registered.Inputs.FirstOrDefault(input => input.Key == inputKey)?.SecretBindingRefusal is { } reason)
                 throw SecretBindingDiagnostics.SecretBindingRefused(nodeId, inputKey, reason);
-            if (StringComparer.Ordinal.Equals(inputKey, valueOutcomesInputKey))
+            if (StringComparer.Ordinal.Equals(inputKey, registered.ValueOutcomes?.InputKey))
                 throw SecretBindingDiagnostics.ValueOutcomesInputRefused(nodeId, inputKey);
         }
     }
@@ -959,7 +868,7 @@ public sealed class RuntimeInputBindingCompiler(
                 $"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' requires connection type '{requiredType}' but the binding names '{members.Type}'.");
         }
 
-        var reference = new Elsa.Activities.Runtime.Core.Models.ConnectionReference(members.Name, members.Type ?? requiredType);
+        var reference = new Contracts.ConnectionReference(members.Name, members.Type ?? requiredType);
         var targetType = ToValueTypeDescriptor(inputDefinition);
         var literal = JsonValueConversion.SerializeToElement(reference);
         return new RuntimeInputBinding(
@@ -1015,7 +924,7 @@ public sealed class RuntimeInputBindingCompiler(
 
     /// <summary>
     /// Compiles a variable-reference input (spec 1231 FR-022): the pinned binding is the variable it names, its declaring
-    /// scope and key, as an inline literal of <see cref="Elsa.Activities.Runtime.Core.Models.VariableReferenceTypes.Alias"/>.
+    /// scope and key, as an inline literal of <see cref="ActivityInputVariableReference.TypeAlias"/>.
     /// It is never a value: the activity reads and writes the variable through its step's session.
     /// </summary>
     private static RuntimeInputBinding CompileVariableReferenceInput(string nodeId, InputDefinition inputDefinition, ArgumentValue value)
@@ -1027,7 +936,7 @@ public sealed class RuntimeInputBindingCompiler(
         var reference = ParseVariableReference(nodeId, inputDefinition, value.Value);
         var scopeId = reference.IsWorkflowScope ? VariableReference.WorkflowScopeId : reference.DeclaringScopeId!;
         var name = ReadVariableName(value.Value) ?? reference.ReferenceKey;
-        var type = new ValueTypeDescriptor(Elsa.Activities.Runtime.Core.Models.VariableReferenceTypes.Alias);
+        var type = new ValueTypeDescriptor(ActivityInputVariableReference.TypeAlias);
         var policy = ValueProtectionPolicy.InstanceInline;
         return new RuntimeInputBinding(
             inputKey: inputDefinition.ReferenceKey,
@@ -1575,10 +1484,17 @@ public sealed class RuntimeInputBindingCompiler(
 
     // Closes the authored TypeReference (alias + collection kind) into a concrete CLR type via the
     // well-known type registry, mirroring VariableMapper's resolution. Unknown alias → object.
-    private Type ResolveInputType(InputDefinition inputDefinition) =>
-        TypeReferenceFactory.Resolve(
+    // A member declared as a collection interface keeps that interface, so its own converter still applies.
+    private Type ResolveInputType(InputDefinition inputDefinition)
+    {
+        var resolved = TypeReferenceFactory.Resolve(
             inputDefinition.Type,
             alias => wellKnownTypeRegistry.TryGetTypeOrDefault(alias, out var type) ? type : typeof(object));
+        return ConversionRegistration?.FindInputMember(inputDefinition.ReferenceKey)?.PropertyType is { IsInterface: true } declared &&
+               declared.IsAssignableFrom(resolved)
+            ? declared
+            : resolved;
+    }
 
     private static string? ExtractExpressionText(object? value)
     {

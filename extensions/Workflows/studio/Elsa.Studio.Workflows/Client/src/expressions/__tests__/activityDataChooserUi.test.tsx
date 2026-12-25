@@ -874,7 +874,7 @@ describe("Choose data after review round 1", () => {
   });
 
   it("does not offer Choose data on an input typed as a connection reference", () => {
-    const container = render({ inputs: [input("Connection", { typeName: "Elsa.Activities.Runtime.Core.Models.ConnectionReference, Elsa.Activities.Runtime.Core" })] });
+    const container = render({ inputs: [input("Connection", { typeName: "Elsa.Activities.ConnectionReference, Elsa.Activities.Contracts" })] });
     expect(trigger(container)).toBeNull();
   });
 

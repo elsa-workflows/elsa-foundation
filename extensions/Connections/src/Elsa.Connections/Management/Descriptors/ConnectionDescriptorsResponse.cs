@@ -3,7 +3,7 @@ using Elsa.Connections.Core.Types;
 
 namespace Elsa.Connections.Management.Descriptors;
 
-public sealed class ConnectionDescriptorsResponse
+internal sealed class ConnectionDescriptorsResponse
 {
     public IReadOnlyList<ConnectionTypeDescriptor> Types { get; set; } = [];
     public IReadOnlyList<AuthSchemeDescriptor> Schemes { get; set; } = [];

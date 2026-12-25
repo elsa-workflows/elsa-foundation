@@ -8,8 +8,8 @@ using static Kernel.Graph.Internal.FlowchartStateMutator;
 namespace Kernel.Graph.Internal;
 
 /// <summary>
-/// Orchestrates Flowchart composite execution across its three entry points (<see cref="StartAsync"/>,
-/// <see cref="OnChildCompletedAsync"/>, <see cref="OnChildFaultedAsync"/>). It owns only the dispatch
+/// Orchestrates Flowchart composite execution across its three entry points (<see cref="Start"/>,
+/// <see cref="OnChildCompleted"/>, <see cref="OnChildFaulted"/>). It owns only the dispatch
 /// decisions — resolving the completing child's path/scope, routing to the policy applier or implicit-join
 /// path, break/race/fault handling, and composite completion — and delegates the mechanics to focused
 /// collaborators: <see cref="FlowchartJoinCoordinator"/> (join/arrival bookkeeping),
@@ -26,14 +26,6 @@ public sealed class FlowchartExecutionEngine(
     FlowchartPolicyApplier policyApplier,
     FlowchartStatePersister persister)
 {
-    public const string StateTypeAlias = "Elsa.Flowchart.ExecutionState";
-    public const int StateSchemaVersion = 1;
-    public const string ParentActivityExecutionIdMetadataKey = "flowchart.parentActivityExecutionId";
-    public const string ExecutionPathIdMetadataKey = "flowchart.executionPathId";
-    public const string ExecutionScopeIdMetadataKey = "flowchart.executionScopeId";
-    public const string SchedulingCauseMetadataKey = "flowchart.schedulingCause";
-    public const string TargetNodeIdMetadataKey = "flowchart.targetNodeId";
-
     public FlowchartStep Start(FlowchartGraph graph, FlowchartRun context, FlowchartExecutionState? state = null)
     {
         ArgumentNullException.ThrowIfNull(graph);
@@ -44,7 +36,6 @@ public sealed class FlowchartExecutionEngine(
 
         if (startNode is null)
         {
-            // Main completes here (outcome Done) and stages no state; the initial state is returned so State is never null.
             return new FlowchartStep(FlowchartStepKind.Complete, FlowchartStatePersister.CreateInitialState(null), [], FlowchartOutcomes.Done);
         }
 
@@ -292,11 +283,9 @@ public sealed class FlowchartExecutionEngine(
         return persister.StageState(context, FlowchartStepKind.Defer, state);
     }
 
-    // Command metadata is inherited down the work-item chain, and a composite's completion carries its child's
-    // metadata, so a completed child that is itself a Flowchart (directly or under a graph boundary) arrives with
-    // ITS OWN path id (#2756). The metadata path is trusted only when this Flowchart's own state places the
-    // completed node on it; otherwise the path is resolved from this Flowchart's state. Here the host hands the
-    // path back on the completion, where main reads it from the work item's command metadata.
+    // A completed child that is itself a Flowchart (directly or under a graph boundary) can arrive with ITS OWN path id
+    // (#2756). The path the host hands back is trusted only when this Flowchart's own state places the completed node on
+    // it; otherwise the path is resolved from this Flowchart's state.
     private static (string PathId, bool FromMetadata) ResolveExecutionPathId(FlowchartChildCompletion completion, FlowchartExecutionState state, string completedNodeId)
     {
         if (completion.ExecutionPathId is { } metadataPathId &&

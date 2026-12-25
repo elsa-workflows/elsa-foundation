@@ -63,6 +63,24 @@ public sealed class FlowchartStartEntryProviderTests
         Assert.Equal("node-a", _provider.SelectStartChild(flowchart, "node-nested")?.ExecutableNodeId);
     }
 
+    /// <summary>Publication refuses the graph, so the author hears it before a run reaches the join.</summary>
+    [Fact]
+    public void JoinBehindALoopThatABranchReachesAroundIt_IsRefusedAtPublication()
+    {
+        var flowchart = FlowchartExecutableNodes.Create(
+            "entry",
+            ["start", "head", "gate", "around", "join"],
+            [
+                Connection("start", "head"), Connection("start", "around"), Connection("head", "gate"),
+                Connection("gate", "head", "Again"), Connection("gate", "join"), Connection("around", "join")
+            ],
+            startNodeId: "start");
+
+        var refusal = Assert.Throws<StructuralPreparationException>(() => _provider.Prepare(flowchart));
+
+        Assert.StartsWith("Flowchart node 'join' joins the loop that 'gate' closes at 'head'", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Feature_RegistersTheProviderForTheFlowchartStructureKind()
     {
@@ -119,5 +137,6 @@ public sealed class FlowchartStartEntryProviderTests
             throw new InvalidOperationException("Preparing a Flowchart must not apply triggers.");
     }
 
-    private static FlowchartConnection Connection(string source, string target) => new(new(source), new(target));
+    private static FlowchartConnection Connection(string source, string target, string? port = null) =>
+        new(port is null ? new(source) : new(source, port), new(target));
 }

@@ -22,7 +22,7 @@ internal static class RootDueBacklogChecks
             {
                 builder.UseSqlite(new SqliteConnectionStringBuilder
                 {
-                    DataSource = Path.Combine(directory.FullName, "backlog.db"), ForeignKeys = true, Pooling = false
+                    DataSource = Path.Combine(directory.FullName, "backlog.db"), Pooling = false
                 }.ToString());
             }
 

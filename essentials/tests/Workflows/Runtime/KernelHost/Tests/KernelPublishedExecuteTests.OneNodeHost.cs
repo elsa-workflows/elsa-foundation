@@ -118,7 +118,7 @@ public sealed partial class KernelPublishedExecuteTests
             await Services.GetRequiredService<KernelShellRuntime>().StartAsync(token);
             await _app.StartAsync(token);
             _http.BaseAddress = new(Assert.Single(Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses));
-            while (await Runtime.Database.SqlQuery<int>($"""SELECT count(*)::integer AS "Value" FROM "Partitions" WHERE "Owner" IS NULL""").SingleAsync(token) != 0)
+            while (await Runtime.Database.SqlQuery<int>($"""SELECT count(*)::integer AS "Value" FROM "elsa_engine_partition" WHERE "Owner" IS NULL""").SingleAsync(token) != 0)
                 await Task.Delay(50, token);
         }
 
@@ -161,7 +161,7 @@ public sealed partial class KernelPublishedExecuteTests
         }
 
         internal Task<bool> IsWaitingAsync(CancellationToken token) =>
-            Runtime.Database.SqlQuery<bool>($"""SELECT EXISTS (SELECT 1 FROM "Subscriptions") AS "Value" """).SingleAsync(token);
+            Runtime.Database.SqlQuery<bool>($"""SELECT EXISTS (SELECT 1 FROM "elsa_engine_subscription") AS "Value" """).SingleAsync(token);
 
         internal Task<string> ReadAsync(FormattableString sql, CancellationToken token) => Runtime.Database.SqlQuery<string>(sql).SingleAsync(token);
 
@@ -172,8 +172,8 @@ public sealed partial class KernelPublishedExecuteTests
 
         /// <summary>Null before the run's first turn and <see cref="Ended"/> after its last one.</summary>
         internal Task<long?> ReadRevisionAsync(string reference, CancellationToken token) => Runtime.Database.SqlQuery<long?>($"""
-            SELECT (SELECT CASE WHEN instance."FoundationTerminalRevision" IS NULL THEN instance."Revision" ELSE -1 END
-                FROM "Instances" instance JOIN "FoundationRootBirths" birth
+            SELECT (SELECT CASE WHEN instance."TerminalRevision" IS NULL THEN instance."Revision" ELSE -1 END
+                FROM "elsa_engine_actor" instance JOIN "elsa_engine_root" birth
                     ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
                 WHERE birth."Reference" = {reference}) AS "Value"
             """).SingleAsync(token);

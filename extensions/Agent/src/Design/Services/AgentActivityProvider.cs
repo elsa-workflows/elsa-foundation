@@ -1,18 +1,18 @@
 using System.Text;
 using System.Text.Json;
+using Elsa.Activities;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Agent.Core.Contracts;
 using Elsa.Agent.Core.Models;
 using Elsa.Agent.JsonSchema;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using DesignContract = Elsa.Activities.Design.Core.Models.ActivityContract;
-using RuntimeContract = Elsa.Activities.Runtime.Core.Models.ActivityContract;
+using RuntimeContract = Elsa.Workflows.Runtime.Core.Models.ActivityContract;
 
 namespace Elsa.Agent.Design.Services;
 
@@ -232,7 +232,7 @@ internal sealed class AgentActivityProvider(
     {
         var resultPolicy = ActivityValuePolicy.Default with { Lifecycle = ActivityValueLifecycle.Result };
         return new(request.ActivityTypeKey, request.CandidateVersion, AgentRuntimeIds.ConsumerKey, payload,
-            request.Contract.Inputs.Select(x => new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(x.ReferenceKey, x.Name,
+            request.Contract.Inputs.Select(x => new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(x.ReferenceKey, x.Name,
                 new(x.Type.Alias, x.Type.CollectionKind), x.IsRequired, !x.IsRequired || x.IsNullable,
                 x.Default is not null, x.Default?.Value, ActivityValuePolicy.Default)),
             new(new("System.Text.Json.JsonElement"), true, resultPolicy,

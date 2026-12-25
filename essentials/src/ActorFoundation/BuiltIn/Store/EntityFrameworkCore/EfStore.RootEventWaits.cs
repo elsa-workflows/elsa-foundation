@@ -10,7 +10,7 @@ public sealed partial class EfStore
         {
             var prefix = root.Tenant + "_";
             if (submitted.Subscribed.Concat(submitted.Unsubscribed).Any(wait =>
-                wait.Creation != 1 || wait.Instance != root.Actor || wait.FoundationTenant != root.Tenant ||
+                wait.Creation != 1 || wait.Instance != root.Actor || wait.Tenant != root.Tenant ||
                 wait.Start is not null || !wait.Key.StartsWith(prefix, StringComparison.Ordinal) ||
                 !FoundationMetadataLimits.FitsLiveWaitName(wait.Key[prefix.Length..]) || !FoundationMetadataLimits.FitsLiveWaitName(wait.Wait)))
                 throw RootShape();
@@ -47,7 +47,7 @@ public sealed partial class EfStore
                     throw RootShape();
                 var publication = FoundationEventTicket.Decode(ticket);
                 if (publication.Key != work.Key || publication.Id != work.Id || publication.KeepUntil != authored.KeepFor ||
-                    publication.FoundationTenant != root.Tenant ||
+                    publication.Tenant != root.Tenant ||
                     !FoundationMetadataLimits.FitsContent(publication.Payload, FoundationMetadataLimits.EventContentBytes))
                     throw RootShape();
                 publications.Add(new(root, publication, ticket));
@@ -57,7 +57,7 @@ public sealed partial class EfStore
 
         private static SubscriptionRow[] LowerRows(IReadOnlyList<SubscriptionRow> rows) =>
             rows.Select(wait => new SubscriptionRow(wait.Key, wait.Instance, wait.Wait)
-                { FoundationTenant = wait.FoundationTenant, FoundationKeepsEvents = wait.FoundationKeepsEvents })
+                { Tenant = wait.Tenant, FoundationKeepsEvents = wait.FoundationKeepsEvents })
                 .ToArray();
     }
 }

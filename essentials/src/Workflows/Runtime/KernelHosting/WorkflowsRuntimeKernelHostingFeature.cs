@@ -2,7 +2,7 @@ using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using CShells.AspNetCore.Features;
 using CShells.Features;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;

@@ -11,7 +11,7 @@ internal abstract class EventStartStatements
     internal sealed record CaptureQuote(long Count, long Bytes);
     internal sealed record CapturedStart(string Registration, string Key, string Wait, string EventId,
         string Start, string? Payload, bool PayloadEscaped);
-    internal sealed record Issuer(byte[] Key, int Partitions);
+    internal sealed record Issuer(byte[] Key, int PartitionCount);
     internal sealed record StoredInput(string Id, long Scope, string Kind, string Header, string? Payload, long? KeepUntil, string? ReplyTo);
     internal sealed record PreparedStart(string Registration, InstanceRef Actor, string Reference, string Fingerprint, StoredInput Creator,
         StoredInput Event);

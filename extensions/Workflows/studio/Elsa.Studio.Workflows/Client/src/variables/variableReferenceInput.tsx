@@ -11,8 +11,8 @@ import type { ActivityNode, ArgumentType, ScriptBodyWriteSet, VariableReference,
 /**
  * Variable-reference inputs (spec 1231 FR-022, FR-036): an activity input of CLR type `VariableReference<T>` or
  * `ReadOnlyVariableReference<T>` is bound to a declared variable in scope with the `Variable` syntax, and nothing
- * else. The node's may-write set is the variables its `ReadWrite` references are bound to; an activity marked
- * `[AccessesUndeclaredVariables]` may write any visible variable.
+ * else. The node's may-write set is the variables its `ReadWrite` references are bound to.
+ * A script activity may write any visible variable.
  */
 
 const variableSyntax = "Variable";
@@ -278,9 +278,6 @@ export function VariableWritesSummary({
   workflowState?: WorkflowDefinitionState;
   scriptWrites?: ScriptBodyWriteSet | null;
 }) {
-  if (descriptor.declaresAccessesUndeclaredVariables === true) {
-    return <p className="wf-variable-writes" role="note">May write any visible variable</p>;
-  }
   if (scriptWrites) {
     if (scriptWrites.mayWriteEveryVisibleVariable) {
       return <p className="wf-variable-writes" role="note">May write any visible variable (its script writes by a computed name)</p>;

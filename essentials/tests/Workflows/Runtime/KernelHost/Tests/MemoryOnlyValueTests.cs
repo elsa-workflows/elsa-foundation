@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Jint;

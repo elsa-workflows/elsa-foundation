@@ -4,6 +4,7 @@ using Elsa.Activities.Bpmn.Interchange.Services;
 using Elsa.Activities.Bpmn.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Xunit;
+using BpmnEventDefinitionTypes = global::Bpmn.Model.BpmnEventDefinitionTypes;
 
 namespace Elsa.Activities.Bpmn.Interchange.Tests;
 

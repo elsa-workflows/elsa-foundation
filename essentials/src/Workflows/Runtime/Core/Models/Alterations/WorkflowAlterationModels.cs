@@ -24,26 +24,6 @@ public sealed record WorkflowAlterationDescriptor
     public string? Description { get; }
 }
 
-/// <summary>Deferred alteration data. The enclosing plan protects this value before it is persisted.</summary>
-public sealed record WorkflowAlterationEnvelope
-{
-    public WorkflowAlterationEnvelope(string kind, int schemaVersion, JsonElement payload)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
-        ArgumentOutOfRangeException.ThrowIfLessThan(schemaVersion, 1);
-        if (payload.ValueKind is JsonValueKind.Undefined)
-            throw new ArgumentException("An alteration payload must be a defined JSON value.", nameof(payload));
-
-        Kind = kind;
-        SchemaVersion = schemaVersion;
-        Payload = payload.Clone();
-    }
-
-    public string Kind { get; }
-    public int SchemaVersion { get; }
-    public JsonElement Payload { get; }
-}
-
 /// <summary>Authorization facts sealed when an alteration plan is admitted.</summary>
 public sealed record WorkflowAlterationAuthorityScope
 {
@@ -157,27 +137,6 @@ public sealed record WorkflowAlterationQuerySelector
     public bool MatchAllAuthorized { get; }
 
     private static string? NormalizeOptional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-}
-
-/// <summary>Plaintext submission used only before payload protection.</summary>
-public sealed record WorkflowAlterationSubmission
-{
-    public WorkflowAlterationSubmission(WorkflowAlterationAuthorityScope authorityScope, WorkflowAlterationTargetSelector target, IReadOnlyCollection<WorkflowAlterationEnvelope> alterations)
-    {
-        ArgumentNullException.ThrowIfNull(authorityScope);
-        ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(alterations);
-        if (alterations.Count == 0)
-            throw new ArgumentException("An alteration submission must contain at least one envelope.", nameof(alterations));
-
-        AuthorityScope = authorityScope;
-        Target = target;
-        Alterations = alterations.ToArray();
-    }
-
-    public WorkflowAlterationAuthorityScope AuthorityScope { get; }
-    public WorkflowAlterationTargetSelector Target { get; }
-    public IReadOnlyList<WorkflowAlterationEnvelope> Alterations { get; }
 }
 
 /// <summary>Authenticated ciphertext retained by a durable alteration plan.</summary>

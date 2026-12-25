@@ -34,23 +34,23 @@ public sealed partial class EfStore
         FormattableString query = $"""
             WITH parked AS (
                 SELECT b."Actor", b."Partition", b."Reference"
-                FROM "FoundationRootBirths" b JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                    AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
+                FROM "elsa_engine_root" b JOIN "elsa_engine_actor" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
+                    AND i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
                 WHERE (b."Actor" = {actor} OR (CAST({actor} AS text) IS NULL AND b."Tenant" = {tenant} AND b."Reference" = {reference}))
                     AND b."Creation" = 1 AND NOT i."Retired"
-                    AND i."Status" = {(int)InstanceStatus.Faulted} AND NOT i."Suspended" AND i."FoundationParkClearing" IS NULL
-                    AND i."FoundationParkAt" = {mark.At} AND i."FoundationParkRevision" = {mark.Revision}
+                    AND i."Status" = {(int)InstanceStatus.Faulted} AND NOT i."Suspended" AND i."ParkClearing" IS NULL
+                    AND i."ParkAt" = {mark.At} AND i."ParkRevision" = {mark.Revision}
             ), sample AS MATERIALIZED (
                 SELECT m."Id", m."InboxScope", m."Seq", m."Target", m."Partition", p."Reference",
                     CAST(octet_length(m."Id") AS bigint) + octet_length(m."Kind") + COALESCE(octet_length(m."Start"), 0)
                     + COALESCE(octet_length(m."Payload"), 0) AS "Bytes"
-                FROM "Messages" m JOIN parked p ON m."Target" = p."Actor" AND m."Partition" = p."Partition"
-                WHERE m."Done" AND m."EventMatch" IS NULL AND m."FoundationKeptBy" = {(short)ParkKeepReason.Consumed}
+                FROM "elsa_engine_message" m JOIN parked p ON m."Target" = p."Actor" AND m."Partition" = p."Partition"
+                WHERE m."Done" AND m."EventMatch" IS NULL AND m."KeptBy" = {(short)ParkKeepReason.Consumed}
                 LIMIT 2
             )
             SELECT m."Id", m."InboxScope" AS "Scope", m."Seq" AS "Sequence", sample."Bytes", m."Kind",
                 m."Start" AS "Header", m."Payload", m."Sender", m."Due", m."KeepUntil", m."Target", m."Partition", sample."Reference"
-            FROM sample JOIN "Messages" m ON m."Id" = sample."Id" AND m."InboxScope" = sample."InboxScope"
+            FROM sample JOIN "elsa_engine_message" m ON m."Id" = sample."Id" AND m."InboxScope" = sample."InboxScope"
                 AND m."Target" = sample."Target" AND m."Partition" = sample."Partition" AND m."EventMatch" IS NULL
             WHERE (SELECT COUNT(*) FROM sample) = 1 AND sample."Bytes" <= {RootContentBytes}
                 AND m."ReplyTo" IS NULL AND m."JobGeneration" = 0
@@ -98,11 +98,11 @@ public sealed partial class EfStore
     {
         long? keepUntil = input.Scope == RootSelfScope ? null : until;
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Messages" SET "Done" = false, "FoundationKeptBy" = NULL, "Seen" = 0, "Trial" = 0, "Attempts" = 0,
-                "FoundationReleasedBy" = {generation}, "KeepUntil" = {keepUntil}
+            UPDATE "elsa_engine_message" SET "Done" = false, "KeptBy" = NULL, "Seen" = 0, "Trial" = 0, "Attempts" = 0,
+                "ReleasedBy" = {generation}, "KeepUntil" = {keepUntil}
             WHERE "Target" = {input.Target} AND "Partition" = {input.Partition} AND "Id" = {input.Id}
                 AND "InboxScope" = {input.Scope} AND "Seq" = {input.Sequence} AND "EventMatch" IS NULL
-                AND "Done" AND "FoundationKeptBy" = {(short)ParkKeepReason.Consumed}
+                AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Consumed}
             """, token) == 1;
     }
 
@@ -112,7 +112,7 @@ public sealed partial class EfStore
         if (input is not { EventKey: { } key, EventWait: { } wait, EventId: { } id }) return;
         var digest = FoundationRootCreator.OperationDigest(id);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationParkSkippedEvents" ("Reference", "Key", "Wait", "Event")
+            INSERT INTO "elsa_engine_park_skipped_event" ("Reference", "Key", "Wait", "Event")
             VALUES ({reference}, {key}, {wait}, {digest}) ON CONFLICT DO NOTHING
             """, token);
     }
@@ -123,10 +123,10 @@ public sealed partial class EfStore
         if (references.Length == 0) return [];
         var digest = FoundationRootCreator.OperationDigest(eventId);
         FormattableString query = db.Database.IsNpgsql() ? (FormattableString)$"""
-            SELECT "Reference", "Wait" FROM "FoundationParkSkippedEvents"
+            SELECT "Reference", "Wait" FROM "elsa_engine_park_skipped_event"
             WHERE "Reference" = ANY({references}) AND "Key" = {key} AND "Event" = {digest}
             """ : $"""
-            SELECT "Reference", "Wait" FROM "FoundationParkSkippedEvents"
+            SELECT "Reference", "Wait" FROM "elsa_engine_park_skipped_event"
             WHERE "Reference" IN (SELECT value FROM json_each({Json.Write(references)})) AND "Key" = {key} AND "Event" = {digest}
             """;
         var rows = await db.Database.SqlQuery<SkippedEventWait>(query).ToListAsync(token);
@@ -138,7 +138,7 @@ public sealed partial class EfStore
     internal static async Task ClearSkippedParkEventsAsync(KernelDb db, string reference, CancellationToken token)
     {
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "FoundationParkSkippedEvents" WHERE "Reference" = {reference}
+            DELETE FROM "elsa_engine_park_skipped_event" WHERE "Reference" = {reference}
             """, token);
     }
 }

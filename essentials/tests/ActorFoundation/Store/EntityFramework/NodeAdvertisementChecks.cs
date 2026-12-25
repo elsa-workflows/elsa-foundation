@@ -18,7 +18,7 @@ internal static class NodeAdvertisementChecks
             var sql = db.GetService<ISqlGenerationHelper>();
             string Q(string name) => sql.DelimitIdentifier(name);
             // A writer from before the additive schema change does not mention any capability columns.
-            var insert = $"INSERT INTO {Q("Nodes")} ({Q("Id")}, {Q("SeenAt")}) VALUES ({{0}}, 0)";
+            var insert = $"INSERT INTO {Q("elsa_engine_node")} ({Q("Id")}, {Q("SeenAt")}) VALUES ({{0}}, 0)";
             await db.Database.ExecuteSqlRawAsync(insert, old);
         }
         Check(await Read(old) is { ReadableStoreSchema: "", ReadableMessageProtocol: "", ReadableJournalCodec: "", LeaseUntil: 0 },

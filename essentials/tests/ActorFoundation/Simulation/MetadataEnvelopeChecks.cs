@@ -9,7 +9,7 @@ internal static class MetadataEnvelopeChecks
     {
         const long now = 1_701_400_030_000;
         const int messageBytes = 16 * 1_024 * 1_024 - 48 * 1_024;
-        const int startBytes = messageBytes - 15 * 1_024;
+        const int startBytes = messageBytes - 16 * 1_024 + 256;
         const int eventBytes = messageBytes - 104 * 1_024;
         var fullMessage = new string('é', messageBytes / 2);
         var fullStart = new string('s', startBytes);
@@ -73,6 +73,13 @@ internal static class MetadataEnvelopeChecks
         check(overEvent.Outcome == Contract.AdmissionOutcome.Refused && fitEvent.Outcome == Contract.AdmissionOutcome.Accepted &&
             store.FoundationEvents[("metadata_outside", "event")].Payload == fullEvent,
             "outside event oversize is refused before admitting a publication or claiming its ID");
+        var names = new List<Contract.AdmissionOutcome>();
+        // SQL Server and MySQL take 'name ' for 'name', so a name cannot end with a space.
+        foreach (var name in new[] { new string('n', 256), new string('n', 257), "name ", " name" })
+            names.Add((await ingress.SendAsync(scope, new Contract.Target.Event(name), "named", Contract.Kinds.Event, "1")).Outcome);
+        check(names is [Contract.AdmissionOutcome.Accepted, Contract.AdmissionOutcome.Refused, Contract.AdmissionOutcome.Refused,
+                Contract.AdmissionOutcome.Accepted],
+            "a name takes at most 256 bytes and does not end with a space");
         var startTooWide = false;
         try { await ingress.SetStartAsync(scope, "new-life", "wait", normal with { Input = new string('a', 64 * 1_024 + 1) }); }
         catch (ArgumentException) { startTooWide = true; }
@@ -83,9 +90,9 @@ internal static class MetadataEnvelopeChecks
         store.SetFoundationEventStart(scope.Tenant, "old-start", Probe.LegacyWait, new(model.Type, "old-start"));
         var existing = Checkpoint(live);
         await store.SubscribeAsync(new SubscriptionRow("metadata_old-wait", existing.Id, Probe.LegacyWait, Creation: existing.Creation)
-            { FoundationTenant = scope.Tenant });
+            { Tenant = scope.Tenant });
         await store.SubscribeAsync(new SubscriptionRow("metadata_keep-wait", existing.Id, "keep", Creation: existing.Creation)
-            { FoundationTenant = scope.Tenant });
+            { Tenant = scope.Tenant });
         var oldStartRemoved = true;
         try { await ingress.SetStartAsync(scope, "old-start", Probe.LegacyWait, null); }
         catch (Contract.MetadataLimitExceeded) { oldStartRemoved = false; }
@@ -114,7 +121,7 @@ internal static class MetadataEnvelopeChecks
         await RefuseComposed(duplicateContent, "S-6 composed start: individually valid content exceeds the combined budget by one byte");
 
         var composedTurn = new DurableTurn(new TurnInput(worker, new Slot(), prior.Id, [], 0, new("probe", "definition"), now));
-        var senderAtLimit = new string('x', 1_024 + 160);
+        var senderAtLimit = new string('x', 256 + 160);
         var overSender = false;
         try { composedTurn.SendFromReceivedAddress(senderAtLimit + "x", new(prior.Id), "ok", null); }
         catch (MetadataLimitExceeded error)
@@ -157,7 +164,7 @@ internal static class MetadataEnvelopeChecks
         }
 
         const string oldPayload = "before-frame";
-        var old = new EventRow("metadata_signal", "old", oldPayload, now) { FoundationTenant = "metadata" };
+        var old = new EventRow("metadata_signal", "old", oldPayload, now) { Tenant = "metadata" };
         var encoded = new Message("old", new(prior.Id), Kinds.Publish, Json.Write(old));
         check(FoundationEventTicket.Decode(encoded) == old &&
             new string?[] { null, "", "x|:\u0001" }.All(payload =>
@@ -183,7 +190,7 @@ internal static class MetadataEnvelopeChecks
 
     private sealed class Probe(string fullEvent) : Contract.IActorType
     {
-        internal static readonly string LegacyWait = new('w', 1_025);
+        internal static readonly string LegacyWait = new('w', 257);
         private readonly string _overJob = new('<', 3 * 1_024 * 1_024);
 
         public string Type => "metadata";

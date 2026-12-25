@@ -11,52 +11,13 @@ namespace Elsa.Workflows.Publishing.Handlers;
 /// </summary>
 public sealed class CollectExecutableCompilation : IEventHandler<ExecutableCompilationCollecting>
 {
-    private readonly SourceRegistration[] _sources;
+    private readonly IExecutableCompilationSource[] _sources;
 
     public CollectExecutableCompilation(IEnumerable<IExecutableCompilationSource> sources)
-        : this(sources, [])
     {
-    }
-
-    public CollectExecutableCompilation(
-        IEnumerable<IExecutableCompilationSource> sources,
-        IEnumerable<IExecutableNodeMetadataSource> legacyMetadataSources)
-    {
-        ArgumentNullException.ThrowIfNull(sources);
-        ArgumentNullException.ThrowIfNull(legacyMetadataSources);
-
-        var registrations = sources
-            .Select(source => new SourceRegistration(
-                SourceIdentity(source),
-                source.GetContributionAsync))
-            .Concat(legacyMetadataSources.Select(source => new SourceRegistration(
-                SourceIdentity(source),
-                async (context, cancellationToken) =>
-                {
-                    var metadata = await source.GetMetadataAsync(
-                        new ExecutableNodeMetadataContext(context.Request, context.Source, context.RootActivity),
-                        cancellationToken)
-                        ?? throw new ArgumentException($"Executable metadata source '{SourceIdentity(source)}' returned null.");
-                    foreach (var item in metadata)
-                        ArgumentNullException.ThrowIfNull(item);
-
-                    return new ExecutableCompilationContribution(
-                        nodeMetadata: metadata.Select(item => new ExecutableNodeMetadataClaim(
-                            item.ExecutableNodeId,
-                            item.Key,
-                            item.Value)).ToArray());
-                })))
-            .OrderBy(source => source.Identity, StringComparer.Ordinal)
-            .ToArray();
-
-        var duplicateIdentity = registrations
-            .GroupBy(source => source.Identity, StringComparer.Ordinal)
-            .FirstOrDefault(group => group.Count() > 1)
-            ?.Key;
-        if (duplicateIdentity is not null)
-            throw new ArgumentException($"Executable compilation source identity '{duplicateIdentity}' is registered more than once.", nameof(sources));
-
-        _sources = registrations;
+        _sources = [.. sources.OrderBy(SourceIdentity, StringComparer.Ordinal)];
+        if (_sources.GroupBy(SourceIdentity, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } duplicate)
+            throw new ArgumentException($"Executable compilation source identity '{duplicate.Key}' is registered more than once.", nameof(sources));
     }
 
     public async Task Handle(ExecutableCompilationCollecting domainEvent, CancellationToken cancellationToken)
@@ -66,9 +27,10 @@ public sealed class CollectExecutableCompilation : IEventHandler<ExecutableCompi
         var contributions = new List<ExecutableCompilationContribution>(_sources.Length);
         foreach (var source in _sources)
         {
-            var contribution = await source.Read(domainEvent.Context, cancellationToken)
-                ?? throw new ArgumentException($"Executable compilation source '{source.Identity}' returned null.");
-            contributions.Add(contribution with { SourceIdentity = source.Identity });
+            var identity = SourceIdentity(source);
+            var contribution = await source.GetContributionAsync(domainEvent.Context, cancellationToken)
+                ?? throw new ArgumentException($"Executable compilation source '{identity}' returned null.");
+            contributions.Add(contribution with { SourceIdentity = identity });
         }
 
         Validate(domainEvent.Context.RootActivity, contributions);
@@ -220,12 +182,6 @@ public sealed class CollectExecutableCompilation : IEventHandler<ExecutableCompi
     private static string SourceIdentity(IExecutableCompilationSource source) =>
         source.GetType().FullName ?? source.GetType().Name;
 
-    private static string SourceIdentity(IExecutableNodeMetadataSource source) =>
-        source.GetType().FullName ?? source.GetType().Name;
-
     private sealed record OwnedValue(string Value, string Owner);
     private sealed record OwnedDependency(string ArtifactId, string ArtifactHash, string Owner);
-    private sealed record SourceRegistration(
-        string Identity,
-        Func<ExecutableCompilationContext, CancellationToken, ValueTask<ExecutableCompilationContribution>> Read);
 }

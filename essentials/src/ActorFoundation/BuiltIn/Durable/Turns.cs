@@ -252,7 +252,7 @@ public sealed class TurnOutcome(string instance)
     internal Slot? Slot;
     internal bool RestrictsJobEntry;
     internal bool FoundationWithholds;
-    internal FoundationHeaderChange? FoundationHeader;
+    internal FoundationHeaderChange? Header;
     internal bool OpensPark;
     internal bool ClearsPrivateTimersOnEnd;
     internal ParkKeepReason? FoundationKeep;
@@ -682,7 +682,7 @@ public sealed class DurableTurn
         if (_withdrawn.Contains((key, wait, foundationTenant))) return;
         _subscribed.Add(new SubscriptionRow(key, Id, wait, Creation: _input.Creation)
         {
-            FoundationTenant = foundationTenant,
+            Tenant = foundationTenant,
             FoundationKeepsEvents = keep && foundationTenant is not null
         });
         if (keep && foundationTenant is null) _kept.Add(_subscribed[^1]);
@@ -691,7 +691,7 @@ public sealed class DurableTurn
 
     internal void Unsubscribe(string key, string wait, string? tenant)
     {
-        var withdrawn = new SubscriptionRow(key, Id, wait, Creation: _input.Creation) { FoundationTenant = tenant };
+        var withdrawn = new SubscriptionRow(key, Id, wait, Creation: _input.Creation) { Tenant = tenant };
         // An actor whose row was never written (its first turn, or a turn still in memory) has no stored subscription: a wait
         // it subscribed in this turn and withdraws here is dropped, as a job it started and cancels is (#6923). A commit would
         // insert the rows and remove them again: every subscribe of that wait in this turn, before or after, ends withdrawn.
@@ -705,7 +705,7 @@ public sealed class DurableTurn
         _unsubscribed.Add(withdrawn);
 
         // Every row this turn subscribes carries the turn's own creation, so key, wait and tenant identify it.
-        bool Matches(SubscriptionRow row) => row.Key == key && row.Wait == wait && row.FoundationTenant == tenant;
+        bool Matches(SubscriptionRow row) => row.Key == key && row.Wait == wait && row.Tenant == tenant;
     }
 
     // NATIVE N1: the publish is a ticket to self, so "the inbox alone says what is owed" holds for it too.

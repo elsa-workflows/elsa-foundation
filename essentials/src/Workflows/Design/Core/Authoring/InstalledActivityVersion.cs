@@ -1,8 +1,6 @@
-extern alias ActivityContracts;
-
 using System.Reflection;
+using Elsa.Activities;
 using Elsa.Activities.Design.Core.Reconciliation;
-using Elsa.Activities.Runtime.Core.Attributes;
 
 namespace Elsa.Workflows;
 
@@ -11,11 +9,8 @@ internal static class InstalledActivityVersion
 {
     public static string IdOf(Type activity)
     {
-        if (activity.GetCustomAttribute<ActivityContracts::Elsa.Activities.ActivityAttribute>() is { } registered)
-            return ActivityCatalogStableIds.VersionId(registered.Type, ActivityContracts::Elsa.Activities.VersionAttribute.Of(activity))!;
-
-        var typeKey = ActivityTypeMetadata.GetDeclaredActivityType(activity)
+        var declaration = activity.GetCustomAttribute<ActivityAttribute>()
             ?? throw new ArgumentException($"'{activity}' is not an activity: it has no [Activity] attribute with a type key.");
-        return ActivityCatalogStableIds.VersionId(typeKey, ActivityTypeMetadata.GetRegisteredVersion(activity))!;
+        return ActivityCatalogStableIds.VersionId(declaration.Type, VersionAttribute.Of(activity))!;
     }
 }

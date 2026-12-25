@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Serialization.Core;
 using Elsa.Activities.Graph.Releases;
-using WellKnownRuntimeActivityConsumers = Elsa.Activities.Runtime.Core.Models.WellKnownRuntimeActivityConsumers;
+using WellKnownRuntimeActivityConsumers = Elsa.Workflows.Runtime.Core.Models.WellKnownRuntimeActivityConsumers;
 using Elsa.Workflows.Publishing.Releases.Core;
 using Elsa.Workflows.Publishing.Releases.Runtime.Core;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -136,7 +136,7 @@ public sealed class NativeGraphOwnerVerificationTests
         change(template); var root = template["root"]!; var payload = root["descriptorPayload"]!;
         root["activityContract"]!["descriptorPayload"] = payload.DeepClone();
         var contract = source.Root.ActivityContract!;
-        var changedContract = new Elsa.Activities.Runtime.Core.Models.ActivityContract(contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind,
+        var changedContract = new Elsa.Workflows.Runtime.Core.Models.ActivityContract(contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind,
             JsonSerializer.SerializeToElement(payload), contract.Inputs.Values, contract.Result, contract.Outcomes, contract.Activation, contract.SideEffectProfile, contract.SupportsBackgroundExecution);
         root["activityContract"]!["schemaFingerprint"] = changedContract.SchemaFingerprint;
         return new Replaced(original, member, System.Text.Encoding.UTF8.GetBytes(document.ToJsonString()));

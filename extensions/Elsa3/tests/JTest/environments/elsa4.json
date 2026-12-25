@@ -21,6 +21,10 @@
         "rootSubStatus": "Finished",
         "writeHttpResponseStatus": "Completed"
     },
+    "unreachedJoin": {
+        "httpStatusCode": 204,
+        "status": "Finished"
+    },
     "xmlRequestBodyStatusCode": 415,
     "acceptedStatusCode": 202,
     "dispatchOutputName": "Output",

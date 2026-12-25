@@ -1,18 +1,8 @@
-/* The page owns the density, so every list has the same rows. */
-.studio-collection-results {
-  container-type: inline-size;
-  --studio-row-height: 36px;
-  --studio-table-header-height: 36px;
-}
+.studio-collection-results { container-type: inline-size; }
 
 .studio-collection-results :is(th, td) { padding-block: var(--studio-space-1); }
 
 .studio-collection-results :is(th, [data-kind]) { white-space: nowrap; }
-
-.studio-collection-results thead th {
-  background: var(--studio-surface-muted);
-  font-weight: 500;
-}
 
 .studio-collection-results td:first-child {
   width: 40%;

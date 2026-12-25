@@ -1,11 +1,10 @@
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Integrations.Connectors.Microsoft365.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
-[Activity(Icon = "upload")]
+[Activity("Microsoft365.UploadFile", Icon = "upload")]
 [Version("1.0.0")]
 [RefusesSecretBinding(nameof(Content), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class UploadFile(
@@ -31,19 +30,17 @@ public sealed class UploadFile(
     [ActivityInput(Key = nameof(UserId), DisplayName = "User id", Tier = InputTier.Optional, Description = "User id or UPN when Drive id is empty. Default /me/drive. Requires Files.ReadWrite (or Sites.ReadWrite.All for SharePoint drives).")]
     public string? UserId { get; set; }
 
-    protected override async ValueTask<ActivityTransition<GraphDriveItem>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         if (Content is null)
         {
-            return ActivityTransition.Fault<GraphDriveItem>(
-                new ActivityFault(Microsoft365ErrorCodes.InvalidInput, "Upload File requires Content bytes."));
+            return Fault(Microsoft365ErrorCodes.InvalidInput, "Upload File requires Content bytes.");
         }
 
         var path = ResolveItemPath();
         if (string.IsNullOrWhiteSpace(path))
         {
-            return ActivityTransition.Fault<GraphDriveItem>(
-                new ActivityFault(Microsoft365ErrorCodes.InvalidInput, "Upload File requires Item path or File name."));
+            return Fault(Microsoft365ErrorCodes.InvalidInput, "Upload File requires Item path or File name.");
         }
 
         try
@@ -56,7 +53,6 @@ public sealed class UploadFile(
                     Content,
                     conflictBehavior,
                     Connection,
-                    context,
                     context.CancellationToken,
                     string.IsNullOrWhiteSpace(DriveId) ? Microsoft365Scopes.FilesReadWrite : Microsoft365Scopes.SitesReadWriteAll)
                 .ConfigureAwait(false);
@@ -67,7 +63,7 @@ public sealed class UploadFile(
                 item = item with { Name = Microsoft365Paths.FileNameFromPath(path) };
             }
 
-            return ActivityTransition.Complete(item);
+            return Complete(item);
         }
         catch (Microsoft365ApiException exception)
         {

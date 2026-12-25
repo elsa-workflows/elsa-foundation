@@ -24,11 +24,11 @@ public sealed partial class EfStore
         // On overflow the caller falls back to the existing partition batches.
         var query = scan switch
         {
-            WorkerScan.Queued => """SELECT "Partition" AS "Value" FROM "FoundationWorkerAssignments" WHERE "Tenant" = {0} AND "Slot" IS NULL AND "ReceiptUntil" IS NULL LIMIT {1} /* sparse-queued */""",
+            WorkerScan.Queued => """SELECT "Partition" AS "Value" FROM "elsa_engine_worker_assignment" WHERE "Tenant" = {0} AND "Slot" IS NULL AND "ReceiptUntil" IS NULL LIMIT {1} /* sparse-queued */""",
             // Every pending result holds a slot. Count even unreported grants against the raw limit,
             // so this lookup uses the tenant-first slot index rather than scanning other tenants' results.
-            WorkerScan.Staged => """SELECT CASE WHEN "PendingResult" IS NOT NULL THEN "Partition" END AS "Value" FROM "FoundationWorkerAssignments" WHERE "Tenant" = {0} AND "Slot" IS NOT NULL ORDER BY "OriginPartition", "OriginActor", "OriginCreation", "Slot" LIMIT {1} /* sparse-staged */""",
-            WorkerScan.Assigned => """SELECT "OriginPartition" AS "Value" FROM "FoundationWorkerAssignments" WHERE "Tenant" = {0} AND "Slot" IS NOT NULL LIMIT {1} /* sparse-assigned */""",
+            WorkerScan.Staged => """SELECT CASE WHEN "PendingResult" IS NOT NULL THEN "Partition" END AS "Value" FROM "elsa_engine_worker_assignment" WHERE "Tenant" = {0} AND "Slot" IS NOT NULL ORDER BY "OriginPartition", "OriginActor", "OriginCreation", "Slot" LIMIT {1} /* sparse-staged */""",
+            WorkerScan.Assigned => """SELECT "OriginPartition" AS "Value" FROM "elsa_engine_worker_assignment" WHERE "Tenant" = {0} AND "Slot" IS NOT NULL LIMIT {1} /* sparse-assigned */""",
             _ => throw new ArgumentOutOfRangeException(nameof(scan))
         };
         var scopes = await db.Database.SqlQueryRaw<int?>(query, tenant, JobWorkers.ScopeBatchSize + 1).ToArrayAsync(token);
@@ -55,7 +55,7 @@ public sealed partial class EfStore
         var query = $$"""
             SELECT s.id AS "Value" FROM unnest({0}::integer[]) AS s(id)
             CROSS JOIN LATERAL (
-                SELECT 1 FROM "FoundationWorkerAssignments" a
+                SELECT 1 FROM "elsa_engine_worker_assignment" a
                 WHERE a."Tenant" = {1} AND {{predicate}} LIMIT 1
             ) present
             """;
@@ -70,9 +70,9 @@ public sealed partial class EfStore
         return await CountAsync();
 
         Task<WorkerJobCount> CountAsync() => db.Database.SqlQuery<WorkerJobCount>($"""
-            SELECT CAST((SELECT count(*) FROM (SELECT 1 FROM "FoundationWorkerAssignments"
+            SELECT CAST((SELECT count(*) FROM (SELECT 1 FROM "elsa_engine_worker_assignment"
                     WHERE "Tenant" = {tenant} AND "Slot" IS NULL AND "ReceiptUntil" IS NULL LIMIT {limit}) w) AS integer) AS "Waiting",
-                CAST((SELECT count(*) FROM (SELECT 1 FROM "FoundationWorkerAssignments"
+                CAST((SELECT count(*) FROM (SELECT 1 FROM "elsa_engine_worker_assignment"
                     WHERE "Tenant" = {tenant} AND "Slot" IS NOT NULL LIMIT {limit}) r) AS integer) AS "Running"
             """).SingleAsync(token);
     }
@@ -94,11 +94,11 @@ public sealed partial class EfStore
         {
             var rows = await db.Database.SqlQuery<QueuedWorkerRow>($"""
                 SELECT "Actor", "Creation", "Generation", "JobKey", "AttemptNumber", "Deadline",
-                    (SELECT COUNT(*) FROM "FoundationWorkerAssignments" active
+                    (SELECT COUNT(*) FROM "elsa_engine_worker_assignment" active
                         WHERE active."Slot" IS NOT NULL AND active."Tenant" = q."Tenant"
                             AND active."OriginPartition" = q."OriginPartition" AND active."OriginActor" = q."OriginActor"
                             AND active."OriginCreation" = q."OriginCreation") AS "OccupiedSlots"
-                FROM "FoundationWorkerAssignments" q
+                FROM "elsa_engine_worker_assignment" q
                 WHERE "Tenant" = {tenant} AND "Partition" = {partition}
                     AND "Slot" IS NULL AND "ReceiptUntil" IS NULL
                     AND ("Actor", "Creation", "Generation") > ({after?.Actor ?? ""}, {after?.Creation ?? 0}, {after?.Generation ?? 0})
@@ -125,18 +125,18 @@ public sealed partial class EfStore
             var job = candidate.Job;
             if (job.Creation != 1) return null;
             var birth = await db.Database.SqlQuery<DispatchBirth>($"""
-                SELECT i."FoundationHeader" AS "Header", b."Executable", b."Reference", i."Fault", a."Deadline",
+                SELECT i."Header", b."Executable", b."Reference", i."Fault", a."Deadline",
                     i."Parent", b."Fingerprint", b."Creator", a."OriginPartition", a."OriginActor", a."OriginCreation"
-                FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
+                FROM "elsa_engine_worker_assignment" a JOIN "elsa_engine_root" b ON b."Tenant" = a."Tenant"
                     AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
-                JOIN "Instances" i ON i."Id" = {job.Actor} AND i."Partition" = a."Partition"
-                    AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
+                JOIN "elsa_engine_actor" i ON i."Id" = {job.Actor} AND i."Partition" = a."Partition"
+                    AND i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
                 WHERE a."Tenant" = {job.Tenant} AND a."Partition" = {job.Partition} AND a."Actor" = {job.Actor}
                     AND a."Creation" = {job.Creation} AND a."Generation" = {job.Generation}
                     AND a."JobKey" = {DurableKeyJson.Write(job.Key)} AND a."AttemptNumber" = {candidate.PriorAttempt}
                     AND a."Slot" IS NULL AND a."ReceiptUntil" IS NULL AND a."Deadline" > {now}
-                    AND i."FoundationHeader" IS NOT NULL AND NOT i."Retired" AND NOT i."Suspended"
-                    AND i."Status" = {(int)InstanceStatus.Running} AND i."FoundationParkAt" IS NULL
+                    AND i."Header" IS NOT NULL AND NOT i."Retired" AND NOT i."Suspended"
+                    AND i."Status" = {(int)InstanceStatus.Running} AND i."ParkAt" IS NULL
                 """).SingleOrDefaultAsync(token);
             if (birth is null) return null;
             var header = DurableKeyJson.Read<RootHeader>(birth.Header);
@@ -168,7 +168,7 @@ public sealed partial class EfStore
             if (RootJobTicket.Read(message, job.Actor, header.Model, timed: true) is not { } ticket ||
                 ticket.Key != job.Key || ticket.Deadline != birth.Deadline) return null;
             var state = header.Model != scheduleType ? null : await db.Database.SqlQuery<byte[]>(
-                $"""SELECT "FoundationStateWire" AS "Value" FROM "Instances" WHERE "Id" = {job.Actor} AND "FoundationStateWire" IS NOT NULL""").SingleOrDefaultAsync(token);
+                $"""SELECT "StateWire" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {job.Actor} AND "StateWire" IS NOT NULL""").SingleOrDefaultAsync(token);
             return new(candidate, header.Model, ticket.Arguments, message.Payload!,
                 new(birth.Reference, header.Model, header.TypeData, header.Labels, birth.Parent, birth.Fault, generated), birth.Deadline,
                 state is null ? null : RootSelfContent.Decode(state), origin);
@@ -196,7 +196,7 @@ public sealed partial class EfStore
             var rows = await db.Database.SqlQuery<ActiveWorkerRow>($"""
                 SELECT "OriginActor", "OriginCreation", "Slot", "Partition", "Actor", "Creation", "Generation", "JobKey",
                     "Worker", "Attempt", "AttemptNumber", "LeaseUntil", "Deadline", "PendingResult" IS NOT NULL AS "HasPendingCompletion"
-                FROM "FoundationWorkerAssignments"
+                FROM "elsa_engine_worker_assignment"
                 WHERE "Tenant" = {tenant} AND "OriginPartition" = {originPartition} AND "Slot" IS NOT NULL
                     AND ("OriginActor", "OriginCreation", "Slot") > ({after?.Origin ?? ""}, {after?.Creation ?? 0}, {after?.Slot ?? 0})
                 ORDER BY "OriginActor", "OriginCreation", "Slot" LIMIT {limit}

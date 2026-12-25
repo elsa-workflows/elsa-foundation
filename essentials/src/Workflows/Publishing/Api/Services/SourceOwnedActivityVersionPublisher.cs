@@ -9,11 +9,9 @@ using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Exceptions;
 using Elsa.Activities.Design.Core.Reconciliation;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Core.Services;
-using Elsa.Activities.Runtime.Contracts;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -32,7 +30,7 @@ namespace Elsa.Workflows.Publishing.Api.Services;
 /// Studio draft is: validated by <see cref="IActivityDraftValidator"/>, compiled through the provider compiler (which runs
 /// the provider's own gates, such as a model capability check), and checked for storage and runtime readiness. A version
 /// any of that refuses is not written; its diagnostics are returned for the reconciler to record. Content whose provider key
-/// no compiler owns (such as <c>elsa.clr-activity</c>) keeps the source-owned root compiled by <see cref="ExecutableNodeCompiler"/>.
+/// no compiler owns (an installed activity) keeps the source-owned root compiled by <see cref="ExecutableNodeCompiler"/>.
 /// </para>
 /// <para>
 /// Content that uses other activity versions commits one dependency edge per occurrence with its publication, as a Studio
@@ -50,7 +48,7 @@ public sealed class SourceOwnedActivityVersionPublisher(
     IEnumerable<IActivityTemplateProviderCompiler>? providerCompilers = null,
     IActivityTemplateCompiler? templateCompiler = null,
     IActivityDraftValidator? validator = null,
-    IEnumerable<IActivityActivationStrategy>? activityActivationStrategies = null,
+    IEnumerable<IRuntimeActivityConsumerCapability>? activityConsumers = null,
     IRuntimeDurableValueStorageDriverRegistry? storageDrivers = null,
     IActivityPublicationCandidateEvaluator? publicationEvaluator = null,
     IActivityPublicationReadiness? readiness = null,
@@ -60,7 +58,7 @@ public sealed class SourceOwnedActivityVersionPublisher(
     public const string SubjectKind = "ActivitySourceVersion";
 
     private readonly IActivityTemplateProviderCompiler[] _providerCompilers = providerCompilers?.ToArray() ?? [];
-    private readonly IActivityPublicationReadiness _readiness = readiness ?? new ActivityPublicationReadiness(activityActivationStrategies, storageDrivers);
+    private readonly IActivityPublicationReadiness _readiness = readiness ?? new ActivityPublicationReadiness(activityConsumers ?? [], storageDrivers);
     private readonly IActivityCatalogProjection _catalogProjection = catalogProjection ?? new ActivityCatalogProjection();
     private IActivityPublicationCandidateEvaluator? _evaluator = publicationEvaluator;
 
@@ -313,7 +311,7 @@ public sealed class SourceOwnedActivityVersionPublisher(
         [new(code, ActivityDiagnosticSeverity.Error, message, subject, Remediation: remediation, Metadata: new Dictionary<string, string>(StringComparer.Ordinal))],
         false);
 
-    /// <summary>The single-node template of content no provider compiler owns: its root is the CLR or JSON source's own descriptor.</summary>
+    /// <summary>The single-node template of content no provider compiler owns: its root is the source's own descriptor.</summary>
     private ExecutableActivityTemplate CompileSourceOwnedTemplate(
         ActivityDefinitionVersion catalogVersion,
         IActivityDefinitionVersion version,
@@ -321,11 +319,6 @@ public sealed class SourceOwnedActivityVersionPublisher(
     {
         var root = nodeCompiler.CompileSourceOwnedRoot(catalogVersion);
         ActivityTemplateDataSelectionGuard.Validate(root, version.Inputs.Select(input => input.Name), hasSourceAnalysis: false);
-        var resumeTargets = nodeCompiler.BuildResumeTargets(root)
-            .ToDictionary(
-                x => x.Key,
-                x => x.Value with { LocalResumeTargetId = x.Value.LocalResumeTargetId ?? x.Value.ResumeTargetId },
-                StringComparer.Ordinal);
         var providerFingerprint = ExecutableActivityTemplateBehaviorHasher.ComputeCanonicalValueHash(new
         {
             version.ProviderKey,
@@ -336,7 +329,7 @@ public sealed class SourceOwnedActivityVersionPublisher(
         });
         var templateHash = ExecutableActivityTemplateBehaviorHasher.Compute(
             root,
-            resumeTargets,
+            new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal),
             [],
             [],
             [new(version.ConsumerKey, version.ConsumerSchemaVersion)],
@@ -347,7 +340,7 @@ public sealed class SourceOwnedActivityVersionPublisher(
             $"activity-template-{templateHash["sha256:".Length..]}",
             templateHash,
             root,
-            resumeTargets,
+            new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal),
             [],
             [],
             [new(version.ConsumerKey, version.ConsumerSchemaVersion)],

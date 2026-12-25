@@ -6,8 +6,6 @@ Each activity is one class on `Elsa.Activities.Contracts`. `ActivitiesPrimitives
 `services.AddActivity<T>()`, which derives the descriptor that publication, validation and execution share.
 `WriteLine` is the smallest example: one `[ActivityInput]` property and one `ExecuteAsync` method.
 
-The feature also registers `ClrActivityActivator` for activities that have not moved to the public contract yet.
-
 ## `Log`
 
 `Log` writes one entry to the host's logging through `ILoggerFactory` (spec 1254). Its inputs are all optional:

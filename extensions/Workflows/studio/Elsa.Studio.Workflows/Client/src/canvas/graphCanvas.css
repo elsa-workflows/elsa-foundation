@@ -12,8 +12,8 @@
     inset 0 1px 0 color-mix(in srgb, white 42%, transparent);
   color: var(--wf-text);
   padding: 10px 11px;
-  transition: border-color var(--transition-fast, 0.15s ease),
-    box-shadow var(--transition-fast, 0.15s ease);
+  transition: border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .wf-node:hover:not(.selected) {
@@ -50,10 +50,8 @@ html[data-theme-appearance="high-contrast"] .wf-node[data-trigger-enabled="true"
 }
 
 .react-flow__node:focus-visible .wf-node {
-  border-color: var(--studio-focus);
-  box-shadow:
-    0 0 0 3px var(--studio-focus),
-    var(--wf-shadow-menu);
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 3px;
 }
 
 .wf-node-content {
@@ -247,7 +245,7 @@ button.wf-node-slot-badge:focus-visible {
   border: 0;
   border-radius: 999px;
   background: transparent;
-  transition: background var(--transition-fast, 0.15s ease);
+  transition: background 0.15s ease;
 }
 
 .wf-node .react-flow__resize-control.wf-node-resize-control.line.right:hover,
@@ -327,7 +325,7 @@ button.wf-node-slot-badge:focus-visible {
   border: 1px solid var(--wf-border);
   border-radius: var(--wf-radius-sm);
   background: var(--wf-panel);
-  box-shadow: var(--shadow-sm, 0 1px 3px rgba(15, 23, 42, 0.08));
+  box-shadow: var(--studio-shadow-sm);
   opacity: 0;
   padding: 2px;
   pointer-events: auto;
@@ -433,8 +431,8 @@ button.wf-node-slot-badge:focus-visible {
   height: 20px;
   border-radius: 999px;
   background: var(--wf-warning);
-  color: var(--warning-foreground, #ffffff);
-  box-shadow: var(--wf-shadow-sm, 0 2px 6px rgba(15, 23, 42, 0.25));
+  color: var(--studio-warning-text);
+  box-shadow: var(--wf-shadow-sm);
   z-index: 2;
 }
 
@@ -459,10 +457,10 @@ button.wf-node-slot-badge:focus-visible {
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--wf-accent);
-  color: var(--primary-foreground, #ffffff);
+  color: var(--studio-accent-text);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.03em;
-  box-shadow: var(--wf-shadow-sm, 0 2px 6px rgba(15, 23, 42, 0.25));
+  box-shadow: var(--wf-shadow-sm);
   z-index: 2;
 }

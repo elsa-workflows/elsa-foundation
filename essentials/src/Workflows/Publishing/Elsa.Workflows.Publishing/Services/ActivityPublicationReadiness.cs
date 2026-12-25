@@ -1,30 +1,19 @@
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Contracts;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Publishing.Core.Models;
+using Elsa.Workflows.Publishing.Core.Services;
 
 namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>The same selected Runtime and durable-storage readiness for draft, Agent and Workflow publication.</summary>
 public sealed class ActivityPublicationReadiness(
-    IEnumerable<IActivityActivationStrategy>? strategies,
-    IRuntimeDurableValueStorageDriverRegistry? storageDrivers,
-    IEnumerable<IRuntimeActivityConsumerCapability> consumers) : IActivityPublicationReadiness
+    IEnumerable<IRuntimeActivityConsumerCapability> consumers,
+    IRuntimeDurableValueStorageDriverRegistry? storageDrivers = null) : IActivityPublicationReadiness
 {
-    public ActivityPublicationReadiness(IEnumerable<IActivityActivationStrategy>? strategies = null, IRuntimeDurableValueStorageDriverRegistry? storageDrivers = null)
-        : this(strategies, storageDrivers, [])
-    {
-    }
-
-    // Engine-owned operations advertise a consumer capability without activating a CLR activity.
-    private readonly ILookup<string, string> _schemasByConsumer = (strategies ?? [])
-        .SelectMany(s => s.SupportedSchemaVersions.Select(schema => (s.ConsumerKey, Schema: schema)))
-        .Concat(consumers.SelectMany(c => c.SupportedSchemaVersions.Select(schema => (c.ConsumerKey, Schema: schema))))
+    private readonly ILookup<string, string> _schemasByConsumer = consumers
+        .SelectMany(c => c.SupportedSchemaVersions.Select(schema => (c.ConsumerKey, Schema: schema)))
         .Distinct().OrderBy(x => x.Schema, StringComparer.Ordinal)
         .ToLookup(x => x.ConsumerKey, x => x.Schema, StringComparer.Ordinal);
 

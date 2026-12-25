@@ -177,9 +177,9 @@ internal static class NativeChildSettlementCancelChecks
             string[] references;
             await using (var db = open())
                 references = await db.Database.SqlQuery<string>($"""
-                    SELECT child."FoundationReference" AS "Value" FROM "Instances" child
-                    JOIN "Instances" parent ON child."Parent" = parent."Id" AND child."FoundationTenant" = parent."FoundationTenant"
-                    WHERE parent."FoundationReference" = {parent.Id} AND parent."FoundationTenant" = {scope.Tenant}
+                    SELECT child."Reference" AS "Value" FROM "elsa_engine_actor" child
+                    JOIN "elsa_engine_actor" parent ON child."Parent" = parent."Id" AND child."Tenant" = parent."Tenant"
+                    WHERE parent."Reference" = {parent.Id} AND parent."Tenant" = {scope.Tenant}
                     """).ToArrayAsync(token);
             var children = new Dictionary<string, Contract.ActorRef>();
             foreach (var reference in references)
@@ -217,7 +217,7 @@ internal static class NativeChildSettlementCancelChecks
     {
         await using var db = open();
         return (await db.Database.SqlQuery<string?>($"""
-            SELECT "Children" AS "Value" FROM "Instances" WHERE "FoundationReference" = {run.Id} AND "FoundationTenant" = {scope.Tenant}
+            SELECT "Children" AS "Value" FROM "elsa_engine_actor" WHERE "Reference" = {run.Id} AND "Tenant" = {scope.Tenant}
             """).ToListAsync(token)).Single();
     }
 
@@ -225,7 +225,7 @@ internal static class NativeChildSettlementCancelChecks
     {
         await using var db = open();
         return await db.Database.SqlQuery<int>($"""
-            SELECT CAST(count(*) AS integer) AS "Value" FROM "FoundationRootChildCascades" WHERE "Reference" = {run.Id}
+            SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_child_cascade" WHERE "Reference" = {run.Id}
             """).SingleAsync(token);
     }
 
@@ -234,9 +234,9 @@ internal static class NativeChildSettlementCancelChecks
     {
         await using var db = open();
         return await db.Database.SqlQuery<int>($"""
-            SELECT CAST(count(*) AS integer) AS "Value" FROM "Subscriptions" wait
-            JOIN "Instances" run ON wait."Instance" = run."Id"
-            WHERE run."FoundationReference" = {run.Id} AND run."FoundationTenant" = {scope.Tenant}
+            SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_subscription" wait
+            JOIN "elsa_engine_actor" run ON wait."Actor" = run."Id"
+            WHERE run."Reference" = {run.Id} AND run."Tenant" = {scope.Tenant}
             """).SingleAsync(token);
     }
 
@@ -246,9 +246,9 @@ internal static class NativeChildSettlementCancelChecks
     {
         await using var db = open();
         return await db.Database.SqlQuery<int>($"""
-            SELECT CAST(count(*) AS integer) AS "Value" FROM "Messages" pending
-            JOIN "Instances" run ON pending."Target" = run."Id"
-            WHERE run."FoundationReference" = {run.Id} AND run."FoundationTenant" = {scope.Tenant} AND NOT pending."Done"
+            SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_message" pending
+            JOIN "elsa_engine_actor" run ON pending."Target" = run."Id"
+            WHERE run."Reference" = {run.Id} AND run."Tenant" = {scope.Tenant} AND NOT pending."Done"
             """).SingleAsync(token);
     }
 
@@ -257,7 +257,7 @@ internal static class NativeChildSettlementCancelChecks
     {
         await using var db = open();
         return await db.Database.SqlQuery<long>($"""
-            SELECT "Revision" AS "Value" FROM "Instances" WHERE "FoundationReference" = {run.Id} AND "FoundationTenant" = {scope.Tenant}
+            SELECT "Revision" AS "Value" FROM "elsa_engine_actor" WHERE "Reference" = {run.Id} AND "Tenant" = {scope.Tenant}
             """).SingleAsync(token);
     }
 

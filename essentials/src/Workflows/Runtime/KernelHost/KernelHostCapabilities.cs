@@ -1,4 +1,4 @@
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
@@ -17,7 +17,7 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// bounds, past which the workflow faults (<c>native.burst.limit</c>).
 /// </param>
 public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers = true, bool Children = true, bool SelfSends = true,
-    bool RequestWaits = true) : IRuntimeActivityCapabilities
+    bool RequestWaits = true)
 {
     /// <summary>A host whose foundation runs the complete built-in workflow capability set.</summary>
     public static KernelHostCapabilities All { get; } = new();

@@ -1,4 +1,3 @@
-using Elsa.Agent.Core.DependencyInjection;
 using Elsa.Agent.Core.Contracts;
 using Elsa.Agent.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Persistence.EntityFramework;
@@ -13,14 +12,8 @@ namespace Elsa.Agent.Persistence.EntityFrameworkCore.DependencyInjection;
 public static class AgentEntityFrameworkCoreRegistration
 {
     private static readonly EfModuleBinding Binding = EfModuleBinding.For(typeof(AgentDbContext));
-    public static IServiceCollection AddAgentEntityFrameworkCore(this IServiceCollection services, AgentEntityFrameworkCoreOptions options)
-    {
-        services.AddAgentSourcesEntityFrameworkCore(options);
-        services.AddAgentTurnStore<AgentDbContext>();
-        return services;
-    }
 
-    /// <summary>Source authoring persistence without installing the model-turn runtime.</summary>
+    /// <summary>Installs the source tables in the module-owned context of the selected provider.</summary>
     public static IServiceCollection AddAgentSourcesEntityFrameworkCore(this IServiceCollection services, AgentEntityFrameworkCoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -51,15 +44,7 @@ public static class AgentEntityFrameworkCoreRegistration
         services.AddPersistenceCore();
         return services;
     }
-    /// <summary>Uses fresh owned write contexts; the caller's tracked work and transaction are not enlisted.</summary>
-    public static IServiceCollection AddAgentTurnStore<TContext>(this IServiceCollection services) where TContext : DbContext
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        services.ReplaceAgentTurnStore(provider => new EfAgentTurnStore(provider.GetRequiredService<TContext>(),
-            provider.GetRequiredService<IPersistenceAccessContextAccessor>()));
-        services.AddPersistenceCore();
-        return services;
-    }
+
     private static void AddContext<TContext>(IServiceCollection services, AgentEntityFrameworkCoreOptions options) where TContext : AgentDbContext
     {
         Binding.AddContext<TContext>(services, options.Pooling, (provider, builder) => Binding.Apply(builder, provider,

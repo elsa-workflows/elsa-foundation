@@ -108,7 +108,7 @@ public sealed class BpmnElement
 
     /// <summary>
     /// Set only on a <b>compensation boundary event</b> (a <c>boundaryEvent</c> whose single event definition is
-    /// <see cref="BpmnEventDefinitionTypes.Compensation"/>): the element id of its
+    /// <c>compensation</c>): the element id of its
     /// <see cref="IsForCompensation"/> handler. This models the BPMN boundary→handler association;
     /// <c>null</c> on every other element.
     /// </summary>

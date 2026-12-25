@@ -1,4 +1,4 @@
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using System.Buffers.Binary;
 using System.Collections.ObjectModel;
 using System.Security.Cryptography;
@@ -398,20 +398,6 @@ public sealed record ActivityExecutionHierarchyRecord(
     long ExecutionSequence,
     ActivityExecutionHierarchyItem Item);
 
-public sealed record ActivityExecutionHierarchyCursorState(
-    string TenantScope,
-    string AuthorizationProfile,
-    string WorkflowExecutionId,
-    string RootActivityExecutionId,
-    IReadOnlyList<ActivityExecutionHierarchyInclude> Include,
-    int EffectiveLimit,
-    long CommittedThroughSequence,
-    long LastExecutionSequence,
-    string LastActivityExecutionId,
-    int SchemaVersion = 1,
-    string? ProviderContinuation = null,
-    string? RootSnapshotFingerprint = null);
-
 public sealed record ActivityExecutionCursorFailureMetadata(
     string CursorClass,
     ActivityExecutionCursorBindingState BoundaryBinding,
@@ -443,33 +429,3 @@ public sealed class ActivityExecutionHierarchyCursorException(
     public ActivityExecutionHierarchyCursorFailure Failure { get; } = failure;
     public ActivityExecutionCursorFailureMetadata? Metadata { get; } = metadata;
 }
-
-public sealed record ActivityExecutionLayout(
-    string WorkflowExecutionId,
-    string ActivityExecutionId,
-    string ArtifactId,
-    string SourceReferenceId,
-    ActivityExecutionLayoutSelection Selection,
-    ActivityInvocationOrigin BoundaryOrigin,
-    string TemplateHash,
-    IReadOnlyList<ExecutableActivityLayoutRecord> Nodes,
-    IReadOnlyList<ActivityExecutionLayoutConnection> Connections,
-    IReadOnlyList<ActivityExecutionNestedBoundaryLayout> NestedBoundaries)
-{
-    public IReadOnlyList<WorkflowExecutableActivityPresentationRecord> ActivityPresentation { get; init; } = [];
-}
-
-public enum ActivityExecutionLayoutSelection
-{
-    ExecutedReference,
-    Automatic
-}
-
-public sealed record ActivityExecutionLayoutConnection(
-    ActivityExecutionLayoutEndpoint Source,
-    ActivityExecutionLayoutEndpoint Target,
-    IReadOnlyList<ActivityExecutionLayoutVertex>? Vertices);
-
-public sealed record ActivityExecutionLayoutEndpoint(string ExecutableNodeId, string? Port);
-public sealed record ActivityExecutionLayoutVertex(double X, double Y);
-public sealed record ActivityExecutionNestedBoundaryLayout(string ActivityExecutionId, string ExecutableNodeId, string TemplateHash, bool LayoutAvailable);

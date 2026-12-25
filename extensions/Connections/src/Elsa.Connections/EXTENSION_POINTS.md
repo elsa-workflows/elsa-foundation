@@ -18,31 +18,10 @@ Use `services.AddConnections()` to register defaults, then replace these service
   `ConnectionConflictException` and writes nothing. Its expected-version `DeleteAsync` deletes only while
   the stored version equals the expected one, atomically. Derive the replacement's tests from
   `ConnectionRepositoryContractTests` in `extensions/Connections/tests/Tests/`.
-- `IConnectionManager` for lifecycle. A replacement must keep the compare-and-swap contract on
-  `IConnectionRepository.SaveAsync`, and the exception contract in the `IConnectionManager` XML docs:
-  `ArgumentException` (HTTP 400), `ConnectionConflictException` (409), `ConnectionUnavailableException`,
-  `ConnectionStoreException` for a store failure before the save is confirmed (500), and
-  `ConnectionCredentialWriteException` for a failure after it (500). The default manager's write ordering and
-  error classification are documented on `DefaultConnectionManager`. Known limits:
-  - A replaced secret that cannot be deleted after a committed save is reported as a 500 although the update was
-    saved; after a conflicted rotation that cleanup failure is logged and not returned, and the replaced secret stays
-    Active and unreferenced (#2855 item 2.2).
-  - `DeleteAsync` deletes the owned secrets before the connection row, without a compare-and-swap (#2855 item 2.4).
-  - A create's rollback deletes its row only at the version it added it at, so a connection saved since is kept.
-    A row that another request deleted and a second create re-added, still unsaved, is at that same version and
-    can be deleted; that second create's save then fails with 409 and rolls itself back (#2855 item 2.1).
-  - A create's or update's rollback keeps an owned secret a stored connection still references, but that check only
-    protects a commit the next read can see. When a durable store fails with the commit's outcome unknown and the
-    commit is not yet visible, the rollback can delete a secret the committed row uses, so the connection fails to
-    resolve that credential. Retrying the create or update with the inline value writes the secret again. The
-    in-memory repository commits visibly or not at all; adding durable metadata does not resolve this limit.
-  - A custom `ISecretAuditSink` that throws after Secrets committed a write makes that write look failed: it is
-    reported as not written (500), or as a false 409 when the failure reads as a concurrent change (#3153).
-  - A secret with no active version (revoked or expired) is rotated without an expected version, and Secrets has
-    no guard there, so concurrent updaters are last-writer-wins (#3153).
-  - A credential version that expires between the update's read and its rotation is reported as a 409 although no
-    other request changed it; retrying the update succeeds (#3153).
-  - `Revoke`, `Delete`, `Test`, `Find` and `List` do not wrap store failures (#3139).
+- `IConnectionManager` for creating, finding and deleting a connection from C# code. A replacement must keep the compare-and-swap
+  contract on `IConnectionRepository.SaveAsync`, and the exception contract in the `IConnectionManager` XML docs.
+  The HTTP endpoints do not go through it: each calls its own operation, next to it in `Management/<Operation>/`.
+  The order in which a create and an update write is documented on `CreateConnection` and `UpdateConnection`.
 - `IConnectionResolver` for point-of-use resolution. A connection in `NeedsAuthorization` is
   refused unless the request sets `AllowNeedsAuthorization` (authorization begin and callback).
   Callers that need credentials receive `ConnectionUnavailableException`, which implements
@@ -56,6 +35,28 @@ Use `services.AddConnections()` to register defaults, then replace these service
 - `IConnectionGrantWriter` for compare-and-swap grant writes (expected secret version).
 - `IAccessTokenSource` implementations, keyed by `Kind`, for named credentials
   (`Elsa:Credentials:<name>`). Cloud-vendor kinds belong in an extension package.
+
+## Known limits of the default operations
+
+- A replaced secret that cannot be deleted after a committed save is reported as a 500 although the update was
+  saved; after a conflicted rotation that cleanup failure is logged and not returned, and the replaced secret stays
+  Active and unreferenced (#2855 item 2.2).
+- `DeleteAsync` deletes the owned secrets before the connection row, without a compare-and-swap (#2855 item 2.4).
+- A create's rollback deletes its row only at the version it added it at, so a connection saved since is kept.
+  A row that another request deleted and a second create re-added, still unsaved, is at that same version and
+  can be deleted; that second create's save then fails with 409 and rolls itself back (#2855 item 2.1).
+- A create's or update's rollback keeps an owned secret a stored connection still references, but that check only
+  protects a commit the next read can see. When a durable store fails with the commit's outcome unknown and the
+  commit is not yet visible, the rollback can delete a secret the committed row uses, so the connection fails to
+  resolve that credential. Retrying the create or update with the inline value writes the secret again. The
+  in-memory repository commits visibly or not at all; adding durable metadata does not resolve this limit.
+- A custom `ISecretAuditSink` that throws after Secrets committed a write makes that write look failed: it is
+  reported as not written (500), or as a false 409 when the failure reads as a concurrent change (#3153).
+- A secret with no active version (revoked or expired) is rotated without an expected version, and Secrets has
+  no guard there, so concurrent updaters are last-writer-wins (#3153).
+- A credential version that expires between the update's read and its rotation is reported as a 409 although no
+  other request changed it; retrying the update succeeds (#3153).
+- `Revoke`, `Delete`, `Test`, `Find` and `List` do not wrap store failures (#3139).
 
 ## Extend
 

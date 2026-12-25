@@ -83,11 +83,6 @@ internal abstract class RootCheckpointStatements
         bool parked);
 
     /// <summary>
-    /// Binds the birth join and logical keys of the first root image read.
-    /// </summary>
-    internal abstract FormattableString BindFirstRootImage(FormattableString query);
-
-    /// <summary>
     /// Completes a physical root read with its state wire, Park time and read clock columns.
     /// </summary>
     internal abstract FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query);

@@ -11,7 +11,7 @@ using Elsa.Workflows.Publishing.Services;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Entities;
 using Elsa.Primitives.Models;
 using Elsa.Primitives.Persistence;
@@ -28,7 +28,6 @@ using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Persistence.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Dispatch;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
@@ -1390,11 +1389,11 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
                 ActivityTypeKey = "Test.WriteLine",
                 Category = "Test"
             },
-            ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+            ProviderKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+            ConsumerKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(TestActivityAliases.ForActivityVersionId(id))),
+            DescriptorPayload = TestActivityPayloads.ForActivityVersionId(id),
             Inputs = [new InputDefinition(inputName, inputName, inputType, null, inputName, null, false)]
         };
 

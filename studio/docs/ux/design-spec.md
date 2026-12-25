@@ -16,7 +16,7 @@ code.
 | Tag | Meaning |
 |---|---|
 | `exists` | True on `main` today. |
-| `target, phase N` | Not true yet. `N` is the phase in [ux-polish-plan.md](../ux-polish-plan.md) (1 texture, 2 empty/error, 3 motion/finish, 4 structural). Settings › Appearance, System as a pickable mode, and Reset now `exists`. |
+| `target, phase N` | Not true yet. `N` is the phase in [ux-polish-plan.md](../ux-polish-plan.md) (1 texture, 2 empty/error, 3 motion/finish, 4 structural). Settings › Appearance and System as a pickable mode now `exists`. |
 
 ## Principles
 
@@ -43,11 +43,7 @@ code.
    `--studio-radius-lg` and `--studio-shadow-sm` (see [design-tokens.md](../design-tokens.md)).
    Fail if changed CSS adds a raw `px` radius, a hex/rgba `box-shadow`, or a token outside that
    set. Type sizes must be the `--studio-*-size` tokens from the same contract.
-4. **Every theme, every mode.** `exists` as a review rule. Each change is checked in Classic
-   Light and one dark theme, and must not break Dim or High contrast. Concrete modes are `light`,
-   `dark`, `dim` and `high-contrast`. `system` exists as a stored preference (follows the OS, live)
-   and is the default. Settings › Appearance offers System; the ThemeSwitcher still lists the
-   four concrete modes (`exists`).
+4. **Every mode.** `exists` as a review rule. Each change is checked in light, dark and high contrast.
 5. **Quiet typography.** `target, phase 1` Sentence case for labels, tabs and panel titles.
    Keep the capitals in “Test Run” and “Executable Inspector”. Other UI labels use sentence case,
    including “User tasks”. Table headers use sentence case and the shared label size. Technical identifiers may use mono.
@@ -58,12 +54,12 @@ code.
 
 | Region | Status | Rule |
 |---|---|---|
-| Shell | `exists` | Sidebar or top menubar (theme or user choice). The top bar holds the page title, global actions, the theme control (`ThemeSwitcher`) and, when sign-in is on, the user menu. |
+| Shell | `exists` | Sidebar and top bar. The top bar holds the page title, global actions and, when sign-in is on, the user menu. |
 | Navigation placement | `exists` | Home is direct; initially open Build, Operate and Integrations groups hold purpose-specific destinations. Settings stays separate. Module placement, inherited child views, permissions and disclosure behavior follow [module UI guidance](../module-ui.md#navigation). Library owns activity/template views; Workflows owns definition/executable views; Diagnostics owns its routed diagnostic views. Existing URLs remain valid. |
-| Settings shell | `exists` | `/settings` is a two-pane shell (section list + content). Sections are deep-linkable as `/settings/<id>`. Original admin paths (`/modules`, `/theme-builder`, …) open the same shell and the same gate; a signed-in user without host-control read sees those sections as unavailable. The route is lazy-loaded. |
+| Settings shell | `exists` | `/settings` is a two-pane shell (section list + content). Sections are deep-linkable as `/settings/<id>`. Original admin paths (`/modules`, …) open the same shell and the same gate; a signed-in user without host-control read sees those sections as unavailable. The route is lazy-loaded. |
 | User menu | `exists` | See [User menu and sign-out](#user-menu-and-sign-out). |
 | Bottom dock | `exists` | Remembers the user's last state in `elsa-studio-bottom-panel-collapsed`, `elsa-studio-bottom-panel-height`, `elsa-studio-bottom-panel-maximized` and `elsa-studio-active-bottom-panel`. With no stored value the dock is collapsed on desktop and narrow screens. Default chrome values stay represented by absent keys; explicit nondefault choices persist. |
-| Bottom dock default | `exists` | Collapsed by default when no stored value, including on desktop. Reset restores the default and keeps the cleared chrome keys absent. |
+| Bottom dock default | `exists` | Collapsed by default when no stored value, including on desktop. |
 | Bottom dock errors | `target, phase 2` | A status dot on the collapsed dock signals new errors. |
 | Page | `exists` | Content sits on the page surface. No wrapping card around a whole page. |
 | Page header | `exists` | Shared `StudioPageHeader`: compact title, optional description/context, wrapping actions. One `primary` button (see Principles). |
@@ -89,7 +85,7 @@ The [module UI guide](../module-ui.md) owns public imports and composition examp
 
 Collections share a flat page, a 20px page title, 13px description/body, 12px
 sentence-case table headers, search before filters, 32px default controls, and a
-48px minimum row height. Longer content may grow a row. Use the shared footer for
+36px minimum row height. Longer content may grow a row. Use the shared footer for
 counts, page-size selection and cursor-based Load more actions. Keep those labels in sentence
 case and show “Loading…” while loading more. The host's horizontal gutter scales with the viewport
 from 16px to 36px, preserving room for desktop tables beside folder navigation.
@@ -107,7 +103,7 @@ Module authors must not copy a snapshot of host component CSS.
 Purposeful differences remain: template catalogs and dashboard widgets may use
 cards; authoring canvases, staged review workflows and diagnostic streams retain
 their task layout. Detail pages use the compact StudioPageHeader with a 16px, weight-600 title, a status chip when a resource has a status, and contextual actions. The active shell shows the clickable ancestor trail. Designer and inspection toolbars retain their domain actions and use the same title size and weight. Embedded headers can also use the compact variant. These exceptions
-still use the shared theme tokens, control recipes, typography and feedback.
+still use the shared design tokens, control recipes, typography and feedback.
 
 ## Live workflow execution (#3392)
 
@@ -238,49 +234,20 @@ resource actions, domain sections, then optional technical details. Compose the 
 `StudioButton`, `StudioLink`, status treatment, `TechnicalDetails` and `CopyableIdentifier`
 primitives. Keep exact IDs copyable and use resource links to inspect their precise entities.
 Technical metadata belongs in the keyboard-accessible disclosure; important next steps do not.
-Use the theme surface and spacing to group content without nesting decorative cards. Callers
+Use the surface and spacing tokens to group content without nesting decorative cards. Callers
 own domain status, permissions, observations and navigation. This is a composition pattern,
 not a requirement to migrate every details view or introduce a generic data-view framework.
 
 ## Appearance
 
-The appearance model is `app/themes/appearance.ts` (`exists`, landed in #2710). ThemeProvider
-owns the live state; this module owns the shape, defaults, persistence and resolution.
-
-| Preference | Status | Values | Default | Stored as |
-|---|---|---|---|---|
-| Theme | `exists` | any selectable theme id | configured `Themes:DefaultThemeId`, else the first theme | `elsa-studio-theme` |
-| Workspace style | `exists` | `quiet`, `focus`, `open`, or unset to inherit the preset | unset | `elsa-studio-workspace-style` |
-| Color scheme | `exists` | any selectable theme id, or unset to inherit preset colors | unset | `elsa-studio-color-scheme` |
-| Mode | `exists` | `system`, `light`, `dark`, `dim`, `high-contrast` | `system` (follows OS colour scheme and contrast, live) | `elsa-studio-theme-mode` |
-| Navigation | `exists` | `theme`, `left`, `top` | `theme` | `elsa-studio-nav-mode` |
-
-- The topbar `ThemeSwitcher` edits workspace style, color scheme, mode and navigation.
-  Settings › Appearance edits the same model and offers original complete presets under
-  Theme presets. Applying a preset intentionally clears both overrides. Normal style/color
-  changes preserve the other choices and mounted authoring state. Theme Builder preview is
-  transient. See [ADR 0023](../adr/0023-separate-workspace-style-and-color-scheme.md).
-- `resetAppearancePreferences()` / `resetAppearance` exist (`exists`) and **Reset appearance**
-  on Settings › Appearance exposes them. Reset clears these ten keys (`exists`):
-  - `elsa-studio-theme`
-  - `elsa-studio-workspace-style`
-  - `elsa-studio-color-scheme`
-  - `elsa-studio-theme-mode`
-  - `elsa-studio-nav-mode`
-  - `elsa-studio-sidebar-collapsed`
-  - `elsa-studio-bottom-panel-collapsed`
-  - `elsa-studio-bottom-panel-height`
-  - `elsa-studio-bottom-panel-maximized`
-  - `elsa-studio-active-bottom-panel`
-  It does **not** clear editor layout keys (palette, inspector, run-detail widths).
-- A theme that lacks the chosen mode renders its nearest supported mode, but the preference is
-  kept (`exists`: `preferredMode` vs `mode` in `ThemeProvider`).
-- Theme definitions (Theme Builder, theme store) are admin-level and server-side; appearance
-  preferences are per browser (`exists`).
+Studio has one look ([ADR 0024](../adr/0024-give-studio-one-look.md)). Settings › Appearance offers the mode:
+System (follows the operating system's color scheme and contrast, live), Light, Dark or High contrast. The choice is
+kept in this browser as `elsa-studio-theme-mode`; without one, the host's default applies. The same page has the
+time zone.
 
 ## User menu and sign-out
 
-`exists` (ADR 0085 D7). `UserMenu` sits on the topbar after the theme control.
+`exists` (ADR 0085 D7). `UserMenu` sits at the end of the topbar.
 
 - The trigger shows the signed-in display name (or the account id when there is none).
 - The menu repeats the name under "Signed in as" and offers **Sign out**.
@@ -375,12 +342,12 @@ through `--wf-activity-*`, which honour the host override `--studio-wf-activity-
 registered React icons should use `currentColor` so they follow those tone tokens.
 
 `target, phase 4`: `iconColor` from the catalog is still unused; category tone wins so icons
-track the theme instead of a per-descriptor hex.
+follow the design tokens instead of a per-descriptor hex.
 
 ## Review checklist for UX PRs
 
 - [ ] One surface; no unrelated refactors.
-- [ ] Before/after screenshots at 1600×1000 @2x, Classic Light and one dark theme.
+- [ ] Before/after screenshots at 1600×1000 @2x, light and dark.
 - [ ] Only `--studio-*` tokens. `pnpm lint:css` passes for module CSS it actually covers
       (`essentials` and `Extensions` Client CSS, plus `ui/disclosure/**/*.css`). Shell / other
       `ui` colour is review-only until `Elsa.Studio.Hosting/Client` is no longer in

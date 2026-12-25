@@ -1,16 +1,11 @@
-using System.Text.Json;
 using Kernel.Graph.Exceptions;
 using Kernel.Graph.Models;
 
 namespace Kernel.Graph.Internal;
 
 /// <summary>
-/// Loads and stages the <see cref="FlowchartExecutionState"/> blob and owns the #382 prune-on-save
-/// behavior. Serializes with <see cref="JsonSerializerDefaults.Web"/> and no string-enum converter, so all
-/// state enums persist as ordinals — the frozen wire surface pinned by the golden fixtures. The persisted
-/// blob is carried as one typed, versioned structural private-state document. The runtime folds that state
-/// into the same checkpoint as the structural continuation and
-/// its child schedule intents; this service never commits state independently. Here the host holds the state.
+/// Creates the initial <see cref="FlowchartExecutionState"/> and owns the #382 prune-on-save behavior. The host holds
+/// and stores the state, with its enums as ordinals: the wire surface the golden fixtures pin.
 /// </summary>
 public sealed class FlowchartStatePersister
 {
@@ -150,23 +145,17 @@ public sealed class FlowchartStatePersister
     }
 
     /// <summary>
-    /// What main stages as the composite's private state: the state pruned for persistence. Main serializes it into
-    /// the checkpoint and reloads it at the next callback; the host here keeps it as a value (and may serialize it
-    /// with <see cref="SerializerOptions"/>, which persists enums as ordinals, as main does).
+    /// The step, with the state pruned for persistence. The host stores that state and passes it back at the next callback.
     /// </summary>
     public FlowchartStep StageState(FlowchartRun run, FlowchartStepKind kind, FlowchartExecutionState state, string? outcome = null, FlowchartFault? fault = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(state);
 
-        // Main's runtime refuses a terminal decision that also schedules children
-        // (WorkflowInvokeActivitySchedulerWorkHandler, StructuralCallbackEvaluation); the host here would otherwise run them.
+        // The host would otherwise run children of a container that has ended.
         if (kind != FlowchartStepKind.Defer && run.Scheduled.Count > 0)
             throw new InvalidOperationException("A terminal structural decision cannot also schedule child activities in the same execution.");
 
         return new FlowchartStep(kind, PruneForPersistence(state), run.Scheduled.ToArray(), outcome, fault) { Live = state };
     }
-
-    /// <summary>The serializer main's persister uses: web defaults, enums as ordinals.</summary>
-    public static JsonSerializerOptions SerializerOptions { get; } = new(JsonSerializerDefaults.Web);
 }

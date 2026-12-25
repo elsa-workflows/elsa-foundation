@@ -9,10 +9,9 @@ using Elsa.Activities.Bpmn.Internal;
 using Elsa.Activities.Bpmn.Models;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Sequence.Models;
-using Elsa.Activities.Testing;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Testing;
@@ -20,7 +19,6 @@ using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Publishing.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -86,7 +84,7 @@ public sealed class BpmnDocumentStructureHandlerTests
 
         var graph = document with
         {
-            Structure = new(BpmnProcess.StructureKind, BpmnProcess.StructureSchemaVersion,
+            Structure = new(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion,
                 JsonSerializer.SerializeToElement(new BpmnAuthoredStructure([new("old-child", "old-version", [], [])]), Web))
         };
         Assert.True(service.HasHandler(graph.Structure));
@@ -105,7 +103,7 @@ public sealed class BpmnDocumentStructureHandlerTests
         var owner = Owner();
         var source = owner.Structure!.Payload.Clone();
         var projection = Assert.Single(_handler.ProjectChildren(owner));
-        Assert.Equal(BpmnProcess.ActivitiesSlotName, projection.Name);
+        Assert.Equal(BpmnActivityIdentities.ActivitiesSlotName, projection.Name);
         var children = projection.Activities.ToArray();
         Assert.Equal(new[] { "body", "listener" }, children.Select(child => child.NodeId));
         AssertNativeBody(children[0], "work", "local");
@@ -124,7 +122,7 @@ public sealed class BpmnDocumentStructureHandlerTests
         var owner = Owner();
         var children = _handler.ProjectChildren(owner).Single().Activities.ToArray();
         var edited = children[0] with { Inputs = [Literal("setting", "changed")] };
-        var replaced = _handler.ReplaceChildren(owner, [new(BpmnProcess.ActivitiesSlotName, [edited, children[1]])]);
+        var replaced = _handler.ReplaceChildren(owner, [new(BpmnActivityIdentities.ActivitiesSlotName, [edited, children[1]])]);
         var payload = replaced.Structure!.Payload;
         Assert.Equal(FullDocument, payload.GetProperty("documentXml").GetString());
         AssertJson(owner.Structure!.Payload.GetProperty("bindings"), payload.GetProperty("bindings"));
@@ -181,7 +179,7 @@ public sealed class BpmnDocumentStructureHandlerTests
     {
         var owner = Owner();
         var children = _handler.ProjectChildren(owner).Single().Activities.Reverse().ToArray();
-        var replaced = _handler.ReplaceChildren(owner, [new(BpmnProcess.ActivitiesSlotName, children)]);
+        var replaced = _handler.ReplaceChildren(owner, [new(BpmnActivityIdentities.ActivitiesSlotName, children)]);
         AssertJson(owner.Structure!.Payload.GetProperty("bindings"), replaced.Structure!.Payload.GetProperty("bindings"));
         Assert.Equal("listener", _handler.ProjectChildren(replaced).Single().Activities.First().NodeId);
     }
@@ -202,12 +200,12 @@ public sealed class BpmnDocumentStructureHandlerTests
         ActivityChildProjection[] projections = mutation switch
         {
             "missing-slot" => [],
-            "duplicate-slot" => [new(BpmnProcess.ActivitiesSlotName, children), new(BpmnProcess.ActivitiesSlotName, children)],
+            "duplicate-slot" => [new(BpmnActivityIdentities.ActivitiesSlotName, children), new(BpmnActivityIdentities.ActivitiesSlotName, children)],
             "wrong-slot" => [new("other", children)],
-            "deletion" => [new(BpmnProcess.ActivitiesSlotName, [children[0]])],
-            "insertion" => [new(BpmnProcess.ActivitiesSlotName, [.. children, children[0] with { NodeId = "added" }])],
-            "rename-with-reorder" => [new(BpmnProcess.ActivitiesSlotName, [children[1], children[0] with { NodeId = "changed" }])],
-            "duplicate-child" => [new(BpmnProcess.ActivitiesSlotName, [children[0], children[0]])],
+            "deletion" => [new(BpmnActivityIdentities.ActivitiesSlotName, [children[0]])],
+            "insertion" => [new(BpmnActivityIdentities.ActivitiesSlotName, [.. children, children[0] with { NodeId = "added" }])],
+            "rename-with-reorder" => [new(BpmnActivityIdentities.ActivitiesSlotName, [children[1], children[0] with { NodeId = "changed" }])],
+            "duplicate-child" => [new(BpmnActivityIdentities.ActivitiesSlotName, [children[0], children[0]])],
             _ => throw new ArgumentException(mutation)
         };
         Assert.Throws<InvalidOperationException>(() => _handler.ReplaceChildren(owner, projections));
@@ -298,7 +296,7 @@ public sealed class BpmnDocumentStructureHandlerTests
             ? raw.Replace("\"elementId\":\"Native\"", "\"elementId\":\"Native\",\"elementId\":\"Advanced\"", StringComparison.Ordinal)
             : raw.Insert(1, "\"processId\":\"other\",");
         using var document = JsonDocument.Parse(raw);
-        var invalid = owner with { Structure = new(BpmnProcess.StructureKind, BpmnAuthoredDocument.SchemaVersion, document.RootElement) };
+        var invalid = owner with { Structure = new(BpmnActivityIdentities.StructureKind, BpmnAuthoredDocument.SchemaVersion, document.RootElement) };
         Assert.Throws<InvalidOperationException>(() => _handler.ProjectChildren(invalid));
     }
 
@@ -306,7 +304,7 @@ public sealed class BpmnDocumentStructureHandlerTests
     public void Standard_subprocess_scope_projection_refuses_an_independent_duplicate_BPMN_body()
     {
         AssertInvalid(payload => payload["activities"]![0]!["structure"] = JsonSerializer.SerializeToNode(
-            new ActivityNodeStructure(BpmnProcess.StructureKind, BpmnProcess.StructureSchemaVersion,
+            new ActivityNodeStructure(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion,
                 JsonSerializer.SerializeToElement(new BpmnAuthoredStructure(), Web)), Web));
     }
 
@@ -337,7 +335,7 @@ public sealed class BpmnDocumentStructureHandlerTests
         {
             ActivityVersionId = typeof(BpmnProcess).FullName!,
             Inputs = [Literal(nameof(BpmnProcess.CanStartWorkflow), false)],
-            Structure = new(BpmnProcess.StructureKind, "99.0.0", owner.Structure!.Payload)
+            Structure = new(BpmnActivityIdentities.StructureKind, "99.0.0", owner.Structure!.Payload)
         };
         var root = nested ? Sequence("outer", [unknown], []) : unknown;
         var (compiler, structures, rows) = Compiler();
@@ -351,7 +349,7 @@ public sealed class BpmnDocumentStructureHandlerTests
         var original = source.Structure!.Payload.GetRawText();
         var payload = JsonNode.Parse(original)!.AsObject();
         mutate(payload);
-        var invalid = source with { Structure = new(BpmnProcess.StructureKind, BpmnAuthoredDocument.SchemaVersion, JsonSerializer.SerializeToElement(payload, Web)) };
+        var invalid = source with { Structure = new(BpmnActivityIdentities.StructureKind, BpmnAuthoredDocument.SchemaVersion, JsonSerializer.SerializeToElement(payload, Web)) };
         var invalidBefore = invalid.Structure.Payload.GetRawText();
         Refuses(() => _handler.ProjectChildren(invalid));
         Refuses(() => _handler.ReplaceChildren(invalid, []));
@@ -392,11 +390,11 @@ public sealed class BpmnDocumentStructureHandlerTests
         {
             AdditionalProperties = new() { ["futureMetadata"] = JsonSerializer.SerializeToElement(new { source = "body", payload = new { version = 7 } }, Web) }
         };
-        return new("owner", "bpmn-version", [], [], new(BpmnProcess.StructureKind, BpmnAuthoredDocument.SchemaVersion, JsonSerializer.SerializeToElement(document, Web)));
+        return new("owner", "bpmn-version", [], [], new(BpmnActivityIdentities.StructureKind, BpmnAuthoredDocument.SchemaVersion, JsonSerializer.SerializeToElement(document, Web)));
     }
 
     private static ActivityNode EmptyOwner() => new("owner", "bpmn-version", [], [],
-        new(BpmnProcess.StructureKind, BpmnAuthoredDocument.SchemaVersion, JsonSerializer.SerializeToElement(
+        new(BpmnActivityIdentities.StructureKind, BpmnAuthoredDocument.SchemaVersion, JsonSerializer.SerializeToElement(
             new BpmnAuthoredDocument(FullDocument, "Process", [], [], []), Web)));
 
     private static ActivityNode Sequence(string id, ActivityNode[] children, VariableDefinition[] variables) =>
@@ -435,27 +433,10 @@ public sealed class BpmnDocumentStructureHandlerTests
         new ActivitiesSequenceFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         var structures = new DefaultActivityStructureService([new BpmnStructureHandler(), new BpmnDocumentStructureHandler(), new BpmnDocumentScopeViewHandler(), .. provider.GetServices<IActivityStructureHandler>()]);
-        var registry = ClrConstruction.RegistryFor(typeof(BpmnProcess), typeof(SequenceActivity));
+        var registry = SerializationServices.TypeRegistry();
         var compiler = new ExecutableNodeCompiler(structures, registry, new RuntimeInputBindingCompiler(registry),
             new RuntimeOutputCaptureCompiler());
-        var rows = new[] { Version(typeof(BpmnProcess)), Version(typeof(SequenceActivity)) }.ToDictionary(version => version.Id);
+        var rows = new[] { RegisteredActivityRow.Of<BpmnProcess>(), RegisteredActivityRow.Of<SequenceActivity>() }.ToDictionary(version => version.Id);
         return (compiler, structures, rows);
-
-        static ActivityDefinitionVersion Version(Type type) => new("1.0.0", $"definition:{type.Name}")
-        {
-            Id = type.FullName!,
-            Definition = new ActivityDefinition { Id = $"definition:{type.Name}", ActivityTypeKey = type.FullName!, Category = "BPMN" },
-            ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
-            ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
-            ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = ClrConstruction.Payload(SerializationServices.PayloadSerializer(), type),
-            Inputs = type == typeof(BpmnProcess)
-                ? [new(nameof(BpmnProcess.CanStartWorkflow), "Start new workflows", new TypeReference("Boolean"), null, nameof(BpmnProcess.CanStartWorkflow), null, IsNullable: false)]
-                : [],
-            DesignFacets = type == typeof(BpmnProcess)
-                ? [new(BpmnProcess.StructureKind, BpmnProcess.StructureSchemaVersion, JsonSerializer.SerializeToElement(new { }, Web))]
-                : []
-        };
     }
 }

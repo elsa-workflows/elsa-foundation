@@ -6,7 +6,6 @@ using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Activities.Testing;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Testing;
@@ -27,8 +26,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Activities.Bpmn.Tests;
-
-using Elsa.Activities.Runtime.Core.Models;
 
 public sealed class BpmnDataSelectionPublicationTests
 {
@@ -216,18 +213,8 @@ public sealed class BpmnDataSelectionPublicationTests
 
         internal Fixture(bool? memberReads = null)
         {
-            var serializer = SerializationServices.PayloadSerializer();
-            ActivityDefinitionVersion Version(Type type, string id, params InputDefinition[] inputs) => new("1.0.0", "definition:" + id)
-            {
-                Id = id, Definition = new ActivityDefinition { Id = "definition:" + id, ActivityTypeKey = type.FullName!, Category = "BPMN" },
-                ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity, ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-                ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity, ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-                DescriptorPayload = ClrConstruction.Payload(serializer, type), Inputs = inputs
-            };
-            Catalog = new([Version(typeof(BpmnProcess), "process-version"), Version(typeof(BpmnDecision), "decision-version",
-                new InputDefinition("Outcome", "Outcome", new TypeReference("String"), null, "Outcome", null, IsNullable: true)),
-                Version(typeof(ReadBack), "read-version",
-                    new InputDefinition("Value", "Value", new TypeReference("Any"), null, "Value", null, IsNullable: true))]);
+            Catalog = new([RegisteredActivityRow.Of<BpmnProcess>("process-version"), RegisteredActivityRow.Of<BpmnDecision>("decision-version"),
+                RegisteredActivityRow.Of<ReadBack>("read-version")]);
             var services = new ServiceCollection();
             services.AddOptions();
             new Elsa.Events.EventsFeature().ConfigureServices(services);
@@ -240,7 +227,7 @@ public sealed class BpmnDataSelectionPublicationTests
             _scope = _provider.CreateScope();
             var structures = _scope.ServiceProvider.GetRequiredService<IActivityStructureService>();
             var authority = Analyzer = _scope.ServiceProvider.GetRequiredService<IActivityDataSelectionAnalyzer>();
-            var registry = ClrConstruction.RegistryFor(typeof(BpmnProcess), typeof(BpmnDecision), typeof(ReadBack));
+            var registry = SerializationServices.TypeRegistry();
             var inputs = new RuntimeInputBindingCompiler(registry);
             var outputs = new RuntimeOutputCaptureCompiler();
             var unused = new UnusedReaders();
@@ -297,12 +284,13 @@ public sealed class BpmnDataSelectionPublicationTests
 }
 
 /// <summary>Completes with the value its input resolved to, so a test can see what a binding read.</summary>
+[Activity("Tests.ReadBack"), Version("1.0.0")]
 public sealed class ReadBack : Activity<ReadBackResult>
 {
-    [Elsa.Activities.Runtime.Core.Attributes.ActivityInput] public object? Value { get; set; }
+    [ActivityInput] public object? Value { get; set; }
 
-    protected override ValueTask<ActivityTransition<ReadBackResult>> ExecuteAsync(ActivityExecutionContext context) =>
-        ValueTask.FromResult(ActivityTransition.Complete(new ReadBackResult(Value)));
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete(new(Value)));
 }
 
 public sealed record ReadBackResult(object? Value);

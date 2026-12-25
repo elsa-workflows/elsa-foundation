@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Elsa.Primitives.Extensions;
 using Elsa.Primitives.Models;
@@ -25,10 +26,19 @@ internal static class ActivityClassDescriptor
         var structure = type.GetCustomAttribute<ActivityStructureAttribute>();
         var valueOutcomes = type.GetCustomAttribute<ActivityValueOutcomesAttribute>();
         var palette = type.GetCustomAttribute<ActivityPaletteAttribute>();
+        var kind = Kind(type);
         var background = type.GetCustomAttribute<BackgroundAttribute>();
+        if (background is not null && kind != ActivityKind.Leaf)
+            throw new InvalidOperationException($"Activity class '{type.FullName}' declares [Background], which only an activity without children and waits can.");
         var caseOutcomes = type.GetCustomAttribute<ActivityCaseOutcomesAttribute>();
+        var scriptInput = type.GetCustomAttribute<ActivityScriptOutcomesAttribute>()?.ScriptInputKey;
+        foreach (var source in new[] { valueOutcomes?.InputKey, scriptInput })
+            if (source is not null && inputs.All(input => input.Key != source))
+                throw new InvalidOperationException($"Activity class '{type.FullName}' reads its outcomes from '{source}', which is not the key of an input.");
+        var replacedTypes = type.GetCustomAttributes<ReplacesActivityTypeAttribute>(inherit: false)
+            .Select(replaced => replaced.TypeName).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
-        return new ActivityDescriptor(declaration.Type, version, Kind(type), inputs, outputs, outcomes, slots,
+        return new ActivityDescriptor(declaration.Type, version, kind, inputs, outputs, outcomes, slots,
             structure is null ? null : new(structure.Kind, structure.SchemaVersion, structure.Mode, structure.SupportsScopedVariables),
             type.IsDefined(typeof(TriggerActivityAttribute)),
             type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile ?? SideEffectProfile.External,
@@ -47,8 +57,9 @@ internal static class ActivityClassDescriptor
                 SelectsOnEveryCompletion = valueOutcomes.SelectsOnEveryCompletion
             },
             CaseOutcomes = caseOutcomes is null ? null : new(caseOutcomes.SlotName, caseOutcomes.ModeProperty, caseOutcomes.EveryMatchMode),
-            ScriptInput = type.GetCustomAttribute<ActivityScriptOutcomesAttribute>()?.ScriptInputKey,
-            AccessesWorkflowState = declaration.AccessesWorkflowState
+            ScriptInput = scriptInput,
+            AccessesWorkflowState = declaration.AccessesWorkflowState,
+            ReplacedTypes = replacedTypes.Length == 0 ? null : replacedTypes
         };
     }
 
@@ -124,7 +135,7 @@ internal static class ActivityClassDescriptor
             throw new InvalidOperationException($"Activity '{activity.FullName}' declares credential input '{key}' which cannot accept a secret binding.");
 
         var reference = TypeReferenceFactory.FromClrType(type, TypeAliasConvention.CanonicalAlias);
-        return new ActivityInputDescriptor(key, reference.Alias, property.IsDefined(typeof(RequiredAttribute)),
+        return new ActivityInputDescriptor(key, reference.Alias, property.IsDefined(typeof(RequiredAttribute)) || property.IsDefined(typeof(RequiredMemberAttribute)),
             input.IsSensitive || input.IsCredential, input.IsCredential, input.WorkflowReference, connection)
         {
             CollectionKind = reference.CollectionKind.ToString(),
@@ -140,7 +151,7 @@ internal static class ActivityClassDescriptor
             DefaultValue = ReadDefault(type, input.DefaultValue),
             DefaultSyntax = input.DefaultSyntax ?? (connection is null ? null : "Connection"),
             UIHint = input.UIHint ?? (connection is null ? null : "connection-picker"),
-            Options = ReadOptions(property, input),
+            Options = ActivityInputOptions.Read(activity, property, input, () => DeclaredInputs(activity).Select(other => other.Attribute.Key ?? other.Member.Name)),
             OptionsProvider = input.OptionsProvider,
             OptionsProviderDependencies = input.OptionsProviderDependencies ?? []
         };
@@ -164,16 +175,6 @@ internal static class ActivityClassDescriptor
             return JsonSerializer.SerializeToElement(value);
         }
     }
-
-    private static ActivityInputOptionDescriptor[] ReadOptions(PropertyInfo property, ActivityInputAttribute input) =>
-        (input.Options ?? []).Select(option => new ActivityInputOptionDescriptor(option, JsonSerializer.SerializeToElement(option)))
-            .Concat(property.GetCustomAttributes<ActivityInputOptionAttribute>().Select(option =>
-                new ActivityInputOptionDescriptor(option.Label, OptionValue(option.Value))))
-            .ToArray();
-
-    // An enum input binds by member name, as an authored literal spells it.
-    private static JsonElement OptionValue(object value) =>
-        JsonSerializer.SerializeToElement(value is Enum member ? member.ToString() : value);
 
     private static ActivityOutputDescriptor? ReadOutput(PropertyInfo property)
     {

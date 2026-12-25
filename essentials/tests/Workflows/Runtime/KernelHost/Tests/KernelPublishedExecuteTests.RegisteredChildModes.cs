@@ -254,8 +254,7 @@ public sealed partial class KernelPublishedExecuteTests
             {
                 using var dependencyScope = app.CreateScope();
                 var registry = (IActivityRegistry)fixtures.ImplementationFactory!(app);
-                var registered = Assert.Single(dependencyScope.ServiceProvider.GetServices<IActivitySource>().OfType<LegacyActivitySource>()
-                    .SelectMany(source => source.Activities()), item => item.Descriptor.Type == Types.Dispatch);
+                var registered = Assert.Single(dependencyScope.ServiceProvider.GetServices<ActivityRegistration>(), item => item.Descriptor.Type == Types.Dispatch);
                 return new KernelActivityRegistry(registry.All.Where(item => item.Descriptor.Type != Types.Dispatch).Append(registered), [], app);
             });
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
@@ -284,7 +283,7 @@ public sealed partial class KernelPublishedExecuteTests
             await using DbConnection db = sqlitePath is null ? new NpgsqlConnection(foundation) : new SqliteConnection(foundation);
             await db.OpenAsync(token);
             await using var command = db.CreateCommand();
-            command.CommandText = """SELECT count(*) FROM "FoundationRootBirths" """;
+            command.CommandText = """SELECT count(*) FROM "elsa_engine_root" """;
             return Convert.ToInt64(await command.ExecuteScalarAsync(token));
         }
     }

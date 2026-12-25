@@ -1,8 +1,7 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Core.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Xunit;
 
@@ -28,7 +27,7 @@ public sealed class ExecutableMetadataHashTests
             var mask = vector.GetProperty("mask").GetInt32();
             var contract = new ActivityContract("test.activity", "1", "test", Json("{\"x\":1.0}"), [],
                 new ActivityResultContract(new ValueTypeDescriptor("Int32"), false, ActivityValuePolicy.Default, []), [],
-                new ActivityActivationRequirement("test", "execute"), SideEffectProfile.External,
+                new ActivityActivationRequirement("test", "execute"), Elsa.Activities.SideEffectProfile.External,
                 (mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0);
             root = Node(new Dictionary<string, string>(), "{\"x\":1.0}", contract);
         }

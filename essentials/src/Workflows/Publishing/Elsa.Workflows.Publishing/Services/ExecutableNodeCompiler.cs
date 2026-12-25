@@ -1,14 +1,10 @@
-extern alias ActivityContracts;
-
 using Elsa.Expressions.JavaScript.Core.Contracts;
-using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
@@ -18,20 +14,17 @@ using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Design.Validations.Services;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Attributes;
 using Elsa.Workflows.Runtime.Core.Background;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
-using Contracts = ActivityContracts::Elsa.Activities;
+using Contracts = Elsa.Activities;
 
 namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>
-/// Compiles the authored activity tree into the executable node tree and indexes its resume targets.
+/// Compiles the authored activity tree into the executable node tree.
 /// Extracted from <see cref="WorkflowExecutableCompiler"/> (#418): the compiler resolves the source and
-/// assembles the artifact, while node/child-slot/structure compilation and [ResumeTarget] reflection live here.
+/// assembles the artifact, while node, child-slot and structure compilation live here.
 /// Consumes the single-walk <see cref="ActivityTreeProjection"/> so children are never re-projected.
 /// </summary>
 public sealed class ExecutableNodeCompiler(
@@ -41,25 +34,11 @@ public sealed class ExecutableNodeCompiler(
     RuntimeOutputCaptureCompiler outputCaptureCompiler,
     ValueConversionPlanResolver? conversionPlanResolver = null,
     ScriptVariableReadResolver? scriptVariableReadResolver = null,
-    IEnumerable<RuntimeActivityRegistration>? installedActivities = null)
+    IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer = null)
 {
-    private readonly IJavaScriptScriptOutcomeAnalyzer? _scriptOutcomeAnalyzer;
-
-    public ExecutableNodeCompiler(IActivityStructureService activityStructureService, IWellKnownTypeRegistry wellKnownTypeRegistry,
-        RuntimeInputBindingCompiler inputBindingCompiler, RuntimeOutputCaptureCompiler outputCaptureCompiler,
-        ValueConversionPlanResolver? conversionPlanResolver, ScriptVariableReadResolver? scriptVariableReadResolver,
-        IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer,
-        IEnumerable<RuntimeActivityRegistration>? installedActivities = null)
-        : this(activityStructureService, wellKnownTypeRegistry, inputBindingCompiler, outputCaptureCompiler,
-            conversionPlanResolver, scriptVariableReadResolver, installedActivities)
-    {
-        _scriptOutcomeAnalyzer = scriptOutcomeAnalyzer;
-    }
-
     internal ExecutableNodeCompiler WithInputBindingCompiler(RuntimeInputBindingCompiler compiler) =>
         new(activityStructureService, wellKnownTypeRegistry, compiler, outputCaptureCompiler,
-            conversionPlanResolver, scriptVariableReadResolver, _scriptOutcomeAnalyzer,
-            _installedActivities) { _workflowOutputTypes = _workflowOutputTypes, InstalledRegistry = InstalledRegistry };
+            conversionPlanResolver, scriptVariableReadResolver, scriptOutcomeAnalyzer) { _workflowOutputTypes = _workflowOutputTypes, InstalledRegistry = InstalledRegistry };
 
     internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
 
@@ -83,20 +62,15 @@ public sealed class ExecutableNodeCompiler(
         return this;
     }
 
-    private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
-
     private readonly ValueConversionPlanResolver _conversionPlanResolver = conversionPlanResolver ?? new(wellKnownTypeRegistry: wellKnownTypeRegistry);
 
     internal RuntimeInputBindingCompiler ConversionCompilerFor(ExecutableNode node, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings, string nodeId)
     {
-        var registration = ClrActivityTypeResolver.ResolveRegistration(InstalledRegistry, node.ActivityType, node.ActivityTypeVersion);
         var bindingRegistration = InstalledRegistry?.Find(node.ActivityType, node.ActivityTypeVersion);
         var pinnedInputs = node.ActivityContract?.Inputs.Values.Where(input => !input.IsStructureInput).Select(input => input.Key)
             ?? node.InputBindings.Keys;
         RequirePinnedBindingInputs(bindingRegistration, node.ActivityTypeVersion, nodeId, pinnedInputs);
-        return inputBindingCompiler.WithConversionBoundary(
-            ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, node.Descriptor, node.ActivityTypeVersion, _installedActivities, registration),
-            warnings, nodeId, bindingRegistration);
+        return inputBindingCompiler.WithConversionBoundary(warnings, nodeId, bindingRegistration);
     }
 
     public ExecutableNode CompileRoot(
@@ -135,22 +109,14 @@ public sealed class ExecutableNodeCompiler(
             activityVersion.ConsumerSchemaVersion,
             activityVersion.DescriptorPayload);
         var inputDefinitions = activityVersion.Inputs.ToArray();
-        var catalogActivityType = activityVersion.Definition?.ActivityTypeKey
+        var activityType = activityVersion.Definition?.ActivityTypeKey
             ?? throw new ArgumentException($"Activity version '{activityVersion.Id}' did not include its activity definition.");
-        var registration = ClrActivityTypeResolver.ResolveRegistration(InstalledRegistry, catalogActivityType, activityVersion.Version);
-        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, activityVersion.Version, _installedActivities, registration);
-        var registered = ReadRegistryDescriptor(activityVersion, descriptor, catalogActivityType);
-        var activityType = clrActivityType is null
-            ? catalogActivityType
-            : ActivityTypeMetadata.GetDeclaredActivityType(clrActivityType) ?? catalogActivityType;
-        // Registry-backed CLR implementations pin the catalog SemVer. Other source templates retain their consumer contract version.
-        var pinnedVersion = registered is not null ||
-            clrActivityType?.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type is not null
-            ? activityVersion.Version
-            : activityVersion.ConsumerSchemaVersion;
+        var registered = ReadRegistryDescriptor(activityVersion, descriptor, activityType);
+        // A registered activity pins its catalog version. Other source templates retain their consumer contract version.
+        var pinnedVersion = registered is null ? activityVersion.ConsumerSchemaVersion : activityVersion.Version;
         var activity = new ActivityNode("root", activityVersion.Id, [], []);
         var activityContract = BuildActivityContract(activity, activityVersion, inputDefinitions,
-            clrActivityType, activityType, registered, structure: null, contractVersion: pinnedVersion);
+            registered, structure: null, contractVersion: pinnedVersion);
 
         return new ExecutableNode(
             executableNodeId: activity.NodeId,
@@ -160,8 +126,8 @@ public sealed class ExecutableNodeCompiler(
             descriptor: descriptor,
             inputBindings: new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal),
             outputCaptures: new Dictionary<string, RuntimeOutputCapture>(StringComparer.Ordinal),
-            metadata: ScriptResultMetadata.Pin(clrActivityType?.GetCustomAttribute<ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey,
-                new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), _scriptOutcomeAnalyzer, consumed: false, activityId: activity.NodeId),
+            metadata: ScriptResultMetadata.Pin(registered?.ScriptInput,
+                new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), scriptOutcomeAnalyzer, consumed: false, activityId: activity.NodeId),
             activityContract: activityContract);
     }
 
@@ -200,26 +166,20 @@ public sealed class ExecutableNodeCompiler(
             activityVersion.DescriptorPayload);
         var inputDefinitions = activityVersion.Inputs.ToArray();
 
-        var catalogActivityType = activityVersion.Definition?.ActivityTypeKey
+        var activityType = activityVersion.Definition?.ActivityTypeKey
             ?? throw new ArgumentException($"Activity version '{activity.ActivityVersionId}' did not include its activity definition.");
-        var registration = ClrActivityTypeResolver.ResolveRegistration(InstalledRegistry, catalogActivityType, activityVersion.Version);
-        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, activityVersion.Version, _installedActivities, registration);
-        var registered = ReadRegistryDescriptor(activityVersion, descriptor, catalogActivityType);
-        var activityType = clrActivityType is null
-            ? catalogActivityType
-            : ActivityTypeMetadata.GetDeclaredActivityType(clrActivityType) ?? catalogActivityType;
+        var registered = ReadRegistryDescriptor(activityVersion, descriptor, activityType);
         var projectedInputs = ProjectInputs(activity, inputDefinitions, activityStructureService.ProjectInputs(activity));
         projectedInputs.States = LowerWorkflowInputReads(projectedInputs.States, workflowInputs);
-        RuntimeInputBindingCompiler.EnsureSecretBindingsAdmissible(activity.NodeId, descriptor, projectedInputs.States, () => clrActivityType);
+        RuntimeInputBindingCompiler.EnsureSecretBindingsAdmissible(activity.NodeId, descriptor, projectedInputs.States);
         // Preserve the pinned catalog carrier. Conversion follows the compatible registration selected at execution.
-        var bindingRegistration = InstalledRegistry?.Find(catalogActivityType, activityVersion.Version);
+        var bindingRegistration = InstalledRegistry?.Find(activityType, activityVersion.Version);
         RequirePinnedBindingInputs(bindingRegistration, activityVersion.Version, activity.NodeId,
             inputDefinitions.Where(input => !projectedInputs.StructureKeys.Contains(input.ReferenceKey)).Select(input => input.ReferenceKey));
-        var scriptInputKey = registered?.ScriptInput ??
-            clrActivityType?.GetCustomAttribute<ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey;
+        var scriptInputKey = registered?.ScriptInput;
         var inputBindings = PinScriptReads(
             activity.NodeId,
-            inputBindingCompiler.WithConversionBoundary(clrActivityType,
+            inputBindingCompiler.WithConversionBoundary(
                 _conversionWarnings.TryGetValue(projection, out var conversionWarnings) ? conversionWarnings : null, activity.NodeId, bindingRegistration)
                 .CompileAll(activity.NodeId, projectedInputs.Definitions, projectedInputs.States),
             projection,
@@ -228,40 +188,29 @@ public sealed class ExecutableNodeCompiler(
             out var bodyWritePlan);
         RequireFittingReads(activity.NodeId, inputBindings, projection, workflowVariables, workflowInputs);
         var childSlots = CompileChildSlots(projection.ChildProjections(activity), projection, activityRows, placedActivities, workflowVariables, workflowInputs);
-        var executionType = clrActivityType is not null && ActivityTypeMetadata.IsTrigger(clrActivityType)
-            ? TriggerNodeMetadata.TriggerExecutionType
-            : activityVersion.ExecutionType.ToString();
-        EnsureDeclaredStructureHasHandler(activity, activityVersion, catalogActivityType);
+        EnsureDeclaredStructureHasHandler(activity, activityVersion, activityType);
         var structure = CompileStructure(activity);
         var registeredState = registered?.AccessesWorkflowState == true;
         if (registeredState && (activityVersion.ExecutionType is ActivityExecutionType.Trigger or ActivityExecutionType.Job || structure is not null ||
             childSlots.Count > 0 || activity.ExecutionPlacement == ActivityExecutionPlacement.Background || registered!.Background is not null))
             throw new ArgumentException($"VF-STATE-002: Node '{activity.NodeId}' must be an inline leaf to access workflow state.");
         var activityContract = BuildActivityContract(activity with { Inputs = projectedInputs.States }, activityVersion, projectedInputs.Definitions,
-            clrActivityType, activityType, registered, structure, inputBindings: inputBindings, outcomeProjection: outcomeProjection,
+            registered, structure, inputBindings: inputBindings, outcomeProjection: outcomeProjection,
             structureInputKeys: projectedInputs.StructureKeys);
 
-        // A registered activity declares its own background placement: an author cannot add it, and it holds without the author.
-        if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background && registered is { Background: null })
-            throw new InvalidOperationException((registered.Kind == Contracts.ActivityKind.Composite
-                ? new BackgroundEligibilityRefusal(BackgroundEligibilityCriterion.C1, activity.NodeId, "structural activities and nodes with children are not supported")
-                : new(null, activity.NodeId, "the activity does not declare [Background]")).Message);
+        // A class that declares [Background] runs there in any authored placement.
         if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background || registered?.Background is not null)
             EnsureBackgroundEligible(new BackgroundEligibilitySubject(activity.NodeId)
             {
-                TypeCheckedAtRunTime = registered is not null,
-                ActivityType = clrActivityType,
-                HasStructure = structure is not null,
+                HasStructure = structure is not null || registered is { Kind: Contracts.ActivityKind.Composite },
                 HasChildren = childSlots.Count > 0,
                 Contract = activityContract,
                 InputBindings = inputBindings
             });
 
         EnsureConnectedOutcomesDeclared(activity, childSlots);
-        EnsureOutcomeSelectionGuaranteed(activity, clrActivityType, activityType, activityContract, outcomeProjection);
 
-        var declaresState = clrActivityType is not null && Elsa.Activities.Runtime.Core.Attributes.AccessesWorkflowStateAttribute.IsDeclaredBy(clrActivityType);
-        if (activityContract?.AccessesWorkflowState == true && structure is not null && (declaresState || (bodyWritePlan?.WorkflowState.AccessesState ?? true)))
+        if (activityContract?.AccessesWorkflowState == true && structure is not null && (bodyWritePlan?.WorkflowState.AccessesState ?? true))
             throw new ArgumentException($"VF-STATE-002: Structural node '{activity.NodeId}' cannot access workflow state from its body.");
 
         var outputCaptures = CompileOutputCaptures(activity, activityContract, workflowVariables);
@@ -276,15 +225,14 @@ public sealed class ExecutableNodeCompiler(
             outputCaptures: outputCaptures,
             metadata: ScriptResultMetadata.Pin(scriptInputKey, inputBindings, WithBodyReadPlan(
                 StepVariableWriteMetadata.Pin(
-                    CompileNodeMetadata(activity.NodeId, executionType, clrActivityType, activity.LostUpdateMode, activity.DisableBackgroundInputRefresh),
+                    CompileNodeMetadata(activity.NodeId, activityVersion.ExecutionType.ToString(), activity.LostUpdateMode, activity.DisableBackgroundInputRefresh),
                     projectedInputs.Definitions,
                     inputBindings,
                     activityContract,
                     workflowVariables,
                     bodyWritePlan,
-                    clrActivityType is not null && VariableReferenceTypes.DeclaresAccessesUndeclaredVariables(clrActivityType),
-                    declaresState || registeredState),
-                bodyReadPlan), _scriptOutcomeAnalyzer, outputCaptures.ContainsKey("result"), activity.NodeId),
+                    registeredState),
+                bodyReadPlan), scriptOutcomeAnalyzer, outputCaptures.ContainsKey("result"), activity.NodeId),
             childSlots: childSlots,
             structure: structure,
             activityContract: activityContract,
@@ -459,7 +407,7 @@ public sealed class ExecutableNodeCompiler(
         }
     }
 
-    private static Dictionary<string, string> CompileNodeMetadata(string nodeId, string executionType, Type? clrActivityType, LostUpdateMode nodeLostUpdateMode, bool disableBackgroundInputRefresh = false)
+    private static Dictionary<string, string> CompileNodeMetadata(string nodeId, string executionType, LostUpdateMode nodeLostUpdateMode, bool disableBackgroundInputRefresh = false)
     {
         var metadata = new Dictionary<string, string>
         {
@@ -467,30 +415,13 @@ public sealed class ExecutableNodeCompiler(
             [TriggerNodeMetadata.ExecutionTypeKey] = executionType
         };
 
-        // Spec 1221 FR-012: strict read-modify-write is an opt-in, by the activity type's declaration or the node's
-        // setting (set through the design API). Either one opts the node in; the default mode is pinned by the key's
-        // absence.
-        if (nodeLostUpdateMode == LostUpdateMode.Fault ||
-            clrActivityType?.GetCustomAttribute<ActivityLostUpdateModeAttribute>(inherit: true)?.Mode == LostUpdateMode.Fault)
+        // Spec 1221 FR-012: strict read-modify-write is the node's opt-in, set through the design API. The default mode is
+        // pinned by the key's absence.
+        if (nodeLostUpdateMode == LostUpdateMode.Fault)
             metadata[RuntimeMetadataKeys.LostUpdateMode] = RuntimeMetadataKeys.LostUpdateModeFault;
         // Spec 1221 FR-019: the node's opt-out of the background admission refresh; refresh on is pinned by absence.
         if (disableBackgroundInputRefresh)
             metadata[RuntimeMetadataKeys.BackgroundInputRefresh] = RuntimeMetadataKeys.BackgroundInputRefreshOff;
-
-        // Spec 258 R-3: how the node handles faults below it, read by the runtime without constructing the activity.
-        if (StructuralFaultHandling(clrActivityType) is { } faultHandling)
-            metadata[RuntimeMetadataKeys.StructuralFaultHandling] = faultHandling;
-        // #3135: whether rescheduling a faulted child the node already evaluated may reach it, read at preflight.
-        if (clrActivityType is not null && typeof(IRuntimeAcceptsRescheduledFaultedChild).IsAssignableFrom(clrActivityType))
-            metadata[RuntimeMetadataKeys.AcceptsRescheduledFaultedChild] = "true";
-        if (clrActivityType?.GetCustomAttribute<ActivityChildControlConsumerAttribute>() is { } control)
-        {
-            if (!typeof(IRuntimeStructuralActivity).IsAssignableFrom(clrActivityType) ||
-                !typeof(IRuntimeActivityChildControlConsumer).IsAssignableFrom(clrActivityType))
-                throw new InvalidOperationException("A child-control declaration requires a structural control consumer.");
-            metadata[RuntimeMetadataKeys.ChildControlConsumerKey] = control.Key;
-            metadata[RuntimeMetadataKeys.ChildControlConsumerVersion] = control.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        }
 
         return metadata;
     }
@@ -521,22 +452,10 @@ public sealed class ExecutableNodeCompiler(
         return (definitions.ToArray(), states.ToArray(), structureKeys);
     }
 
-    private static string? StructuralFaultHandling(Type? clrActivityType)
-    {
-        if (clrActivityType is null)
-            return null;
-        if (typeof(IRuntimeActivityDescendantFaultHandler).IsAssignableFrom(clrActivityType))
-            return RuntimeMetadataKeys.StructuralFaultHandlingDescendant;
-        if (typeof(IRuntimeActivityChildFaultHandler).IsAssignableFrom(clrActivityType) ||
-            typeof(IRuntimeActivityChildOutcomeHandler).IsAssignableFrom(clrActivityType))
-            return RuntimeMetadataKeys.StructuralFaultHandlingChild;
-        return null;
-    }
-
     // ADR 0093 decision 3: the eligibility component decides; publication only refuses what it reports.
     private static void EnsureBackgroundEligible(BackgroundEligibilitySubject subject)
     {
-        if (BackgroundEligibility.CheckPublication(subject) is { } refusal)
+        if (BackgroundEligibility.Check(subject) is { } refusal)
             throw new InvalidOperationException(refusal.Message);
     }
 
@@ -548,7 +467,7 @@ public sealed class ExecutableNodeCompiler(
     /// </summary>
     private IReadOnlyDictionary<string, RuntimeOutputCapture> CompileOutputCaptures(
         ActivityNode activity,
-        Elsa.Activities.Runtime.Core.Models.ActivityContract? activityContract,
+        Elsa.Workflows.Runtime.Core.Models.ActivityContract? activityContract,
         IReadOnlyCollection<VariableDefinition> workflowVariables)
     {
         var authoredOutputs = activity.Outputs as IReadOnlyCollection<ArgumentState> ?? activity.Outputs.ToArray();
@@ -835,12 +754,10 @@ public sealed class ExecutableNodeCompiler(
         return new(alias, kind, element);
     }
 
-    private static Elsa.Activities.Runtime.Core.Models.ActivityContract? BuildActivityContract(
+    private static Elsa.Workflows.Runtime.Core.Models.ActivityContract? BuildActivityContract(
         ActivityNode activity,
         ActivityDefinitionVersion activityVersion,
         IReadOnlyCollection<InputDefinition> inputDefinitions,
-        Type? activityType,
-        string activityTypeKey,
         Contracts.ActivityDescriptor? registered,
         ExecutableActivityStructure? structure,
         IReadOnlyDictionary<string, RuntimeInputBinding>? inputBindings = null,
@@ -848,13 +765,13 @@ public sealed class ExecutableNodeCompiler(
         IReadOnlySet<string>? structureInputKeys = null,
         string? contractVersion = null)
     {
-        var resultType = activityType is null || registered is not null ? null : FindTypedActivityResult(activityType);
-        var resultReference = registered?.Result is { } result
-            ? RegistryType(result.Type, result.CollectionKind, result.Element)
-            : resultType is null ? null : TypeReferenceFactory.FromClrType(resultType, TypeAliasConvention.CanonicalAlias);
-        if (resultReference is null)
+        if (registered is null)
             return null;
 
+        // Without a typed result, an activity completes with an outcome only.
+        var resultReference = registered.Result is { } result
+            ? RegistryType(result.Type, result.CollectionKind, result.Element)
+            : TypeReferenceFactory.FromClrType(typeof(Contracts.ActivityUnit), TypeAliasConvention.CanonicalAlias);
         var inputStates = activity.Inputs.ToDictionary(input => input.ReferenceKey, StringComparer.Ordinal);
         var inputs = inputDefinitions.Select(input =>
         {
@@ -863,10 +780,10 @@ public sealed class ExecutableNodeCompiler(
             // direction are its reference facts.
             if (RuntimeInputBindingCompiler.IsVariableReferenceInput(input))
             {
-                return new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
+                return new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(
                     input.ReferenceKey,
                     input.Name,
-                    new ValueTypeDescriptor(VariableReferenceTypes.Alias),
+                    new ValueTypeDescriptor(ActivityInputVariableReference.TypeAlias),
                     isRequired: true,
                     isNullable: false,
                     hasDefault: false,
@@ -879,7 +796,7 @@ public sealed class ExecutableNodeCompiler(
                 };
             }
 
-            return new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
+            return new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(
                 input.ReferenceKey,
                 input.Name,
                 ValueTypeDescriptor.FromTypeReference(input.Type),
@@ -905,22 +822,10 @@ public sealed class ExecutableNodeCompiler(
                 outputDefinition?.SourceRepresentation ?? representation ?? ValueRepresentationDefaults.Infer(type));
         }
 
-        var projections = registered is not null
-            ? registered.Outputs.Select(output => Projection(output.Key, output.Path ?? "$",
-                RegistryType(output.Type, output.CollectionKind, output.Element), output.IsRequired, output.SourceRepresentation)).ToArray()
-            : resultType!.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Select(property => (Property: property, Attribute: property.GetCustomAttribute<OutputAttribute>(inherit: true)))
-                .Where(candidate => candidate.Attribute is not null)
-                .Select(candidate =>
-                {
-                    var attribute = candidate.Attribute!;
-                    return Projection(attribute.Key ?? candidate.Property.Name,
-                        attribute.Path ?? JsonNamingPolicy.CamelCase.ConvertName(candidate.Property.Name),
-                        TypeReferenceFactory.FromClrType(candidate.Property.PropertyType, TypeAliasConvention.CanonicalAlias),
-                        attribute.IsRequired, attribute.HasSourceRepresentation ? attribute.SourceRepresentation : null);
-                }).ToArray();
-        var outcomes = ResolveOutcomes(activityType, registered, structure, inputBindings).ToHashSet(StringComparer.Ordinal);
-        if (outcomeProjection is not null && StringComparer.Ordinal.Equals(outcomeProjection.ActivityTypeKey, activityTypeKey))
+        var projections = registered.Outputs.Select(output => Projection(output.Key, output.Path ?? "$",
+            RegistryType(output.Type, output.CollectionKind, output.Element), output.IsRequired, output.SourceRepresentation)).ToArray();
+        var outcomes = ResolveOutcomes(registered, structure, inputBindings).ToHashSet(StringComparer.Ordinal);
+        if (outcomeProjection is not null && StringComparer.Ordinal.Equals(outcomeProjection.ActivityTypeKey, registered.Type))
         {
             outcomes.UnionWith(outcomeProjection.OutcomeNames);
             // A structure can also declare a fixed literal outcome that intentionally selects its default path.
@@ -936,29 +841,24 @@ public sealed class ExecutableNodeCompiler(
                 projection.Policy,
                 $"Atomic result on activity node '{activity.NodeId}'"));
 
-        var descriptorKind = registered is null ? typeof(ClrActivityDescriptor).FullName! : Contracts.ActivityRegistry.CatalogConsumer;
-        return new Elsa.Activities.Runtime.Core.Models.ActivityContract(
-            activityTypeKey,
+        return new Elsa.Workflows.Runtime.Core.Models.ActivityContract(
+            registered.Type,
             contractVersion ?? activityVersion.Version,
-            descriptorKind,
+            Contracts.ActivityRegistry.CatalogConsumer,
             activityVersion.DescriptorPayload,
             inputs,
             new ActivityResultContract(
                 ValueTypeDescriptor.FromTypeReference(resultReference),
-                isRequired: true,
+                isRequired: registered.Result is not null,
                 resultPolicy,
                 projections,
                 ValueRepresentationDefaults.Infer(ValueTypeDescriptor.FromTypeReference(resultReference))),
             outcomes,
-            new ActivityActivationRequirement(descriptorKind, registered?.Type ??
-                activityType!.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type ?? TypeAliasConvention.CanonicalAlias(activityType!)),
-            registered is null ? ResolveSideEffectProfile(activityType!) :
-                registered.SideEffects == Contracts.SideEffectProfile.ReplaySafe ? SideEffectProfile.ReplaySafe : SideEffectProfile.External,
-            supportsBackgroundExecution: registered is null
-                ? activityType!.IsDefined(typeof(BackgroundExecutionSafeAttribute), inherit: true)
-                : registered.Background is not null,
-            accessesUndeclaredVariables: registered is null ? VariableReferenceTypes.AccessesUndeclaredVariables(activityType!) : registered.ScriptInput is not null,
-            accessesWorkflowState: registered is null ? AccessesWorkflowStateAttribute.IsAccessedBy(activityType!) : registered.AccessesWorkflowState || registered.ScriptInput is not null);
+            new ActivityActivationRequirement(Contracts.ActivityRegistry.CatalogConsumer, registered.Type),
+            registered.SideEffects,
+            supportsBackgroundExecution: registered.Background is not null,
+            accessesUndeclaredVariables: registered.ScriptInput is not null,
+            accessesWorkflowState: registered.AccessesWorkflowState || registered.ScriptInput is not null);
     }
 
     /// <summary>
@@ -992,75 +892,23 @@ public sealed class ExecutableNodeCompiler(
     }
 
     /// <summary>
-    /// <c>VF-AUTH-013</c> (spec 1208 FR-002b): a node whose pinned outcome set has no <c>Done</c> must belong to an activity
-    /// that selects an outcome on every successful completion, or an unspecified completion would fault at run time.
-    /// </summary>
-    private static void EnsureOutcomeSelectionGuaranteed(
-        ActivityNode activity,
-        Type? clrActivityType,
-        string activityTypeKey,
-        Elsa.Activities.Runtime.Core.Models.ActivityContract? contract,
-        ActivityChildOutcomeProjection? outcomeProjection)
-    {
-        if (contract is null || clrActivityType is null || contract.Outcomes.Contains(ActivityOutcomes.Done, StringComparer.Ordinal))
-            return;
-        if (clrActivityType.IsDefined(typeof(SelectsOutcomeOnEveryCompletionAttribute), inherit: true))
-            return;
-        if (clrActivityType.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true) is { SelectsOnEveryCompletion: true })
-            return;
-        if (outcomeProjection is not null && StringComparer.Ordinal.Equals(outcomeProjection.ActivityTypeKey, activityTypeKey))
-            return;
-
-        throw new ArgumentException(
-            $"VF-AUTH-013: Activity node '{activity.NodeId}' ({activityTypeKey}) has no 'Done' outcome, and its activity does not guarantee that every " +
-            "successful completion selects one of its outcomes, so a completion without a selection would fault. Declare 'Done' on the activity, " +
-            "or select an outcome on every path and mark it [SelectsOutcomeOnEveryCompletion].");
-    }
-
-    // The rule is shared with the design-time ActivitySideEffectProfileReader (spec 261 FR-513).
-    private static SideEffectProfile ResolveSideEffectProfile(Type activityType) => ActivitySideEffectProfiles.Of(activityType);
-
-    /// <summary>
     /// A node's outcome set, resolved at publication from the activity's static declarations and its configuration
     /// (ADR 0045 §6; spec 1208 FR-010, FR-011). The same rules drive Studio's ports.
     /// </summary>
     private static IReadOnlyCollection<string> ResolveOutcomes(
-        Type? activityType,
-        Contracts.ActivityDescriptor? registered,
+        Contracts.ActivityDescriptor registered,
         ExecutableActivityStructure? structure,
         IReadOnlyDictionary<string, RuntimeInputBinding>? inputBindings)
     {
-        var outcomes = (registered?.Outcomes ?? activityType?.GetCustomAttributes<ActivityOutcomeAttribute>(inherit: true)
-            .Select(attribute => attribute.Key) ?? []).ToHashSet(StringComparer.Ordinal);
-        var declaration = activityType?.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true);
-
+        var outcomes = registered.Outcomes.ToHashSet(StringComparer.Ordinal);
         outcomes.UnionWith(ActivityOutcomeProjection.ForStructure(structure));
-        if (declaration is not null)
-            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, inputBindings, declaration.InputKey, declaration.UnmatchedOutcome,
-                declaration.SelectsOnEveryCompletion);
-        else if (registered?.ValueOutcomes is { } values)
+        if (registered.ValueOutcomes is { } values)
             ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, inputBindings, values.InputKey, values.UnmatchedOutcome,
                 values.SelectsOnEveryCompletion);
 
         if (outcomes.Count == 0)
             outcomes.Add(ActivityOutcomes.Done);
         return outcomes.ToArray();
-    }
-
-    private static Type? FindTypedActivityResult(Type activityType)
-    {
-        var contracts = activityType.GetInterfaces()
-            .Where(candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == typeof(IActivityResult<>))
-            .Select(candidate => candidate.GetGenericArguments()[0])
-            .Distinct()
-            .ToArray();
-
-        return contracts.Length switch
-        {
-            0 => null,
-            1 => contracts[0],
-            _ => throw new ArgumentException($"Activity type '{activityType.FullName}' declares more than one atomic result type.")
-        };
     }
 
     private IReadOnlyCollection<ExecutableChildSlot> CompileChildSlots(
@@ -1186,110 +1034,4 @@ public sealed class ExecutableNodeCompiler(
 
     private RuntimeVariableDeclaration CompileVariableDeclaration(string nodeId, VariableDefinition variable) =>
         inputBindingCompiler.CompileVariableDeclaration(nodeId, variable);
-
-    public IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> BuildResumeTargets(
-        ExecutableNode root,
-        IReadOnlySet<string>? precompiledNodeIds = null)
-    {
-        // Index [ResumeTarget] handlers declared by each node's activity CLR type into the executable's
-        // resume-target map. Suspending activities (e.g. Delay) create a durable bookmark against a resume
-        // target id; the CreateBookmark handler validates that id against this map, and the resume handler
-        // reflects the matching method back at resume time. Activities without resume targets (all existing
-        // activities) contribute nothing, so the map stays empty for them.
-        var resumeTargets = new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal);
-        var installedKeys = InstalledRegistry?.All.Select(registration => registration.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
-
-        foreach (var node in root.DescendantsAndSelf())
-        {
-            if (precompiledNodeIds?.Contains(node.ExecutableNodeId) == true)
-                continue;
-            var activityType = ResumeTargetDeclaration(node, installedKeys);
-            if (activityType is null)
-                continue;
-
-            foreach (var method in activityType.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
-            {
-                var attribute = method.GetCustomAttribute<ResumeTargetAttribute>();
-                if (attribute is null)
-                    continue;
-
-                ValidateResumeTargetSignature(activityType, method);
-
-                // Node-scoped resume-target ids (lifting the one-instance-per-workflow limit): the map key
-                // embeds the executable node id, so multiple instances of the same resume-target activity
-                // (e.g. two Delay nodes, or two synthesized BPMN timer catch events) coexist. Activities keep
-                // registering by their local attribute id — the resume resolver falls back to matching
-                // (ExecutableNodeId, LocalResumeTargetId), the same rescoped shape the template placer emits.
-                var localResumeTargetId = attribute.ResumeTargetId;
-                var resumeTargetId = WorkflowExecutableResumeTarget.ComposeScopedId(node.ExecutableNodeId, localResumeTargetId);
-                if (resumeTargets.TryGetValue(resumeTargetId, out var existing))
-                    throw new ArgumentException(
-                        $"Resume target '{localResumeTargetId}' is declared more than once by executable node '{existing.ExecutableNodeId}'. A resume target id must be unique within one activity type.");
-
-                resumeTargets[resumeTargetId] = new WorkflowExecutableResumeTarget(
-                    ResumeTargetId: resumeTargetId,
-                    ExecutableNodeId: node.ExecutableNodeId,
-                    HandlerKey: method.Name,
-                    Metadata: new Dictionary<string, string>(StringComparer.Ordinal),
-                    LocalResumeTargetId: localResumeTargetId);
-            }
-        }
-
-        return resumeTargets;
-    }
-
-    private Type? ResumeTargetDeclaration(ExecutableNode node, IReadOnlySet<string>? installedKeys)
-    {
-        if (node.Descriptor.ConsumerKey == WellKnownRuntimeActivityConsumers.ClrActivity && installedKeys?.Contains(node.ActivityType) == true)
-            return ClrActivityTypeResolver.ResolveRegisteredDeclaration(wellKnownTypeRegistry, node, InstalledRegistry);
-
-        var legacy = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, node.Descriptor, node.ActivityTypeVersion, _installedActivities);
-        return legacy ?? (wellKnownTypeRegistry.TryGetTypeOrDefault(node.ActivityType, out var aliasedActivity) && aliasedActivity != typeof(object)
-            ? aliasedActivity : null);
-    }
-
-    private static void ValidateResumeTargetSignature(Type activityType, MethodInfo method)
-    {
-        if (IsTypedStatefulResumeTarget(activityType, method))
-            return;
-
-        var parameters = method.GetParameters();
-        var hasSupportedParameter =
-            parameters.Length == 0 ||
-            parameters.Length == 1 && (parameters[0].ParameterType == typeof(IActivityExecutionContext) || parameters[0].ParameterType == typeof(JsonElement));
-        var hasSupportedReturn =
-            method.ReturnType == typeof(void) ||
-            method.ReturnType == typeof(Task) ||
-            method.ReturnType == typeof(ValueTask);
-
-        if (!hasSupportedParameter || !hasSupportedReturn)
-            throw new ArgumentException(
-                $"Resume target method '{activityType.FullName}.{method.Name}' has an unsupported signature. A legacy resume target must take no parameters or a single {nameof(IActivityExecutionContext)}/{nameof(JsonElement)} parameter and return void, Task, or ValueTask; a typed stateful target must match IStatefulActivity<TResult,TState,TTrigger>.ResumeAsync.");
-    }
-
-    private static bool IsTypedStatefulResumeTarget(Type activityType, MethodInfo method)
-    {
-        var parameters = method.GetParameters();
-        if (parameters.Length != 1 ||
-            !parameters[0].ParameterType.IsGenericType ||
-            parameters[0].ParameterType.GetGenericTypeDefinition() != typeof(ActivityResumeContext<,>) ||
-            !method.ReturnType.IsGenericType ||
-            method.ReturnType.GetGenericTypeDefinition() != typeof(ValueTask<>))
-            return false;
-
-        var transitionType = method.ReturnType.GetGenericArguments()[0];
-        if (!transitionType.IsGenericType || transitionType.GetGenericTypeDefinition() != typeof(ActivityTransition<,>))
-            return false;
-
-        var contextArguments = parameters[0].ParameterType.GetGenericArguments();
-        var transitionArguments = transitionType.GetGenericArguments();
-        return activityType.GetInterfaces()
-            .Where(candidate => candidate.IsGenericType && candidate.GetGenericTypeDefinition() == typeof(IStatefulActivity<,,>))
-            .Select(candidate => candidate.GetGenericArguments())
-            .Any(contractArguments =>
-                contractArguments[0] == transitionArguments[0] &&
-                contractArguments[1] == transitionArguments[1] &&
-                contractArguments[1] == contextArguments[0] &&
-                contractArguments[2] == contextArguments[1]);
-    }
 }

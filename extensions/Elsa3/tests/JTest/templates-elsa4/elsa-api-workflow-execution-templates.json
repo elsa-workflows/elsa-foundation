@@ -619,7 +619,7 @@
             },
             {
                 "name": "elsa-get-workflow-instance-input-output",
-                "description": "Gets the workflow instance's input and output, keyed by input and output name. Elsa 4: the outputs are keyed by name and hold their value under 'value' (environment value workflowOutputValue). Elsa 4 has no read for workflow input, so input is not supplied.",
+                "description": "Gets the workflow instance's input and output, keyed by input and output name. Elsa 4: the outputs are keyed by name and hold their value under 'value' (environment value workflowOutputValue). The declared inputs are keyed by name.",
                 "params": {
                     "baseUrl": {
                         "type": "string",
@@ -639,7 +639,7 @@
                 "steps": [
                     {
                         "type": "http",
-                        "name": "Execute endpoint: workflow instance outputs (Elsa 4)",
+                        "name": "Execute endpoint: 'Get Workflow Instance' (Elsa 4)",
                         "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}",
                         "method": "GET",
                         "headers": [
@@ -656,11 +656,34 @@
                             }
                         ],
                         "save": {
-                            "output": "{{ $.this.body.outputs }}"
+                            "output": "{{ $.this.body.outputs }}",
+                            "inputs": "{{ $.this.body.inputs }}",
+                            "input": {}
                         }
+                    },
+                    {
+                        "type": "for",
+                        "name": "Key each input value by its input name",
+                        "items": "{{ $.inputs[?(@.presence == 'present' && @.isRedacted == false)] }}",
+                        "steps": [
+                            {
+                                "type": "assert",
+                                "name": "Save the input",
+                                "assert": [
+                                    {
+                                        "op": "exists",
+                                        "actualValue": "{{ $.item.name }}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.input.{{ $.item.name }}": "{{ $.item.value }}"
+                                }
+                            }
+                        ]
                     }
                 ],
                 "output": {
+                    "input": "{{ $.input }}",
                     "output": "{{ $.output }}"
                 }
             },

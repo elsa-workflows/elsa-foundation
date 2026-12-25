@@ -4,9 +4,9 @@ using Elsa.Serialization.Core;
 using Elsa3.Mapping.Conversion;
 using Elsa3.Mapping.Tests.Support;
 using Elsa3.Models;
+using Elsa.Activities;
 using Xunit;
 using static Elsa3.Mapping.Tests.Elsa3BuiltInConversionTests;
-using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -125,7 +125,7 @@ public sealed class Elsa3LiteralConversionTests
     {
         var typed = Elsa3TypedValues.CreateExpression("System.Uri", "Literal", text);
         var definition = ConversionServices.Definition(Activity("root", "Acme.JsonOrder", ("Url", typed)));
-        await using var provider = ConversionServices.Create(RealActivityCatalog.CreateWith(typeof(JsonOrderImportActivity).Assembly));
+        await using var provider = ConversionServices.Create(RealActivityCatalog.CreateWith(ReplacingTestActivities.Register));
         var registry = provider.GetRequiredService<IWellKnownTypeRegistry>();
         if (!registry.TryGetTypeOrDefault("System.Uri", out var uriType))
             registry.RegisterType(typeof(Uri), "System.Uri");
@@ -193,9 +193,8 @@ public sealed class Elsa3LiteralConversionTests
         var raw = "{\"ORDER_ID\":\"one\",\"extra\":" + extra + (ambiguous ? ",\"order_id\":\"two\"}" : "}");
         var typed = Parse("{\"typeName\":\"" + typeof(JsonImportOrder).FullName + "\",\"expression\":{\"type\":\"Object\",\"value\":" + raw + "}}");
         var definition = ConversionServices.Definition(Activity("root", "Acme.JsonOrder", ("order", typed)));
-        await using var provider = ConversionServices.Create(RealActivityCatalog.CreateWith(typeof(JsonOrderImportActivity).Assembly));
-        var registry = provider.GetRequiredService<IWellKnownTypeRegistry>();
-        foreach (var type in new[] { typeof(JsonImportOrder), typeof(JsonOrderImportActivity) }) registry.RegisterType(type, TypeAliasConvention.CanonicalAlias(type));
+        await using var provider = ConversionServices.Create(RealActivityCatalog.CreateWith(ReplacingTestActivities.Register), configure: ReplacingTestActivities.Register);
+        provider.GetRequiredService<IWellKnownTypeRegistry>().RegisterType(typeof(JsonImportOrder), TypeAliasConvention.CanonicalAlias(typeof(JsonImportOrder)));
         await using var scope = provider.CreateAsyncScope();
         var result = await scope.ServiceProvider.GetRequiredService<IElsa3DefinitionConverter>().ConvertAsync(new(definition));
         Assert.Equal(!ambiguous, result.Succeeded);
@@ -215,8 +214,8 @@ public sealed class Elsa3LiteralConversionTests
     {
         static void Register(IServiceCollection services)
         {
-            Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<EarlierJsonOrderActivity>(services);
-            Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<RegisteredJsonOrderActivity>(services);
+            services.AddActivity<EarlierJsonOrderActivity>();
+            services.AddActivity<RegisteredJsonOrderActivity>();
         }
         var typed = Parse("{\"typeName\":\"" + typeof(JsonImportOrder).FullName + "\",\"expression\":{\"type\":\"Object\",\"value\":{\"ORDER_ID\":\"one\"}}}");
         await using var provider = ConversionServices.Create(RealActivityCatalog.CreateWith(Register), configure: Register);
@@ -248,7 +247,7 @@ public sealed class Elsa3LiteralConversionTests
     public async Task Nullable_date_expressions_report_the_possible_wall_clock_change(string key, string alias)
     {
         var typed = Elsa3TypedValues.CreateExpression(alias, "JavaScript", "'2026-07-15T09:15:00Z'");
-        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.CreateWith(typeof(JsonOrderImportActivity).Assembly),
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.CreateWith(ReplacingTestActivities.Register),
             ConversionServices.Definition(Activity("root", "Acme.JsonOrder", (key, typed))));
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.Contains(result.Diagnostics, note => note.Code == Elsa3ActivityDiagnosticCodes.LiteralDateWallClock && note.Path!.Contains(key, StringComparison.OrdinalIgnoreCase));
@@ -408,6 +407,7 @@ public sealed class Elsa3LiteralConversionTests
 }
 
 public sealed record JsonImportOrder(string? Id);
+[Activity($"Tests.{nameof(JsonOrderImportActivity)}"), Version("1.0.0")]
 [ReplacesActivityType("Acme.JsonOrder")]
 public sealed class JsonOrderImportActivity : ReplacingTestActivity
 {
@@ -419,22 +419,22 @@ public sealed class JsonOrderImportActivity : ReplacingTestActivity
     [ActivityInput] public DateOnly? Day { get; set; }
 }
 
-[Elsa.Activities.Activity("Acme.RegisteredJsonOrder"), Elsa.Activities.Version("1.0.0")]
-public sealed class EarlierJsonOrderActivity : Elsa.Activities.Activity<Elsa.Activities.ActivityUnit>
+[Activity("Acme.RegisteredJsonOrder"), Version("1.0.0")]
+public sealed class EarlierJsonOrderActivity : Activity<ActivityUnit>
 {
-    [Elsa.Activities.ActivityInput(Key = "order"), JsonConversion(MemberMappings = ["earlier_id=Id"])]
+    [ActivityInput(Key = "order"), JsonConversion(MemberMappings = ["earlier_id=Id"])]
     public JsonImportOrder? Payload { get; set; }
 
-    protected override ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context) =>
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
         throw new NotSupportedException();
 }
 
-[Elsa.Activities.Activity("Acme.RegisteredJsonOrder"), Elsa.Activities.Version("2.0.0")]
-public sealed class RegisteredJsonOrderActivity : Elsa.Activities.Activity<Elsa.Activities.ActivityUnit>
+[Activity("Acme.RegisteredJsonOrder"), Version("2.0.0")]
+public sealed class RegisteredJsonOrderActivity : Activity<ActivityUnit>
 {
-    [Elsa.Activities.ActivityInput(Key = "order"), JsonConversion(MemberMappings = ["order_id=Id"])]
+    [ActivityInput(Key = "order"), JsonConversion(MemberMappings = ["order_id=Id"])]
     public JsonImportOrder? Payload { get; set; }
 
-    protected override ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context) =>
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
         throw new NotSupportedException();
 }

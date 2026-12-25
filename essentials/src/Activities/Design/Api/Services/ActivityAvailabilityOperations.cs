@@ -7,7 +7,6 @@ using Elsa.Activities.Design.Core.Stores;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Filters;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Activities.Runtime.Core.Models;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Activities.Design.Api.Services;
@@ -57,7 +56,7 @@ public sealed class ActivityAvailabilityOperations(
 
         string? Refusal(ActivityDefinitionVersion version, string key)
         {
-            if (version.ConsumerKey == WellKnownRuntimeActivityConsumers.GraphActivity)
+            if (version.ConsumerKey != ActivityRegistry.CatalogConsumer)
                 return null;
             return registry.Find(key, version.Version) is { } registration
                 ? registration.Unavailable

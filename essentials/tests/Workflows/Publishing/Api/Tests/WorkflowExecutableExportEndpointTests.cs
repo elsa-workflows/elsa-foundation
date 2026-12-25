@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
@@ -14,7 +14,6 @@ using Elsa.Workflows.Publishing.Api.Tests.Support;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Exceptions;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
@@ -421,8 +420,8 @@ public sealed class WorkflowExecutableExportEndpointTests
                 authoredActivityId: "authored-node-1",
                 activityType: "Elsa.Testing.Probe",
                 activityTypeVersion: "1.0.0",
-                descriptorType: WellKnownRuntimeActivityConsumers.ClrActivity,
-                descriptorPayload: Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor("Elsa.Testing.Probe")),
+                descriptorType: Elsa.Activities.ActivityRegistry.CatalogConsumer,
+                descriptorPayload: Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new { type = "Elsa.Testing.Probe" }),
                 inputBindings: new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal),
                 metadata: new Dictionary<string, string>(StringComparer.Ordinal));
             var inputContract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, []);

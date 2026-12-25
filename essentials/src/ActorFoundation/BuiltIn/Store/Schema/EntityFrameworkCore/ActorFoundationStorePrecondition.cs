@@ -14,7 +14,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 /// </summary>
 internal static class ActorFoundationStorePrecondition
 {
-    public const string MarkerTable = "KernelStoreVersions";
+    public const string MarkerTable = "elsa_engine_store_version";
 
     /// <summary>The table's name in SQL, with the schema this context was bound to. The command line sets no search path.</summary>
     public static string Table(ActorFoundationDbContext context, string name) =>

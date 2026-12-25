@@ -54,7 +54,7 @@
   overflow-wrap: anywhere;
   font-family: var(--studio-font-display);
   font-size: var(--studio-section-title-size);
-  font-weight: var(--studio-title-weight, 700);
+  font-weight: var(--studio-title-weight);
   line-height: 1.3;
 }
 

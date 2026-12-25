@@ -1,12 +1,10 @@
+using Elsa.Activities.Bpmn.Core;
 using System.Text.Json;
-using Elsa.Activities.Bpmn.Internal;
 using Elsa.Activities.Bpmn.Interchange.Models;
 using Elsa.Activities.Bpmn.Interchange.Services;
 using Elsa.Activities.Bpmn.Models;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
-using BpmnProcessActivity = Elsa.Activities.Bpmn.Activities.BpmnProcess;
 
 namespace Elsa.Activities.Bpmn.Interchange.Tests;
 
@@ -66,7 +64,7 @@ public sealed class BpmnCallActivityInterchangeTests
 
         // No unbound finding, and the imported graph builds.
         Assert.DoesNotContain(result.Analysis.Issues, issue => issue.ElementId == "call");
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 
     [Fact]
@@ -83,7 +81,7 @@ public sealed class BpmnCallActivityInterchangeTests
 
         Assert.Contains(result.Analysis.Issues, issue =>
             issue.Severity == BpmnImportIssueSeverity.Info && issue.ElementId == "call" && issue.Message.Contains("imported unbound", StringComparison.Ordinal));
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(structure)));
+        Assert.NotNull(BpmnGraphs.Build(structure));
     }
 
     [Fact]
@@ -123,7 +121,7 @@ public sealed class BpmnCallActivityInterchangeTests
         Assert.Equal("ForeignProcess", call.Properties["bpmn.calledElement"]);
         var child = reimported.Activities.Single(activity => activity.NodeId == call.ChildNodeId);
         Assert.Equal("child-def-1", Literal(child, "WorkflowDefinitionId"));
-        Assert.NotNull(BpmnGraphAdapter.Build(BridgeToExecutableNode(reimported)));
+        Assert.NotNull(BpmnGraphs.Build(reimported));
     }
 
     [Fact]
@@ -260,10 +258,10 @@ public sealed class BpmnCallActivityInterchangeTests
     private static BpmnElement BpmnRuntimeElement(string id, string type) => new(id, type);
 
     private static ActivityNode ProcessNode(BpmnAuthoredStructure structure) =>
-        new("node-p", BpmnProcessActivity.StructureKind, [], [],
+        new("node-p", BpmnActivityIdentities.StructureKind, [], [],
             new ActivityNodeStructure(
-                BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion,
+                BpmnActivityIdentities.StructureKind,
+                BpmnActivityIdentities.StructureSchemaVersion,
                 JsonSerializer.SerializeToElement(structure, SerializerOptions)));
 
     private static BpmnAuthoredStructure Deserialize(BpmnImportResult result) =>
@@ -282,39 +280,5 @@ public sealed class BpmnCallActivityInterchangeTests
                 _ => element.ToString()
             }
             : value;
-    }
-
-    private static ExecutableNode BridgeToExecutableNode(BpmnAuthoredStructure structure)
-    {
-        var children = structure.Activities
-            .Select(activity => new ExecutableNode(
-                executableNodeId: activity.NodeId,
-                authoredActivityId: $"authored-{activity.NodeId}",
-                activityType: StringComparer.Ordinal.Equals(activity.Structure?.Kind, BpmnProcessActivity.StructureKind) ? typeof(BpmnProcessActivity).FullName! : "test",
-                activityTypeVersion: "1.0.0",
-                descriptorType: "test",
-                descriptorPayload: JsonSerializer.SerializeToElement(new { type = "test" }),
-                inputBindings: new Dictionary<string, RuntimeInputBinding>(),
-                metadata: new Dictionary<string, string>(),
-                childSlots: [],
-                structure: activity.Structure is { } childStructure
-                    ? new ExecutableActivityStructure(childStructure.Kind, childStructure.SchemaVersion, childStructure.Payload)
-                    : null))
-            .ToArray();
-
-        return new ExecutableNode(
-            executableNodeId: "node-p",
-            authoredActivityId: "authored-bpmn",
-            activityType: typeof(BpmnProcessActivity).FullName!,
-            activityTypeVersion: "1.0.0",
-            descriptorType: "test",
-            descriptorPayload: JsonSerializer.SerializeToElement(new { type = "test" }),
-            inputBindings: new Dictionary<string, RuntimeInputBinding>(),
-            metadata: new Dictionary<string, string>(),
-            childSlots: [new ExecutableChildSlot(BpmnProcessActivity.ActivitiesSlotName, children)],
-            structure: new ExecutableActivityStructure(
-                BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion,
-                JsonSerializer.SerializeToElement(new BpmnStructure(structure.Elements, structure.SequenceFlows))));
     }
 }

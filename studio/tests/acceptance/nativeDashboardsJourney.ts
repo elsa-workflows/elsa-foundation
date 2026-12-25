@@ -19,7 +19,6 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
   const readerBrowser = await chromium.launch();
   try {
     const readerContext = await readerBrowser.newContext({ baseURL: process.env.ELSA_STUDIO_URL, viewport: page.viewportSize() ?? undefined, colorScheme: info.project.use.colorScheme });
-    await readerContext.addInitScript(mode => { localStorage.removeItem("elsa-studio-theme"); localStorage.setItem("elsa-studio-workspace-style", "linen"); localStorage.setItem("elsa-studio-theme-mode", mode); }, info.project.use.colorScheme ?? "light");
     // A separate browser context provides a real independent password identity and cookie/token scope.
     const reader = await readerContext.newPage();
     // Set up the independent reader before creating records; setup failure leaves the store clean.
@@ -788,71 +787,24 @@ async function captureNativeResultSections(page: Page, info: TestInfo, capture: 
   if (compact) await details.getByRole("button", { name: "Result details" }).click();
 }
 
-type DashboardAppearance = { style: string; mode: string; navigation: string; layout: string };
-const dashboardAppearanceStyles: Record<string, string> = { linen: "Linen", minimal: "Minimal", quiet: "Quiet Studio", focus: "Focus Canvas", open: "Open Studio", theme: "Theme default" };
-const dashboardAppearanceModes: Record<string, string> = { light: "Light", dark: "Dark", dim: "Dim", "high-contrast": "High contrast" };
-const dashboardAppearanceNavigation: Record<string, string> = { theme: "Theme default", left: "Left", top: "Top" };
+const systemPreferences = {
+  light: { colorScheme: "light", contrast: "no-preference" },
+  dark: { colorScheme: "dark", contrast: "no-preference" },
+  "high-contrast": { colorScheme: "dark", contrast: "more" }
+} as const;
 
-/** Supplement the full Linen light/dark journeys with every public workspace style, four modes
- * and both navigation arrangements at desktop and 320px. This changes live supported UI state;
- * it never substitutes CSS, html attributes, responses or another host for the composed app. */
+/** Shows a mounted surface in the two modes its journey doesn't run in, by changing the OS preferences Studio follows. */
 export async function captureDashboardAppearances(page: Page, info: TestInfo, capture: Capture, surface: string, observe?: (name: string) => Promise<void>) {
-  const original = await page.evaluate(() => ({
-    style: localStorage.getItem("elsa-studio-workspace-style"), mode: localStorage.getItem("elsa-studio-theme-mode"), navigation: localStorage.getItem("elsa-studio-nav-mode"),
-    attributes: { style: document.documentElement.getAttribute("data-workspace-style"), mode: document.documentElement.getAttribute("data-theme-appearance"), navigation: document.documentElement.getAttribute("data-nav-mode"), layout: document.documentElement.getAttribute("data-theme-layout") }
-  }));
-  const profiles: DashboardAppearance[] = info.project.use.colorScheme === "dark"
-    ? [{ style: "quiet", mode: "high-contrast", navigation: "left", layout: "classic" }, { style: "open", mode: "light", navigation: "top", layout: "editorial" }]
-    : [{ style: "minimal", mode: "dim", navigation: "left", layout: "classic" }, { style: "focus", mode: "dark", navigation: "top", layout: "floating" }];
-  const observed: (DashboardAppearance & { capturePrefix: string })[] = [];
-  let completed = false; let restored = false;
-  async function choose(group: string, label: string) {
-    const trigger = page.getByRole("button", { name: "Select theme", exact: true });
-    await trigger.focus(); await trigger.press("Enter");
-    const menu = page.locator(".theme-dropdown"); await expect(menu).toBeVisible();
-    const choice = menu.getByRole("group", { name: group, exact: true }).getByRole("menuitemradio", { name: label, exact: true });
-    await expect(choice).toBeEnabled(); await choice.press("Enter");
-    await page.keyboard.press("Escape"); await expect(menu).toBeHidden();
-    await expect(page.getByRole("button", { name: "Select theme", exact: true })).toBeFocused();
-  }
-  async function apply(style: string, mode: string, navigation: string) {
-    if (!dashboardAppearanceStyles[style] || !dashboardAppearanceNavigation[navigation] || mode !== "system" && !dashboardAppearanceModes[mode]) throw new Error("Unsupported Dashboard appearance preference");
-    await choose("Workspace style", dashboardAppearanceStyles[style]);
-    if (mode === "system") {
-      await page.getByRole("button", { name: "Select theme", exact: true }).click();
-      await page.locator(".theme-dropdown").getByRole("menuitem", { name: "Follow system appearance", exact: true }).click();
-      await page.keyboard.press("Escape");
-    } else await choose("Appearance", dashboardAppearanceModes[mode]);
-    await choose("Navigation", dashboardAppearanceNavigation[navigation]);
-  }
+  const own = info.project.use.colorScheme === "dark" ? "dark" : "light";
+  const others = own === "dark" ? ["high-contrast", "light"] as const : ["dark", "high-contrast"] as const;
   try {
-    for (const [index, profile] of profiles.entries()) {
-      await apply(profile.style, profile.mode, profile.navigation);
-      await expect(page.locator("html")).toHaveAttribute("data-workspace-style", profile.style);
-      await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", profile.mode);
-      await expect(page.locator("html")).toHaveAttribute("data-theme-layout", profile.layout);
-      await expect(page.locator("html")).toHaveAttribute("data-nav-mode", profile.navigation);
+    for (const [index, mode] of others.entries()) {
+      await page.emulateMedia(systemPreferences[mode]);
+      await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", mode);
       const name = `${surface}-appearance-${index + 1}`;
       if (observe) await observe(name); else await capture(page, info, name);
-      // Record a profile only after its product assertions and every required screenshot complete.
-      observed.push({ ...profile, capturePrefix: name });
     }
-    completed = true;
   } finally {
-    try {
-      await apply(original.style ?? "theme", original.mode ?? original.attributes.mode ?? "system", original.navigation ?? "theme");
-      for (const [attribute, expected] of [["data-workspace-style", original.attributes.style], ["data-theme-appearance", original.attributes.mode], ["data-nav-mode", original.attributes.navigation], ["data-theme-layout", original.attributes.layout]] as const) {
-        if (expected === null) await expect(page.locator("html")).not.toHaveAttribute(attribute); else await expect(page.locator("html")).toHaveAttribute(attribute, expected);
-      }
-      // Preserve the exact original storage representation after restoring its live UI state.
-      await page.evaluate(values => {
-        for (const [key, value] of [["elsa-studio-workspace-style", values.style], ["elsa-studio-theme-mode", values.mode], ["elsa-studio-nav-mode", values.navigation]]) {
-          if (value === null) localStorage.removeItem(key!); else localStorage.setItem(key!, value!);
-        }
-      }, original);
-      restored = true;
-    } finally {
-      await attachDashboardJson(info, `${surface}-appearance-matrix.json`, { surface, source: process.env.UX_SOURCE_SHA ?? "unknown", viewport: page.viewportSize(), baseline: original.attributes, requested: profiles, observed, completed, originalPreferencesRestored: restored, mechanism: "Supported Select theme menu, keyboard-operated workspace/mode/navigation choices", exclusions: [], independentVisualAcceptance: "Not implied by assertions; inspect attached screenshots" });
-    }
+    await page.emulateMedia(systemPreferences[own]);
   }
 }

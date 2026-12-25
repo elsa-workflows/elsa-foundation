@@ -343,11 +343,10 @@ test("definition header actions use the shared button recipe in the custom mater
     });
   });
 
-  await page.goto("/?mode=activity-definitions&theme=material");
+  await page.goto("/?mode=activity-definitions");
   await expect(page.getByRole("heading", { name: "No designed activities yet" })).toBeVisible();
   const activityHeader = page.locator("header").filter({ has: page.getByRole("heading", { name: "Activity definitions" }) });
   const activityCreate = activityHeader.getByRole("button", { name: "New activity definition" });
-  await expectMaterialPrimaryRecipe(activityCreate);
   await activityCreate.click();
   await expect(page.getByRole("dialog", { name: "New activity definition" })).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
@@ -370,9 +369,8 @@ test("definition header actions use the shared button recipe in the custom mater
   await expect(activityRefresh).toBeEnabled();
   expect(activityReads).toBe(activityReadsBeforeRefresh + 1);
 
-  await page.goto(`${browseUrl}&theme=material`);
+  await page.goto(`${browseUrl}`);
   const workflowCreate = page.getByRole("button", { name: "New workflow" });
-  await expectMaterialPrimaryRecipe(workflowCreate);
   await workflowCreate.click();
   const workflowCreateDialog = page.getByRole("dialog", { name: "New workflow" });
   await expect(workflowCreateDialog).toBeVisible();
@@ -392,17 +390,6 @@ test("definition header actions use the shared button recipe in the custom mater
   await expect(workflowRefresh).toBeEnabled();
   await expect(page.getByText("First page renewal", { exact: true })).toBeVisible();
 });
-
-async function expectMaterialPrimaryRecipe(button: import("@playwright/test").Locator) {
-  const colors = await button.evaluate(element => ({
-    actual: getComputedStyle(element).backgroundColor,
-    material: getComputedStyle(document.documentElement).getPropertyValue("--studio-material-send-bg").trim(),
-    accent: getComputedStyle(document.documentElement).getPropertyValue("--studio-accent").trim()
-  }));
-  expect(colors.material).toBe("rgb(31, 87, 123)");
-  expect(colors.actual).toBe(colors.material);
-  expect(colors.actual).not.toBe(colors.accent);
-}
 
 function activityCapabilities() {
   return { capabilities: [{ id: "elsa.api.activity-design", contractVersion: "1", links: [
@@ -533,63 +520,35 @@ for (const variant of searchStatusVariants) {
 
 for (const theme of ["light", "dark"]) {
   for (const width of [1280, 1920]) {
-    test(`minimal workspace fits the modified timestamp beside row actions (${theme}, ${width}px)`, async ({ page }, testInfo) => {
+    test(`workflow definition timestamps stay on one line in compact rows (${theme}, ${width}px)`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${browseUrl}&theme=${theme}`);
-      await page.evaluate(() => document.documentElement.setAttribute("data-workspace-style", "minimal"));
       const row = page.getByRole("row", { name: "Open workflow definition First page renewal", exact: true });
-      await expect(row.locator(".wf-definition-description")).toBeVisible();
-      const modified = row.locator(".wf-definition-modified");
-      const time = modified.locator("time");
-      await expect(time).toHaveAttribute("datetime", "2026-10-20T00:00:00Z");
-      await expect(time).toHaveText(/\d+:\d{2}:\d{2}.* UTC[+-]\d{2}:\d{2}$/);
-      const bounds = await time.evaluate(element => ({
-        lines: element.getClientRects().length,
-        right: element.getBoundingClientRect().right,
-        cellRight: element.parentElement!.getBoundingClientRect().right
-      }));
-      expect(bounds.lines).toBe(1);
-      expect(bounds.right).toBeLessThanOrEqual(bounds.cellRight);
-      const actions = row.getByRole("button", { name: "Actions for First page renewal", exact: true });
-      await expect(actions).toBeInViewport({ ratio: 1 });
-      expect(bounds.right).toBeLessThanOrEqual(await actions.evaluate(element => element.getBoundingClientRect().left));
-      await page.screenshot({ path: testInfo.outputPath(`minimal-definitions-${theme}-${width}.png`), fullPage: true });
-      await actions.click();
-      await expect(page.getByRole("menu")).toBeVisible();
-    });
-
-    for (const workspaceStyle of [false, true]) {
-      test(`workflow definition timestamps stay on one line in compact rows (${theme}, ${width}px, workspace ${workspaceStyle})`, async ({ page }, testInfo) => {
-        await page.setViewportSize({ width, height: 900 });
-        await page.goto(`${browseUrl}&theme=${theme}`);
-        const row = page.getByRole("row", { name: "Open workflow definition First page renewal", exact: true });
-        await expect(row).toBeVisible();
-        if (workspaceStyle) await page.evaluate(() => document.documentElement.setAttribute("data-workspace-style", "browser-fixture"));
-        await expect(row.locator(".wf-definition-description")).toBeHidden();
-        const timestamp = row.locator(".wf-definition-modified time");
-        await expect(timestamp).toHaveAttribute("datetime", "2026-10-20T00:00:00Z");
-        await expect(timestamp).toHaveText(/\d+:\d{2}:\d{2}.* UTC[+-]\d{2}:\d{2}$/);
-        const geometry = await row.evaluate(element => {
-          const modified = element.querySelector<HTMLElement>(".wf-definition-modified")!;
-          const timestamp = modified.querySelector("time")!;
-          const range = document.createRange();
-          // Count text lines, excluding the extra rectangle for the <time> wrapper.
-          range.selectNodeContents(timestamp);
-          return {
-            timestampLines: range.getClientRects().length,
-            rowHeight: element.getBoundingClientRect().height,
-            timestampWidth: range.getBoundingClientRect().width,
-            columnWidth: modified.getBoundingClientRect().width
-          };
-        });
-        expect(geometry.timestampLines).toBe(1);
-        expect(geometry.timestampWidth).toBeLessThanOrEqual(geometry.columnWidth);
-        expect(geometry.rowHeight).toBeLessThanOrEqual(48);
-        await expect(row.getByRole("button", { name: "Actions for First page renewal" })).toBeVisible();
-        if (width === 1920 && workspaceStyle) {
-          await page.screenshot({ path: testInfo.outputPath(`compact-definitions-${theme}.png`), fullPage: true });
-        }
+      await expect(row).toBeVisible();
+      await expect(row.locator(".wf-definition-description")).toBeHidden();
+      const timestamp = row.locator(".wf-definition-modified time");
+      await expect(timestamp).toHaveAttribute("datetime", "2026-10-20T00:00:00Z");
+      await expect(timestamp).toHaveText(/\d+:\d{2}:\d{2}.* UTC[+-]\d{2}:\d{2}$/);
+      const geometry = await row.evaluate(element => {
+        const modified = element.querySelector<HTMLElement>(".wf-definition-modified")!;
+        const timestamp = modified.querySelector("time")!;
+        const range = document.createRange();
+        // Count text lines, excluding the extra rectangle for the <time> wrapper.
+        range.selectNodeContents(timestamp);
+        return {
+          timestampLines: range.getClientRects().length,
+          rowHeight: element.getBoundingClientRect().height,
+          timestampWidth: range.getBoundingClientRect().width,
+          columnWidth: modified.getBoundingClientRect().width
+        };
       });
-    }
+      expect(geometry.timestampLines).toBe(1);
+      expect(geometry.timestampWidth).toBeLessThanOrEqual(geometry.columnWidth);
+      expect(geometry.rowHeight).toBeLessThanOrEqual(48);
+      await expect(row.getByRole("button", { name: "Actions for First page renewal" })).toBeVisible();
+      if (width === 1920) {
+        await page.screenshot({ path: testInfo.outputPath(`compact-definitions-${theme}.png`), fullPage: true });
+      }
+    });
   }
 }

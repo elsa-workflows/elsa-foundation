@@ -28,7 +28,7 @@ public sealed class DispatchWorkflowDesignFeatureTests
         var compilationSource = Assert.Single(
             services,
             descriptor => descriptor.ServiceType == typeof(IExecutableCompilationSource) &&
-                          descriptor.ImplementationType == typeof(DispatchPinSource));
+                          descriptor.ImplementationType == typeof(DispatchInputsCheck));
         Assert.Equal(ServiceLifetime.Scoped, compilationSource.Lifetime);
 
         // Spec 1255 FR-017: the validator that warns about a target given by an expression.
@@ -37,10 +37,5 @@ public sealed class DispatchWorkflowDesignFeatureTests
             descriptor => descriptor.ServiceType == typeof(Elsa.Workflows.Design.Validations.Core.Contracts.IDraftValidator) &&
                           descriptor.ImplementationType == typeof(DispatchComputedTargetValidator));
         Assert.Equal(ServiceLifetime.Scoped, computedTargetValidator.Lifetime);
-
-        Assert.DoesNotContain(
-            services,
-            descriptor => descriptor.ServiceType == typeof(IExecutableNodeMetadataSource) &&
-                          descriptor.ImplementationType == typeof(DispatchPinSource));
     }
 }

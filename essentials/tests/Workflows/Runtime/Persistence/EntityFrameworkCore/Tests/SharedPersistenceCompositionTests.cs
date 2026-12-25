@@ -48,8 +48,6 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
         await using var scope = shell.ServiceProvider.CreateAsyncScope();
         var services = scope.ServiceProvider;
 
-        Assert.Null(services.GetService<IRuntimeResumptionService>());
-        Assert.Null(services.GetService<IWorkflowSchedulerDrainer>());
         Assert.Null(services.GetService<IWorkflowExecutionStateStore>());
         var database = services.GetRequiredService<RuntimeDbContext>();
         Assert.Equal(databasePath, database.Database.GetDbConnection().DataSource);
@@ -98,9 +96,7 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
             var shell = await host.GetRequiredService<IShellRegistry>().GetOrActivateAsync(ShellName);
             await using var scope = shell.ServiceProvider.CreateAsyncScope();
             var services = scope.ServiceProvider;
-            Assert.Null(services.GetService<IRuntimeResumptionService>());
             Assert.Null(services.GetService<IWorkflowExecutionStateStore>());
-            Assert.Null(services.GetService<IRuntimeCheckpointCommitStore>());
             Assert.Null(services.GetService<IStandaloneTriggerStore>());
             var database = services.GetRequiredService<RuntimeDbContext>();
             Assert.Equal(databasePath, database.Database.GetDbConnection().DataSource);

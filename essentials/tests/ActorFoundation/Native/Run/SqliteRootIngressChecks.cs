@@ -22,7 +22,7 @@ internal static class SqliteRootIngressChecks
         var path = Path.Combine(folder.FullName, "kernel.db");
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
         {
-            DataSource = path, ForeignKeys = true, Pooling = false
+            DataSource = path, Pooling = false
         }.ToString()).Options;
         KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(ActorType, false));
         var scope = EmbeddedTenant.Bind(Tenant);
@@ -72,7 +72,7 @@ internal static class SqliteRootIngressChecks
                 { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch },
                 "a tenant mismatch discloses no receipt for an otherwise valid reference");
 
-            await db.Database.ExecuteSqlRawAsync("""UPDATE "FoundationDirectReceipts" SET "Until" = 0""", token);
+            await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_direct_receipt" SET "Until" = 0""", token);
             Require(await SendAsync("send") is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "an expired direct receipt admits a new occurrence");
             var directKeys = await db.Messages.Where(row => row.InboxScope == InboxKey.FoundationOccurrenceScope)
@@ -81,20 +81,20 @@ internal static class SqliteRootIngressChecks
                 "the new occurrence has a distinct stored identity");
 
             await db.Database.ExecuteSqlRawAsync("""
-                CREATE TRIGGER refuse_enqueue BEFORE INSERT ON "Messages" BEGIN SELECT RAISE(ABORT, 'enqueue'); END
+                CREATE TRIGGER refuse_enqueue BEFORE INSERT ON "elsa_engine_message" BEGIN SELECT RAISE(ABORT, 'enqueue'); END
                 """, token);
             await RefusedAsync<SqliteException>(() => StartAsync("retry"),
                 "a failed enqueue rolls back start admission");
             var failedDigest = FoundationRootCreator.OperationDigest("retry");
             Require(!await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "FoundationRootReceipts" WHERE "Operation" = {failedDigest})
-                    OR (SELECT count(*) FROM "FoundationRootBirths") <> 1 AS "Value"
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_start_receipt" WHERE "Operation" = {failedDigest})
+                    OR (SELECT count(*) FROM "elsa_engine_root") <> 1 AS "Value"
                 """).SingleAsync(token), "a failed creator leaves neither its receipt nor its birth");
             await db.Database.ExecuteSqlRawAsync("DROP TRIGGER refuse_enqueue", token);
             Require(await StartAsync("retry") is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "a retry after the rolled back enqueue admits a new root");
 
-            await db.Database.ExecuteSqlRawAsync("""UPDATE "FoundationRootReceipts" SET "Until" = 0""", token);
+            await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_start_receipt" SET "Until" = 0""", token);
             Require(await StartAsync("start") is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } later } && later != root,
                 "an expired start receipt issues a new root reference");
 
@@ -108,8 +108,8 @@ internal static class SqliteRootIngressChecks
                 });
                 await db.SaveChangesAsync(token);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Instances" SET "FoundationReference" = {root.Id}, "FoundationTenant" = {Tenant},
-                        "FoundationHeader" = {header} WHERE "Id" = {creatorRow.Target}
+                    UPDATE "elsa_engine_actor" SET "Reference" = {root.Id}, "Tenant" = {Tenant},
+                        "Header" = {header} WHERE "Id" = {creatorRow.Target}
                     """, token);
                 await db.Messages.Where(row => row.Id == creatorRow.Id && row.InboxScope == 0).ExecuteDeleteAsync(token);
                 await bind.CommitAsync(token);
@@ -117,8 +117,8 @@ internal static class SqliteRootIngressChecks
             Require(await SendAsync("running") is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "a qualified running checkpoint continues to receive exact-reference sends after the creator is consumed");
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Finished}, "Revision" = 2, "FoundationWriteRevision" = 2,
-                    "FoundationTerminalRevision" = 2, "FoundationTerminalAt" = 100 WHERE "Id" = {creatorRow.Target}
+                UPDATE "elsa_engine_actor" SET "Status" = {(int)InstanceStatus.Finished}, "Revision" = 2, "WriteRevision" = 2,
+                    "TerminalRevision" = 2, "TerminalAt" = 100 WHERE "Id" = {creatorRow.Target}
                 """, token);
             Require(await SendAsync("running") is { Outcome: Contract.AdmissionOutcome.Duplicate }
                     && await SendAsync("finished") is { Outcome: Contract.AdmissionOutcome.Refused, Reason: null },

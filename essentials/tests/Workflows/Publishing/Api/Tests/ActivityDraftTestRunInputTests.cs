@@ -7,6 +7,7 @@ using Elsa.Workflows.Publishing.Api.Models;
 using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
+using DesignInputContract = Elsa.Activities.Design.Core.Models.ActivityInputContract;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
 
@@ -29,7 +30,7 @@ public sealed class ActivityDraftTestRunInputTests
         var roundTrip = JsonSerializer.Serialize(request, wireType);
         using var roundTripDocument = JsonDocument.Parse(roundTrip);
         Assert.Equal(payload, roundTripDocument.RootElement.GetProperty("inputs").GetProperty("a").TryGetProperty("value", out _));
-        var contract = new ActivityContract("1", [new ActivityInputContract("a", "A", new TypeReference("String"), false, true, null, "elsa.json")], [], []);
+        var contract = new Elsa.Activities.Design.Core.Models.ActivityContract("1", [new DesignInputContract("a", "A", new TypeReference("String"), false, true, null, "elsa.json")], [], []);
         var compile = typeof(ActivityDraftTestRunService).GetMethod("CompileInputs", BindingFlags.NonPublic | BindingFlags.Static)!;
         if (refused)
         {
@@ -47,8 +48,8 @@ public sealed class ActivityDraftTestRunInputTests
     [InlineData("null", ValuePresence.ExplicitNull)]
     public void DurableCodecDoesNotRequireExternalPayloadStorage(string json, ValuePresence presence)
     {
-        var contract = new ActivityContract("1",
-            [new ActivityInputContract("a", "A", new TypeReference("Int32"), true, true, null, "elsa.json")], [], []);
+        var contract = new Elsa.Activities.Design.Core.Models.ActivityContract("1",
+            [new DesignInputContract("a", "A", new TypeReference("Int32"), true, true, null, "elsa.json")], [], []);
         var supplied = new Dictionary<string, ActivityDraftTestRunInput>
         {
             ["a"] = new("Present", JsonSerializer.Deserialize<JsonElement>(json))

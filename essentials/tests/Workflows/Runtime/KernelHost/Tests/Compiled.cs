@@ -1,9 +1,8 @@
 using System.Reflection;
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -109,15 +108,15 @@ internal static partial class Compiled
     // ---- nodes ---------------------------------------------------------------------------------------------------------
 
     public static ExecutableNode Node(string id, string type, RuntimeInputBinding[]? inputs = null, ExecutableActivityStructure? structure = null,
-        ExecutableChildSlot[]? slots = null, RuntimeOutputCapture[]? captures = null, string descriptorType = WellKnownRuntimeActivityConsumers.ClrActivity,
+        ExecutableChildSlot[]? slots = null, RuntimeOutputCapture[]? captures = null, string descriptorType = Elsa.Activities.ActivityRegistry.CatalogConsumer,
         object? descriptor = null, string? displayName = null, IReadOnlyDictionary<string, string>? metadata = null, string? version = null)
     {
         version ??= VersionOf(type);
         metadata ??= displayName is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["displayName"] = displayName };
-        if (type == Types.RunJavaScript && descriptor is null && descriptorType == WellKnownRuntimeActivityConsumers.ClrActivity)
+        if (type == Types.RunJavaScript && descriptor is null && descriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer)
             return ScriptNode(id, version, inputs ?? [], captures ?? [], metadata);
 
-        if (descriptor is null && descriptorType == WellKnownRuntimeActivityConsumers.ClrActivity &&
+        if (descriptor is null && descriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer &&
             type is Types.WriteLine or Types.WriteLines or Types.Fault or Types.Break or Types.Inline)
             return PrimitiveNode(id, type, version, inputs ?? [], captures ?? [], metadata);
 
@@ -132,14 +131,14 @@ internal static partial class Compiled
     private static ExecutableNode PrimitiveNode(string id, string type, string version, RuntimeInputBinding[] inputs,
         RuntimeOutputCapture[] captures, IReadOnlyDictionary<string, string> metadata)
     {
-        var kind = typeof(ClrActivityDescriptor).FullName!;
-        var payload = JsonSerializer.SerializeToElement(new { typeAlias = type });
-        var result = new ActivityResultContract(type == Types.Inline ? new ValueTypeDescriptor("Object") : ResultType(typeof(ActivityUnit)), false, ActivityValuePolicy.Default, []);
+        var kind = Elsa.Activities.ActivityRegistry.CatalogConsumer;
+        var payload = JsonSerializer.SerializeToElement(new { type = type });
+        var result = new ActivityResultContract(type == Types.Inline ? new ValueTypeDescriptor("Object") : ResultType(typeof(Elsa.Activities.ActivityUnit)), false, ActivityValuePolicy.Default, []);
         string[] outcomes = type == Types.Break ? ["Break"] : ["Done"];
         var contract = new ActivityContract(type, version, kind, payload, [], result, outcomes,
-            new ActivityActivationRequirement(kind, type), SideEffectProfile.ReplaySafe);
+            new ActivityActivationRequirement(kind, type), Elsa.Activities.SideEffectProfile.ReplaySafe);
         return new ExecutableNode(id, id, type, version,
-            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new RuntimeActivityDescriptor(Elsa.Activities.ActivityRegistry.CatalogConsumer, "1", payload),
             inputs.Select(input => Rekey(input, (type, input.InputKey) switch
             {
                 (Types.WriteLine, "Text") => "text",
@@ -157,8 +156,8 @@ internal static partial class Compiled
         RuntimeOutputCapture[] captures, IReadOnlyDictionary<string, string> metadata)
     {
         const string key = Types.RunJavaScript;
-        var kind = typeof(ClrActivityDescriptor).FullName!;
-        var payload = JsonSerializer.SerializeToElement(new { typeAlias = key });
+        var kind = Elsa.Activities.ActivityRegistry.CatalogConsumer;
+        var payload = JsonSerializer.SerializeToElement(new { type = key });
         var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default,
             [new("result", "value", new ValueTypeDescriptor("Object"), false, ActivityValuePolicy.Default)]);
         var outcomes = inputs.FirstOrDefault(input => input.InputKey.Equals("possibleOutcomes", StringComparison.OrdinalIgnoreCase))?.LiteralValue is
@@ -167,7 +166,7 @@ internal static partial class Compiled
             : ["Done"];
         var contract = new ActivityContract(key, version, kind, payload, [], result, outcomes, new ActivityActivationRequirement(kind, key));
         return new ExecutableNode(id, id, key, version,
-            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new RuntimeActivityDescriptor(Elsa.Activities.ActivityRegistry.CatalogConsumer, "1", payload),
             inputs.Select(input => Rekey(input, input.InputKey switch
             {
                 "Script" => "script",

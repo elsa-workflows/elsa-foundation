@@ -1,32 +1,27 @@
 using CShells.Features;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Activities.Bpmn.Internal;
+using Elsa.Activities.Bpmn.Activities;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Activities.Bpmn;
 
+/// <summary>Adds the BPMN activities. The workflow kernel does not run BPMN yet (#2907), so publishing refuses them.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestFeatureCategory("Activities")]
 [ManifestFeatureCategory("Composition")]
 [ShellFeature(
     name: "ActivitiesBpmn",
     DisplayName = "Activities BPMN",
-    Description = "BPMN 2.0 publication trigger and recurring schedule metadata."
+    Description = "The BPMN 2.0 process and decision activities, for authoring only."
 )]
 public class ActivitiesBpmnFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.BpmnProcess),
-            _ => "This host cannot execute BPMN activities on the workflow kernel. Choose a workflow activity instead."));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.BpmnDecision),
-            _ => "This host cannot execute BPMN activities on the workflow kernel. Choose a workflow activity instead."));
-
-        // Publish-time start-trigger surface: the process node registers one trigger binding per
-        // event-defined start element, and — for timer starts — one recurring schedule per element.
-        services.AddSingleton<IActivityTriggerStimulusProvider, BpmnProcessTriggerStimulusProvider>();
-        services.AddSingleton<IRecurringTriggerScheduleProvider, BpmnProcessRecurringScheduleProvider>();
+        services.AddActivity<BpmnProcess>(Unavailable);
+        services.AddActivity<BpmnDecision>(Unavailable);
     }
+
+    private static void Unavailable(ActivityRegistrationOptions options) =>
+        options.UnavailableWhen(_ => BpmnProcess.Unavailable);
 }

@@ -212,7 +212,7 @@ static class ProviderWatchdog
                 await using var observer = target.Admins()();
                 Require(await observer.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (
-                        SELECT 1 FROM "Partitions" p JOIN "Nodes" n ON n."Id" = p."Owner"
+                        SELECT 1 FROM "elsa_engine_partition" p JOIN "elsa_engine_node" n ON n."Id" = p."Owner"
                         WHERE p."Id" = 0 AND p."Epoch" = {first.Epoch} AND p."Owner" = {OldOwner}
                             AND n."LeaseUntil" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint
                     ) AS "Value"
@@ -316,7 +316,7 @@ static class ProviderWatchdog
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         try
         {
-            await db.Database.ExecuteSqlRawAsync("""SELECT 1 FROM "Partitions" WHERE "Id" = 0 FOR UPDATE NOWAIT""", token);
+            await db.Database.ExecuteSqlRawAsync("""SELECT 1 FROM "elsa_engine_partition" WHERE "Id" = 0 FOR UPDATE NOWAIT""", token);
             return true;
         }
         catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.LockNotAvailable)

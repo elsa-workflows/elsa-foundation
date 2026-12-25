@@ -1,13 +1,12 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences, type ThemeModePreference } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import { VariableTargetSelect } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/variables/variableTargetPicker";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import { setAppearanceMode, type AppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const query = new URLSearchParams(location.search);
-writeAppearancePreferences({ themeId: query.get("theme") ?? "classic", mode: (query.get("appearance") ?? "light") as ThemeModePreference, navigation: "left" });
+setAppearanceMode((query.get("appearance") ?? "light") as AppearanceMode);
 
 function DropdownsFixture() {
   const [target, setTarget] = useState("");
@@ -32,4 +31,4 @@ function DropdownsFixture() {
   </main>;
 }
 
-createRoot(document.getElementById("root")!).render(<ThemeProvider><DropdownsFixture /></ThemeProvider>);
+createRoot(document.getElementById("root")!).render(<DropdownsFixture />);

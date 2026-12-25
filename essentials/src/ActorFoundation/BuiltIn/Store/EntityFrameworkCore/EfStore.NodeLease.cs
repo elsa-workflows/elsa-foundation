@@ -115,15 +115,15 @@ public sealed partial class EfStore
             var expired = new List<string>();
             if (ids is not null)
             {
-                var owners = await db.Database.SqlQueryRaw<string>(Q($"""SELECT DISTINCT "Owner" AS "Value" FROM "Partitions" WHERE "Id" IN ({ids}) AND "Owner" IS NOT NULL AND "Owner" <> {"{0}"}"""), node).ToListAsync(deadline.Token);
+                var owners = await db.Database.SqlQueryRaw<string>(Q($"""SELECT DISTINCT "Owner" AS "Value" FROM "elsa_engine_partition" WHERE "Id" IN ({ids}) AND "Owner" IS NOT NULL AND "Owner" <> {"{0}"}"""), node).ToListAsync(deadline.Token);
                 if (owners.Count > 0)
                 {
                     var slots = string.Join(", ", owners.Select((_, i) => $"{{{i}}}"));
                     // Under the PostgreSQL mutation, lock even an expired owner's row before testing its lease.
-                    var ownerRows = $"""SELECT "Id", "LeaseUntil" FROM "Nodes" WHERE "Id" IN ({slots})""";
+                    var ownerRows = $"""SELECT "Id", "LeaseUntil" FROM "elsa_engine_node" WHERE "Id" IN ({slots})""";
                     var sql = LockNodeRead && postgres && Engine is null
                         ? $"""WITH locked AS MATERIALIZED ({ownerRows} FOR SHARE) SELECT "Id" AS "Value" FROM locked WHERE "LeaseUntil" >= {Now}"""
-                        : $"""SELECT "Id" AS "Value" FROM "Nodes" WHERE "Id" IN ({slots}) AND "LeaseUntil" >= {Now}""";
+                        : $"""SELECT "Id" AS "Value" FROM "elsa_engine_node" WHERE "Id" IN ({slots}) AND "LeaseUntil" >= {Now}""";
                     var live = await db.Database.SqlQueryRaw<string>(Q(sql), [.. owners]).ToListAsync(deadline.Token);
                     expired = [.. owners.Except(live, StringComparer.Ordinal)];
                 }
@@ -154,7 +154,7 @@ public sealed partial class EfStore
         Engine is not null ? await Engine.HeartbeatAsync(db, node, cancellationToken, (long)lease.TotalMilliseconds) : (await db.Database.SqlQueryRaw<long>(
             // Database time read once, so LeaseUntil is exactly SeenAt plus the lease (as SQL Server's MERGE). SQLite needs
             // the WHERE before ON CONFLICT after a SELECT.
-            $"""INSERT INTO "Nodes" ("Id", "SeenAt", "LeaseUntil", {NodeAdvertisement.Columns}) SELECT {"{0}"}, t.now, t.now + {"{4}"}, {NodeAdvertisement.Parameters} FROM (SELECT {Now} AS now) t WHERE true ON CONFLICT ("Id") DO UPDATE SET "SeenAt" = excluded."SeenAt", "LeaseUntil" = excluded."LeaseUntil", {NodeAdvertisement.Update} RETURNING "SeenAt" AS "Value" """,
+            $"""INSERT INTO "elsa_engine_node" ("Id", "SeenAt", "LeaseUntil", {NodeAdvertisement.Columns}) SELECT {"{0}"}, t.now, t.now + {"{4}"}, {NodeAdvertisement.Parameters} FROM (SELECT {Now} AS now) t WHERE true ON CONFLICT ("Id") DO UPDATE SET "SeenAt" = excluded."SeenAt", "LeaseUntil" = excluded."LeaseUntil", {NodeAdvertisement.Update} RETURNING "SeenAt" AS "Value" """,
             NodeAdvertisement.Arguments(node, (long)lease.TotalMilliseconds, db.RequiredFormat.MessageProtocol)).ToListAsync(cancellationToken))[0];
 
     /// <summary>
@@ -254,18 +254,18 @@ public sealed partial class EfStore
         await using var transaction = begun.Transaction;
         await using var reset = begun.Reset;
         await ReadAndRenewAsync(db, null, node, lease, abort, cancellationToken);
-        var update = $"""UPDATE "Partitions" SET "Epoch" = "Epoch" + 1""";
+        var update = $"""UPDATE "elsa_engine_partition" SET "Epoch" = "Epoch" + 1""";
         const string mine = """ "Id" = {0} AND "Owner" = {1} AND "Epoch" = {2}""";
         object[] parameters = [partition, node, epoch];
         List<Engine.TakeRow> rows;
         if (Engine is MySqlEngine)
             rows = await db.Database.ExecuteSqlRawAsync(Q($"{update} WHERE{mine}"), parameters, cancellationToken) != 1 ? []
-                : await db.Database.SqlQueryRaw<Engine.TakeRow>(Q($"""SELECT "Epoch", "Position", {Now} AS "Now", "Died" FROM "Partitions" WHERE "Id" = {"{0}"}"""), partition).ToListAsync(cancellationToken);
+                : await db.Database.SqlQueryRaw<Engine.TakeRow>(Q($"""SELECT "Epoch", "Position", {Now} AS "Now", "Died" FROM "elsa_engine_partition" WHERE "Id" = {"{0}"}"""), partition).ToListAsync(cancellationToken);
         else rows = await db.Database.SqlQueryRaw<Engine.TakeRow>(Engine is SqlServerEngine
                 ? $"""{update} OUTPUT inserted."Epoch", inserted."Position", {Now} AS "Now", inserted."Died" WHERE{mine}"""
                 : $"""{update} WHERE{mine} RETURNING "Epoch", "Position", {Now} AS "Now", "Died" """, parameters).ToListAsync(cancellationToken);
         if (rows is [var row] && countDeaths)
-            await db.Database.ExecuteSqlRawAsync(Q($"""UPDATE "Messages" SET "Attempts" = "Attempts" + 1 WHERE "Partition" = {"{0}"} AND "Trial" = {"{1}"} AND "Done" = {False}"""), [partition, row.Epoch - 1], cancellationToken);
+            await db.Database.ExecuteSqlRawAsync(Q($"""UPDATE "elsa_engine_message" SET "Attempts" = "Attempts" + 1 WHERE "Partition" = {"{0}"} AND "Trial" = {"{1}"} AND "Done" = {False}"""), [partition, row.Epoch - 1], cancellationToken);
         if (abort?.TryCommit(lease) == false) throw new OperationCanceledException("The take outlasted the lease before COMMIT.");
         await transaction.CommitAsync(cancellationToken);
         return rows is [var taken] ? new Lease(taken.Epoch, taken.Position, taken.Now) : null;

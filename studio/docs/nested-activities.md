@@ -4,7 +4,7 @@ Ordinary nested activities declare their child shape on the activity class. The 
 
 ## Declare the structure
 
-Put `[ActivityStructure]` on the activity class and add one `[ActivityChildSlot]` per slot. Both attributes live in `Elsa.Activities.Runtime.Core.Attributes`. `[ActivityStructure]` names the structure kind and its schema version. Its optional `Mode` (default `generic`) selects the designer for the children, and `SupportsScopedVariables` says whether the structure opens a variable scope.
+Put `[ActivityStructure]` on the activity class and add one `[ActivityChildSlot]` per slot. Both attributes live in `Elsa.Activities` (package `Elsa.Activities.Contracts`). `[ActivityStructure]` names the structure kind and its schema version. Its optional `Mode` (default `generic`) selects the designer for the children, and `SupportsScopedVariables` says whether the structure opens a variable scope.
 
 ## Declare fixed slots
 
@@ -14,7 +14,7 @@ A fixed slot is a named child property. `If` declares two:
 [ActivityStructure("elsa.if.structure", "1.0.0")]
 [ActivityChildSlot("If.Then", "then", "Then", ActivityChildSlotCardinalities.Single)]
 [ActivityChildSlot("If.Else", "else", "Else", ActivityChildSlotCardinalities.Single)]
-public sealed class If : StructuralActivity, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
+public sealed class If : CompositeActivity
 ```
 
 The arguments are the slot name, the authored payload property, the display name and the cardinality. The slot name is the executable wire-slot name. The cardinality says whether the property holds one child (`Single`) or an array (`Many`). A `Many` slot is still one named slot; the activities in it keep their order.

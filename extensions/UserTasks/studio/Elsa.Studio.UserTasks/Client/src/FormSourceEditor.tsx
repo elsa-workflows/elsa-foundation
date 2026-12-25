@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+import { useStudioWorkspaceRetainedEffect } from "@elsa-workflows/studio-sdk";
 import { jsonLanguageAdapter, StudioCodeEditor, type StudioCodeDiagnostic } from "@elsa-workflows/studio-code-editor";
 import { StudioButton } from "@elsa-workflows/studio-ui";
 import { parseTaskFormSource, serializeTaskFormSource } from "./formDesignerModel";
@@ -19,7 +20,7 @@ export function FormSourceEditor({ form, disabled = false, fieldControls, onAppl
   const dirty = text !== baseline;
   const diagnostics: StudioCodeDiagnostic[] = error ? [{ severity: "error", message: error }] : [];
 
-  useEffect(() => {
+  useStudioWorkspaceRetainedEffect(() => {
     setText(serialized);
     setBaseline(serialized);
     setError(null);

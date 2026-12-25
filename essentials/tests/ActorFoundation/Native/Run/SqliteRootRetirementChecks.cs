@@ -181,7 +181,7 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 while (!await db.Instances.AnyAsync(row => row.Id == actor && row.Retired, token)) await Task.Delay(25, token);
                 var row = await db.Instances.AsNoTracking().SingleAsync(row => row.Id == actor, token);
-                var history = await db.Journal.AsNoTracking().Where(entry => entry.Instance == actor).ToArrayAsync(token);
+                var history = await db.Journal.AsNoTracking().Where(entry => entry.Actor == actor).ToArrayAsync(token);
                 Require(row.Status == expected && row.State == "null" && row.Revision == 2 &&
                     history is [{ Revision: -1, Entries: """["delete"]""" }],
                     "retirement commits the scrubbed row and its sole deletion marker");

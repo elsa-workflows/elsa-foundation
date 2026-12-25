@@ -1,5 +1,3 @@
-extern alias ActivityContracts;
-
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
@@ -8,7 +6,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Contracts = ActivityContracts::Elsa.Activities;
+using Contracts = Elsa.Activities;
 
 namespace Elsa.UserTasks;
 

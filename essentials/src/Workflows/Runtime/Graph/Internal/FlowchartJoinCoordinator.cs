@@ -23,7 +23,7 @@ public sealed class FlowchartJoinCoordinator(IFlowchartPolicyRegistry policyRegi
 {
     private IFlowchartJoinPolicy? _joinPolicy;
 
-    /// <summary>The host-level options, for the engine's deliberate flaws (not main's).</summary>
+    /// <summary>The host-level options, for the engine's deliberate flaws.</summary>
     internal FlowchartOptions Options => options;
 
     /// <summary>The configured join semantics. Resolved once, from the same registry every other policy lives in.</summary>

@@ -239,10 +239,7 @@ public sealed class ActivityDesignFeatureCompositionTests
     {
         var services = MinimalServices();
 
-        new ClrActivityReconciliationFeature
-        {
-            Options = { FolderPath = Path.Combine(Path.GetTempPath(), "activities") }
-        }.ConfigureServices(services);
+        new ClrActivityReconciliationFeature().ConfigureServices(services);
 
         using var provider = services.BuildServiceProvider();
 

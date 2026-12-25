@@ -187,8 +187,6 @@ public sealed class AuthoringCompositionHostEvidenceTests : IDisposable
             var shell = await host.Services.GetRequiredService<IShellRegistry>().GetOrActivateAsync(ShellName);
             await using var scope = shell.ServiceProvider.CreateAsyncScope();
             var provider = scope.ServiceProvider;
-            Assert.Null(provider.GetService<IRuntimeResumptionService>());
-            Assert.Null(provider.GetService<IWorkflowSchedulerDrainer>());
             Assert.Null(provider.GetService<IWorkflowStartDispatcher>());
             Assert.Null(provider.GetService<IStimulusRouter>());
             Assert.Null(provider.GetService<IWorkflowExecutionStateStore>());

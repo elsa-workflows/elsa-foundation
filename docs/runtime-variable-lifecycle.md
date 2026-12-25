@@ -58,13 +58,11 @@ can meet a stale base. The commit rule then makes it visible as a lost-update wa
 ## Opting in to strict read-modify-write
 
 The default suits most workflows: unordered branches are the author's design, and the warning keeps the overwrite
-repairable. Opt in to `Fault` where a lost update must never apply, such as a counter or a balance:
+repairable. Opt in to `Fault` where a lost update must never apply, such as a counter or a balance, with the node's
+`LostUpdateMode` setting, set through the design API. The workflow designer does not offer it to authors, and the publish
+warning for unordered writes does not point to it.
 
-- on the activity type: `[ActivityLostUpdateMode(LostUpdateMode.Fault)]`;
-- on one node: the node's `LostUpdateMode` setting, set through the design API. The workflow designer does not offer
-  it to authors, and the publish warning for unordered writes does not point to it.
-
-Either one opts the node in. Publishing pins the mode in the executable node (`runtime.lostUpdateMode`), so changing
+Publishing pins the mode in the executable node (`runtime.lostUpdateMode`), so changing
 it takes effect on the next published version. Only `Fault` nodes store digests in their read sets.
 
 ## How to avoid lost updates
@@ -132,8 +130,7 @@ carries its version, digest and writer, a body node's read records them, and a c
 commit rule against them. A refused row write refuses the completion as a refused frame write does.
 
 A step in a body writes its body's variables through its variable session, as a step in a workflow writes workflow
-variables ([spec 1241](../specs/1241-closed-scope-step-writes/spec.md)): by a writable `VariableReference<T>`, by name
-from a type marked `[AccessesUndeclaredVariables]`, and from a script. The write is checked against the variable's
+variables ([spec 1241](../specs/1241-closed-scope-step-writes/spec.md)): from a script. The write is checked against the variable's
 declared type, commits with the step (with its suspension too), is judged by the commit rule against the row with the
 node's lost-update mode, and leaves a write record with source `SessionChange`. A step reaches only the variables of
 its own nearest body: never the caller's, an outer body's, or another activation's.
@@ -168,19 +165,13 @@ faulted row keeps the refused write, so the conflict stays in the history. A com
 outputs, a workflow dispatch, a published stimulus or a parent or ancestor notification is not recorded, because an alteration cannot replay those
 effects, and accepting it is refused (`NoRecordedCompletion`).
 
-## Step writes: an activity changes variables in its body
+## Step writes: a script changes variables in its body
 
-A step body can read and change variables while it runs, through its variable session, `context.Variables`
+A script body can read and change variables while it runs
 ([ADR 0090](adr/0090-activities-change-variables-as-a-unit-of-work-committed-with-the-step.md),
-[spec 1231](../specs/1231-step-variable-writes/spec.md)). Only a step body has one: a leaf activity's execute or resume
-run inline. Input bindings, structural evaluations and background workers have none, and every call on their
-`Variables` throws.
-
-| Surface | What it does |
-|---|---|
-| `VariableReference<T>` input | The workflow author binds it to a declared variable, like a capture target. `context.Variables.Get(reference)` reads it; `context.Variables.Set(reference, value)` writes it. |
-| `ReadOnlyVariableReference<T>` input | Bound the same way; `Get` only. `Set` throws and the step faults. |
-| `[AccessesUndeclaredVariables]` on the activity type | Enables `Get<T>("name")` and `Set("name", value)`. The name resolves to the nearest visible declaration when the step runs; an undeclared name faults the step. On an unmarked type these calls throw. |
+[spec 1231](../specs/1231-step-variable-writes/spec.md)). The kernel gives no other step this access: a C# activity
+takes its values as inputs and hands its result to a capture, and `VariableReference<T>` inputs (ADR 0090 decision 4)
+are not supported in 4.0.
 
 - **A read** returns the committed value at the moment of the read plus the step's own pending write (read-your-writes),
   as a copy: changing it writes nothing. `Get<T>` on an `Any` variable reads as a JSON node, so no member is lost. Each
@@ -199,17 +190,11 @@ run inline. Input bindings, structural evaluations and background workers have n
 - **Fault, cancel, suspend.** A step that faults or is cancelled saves nothing it staged. A step that suspends commits
   its changes so far with the suspension; the resumed evaluation gets a fresh session. A withheld value, an undeclared
   free name or a value of the wrong type faults the step on the host side, even when the body catches the exception.
-- **Background.** A background worker has no session. A marked type, an engine script activity and any
-  variable-reference input are refused a background placement under ADR 0093 C9 (`VF-BG-001 (C9)`), at publication,
-  template placement, admission and on the worker.
-- **Publish.** A variable-reference input must be bound, by a `Variable` expression, to a variable declared in a visible
-  scope; a loop item or index is not a declared variable yet, so it cannot be bound, and at run time it is read-only.
-  Draft validation reports each case as an error
-  (`ValueFlow/VariableReference`), which blocks promoting the draft; the publication compiler itself refuses an unbound
-  input or a binding that is not a `Variable` expression (`VF-VAR-001`). The node's
-  may-write set (its writable references) is pinned as `runtime.mayWriteVariables`, and a marked type as
-  `runtime.mayWriteEveryVisibleVariable`. Step writers count in the concurrent-write warning, a marked node as a writer
-  of every visible variable, and a step write that overlaps the node's own capture is warned about
+- **Background.** A background worker has no session, so a script activity is refused a background placement under
+  ADR 0093 C9 (`VF-BG-001 (C9)`), at publication and template placement.
+- **Publish.** The node's may-write set is pinned as `runtime.mayWriteVariables`, or as
+  `runtime.mayWriteEveryVisibleVariable` for a script that writes by a computed name. Step writers count in the
+  concurrent-write warning, and a step write that overlaps the node's own capture is warned about
   (`ValueFlow/StepWriteOverlapsCapture`).
 
 ### Script writes
@@ -241,10 +226,7 @@ shares nothing with the variable ([value adapters](reference/value-adapters.md#c
   declares its own function of that name or its source names `toJSON`, which making the copy runs. A loop's item or index is
   frozen, so it never counts. A computed or opaque write pins `runtime.mayWriteEveryVisibleVariable` instead. The
   concurrent-write warning and the overlap warning count these, and Studio shows the set in the node's properties
-  (from the scoped-variable analysis). Run JavaScript, an engine script activity, carries the type-level free-name
-  marker as well (its computed names resolve at run time, and C9 refuses it in the background), but its analyzed body,
-  not the marker, decides its may-write set. A script activity type that declares `[AccessesUndeclaredVariables]`
-  itself still counts as writing every visible variable (its catalog facet says `declared`). A
+  (from the scoped-variable analysis). A
   script that is not a literal (bound to an expression) cannot be analyzed, so it counts as writing every visible
   variable. Destructuring (`[variables.a, variables.b] = …`), loop heads (`for (variables.k in o)`) and writes through a
   parenthesized value (`(variables.o || {}).x = 1`) count like plain assignments.

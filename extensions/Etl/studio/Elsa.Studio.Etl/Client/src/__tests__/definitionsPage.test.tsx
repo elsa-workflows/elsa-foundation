@@ -1,7 +1,7 @@
-import React from "react";
+import React, { Activity } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import type { StudioDialogApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioWorkspaceTabProvider, type StudioDialogApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EtlDefinitionsPage } from "../EtlDefinitionsPage";
 import {
@@ -228,6 +228,32 @@ describe("ETL definitions page", () => {
     expect(getEtlDefinition).toHaveBeenLastCalledWith(context, "returns", expect.any(AbortSignal));
   });
 
+  it("keeps draft edits when its workspace tab goes to the background and returns", async () => {
+    const context = endpointContext();
+    const rendered = mount(context);
+    await waitFor(() => expect(buttonContaining(rendered.host, "orders")).toBeTruthy());
+    click(buttonContaining(rendered.host, "orders")!);
+    await waitFor(() => expect(rendered.host.textContent).toContain("Draft: orders"));
+    change(inputByLabel(rendered.host, "Output field 1 name"), "edited-name");
+
+    rendered.render(context, "file", false);
+    rendered.render(context);
+    await waitFor(() => expect(rendered.host.textContent).toContain("Draft: orders"));
+    expect(inputByLabel(rendered.host, "Output field 1 name").value).toBe("edited-name");
+    expect(getEtlDefinition).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes the definitions when its workspace tab returns to the list", async () => {
+    const context = endpointContext();
+    const rendered = mount(context);
+    await waitFor(() => expect(buttonContaining(rendered.host, "orders")).toBeTruthy());
+    vi.mocked(listEtlDefinitions).mockResolvedValue(page([summary("invoices")]));
+
+    rendered.render(context, "file", false);
+    rendered.render(context);
+    await waitFor(() => expect(buttonContaining(rendered.host, "invoices")).toBeTruthy());
+  });
+
   it("requires fresh validation when host approval changes before publication", async () => {
     vi.mocked(publishEtlDefinition).mockRejectedValue(new EtlApiError("invalid", 400, "etl.validation-failed"));
     const rendered = mount(endpointContext(), createDialogs());
@@ -354,11 +380,14 @@ function mount(context: StudioEndpointContext, dialogs = createDialogs(), profil
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
+  let visible = true;
   const rendered = {
     host,
     root,
-    render(nextContext: StudioEndpointContext, nextProfile = profile) {
-      flushSync(() => root.render(<EtlDefinitionsPage context={nextContext} dialogs={dialogs} notifications={notifications} profile={nextProfile} />));
+    render(nextContext: StudioEndpointContext, nextProfile = profile, active = true) {
+      visible = active;
+      const tab = { id: "etl", active, location: "/etl/definitions", isActive: () => visible, markPendingWork() {}, setTitle() {} };
+      flushSync(() => root.render(<Activity mode={active ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={tab}><EtlDefinitionsPage context={nextContext} dialogs={dialogs} notifications={notifications} profile={nextProfile} /></StudioWorkspaceTabProvider></Activity>));
     },
     cleanup() {
       flushSync(() => root.unmount());

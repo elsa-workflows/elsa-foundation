@@ -1,3 +1,4 @@
+using Elsa.Activities;
 using System.Text.Json;
 using System.Collections.Immutable;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
@@ -5,7 +6,7 @@ using Elsa.Workflows.Design.Validations.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
@@ -16,7 +17,6 @@ using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 
 namespace Elsa.Workflows.Publishing.Services;
@@ -178,8 +178,7 @@ public sealed class WorkflowExecutableCompiler(
             var placedActivities = new Dictionary<string, ExecutableNode>(StringComparer.Ordinal);
             // One collection for every reusable call of this compile, so their shared input-read index is built once.
             var callWorkflowInputs = state.Inputs.ToArray();
-            var placedResumeTargets = new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal);
-            var placedNodeIds = new HashSet<string>(StringComparer.Ordinal);
+            var resumeTargets = new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal);
             var placedStorageDriverRequirements = new HashSet<RuntimeStorageDriverRequirement>();
             var placedLayoutSegments = new List<ExecutableLayoutBoundarySegment>();
             var placedPresentation = new List<WorkflowExecutableActivityPresentationRecord>();
@@ -241,11 +240,9 @@ public sealed class WorkflowExecutableCompiler(
                 placedActivities.Add(activity.NodeId, placement.Root);
                 placedLayoutSegments.AddRange(placement.LayoutSidecar.BoundarySegments);
                 placedPresentation.AddRange(placement.ActivityPresentation);
-                foreach (var nodeId in placement.Root.DescendantsAndSelf().Select(x => x.ExecutableNodeId))
-                    placedNodeIds.Add(nodeId);
                 foreach (var target in placement.ResumeTargets)
                 {
-                    if (!placedResumeTargets.TryAdd(target.Key, target.Value))
+                    if (!resumeTargets.TryAdd(target.Key, target.Value))
                         throw new ArgumentException($"Placed reusable activities produced duplicate resume target '{target.Key}'.");
                 }
             }
@@ -326,11 +323,6 @@ public sealed class WorkflowExecutableCompiler(
             await ValidateDependencyGraphAsync(artifactId, artifactHash, dependencies, cancellationToken);
             var metadata = (request.CompatibilityMetadata ?? new Dictionary<string, string>())
                 .ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
-
-            var resumeTargets = policyNodeCompiler.BuildResumeTargets(compiledRoot, placedNodeIds).ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
-            foreach (var target in placedResumeTargets)
-                if (!resumeTargets.TryAdd(target.Key, target.Value))
-                    throw new ArgumentException($"Resume target '{target.Key}' collides with an ordinary workflow activity resume target.");
 
             var executableNodes = compiledRoot.DescendantsAndSelf().ToArray();
             var runtimeRequirements = executableNodes
@@ -416,9 +408,9 @@ public sealed class WorkflowExecutableCompiler(
         // A reusable boundary is activated by its template root, which for a graph template captures its inputs
         // outside CLR activation; the check covers contract defaults as well as authored inputs, and runs once for the
         // whole node before any input is compiled.
-        compiler.EnsureSecretBindingsAdmissible(
+        RuntimeInputBindingCompiler.EnsureSecretBindingsAdmissible(
             activity.NodeId,
-            templateRoot,
+            templateRoot.Descriptor,
             inputStates.Where(x => x.State is not null).Select(x => x.State!));
         var result = new Dictionary<string, RuntimeInputBinding>(StringComparer.OrdinalIgnoreCase);
         foreach (var (input, inputState) in inputStates)
@@ -430,36 +422,17 @@ public sealed class WorkflowExecutableCompiler(
     }
 
     /// <summary>
-    /// Fail-fast mirror of the runtime VF-ACT-001 dispatch check: a CLR activity node that reaches the
-    /// runtime without a pinned contract poisons its scheduler work item, so publication refuses the
-    /// artifact instead. The gate runs on the final tree — after node compilation, template placement,
-    /// and metadata enrichment — so a contract dropped by any of those rebuilds is caught here.
+    /// Refuses a registered activity node without its pinned contract (<c>VF-ACT-001</c>), which the engine could not run.
+    /// The gate reads the final tree, after node compilation, template placement and metadata enrichment, so a contract
+    /// dropped by any of those rebuilds is caught here.
     /// </summary>
     private static void ValidatePinnedActivityContracts(ExecutableNode root)
     {
-        foreach (var node in root.DescendantsAndSelf())
-        {
-            if (node.IntrinsicKind is not null ||
-                node.ActivityContract is not null ||
-                !StringComparer.Ordinal.Equals(node.Descriptor.ConsumerKey, WellKnownRuntimeActivityConsumers.ClrActivity))
-                continue;
-
-            string? typeAlias = null;
-            try
-            {
-                typeAlias = node.Descriptor.Payload
-                    .Deserialize<ClrActivityDescriptor>(DescriptorPayloadSerializer.Options)?
-                    .TypeAlias;
-            }
-            catch (JsonException)
-            {
-                // A malformed descriptor payload still fails the gate; the alias is just unavailable for the message.
-            }
-
+        var missing = root.DescendantsAndSelf().FirstOrDefault(node =>
+            node.IntrinsicKind is null && node.ActivityContract is null && node.Descriptor.ConsumerKey == ActivityRegistry.CatalogConsumer);
+        if (missing is not null)
             throw new ArgumentException(
-                $"VF-ACT-001: Executable CLR activity node '{node.ExecutableNodeId}' (activity type '{node.ActivityType}', type alias '{typeAlias ?? "<unknown>"}') compiled without a pinned activity contract. " +
-                "The type alias must resolve to a registered CLR activity type that declares a typed result; publication is refused instead of deferring the failure to runtime dispatch.");
-        }
+                $"VF-ACT-001: Executable activity node '{missing.ExecutableNodeId}' (activity type '{missing.ActivityType}') compiled without a pinned activity contract.");
     }
 
     private async ValueTask ValidateDependencyGraphAsync(

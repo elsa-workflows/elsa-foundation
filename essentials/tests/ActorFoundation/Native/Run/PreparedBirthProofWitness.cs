@@ -22,11 +22,11 @@ internal static class PreparedBirthProofWitness
         var (stage, _) = await ReadIssuanceAsync(db, scope, offer, token);
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationRootReceipts" SET "Until" = 0
+            UPDATE "elsa_engine_start_receipt" SET "Until" = 0
             WHERE "Tenant" = {stage.Tenant} AND "Operation" = {stage.Operation} AND "Reference" = {stage.Reference}
             """, token) != 1 ||
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "FoundationRootReceipts"
+            DELETE FROM "elsa_engine_start_receipt"
             WHERE "Tenant" = {stage.Tenant} AND "Operation" = {stage.Operation} AND "Reference" = {stage.Reference} AND "Until" = 0
             """, token) != 1)
             throw new InvalidOperationException("The exact ordinary operation receipt could not be expired and removed.");
@@ -36,7 +36,7 @@ internal static class PreparedBirthProofWitness
     private static async Task<(PreparedRootStart Stage, byte[] Key)> ReadIssuanceAsync(KernelDb db, Contract.BoundScope scope,
         PendingRootStart offer, CancellationToken token)
     {
-        var key = await db.Database.SqlQueryRaw<byte[]>("""SELECT "Key" AS "Value" FROM "FoundationRootIssuer" """).SingleAsync(token);
+        var key = await db.Database.SqlQueryRaw<byte[]>("""SELECT "Key" AS "Value" FROM "elsa_engine_reference_issuer" """).SingleAsync(token);
         var stage = PreparedStartRules.Verify(key, scope, offer.Actor, offer.Issuance) ??
             throw new InvalidOperationException("The fixture's issuer could not verify the actual preparation.");
         return (stage, key);

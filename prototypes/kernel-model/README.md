@@ -322,7 +322,6 @@ phases prints what its next phase needs, and the next phase runs in a new proces
 | `pg-multi-root owned <fence> birth`, then `restart <first> <second> <outside>` | Two tenants' approvals on one owner. A refusal of one run rolls back both turns. |
 | `pg-discover-roots birth <partition>`, then `restart <partition>` | An owner finds runs in its own partition and leaves the other partition's work alone. |
 | `pg-root-list owned <fence> birth`, then `restart <bookmark>` | The run list and its cursor across processes. |
-| `pg-root-workflow-history <fence> birth`, then `restart` and `tenant` | A run that ends shares one time and one transaction with the journal, the list and the history. |
 | `pg-cluster-roots 1024` | Two processes split 1,024 partitions, and one takes over the rest after a graceful stop. |
 | `pg-cluster-crash 1024` | The same after the other process is killed. The takeover waits for the lease to end. |
 | `pg-cluster-flowchart 1024`, `pg-cluster-statechart 1024` | A process is killed after its commit. The other applies the pending input once. |

@@ -237,7 +237,7 @@ The first wait that arrives resumes the activity with its payload; the engine wi
 activity may suspend again. When a waiting activity is cancelled, the engine withdraws its waits and calls
 `OnCancelled` with its state, so the module can release what it holds outside (close a task, free a reservation).
 
-**Keys are the module's.** A key is an opaque string of at most 1,024 UTF-8 bytes with its prefix, as an event name
+**Keys are the module's.** A key is an opaque string of at most 256 UTF-8 bytes with its prefix, as an event name
 is today; the tenant scope does not count.
 
 - Its first segment is a **key prefix** (`http`, `event`, `user-task`, `acme-orders`). A module declares its

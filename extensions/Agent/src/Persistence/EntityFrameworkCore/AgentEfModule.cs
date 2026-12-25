@@ -10,7 +10,7 @@ public static class AgentEfModule
     /// <summary>The built-in contexts' history table, also consumed by migration inventory tooling.</summary>
     public static string HistoryTableName => EfMigrationsHistory.TableName(HistoryModuleName);
 
-    internal const string TurnTableName = "elsa_agent_turns";
+    internal const string SourceTablePrefix = "elsa_agent_sources";
     internal const string SchemaFamily = "Agent";
     internal const string SchemaVersion = "1.0.0";
     /// <summary>The canonical chain used by metadata readers and host schema-readability tooling.</summary>

@@ -1,67 +1,24 @@
-using Elsa.Activities.Design.Reconciliation.Clr.Contracts;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
-using Elsa.Activities.Runtime.Core.Models;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 
-/// <summary>
-/// An <see cref="IActivityReconciliationSource"/> that contributes activity-version rows read from
-/// the composed activity registry. Hosts without that registry can still scan CLR assemblies on disk.
-/// </summary>
+/// <summary>Contributes one catalog row per discoverable activity in the installed activity registry.</summary>
 public sealed class ClrActivityReconciliationSource(
-    IClrAssemblyScanner scanner,
     IOptions<ClrReconciliationOptions> options,
-    IActivityRegistry? activityRegistry = null) : IActivityReconciliationSource
+    IActivityRegistry activityRegistry) : IActivityReconciliationSource
 {
-    private readonly ClrReconciliationOptions _options = options.Value;
-
-    public string SourceId => _options.ResolvedSourceId;
+    public string SourceId => options.Value.SourceId;
 
     public string SourceKind => "CLR";
 
-    public ValueTask<IEnumerable<ActivityVersionReconciliationModel>> Read(CancellationToken cancellationToken) =>
-        ValueTask.FromResult(ReadVersions(cancellationToken));
-
-    internal bool UsesInstalledRegistrations => activityRegistry is not null;
-
-    internal IEnumerable<ActivityVersionReconciliationModel> ReadVersions(CancellationToken cancellationToken)
+    public ValueTask<IEnumerable<ActivityVersionReconciliationModel>> Read(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return activityRegistry is null
-            ? scanner.Scan(_options.ResolvedFolderPath)
-            : DiscoverableRegistrations().Select(registration => Project(registration).Model).ToArray();
-    }
-
-    internal IEnumerable<(ActivityVersionReconciliationModel Model, Type? ClrType)> ReadMatchingVersions(
-        string key, string version, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return activityRegistry is null
-            ? scanner.Scan(_options.ResolvedFolderPath)
-                .Where(model => model.ActivityTypeKey == key && model.Version == version)
-                .Select(model => (model, (Type?)null))
-            : DiscoverableRegistrations()
-                .Where(registration => registration.Descriptor.Type == key && registration.Descriptor.Version == version)
-                .Select(Project);
-    }
-
-    private IEnumerable<ActivityRegistration> DiscoverableRegistrations() =>
-        activityRegistry!.All.Where(registration => registration.Descriptor.Presentation.IsDiscoverable);
-
-    private (ActivityVersionReconciliationModel Model, Type? ClrType) Project(ActivityRegistration registration)
-    {
-        var descriptor = registration.Descriptor;
-        var implementation = registration.ImplementationType;
-        var legacy = implementation is not null && scanner is ClrAssemblyScanner declaredScanner
-            ? declaredScanner.ReadRegistered([implementation]).SingleOrDefault(model =>
-                model.ActivityTypeKey == descriptor.Type && model.Version == descriptor.Version)
-            : null;
-        var model = RegisteredActivityCatalogModel.From(descriptor, legacy);
-        if (legacy is null && _options.RegisteredClrVersions.GetValueOrDefault(descriptor.Type) == descriptor.Version)
-            model = model with { ProviderKey = ClrAssemblyScanner.ProviderKey };
-        return (model, implementation);
+        return ValueTask.FromResult<IEnumerable<ActivityVersionReconciliationModel>>(activityRegistry.All
+            .Where(registration => registration.Descriptor.Presentation.IsDiscoverable)
+            .Select(registration => RegisteredActivityCatalogModel.From(registration.Descriptor)).ToArray());
     }
 }

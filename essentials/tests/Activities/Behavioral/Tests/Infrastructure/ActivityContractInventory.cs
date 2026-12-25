@@ -12,7 +12,7 @@ public static class ActivityContractInventory
         typeof(If.Activities.If),
         typeof(DispatchWorkflow.Runtime.Activities.DispatchWorkflow),
         typeof(Flowchart.Activities.Flowchart),
-        typeof(Graph.Runtime.Activities.GraphActivity),
+        typeof(Graph.Runtime.Activities.Complete),
         typeof(Http.Activities.HttpEndpoint),
         typeof(Primitives.Activities.WriteLine),
         typeof(Scheduling.Activities.Delay),
@@ -25,8 +25,7 @@ public static class ActivityContractInventory
         .Select(anchor => anchor.Assembly)
         .Distinct()
         .SelectMany(assembly => assembly.GetTypes())
-        .Where(type => type is { IsClass: true, IsAbstract: false } &&
-            (typeof(IActivityImplementation).IsAssignableFrom(type) || typeof(Runtime.Core.Contracts.IActivity).IsAssignableFrom(type)))
+        .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IActivityImplementation).IsAssignableFrom(type))
         .OrderBy(type => type.FullName, StringComparer.Ordinal)
         .ToArray();
 }
