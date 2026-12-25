@@ -21,24 +21,24 @@ test.describe("backend connections against composed hosts",()=>{
   test("personal CRUD persists through reload and failed connection retains the active backend",async({page})=>{
     await login(page);
     await page.goto(`/settings/backends?backend=${primary}`);
-    await page.getByRole("button",{name:"Add backend",exact:true}).click();
-    await page.getByLabel("Name",{exact:true}).fill("Unreachable qualification backend");
-    await page.getByLabel("Backend API URL",{exact:true}).fill("http://127.0.0.1:56648/full-shell/");
-    await page.getByRole("button",{name:"Create backend"}).click();
+    await page.getByRole("button",{name:"New backend",exact:true}).click();
+    await page.getByLabel("Name (required)",{exact:true}).fill("Unreachable qualification backend");
+    await page.getByLabel("Address (required)",{exact:true}).fill("http://127.0.0.1:56648/full-shell/");
+    await page.getByRole("button",{name:"Create",exact:true}).click();
+    await page.getByRole("row",{name:/^Unreachable qualification backend/}).click();
     await expect(page.getByRole("heading",{name:"Unreachable qualification backend",exact:true})).toBeVisible();
     await page.reload();
     await expect(page.getByRole("heading",{name:"Unreachable qualification backend",exact:true})).toBeVisible();
-    await page.getByRole("button",{name:"Edit",exact:true}).click();
-    await page.getByLabel("Name",{exact:true}).fill("Renamed qualification backend");
+    await page.getByLabel("Name (required)",{exact:true}).fill("Renamed qualification backend");
     await page.getByRole("button",{name:"Save"}).click();
     await page.getByRole("button",{name:"Connect",exact:true}).click();
     await expect(page.getByRole("button",{name:/Select backend\. Current: Authoring/})).toBeVisible();
     await expect(page).toHaveURL(/backend=authoring/);
     await expect(page.getByRole("status").filter({hasText:/fetch|reach|network|failed/i})).toBeVisible();
-    page.once("dialog",dialog=>dialog.accept());
-    await page.getByRole("button",{name:"Delete profile",exact:true}).click();
+    await page.getByRole("button",{name:"Delete",exact:true}).click();
+    await page.getByRole("dialog",{name:"Delete backend?"}).getByRole("button",{name:"Delete",exact:true}).click();
     await expect(page.getByRole("heading",{name:"Backends",exact:true,level:2})).toBeVisible();
-    await expect(page.getByRole("button",{name:"Renamed qualification backend",exact:true})).toHaveCount(0);
+    await expect(page.getByRole("row",{name:/^Renamed qualification backend/})).toHaveCount(0);
   });
 
   test("feature settings Apply stays on its reviewed host, then an authenticated switch adapts Studio",async({page})=>{
@@ -114,11 +114,11 @@ test.describe("backend connections against composed hosts",()=>{
     try {
       await login(page);
       await page.goto(`/settings/backends?backend=${primary}`);
-      await page.getByRole("button",{name:"Add backend",exact:true}).click();
-      await page.getByLabel("Name",{exact:true}).fill("Retained optional profile");
-      await page.getByLabel("Backend API URL",{exact:true}).fill("http://127.0.0.1:56648/retained/");
-      await page.getByRole("button",{name:"Create backend",exact:true}).click();
-      await expect(page.getByRole("heading",{name:"Retained optional profile",exact:true})).toBeVisible();
+      await page.getByRole("button",{name:"New backend",exact:true}).click();
+      await page.getByLabel("Name (required)",{exact:true}).fill("Retained optional profile");
+      await page.getByLabel("Address (required)",{exact:true}).fill("http://127.0.0.1:56648/retained/");
+      await page.getByRole("button",{name:"Create",exact:true}).click();
+      await expect(page.getByRole("row",{name:/^Retained optional profile/})).toBeVisible();
       await page.getByRole("button",{name:/Select backend/}).click();
       await page.locator(".backend-switcher-popover").getByRole("button",{name:/Runtime.*Connect/}).click();
       await page.getByRole("button",{name:"Sign in to Runtime",exact:true}).click();
@@ -160,7 +160,7 @@ test.describe("backend connections against composed hosts",()=>{
       await expect(page.getByRole("button",{name:/Select backend\. Current: Runtime/})).toBeVisible();
       await expect(page.getByRole("heading",{name:"Home",exact:true,level:2})).toBeVisible();
       await page.goto(`/settings/backends?backend=${secondary}`);
-      await expect(page.getByRole("button",{name:/^Retained optional profile /})).toBeVisible();
+      await expect(page.getByRole("row",{name:/^Retained optional profile/})).toBeVisible();
     } finally {
       const current=JSON.parse(readFileSync(studioFile!,"utf8"));
       const features=current.CShells.Shells.Default.Features;

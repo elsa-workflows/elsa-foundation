@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Design.Reconciliation.Git.Export;
 /// <remarks>
 /// It takes no lock and is not a <c>[SingleNodeTask]</c> (#2197): every Writer node runs it. One writer per repository
 /// branch is kept by the remote, not by a lock: the exporter's push is a fast-forward or nothing, and a writer that loses
-/// that race rebuilds onto the winner's commits (see <see cref="Services.GitWorkflowExporter"/>). A lock could take the
+/// that race rebuilds onto the winner's commits (see <see cref="GitWorkflowExporter"/>). A lock could take the
 /// nodes in turn but not keep their clones in line, since each node exports from its own.
 /// </remarks>
 [Order(3)]

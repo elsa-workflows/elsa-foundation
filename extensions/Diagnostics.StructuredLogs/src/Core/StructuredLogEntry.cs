@@ -49,6 +49,6 @@ public sealed record StructuredLogEntry
     /// <summary>The captured exception, when the event carried one.</summary>
     public LogExceptionDetails? Exception { get; init; }
 
-    /// <summary>The id of the originating <see cref="LogSource"/>.</summary>
+    /// <summary>The id of the originating <see cref="Sources.LogSource"/>.</summary>
     public string SourceId { get; init; } = string.Empty;
 }

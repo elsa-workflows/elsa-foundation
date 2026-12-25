@@ -1,6 +1,5 @@
-using Elsa.Agent.Core.Models;
 
-namespace Elsa.Agent.Core.Contracts;
+namespace Elsa.Agent.Core;
 
 /// <summary>Replacement contract: one selected source backend per shell, paired with IAgentSourceWriter. Reads use trusted domain-authorized scope.</summary>
 public interface IAgentSourceReader

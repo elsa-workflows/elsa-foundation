@@ -1,7 +1,7 @@
 namespace Elsa.Activities.Http.Sending;
 
 /// <summary>
-/// Redirect limits of the named client <see cref="Constants.HttpActivityConstants.HttpClientName"/>, which connector
+/// Redirect limits of the named client <see cref="HttpActivityConstants.HttpClientName"/>, which connector
 /// activities send through. Default-constructable, so hosts can override it via
 /// <c>services.Configure&lt;HttpActivityOptions&gt;(...)</c>.
 /// </summary>

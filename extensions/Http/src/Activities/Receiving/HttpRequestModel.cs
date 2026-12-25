@@ -6,14 +6,14 @@ using Elsa.Serialization.Core;
 namespace Elsa.Activities.Http.Receiving;
 
 /// <summary>
-/// A description of an inbound HTTP request delivered to an <see cref="Activities.HttpEndpoint"/> trigger. It is
+/// A description of an inbound HTTP request delivered to an <see cref="HttpEndpoint"/> trigger. It is
 /// the forward-compatible payload the endpoint's request middleware serializes as the start stimulus input.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The middleware serializes this full model as the stimulus input, and the router's start path carries it on
 /// the dedicated stimulus-input channel — separate from workflow inputs by construction —
-/// so a workflow started by an <see cref="Activities.HttpEndpoint"/> trigger observes the live request
+/// so a workflow started by an <see cref="HttpEndpoint"/> trigger observes the live request
 /// body/headers/query through its trigger activity's Result. Resumed instances receive the same model as the
 /// resume input.
 /// </para>
@@ -29,7 +29,7 @@ namespace Elsa.Activities.Http.Receiving;
 /// <remarks>
 /// <para>
 /// <b>Parsed content is not on the wire.</b> The parsed body is <em>derived</em> at the
-/// <see cref="Activities.HttpEndpoint"/> activity from <see cref="Body"/> + the request <c>Content-Type</c> header
+/// <see cref="HttpEndpoint"/> activity from <see cref="Body"/> + the request <c>Content-Type</c> header
 /// through the deterministic <c>IHttpRequestBodyParser</c> seam, and surfaced only on the activity's
 /// <c>ParsedContent</c> output. It is deliberately NOT persisted here: carrying both the raw body and a
 /// re-encoded copy of it doubled the durable stimulus payload per run. The parser is deterministic, so the

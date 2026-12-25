@@ -7,9 +7,8 @@ namespace Kernel.EntityFramework;
 /// <summary>
 /// The database operations a root checkpoint adds after its turn for one engine (#6350 step 3): the workflow terminal output
 /// and the retained root response with their reads; the key locks and clock of a public event publication page;
-/// the first root binder; the shared inline commit; the settlement of a
-/// turn's due inputs; the first root image and physical root reads; the root content measure; and the terminal output and
-/// value table checks.
+/// the shared inline commit; the settlement of a turn's due inputs; the first root image and physical root reads; and the
+/// terminal output and value table checks.
 /// A member owns one operation's statements, parameters and result reading.
 /// </summary>
 internal abstract class RootCheckpointStatements
@@ -30,13 +29,6 @@ internal abstract class RootCheckpointStatements
     internal abstract Task<Contract.ActorTerminalOutput?> ReadTerminalOutputAsync(KernelDb db, string tenant, string reference,
         long endedAt, bool includeValues, CancellationToken token);
 
-    /// <summary>
-    /// Measures a root row's content in the database encoding: <paramref name="framing"/> bytes plus the stored lengths of
-    /// <paramref name="state"/>, <paramref name="header"/> and <paramref name="jobs"/>.
-    /// </summary>
-    internal abstract Task<long> MeasureContentAsync(KernelDb db, int framing, string state, string header, string? jobs,
-        CancellationToken token);
-
     /// <summary>Whether the root's first birth and its actor checkpoint at <paramref name="revision"/> are in place.</summary>
     internal abstract Task<bool> HasCheckpointedBirthAsync(KernelDb db, EfStore.WorkerRoot root, long revision, bool retired,
         CancellationToken token);
@@ -56,12 +48,6 @@ internal abstract class RootCheckpointStatements
 
     /// <summary>The database clock a publication page checks its deadline against.</summary>
     internal abstract Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token);
-
-    /// <summary>
-    /// Binds the first checkpoint of a generated root in the turn's transaction: settles its exact creator and qualifies the
-    /// Instances row. False rolls the turn back.
-    /// </summary>
-    internal abstract Task<bool> BindFirstRootAsync(KernelDb db, EfStore.FirstRootCheckpoint first, CancellationToken token);
 
     /// <summary>
     /// Binds the first turns of one shared inline commit, the atomic inline path: admits each start, appends its first journal

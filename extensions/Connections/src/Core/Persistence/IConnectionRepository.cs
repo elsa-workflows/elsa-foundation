@@ -43,7 +43,7 @@ public interface IConnectionRepository
     /// Saves a document with compare-and-swap on <see cref="ConnectionState.Version"/>. The save succeeds
     /// only when the stored version and ordinal creation identity equal the document's, and then stores the document with the version
     /// incremented by one. Otherwise, including when the stored document was deleted, it throws
-    /// <see cref="Exceptions.ConnectionConflictException"/> and writes nothing. The manager relies on this
+    /// <see cref="Management.ConnectionConflictException"/> and writes nothing. The manager relies on this
     /// so that a concurrent update, revoke or test never overwrites another one. Whether the new version is
     /// also written back onto <paramref name="document"/> is up to the implementation, so read the document
     /// again before saving it a second time.

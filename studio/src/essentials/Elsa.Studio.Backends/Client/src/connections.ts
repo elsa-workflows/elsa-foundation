@@ -26,14 +26,14 @@ export function backendConnectionNonce() {
 export function canonicalBackendUrl(value: string, origin = window.location.origin) {
   const url = new URL(value || origin, origin);
   if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash || value.includes("\\") || value.length > 2048)
-    throw new Error("Use an HTTP or HTTPS API URL without credentials, a query or a fragment.");
+    throw new Error("Enter an address that starts with http:// or https://, without a user name, a password, ? or #.");
   url.pathname = `${url.pathname.replace(/\/+$/, "")}/`;
   return url.toString();
 }
 
 export function validatePersonalProfiles(value: unknown): StudioBackendProfile[] {
-  if (!Array.isArray(value) || value.length > profileLimit) throw new Error("Save at most 32 personal backends.");
-  if (new TextEncoder().encode(JSON.stringify(value)).length > profileBytes) throw new Error("Backend profiles exceed the preference size limit.");
+  if (!Array.isArray(value) || value.length > profileLimit) throw new Error(`You can keep at most ${profileLimit} backends of your own.`);
+  if (new TextEncoder().encode(JSON.stringify(value)).length > profileBytes) throw new Error("Your backends take up too much space. Use shorter names or addresses, or delete one.");
   const ids = new Set<string>();
   return value.map((entry: unknown) => {
     if (!entry || typeof entry !== "object") throw new Error("Invalid backend profile.");
@@ -54,6 +54,18 @@ export function validatePersonalProfiles(value: unknown): StudioBackendProfile[]
 function metadata(profile: StudioBackendProfile) {
   const {id,name,baseUrl,environment,authenticationProfile} = profile;
   return {id,name,baseUrl,environment,...(authenticationProfile ? {authenticationProfile} : {})};
+}
+
+/** Why the user's own backends could not be read or changed. Studio's own server keeps them, not the backend. */
+function profileStoreError(error: unknown): string {
+  if (error instanceof StudioHttpError) {
+    if (error.status === 401) return "Sign in to Studio again.";
+    if (error.status === 403) return "You don't have permission to keep your own backends.";
+    if (error.status === 409) return "Your backends changed somewhere else at the same moment. Try again.";
+    return "The Studio server answered with an error. Try again.";
+  }
+  if (error instanceof TypeError) return "The Studio server did not answer. Check your connection and try again.";
+  return error instanceof Error ? error.message : "Try again.";
 }
 
 export interface BackendConnectionsSnapshot {
@@ -95,6 +107,7 @@ export class BackendConnections {
     this.snapshot = {profiles:this.configured,active:null,loading:true,busy:false,error:null,profileError:null,signInProfile:null};
   }
   dispose() {this.ended=true;this.abort.abort();this.operation++;this.signInCandidate=null;this.snapshot.active?.retire();this.listeners.clear();}
+  get authenticationProfiles() { return Object.keys(this.config.backends?.authenticationProfiles ?? {}); }
   getSnapshot = () => this.snapshot;
   subscribe = (listener:() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private assertActive() {if(this.ended)throw new DOMException("The backend management lifetime has ended.","AbortError");}
@@ -103,27 +116,34 @@ export class BackendConnections {
     if (!this.allowPersonal) return;
     if (this.hostIdentity.status !== "authenticated") {
       const stored = localStorage.getItem(this.localKey);
-      if (stored) {
-        const value = JSON.parse(stored) as {revision?:string;profiles:unknown};
-        this.personal = validatePersonalProfiles(value.profiles);
-        this.revision = value.revision;
-      }
+      const value = stored ? JSON.parse(stored) as {revision?:string;profiles:unknown} : {profiles:[]};
+      this.personal = validatePersonalProfiles(value.profiles);
+      this.revision = value.revision;
     } else {
       try {
         const document = await this.hostContext.http.getJson<{revision:string;value:{profiles:unknown}}>(this.config.profileApiPath,{signal:this.abort.signal});
         this.personal = validatePersonalProfiles(document.value.profiles);
         this.revision = document.revision;
-      } catch (error) { if (!(error instanceof StudioHttpError && error.status === 404)) throw error; }
+      } catch (error) {
+        if (!(error instanceof StudioHttpError && error.status === 404)) throw error;
+        this.personal = [];
+        this.revision = undefined;
+      }
     }
     const configured = new Set(this.configured.map(item => item.id));
     this.personal = this.personal.filter(item => !configured.has(item.id));
   }
+  /** Reads the personal profiles again, for example after they changed in another browser tab. */
+  async reloadProfiles() {
+    let profileError:string|null = null;
+    try { await this.loadPersonal(); }
+    catch (error) { profileError = profileStoreError(error); }
+    this.update({profiles:[...this.configured,...this.personal],profileError});
+  }
   initialize() { return this.initializing ??= this.initializeCore(); }
   private async initializeCore() {
-    try { await this.loadPersonal(); }
-    catch (error) { this.update({profileError:`Personal profiles could not be loaded. ${connectionError(error)}`}); }
+    await this.reloadProfiles();
     if(this.ended)return;
-    this.update({profiles:[...this.configured,...this.personal]});
     const query = new URLSearchParams(window.location.search);
     // A resource URL without a backend reference means the configured default, never another tab's last choice.
     const id = query.get("backend") ?? (window.location.pathname === "/" ? readSessionValue(selectionKey) : null) ?? this.defaultId;
@@ -243,6 +263,7 @@ export class BackendConnections {
   async inspect(id:string) {
     const profile = this.snapshot.profiles.find(item => item.id === id);
     if (!profile) throw new Error("This backend profile is unavailable.");
+    this.update({error:null});
     if (profile.id === this.snapshot.active?.profile.id && !this.snapshot.active.disposed) {
       const active = this.snapshot.active;
       try {return await active.refreshCapabilities();}
@@ -256,16 +277,18 @@ export class BackendConnections {
     candidate.dispose();
     return capabilities;
   }
-  async saveProfiles(profiles:StudioBackendProfile[]) {
+  /** Applies the change to what is stored now, so that it keeps what another browser tab changed meanwhile. */
+  private async changeProfiles(change:(personal:StudioBackendProfile[]) => StudioBackendProfile[]) {
+    try { await this.loadPersonal(); await this.storePersonal(change(this.personal)); }
+    catch (error) { throw new Error(profileStoreError(error),{cause:error}); }
+  }
+  private async storePersonal(profiles:StudioBackendProfile[]) {
     this.assertActive();
-    if (!this.allowPersonal) throw new Error("Personal backend profiles are disabled by your Studio host.");
+    if (!this.allowPersonal) throw new Error("Your Studio host doesn't allow backends of your own.");
     const personal = validatePersonalProfiles(profiles.map(metadata));
     if (personal.some(item => this.configured.some(configured => configured.id === item.id))) throw new Error("A configuration-managed backend cannot be replaced.");
     const value = {profiles:personal.map(metadata)};
     if (this.hostIdentity.status !== "authenticated") {
-      const stored = localStorage.getItem(this.localKey);
-      const current = stored ? (JSON.parse(stored) as {revision:string}).revision : undefined;
-      if (current !== this.revision) throw new Error("Backend profiles changed in another tab. Reload before saving.");
       const revision = backendConnectionNonce();
       localStorage.setItem(this.localKey,JSON.stringify({...value,revision}));
       this.revision = revision;
@@ -277,17 +300,21 @@ export class BackendConnections {
     this.personal = personal;
     this.update({profiles:[...this.configured,...personal],profileError:null});
   }
-  async save(profile:StudioBackendProfile) {
-    const existing = this.snapshot.profiles.find(item => item.id === profile.id);
-    if (existing?.source === "configuration") throw new Error("This backend is managed in Studio configuration.");
-    if (existing && existing.id === this.snapshot.active?.profile.id && canonicalBackendUrl(profile.baseUrl) !== existing.baseUrl)
-      throw new Error("Connect to another backend before changing this active profile's URL.");
-    await this.saveProfiles([...this.personal.filter(item => item.id !== profile.id),profile]);
+  async create(profile:StudioBackendProfile) {
+    await this.changeProfiles(personal => [...personal,profile]);
+  }
+  /** Takes only what the user changed, so that it can't undo what another browser tab changed on the same backend. */
+  async change(id:string,changes:Partial<StudioBackendProfile>) {
+    if (changes.baseUrl !== undefined && id === this.snapshot.active?.profile.id) throw new Error("Connect to another backend before you change this address.");
+    await this.changeProfiles(personal => {
+      if (!personal.some(item => item.id === id)) throw new Error("It was deleted somewhere else.");
+      return personal.map(item => item.id === id ? {...item,...changes} : item);
+    });
   }
   async remove(id:string) {
-    if (this.snapshot.active?.profile.id === id) throw new Error("Connect to another backend before removing this profile.");
+    if (this.snapshot.active?.profile.id === id) throw new Error("Connect to another backend first.");
     if (this.configured.some(item => item.id === id)) throw new Error("This backend is managed in Studio configuration.");
-    await this.saveProfiles(this.personal.filter(item => item.id !== id));
+    await this.changeProfiles(personal => personal.filter(item => item.id !== id));
   }
   qualifyPath(path:string) {
     this.assertActive();

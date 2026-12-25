@@ -268,11 +268,11 @@ requirements for GA. [What is built](../architecture/job-workers.md#what-is-buil
    Work targeting a named pool can run only in that pool, including for local execution and recovery. Membership
    alone grants no permission. Preserve worker authorization, tenant scope, compatible handlers and versions,
    capability checks, durable admission before remote pickup, and valid assignments through owner changes.
-7. Detached `Effect.Work` queues durably without a default queue expiration. The originating workflow may continue
+7. Detached `Effect.StartJob` queues durably without a default queue expiration. The originating workflow may continue
    as soon as the enqueue commits. It needs no worker acknowledgement. Enqueue, acquisition and execution start are
    distinct. The execution timeout starts when the worker begins the operation. Preserve durable ownership through
    settlement, even after the originating workflow ends, and retain the original idempotency key across recovery and
-   retry. [`Wait.ForWork`](0101-unobtrusive-activities-on-the-kernel.md#3-a-generic-wait-and-trigger-contract)
+   retry. [`Wait.ForJob`](0101-unobtrusive-activities-on-the-kernel.md#3-a-generic-wait-and-trigger-contract)
    retains its schedule-to-result deadline, including queue time and downtime.
 8. Count active worker assignments against the originating workflow instance across all pools and nodes, including
    detached work after the parent finishes. An unassigned job consumes no execution slot. Reserve a slot atomically

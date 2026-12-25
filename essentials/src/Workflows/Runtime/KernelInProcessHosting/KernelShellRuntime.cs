@@ -26,7 +26,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, PortableNativeExpressions expressions, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
-    BoundScope testTenant, KernelJobSettings jobs, IRuntimeDurableValueStorageDriverRegistry storageDrivers, KernelEventPublicationRelay? events = null,
+    BoundScope testTenant, KernelJobs jobs, IRuntimeDurableValueStorageDriverRegistry storageDrivers, KernelEventPublicationRelay? events = null,
     bool preparedStandaloneStarts = false, ValueRecordingLimits? valueRecording = null)
     : IAsyncDisposable
 {
@@ -97,14 +97,13 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         if (events is not null) await events.RestoreAsync(token);
 
         var queue = new KernelJobQueue(logs.CreateLogger<KernelJobQueue>());
-        var retries = new KernelJobRetries(jobs, logs.CreateLogger<KernelJobRetries>());
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
             RunRegisteredLeaf = RunRegisteredLeafAsync,
             RunRegisteredWork = RunRegisteredWorkAsync,
             // One rule with the activities: milliseconds or a time span, at most a day.
             ReadBackgroundTimeout = value => BoundedTimeout.TryParse(value, BoundedTimeout.OneDay, out var timeout) ? timeout : null,
-            RetryDelay = retries.DelayAfterFault,
+            RetryDelay = jobs.DelayAfterFault,
             DetachedRegisteredWork = true,
             JobQueueIsFull = () => queue.IsFull,
             HostedComposites = new InstalledComposites(scopes),
@@ -139,11 +138,12 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
-        var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]);
+        var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync,
+            (request, timeout) => jobs.ReportFailure(request.Work.Name, request.RunId, timeout))]);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
-        var handlers = new KernelJobHandlers(scopes, persistenceScope, tenant, serving, model, actor, auxiliary);
+        var handlers = new KernelJobHandlers(jobs, persistenceScope, tenant, serving, model, actor, auxiliary);
         _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, Environment.FailFast, logs,
-            new(handlers, [tenant, testTenant], jobs.PerHost, jobs.PerWorkflow, queue.Changed)));
+            new(handlers, [tenant, testTenant], jobs.Settings.PerHost, jobs.Settings.PerWorkflow, queue.Changed)));
         await _owner.StartAsync(token);
         Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
             ? storage.BindAtomicPublishedStarts(tenant, protection) : storage.BindPublishedStarts(tenant));
@@ -577,10 +577,10 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             appliesConnections: admitted is not null, secretTenant: admitted);
     }
 
-    private ValueTask<JsonElement?> RunRegisteredWorkAsync(IJob job, RegisteredWorkRequest request, CancellationToken cancellationToken) =>
+    private ValueTask<object?> RunRegisteredWorkAsync(IJob job, RegisteredWorkRequest request, CancellationToken cancellationToken) =>
         RunRegisteredWorkAsync(job, job.Actor.Id, request.PublicWaitId ?? request.WaitId, request, cancellationToken);
 
-    private ValueTask<JsonElement?> RunDetachedRegisteredWorkAsync(IJob job, DetachedRegisteredWorkRequest request,
+    private ValueTask<object?> RunDetachedRegisteredWorkAsync(IJob job, DetachedRegisteredWorkRequest request,
         CancellationToken cancellationToken) => RunRegisteredWorkAsync(job, request.RunId, null, request.Work, cancellationToken);
 
     internal async ValueTask<IReadOnlySet<string>> ReadAcknowledgedRegisteredWaitsAsync(string actorTenant, ActorRef actor,
@@ -602,18 +602,30 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         await store.AcknowledgeAsync(tenant.Tenant, runId, waitId, eventId, token);
     }
 
-    private async ValueTask<JsonElement?> RunRegisteredWorkAsync(IJob job, string runId, string? waitId, RegisteredWorkRequest request,
+    private async ValueTask<object?> RunRegisteredWorkAsync(IJob job, string runId, string? waitId, RegisteredWorkRequest request,
         CancellationToken cancellationToken)
     {
         if (ConnectionTenantFor(job.Tenant) is null)
-            throw new InvalidOperationException("Registered activity work belongs to another shell.");
+            throw new InvalidOperationException("The background job belongs to another shell.");
+        var registration = jobs.Find(request.Name) ?? throw new InvalidOperationException($"No module of this host registers the background job '{request.Name}'.");
         await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
-        var work = scope.ServiceProvider.GetServices<Elsa.Activities.IActivityWork>()
-            .SingleOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Name, request.Name))
-            ?? throw new InvalidOperationException("No activity work handler is registered for the committed operation.");
         var arguments = request.Arguments is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(request.Arguments);
-        return await work.RunAsync(new(arguments, runId, request.Node, waitId, request.EffectKey,
-            job.AttemptNumber), cancellationToken);
+        Func<JsonElement?>? readResult = null;
+        try
+        {
+            readResult = await registration.RunAsync(scope.ServiceProvider, arguments,
+                new(runId, request.Node, waitId, request.EffectKey, job.AttemptNumber), cancellationToken);
+            return waitId is null ? null : readResult();
+        }
+        // The cancellation may have caused the failure. A job that its host gives back has not failed.
+        catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
+        {
+            jobs.ReportFailure(registration.Name, runId, failure);
+            // A job that has done its work does not run again because its result cannot be saved.
+            if (readResult is null && jobs.DelayAfterFailure(registration, failure, job.FailedAttempts) is { } delay)
+                return new RetryableJobFailure(delay, Error: failure);
+            throw;
+        }
     }
 
     /// <summary>

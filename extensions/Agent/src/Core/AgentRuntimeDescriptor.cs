@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Elsa.Agent.Core.Models;
+namespace Elsa.Agent.Core;
 
 /// <summary>Portable immutable execution material; it contains no client, credential or mutable draft reference.</summary>
 public sealed record AgentRuntimeDescriptor(
