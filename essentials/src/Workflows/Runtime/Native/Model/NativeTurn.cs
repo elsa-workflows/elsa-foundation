@@ -14,13 +14,8 @@ internal readonly record struct ChildWorkflowTarget(string Id, string? Definitio
 
     internal static ChildWorkflowTarget Of(Workflow workflow) => new(workflow.Id, workflow.Definition, workflow.ExecutableSelection);
 
-    internal Models.WorkflowStart Start(string mode, JsonObject? input)
-    {
-        var start = NativeExecutionModel.Start(Id, mode, input, definition: Definition) with { ExecutableSelection = ExecutableSelection };
-        return CorrelationId is null
-            ? start
-            : start with { Input = System.Text.Json.JsonSerializer.Serialize(new NativeStart(mode, input) { CorrelationId = CorrelationId }) };
-    }
+    internal Models.WorkflowStart Start(string mode, JsonObject? input) =>
+        NativeExecutionModel.Start(Id, mode, input, definition: Definition, correlationId: CorrelationId) with { ExecutableSelection = ExecutableSelection };
 }
 
 internal interface INativeTurn

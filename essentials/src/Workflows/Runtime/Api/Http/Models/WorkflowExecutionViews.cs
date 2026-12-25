@@ -772,6 +772,10 @@ public sealed record WorkflowExecutionStartDispatchView(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ActorStatus { get; init; }
 
+    /// <summary>The run that the workflow's activation strategy allows no second one beside, when it refused this start.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ActiveWorkflowExecutionId { get; init; }
+
     public static WorkflowExecutionStartDispatchView From(WorkflowExecutionStartDispatchResult result)
     {
         var metadata = result.CommandDispatch.Metadata;
@@ -796,7 +800,8 @@ public sealed record WorkflowExecutionStartDispatchView(
             IsShed(metadata), ReadRetryAfterSeconds(metadata))
         {
             PersistenceOutcome = outcome,
-            ActorStatus = metadata.GetValueOrDefault(RuntimeMetadataKeys.KernelStartActorStatus)
+            ActorStatus = metadata.GetValueOrDefault(RuntimeMetadataKeys.KernelStartActorStatus),
+            ActiveWorkflowExecutionId = metadata.GetValueOrDefault(RuntimeMetadataKeys.KernelActiveRun)
         };
     }
 

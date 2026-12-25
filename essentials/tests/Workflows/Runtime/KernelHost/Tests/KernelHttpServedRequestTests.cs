@@ -33,7 +33,7 @@ public sealed class KernelHttpServedRequestTests
         Assert.Null(stale);
         var keys = services.GetRequiredService<ActivityKeyRegistry>();
         // An unavailable runtime proves this lookup rejects the old request before accessing ingress.
-        var events = new KernelWorkflowEvents(null!, default!, keys, serving);
+        var events = new KernelWorkflowEvents(null!, default!, keys, serving, new([]));
         foreach (var asyncStart in new[] { false, true })
         {
             var reply = await events.RequestAsync(key, null, new("stale", DateTimeOffset.UtcNow.AddSeconds(5), ServedStart: token)

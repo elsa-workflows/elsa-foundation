@@ -24,6 +24,15 @@ public sealed class KernelPersistenceModeTests
     }
 
     [Fact]
+    public void The_default_of_the_host_does_not_keep_the_runs_of_a_workflow_with_a_strategy_in_memory()
+    {
+        var workflow = WithActivationStrategy(Executable(Node("write", Types.WriteLine)), "Singleton");
+
+        Assert.Equal(PersistenceMode.Balanced, Resolver(new() { DefaultPersistenceMode = PersistenceMode.Ephemeral }).Resolve(workflow));
+        Assert.Equal(PersistenceMode.Durable, Resolver(new() { DefaultPersistenceMode = PersistenceMode.Durable }).Resolve(workflow));
+    }
+
+    [Fact]
     public void Keeps_a_resolver_the_host_registered()
     {
         var custom = new CustomResolver();

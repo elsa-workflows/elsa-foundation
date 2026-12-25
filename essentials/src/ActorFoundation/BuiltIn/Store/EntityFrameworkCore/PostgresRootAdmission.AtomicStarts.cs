@@ -44,6 +44,7 @@ internal sealed partial class PostgresRootAdmission
         var offer = PreparedStartRules.Offer(stage, spec, issuer.Key);
         var window = (long)ReceiptWindow(deduplicationWindow, null).TotalMilliseconds;
         string? winner = null;
+        RootAdmissionRefused? refusal = null;
         bool accepted;
         try { accepted = await protectAndCommit(offer, WriteCreatorAsync, token, caller); }
         catch (TimeoutException)
@@ -62,6 +63,7 @@ internal sealed partial class PostgresRootAdmission
             return new(Contract.AdmissionOutcome.Accepted, new(reference));
         }
         if (winner is not null) return new(Contract.AdmissionOutcome.Duplicate, new(winner));
+        if (refusal is not null) return refusal.Admission;
         if (await ReadDuplicateAsync() is { } duplicateAfterProtection) return duplicateAfterProtection;
         throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
 
@@ -81,7 +83,7 @@ internal sealed partial class PostgresRootAdmission
         async ValueTask<bool> WriteCreatorAsync(SharedStoreTransaction shared, CancellationToken ct)
         {
             var transaction = SharedTransactions.Open(shared);
-            winner = null;
+            (winner, refusal) = (null, null);
             await using var db = create();
             var statements = RootAdmissionStatements.For(db);
             db.Database.SetDbConnection(transaction.Connection ?? throw new InvalidOperationException("Missing shared PostgreSQL connection."));
@@ -93,12 +95,23 @@ internal sealed partial class PostgresRootAdmission
                 Interlocked.CompareExchange(ref _atomicStartIssuer, null, issuer);
                 throw new StoreFormatException("The shared PostgreSQL connection did not resolve the selected root store.");
             }
+            try
+            {
+                winner = await ExclusiveStarts.CreateAsync(db, tenant, spec, reference,
+                    stop => statements.ReadStartReceiptAsync(db, tenant, digest, liveOnly: true, stop), stop => WriteAsync(statements, db, stop), ct);
+            }
+            catch (RootAdmissionRefused refused) { refusal = refused; }
+            return winner is null && refusal is null; // Rolling back also discards the unused pin.
+        }
+
+        async Task<string?> WriteAsync(RootAdmissionStatements statements, KernelDb db, CancellationToken ct)
+        {
             var write = await statements.WriteStartAsync(db, new(tenant, digest, reference, window,
                 creator, fingerprint, header, payload, null), ct);
-            if (write.Enqueued) return true;
+            if (write.Enqueued) return null;
             if (write.Claimed) throw new StoreFormatException("The shared transaction must write its accepted creator.");
-            winner = await statements.ReadStartReceiptAsync(db, tenant, digest, liveOnly: false, ct);
-            return false; // Rolling back also discards the unused pin.
+            return await statements.ReadStartReceiptAsync(db, tenant, digest, liveOnly: false, ct) ??
+                throw new InvalidOperationException("The conflicting root receipt no longer exists.");
         }
     }
 

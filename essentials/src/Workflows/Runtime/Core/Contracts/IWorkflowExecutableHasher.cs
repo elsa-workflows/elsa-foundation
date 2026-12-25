@@ -46,7 +46,7 @@ public interface IWorkflowExecutableHasher
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables = null,
         IncidentStrategyReference? incidentStrategy = null);
 
-    /// <summary>Hashes the full behavioral payload including explicit pinned value policies, output storage drivers and the choice to record values.</summary>
+    /// <summary>Hashes the full behavioral payload including explicit pinned value policies, output storage drivers, the choice to record values and the activation strategy.</summary>
     string ComputeHash(
         ExecutableNode rootActivity,
         WorkflowExecutableInputContract inputContract,
@@ -56,8 +56,8 @@ public interface IWorkflowExecutableHasher
         IncidentStrategyReference? incidentStrategy,
         WorkflowValuePolicies valuePolicies,
         IReadOnlyDictionary<string, string>? outputStorageDrivers = null,
-
-        ValueRecordingPolicy? valueRecording = null);
+        ValueRecordingPolicy? valueRecording = null,
+        string? activationStrategy = null);
 
     /// <summary>
     /// Verifies the declared hash using a canonical schema this implementation supports. The default
@@ -69,7 +69,8 @@ public interface IWorkflowExecutableHasher
         ArgumentNullException.ThrowIfNull(executable);
         return executable.InputContract is { } contract && StringComparer.Ordinal.Equals(
             ComputeHash(executable.RootActivity, contract, executable.Dependencies, executable.PersistenceMode,
-                executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies, executable.OutputStorageDrivers, executable.ValueRecording), executable.Identity.ArtifactHash);
+                executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies, executable.OutputStorageDrivers, executable.ValueRecording,
+                executable.ActivationStrategy), executable.Identity.ArtifactHash);
     }
 
     /// <summary>Derives the content-addressed artifact id from a computed hash.</summary>

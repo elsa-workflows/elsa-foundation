@@ -531,6 +531,7 @@ Elsa.Activities.Effect.Response.Response(System.Text.Json.JsonElement? Item) -> 
 Elsa.Activities.EffectFreeAttribute
 Elsa.Activities.EffectFreeAttribute.EffectFreeAttribute() -> void
 Elsa.Activities.EventRefusal
+Elsa.Activities.EventRefusal.AlreadyRunning = 3 -> Elsa.Activities.EventRefusal
 Elsa.Activities.EventRefusal.Busy = 1 -> Elsa.Activities.EventRefusal
 Elsa.Activities.EventRefusal.InboxFull = 2 -> Elsa.Activities.EventRefusal
 Elsa.Activities.EventRefusal.RateLimited = 0 -> Elsa.Activities.EventRefusal
