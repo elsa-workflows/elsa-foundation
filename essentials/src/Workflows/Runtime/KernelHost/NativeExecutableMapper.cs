@@ -1400,8 +1400,8 @@ public static partial class NativeExecutableMapper
 
         /// <summary>
         /// What an expression may read by a computed name (spec 1222 FR-008): each candidate publication reported, with the
-        /// Native variable that serves it. A candidate this host does not map (a transient variable, FR-017, or a
-        /// container's own) keeps its refusal instead, and faults the node only if the script reads it: a workflow whose
+        /// Native variable that serves it. A candidate this host does not map (a transient variable, FR-017, or
+        /// that of a container elsewhere) keeps its refusal instead, and faults the node only if the script reads it: a workflow whose
         /// script never reads it runs. Null for an expression without the marker, which pays nothing for the lookup (FR-013).
         /// <para>
         /// A marker without candidates is what placement gives a script in a reusable activity's body, whose reads

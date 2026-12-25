@@ -206,15 +206,21 @@ public sealed class RegisteredFlowchartTests
     }
 
     [Fact]
-    public async Task A_flowchart_keeps_its_own_variable_across_a_wait_and_restart()
+    public async Task The_branches_of_a_flowchart_share_its_own_variable_across_a_wait_and_restart()
     {
         using var services = RegisteredParallelTests.Host.BuildServices(collection => new ActivitiesFlowchartFeature().ConfigureServices(collection));
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
         var flow = Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
         {
-            startNodeId = "write",
-            connections = new[] { Edge("write", "Done", "wait"), Edge("wait", "Done", "after") }
+            startNodeId = "fork",
+            connections = new[]
+            {
+                Edge("fork", "Done", "write"), Edge("fork", "Done", "wait"),
+                Edge("write", "Done", "after"), Edge("wait", "Done", "after")
+            },
+            nodeMetadata = new Dictionary<string, object> { ["fork"] = new { policyKind = "parallelFork" } }
         }) with { ScopeDeclarations = [Variable("message", "Message", "initial")] }, slots: [Slot("Flowchart.Activities",
+            Line("fork"),
             Intrinsic("write", WorkflowIntrinsicKind.Set, new RuntimeVariableReference("message", "flow"),
                 Literal(WorkflowIntrinsicInputKeys.Value, "saved-local", "String")),
             EventWait("wait"),
@@ -235,7 +241,7 @@ public sealed class RegisteredFlowchartTests
 
         var finished = await waiting.DeliverAsync(Reopen(), Resume("wait"));
         Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
-        Assert.Equal(string.Join(Environment.NewLine, "saved-local", "outer-value", ""), output.ToString());
+        Assert.Equal(string.Join(Environment.NewLine, "fork", "saved-local", "outer-value", ""), output.ToString());
         Assert.Null(finished.Native.LexicalScopes);
     }
 

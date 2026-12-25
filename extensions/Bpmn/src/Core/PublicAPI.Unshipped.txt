@@ -65,11 +65,10 @@ Elsa.Activities.Bpmn.Models.BpmnSequenceFlow.Name.get -> string?
 Elsa.Activities.Bpmn.Models.BpmnSequenceFlow.SourceRef.get -> string!
 Elsa.Activities.Bpmn.Models.BpmnSequenceFlow.TargetRef.get -> string!
 Elsa.Activities.Bpmn.Models.BpmnStructure
-Elsa.Activities.Bpmn.Models.BpmnStructure.BpmnStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Bpmn.Models.BpmnElement!>? elements = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Bpmn.Models.BpmnSequenceFlow!>? sequenceFlows = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>? variables = null, bool isTransaction = false) -> void
+Elsa.Activities.Bpmn.Models.BpmnStructure.BpmnStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Bpmn.Models.BpmnElement!>? elements = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Bpmn.Models.BpmnSequenceFlow!>? sequenceFlows = null, bool isTransaction = false) -> void
 Elsa.Activities.Bpmn.Models.BpmnStructure.Elements.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Bpmn.Models.BpmnElement!>!
 Elsa.Activities.Bpmn.Models.BpmnStructure.IsTransaction.get -> bool
 Elsa.Activities.Bpmn.Models.BpmnStructure.SequenceFlows.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Bpmn.Models.BpmnSequenceFlow!>!
-Elsa.Activities.Bpmn.Models.BpmnStructure.Variables.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>!
 const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.ActivitiesSlotName = "Bpmn.Activities" -> string!
 const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.CanStartWorkflowInput = "CanStartWorkflow" -> string!
 const Elsa.Activities.Bpmn.Core.BpmnActivityIdentities.DecisionOutcomeInput = "Outcome" -> string!
