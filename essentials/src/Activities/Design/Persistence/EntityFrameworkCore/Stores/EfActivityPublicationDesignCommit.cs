@@ -440,6 +440,12 @@ public sealed class EfActivityPublicationDesignCommit
         ActivityDefinitionReference replacedOwner,
         CancellationToken cancellationToken)
     {
+        var current = await EfActivityDesignStores.ById(db.ActivityDependencyProjections, ActivityDependencyProjectionState.CurrentId)
+            .SingleOrDefaultAsync(cancellationToken);
+        // The first refresh reads every publication. A view with only this one would claim that nothing else is used.
+        if (current is null)
+            return;
+
         var owner = OwnerOf(publication);
         var items = new List<ActivityDependencyItem>(edges.Count);
         foreach (var edge in edges.OrderBy(x => x.OccurrenceId, StringComparer.Ordinal))
@@ -457,28 +463,12 @@ public sealed class EfActivityPublicationDesignCommit
             items.Add(new(edge.Id, owner, dependency, new(edge.OccurrenceId, edge.NodeOrigin.ToArray()), true, 1, [owner, dependency]));
         }
 
-        var current = await EfActivityDesignStores.ById(db.ActivityDependencyProjections, ActivityDependencyProjectionState.CurrentId)
-            .SingleOrDefaultAsync(cancellationToken);
-        var next = current?.Items.Where(item => !SameOwner(item.Owner, replacedOwner)).ToList() ?? [];
+        var next = current.Items.Where(item => !SameOwner(item.Owner, replacedOwner)).ToList();
         next.AddRange(items);
         EfActivityDesignStores.ValidateProjectionItems(next);
-        var ordered = next.OrderBy(EfActivityDesignStores.ItemSortKey, StringComparer.Ordinal).ToList();
-        if (current is null)
-        {
-            db.ActivityDependencyProjections.Add(new ActivityDependencyProjectionState
-            {
-                Id = ActivityDependencyProjectionState.CurrentId,
-                RebuildId = "incremental",
-                Sequence = 1,
-                AsOf = publication.PublishedAt,
-                Items = ordered
-            });
-            return;
-        }
-
+        // AsOf stays: other drafts may have changed since, and a refresh looks for changes from there.
         current.Sequence = checked(current.Sequence + 1);
-        current.AsOf = publication.PublishedAt;
-        current.Items = ordered;
+        current.Items = next.OrderBy(EfActivityDesignStores.ItemSortKey, StringComparer.Ordinal).ToList();
     }
 
     private async Task<bool> ShouldAdvanceHeadAsync(string? currentHeadVersionId, ActivityDefinitionVersion candidate, CancellationToken cancellationToken)

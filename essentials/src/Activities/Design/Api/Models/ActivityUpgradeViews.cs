@@ -17,7 +17,7 @@ public sealed record ActivityUpgradePlanView(
     string PlanId,
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
-    string Status,
+    ActivityUpgradePlanStatus Status,
     IReadOnlyList<ActivityUpgradeReplacementView> Replacements,
     IReadOnlyList<ActivityUpgradeExpectedSnapshot> ExpectedSnapshots,
     IReadOnlyList<ActivityUpgradeStep> Steps,
@@ -29,7 +29,7 @@ public sealed record ActivityUpgradePlanView(
 
 public sealed record ActivityUpgradeApplyResultView(
     string PlanId,
-    string Status,
+    ActivityUpgradePlanStatus Status,
     DateTimeOffset AppliedAt,
     IReadOnlyList<ActivityUpgradeAppliedDraft> Drafts,
     IReadOnlyList<ActivityDiagnostic> Diagnostics,
@@ -41,7 +41,7 @@ public sealed record ActivityUpgradeApplyReceiptView(
     string ReceiptId,
     string PlanId,
     string StageId,
-    string Status,
+    ActivityUpgradeApplyReceiptStatus Status,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     ActivityUpgradeApplyResultView? Result,

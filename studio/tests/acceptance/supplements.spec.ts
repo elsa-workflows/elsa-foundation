@@ -407,8 +407,8 @@ test("activity availability load failures and recovery", async ({ page }, info) 
     new URL(response.url()).origin === origin && new URL(response.url()).pathname === path && response.request().method() === "GET" && response.status() === status)));
   const everyPath = (bucket: Record<string, number>, count: number) => paths.every(path => bucket[path] === count);
   const alert = pane.getByRole("alert");
-  const loading = pane.getByText("Loading availability…", { exact: true });
-  const retry = pane.getByRole("button", { name: "Retry", exact: true });
+  const loading = pane.getByRole("status", { name: "Loading activity availability", exact: true });
+  const retry = pane.getByRole("button", { name: "Try again", exact: true });
   const heading = pane.getByRole("heading", { name: "Activity availability", exact: true });
 
   // 1. Real GETs held in flight show the loading state, then settle to the real 200 responses.
@@ -436,10 +436,10 @@ test("activity availability load failures and recovery", async ({ page }, info) 
     await expect(heading).toBeVisible();
     await capture(page, info, "availability-settled");
 
-    // 2. A transport abort: both automatic attempts fail, and a keyboard Retry recovers to real 200 responses.
+    // 2. A transport abort: both automatic attempts fail, and a keyboard Try again recovers to real 200 responses.
     phase = "aborted";
     await page.reload();
-    await expect(alert).toContainText("Activity availability could not be loaded.");
+    await expect(alert).toContainText("The activity availability could not be loaded");
     await expect.poll(() => everyPath(counts.aborted, 2), { timeout: 30_000 }).toBe(true);
     await expect(retry).toBeEnabled();
     await capture(page, info, "availability-abort-error");
@@ -459,7 +459,7 @@ test("activity availability load failures and recovery", async ({ page }, info) 
   }
 
   // 3. An explicit HTTP 500, fulfilled by the client (page.route) rather than a backend fault, then a keyboard
-  // Retry that reaches the real server and receives 200.
+  // Try again that reaches the real server and receives 200.
   phase = "client500";
   const fulfil = async (route: Route) => {
     expect(route.request().method()).toBe("GET");
@@ -472,7 +472,7 @@ test("activity availability load failures and recovery", async ({ page }, info) 
     const failed = settled(500);
     await page.reload();
     await failed;
-    await expect(alert).toContainText("Activity availability could not be loaded.");
+    await expect(alert).toContainText("The activity availability could not be loaded");
     await expect.poll(() => everyPath(counts.client500, 2), { timeout: 30_000 }).toBe(true);
     await expect(retry).toBeEnabled();
     await capture(page, info, "availability-client-500-error");

@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authSessionStartedEvent, formatStudioDate, StudioHttpError, type StudioActivityDefinitionImplementationEditorContribution, type StudioDialogApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ActivityDefinitionsPage } from "../ActivityDefinitionsPage";
-import { activityDesignKeys } from "../activityDesignApi";
+import { activityDesignKeys, redactActivityDefinitionManagementCache } from "../activityDesignApi";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
 import { setDialogs } from "../../shared/dialogs";
 import { activityDefinitionsObservationEvent, observeActivityDefinitions } from "../activityDefinitionObservability";
@@ -88,7 +88,7 @@ describe("Activity Definitions experience", () => {
     click(buttonByText(rendered.container, "Example tool"));
 
     expect(navigateToStudioPath).toHaveBeenCalledWith("/example-tool");
-    click(buttonByText(rendered.container, "Plan broad upgrade"));
+    click(buttonByText(rendered.container, "Upgrade an activity"));
     expect(navigateToStudioPath).toHaveBeenCalledWith("/workflows/activity-definitions/upgrades");
     await rendered.unmount();
   });
@@ -99,7 +99,7 @@ describe("Activity Definitions experience", () => {
     const tools = rendered.container.querySelector<HTMLDetailsElement>(".ad-tools-disclosure")!;
     tools.open = true;
 
-    expect([...tools.querySelectorAll("button")].map(button => button.textContent)).toEqual(["Plan broad upgrade"]);
+    expect([...tools.querySelectorAll("button")].map(button => button.textContent)).toEqual(["Upgrade an activity"]);
     await rendered.unmount();
   });
 
@@ -619,10 +619,6 @@ describe("Activity Definitions experience", () => {
     expect(window.location.pathname).toBe("/workflows/activity-definitions");
     expect(new URLSearchParams(window.location.search).get("definition")).toBe("definition-1");
     expect(new URLSearchParams(window.location.search).get("draft")).toBe("draft-1");
-    click(buttonByText(rendered.container, "Plan broad upgrade from this exact draft"));
-    expect(navigateToStudioPath).toHaveBeenCalledWith(
-      "/workflows/activity-definitions/upgrades?rootKind=ActivityDraft&rootId=draft-1"
-    );
     await rendered.unmount();
   });
 
@@ -1239,9 +1235,9 @@ describe("Activity Definitions experience", () => {
     const selectedVersionRow = rendered.container.querySelector<HTMLButtonElement>(".ad-version-row > button[aria-expanded='true']");
     expect(selectedVersionRow).not.toBeNull();
     expect(selectedVersionRow?.parentElement?.querySelector('[aria-label="Selected exact version"]')).not.toBeNull();
-    click(buttonByText(rendered.container, "Plan broad upgrade from this exact version"));
+    click(buttonByText(rendered.container, "Upgrade what uses this version"));
     expect(navigateToStudioPath).toHaveBeenCalledWith(
-      "/workflows/activity-definitions/upgrades?rootKind=ActivityVersion&rootId=version-1"
+      "/workflows/activity-definitions/upgrades?definition=definition-1&fromVersion=version-1"
     );
     click(buttonByText(rendered.container, "Edit this version"));
 
@@ -1921,6 +1917,16 @@ describe("Activity Definitions experience", () => {
       return page?.items?.length === 0 && page.totalCount === 0;
     })).toBe(true);
     await rendered.unmount();
+  });
+
+  it("empties the upgrade page's cached list without changing its shape", async () => {
+    const queryClient = new QueryClient();
+    const upgradeable = [...activityDesignKeys.definitionCollections, "upgradeable"];
+    queryClient.setQueryData(upgradeable, [definition()]);
+
+    await redactActivityDefinitionManagementCache(queryClient);
+
+    expect(queryClient.getQueryData(upgradeable)).toEqual([]);
   });
 
   it("shows an authorized collection after a scope change clears a prior denial", async () => {

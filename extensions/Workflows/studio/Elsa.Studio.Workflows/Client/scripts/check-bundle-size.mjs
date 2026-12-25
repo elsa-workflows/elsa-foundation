@@ -107,7 +107,7 @@ const budgets = {
 };
 
 const deferredHeavySurfaces = [
-  "ActivityUpgradeWorkbenchPage",
+  "ActivityUpgradesPage",
   "ActivityAvailabilityPage",
   "WorkflowTemplatesPage",
   "WorkflowDefinitions",
@@ -211,7 +211,7 @@ collectStaticEntryFiles(workflowPages, definitionsLandingFiles);
 collectStaticEntryFiles(findChunk("WorkflowDefinitions"), definitionsLandingFiles);
 collectStaticEntryFiles(findChunk("WorkflowLibraryControls"), definitionsLandingFiles);
 const upgradeLandingFiles = new Set(entryFiles);
-collectStaticFiles("src/activity-upgrades/ActivityUpgradeWorkbenchPage.tsx", upgradeLandingFiles);
+collectStaticFiles("src/activity-upgrades/ActivityUpgradesPage.tsx", upgradeLandingFiles);
 const workflowEditorFiles = collectStaticEntryFiles(findChunk("WorkflowEditor"));
 // Canvas styles belong to their renderers. Verify every authoring/read-only entry
 // downloads them, while a definition list downloads neither React Flow nor node CSS.

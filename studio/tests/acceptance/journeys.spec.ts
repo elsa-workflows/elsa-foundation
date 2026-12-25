@@ -667,7 +667,7 @@ test("area navigation and page search", async ({ page }, info) => {
 
   await openPage(page, "Settings", "Activity availability");
   await expect(settingsHeading("Activity availability")).toBeVisible();
-  await expect(page.getByText("Loading availability…", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("status", { name: "Loading activity availability", exact: true })).toHaveCount(0);
   await expect(await showAreaPages(page, "Settings")).toContainText("Workflow authoring");
   await capture(page, info, "workflow-authoring-settings");
   const backend = new URL(page.url()).searchParams.get("backend");

@@ -6,6 +6,7 @@ import { StudioButton } from "../forms/Button";
 import { StudioIconButton } from "@elsa-workflows/studio-ui";
 import { StudioDialogFooter } from "../layout/DialogFooter";
 import { StudioCollectionFooter } from "../layout/Page";
+import { StudioCheckboxField } from "../forms/ChoiceFields";
 import { StudioSearchInput } from "../forms/SearchInput";
 import { StudioActionNotice } from "../feedback/ActionNotice";
 import { StatusChip } from "../feedback/StatusChip";
@@ -363,6 +364,22 @@ describe("StudioDialogFooter", () => {
     );
     expect([...host.querySelectorAll("button")].map(button => button.textContent)).toEqual(["Reload", "Delete", "Close"]);
     expect(host.querySelector("button[data-variant='primary']")).toBeNull();
+  });
+});
+
+describe("StudioCheckboxField", () => {
+  it("shows a partly selected group as indeterminate until all of it is selected", () => {
+    const field = (selected: number) => <StudioCheckboxField label="All" checked={selected === 2} indeterminate={selected === 1} onChange={() => {}} />;
+    function Group() {
+      const [selected, setSelected] = useState(1);
+      return <>{field(selected)}<button onClick={() => setSelected(2)}>Select all</button></>;
+    }
+    const host = mount(<Group />);
+    const input = host.querySelector("input")!;
+    expect(input.indeterminate).toBe(true);
+    flushSync(() => host.querySelector("button")!.click());
+    expect(input.indeterminate).toBe(false);
+    expect(input.checked).toBe(true);
   });
 });
 
