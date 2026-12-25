@@ -22,7 +22,7 @@ const appendVersions = (current: FormVersion[], incoming: FormVersion[]) => {
   })];
 };
 
-export function FormLifecyclePage({ api, formId, navigate }: { api: ElsaStudioModuleApi } & FormNavigation) {
+export function FormLifecyclePage({ api, formId, navigate, onCreated }: { api: ElsaStudioModuleApi } & FormNavigation) {
   const owner = useMemo(() => ({ api }), [api]);
   const fieldControls = api.userTaskFieldControls;
   const currentOwner = useRef(owner); currentOwner.current = owner;
@@ -165,7 +165,8 @@ export function FormLifecyclePage({ api, formId, navigate }: { api: ElsaStudioMo
   const openFromAddress = useRef(openDefinition);
   openFromAddress.current = openDefinition;
   useStudioWorkspaceRetainedEffect(() => {
-    if (formId && (identity?.canReadForms || identity?.canManageForms)) void openFromAddress.current(formId);
+    // The form is already open when this address came from its own first save.
+    if (formId && formId !== persistedIdRef.current && (identity?.canReadForms || identity?.canManageForms)) void openFromAddress.current(formId);
   }, [formId, identity?.canReadForms, identity?.canManageForms], () => { if (formId && formError && !editing) void openFromAddress.current(formId); });
   const selectDefinition = (id: string) => { if (navigate) navigate(formsPath(id)); else void openDefinition(id); };
   const returningToCollection = useRef(false);
@@ -183,6 +184,8 @@ export function FormLifecyclePage({ api, formId, navigate }: { api: ElsaStudioMo
     lastRequestedSignature.current = formSignature(emptyForm);
     autosavePausedRef.current = false; setAutosavePaused(false); setAutosaveStatus("idle"); setLastSaveSource(null);
     setFormError(""); setConflict(false); setShowValidation(false); setEditorLoading(false); setEditing(true);
+    // The dialog can't return the focus: the button that opened it is gone.
+    requestAnimationFrame(() => editorElement.current?.focus());
   };
 
   const closeEditor = (restoreFocus = true) => {
@@ -371,10 +374,9 @@ export function FormLifecyclePage({ api, formId, navigate }: { api: ElsaStudioMo
   }, [editing, hasDirtyContent, hasUnappliedSource, savingDraft]);
 
   useEffect(() => {
-    if (!navigate || formId || !currentId || !editing || isNew || busy || savingDraft || hasDirtyContent || hasUnappliedSource) return;
-    setEditing(false);
-    navigate(formsPath(currentId));
-  }, [navigate, formId, currentId, editing, isNew, busy, savingDraft, hasDirtyContent, hasUnappliedSource]);
+    if (!onCreated || formId || !currentId || !editing || isNew || busy || savingDraft || hasDirtyContent || hasUnappliedSource) return;
+    onCreated(currentId);
+  }, [onCreated, formId, currentId, editing, isNew, busy, savingDraft, hasDirtyContent, hasUnappliedSource]);
 
   const publish = async () => {
     if (busy || readOnly || unappliedSourceRef.current) return;
@@ -540,7 +542,7 @@ export function FormLifecyclePage({ api, formId, navigate }: { api: ElsaStudioMo
       </StudioCollectionFooter> : null}
     </> : null}
 
-    {editing ? <section ref={editorElement} className="user-task-form-editor" aria-label="Form editor">
+    {editing ? <section ref={editorElement} tabIndex={-1} className="user-task-form-editor" aria-label="Form editor">
       {editorLoading ? <SkeletonRows rows={3} label="Loading form" /> : null}
       {formError ? <StudioAlert tone="danger">{formError}{conflict && currentId ? <StudioButton disabled={busy} onClick={() => void openDefinition(currentId)}>Reload latest draft</StudioButton> : null}</StudioAlert> : null}
       {showValidation && validation.length ? <StudioAlert tone="danger">{validation.join(" ")}</StudioAlert> : null}

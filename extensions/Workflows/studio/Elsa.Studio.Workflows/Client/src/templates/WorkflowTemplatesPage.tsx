@@ -1,5 +1,5 @@
 import { StatusChip, StudioAlert, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
-import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { useStudioListError, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps } from "react";
@@ -14,7 +14,6 @@ import { createTemplateDocumentAdapter } from "./templateDocumentAdapter";
 import { getDialogs } from "../shared/dialogs";
 import { applyCreateDialogPrefill, createDialogAttachment, createDialogKind, templateListAttachment, templateListKind } from "../weaver/workflowLibraryWeaver";
 import { useWorkflowPageWeaver } from "../weaver/useWorkflowLibraryWeaver";
-import { useListError } from "../shared/useListError";
 import { StudioLink } from "../shared/StudioLink";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 
@@ -48,7 +47,7 @@ export function WorkflowTemplatesPage(props: Props) {
       return { templates, catalog: activities.activities ?? [] };
     }
   });
-  const { denied, message: loadError } = useListError(library);
+  const { denied, message: loadError } = useStudioListError(library);
   const loaded = denied ? undefined : library.data;
   const { templates, catalog } = loaded ?? nothingLoaded;
   const query = search.trim().toLowerCase();

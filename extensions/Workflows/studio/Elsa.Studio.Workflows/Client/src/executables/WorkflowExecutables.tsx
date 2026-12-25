@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Play } from "lucide-react";
-import { qualifyStudioBackendPath, type StudioEndpointContext, type StudioWeaverRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
+import { useStudioListError, qualifyStudioBackendPath, type StudioEndpointContext, type StudioWeaverRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioAlert, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
 import { updateWorkflowDefinitionIdInUrl } from "../definitions/workflowDefinitionUrl";
 import { formatExecutableRoot, getExecutableReferenceStatus } from "../editor/editorHelpers";
@@ -10,7 +10,6 @@ import { getPublicationSlotLifecycleSupport } from "../publishing/publishingApi"
 import { createExecutableWorkflowRunFeedback, createExecutableWorkflowRunTarget, useExecutableWorkflowRun } from "../run-workflow/useExecutableWorkflowRun";
 import { WorkflowRunInputDialog } from "../run-workflow/WorkflowRunInputDialog";
 import { listExecutables } from "../runs/runtimeApi";
-import { useListError } from "../shared/useListError";
 import { dispatchAiAction, findAiAction } from "../shared/editorListHelpers";
 import { getNotifications, useNotificationGuard } from "../shared/notifications";
 import { StudioLink, defaultStudioPathNavigation } from "../shared/StudioLink";
@@ -44,22 +43,20 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
   const [status, setStatus] = useState("");
   const [lastRun, setLastRun] = useState<ExecutableRunState | null>(null);
   const [unpublishTarget, setUnpublishTarget] = useState<{ artifactId: string; definitionIds: string[] } | null>(null);
-  // Another visit, perhaps by another user, must not see what this one loaded.
-  const [visit] = useState(() => crypto.randomUUID());
   const list = useQuery({
-    queryKey: ["workflow-executables", context.baseUrl, browse.view, visit], staleTime: 0, retry: false,
+    queryKey: ["workflow-executables", context.baseUrl, browse.view], staleTime: 0, retry: false,
     queryFn: () => listExecutables(context, { scope: browse.view, includeRetired: browse.view === "all" })
   });
-  const { denied, message: loadError } = useListError(list);
+  const { denied, message: loadError } = useStudioListError(list);
   const executables = useMemo(() => denied ? [] : list.data ?? [], [denied, list.data]);
   const definitionIds = useMemo(() => [...new Set(executables.flatMap(getExecutableDefinitionIds))].sort(), [executables]);
   const definitionNames = useQuery({
-    queryKey: ["workflow-executable-names", context.baseUrl, definitionIds, visit], enabled: definitionIds.length > 0, placeholderData: keepPreviousData,
+    queryKey: ["workflow-executable-names", context.baseUrl, definitionIds], staleTime: 0, enabled: definitionIds.length > 0, placeholderData: keepPreviousData,
     queryFn: () => loadDefinitionNames(definitionIds, request => listDefinitions(context, request))
   });
   const names = definitionNames.data ?? noNames;
   const reviewedUnpublishAvailable = useQuery({
-    queryKey: ["publication-slot-lifecycle", context.baseUrl, visit], enabled: canManagePublications, retry: false,
+    queryKey: ["publication-slot-lifecycle", context.baseUrl], enabled: canManagePublications, retry: false,
     queryFn: () => getPublicationSlotLifecycleSupport(context)
   }).data?.unpublishReviewed ?? false;
   const term = browse.search.trim();
