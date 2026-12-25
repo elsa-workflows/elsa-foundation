@@ -54,6 +54,7 @@ Set `WorkflowsRuntimeKernelHosting:PostgresConnectionString` to a different data
 | `AtomicGroupCommit` | On | With more than one owner, the owners' first turns that queue behind two commits in flight go in one transaction. A host under light load commits each first turn at once. `false` commits each owner's first turns on their own. |
 | `JobsPerHost` | 64 | Background jobs this host runs at once. A running job holds no connection, but starting, renewing and finishing one uses some: a host under a full load of jobs had 58 connections open at its peak. |
 | `JobsPerWorkflow` | 2 | Background jobs of one workflow that run at once, over all hosts. |
+| `TenantRequestsPerSecond` | 1000 | Workflow starts this host accepts from one tenant per second, and at once after a quiet second. The same number applies separately to messages and events for workflows. Beyond it the host answers `429` with `Retry-After`. Every host has its own limit, so two hosts accept twice as many. Raise it when a host has CPU and connections to spare while it answers `429` with `reason` `RateLimited`. |
 
 Every Elsa EF module and the kernel add the following Npgsql settings to the PostgreSQL connection string, unless the string already sets them under any spelling:
 

@@ -21,16 +21,17 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
 
     /// <summary>Binds the database, owner identity and actor type for the shipped Embedded composition.</summary>
     public SqliteEmbeddedFoundation(string databasePath, string node, string actorType)
-        : this(databasePath, node, actorType, protectRootStart: null, publisherScope: null) { }
+        : this(databasePath, node, actorType, protectRootStart: null, publisherScope: null, RootAdmissionPressure.DefaultTenantRequestsPerSecond) { }
 
     /// <summary>Binds protected root starts and optionally enables the shipped standalone Event publisher.</summary>
+    /// <param name="tenantRequestsPerSecond">How many starts, and separately how many messages, one tenant may send per second.</param>
     public static SqliteEmbeddedFoundation WithRootStartProtection(string databasePath, string node, string actorType,
-        ProtectRootStartAsync protectRootStart, Contract.BoundScope? publisherScope = null)
+        ProtectRootStartAsync protectRootStart, int tenantRequestsPerSecond, Contract.BoundScope? publisherScope = null)
     {
         ArgumentNullException.ThrowIfNull(protectRootStart);
         if (publisherScope is { IsHostIsolated: true })
             throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
-        return new(databasePath, node, actorType, protectRootStart, publisherScope);
+        return new(databasePath, node, actorType, protectRootStart, publisherScope, tenantRequestsPerSecond);
     }
 
     internal SqliteEmbeddedHosting.SqliteDirectRequests EventStarts => requests.Value;
@@ -43,14 +44,14 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     }
 
     private SqliteEmbeddedFoundation(string databasePath, string node, string actorType,
-        ProtectRootStartAsync? protectRootStart, Contract.BoundScope? publisherScope)
+        ProtectRootStartAsync? protectRootStart, Contract.BoundScope? publisherScope, int tenantRequestsPerSecond)
     {
         path = Path.GetFullPath(databasePath);
         this.node = node;
         this.actorType = actorType;
         publicEventHost = new(actorType) { AuthoredStandaloneTenant = publisherScope?.Tenant };
         requests = new(() => SqliteEmbeddedHosting.CreateRequests(InstalledPath, node, actorType,
-            protectRootStart: protectRootStart, authoredStandaloneTenant: publisherScope?.Tenant),
+            pressure: RootAdmissionPressure.CreateDefault(tenantRequestsPerSecond), protectRootStart: protectRootStart, authoredStandaloneTenant: publisherScope?.Tenant),
             LazyThreadSafetyMode.PublicationOnly);
     }
 

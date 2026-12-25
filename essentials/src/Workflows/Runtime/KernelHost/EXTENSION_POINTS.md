@@ -92,7 +92,8 @@ module's availability reason for the pinned activity version.
 ### `IEngineStoreProvider` *(Contract — `Elsa.ActorFoundation.BuiltIn.Hosting`, namespace `Kernel.Foundation.Hosting`; selected by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
 - **Kind:** Named provider. A shell can register several and uses exactly one, chosen by the hosting feature's `Provider` setting.
 - **Signature:** `Name`, `Create(EngineStoreHost)`, which returns an `IEngineStore`. A store that can also write in the
-  Runtime store's transaction returns an `ITransactionSharingEngineStore`.
+  Runtime store's transaction returns an `ITransactionSharingEngineStore`. The store applies `EngineStoreHost.TenantRequestsPerSecond`
+  once for the host, over all its owners.
 - **Implementations:** `SqliteEngineStoreProvider` and `PostgresEngineStoreProvider`. The hosting feature creates these two itself
   from its `SqlitePath` and `PostgresConnectionString` settings.
 - **Add one:** register an instance from your own shell feature with

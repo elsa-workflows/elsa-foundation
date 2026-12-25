@@ -31,7 +31,8 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
 
         public Task InstallAsync(ProtectRootStartAsync protectRootStart, CancellationToken token)
         {
-            _foundation ??= SqliteEmbeddedFoundation.WithRootStartProtection(path, host.Node, host.ActorType, protectRootStart, host.PublisherScope);
+            _foundation ??= SqliteEmbeddedFoundation.WithRootStartProtection(path, host.Node, host.ActorType, protectRootStart,
+                host.TenantRequestsPerSecond, host.PublisherScope);
             return Foundation.PrepareStoreAsync(migrate, token);
         }
 

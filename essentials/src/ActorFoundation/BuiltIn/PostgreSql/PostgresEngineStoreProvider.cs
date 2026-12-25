@@ -22,12 +22,15 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
     {
         private readonly Func<string, CancellationToken, Task> _migrate;
         private readonly EngineStoreHost _host;
+        // The host's owners share its limits, so their number does not change what a tenant gets.
+        private readonly RootAdmissionPressure _pressure;
         // Until a connection is bound, contexts serve capability reads only and never connect.
         private DbContextOptions<KernelDb> _options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql().Options;
         private PostgresDirectRequests? _requests;
         private ProtectRootStartAsync? _protectRootStart;
 
-        public Store(Func<string, CancellationToken, Task> migrate, EngineStoreHost host) => (_migrate, _host) = (migrate, host);
+        public Store(Func<string, CancellationToken, Task> migrate, EngineStoreHost host) =>
+            (_migrate, _host, _pressure) = (migrate, host, RootAdmissionPressure.CreateDefault(host.TenantRequestsPerSecond));
 
         public bool TakesSeveralHosts => true;
         public string? ConnectionString { get; private set; }
@@ -60,7 +63,7 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
         }
 
         private PostgresDirectRequests CreateRequests(string node, ProtectRootStartAsync protectRootStart) =>
-            PostgresPreviewHosting.CreateRequests(OpenDatabase, node, _host.ActorType, protectRootStart: protectRootStart);
+            PostgresPreviewHosting.CreateRequests(OpenDatabase, node, _host.ActorType, deduplicationWindow: null, _pressure, protectRootStart);
 
         public ValueTask<long> ReadClockAsync(CancellationToken token) => Requests.ReadClockAsync(token);
 

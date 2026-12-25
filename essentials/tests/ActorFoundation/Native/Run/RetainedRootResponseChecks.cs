@@ -66,7 +66,7 @@ internal static class RetainedRootResponseChecks
             try
             {
                 var path = Path.Combine(folder.FullName, "response.db");
-                var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Node, ActorType, Allow);
+                var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Node, ActorType, Allow, RootAdmissionPressure.DefaultTenantRequestsPerSecond);
                 await foundation.InstallAsync(token);
                 var hosted = foundation.CreateHostedService(actor, Refused, loop, fenceInBatch,
                     auxiliaryActor: new Kernel.WorkflowActor.ScheduleActor());

@@ -22,7 +22,7 @@ internal static class SqliteLocalJobWakeChecks
         {
             var path = Path.Combine(folder.FullName, "wakes.db");
             var scope = ContractScopes.Bind("default");
-            var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Kind, Kind, Protect);
+            var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Kind, Kind, Protect, RootAdmissionPressure.DefaultTenantRequestsPerSecond);
             await foundation.InstallAsync(token);
             var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, protectRootStart: Protect);
             var starts = requests.BindProtectedRootStarts(scope);

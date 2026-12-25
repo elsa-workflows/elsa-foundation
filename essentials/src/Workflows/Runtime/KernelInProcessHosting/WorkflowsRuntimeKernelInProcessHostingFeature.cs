@@ -102,6 +102,11 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         Category = "Performance", DefaultValue = "2")]
     public int JobsPerWorkflow { get; set; } = 2;
 
+    [ManifestSetting(DisplayName = "Tenant requests per second",
+        Description = "How many workflow starts this host accepts from one tenant per second, and at once after a quiet second. The same number applies separately to messages and events for workflows. The host answers 429 beyond it. Every further host adds its own number.",
+        Category = "Performance", DefaultValue = "1000")]
+    public int TenantRequestsPerSecond { get; set; } = 1000;
+
     /// <summary>Unset: the default pool alone, which every job without a pool under <see cref="Jobs"/> is in.</summary>
     [ManifestSetting(DisplayName = "Job pools",
         Description = "The worker pools that this host is in. It runs the background jobs of these pools and no others. Unset puts it in the pool 'default', where every job goes that has no Pool under Jobs.",
@@ -179,8 +184,10 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         if (!string.Equals(Foundation?.Trim(), "BuiltIn", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("This workflow host provides the BuiltIn Actor Foundation. Set Foundation to BuiltIn.");
 
+        if (TenantRequestsPerSecond < 1)
+            throw new InvalidOperationException("Set TenantRequestsPerSecond to 1 or more.");
         var publisherScope = PreparedStandaloneStarts ? EmbeddedTenant.Bind(Tenant) : null;
-        var storage = KernelShellStorage.Create(Provider, SqlitePath, PostgresConnectionString, publisherScope);
+        var storage = KernelShellStorage.Create(Provider, SqlitePath, PostgresConnectionString, TenantRequestsPerSecond, publisherScope);
         PreparedStandaloneRequestFanOut = storage.ServesStandaloneSources;
         PreparedStandaloneRequestResponses = storage.ServesStandaloneSources;
         if (storage.IsSelected) ConfigureStoreSettings(storage);

@@ -64,7 +64,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
             {
                 var path = Path.Combine(folder.FullName, "foundation.db");
                 SqliteEmbeddedFoundation OpenFor(string node, Contract.BoundScope? scope) =>
-                    SqliteEmbeddedFoundation.WithRootStartProtection(path, node, actor.Type, Allow, scope);
+                    SqliteEmbeddedFoundation.WithRootStartProtection(path, node, actor.Type, Allow, RootAdmissionPressure.DefaultTenantRequestsPerSecond, scope);
                 var foundation = OpenFor(Node, publisher);
                 await foundation.InstallAsync(token);
                 var hosted = foundation.CreateHostedService(actor, Refused, loop, fenceInBatch,

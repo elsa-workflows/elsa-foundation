@@ -34,15 +34,16 @@ public sealed partial class KernelPublishedExecuteTests
         private readonly bool _ownsDatabase;
         private readonly string _artifact;
         private readonly Action<IServiceCollection>? _configureServices;
+        private readonly Action<WorkflowsRuntimeKernelHostingFeature>? _configureHosting;
         private WebApplication _app;
         private AsyncServiceScope _stores;
         private HttpClient _http;
 
         private OneNodeHost(PostgresTestDatabase database, WebApplication app, AsyncServiceScope stores, bool atomicAdmission, int owners, string artifact,
-            Action<IServiceCollection>? configureServices, bool ownsDatabase = true)
+            Action<IServiceCollection>? configureServices, Action<WorkflowsRuntimeKernelHostingFeature>? configureHosting, bool ownsDatabase = true)
         {
-            (_database, _app, _stores, _atomicAdmission, _owners, _artifact, _configureServices, _ownsDatabase) =
-                (database, app, stores, atomicAdmission, owners, artifact, configureServices, ownsDatabase);
+            (_database, _app, _stores, _atomicAdmission, _owners, _artifact, _configureServices, _configureHosting, _ownsDatabase) =
+                (database, app, stores, atomicAdmission, owners, artifact, configureServices, configureHosting, ownsDatabase);
             _http = new HttpClient();
         }
 
@@ -54,13 +55,13 @@ public sealed partial class KernelPublishedExecuteTests
 
         internal static async Task<OneNodeHost> StartAsync(string name, bool atomicAdmission, WorkflowExecutable[] executables,
             CancellationToken token, int owners = 1, Func<RuntimeDbContext, Task>? prepareStore = null,
-            Action<IServiceCollection>? configureServices = null)
+            Action<IServiceCollection>? configureServices = null, Action<WorkflowsRuntimeKernelHostingFeature>? configureHosting = null)
         {
             PostgresTestDatabase.RequireServer();
             var database = await PostgresTestDatabase.CreateAsync(name, token);
             try
             {
-                return await StartAsync(database, atomicAdmission, executables, owners, prepareStore, configureServices, token);
+                return await StartAsync(database, atomicAdmission, executables, owners, prepareStore, configureServices, configureHosting, token);
             }
             catch
             {
@@ -70,9 +71,10 @@ public sealed partial class KernelPublishedExecuteTests
         }
 
         private static async Task<OneNodeHost> StartAsync(PostgresTestDatabase database, bool atomicAdmission, WorkflowExecutable[] executables,
-            int owners, Func<RuntimeDbContext, Task>? prepareStore, Action<IServiceCollection>? configureServices, CancellationToken token)
+            int owners, Func<RuntimeDbContext, Task>? prepareStore, Action<IServiceCollection>? configureServices,
+            Action<WorkflowsRuntimeKernelHostingFeature>? configureHosting, CancellationToken token)
         {
-            var app = await BuildAsync(database, atomicAdmission, owners, null, configureServices, token);
+            var app = await BuildAsync(database, atomicAdmission, owners, configureHosting, configureServices, token);
             await app.Services.GetRequiredService<KernelShellRuntime>().PrepareStoreAsync(token);
             var stores = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
             var services = stores.ServiceProvider;
@@ -91,7 +93,7 @@ public sealed partial class KernelPublishedExecuteTests
 
             if (prepareStore is not null) await prepareStore(services.GetRequiredService<RuntimeDbContext>());
 
-            var host = new OneNodeHost(database, app, stores, atomicAdmission, owners, executables[^1].Identity.ArtifactId, configureServices);
+            var host = new OneNodeHost(database, app, stores, atomicAdmission, owners, executables[^1].Identity.ArtifactId, configureServices, configureHosting);
             await host.ServeAsync(token);
             return host;
         }
@@ -99,18 +101,18 @@ public sealed partial class KernelPublishedExecuteTests
         /// <summary>Another node on the same store, which serves what the first one published. Dispose it before the first one.</summary>
         internal async Task<OneNodeHost> AddNodeAsync(CancellationToken token)
         {
-            var app = await BuildAsync(_database, _atomicAdmission, _owners, null, _configureServices, token);
+            var app = await BuildAsync(_database, _atomicAdmission, _owners, _configureHosting, _configureServices, token);
             var stores = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
-            var node = new OneNodeHost(_database, app, stores, _atomicAdmission, _owners, _artifact, _configureServices, ownsDatabase: false);
+            var node = new OneNodeHost(_database, app, stores, _atomicAdmission, _owners, _artifact, _configureServices, _configureHosting, ownsDatabase: false);
             await node.ServeAsync(token);
             return node;
         }
 
-        /// <summary>Stops the node and starts another one, with the hosting settings that <paramref name="configure"/> gives it, on the same store.</summary>
+        /// <summary>Stops the node and starts another one, on the same store. It keeps its hosting settings unless <paramref name="configure"/> gives it others.</summary>
         internal async Task RestartAsync(Action<WorkflowsRuntimeKernelHostingFeature>? configure, CancellationToken token)
         {
             await StopAsync();
-            _app = await BuildAsync(_database, _atomicAdmission, _owners, configure, _configureServices, token);
+            _app = await BuildAsync(_database, _atomicAdmission, _owners, configure ?? _configureHosting, _configureServices, token);
             _stores = await Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
             _http = new HttpClient();
             await ServeAsync(token);

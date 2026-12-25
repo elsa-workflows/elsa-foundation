@@ -259,7 +259,7 @@ internal static class RootAdmissionPressureChecks
         using var stalled = pressure.Begin("one", RootAdmissionKind.Input);
         stalled.Require(0);
         clock.Advance(elapsed);
-        if (refresh) pressure.Refresh(new Dictionary<int, int>(), nodes: 1);
+        if (refresh) pressure.Refresh(new Dictionary<int, int>());
         using (var admitted = pressure.Begin("one", RootAdmissionKind.Input))
         {
             admitted.Require(0);
