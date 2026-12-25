@@ -340,6 +340,20 @@ Publish transient confirmations through the injected `api.notifications` at acti
 
 ## Verify a new module
 
+Lint the module with the rules that Studio uses for its own. They refuse raw colors, unknown `--studio-*` variables,
+styles on a `.studio-*` class, which is internal to the package, and a raw `<button>`, `<table>` or `<dialog>`.
+
+```js
+// stylelint.config.mjs
+export default { extends: "@elsa-workflows/studio-ui/stylelint" };
+
+// eslint.config.mjs, after the setup of your TypeScript parser
+import studio from "@elsa-workflows/studio-ui/eslint";
+export default [/* your parser and rules */ studio];
+```
+
+A control that no shared component covers, such as a node on a canvas, disables the rule on its line and says why.
+
 Render the module independently as well as inside the host. Check light, dark
 and high contrast, 320px width, keyboard-only operation,
 visible focus, loading/empty/failure/denied states and long labels or identifiers.

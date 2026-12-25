@@ -144,6 +144,7 @@
   color: var(--studio-success-fg);
 }
 
+/* stylelint-disable elsa/no-raw-color-literal -- ANSI palette: terminal codes map to fixed sRGB. */
 .console-stream-ansi-bold {
   font-weight: bold;
 }
@@ -351,6 +352,7 @@ html[data-theme-mode="dark"] .console-stream-ansi-bg-white,
 html[data-theme-mode="dark"] .console-stream-ansi-bg-bright-white {
   background: rgba(242, 247, 248, 0.18);
 }
+/* stylelint-enable elsa/no-raw-color-literal */
 
 @media (max-width: 720px) {
 

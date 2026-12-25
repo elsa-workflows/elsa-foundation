@@ -75,10 +75,12 @@ const exportsMap = {
     default: "./dist/index.js"
   }
 };
-// studio-ui ships design tokens; studio-workflows ships a bundled stylesheet.
+// studio-ui ships design tokens and lint rules; studio-workflows ships a bundled stylesheet.
 if (pkg.name.endsWith("studio-ui")) {
   exportsMap["./tokens.css"] = "./dist/tokens.css";
   exportsMap["./styles.css"] = "./dist/styles.css";
+  exportsMap["./eslint"] = "./dist/lint/eslint.mjs";
+  exportsMap["./stylelint"] = "./dist/lint/stylelint.mjs";
 }
 if (pkg.name.endsWith("studio-workflows") || pkg.name.endsWith("studio-code-editor")) exportsMap["./style.css"] = "./dist/style.css";
 pkg.exports = exportsMap;
