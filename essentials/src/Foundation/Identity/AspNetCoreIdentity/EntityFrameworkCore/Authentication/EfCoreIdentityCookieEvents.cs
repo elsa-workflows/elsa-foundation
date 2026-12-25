@@ -7,12 +7,17 @@ using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Authentication;
 
-/// <summary>Rejects first-party cookies whose tenant or security stamp no longer resolves, or whose user is disabled.</summary>
+/// <summary>
+/// Rejects first-party cookies whose tenant or security stamp no longer resolves, or whose user is disabled, and
+/// answers refused callers with 401 or 403.
+/// </summary>
 public sealed class EfCoreIdentityCookieEvents(
     UserManager<AspNetCoreIdentityUser> userManager,
     IUserStore users,
@@ -68,6 +73,26 @@ public sealed class EfCoreIdentityCookieEvents(
             catch (Exception exception) when (!(exception is OperationCanceledException && context.HttpContext.RequestAborted.IsCancellationRequested))
             { await RejectAsync(context); }
         }
+    }
+
+    /// <summary>
+    /// Answers 401, because Elsa's routes are called by scripts and other programs, which can't use a login page.
+    /// Only a route that starts a sign-in redirects there, and says so with <see cref="IAllowCookieRedirectMetadata"/>.
+    /// </summary>
+    public override Task RedirectToLogin(RedirectContext<CookieAuthenticationOptions> context)
+    {
+        if (context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IAllowCookieRedirectMetadata>() is not null)
+            return base.RedirectToLogin(context);
+
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Answers 403, because Elsa has no page that tells a caller they lack permission.</summary>
+    public override Task RedirectToAccessDenied(RedirectContext<CookieAuthenticationOptions> context)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
     }
 
     private static async Task RejectAsync(CookieValidatePrincipalContext context)

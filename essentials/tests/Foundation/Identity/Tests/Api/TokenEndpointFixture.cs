@@ -138,6 +138,9 @@ public sealed class TokenEndpointFixture : IAsyncDisposable
                                 context.Response.WriteAsync(context.User.FindFirst(IdentityClaimTypes.TenantId)?.Value ?? string.Empty))
                             .RequireAuthorization();
                         endpoints
+                            .MapGet("/denied", () => Results.Ok())
+                            .RequireAuthorization(policy => policy.RequireAssertion(_ => false));
+                        endpoints
                             .MapGet("/permission-protected", () => Results.Ok())
                             .RequireAuthorization(new AuthorizeAttribute
                             {
