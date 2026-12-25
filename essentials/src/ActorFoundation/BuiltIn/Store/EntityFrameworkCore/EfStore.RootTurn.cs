@@ -5,30 +5,19 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal sealed record LockedRoot(string Header, long ContentBytes, int HeaderBytes);
-
     internal sealed record RootTurnCheckpoint(string Tenant, string Reference, RootImage Current, InstanceStatus Status,
         string State, string Header, byte[]? Wire, long Growth, int StateVersion, Message[] Inputs, FoundationSelfIssuer? Issue, string[]? Recalls,
-        bool? OperatorSuspension, bool OperatorTermination, RootJobState? JobState, RootJobCompletion? JobCompletion, bool TimedJob,
-        string[]? SettledJobs = null, bool WithheldInputs = false)
+        bool? OperatorSuspension, RootJobState? JobState, RootJobCompletion? JobCompletion, bool TimedJob,
+        bool WithheldInputs = false)
         : QualifiedRootCheckpoint(checked(Current.Revision + 1))
     {
         internal RootChildEffects? ChildEffects { get; init; }
 
+        /// <summary>The registry of background jobs that the turn leaves.</summary>
+        internal string? Jobs => JobState is null ? Current.Jobs : JobState.Jobs;
+
         internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken) =>
-            RootCheckpointStatements.For(db).BindRootTurnAsync(db, this, cancellationToken);
-
-        // The common continuation: a running root that takes its own timers or sends and nothing else. No job, child,
-        // recall, operator command or suspension is involved.
-        internal bool ConsumesOnlyOwnInputs => Issue is not null && Current is { Suspended: false, Actor.Creation: 1 } && !WithheldInputs &&
-            !TimedJob && JobCompletion is null && Inputs.Length > 0 &&
-            Array.TrueForAll(Inputs, input => input.InboxKey is { Scope: -1, Match: null } && input.Kind is not (Kinds.Job or Kinds.Cascade)) &&
-            (Recalls is null or { Length: 0 }) && (SettledJobs is null or { Length: 0 }) && OperatorSuspension is null &&
-            !OperatorTermination &&
-            // A store that takes children attaches their descriptor to every turn. One with no child work only carries the
-            // registry, which the update writes as the separate statement does.
-            ChildEffects is null or { Starts.Length: 0, Inputs.Length: 0, Notice: null, Cascade: null, JobPage: null, PendingBirths: null };
-
+            RootTurnWriter.TrySaveAsync(db, this, cancellationToken);
     }
 
     // The rows locked for settlement are exactly the expected inputs, in order and envelope for envelope.
@@ -48,7 +37,7 @@ public sealed partial class EfStore
             (expectedEnvelopes is null || decoded.SequenceEqual(expectedEnvelopes));
     }
 
-    // Both a model turn and a terminal no-turn disposition settle the same due FIFO prefix.
+    // Settles the first due inputs of a parked root, or of one that an operator ends without a turn.
     internal static async Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
         Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken cancellationToken,
         bool includePrivateInputs = true, bool parked = false) =>
@@ -77,10 +66,9 @@ public sealed partial class EfStore
         return settled == ids.Length;
     }
 
-    internal static Message DecodeRootInput(KernelDb db, MessageEntity row, string reference, FoundationSelfIssuer? issue, bool jobs = false, bool timed = false) =>
+    internal static Message DecodeRootInput(KernelDb db, MessageEntity row, string reference, FoundationSelfIssuer? issue, bool timed = false) =>
         row.InboxScope switch
         {
-            RootJobScope => jobs ? DecodeRootJob(row) : throw RootShape(),
             RootTimedJobScope => timed ? DecodeRootTimedRow(row) : throw RootShape(),
             RootSelfScope => DecodeRootSelf(row, issue),
             InboxKey.FoundationOccurrenceScope when IsStoredRootChildNotice(row.Start) =>
@@ -99,8 +87,7 @@ public sealed partial class EfStore
         IReadOnlyList<Message> inputs, PartitionFence fence, InstanceStatus status, string? state, int stateVersion,
         string typeData, IReadOnlyDictionary<string, string> labels, string? journal, string[]? recalls = null, bool? operatorSuspension = null,
         RootJobState? jobState = null, RootJobCompletion? jobCompletion = null, bool timedJob = false,
-        bool operatorTermination = false, long terminalGrowth = 0, string[]? settledJobs = null,
-        bool withheldInputs = false)
+        bool operatorTermination = false, long terminalGrowth = 0, bool withheldInputs = false)
     {
         RequireQualifiedRootWriter();
         if (current is not { Revision: >= 1, Status: InstanceStatus.Running, Actor.Creation: 1 } ||
@@ -123,13 +110,12 @@ public sealed partial class EfStore
         var image = new InstanceRow(current.Actor.Id, "", "", status, "null", checked(current.Revision + 1), null)
             .WithFoundationState(stored);
         var root = new RootTurnCheckpoint(tenant, reference, current, status, StoredState.Encode(image),
-            header, wire, terminalGrowth, stateVersion, accepted, RootSelfIssuer, recalls, operatorSuspension, operatorTermination, jobState, jobCompletion, timedJob,
-            settledJobs, withheldInputs);
+            header, wire, terminalGrowth, stateVersion, accepted, RootSelfIssuer, recalls, operatorSuspension, jobState, jobCompletion, timedJob,
+            withheldInputs);
         var turn = new TurnCommit(image.Id, null, null, [], [], [], [], [], journal);
         return new(turn, root);
 
         bool QualifiedInput(Message message) => timedJob || message.InboxKey.Scope == InboxKey.FoundationOccurrenceScope ||
-            jobState is not null && accepted.Length == 1 && RootJobTicket.Read(message, current.Actor.Id, current.Model) is not null ||
             RootSelfIssuer is { } issue && FoundationSelfSend.IsSelfInput(message, current.Actor.Id, current.Actor.Creation);
     }
 }
