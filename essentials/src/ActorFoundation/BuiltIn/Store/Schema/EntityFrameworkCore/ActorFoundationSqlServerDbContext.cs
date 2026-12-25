@@ -2,9 +2,8 @@ using System.Text.RegularExpressions;
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFramework;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 
@@ -25,15 +24,10 @@ public sealed class ActorFoundationSqlServerDbContext(DbContextOptions<ActorFoun
 
     string? IEfMigrationPrecondition.GetScriptSql() => ActorFoundationScriptPrecondition.SqlServer(this);
 
-    async Task<string?> IEfMigrationPrecondition.GetRefusalAsync(CancellationToken cancellationToken)
-    {
-        // EF turns the setting on when it creates the database.
-        if (!await this.GetService<IRelationalDatabaseCreator>().ExistsAsync(cancellationToken)) return null;
-        return await Database.SqlQueryRaw<string>(SettingRefusalSql).SingleOrDefaultAsync(cancellationToken)
-            ?? await ActorFoundationStorePrecondition.GetRefusalAsync(this,
-                $"SELECT CAST(IIF(OBJECT_ID(N'{ActorFoundationStorePrecondition.Table(this, ActorFoundationStorePrecondition.MarkerTable)}') IS NULL, 0, 1) AS bit) AS [Value]",
-                cancellationToken);
-    }
+    // EF turns the setting on when it creates the database itself.
+    Task<string?> IEfMigrationPrecondition.GetRefusalAsync(CancellationToken cancellationToken) => ActorFoundationStorePrecondition.GetRefusalAsync(this,
+        $"SELECT CAST(IIF(OBJECT_ID(N'{ActorFoundationStorePrecondition.Table(this, ActorFoundationStorePrecondition.MarkerTable)}') IS NULL, 0, 1) AS bit) AS [Value]",
+        cancellationToken, SettingRefusalSql);
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
@@ -49,13 +43,16 @@ public sealed class ActorFoundationSqlServerDbContext(DbContextOptions<ActorFoun
             if (key.Properties.Sum(column => column.ClrType == typeof(string) ? column.GetMaxLength() * 2 : 8) > 900) key.SetAnnotation(Clustered, false);
         }
 
-        // Rows come and go all the time in these two, so another index orders them: a table without an order keeps its empty pages.
-        modelBuilder.Entity<MessageEntity>(b =>
-        {
-            b.HasIndex(x => x.Seq, "IX_elsa_engine_message_Seq").IsUnique().HasAnnotation(Clustered, true);
-            b.HasIndex(x => new { x.Partition, x.Seq }, "IX_elsa_engine_message_Partition_Seq");
-        });
-        modelBuilder.Entity<SubscriptionEntity>().HasIndex(x => x.Actor, "IX_elsa_engine_subscription_Actor").HasAnnotation(Clustered, true);
+        // A table without a clustered index keeps the pages that its deleted rows leave empty, so another index orders these.
+        Order<MessageEntity>(nameof(MessageEntity.Seq)).IsUnique();
+        Order<SubscriptionEntity>(nameof(SubscriptionEntity.Actor));
+        Order<ProtectedTimedJobEntity>(nameof(ProtectedTimedJobEntity.Actor));
+        Order<ParkSkippedEventEntity>(nameof(ParkSkippedEventEntity.Reference));
+        Order<EventLiveReceiptEntity>(nameof(EventLiveReceiptEntity.Occurrence));
+        Order<PagedEventStartEntity>(nameof(PagedEventStartEntity.Occurrence));
+        Order<EventStartRegistrationEntity>(nameof(EventStartRegistrationEntity.Tenant), nameof(EventStartRegistrationEntity.Slot));
+        Order<EventStartWaitEntity>(nameof(EventStartWaitEntity.Tenant), nameof(EventStartWaitEntity.Key));
+        modelBuilder.Entity<MessageEntity>().HasIndex(x => new { x.Partition, x.Seq }, "IX_elsa_engine_message_Partition_Seq");
 
         CheckTenants(modelBuilder, "DATALENGTH([Tenant]) BETWEEN 2 AND 128 AND [Tenant] NOT LIKE '%[^a-z0-9-]%'");
         // A constraint can't count the entries of a JSON array here, so the store alone keeps the cursor within them.
@@ -64,6 +61,12 @@ public sealed class ActorFoundationSqlServerDbContext(DbContextOptions<ActorFoun
         modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_elsa_engine_child_cascade_Jobs",
             "[Jobs] IS NULL OR ISJSON([Jobs]) = 1 AND JSON_QUERY([Jobs], '$.Entries[0]') IS NOT NULL"));
         ApplyOrdinalCollation(modelBuilder, ExpectedProviderName);
+
+        IndexBuilder Order<TRow>(params string[] columns) where TRow : class
+        {
+            var table = modelBuilder.Entity<TRow>();
+            return table.HasIndex(columns, $"IX_{table.Metadata.GetTableName()}_{string.Join('_', columns)}").HasAnnotation(Clustered, true);
+        }
     }
 
     private const string Clustered = "SqlServer:Clustered";

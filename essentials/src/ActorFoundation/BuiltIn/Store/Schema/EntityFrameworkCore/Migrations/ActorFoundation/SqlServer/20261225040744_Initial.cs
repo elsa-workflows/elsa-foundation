@@ -997,6 +997,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_event_live_receipt_Occurrence",
+                table: "elsa_engine_event_live_receipt",
+                column: "Occurrence")
+                .Annotation("SqlServer:Clustered", true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_event_publication_Cleanup",
                 table: "elsa_engine_event_publication",
                 columns: new[] { "CleanupAt", "Ordinal" });
@@ -1020,6 +1026,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 columns: new[] { "Tenant", "Key", "Ordinal" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_event_start_page_Occurrence",
+                table: "elsa_engine_event_start_page",
+                column: "Occurrence")
+                .Annotation("SqlServer:Clustered", true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_event_start_page_Slot",
                 table: "elsa_engine_event_start_page",
                 columns: new[] { "Tenant", "Slot", "Revision" });
@@ -1028,6 +1040,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "IX_elsa_engine_event_start_registration_Match",
                 table: "elsa_engine_event_start_registration",
                 columns: new[] { "Tenant", "Key", "Slot" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_event_start_registration_Tenant_Slot",
+                table: "elsa_engine_event_start_registration",
+                columns: new[] { "Tenant", "Slot" })
+                .Annotation("SqlServer:Clustered", true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_event_start_target_Pending",
@@ -1071,6 +1089,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 table: "elsa_engine_event_start_wait",
                 columns: new[] { "Tenant", "Key", "Wait" },
                 filter: "[CatchThrough] IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_event_start_wait_Tenant_Key",
+                table: "elsa_engine_event_start_wait",
+                columns: new[] { "Tenant", "Key" })
+                .Annotation("SqlServer:Clustered", true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_event_target_Pending",
@@ -1172,6 +1196,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 column: "Until");
 
             migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_park_skipped_event_Reference",
+                table: "elsa_engine_park_skipped_event",
+                column: "Reference")
+                .Annotation("SqlServer:Clustered", true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_playback_activity_Partition_Actor_Ordinal",
                 table: "elsa_engine_playback_activity",
                 columns: new[] { "Partition", "Actor", "Ordinal" },
@@ -1197,7 +1227,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_protected_timed_job_Actor",
                 table: "elsa_engine_protected_timed_job",
-                column: "Actor");
+                column: "Actor")
+                .Annotation("SqlServer:Clustered", true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_recorded_value_Expiry",

@@ -102,6 +102,28 @@ public sealed class PersistenceCommandTests(TestServers servers)
         Assert.Equal(EfToolingExitCode.Success, (await RunAsync("validate", database)).ExitCode);
     }
 
+    /// <summary>MySQL shows others a migration that is half applied: the version marker comes before the migration's history row.</summary>
+    [SkippableTheory]
+    [MemberData(nameof(Providers))]
+    public async Task A_host_that_starts_while_another_one_migrates_waits_for_it(string provider)
+    {
+        var database = await servers.CreateAsync(provider);
+        Task<(int ExitCode, JsonElement Response)>? second = null;
+        using var commands = new CommandLog(database.Name, statement =>
+        {
+            if (second is not null || !statement.Contains("INDEX", StringComparison.Ordinal) || !statement.StartsWith("CREATE", StringComparison.Ordinal)) return;
+            second = Task.Run(() => RunAsync("apply", database));
+            // Holds the migration here long enough for the other host to look at the store.
+            Thread.Sleep(TimeSpan.FromSeconds(2));
+        });
+
+        var first = await RunAsync("apply", database);
+
+        Assert.Equal(EfToolingExitCode.Success, first.ExitCode);
+        var (exitCode, response) = await second!;
+        Assert.True(exitCode == EfToolingExitCode.Success, response.GetRawText());
+    }
+
     [SkippableTheory]
     [MemberData(nameof(Providers))]
     public async Task Apply_ignores_the_migration_history_of_another_module(string provider)
@@ -197,7 +219,7 @@ public sealed class PersistenceCommandTests(TestServers servers)
     public async Task SQL_Server_without_read_committed_snapshot_is_refused_with_the_command_that_turns_it_on(string command)
     {
         var database = await servers.CreateAsync("SqlServer");
-        await database.ExecuteAsync($"ALTER DATABASE {database.Name} SET READ_COMMITTED_SNAPSHOT OFF");
+        await database.ExecuteAsync($"ALTER DATABASE [{database.Name}] SET READ_COMMITTED_SNAPSHOT OFF");
 
         var (exitCode, response) = await RunAsync(command, database);
 

@@ -74,6 +74,18 @@ public sealed class SchemaRuleTests
             property.ClrType == typeof(string) || property.ClrType == typeof(byte[]) ? property.GetMaxLength() : 4;
     }
 
+    /// <summary>Without one, SQL Server keeps the pages that deleted rows leave empty.</summary>
+    [Fact]
+    public void Every_table_of_SQL_Server_has_a_clustered_index()
+    {
+        const string clustered = "SqlServer:Clustered";
+        using var context = SqlServer();
+
+        Assert.All(Model(context).Tables, table => Assert.True(
+            table.PrimaryKey!.MappedKeys.Single().FindAnnotation(clustered)?.Value is not false ||
+            table.Indexes.Any(index => index.MappedIndexes.Single().FindAnnotation(clustered)?.Value is true), table.Name));
+    }
+
     private static IEnumerable<string> Names(ITable table) =>
         table.Indexes.Select(index => index.Name).Concat(table.UniqueConstraints.Select(key => key.Name)).Concat(table.CheckConstraints.Select(check => check.Name!));
 
@@ -82,10 +94,14 @@ public sealed class SchemaRuleTests
         using var sqlite = new ActorFoundationSqliteDbContext(new DbContextOptionsBuilder<ActorFoundationSqliteDbContext>().UseSqlite("Data Source=:memory:").Options);
         using var postgres = new ActorFoundationPostgreSqlDbContext(
             new DbContextOptionsBuilder<ActorFoundationPostgreSqlDbContext>().UseNpgsql("Host=localhost;Database=elsa").Options);
-        using var sqlServer = new ActorFoundationSqlServerDbContext(
-            new DbContextOptionsBuilder<ActorFoundationSqlServerDbContext>().UseSqlServer("Server=localhost").Options);
+        using var sqlServer = SqlServer();
         using var mySql = new ActorFoundationMySqlDbContext(new DbContextOptionsBuilder<ActorFoundationMySqlDbContext>().UseMySQL("Server=localhost").Options);
         DbContext[] contexts = [sqlite, postgres, sqlServer, mySql];
-        return [.. contexts.Select(context => context.GetService<IDesignTimeModel>().Model.GetRelationalModel())];
+        return [.. contexts.Select(Model)];
     }
+
+    private static ActorFoundationSqlServerDbContext SqlServer() =>
+        new(new DbContextOptionsBuilder<ActorFoundationSqlServerDbContext>().UseSqlServer("Server=localhost").Options);
+
+    private static IRelationalModel Model(DbContext context) => context.GetService<IDesignTimeModel>().Model.GetRelationalModel();
 }

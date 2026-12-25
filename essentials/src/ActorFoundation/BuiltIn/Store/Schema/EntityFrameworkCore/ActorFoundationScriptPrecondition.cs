@@ -73,6 +73,8 @@ internal static class ActorFoundationScriptPrecondition
                 SET @refusal = CONCAT(N'The workflow engine''s database has migrations this script does not know: ', @unknown, N'. {Remedy}');
             IF @refusal IS NULL AND COALESCE(@actual, N'none') <> COALESCE(@expected, N'none')
                 SET @refusal = CONCAT(N'The workflow engine''s store has version ', COALESCE(@actual, N'none'), N', expected ', COALESCE(@expected, N'none'), N'. {Remedy}');
+            -- THROW prints nothing when a name in the message has a single percent sign.
+            SET @refusal = REPLACE(@refusal, N'%', N'%%');
             IF @refusal IS NOT NULL
                 THROW 50000, @refusal, 1;
             """;
@@ -104,7 +106,7 @@ internal static class ActorFoundationScriptPrecondition
                     SET elsa_refusal = LEFT(CONCAT('Use a new database: this one has a migration the script does not know, ', elsa_unknown), 128);
                     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = elsa_refusal;
                 END IF;
-                IF NOT elsa_actual <=> elsa_expected THEN
+                IF NOT (elsa_actual <=> elsa_expected) THEN
                     SET elsa_refusal = CONCAT('Use a new database: the store has version ', COALESCE(elsa_actual, 'none'), ', expected ', COALESCE(elsa_expected, 'none'));
                     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = elsa_refusal;
                 END IF;

@@ -64,7 +64,7 @@ public sealed class ServerScriptTests(TestServers servers)
     public async Task It_refuses_a_SQL_Server_database_without_read_committed_snapshot()
     {
         var database = await servers.CreateAsync("SqlServer");
-        await database.ExecuteAsync($"ALTER DATABASE {database.Name} SET READ_COMMITTED_SNAPSHOT OFF");
+        await database.ExecuteAsync($"ALTER DATABASE [{database.Name}] SET READ_COMMITTED_SNAPSHOT OFF");
         var script = await GeneratedScript.WriteAsync("SqlServer");
 
         var (exitCode, output) = await servers.RunScriptAsync(database, script);

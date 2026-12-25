@@ -262,7 +262,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     ReceiptUntil = table.Column<long>(type: "bigint", nullable: true),
                     KeepUntil = table.Column<long>(type: "bigint", nullable: true),
                     CleanupAt = table.Column<long>(type: "bigint", nullable: false),
-                    ReceiptOperation = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: true, computedColumnSql: "CASE WHEN `ReceiptUntil` IS NOT NULL THEN `Operation` END", collation: "utf8mb4_0900_bin")
+                    HasReceipt = table.Column<bool>(type: "tinyint(1)", nullable: true, computedColumnSql: "CASE WHEN `ReceiptUntil` IS NOT NULL THEN 1 END")
                 },
                 constraints: table =>
                 {
@@ -949,7 +949,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     EnteredAt = table.Column<long>(type: "bigint", nullable: true),
                     ReceiptUntil = table.Column<long>(type: "bigint", nullable: true),
                     ReceiptResult = table.Column<byte[]>(type: "longblob", nullable: true),
-                    PendingResult = table.Column<string>(type: "longtext", nullable: true, collation: "utf8mb4_0900_bin")
+                    PendingResult = table.Column<string>(type: "longtext", nullable: true, collation: "utf8mb4_0900_bin"),
+                    HasPendingResult = table.Column<bool>(type: "tinyint(1)", nullable: false, computedColumnSql: "`PendingResult` IS NOT NULL")
                 },
                 constraints: table =>
                 {
@@ -1053,7 +1054,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_event_publication_Replay",
                 table: "elsa_engine_event_publication",
-                columns: new[] { "Tenant", "Key", "ReceiptOperation" },
+                columns: new[] { "Tenant", "Key", "Operation", "HasReceipt" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -1102,6 +1103,11 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 table: "elsa_engine_event_start_target",
                 columns: new[] { "Tenant", "Id" },
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_event_start_wait_CatchUp",
+                table: "elsa_engine_event_start_wait",
+                column: "CatchThrough");
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_event_target_Pending",
@@ -1251,6 +1257,11 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 column: "Actor");
 
             migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_subscription_CatchUp",
+                table: "elsa_engine_subscription",
+                column: "CatchThrough");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_worker_assignment_OriginSlot",
                 table: "elsa_engine_worker_assignment",
                 columns: new[] { "Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot" },
@@ -1259,7 +1270,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_worker_assignment_PendingResult",
                 table: "elsa_engine_worker_assignment",
-                columns: new[] { "Partition", "Tenant", "Actor", "Creation", "Generation" });
+                columns: new[] { "HasPendingResult", "Partition", "Tenant", "Actor", "Creation", "Generation" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_worker_assignment_Queued",

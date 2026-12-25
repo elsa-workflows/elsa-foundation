@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.MySql
 {
     [DbContext(typeof(ActorFoundationMySqlDbContext))]
-    [Migration("20261225032955_Initial")]
+    [Migration("20261225040909_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -351,6 +351,11 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .UseCollation("utf8mb4_0900_bin")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
+                    b.Property<bool?>("HasReceipt")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tinyint(1)")
+                        .HasComputedColumnSql("CASE WHEN `ReceiptUntil` IS NOT NULL THEN 1 END");
+
                     b.Property<string>("Incarnation")
                         .IsRequired()
                         .HasMaxLength(36)
@@ -390,14 +395,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<bool>("PayloadEscaped")
                         .HasColumnType("tinyint(1)");
 
-                    b.Property<string>("ReceiptOperation")
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasMaxLength(64)
-                        .HasColumnType("varchar(64)")
-                        .HasComputedColumnSql("CASE WHEN `ReceiptUntil` IS NOT NULL THEN `Operation` END")
-                        .UseCollation("utf8mb4_0900_bin")
-                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
                     b.Property<long?>("ReceiptUntil")
                         .HasColumnType("bigint");
 
@@ -417,7 +414,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasIndex(new[] { "Tenant", "Key", "Operation", "Incarnation" }, "IX_elsa_engine_event_publication_Operation")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "Tenant", "Key", "ReceiptOperation" }, "IX_elsa_engine_event_publication_Replay")
+                    b.HasIndex(new[] { "Tenant", "Key", "Operation", "HasReceipt" }, "IX_elsa_engine_event_publication_Replay")
                         .IsUnique();
 
                     b.HasIndex(new[] { "Tenant", "Key", "Ordinal" }, "IX_elsa_engine_event_publication_Retained");
@@ -644,6 +641,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
                     b.HasKey("Tenant", "Key", "Wait");
+
+                    b.HasIndex(new[] { "CatchThrough" }, "IX_elsa_engine_event_start_wait_CatchUp");
 
                     b.ToTable("elsa_engine_event_start_wait", null, t =>
                         {
@@ -2135,6 +2134,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasIndex(new[] { "Actor" }, "IX_elsa_engine_subscription_Actor");
 
+                    b.HasIndex(new[] { "CatchThrough" }, "IX_elsa_engine_subscription_CatchUp");
+
                     b.ToTable("elsa_engine_subscription", (string)null);
                 });
 
@@ -2218,6 +2219,11 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<long?>("EnteredAt")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("HasPendingResult")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tinyint(1)")
+                        .HasComputedColumnSql("`PendingResult` IS NOT NULL");
+
                     b.Property<string>("JobKey")
                         .IsRequired()
                         .HasColumnType("longtext")
@@ -2264,7 +2270,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasIndex(new[] { "Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot" }, "IX_elsa_engine_worker_assignment_OriginSlot")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "Partition", "Tenant", "Actor", "Creation", "Generation" }, "IX_elsa_engine_worker_assignment_PendingResult");
+                    b.HasIndex(new[] { "HasPendingResult", "Partition", "Tenant", "Actor", "Creation", "Generation" }, "IX_elsa_engine_worker_assignment_PendingResult");
 
                     b.HasIndex(new[] { "Slot", "ReceiptUntil", "Tenant", "Partition", "Actor", "Creation", "Generation" }, "IX_elsa_engine_worker_assignment_Queued");
 

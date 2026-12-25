@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.SqlServer
 {
     [DbContext(typeof(ActorFoundationSqlServerDbContext))]
-    [Migration("20261225033942_Initial")]
+    [Migration("20261225040744_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -318,6 +318,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Occurrence", "Delivery").HasAnnotation("SqlServer:Clustered", false);
 
+                    b.HasIndex(new[] { "Occurrence" }, "IX_elsa_engine_event_live_receipt_Occurrence");
+
+                    b.HasIndex(new[] { "Occurrence" }, "IX_elsa_engine_event_live_receipt_Occurrence").HasAnnotation("SqlServer:Clustered", true);
+
                     b.ToTable("elsa_engine_event_live_receipt", (string)null);
                 });
 
@@ -432,6 +436,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasKey("Tenant", "Slot", "Node").HasAnnotation("SqlServer:Clustered", false);
 
                     b.HasIndex(new[] { "Tenant", "Key", "Slot" }, "IX_elsa_engine_event_start_registration_Match");
+
+                    b.HasIndex(new[] { "Tenant", "Slot" }, "IX_elsa_engine_event_start_registration_Tenant_Slot");
+
+                    b.HasIndex(new[] { "Tenant", "Slot" }, "IX_elsa_engine_event_start_registration_Tenant_Slot").HasAnnotation("SqlServer:Clustered", true);
 
                     b.ToTable("elsa_engine_event_start_registration", (string)null);
                 });
@@ -605,6 +613,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasIndex(new[] { "Tenant", "Key", "Wait" }, "IX_elsa_engine_event_start_wait_CatchUp")
                         .HasFilter("[CatchThrough] IS NOT NULL");
+
+                    b.HasIndex(new[] { "Tenant", "Key" }, "IX_elsa_engine_event_start_wait_Tenant_Key");
+
+                    b.HasIndex(new[] { "Tenant", "Key" }, "IX_elsa_engine_event_start_wait_Tenant_Key").HasAnnotation("SqlServer:Clustered", true);
 
                     b.ToTable("elsa_engine_event_start_wait", null, t =>
                         {
@@ -1174,6 +1186,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Occurrence", "Slot", "Node").HasAnnotation("SqlServer:Clustered", false);
 
+                    b.HasIndex(new[] { "Occurrence" }, "IX_elsa_engine_event_start_page_Occurrence");
+
+                    b.HasIndex(new[] { "Occurrence" }, "IX_elsa_engine_event_start_page_Occurrence").HasAnnotation("SqlServer:Clustered", true);
+
                     b.HasIndex(new[] { "Tenant", "Slot", "Revision" }, "IX_elsa_engine_event_start_page_Slot");
 
                     b.ToTable("elsa_engine_event_start_page", null, t =>
@@ -1207,6 +1223,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasKey("Reference", "Key", "Wait", "Event");
 
                     b.HasKey("Reference", "Key", "Wait", "Event").HasAnnotation("SqlServer:Clustered", false);
+
+                    b.HasIndex(new[] { "Reference" }, "IX_elsa_engine_park_skipped_event_Reference");
+
+                    b.HasIndex(new[] { "Reference" }, "IX_elsa_engine_park_skipped_event_Reference").HasAnnotation("SqlServer:Clustered", true);
 
                     b.ToTable("elsa_engine_park_skipped_event", (string)null);
                 });
@@ -1479,6 +1499,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasKey("Id", "InboxScope").HasAnnotation("SqlServer:Clustered", false);
 
                     b.HasIndex(new[] { "Actor" }, "IX_elsa_engine_protected_timed_job_Actor");
+
+                    b.HasIndex(new[] { "Actor" }, "IX_elsa_engine_protected_timed_job_Actor").HasAnnotation("SqlServer:Clustered", true);
 
                     b.ToTable("elsa_engine_protected_timed_job", (string)null);
                 });

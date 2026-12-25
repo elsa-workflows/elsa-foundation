@@ -94,7 +94,8 @@ public sealed class TestServers : IAsyncLifetime
 
     public async Task<TestDatabase> CreateAsync(string provider)
     {
-        var name = "store_" + Guid.NewGuid().ToString("N");
+        // The percent sign is special in the errors of SQL Server.
+        var name = "store_%_" + Guid.NewGuid().ToString("N");
         if (provider == "Sqlite")
         {
             var path = Path.Combine(folder.FullName, name + ".db");
@@ -103,7 +104,7 @@ public sealed class TestServers : IAsyncLifetime
 
         var server = await ServerAsync(provider);
         await new TestDatabase(provider, Connection(null), name, password).ExecuteAsync(
-            $"CREATE DATABASE {name};" + (provider == "SqlServer" ? $"ALTER DATABASE {name} SET READ_COMMITTED_SNAPSHOT ON;" : ""));
+            $"""CREATE DATABASE "{name}";""" + (provider == "SqlServer" ? $"ALTER DATABASE [{name}] SET READ_COMMITTED_SNAPSHOT ON;" : ""));
         return new(provider, Connection(name), name, password);
 
         string Connection(string? database) => provider switch
@@ -121,8 +122,8 @@ public sealed class TestServers : IAsyncLifetime
         const string path = "/tmp/elsa.sql";
         await server.CopyAsync(Encoding.UTF8.GetBytes(script), path);
         var client = database.Provider == "SqlServer"
-            ? $"/opt/mssql-tools18/bin/sqlcmd -C -U sa -P '{password}' -d {database.Name} -i {path}"
-            : $"mysql -uroot -p{password} {database.Name} < {path}";
+            ? $"/opt/mssql-tools18/bin/sqlcmd -C -U sa -P '{password}' -d '{database.Name}' -i {path}"
+            : $"mysql -uroot -p{password} '{database.Name}' < {path}";
         var result = await server.ExecAsync(["/bin/sh", "-c", client]);
         return (result.ExitCode ?? -1, result.Stdout + result.Stderr);
     }

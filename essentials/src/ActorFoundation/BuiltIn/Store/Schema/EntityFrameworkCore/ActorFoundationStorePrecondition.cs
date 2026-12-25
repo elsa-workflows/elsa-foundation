@@ -21,9 +21,13 @@ internal static class ActorFoundationStorePrecondition
         context.GetService<ISqlGenerationHelper>().DelimitIdentifier(name, EfSchemaOptionsExtension.Find(context));
 
     /// <param name="hasMarkerSql">The query for whether the table with the version marker exists.</param>
-    public static async Task<string?> GetRefusalAsync(ActorFoundationDbContext context, string hasMarkerSql, CancellationToken cancellationToken)
+    /// <param name="settingRefusalSql">The query for why the engine can't use the database's settings, or null. It returns no row when it can.</param>
+    public static async Task<string?> GetRefusalAsync(ActorFoundationDbContext context, string hasMarkerSql, CancellationToken cancellationToken,
+        string? settingRefusalSql = null)
     {
         if (!await context.GetService<IRelationalDatabaseCreator>().ExistsAsync(cancellationToken)) return null;
+        if (settingRefusalSql is not null && await context.Database.SqlQueryRaw<string>(settingRefusalSql).SingleOrDefaultAsync(cancellationToken) is { } refusal)
+            return refusal;
         var applied = await ReadAppliedAsync();
         while (true)
         {

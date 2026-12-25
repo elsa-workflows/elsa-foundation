@@ -7,8 +7,8 @@ using Xunit;
 namespace Elsa.ActorFoundation.Store.Schema.Tests;
 
 /// <summary>
-/// Every database accepts and refuses the same rows. The model states its constraints and index filters once, and SQL Server and MySQL
-/// get a translation of them.
+/// Every database accepts and refuses the same rows, except that SQL Server can't check that a cursor lies within its children. The model
+/// states its constraints and index filters once, and SQL Server and MySQL get a translation of them.
 /// </summary>
 [Collection(nameof(TestServers))]
 public sealed class StoreConstraintTests(TestServers servers)
@@ -33,6 +33,7 @@ public sealed class StoreConstraintTests(TestServers servers)
         ("children are an array", [Cascade("c", null)], [Cascade("d", null, "{}")]),
         ("an operation has one receipt", [Publication("a", 1), Publication("b", null)], [Publication("c", 2)]),
         ("a start is accepted once", [Target("a", null), Target("b", null), Target("c", Digest)], [Target("d", Digest)]),
+        ("a journal has one entry for a sequence", [Entry(1, null), Entry(2, null), Entry(3, 9)], [Entry(4, 9)]),
         ("a run has no two slots alike", [Job(1, null), Job(2, null), Job(3, 1)], [Job(4, 1)]),
         ("a finished job has no slot", [Finished(5, null)], [Finished(6, 2)]),
         ("keys tell capitals apart", [Slot("Order"), Slot("order")], [Slot("order")])
@@ -126,6 +127,9 @@ public sealed class StoreConstraintTests(TestServers servers)
 
     private static EventTargetEntity Target(string registration, string? reference) =>
         new() { Tenant = "t", Publication = "p", Registration = registration, Reference = reference };
+
+    private static JournalEntryEntity Entry(long position, long? sequence) =>
+        new() { Position = position, Actor = "actor", FirstSequence = sequence, LastSequence = sequence };
 
     private static WorkerAssignmentEntity Job(long creation, int? slot) => new()
     {
