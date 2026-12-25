@@ -278,7 +278,6 @@ export function ActivityDataBrowser({ host, target, inputLabel, anchorRef, open,
   return (
     <AnchoredPopover
       anchorRef={anchorRef}
-      portalContainer={anchorRef.current?.closest(".wf-property-editor-dialog") ?? undefined}
       open={open}
       className="wf-data-chooser"
       minWidth={288}

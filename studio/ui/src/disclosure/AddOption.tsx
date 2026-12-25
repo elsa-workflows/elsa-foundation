@@ -1,4 +1,4 @@
-import React, { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useId, useMemo, useRef, useState } from "react";
 import { StudioButton } from "../forms/Button";
 import { StudioSearchInput } from "../forms/SearchInput";
 import { EmptyState } from "../feedback/FeedbackStates";
@@ -64,14 +64,10 @@ export function AddOption({
   });
   const actionIndexes = useMemo(() => enabledMenuIndexes(filtered.map(() => false)), [filtered]);
 
-  useLayoutEffect(() => {
-    if (!pickerOpen) return;
-    if (searchable) {
-      document.getElementById(listId)?.querySelector<HTMLInputElement>("[role='searchbox']")?.focus();
-      return;
-    }
-    focusIndexedItem(listId, activeIndex);
-  }, [pickerOpen, listId, searchable]); // eslint-disable-line react-hooks/exhaustive-deps -- focus the first item or search only when the menu opens
+  function focusPicker() {
+    if (searchable) document.getElementById(listId)?.querySelector<HTMLInputElement>("[role='searchbox']")?.focus();
+    else focusIndexedItem(listId, activeIndex);
+  }
 
   function closePicker() {
     setPickerOpen(false);
@@ -141,6 +137,7 @@ export function AddOption({
             className="studio-add-option-popover"
             minWidth={220}
             onDismiss={closePicker}
+            onPositioned={focusPicker}
           >
             <div
               className="studio-add-option-menu"
@@ -152,8 +149,8 @@ export function AddOption({
                   setActiveIndex(index);
                   focusIndexedItem(listId, index);
                 };
-                if (event.key === "Escape") {
-                  event.preventDefault();
+                if (event.key === "Escape" || event.key === "Tab") {
+                  if (event.key === "Escape") event.preventDefault();
                   closePicker();
                 } else if (event.key === "ArrowDown") {
                   event.preventDefault();

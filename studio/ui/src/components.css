@@ -1281,10 +1281,10 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
 
 @keyframes studio-dialog-in {
   from {
-    transform: translate(-50%, calc(-50% + 8px)) scale(0.98);
+    transform: translateY(8px) scale(0.98);
   }
   to {
-    transform: translate(-50%, -50%) scale(1);
+    transform: none;
   }
 }
 

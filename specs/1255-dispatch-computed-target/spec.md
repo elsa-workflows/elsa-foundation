@@ -339,8 +339,6 @@ list and verify the warning is gone and the list behaves as before.
 - **A computed target inside a bulk dispatch's `Dispatch` slot.** Evaluated once per pass, so it may read
   `variables.currentItem`. Passes may resolve to different versions when the target is republished during the fan-out.
 - **A test run of the parent.** The published target is chosen. The child runs inside the parent's test scope.
-- **A release (spec 1225) that contains the parent.** It does not carry the workflows the expression can name. They
-  must be part of the release by their own selection, or already serve in the destination.
 
 ## Requirements *(mandatory)*
 
@@ -620,8 +618,6 @@ as is the literal-only rule for `WorkflowDefinitionId` in spec 1242 FR-012 (FR-0
   The conversion keeps definition ids, so this holds for workflows that come from the same Elsa 3 host.
 - The generic input editor already lets an author switch a list input to an expression; this specification adds no
   editor. FR-017's text is carried by the input's description metadata.
-- Release promotion (spec 1225) shows the marker of FR-010 through its existing node inspection. Carrying the possible
-  targets in a release is out of scope: the release cannot know them.
 
 ## Out of Scope
 

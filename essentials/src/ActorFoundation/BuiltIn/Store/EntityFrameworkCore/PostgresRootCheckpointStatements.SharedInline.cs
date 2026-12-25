@@ -138,7 +138,7 @@ internal sealed partial class PostgresRootCheckpointStatements
         batch.BatchCommands.Add(bind);
 
         // The bound roots' list rows, with what the list keeps of the headers read here.
-        var headers = cohort.Select(item => EfStore.ReadRootListHeader(item.First.Header).ForJsonb()).ToArray();
+        var headers = cohort.Select(item => EngineDialect.For(db).ReadListHeader(item.First.Header)).ToArray();
         var list = new NpgsqlBatchCommand(PostgresRootListStatements.RootListRows("""
             (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::bytea[], $5::bytea[])
                 AS w("vId", "vType", "vLabels", "vDefinitionKey", "vCorrelationKey")) w

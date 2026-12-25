@@ -12,7 +12,7 @@ namespace Kernel.Foundation.Hosting;
 /// </summary>
 internal sealed class RootReads(IRootReadStore store, FoundationReadCursor cursor, int pageSize)
     : IActorReads, IActorTerminalOutputReads, IActorSequencedJournalReads, IActorPlaybackReads,
-      IActorRetentionReads, IActorParkInboxReads, IActorRecordedValues, IActorCommittedStateReads, IActorCommittedRetirementReads
+      IActorParkInboxReads, IActorRecordedValues, IActorCommittedStateReads, IActorCommittedRetirementReads
 {
     ValueTask<CommittedActorCheckpoint?> IActorCommittedStateReads.ReadCommittedStateAsync(BoundScope scope, ActorRef actor,
         CancellationToken cancellationToken) => ReadInspectedStateAsync(scope, actor, cancellationToken);
@@ -125,14 +125,6 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
     internal ValueTask<ActorRetentionPage> DeleteExpiredAsync(BoundScope scope, string actorType, IActorType actor, int limit,
         ActorRetentionCursor? from, CancellationToken token) =>
         new(store.DeleteExpiredRootsAsync(scope, actorType, actor, limit, from, token));
-
-    public ValueTask<ActorRetentionQuote> ReadRetentionQuoteAsync(BoundScope scope, string actorType,
-        ActorRetentionWindows previous, ActorRetentionWindows proposed, KeyValuePair<string, string>? definitionLabel = null,
-        long? asOf = null, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(scope);
-        return new(store.ReadRootRetentionQuoteAsync(scope.Tenant, actorType, previous, proposed, definitionLabel, asOf, cancellationToken));
-    }
 
     public async ValueTask<ActorTerminalOutput?> ReadTerminalOutputAsync(BoundScope scope, ActorRef actor, long endedAt,
         bool includeValues, CancellationToken cancellationToken = default)

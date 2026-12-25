@@ -175,6 +175,12 @@ public sealed partial class EfStore
     internal static FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
         RootCheckpointStatements.For(db).WithPhysicalRootColumns(db, query);
 
+    /// <summary>The workflow in <paramref name="row"/>, read at <paramref name="now"/>.</summary>
+    internal static RootImage DecodeRoot(Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity row, long now) =>
+        DecodePhysicalRoot(new(row.Id, Creation: 1, row.State, row.StateWire, row.StateVersion, row.Revision, row.Header!, (History)row.History,
+            (InstanceStatus)row.Status, row.Suspended, row.TerminalRevision, row.TerminalAt, now, row.Jobs, row.NextJobGeneration, row.Fault, row.ParkAt,
+            row.Parent, row.Children));
+
     private static RootImage DecodePhysicalRoot(PhysicalRoot physical)
     {
         var family = RootState.Prefix;

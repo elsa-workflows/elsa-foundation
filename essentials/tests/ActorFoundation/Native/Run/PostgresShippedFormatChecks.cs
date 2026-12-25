@@ -101,26 +101,8 @@ internal static class PostgresShippedFormatChecks
             var fetched = await SettledAsync(answered);
             Require(fetched is { Status: InstanceStatus.Finished } && Variable(fetched, "outcome") == "200" && partner.Calls("/ok") == 1,
                 "its SendHttpRequest job runs after the answer, settles, and the root commits Finished");
-            var retention = (Contract.IActorRetentionReads)foundation;
-            var keep = new Contract.ActorRetentionWindows();
-            var expire = new Contract.ActorRetentionWindows(Finished: TimeSpan.Zero);
             var fetchedActor = fetched!.Actor.Id;
-            var terminalAt = fetched.TerminalAt!.Value;
-            var definition = (await foundation.GetAsync(scope, answered, stop))!.Header.Labels["definition"];
-            var quote = await retention.ReadRetentionQuoteAsync(scope, WorkflowActor.WorkflowActor.ActorType, keep, expire,
-                new("definition", definition), cancellationToken: stop);
-            Require(quote.NewlyEligible == 1 && quote.AsOf >= terminalAt,
-                "the PostgreSQL retention quote counts the exact projected terminal definition");
-            Require(await retention.ReadRetentionQuoteAsync(scope, WorkflowActor.WorkflowActor.ActorType,
-                expire with { Finished = TimeSpan.FromTicks(1) }, expire, asOf: terminalAt, cancellationToken: stop) ==
-                new Contract.ActorRetentionQuote(1, terminalAt) &&
-                await retention.ReadRetentionQuoteAsync(scope, WorkflowActor.WorkflowActor.ActorType, expire, keep, cancellationToken: stop) is { NewlyEligible: 0 },
-                "the PostgreSQL retention quote compares both windows at one clock and excludes extensions");
-            Require(await retention.ReadRetentionQuoteAsync(ContractScopes.Bind("other-retention-tenant"), WorkflowActor.WorkflowActor.ActorType,
-                keep, expire, cancellationToken: stop) is { NewlyEligible: 0 } &&
-                await retention.ReadRetentionQuoteAsync(scope, "WORKFLOW", keep, expire, cancellationToken: stop) is { NewlyEligible: 0 },
-                "the PostgreSQL quote returns zero for an unmatched tenant or ordinal actor type");
-            await RetentionPolicyChecks.CheckAsync(foundation, scope, ContractScopes.Bind("other-retention-tenant"), Open, terminalAt, stop);
+            await RetentionPolicyChecks.CheckAsync(foundation, scope, ContractScopes.Bind("other-retention-tenant"), Open, fetched.TerminalAt!.Value, stop);
             // A timed job that passes its deadline settles on the Timeout outcome.
             var stuck = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("stuck")), "stuck-1", Contract.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
@@ -400,7 +382,6 @@ internal static class PostgresShippedFormatChecks
             await RefusesFormatAsync(() => store.PartitionCountAsync(token).AsTask());
             await RefusesFormatAsync(() => store.ReadRootActorAsync("tenant", "missing", token));
             await RefusesFormatAsync(() => store.ReadRootActorListAsync("tenant", new(), default, 1, token));
-            await RefusesFormatAsync(() => store.ReadRootRetentionQuoteAsync("tenant", "workflow", new(), new(), null, null, token));
             await RefusesFormatAsync(() => store.ReadRootRetentionPolicyAsync(ContractScopes.Bind("tenant"), "workflow", token));
             await RefusesFormatAsync(() => store.TryApplyRootRetentionPolicyAsync(ContractScopes.Bind("tenant"), "workflow", 0, new(), 0, confirmation: null, token));
             await RefusesFormatAsync(() => store.ReadRootJournalAsync("tenant", "missing", 1, 1, token));

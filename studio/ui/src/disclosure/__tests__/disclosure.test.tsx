@@ -179,6 +179,7 @@ describe("AddOption", () => {
       />
     );
     const trigger = host.querySelector<HTMLButtonElement>(".studio-add-option-trigger")!;
+    giveElementLayout(trigger);
     expect(trigger.getAttribute("aria-controls")).toBeNull();
     flushSync(() => trigger.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
@@ -203,6 +204,9 @@ describe("AddOption", () => {
     expect(document.activeElement).toBe(items()[1]);
     flushSync(() => openMenu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     expect(added).toEqual(["proxy"]);
+
+    flushSync(() => trigger.click());
+    flushSync(() => document.querySelector("[role='menu']")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true })));
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger);
   });
@@ -541,6 +545,13 @@ describe("OverflowMenu", () => {
     expect(onToggle).toHaveBeenCalledOnce();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it("gives a trigger with a label the look of a button instead of the narrow icon trigger", () => {
+    const host = mount(<OverflowMenu ariaLabel="Export" triggerText="Export" items={[{ id: "csv", label: "Download CSV", onSelect() {} }]} />);
+    const trigger = host.querySelector<HTMLButtonElement>("button")!;
+    expect(trigger.textContent).toBe("Export");
+    expect(trigger.classList.contains("studio-overflow-menu-trigger")).toBe(false);
   });
 
   it("opens from the trigger, supports keyboard movement, and restores focus", () => {
