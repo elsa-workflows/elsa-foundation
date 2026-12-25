@@ -165,7 +165,7 @@ internal static partial class SqliteHostLifetimeChecks
                 AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
             WHERE b."Tenant" = {tenant} AND b."Reference" = {actor.Id} AND m."InboxScope" = 0 AND NOT m."Done"
             """).AsNoTracking().SingleAsync(token);
-        var creator = PostgresRootAdmission.DecodeCreator(admitted);
+        var creator = CreatorRows.Decode(admitted);
         var start = creator.Start!;
         var drift = new CreatorRouteDrift(admitted.Target);
         var store = new EfStore(() => OpenFoundationDb(file, drift), postgres: false, fenceInBatch);

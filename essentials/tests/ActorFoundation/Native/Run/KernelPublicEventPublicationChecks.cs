@@ -166,8 +166,8 @@ internal static partial class KernelAuthoredEventChecks
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
                 if (provider == "postgres")
                 {
-                    await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
-                    await RootAdmissionStatements.For(db).LockKeysAsync(db, [Qualify(key), Qualify(rawKey)], token);
+                    await EngineDialect.For(db).HoldFormatAsync(db, token);
+                    await EngineDialect.For(db).LockKeysAsync(db, [Qualify(key), Qualify(rawKey)], token);
                 }
                 await using var engine = EngineDialect.For(db).Open(db);
                 var previous = await RootPublicEventPublications.FindReplayAsync(engine, scope.Tenant, Qualify(key), "event\0id",
@@ -186,8 +186,8 @@ internal static partial class KernelAuthoredEventChecks
                 await using var sweep = await db.Database.BeginTransactionAsync(token);
                 if (provider == "postgres")
                 {
-                    await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
-                    await RootAdmissionStatements.For(db).LockKeysAsync(db, [Qualify("pending")], token);
+                    await EngineDialect.For(db).HoldFormatAsync(db, token);
+                    await EngineDialect.For(db).LockKeysAsync(db, [Qualify("pending")], token);
                 }
                 var stored = (await ReadAsync("pending"))!;
                 Check(!await RootPublicEventPublications.CleanupAsync(db, [new(Qualify("pending"), stored.Ordinal)],
@@ -270,7 +270,7 @@ internal static partial class KernelAuthoredEventChecks
             };
             try
             {
-                _ = PostgresRootAdmission.DecodeDirect(row, reference, replies: true, liveEventWaits: true,
+                _ = DirectRows.Decode(row, reference, replies: true, liveEventWaits: true,
                     authoredEvents: true, publicEvents: true);
                 throw new InvalidOperationException("A null stored direct header was accepted.");
             }

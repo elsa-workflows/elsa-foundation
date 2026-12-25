@@ -23,7 +23,7 @@ internal static class PostgresRootOperatorChecks
         KernelDb Open() => ProductStore.OpenPostgres(options);
         EfStore NewStore() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         var store = NewStore();
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = timeout.Token;
         if (previous is null)

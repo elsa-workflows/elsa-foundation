@@ -107,7 +107,7 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
             await PostgresPreviewHosting.OpenScheduleOccurrencesAsync(OpenDatabase, scope, _host.ActorType, _host.ScheduleActorType, Requests, token);
 
         private ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, ActorRef reference, JobSchedule schedule, CancellationToken token) =>
-            new(new RootSchedules(new PostgresRootAdmission.ScheduleStore(OpenDatabase), _host.ScheduleActorType)
+            new(new RootSchedules(new AdmissionStore(OpenDatabase), _host.ScheduleActorType)
                 .OwnsJobAsync(job, reference.Id, schedule, token));
 
         public IEngineOwner CreateOwner(EngineOwnerSettings settings)

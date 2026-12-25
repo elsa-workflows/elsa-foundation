@@ -200,11 +200,11 @@ internal sealed class ParkReader(KernelDb db, ActorFoundationDbContext engine, S
     /// <summary>The header of a message from outside that can be delivered again, or null when this one can't.</summary>
     private RootAdmissionWire.StoredDirect? InspectDirect(StoredMessage row)
     {
-        if (row is not { Start: { } header, Sender: null, KeepUntil: not null } || PostgresRootAdmission.IsHeldDirect(header) ||
-            !PostgresRootAdmission.IsStoredDirect(header)) return null;
+        if (row is not { Start: { } header, Sender: null, KeepUntil: not null } || DirectRows.IsHeld(header) ||
+            !DirectRows.IsDirect(header)) return null;
         try
         {
-            var direct = PostgresRootAdmission.InspectReplayableDirectHeader(header, workflow.Reference!, row.Id, row.Kind, row.Due);
+            var direct = DirectRows.InspectReplayable(header, workflow.Reference!, row.Id, row.Kind, row.Due);
             return direct.ScheduleControl is null ? direct : null;
         }
         catch (Exception error) when (error is StoreException or JsonException)

@@ -38,6 +38,7 @@ internal sealed class SqliteLeftoverProbe : IObserver<DiagnosticListener>, IObse
     private readonly IDisposable _all;
     private readonly string _actor;
     private readonly string[] _leftovers;
+    private readonly AsyncLocal<bool> _ignores = new();
     private int _reads;
     private Exception? _failure;
 
@@ -52,6 +53,13 @@ internal sealed class SqliteLeftoverProbe : IObserver<DiagnosticListener>, IObse
         ? throw new InvalidOperationException("The fixture could not leave a row behind.", failure)
         : Volatile.Read(ref _reads);
 
+    /// <summary>Runs a request that holds the run as well, but does not delete it.</summary>
+    internal async Task<T> IgnoreAsync<T>(Func<ValueTask<T>> request)
+    {
+        _ignores.Value = true;
+        return await request();
+    }
+
     public void OnNext(DiagnosticListener listener)
     {
         if (listener.Name != "Microsoft.EntityFrameworkCore") return;
@@ -60,7 +68,7 @@ internal sealed class SqliteLeftoverProbe : IObserver<DiagnosticListener>, IObse
 
     public void OnNext(KeyValuePair<string, object?> entry)
     {
-        if (entry.Value is not CommandEventData { Context: ActorFoundationDbContext, Command: { Transaction: not null } command } ||
+        if (_ignores.Value || entry.Value is not CommandEventData { Context: ActorFoundationDbContext, Command: { Transaction: not null } command } ||
             !command.CommandText.Contains("SELECT * FROM \"elsa_engine_actor\" WHERE \"Id\" =", StringComparison.Ordinal) ||
             !command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, _actor))) return;
         var read = Interlocked.Increment(ref _reads);

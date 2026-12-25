@@ -60,7 +60,7 @@ internal sealed class InboxReader(StoreSnapshot snapshot, SnapshotWorkflow workf
 
     /// <summary>What the header of a message from outside says about it. Null for every other message.</summary>
     private (string Id, string Kind, long? Due)? Describe(InboxRow row) =>
-        PostgresRootAdmission.IsStoredDirect(row.Header) ? PostgresRootAdmission.InspectDirectHeader(row.Header, reference, row.Id, row.Kind, row.Due, row.HasReply)
+        DirectRows.IsDirect(row.Header) ? DirectRows.Inspect(row.Header, reference, row.Id, row.Kind, row.Due, row.HasReply)
         : OperatorEnvelope.IsStored(row.Header) ? OperatorRows.Inspect(row.Header, reference, row.Id, row.Kind, row.Due, row.HasReply)
         : null;
 

@@ -302,8 +302,8 @@ internal static partial class KernelAuthoredEventChecks
         async Task LockAsync(KernelDb db)
         {
             if (!db.Database.IsNpgsql()) return;
-            await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
-            await RootAdmissionStatements.For(db).LockKeysAsync(db, [qualified], token);
+            await EngineDialect.For(db).HoldFormatAsync(db, token);
+            await EngineDialect.For(db).LockKeysAsync(db, [qualified], token);
         }
 
         async Task<int> CountDeliveriesAsync()
@@ -333,8 +333,8 @@ internal static partial class KernelAuthoredEventChecks
         await using var tx = await db.Database.BeginTransactionAsync(token);
         if (db.Database.IsNpgsql())
         {
-            await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
-            await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
+            await EngineDialect.For(db).HoldFormatAsync(db, token);
+            await EngineDialect.For(db).LockKeysAsync(db, [key], token);
         }
         await using var engine = EngineDialect.For(db).Open(db);
         var publication = RootPublicEventPublications.Add(engine, tenant, key, material.Id, ticket.Occurrence, ticket.Incarnation, ticket.Occurrence,
