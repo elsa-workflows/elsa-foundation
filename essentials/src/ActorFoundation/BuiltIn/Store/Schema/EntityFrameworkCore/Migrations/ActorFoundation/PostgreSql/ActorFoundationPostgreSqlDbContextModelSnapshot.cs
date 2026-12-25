@@ -472,7 +472,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("text")
                         .UseCollation("C");
 
-                    b.HasKey("Tenant", "Slot", "Node");
+                    b.HasKey("Tenant", "Slot", "Node", "Key");
 
                     b.HasIndex(new[] { "Tenant", "Key", "Slot", "Node" }, "IX_FoundationEventStartRegistrations_Match");
 

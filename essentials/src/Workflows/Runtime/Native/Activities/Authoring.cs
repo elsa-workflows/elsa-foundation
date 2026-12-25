@@ -75,7 +75,11 @@ public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode)
 }
 /// <summary>What an activity does to the world besides its result. The model turns each into a kernel call.</summary>
 public abstract record Effect;
-internal sealed record PublishKeyEffect(string Key, JsonNode? Payload, bool LocalOnly = false) : Effect;
+internal sealed record PublishKeyEffect(string Key, JsonNode? Payload, bool LocalOnly = false) : Effect
+{
+    /// <summary>Also starts the workflows that listen on this event, with the correlation id. It resumes none of the event's waits.</summary>
+    public (string Key, string CorrelationId)? Starts { get; init; }
+}
 /// <summary>A detached start. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.</summary>
 public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect
 {

@@ -287,7 +287,8 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
             .FindAsync(scope, target.Slot, target.Revision, token);
         // A concurrent successful settlement may let the preceding registration root be released.
         if (publication is null) return;
-        var start = (await BindAsync(publication, services, token)).SingleOrDefault(item => item.Node == target.Registration.Node);
+        var start = (await BindAsync(publication, services, token)).SingleOrDefault(item =>
+            item.Node == target.Registration.Node && item.Key == target.Registration.Key);
         if (start != target.Registration)
             throw new InvalidDataException("The selected Event target does not match its retained publication.");
         var admission = await provider.AdmitAsync(target.Id, selected =>
@@ -333,11 +334,11 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
             services.GetServices<Elsa.Activities.ITriggerIndex>(), workflow, []);
         if (refusal is not null)
             throw new InvalidDataException("The installed trigger index refused the retained publish starts.");
-        return value.Entries.Select(entry =>
+        return value.Entries.SelectMany(entry =>
         {
             if (!starts.TryGetValue(entry.Node, out var start) || start.Key != entry.Key)
                 throw new InvalidDataException("The immutable Event executable does not match the registered Event key.");
-            return new EventStartRegistration(entry.Node, entry.Key, source.ActivationId, source.ReferenceId,
+            var registration = new EventStartRegistration(entry.Node, entry.Key, source.ActivationId, source.ReferenceId,
                 workflow.Id, selection, template)
             {
                 Mode = source.Mode switch
@@ -347,11 +348,19 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
                     _ => throw new InvalidDataException("The selected Event publication does not have a durable persistence mode.")
                 }
             };
+            return new[] { registration, registration with { Key = CorrelatedEventStart.Key(entry.Key) } };
         }).ToArray();
     }
 
     private static string StartInput(EventStartTarget target)
     {
+        if (CorrelatedEventStart.IsKey(target.Key))
+        {
+            var correlated = JsonSerializer.Deserialize<CorrelatedEventStart>(target.Payload!)!;
+            return JsonSerializer.Serialize(new NativeStart(target.Registration.Mode ?? Modes.Balanced, TriggerNode: target.Registration.Node,
+                Trigger: correlated.Payload) { CorrelationId = correlated.CorrelationId });
+        }
+
         if (target.Payload is { } payload)
         {
             // Validate the provider's JSON and keep its raw bytes when embedding it in the Native start.

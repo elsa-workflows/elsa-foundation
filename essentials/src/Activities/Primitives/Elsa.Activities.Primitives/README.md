@@ -38,8 +38,8 @@ correlation leave the wait unscoped, preserving broadcast delivery.
 
 `PublishEvent` (`Elsa.PublishEvent`, spec 135) is its **send** sibling. Its inputs are `EventName` (required),
 `CorrelationId` (optional; narrows resume fan-in to waits retaining the same nonblank value, while null/blank
-remains broadcast), and `Payload` (optional `JsonElement`). A correlated send starts no workflow, because starts
-listen on the event name alone. The activity completes `Done` at once
+remains broadcast), and `Payload` (optional `JsonElement`). A workflow that a correlated send starts gets that value
+as its own correlation id. The activity completes `Done` at once
 and returns the event as a `Publication` effect. The kernel commits that effect with the step and delivers it after
 the commit, so an event is never lost between the two. One send starts every published workflow that listens on the
 name and resumes every waiting `Event` with that name. `IsLocalEvent` limits it to waits in the publishing run.

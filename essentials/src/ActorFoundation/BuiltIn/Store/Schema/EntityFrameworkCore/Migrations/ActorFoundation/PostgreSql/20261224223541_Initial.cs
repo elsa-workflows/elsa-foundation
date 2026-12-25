@@ -414,7 +414,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_FoundationEventStartRegistrations", x => new { x.Tenant, x.Slot, x.Node });
+                    table.PrimaryKey("PK_FoundationEventStartRegistrations", x => new { x.Tenant, x.Slot, x.Node, x.Key });
                     table.ForeignKey(
                         name: "FK_FoundationEventStartRegistrations_FoundationEventStartSlots~",
                         columns: x => new { x.Tenant, x.Slot },

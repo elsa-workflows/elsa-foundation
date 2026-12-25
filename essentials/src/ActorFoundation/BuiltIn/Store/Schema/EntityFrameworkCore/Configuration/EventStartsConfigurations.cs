@@ -21,7 +21,7 @@ internal sealed class EventStartRegistrationConfiguration : IEntityTypeConfigura
     public void Configure(EntityTypeBuilder<EventStartRegistrationEntity> b)
     {
         b.ToTable("FoundationEventStartRegistrations");
-        b.HasKey(x => new { x.Tenant, x.Slot, x.Node });
+        b.HasKey(x => new { x.Tenant, x.Slot, x.Node, x.Key });
         b.HasIndex(x => new { x.Tenant, x.Key, x.Slot, x.Node }, "IX_FoundationEventStartRegistrations_Match");
         b.HasOne<EventStartSlotEntity>().WithMany().HasForeignKey(x => new { x.Tenant, x.Slot }).OnDelete(DeleteBehavior.NoAction);
     }

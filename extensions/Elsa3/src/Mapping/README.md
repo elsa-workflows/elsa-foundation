@@ -120,6 +120,7 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     body reads it, and the last pass's value stays in it after the loop (#6932).
 - **Event waits.** Elsa 3 kept the run's own correlation id with an Event wait: an event published with a correlation id
   resumed only runs with that id. The converted Event reads the run's id into its `CorrelationId` input.
+  A workflow that starts on the event gets the published correlation id, as in Elsa 3 (spec 1259).
 - **Dispatch Workflow and Execute Workflow** (spec 1245). Both become an Elsa 4 Dispatch Workflow, whose outputs are
   `ChildWorkflowExecutionId`, `Status` (the selected outcome's name) and `Output` (the completed child's named outputs;
   `{}` after a faulted, cancelled or failed child; absent on `Dispatched`).
