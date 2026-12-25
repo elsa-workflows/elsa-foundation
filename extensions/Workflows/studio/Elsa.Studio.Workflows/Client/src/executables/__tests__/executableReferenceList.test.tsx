@@ -37,10 +37,9 @@ function renderList(props: React.ComponentProps<typeof ExecutableReferenceList>)
   flushSync(() => root.render(<ExecutableReferenceList {...props} />));
 }
 
-describe("ExecutableReferenceList collection variant", () => {
+describe("ExecutableReferenceList", () => {
   it("shows expiry and the retirement reason", () => {
     renderList({
-      variant: "collection",
       definitionNames: new Map([["definition-1", "Invoice settlement"]]),
       activeReferenceId: "ref-1",
       onSelect: () => {},
@@ -63,14 +62,12 @@ describe("ExecutableReferenceList collection variant", () => {
 
   it("uses Created when publishedAt is missing and hides the date row when both dates are missing", () => {
     renderList({
-      variant: "collection",
       references: [reference({ publishedAt: null })]
     });
     expect([...container.querySelectorAll(".wf-reference-collection-label")].map(label => label.textContent))
       .toEqual(["Version", "Scope", "Created"]);
 
     renderList({
-      variant: "collection",
       references: [reference({ publishedAt: null, createdAt: "" })]
     });
     expect([...container.querySelectorAll(".wf-reference-collection-label")].map(label => label.textContent))
@@ -78,30 +75,26 @@ describe("ExecutableReferenceList collection variant", () => {
     expect(container.textContent).not.toContain("Created");
   });
 
-  it("falls back to the raw definition id, Untitled workflow, and an empty collection message", () => {
+  it("falls back to the raw definition id, Untitled workflow, and an empty message", () => {
     renderList({
-      variant: "collection",
       references: [reference()]
     });
     expect(container.querySelector(".wf-reference-origin")?.textContent).toBe("definition-1");
 
     renderList({
-      variant: "collection",
       references: [reference({ definitionId: "" })]
     });
     expect(container.querySelector(".wf-reference-origin")?.textContent).toBe("Untitled workflow");
 
     renderList({
-      variant: "collection",
       references: []
     });
     expect(container.querySelector(".wf-reference-list")).toBeNull();
     expect(container.textContent).toContain("No source references.");
   });
 
-  it("keeps the scope chip tone on collection rows", () => {
+  it("keeps the scope chip tone ", () => {
     renderList({
-      variant: "collection",
       references: [reference({ scope: "TestRun" })]
     });
     expect(container.querySelector(".wf-chip.wf-reference-scope-testrun")?.textContent).toBe("Test run");
