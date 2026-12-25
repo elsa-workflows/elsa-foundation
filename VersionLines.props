@@ -23,7 +23,7 @@
     essentials/tests/Architecture/Tests/LineAClosureGuardTests.cs, not by anything here.
   -->
   <PropertyGroup>
-    <ElsaVersionLineAMembers>;Elsa.Primitives;Elsa.Events.Core;Elsa.Tasks.Core;Elsa.Serialization.Core;Elsa.Mediator.Core;Elsa.Attention.Core;Elsa.Expressions.Core;Elsa.Pipelines.Core;Elsa.Locking.Core;Elsa.Caching.Core;</ElsaVersionLineAMembers>
+    <ElsaVersionLineAMembers>;Elsa.Primitives;Elsa.Events.Core;Elsa.Tasks.Core;Elsa.Serialization.Core;Elsa.Mediator.Core;Elsa.Attention.Core;Elsa.Expressions.Core;Elsa.Pipelines.Core;Elsa.Locking.Core;</ElsaVersionLineAMembers>
   </PropertyGroup>
 
   <!--

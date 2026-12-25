@@ -164,6 +164,29 @@ describe("FitReadOnlyFlowView with a readable minimum zoom (#4064)", () => {
     expect(240 + view.x).toBeLessThanOrEqual(340);
   });
 
+  it("fits readably at the requested activity when focus is requested before the pane is measured (#7182)", async () => {
+    // React Flow's own first fit ran in a tiny pane and was clamped to the minimum zoom.
+    viewport.zoom = 0.1;
+    pane.initialized = false;
+    pane.width = 340; pane.height = 600;
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} />));
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} focusRequestId={1} focusNodeId="output" />));
+    expect(setViewport).not.toHaveBeenCalled();
+
+    pane.initialized = true;
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} focusRequestId={1} focusNodeId="output" />));
+    await settleAutoFit();
+    expect(viewport.zoom).toBe(1);
+    // The requested output at x 420..660 is in view, not the reading start at x 0.
+    expect(420 + viewport.x).toBeGreaterThanOrEqual(0);
+    expect(660 + viewport.x).toBeLessThanOrEqual(340);
+
+    const shown = { ...viewport };
+    flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} focusRequestId={1} focusNodeId={null} />));
+    await settleAutoFit();
+    expect(viewport).toEqual(shown);
+  });
+
   it("does not take the viewport back after the user moves it", async () => {
     pane.width = 340; pane.height = 600;
     flushSync(() => root.render(<FitReadOnlyFlowView nodeCount={2} minReadableZoom={1} />));

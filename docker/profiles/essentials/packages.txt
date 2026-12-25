@@ -17,7 +17,6 @@ Elsa.Activities.Scripting
 Elsa.Activities.Sequence
 Elsa.Api.Capabilities
 Elsa.Attention.Api
-Elsa.Caching.Memory
 Elsa.Events
 Elsa.Expressions
 Elsa.Expressions.Api

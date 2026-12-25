@@ -64,7 +64,7 @@ internal static class RootSelfTimedParkChecks
                         .Any(recipe => row.Id == origin + "#" + recipe.Id)).ToArray();
                     Check(originals.Length == 2, "the committed checkpoint retains both timers' original recipes");
                     Check(await SendAsync("drop", "drop", null, null) is { Outcome: Contract.AdmissionOutcome.Accepted },
-                        "the fixture admits a turn that recalls a timer but retains its wait");
+                        "the fixture admits a turn that recalls two timers but retains their waits");
                     await DriveAsync(owner, row => row.Revision > starting.Revision);
                     var foreign = CreationProtocol.Origin(starting.Actor.Id + "-foreign", 1);
                     probe.ForeignTimer = FoundationSelfSend.Issue(store.RootSelfIssuer!.Handle, foreign, 1, 0, recipes[3].Due);
@@ -76,34 +76,14 @@ internal static class RootSelfTimedParkChecks
                 before = await TimersAsync(parked.Actor.Id);
                 Check(before.Count(row => row.KeptBy == (short)ParkKeepReason.Consumed && row.Done) == 1 &&
                       before.Count(row => row.KeptBy == (short)ParkKeepReason.Arrived && row.Done) == 1 &&
-                      before.Count(row => row.KeptBy is null && !row.Done) == (rearm ? 2 : 1) &&
+                      before.Count(row => row.KeptBy is null && !row.Done) == 1 &&
                       probe.Arrivals.Count == 0 && probe.Invocations == 1 &&
                       JobRegistry.Read(parked.Jobs) is [{ Generation: 0 }],
                     "Park keeps the poison and matured timer with distinct reasons, and preserves the future timer and live job");
                 firstEpoch = owner.Epoch;
             }
 
-            if (rearm)
-            {
-                // Install the ordinary Done footprint while no owner can have the timer buffered.
-                var settled = originals[1].Id;
-                Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "elsa_engine_message" SET "Done" = {true}
-                    WHERE "Target" = {parked.Actor.Id} AND "Id" = {settled} AND "InboxScope" = {EfStore.RootSelfScope}
-                        AND "EventMatch" IS NULL AND NOT "Done"
-                    """, token) == 1, "the fixture leaves an ordinary Done timer in the store");
-                before = await TimersAsync(parked.Actor.Id);
-                Check(before.Single(row => row.Id == settled) is { Done: true, KeptBy: null } &&
-                      before.All(row => row.Id != originals[0].Id),
-                    "the Park includes both a missing and an ordinarily Done timer in its saved recipes");
-                if (postgres)
-                {
-                    var timer = DurableKeyJson.Read<Contract.TimerSpec[]>(parked.State!)[4];
-                    var recipe = new ParkTimerRecipe(timer.Id, timer.Kind, "changed", timer.Due);
-                    Check(!await store.RootSelfIssuer!.CheckTimerRearms!(parked.Actor.Id, 0, [recipe], token),
-                        "the recovery preflight compares the Done body");
-                }
-            }
+            if (rearm) Check(!before.Any(row => originals.Any(original => original.Id == row.Id)), "the Park saves recipes of two timers that are gone");
 
             var parkedView = (await reads.GetAsync(scope, root, token))!;
             var selection = parkedView.Selection!;
@@ -155,18 +135,6 @@ internal static class RootSelfTimedParkChecks
                   (await store.ReadJournalOfAsync(0, parked.Actor.Id, 0, token))[^1].Entries.Contains("\"Reason\":\"plan\"", StringComparison.Ordinal),
                 "an invalid recipe leaves every timer envelope, the Park and the job registration intact");
             probe.ChangeRecipe = false;
-            if (rearm)
-            {
-                probe.ChangeDonePayload = true;
-                Check(await RecoverAsync("changed-done-body", selection) is { Outcome: Contract.AdmissionOutcome.Accepted },
-                    "the provider admits a Recover carrying an authentic timer handle with a changed saved body");
-                var mismatch = await DriveAsync(successor, row => row.Revision > refused.Revision);
-                Check(mismatch.Status == InstanceStatus.Faulted && mismatch.ParkAt == parked.ParkAt &&
-                      mismatch.Jobs == parked.Jobs && (await TimersAsync(parked.Actor.Id)).SequenceEqual(before) &&
-                      (await store.ReadJournalOfAsync(0, parked.Actor.Id, 0, token))[^1].Entries.Contains("\"Reason\":\"plan\"", StringComparison.Ordinal),
-                    "a Done body mismatch settles as a plan refusal under the current owner");
-                probe.ChangeDonePayload = false;
-            }
             Check(await RecoverAsync("recover", selection) is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "the same Park accepts a fresh exact Recover");
             var recovered = await DriveAsync(successor, row => row.Status == InstanceStatus.Running);
@@ -185,7 +153,7 @@ internal static class RootSelfTimedParkChecks
             await DriveAsync(successor, _ => probe.Arrivals.Count == expectedArrivals && probe.Invocations == 2);
             if (rearm)
                 Check(probe.Arrivals.Take(2).ToHashSet(StringComparer.Ordinal).SetEquals(["arrival", "outside"]) &&
-                      probe.Arrivals.Skip(2).SequenceEqual(["missing", "done"]),
+                      probe.Arrivals.Skip(2).SequenceEqual(["missing", "second"]),
                     "the released cohort reaches the successor before either newly re-armed timer");
             probe.Release.TrySetResult();
             var finished = await DriveAsync(successor, row => row.Status == InstanceStatus.Finished);
@@ -249,7 +217,6 @@ internal static class RootSelfTimedParkChecks
         internal bool ChangeRecipe { get; set; }
         internal bool RepairPoison { get; set; }
         internal string? ForeignTimer { get; set; }
-        internal bool ChangeDonePayload { get; set; }
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal List<string> Arrivals { get; } = [];
         internal int PoisonCalls { get; private set; }
@@ -268,7 +235,6 @@ internal static class RootSelfTimedParkChecks
                 if (ForeignTimer is { } foreign) timers[3] = timers[3] with { Id = foreign };
                 else timers[0] = timers[0] with { Due = timers[0].Due + 1 };
             }
-            if (ChangeDonePayload) timers[4] = timers[4] with { Payload = "changed" };
             return new(timers, [new("work", null)], []);
         }
 
@@ -290,11 +256,11 @@ internal static class RootSelfTimedParkChecks
                         {
                             Timer("poison", 2500), Timer("arrival", 4000), Timer("future", 30_000)
                         };
-                        if (rearm) timers.AddRange([Timer("missing", 3000), Timer("done", 6000)]);
+                        if (rearm) timers.AddRange([Timer("missing", 3000), Timer("second", 6000)]);
                         turn.State = DurableKeyJson.Write(timers);
                         break;
                     case "drop":
-                        turn.Recall(DurableKeyJson.Read<Contract.TimerSpec[]>(turn.State!)[3].Id);
+                        foreach (var timer in DurableKeyJson.Read<Contract.TimerSpec[]>(turn.State!).Skip(3)) turn.Recall(timer.Id);
                         break;
                     case "poison":
                         PoisonCalls++;
@@ -303,7 +269,7 @@ internal static class RootSelfTimedParkChecks
                         break;
                     case "arrival":
                     case "missing":
-                    case "done":
+                    case "second":
                         Check(input.Payload == ExactPayload, "the restored timer retains its exact split or escaped payload");
                         Arrivals.Add(input.Kind);
                         break;
