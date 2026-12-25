@@ -1366,10 +1366,10 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
 
   // An older host omitted the evaluated summary hint. Its action endpoint remains the authority.
   const canManageRun = observation.canInteract && !!currentData && currentData.details.instance.canManage !== false;
-  const activityRetries = useActivityRetries({
-    context, workflowExecutionId, details: currentData?.details ?? null, canInteract: observation.canInteract, refreshVersion: runRefreshVersion, refreshRun
-  });
   const cancellableRun = currentDataForCancellation(currentData, canManageRun && cancellation.supported);
+  const activityRetries = useActivityRetries({
+    context, workflowExecutionId, details: currentData?.details ?? null, canInteract: observation.canInteract, refreshVersion: runRefreshVersion, refresh: refreshWorkspace
+  });
   const cancelRun = async () => {
     if (!cancellableRun || cancellation.pending) return;
     const outcome = await cancellation.cancel(cancellableRun);
@@ -1493,7 +1493,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
         </div>
         <div className="wf-detail-header__actions">
           <StudioRefreshControl refresh={{ id: "run", label: "Refresh execution", refreshing: observation.refreshing || reloadingDetails,
-            onRefresh: () => { cancellation.clearFeedback(); refreshWorkspace(); } }} />
+            onRefresh: () => { cancellation.clearFeedback(); activityRetries.clearFeedback(); refreshWorkspace(); } }} />
           {currentData ? (
             <StudioButton
               type="button"

@@ -17,7 +17,7 @@ interface ActivityRetriesOptions {
   /** False while the page has lost its connection. */
   canInteract: boolean;
   refreshVersion: number;
-  refreshRun: () => Promise<unknown>;
+  refresh(): void;
 }
 
 interface ActivityRetriesApi {
@@ -25,10 +25,11 @@ interface ActivityRetriesApi {
   incidentIds: ReadonlySet<string>;
   /** Says that failed activities wait, with the button that retries them. */
   status: ReactNode;
+  clearFeedback(): void;
 }
 
 /** A run can go on while failed activities wait for a retry. It ends only once all of them are retried, so one button retries them all. */
-export function useActivityRetries({ context, workflowExecutionId, details, canInteract, refreshVersion, refreshRun }: ActivityRetriesOptions): ActivityRetriesApi {
+export function useActivityRetries({ context, workflowExecutionId, details, canInteract, refreshVersion, refresh }: ActivityRetriesOptions): ActivityRetriesApi {
   const [waiting, setWaiting] = useState<WaitingRetries | null>(null);
   const [pending, setPending] = useState(false);
   const [retried, setRetried] = useState(false);
@@ -46,13 +47,10 @@ export function useActivityRetries({ context, workflowExecutionId, details, canI
   useEffect(() => {
     attempt.current = null;
     setWaiting(null);
+    setUnread(false);
     setPending(false);
+    clearFeedback();
   }, [context, workflowExecutionId]);
-
-  useEffect(() => {
-    setRetried(false);
-    setFailure(null);
-  }, [context, workflowExecutionId, refreshVersion]);
 
   useEffect(() => {
     if (!canRetry || pending) return;
@@ -70,6 +68,11 @@ export function useActivityRetries({ context, workflowExecutionId, details, canI
     });
     return () => read.abort();
   }, [context, workflowExecutionId, canRetry, pending, refreshVersion, incidents]);
+
+  function clearFeedback() {
+    setRetried(false);
+    setFailure(null);
+  }
 
   const items = canRetry && waiting ? waiting.items : [];
 
@@ -90,7 +93,6 @@ export function useActivityRetries({ context, workflowExecutionId, details, canI
         if (!(error instanceof StudioHttpError && error.status === 409)) break;
       }
     }
-    await refreshRun();
     if (attempt.current !== current) return;
     attempt.current = null;
     // The button goes away with the retries.
@@ -99,6 +101,7 @@ export function useActivityRetries({ context, workflowExecutionId, details, canI
     setFailure(reason && (started > 0 ? `${started} of ${items.length} retries started. ${reason}` : reason));
     setRetried(!reason);
     setPending(false);
+    refresh();
   }
 
   const error = failure ?? (canRetry && unread ? "The failed activities could not be loaded. Refresh the run to try again." : null);
@@ -114,7 +117,8 @@ export function useActivityRetries({ context, workflowExecutionId, details, canI
         <StudioButton type="button" size="sm" variant="primary" aria-disabled={pending}
           onClick={() => void retry(waiting)}>{items.length > 1 ? `Retry all ${items.length}` : "Retry"}</StudioButton>
       </span> : null}
-    </div> : null
+    </div> : null,
+    clearFeedback
   };
 }
 

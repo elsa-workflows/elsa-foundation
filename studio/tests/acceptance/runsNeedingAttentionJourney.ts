@@ -72,15 +72,17 @@ export async function runsNeedingAttentionJourney(page: Page, info: TestInfo, ca
   await expect(runRow(page, childRun!.workflowExecutionId)).toContainText("Faulted");
   await capture(page, info, "runs-needing-attention");
 
-  // The order still has no address, so the retry starts a second child that fails as well.
-  const batch = runRow(page, batchRun);
-  await batch.getByRole("link").first().click();
+  // Nothing was fixed, so the activity fails again. That is another incident, which waits for a new retry.
+  const waitingIncident = async () => (await api<{ activityRetries?: { incidentId: string }[] }>(
+    `/runtime/workflows/instances/${encodeURIComponent(batchRun)}/recovery`)).activityRetries?.[0]?.incidentId;
+  const firstIncident = await waitingIncident();
+  await runRow(page, batchRun).getByRole("link").first().click();
   await expect(page.getByRole("status").filter({ hasText: "1 failed activity waits for a retry. Fix the cause first." })).toBeVisible();
   await capture(page, info, "run-with-failed-activity");
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "After the retry, 1 failed activity waits for a retry." })).toBeVisible({ timeout: 30_000 });
-  await expect.poll(async () => (await api<{ items: unknown[] }>(
-    `/runtime/workflows/instances/page?needsAttention=true&definitionId=${encodeURIComponent(child.definitionId)}`)).items.length).toBe(2);
+  expect(await waitingIncident()).not.toBe(firstIncident);
+  await capture(page, info, "run-after-retry");
   await page.goBack();
 
   // A cancelled run no longer waits for anybody.
