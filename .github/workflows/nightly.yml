@@ -11,7 +11,7 @@ on:
         description: Suite to run
         type: choice
         # studio includes studio-ux. weaver runs only by hand.
-        options: [studio, studio-ux, backend-source, published-images, studio-order, weaver]
+        options: [studio, studio-ux, backend-source, essentials-image, published-images, studio-order, weaver]
         required: true
   schedule:
     # 02:41 UTC daily. Odd minute to avoid the top-of-hour scheduler surge.
@@ -668,6 +668,40 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # Nothing else on main puts the packages in the image that a deployment runs. The tool and the host then load every
+  # module from a package, which no test does.
+  essentials-image:
+    if: github.event_name == 'schedule' || inputs.suite == 'essentials-image'
+    name: Essentials image and its migrations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.x
+
+      - name: Build the image from source
+        run: |
+          mkdir "$RUNNER_TEMP/profile"
+          python3 tools/docker-profiles/local-server-profile.py --profile essentials --platform linux/amd64 \
+            --output-root "$RUNNER_TEMP/profile"
+
+      - name: Install the migration tool from source
+        run: |
+          dotnet pack essentials/src/Cli/Elsa.Cli -c Release -p:RestoreLockedMode=true -o "$RUNNER_TEMP/cli-package"
+          cd "$RUNNER_TEMP" # The repository's NuGet.config allows no extra source.
+          dotnet tool install dotnet-elsa --tool-path elsa-cli --prerelease --add-source cli-package
+
+      - name: Migrate PostgreSQL with the tool and start each database preset
+        run: |
+          source "$RUNNER_TEMP"/profile/*/demo.env
+          python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant essentials --timeout 300 \
+            --migration-tool "$RUNNER_TEMP/elsa-cli"
+
   published-image-pair:
     if: github.event_name == 'schedule' || inputs.suite == 'published-images'
     name: Exercise pinned published images in a real browser
@@ -744,7 +778,7 @@ jobs:
 
   alert:
     name: Alert on a red main
-    needs: [studio-browser-tests, studio-ux-acceptance, studio-dotnet-build-and-test, backend-source, published-image-pair, shuffled-unit-tests]
+    needs: [studio-browser-tests, studio-ux-acceptance, studio-dotnet-build-and-test, backend-source, essentials-image, published-image-pair, shuffled-unit-tests]
     if: ${{ failure() && !cancelled() && github.event_name == 'schedule' }}
     permissions:
       contents: read
