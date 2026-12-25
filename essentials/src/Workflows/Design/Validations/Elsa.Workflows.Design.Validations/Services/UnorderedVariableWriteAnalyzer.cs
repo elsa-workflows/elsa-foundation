@@ -200,7 +200,7 @@ internal sealed class UnorderedVariableWriteAnalyzer : IUnorderedVariableWriteAn
                 var undeclared = new List<UndeclaredStructure>();
                 foreach (var writer in writers)
                 {
-                    if (!IsSelfOverlapping(writer))
+                    if (!AnyAncestorOverlaps(writer, variable.Key.ScopeId))
                         continue;
                     reported.Add(writer);
                     selfOverlapping.Add(writer);
@@ -209,7 +209,7 @@ internal sealed class UnorderedVariableWriteAnalyzer : IUnorderedVariableWriteAn
                 for (var left = 0; left < writers.Length; left++)
                 for (var right = left + 1; right < writers.Length; right++)
                 {
-                    if (!AreUnordered(writers[left], writers[right], undeclared))
+                    if (!AreUnordered(writers[left], writers[right], variable.Key.ScopeId, undeclared))
                         continue;
                     reported.Add(writers[left]);
                     reported.Add(writers[right]);
@@ -267,12 +267,13 @@ internal sealed class UnorderedVariableWriteAnalyzer : IUnorderedVariableWriteAn
         }
 
         // Two runs of the node can be in flight together when a structure above it says so for the child on its path.
-        private bool IsSelfOverlapping(Node node) => AnyAncestorOverlaps(node);
-
-        private bool AnyAncestorOverlaps(Node from)
+        // Each run of the scope that declares the variable has its own copy, so structures above that scope don't count.
+        private bool AnyAncestorOverlaps(Node from, string scopeId)
         {
             for (var child = from; child.Parent is { } parent; child = parent)
             {
+                if (StringComparer.Ordinal.Equals(child.Activity.NodeId, scopeId))
+                    return false;
                 if (Relate(parent, child, child) == ActivityChildTimeRelation.Unordered)
                     return true;
             }
@@ -280,17 +281,17 @@ internal sealed class UnorderedVariableWriteAnalyzer : IUnorderedVariableWriteAn
             return false;
         }
 
-        private bool AreUnordered(Node first, Node second, List<UndeclaredStructure> undeclared)
+        private bool AreUnordered(Node first, Node second, string scopeId, List<UndeclaredStructure> undeclared)
         {
             if (IsAncestor(first, second))
-                return !FinishesBefore(second, first, undeclared) || AnyAncestorOverlaps(first);
+                return !FinishesBefore(second, first, undeclared) || AnyAncestorOverlaps(first, scopeId);
             if (IsAncestor(second, first))
-                return !FinishesBefore(first, second, undeclared) || AnyAncestorOverlaps(second);
+                return !FinishesBefore(first, second, undeclared) || AnyAncestorOverlaps(second, scopeId);
 
             var common = NearestCommonAncestor(first, second);
             if (common is null)
                 return false;
-            if (AnyAncestorOverlaps(common))
+            if (AnyAncestorOverlaps(common, scopeId))
                 return true;
 
             var firstChild = ChildBelow(first, common);

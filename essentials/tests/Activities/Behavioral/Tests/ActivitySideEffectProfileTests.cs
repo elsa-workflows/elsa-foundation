@@ -24,6 +24,7 @@ public sealed class ActivitySideEffectProfileTests
         typeof(Http.Activities.WriteHttpResponse),
         typeof(If.Activities.If),
         typeof(Parallel.Activities.Parallel),
+        typeof(ParallelForEach.Activities.ParallelForEach),
         typeof(Primitives.Activities.Break),
         typeof(Primitives.Activities.Fault),
         typeof(Primitives.Activities.Inline),

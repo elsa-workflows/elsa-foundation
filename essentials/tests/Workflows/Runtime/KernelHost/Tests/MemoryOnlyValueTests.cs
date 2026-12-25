@@ -110,6 +110,28 @@ public sealed class MemoryOnlyValueTests
     }
 
     [Theory]
+    [InlineData(Memory, "none")]
+    [InlineData(RememberingStorageDriver.Key, "canary-7141")]
+    public async Task A_result_of_a_loop_pass_follows_the_same_rule(string storage, string afterTheWait)
+    {
+        const string canary = "canary-7141";
+        var run = await BurstRun.StartAsync(Modes.Balanced, new() { Drivers = [new RememberingStorageDriver()], ActivitiesPerTurn = 1 },
+            Sequence("root", Node("each", Types.ForEach, [Literal("Collection", new[] { 1 })], Structure("elsa.foreach.structure", new { body = "pass" }),
+                [Slot("ForEach.Body", Sequence("pass",
+                    Customer(new { contact = new { name = canary, email = "ada@acme.test" } }, [Capture("Name", "Name")]),
+                    WriteLine("same-burst", Result("text", "customer", "Name")),
+                    Wait(),
+                    WriteLine("email", Result("text", "customer", "Email")),
+                    WriteLine("name-after", VariableRead("text", "name"))))])),
+            StoredVariable(storage, "name", "Name", "none", "String"));
+
+        await run.ResumeWaitAsync(restarts: true);
+
+        Assert.Equal([canary, "ada@acme.test", afterTheWait], run.Lines);
+        Assert.All(run.Checkpoints, checkpoint => Assert.DoesNotContain(canary, checkpoint, StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("Address")]
     [InlineData("Name")]
     public async Task A_captured_part_of_another_captured_part_stays_out_of_every_checkpoint(string part)

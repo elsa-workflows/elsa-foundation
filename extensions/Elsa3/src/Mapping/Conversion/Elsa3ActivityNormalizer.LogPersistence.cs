@@ -15,7 +15,7 @@ internal sealed partial class Elsa3ActivityNormalizer
     private const string LogPersistenceGuidance =
         "Elsa 4 records no input or output values of a published workflow until someone turns recording on. A value Elsa 3 " +
         "was told to leave out is therefore not recorded either: before you turn recording on for the converted workflow, " +
-        "mark that input or output as sensitive. When you need the values Elsa 3 was told to keep, turn recording on.";
+        "mark that input or output as sensitive. The mark also leaves out the values it was computed from. When you need the values Elsa 3 was told to keep, turn recording on.";
 
     private static void CheckLogPersistence(Elsa3ConversionPlan plan)
     {

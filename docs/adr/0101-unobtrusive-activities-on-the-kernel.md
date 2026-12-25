@@ -97,7 +97,7 @@ when it is registered.
 - A key is `{Owner}.{Name}` in Pascal case, compared ordinally: `Elsa.HttpEndpoint`, `Acme.SendInvoice`. The
   owner prefix `Elsa.` is reserved for packages of this organization.
 - A key never contains a CLR namespace and does not change when the class moves or is renamed.
-- The built-ins take `Elsa.Sequence`, `Elsa.Flowchart`, `Elsa.If`, `Elsa.Switch`, `Elsa.For`, `Elsa.ForEach`,
+- The built-ins take `Elsa.Sequence`, `Elsa.Flowchart`, `Elsa.If`, `Elsa.Switch`, `Elsa.For`, `Elsa.ForEach`, `Elsa.ParallelForEach`,
   `Elsa.While`, `Elsa.Do`, `Elsa.Parallel`, `Elsa.Break`, `Elsa.Complete`, `Elsa.WriteLine`, `Elsa.WriteLines`,
   `Elsa.Fault`, `Elsa.Inline`, `Elsa.RunJavaScript`, `Elsa.EvaluateDecision`, `Elsa.CreateUserTask`, `Elsa.Event`,
   `Elsa.PublishEvent`, `Elsa.Delay`, `Elsa.DispatchWorkflow`, `Elsa.HttpEndpoint`, `Elsa.WriteHttpResponse`,
@@ -185,8 +185,8 @@ the step has a protected input or a secret. A read of a protected workflow varia
 form. The Scripting module uses these services to run JavaScript and translate its typed result and outcome selection.
 The kernel applies the same value and commit rules without selecting a JavaScript evaluator.
 
-**Built-ins register the same way.** `ActivitiesControlFlowFeature` registers If, Switch, For, ForEach, While, Do
-and Parallel; `ActivitiesSequenceFeature` registers Sequence; `ActivitiesFlowchartFeature` registers Flowchart,
+**Built-ins register the same way.** `ActivitiesControlFlowFeature` registers If, Switch, For, ForEach, ParallelForEach,
+While, Do and Parallel; `ActivitiesSequenceFeature` registers Sequence; `ActivitiesFlowchartFeature` registers Flowchart,
 which runs on the graph engine (`Elsa.Workflows.Runtime.Graph`) from its own package; the HTTP module registers
 HttpEndpoint, WriteHttpResponse and SendHttpRequest; the Scheduling module registers Timer, Cron and Delay;
 Primitives registers Event, PublishEvent, WriteLine, WriteLines, Fault, Inline and Break; Complete,
@@ -401,8 +401,8 @@ can see and the conformance kit (section 5) checks the rest, for built-ins and t
    older state into the current shape; the engine calls it before the next callback of a running instance. A class
    that cannot read a version faults that activity with a named code and leaves the instance recoverable. Moving a
    running instance to another workflow version asks each live composite to carry its state across
-   (`MigrateStructure`); a composite that does not implement it refuses the move. Sequence, If, Parallel, ForEach
-   and While implement it with the rules `StructuredMigration.cs` holds for them today.
+   (`MigrateStructure`); a composite that does not implement it refuses the move. Sequence, If, Parallel, ForEach,
+   ParallelForEach and While implement it with the rules `StructuredMigration.cs` holds for them today.
 5. **At-least-once side effects with idempotency.** Any callback, and any background work, can run more than once.
    An effect on the outside world carries the activation's effect key where the receiver looks for a repeat (an
    `Idempotency-Key` header, a `Message-ID`); a module's own stores treat a repeat with the same key as done. The
