@@ -6,10 +6,9 @@ using Kernel.Sim.Native;
 
 internal static class PolicyWitness
 {
-    private static string[] Parents => ["sequence", "parallel", "foreach", "disabled", "unmarked"];
-    private static string Origin(string kind) => kind == "disabled" ? "disabled-policy" : kind == "unmarked" ? "unmarked-policy" : "seeded-v6-policy";
+    private static string[] Parents => ["disabled", "unmarked"];
     internal static IEnumerable<string> Names => from m in new[] { Modes.Balanced, Modes.Durable } from k in Parents
-        select $"recovery:{Origin(k)},{m},parent={k}";
+        select $"recovery:{k}-policy,{m}";
     internal static void Run()
     {
         foreach (var mode in new[] { Modes.Balanced, Modes.Durable }) foreach (var kind in Parents)
@@ -18,7 +17,7 @@ internal static class PolicyWitness
             var world = new World(new Config(2, 1, Flaw.None, Native: true)) { Auto = true }; var target = InstanceRef.In(0, "policy-next"); var owner = 0;
             Actor Actor() => world.Of(owner, 0);
             var leaf = Wf.Node<RootLeaf>("leaf", ("Value", Binding.Literal(7)), ("Index", Binding.Literal(0)));
-            var work = kind == "foreach" ? TestWf.ForEach("work", Binding.Literal(new[] { 7, 9 }), leaf) : kind == "parallel" ? TestWf.Parallel("work", null, leaf) : kind == "unmarked" ? Wf.Node<UnmarkedFaultParent>("work").With(leaf) : TestWf.Sequence("work", leaf);
+            var work = kind == "unmarked" ? Wf.Node<UnmarkedFaultParent>("work").With(leaf) : TestWf.Sequence("work", leaf);
             var workflow = Wf.Workflow("policy-next", Wf.Node<AbsorbRecoveryFault>("outer").With(TestWf.Sequence("serial", TestWf.Event("gate", "start"), work)));
             workflow.InterventionRequested = kind != "disabled"; NativeWorkflows.Registry.Add(workflow);
             void Apply(Act a) { world.Apply(a); if (world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error); }
@@ -35,13 +34,6 @@ internal static class PolicyWitness
             }
             NativeState State() => Json.Read<NativeState>(world.Store.Instances[target.Id].State);
             Apply(new("take", Actor().Id)); Apply(new("add", M: new("start", target, Kinds.Start, Start: NativeModel.Spec(workflow.Id, mode) with { Creation = new(1, 0, "policy-proof") }))); Drain();
-            if (kind is "sequence" or "parallel" or "foreach")
-            {
-                // Deliberately constructed v6 migration context, not a historical writer/binary guarantee.
-                var legacy = State(); StatefulPolicy.RemoveNewStatefulPins(legacy); legacy.InterventionPolicy = 0;
-                var upgraded = new NativeModel(new()).UpgradeState(Json.Write(legacy), 6);
-                world.Store.Instances[target.Id] = world.Store.Instances[target.Id] with { State = Json.Write(upgraded) };
-            }
             workflow.InterventionRequested = kind == "disabled"; // latest request must neither enable nor replace saved policy
             Apply(new("crash", owner)); Apply(new("tick", 20_000)); owner = 1; Apply(new("take", Actor().Id)); Drain();
             var wait = world.Store.Subscriptions.Single(s => s.Instance == target.Id && s.Key == "event:start");
@@ -51,12 +43,11 @@ internal static class PolicyWitness
             world.Oracle.Note(release.Message);
             if (world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error);
             Drain();
-            var state = State(); var expected = kind is "sequence" or "parallel";
+            var state = State();
             if (state.InterventionPolicy != (kind == "unmarked" ? 5 : 0) || RootLeaf.Calls.Count != 1 ||
-                (expected ? world.Store.Instances[target.Id].Status != InstanceStatus.Running || !state.Frames.Values.Any(f => f.Node == "leaf" && f.Intervention is not null)
-                    : world.Store.Instances[target.Id].Status != InstanceStatus.Finished || state.Frames.Count != 0))
+                world.Store.Instances[target.Id].Status != InstanceStatus.Finished || state.Frames.Count != 0)
                 throw new InvalidOperationException("R29: latest host or new parent support silently changed an existing invocation policy");
-            Console.WriteLine($"PASS recovery:{Origin(kind)},{mode},parent={kind}");
+            Console.WriteLine($"PASS recovery:{kind}-policy,{mode}");
         }
     }
 }

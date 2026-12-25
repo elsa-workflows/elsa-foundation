@@ -336,7 +336,6 @@ internal static class PostgresClusterChecks
         }
     }
 
-
     private static void Check(bool pass, string detail)
     {
         if (!pass) throw new InvalidOperationException(detail);
