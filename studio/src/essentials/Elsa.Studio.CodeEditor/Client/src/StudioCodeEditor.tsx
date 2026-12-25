@@ -166,6 +166,7 @@ export function StudioCodeEditor({
           Expression source is hidden because the authorization session changed.
         </div>
       ) : isCompactPreview ? (
+        // eslint-disable-next-line elsa/use-studio-components -- Looks like the field that it opens.
         <button
           type="button"
           className="studio-code-editor-preview"

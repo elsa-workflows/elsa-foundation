@@ -32,13 +32,10 @@ code.
    the filled publication split control (Review & publish by default), and outlined Test Run visible.
    The adjacent publication menu selects the supported publication mode; it is part of that same action.
 3. **Tokens only.** Colour, radius, shadow, spacing and type come from `--studio-*` tokens.
-   Colour lint is only partly true today: `pnpm lint:css` (`elsa/no-raw-color-literal`) covers
-   `src/essentials/*/Client/src/**/*.css` and `Extensions/*/studio/*/Client/src/**/*.css`.
-   `.stylelintrc.json` ignores `**/Elsa.Studio.Hosting/Client/**`, so the app shell, `ui/forms`,
-   `ui/layout`, `ui/feedback` and `app/styles.css` are **not** colour-linted. The disclosure kit
-   CSS (`ui/disclosure/**/*.css`) is linted via `.stylelintrc.disclosure.json`. Module colour:
-   `exists`. Shell/`ui` colour: review-only until coverage is extended (`target, phase 4`).
-   Radius, shadow and type: `target, phase 1`.
+   `pnpm lint:css` refuses raw colours, unknown `--studio-*` variables and styles on `.studio-*`
+   classes in module CSS (`exists`). The same rules are published for other modules, see
+   [module-ui.md](../module-ui.md#verify-a-new-module). `.stylelintrc.json` lists what is not covered yet:
+   the app shell, and the modules whose screens are not rebuilt. Radius, shadow and type: review-only.
    **Check:** the diff uses only `--studio-radius-sm`, `--studio-radius`, `--studio-radius-md`,
    `--studio-radius-lg` and `--studio-shadow-sm` (see [design-tokens.md](../design-tokens.md)).
    Fail if changed CSS adds a raw `px` radius, a hex/rgba `box-shadow`, or a token outside that
@@ -348,10 +345,8 @@ follow the design tokens instead of a per-descriptor hex.
 
 - [ ] One surface; no unrelated refactors.
 - [ ] Before/after screenshots at 1600×1000 @2x, light and dark.
-- [ ] Only `--studio-*` tokens. `pnpm lint:css` passes for module CSS it actually covers
-      (`essentials` and `Extensions` Client CSS, plus `ui/disclosure/**/*.css`). Shell / other
-      `ui` colour is review-only until `Elsa.Studio.Hosting/Client` is no longer in
-      `.stylelintrc.json` `ignoreFiles`.
+- [ ] Only `--studio-*` tokens and shared components. `pnpm lint` passes, and a rebuilt screen's module
+      leaves the exception lists in `.stylelintrc.json` and `eslint.config.js`.
 - [ ] Keyboard and focus behaviour unchanged or better.
 - [ ] Axe: `pnpm test:browser -- expression-code-intelligence-accessibility.spec.ts` (Chromium
       project in `Studio/playwright.config.ts`) passes (it fails on any critical/serious

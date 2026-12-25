@@ -328,9 +328,38 @@ Publish transient confirmations through the injected `api.notifications` at acti
 
 ## Verify a new module
 
-Render the module independently as well as inside the host. Check light, dark
-and high contrast, 320px width, keyboard-only operation,
-visible focus, loading/empty/failure/denied states and long labels or identifiers.
+Lint the module with the rules that Studio uses for its own. They refuse raw colors, unknown `--studio-*` variables,
+styles on a `.studio-*` class, which is internal to the package, and a raw `<button>`, `<table>` or `<dialog>`.
+
+```js
+// stylelint.config.mjs
+export default { extends: "@elsa-workflows/studio-ui/stylelint" };
+
+// eslint.config.mjs, after the setup of your TypeScript parser
+import studio from "@elsa-workflows/studio-ui/eslint";
+export default [/* your parser and rules */ studio];
+```
+
+A control that no shared component covers, such as a node on a canvas, disables the rule on its line and says why.
+
+Check each page in a Playwright test. `checkStudioPage` looks at the open page in light, dark and high contrast, at
+desktop and phone width, and fails on serious accessibility problems and on a page that scrolls sideways. It needs
+`@playwright/test` and `axe-core`:
+
+```ts
+import { checkStudioPage } from "@elsa-workflows/studio-ui/testing";
+
+test("the forecasts page follows the design rules", async ({ page }) => {
+  await page.goto("/weather");
+  await expect(page.getByRole("table")).toBeVisible();
+  await checkStudioPage(page);
+});
+```
+
+Open the state you want to check first: a dialog, an empty list or a failed load is a separate check.
+
+By hand, check 320px width, keyboard-only operation, visible focus, and the
+loading, empty, failure and denied states with long labels or identifiers.
 Horizontal overflow belongs inside the table or canvas, never on the page.
 Validate actual interactions and rendered styles; checking class names alone does
 not establish consistency. The Weather sample uses this public recipe without a

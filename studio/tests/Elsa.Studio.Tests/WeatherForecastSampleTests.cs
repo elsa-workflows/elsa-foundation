@@ -4,15 +4,25 @@ namespace Elsa.Studio.Tests;
 
 public sealed class WeatherForecastSampleTests
 {
-    [Fact]
-    public void GetForecasts_ReturnsDeterministicSampleData()
-    {
-        var forecasts = WeatherForecastSampleData.GetForecasts().ToList();
+    private static readonly DateOnly FirstDay = new(2026, 6, 15);
+    private readonly WeatherForecastStore _store = new();
 
-        Assert.Equal(5, forecasts.Count);
-        Assert.Equal(new DateOnly(2026, 6, 15), forecasts[0].Date);
-        Assert.Equal(21, forecasts[0].TemperatureC);
-        Assert.Equal("Mild", forecasts[0].Summary);
+    [Fact]
+    public void ChangeSummary_ChangesOnlyThatForecast()
+    {
+        var before = _store.List();
+
+        var changed = _store.ChangeSummary(FirstDay, "Windy");
+
+        Assert.Equal("Windy", changed?.Summary);
+        Assert.Equal(changed, _store.Find(FirstDay));
+        Assert.Equal(before.Skip(1), _store.List().Skip(1));
+    }
+
+    [Fact]
+    public void ChangeSummary_ReturnsNull_WhenThereIsNoForecast()
+    {
+        Assert.Null(_store.ChangeSummary(FirstDay.AddYears(1), "Windy"));
+        Assert.Equal(5, _store.List().Count);
     }
 }
-
