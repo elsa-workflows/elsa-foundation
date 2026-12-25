@@ -101,7 +101,7 @@ public sealed class WorkbenchActorUserTaskWaitTests
         Assert.Equal("note", (string?)pending["form"]?["fields"]?[0]?["key"]);
         Assert.Equal("Review note", (string?)pending["form"]?["fields"]?[0]?["label"]);
 
-        var revision = (long)pending["revision"]!;
+        var revision = await MoveToOwnGroupAsync(restartedClient, taskPath, (long)pending["revision"]!);
         using (var invalid = await restartedClient.PostAsJsonAsync($"{taskPath}/complete",
                    new { revision, requestId = "missing-note", action = "Approve", data = new { } }))
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
@@ -154,9 +154,28 @@ public sealed class WorkbenchActorUserTaskWaitTests
         }, $"settled task {taskId}");
         Assert.Equal(completionId, (string?)settled["decision"]?["response"]?["completionId"]);
         Assert.Equal(note, (string?)settled["decision"]?["response"]?["data"]?["note"]);
+        Assert.Single(settled["history"]!.AsArray(), entry => (string?)entry?["operation"] == "reassigned");
         Assert.Single(settled["history"]!.AsArray(), entry => (string?)entry?["operation"] == "accepted");
         var completion = Assert.Single(settled["history"]!.AsArray(), entry => (string?)entry?["operation"] == "completed");
         Assert.Equal(reviewer, (string?)completion!["actorId"]);
+    }
+
+    private static async Task<long> MoveToOwnGroupAsync(HttpClient client, string taskPath, long revision)
+    {
+        var catalogue = await ReadAsync(client, "/capabilities");
+        var capability = Assert.Single(catalogue["capabilities"]!.AsArray(), item => (string?)item?["id"] == "elsa.api.user-tasks");
+        Assert.Contains(capability!["links"]!.AsArray(), link => (string?)link!["rel"] == "reassign");
+
+        var identity = await ReadAsync(client, "/runtime/user-task-identity");
+        var group = (string)identity["groupIds"]![0]!;
+        using (var unknown = await client.PostAsJsonAsync($"{taskPath}/reassign", new { revision, requestId = "unknown", assigneeId = "nobody" }))
+            Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        var moved = await PostAsync(client, $"{taskPath}/reassign", new { revision, requestId = "move", groupId = group });
+        Assert.Null(moved["assigneeId"]);
+        Assert.Equal(group, (string?)moved["groupId"]);
+        Assert.False(string.IsNullOrWhiteSpace((string?)moved["groupName"]));
+        var claimed = await PostAsync(client, $"{taskPath}/claim", new { revision = (long)moved["revision"]!, requestId = "claim" });
+        return (long)claimed["revision"]!;
     }
 
     private static async Task AssertTestRunDoesNotOpenTaskAsync(HttpClient client, string versionId)

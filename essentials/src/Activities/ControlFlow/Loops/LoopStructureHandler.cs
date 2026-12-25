@@ -34,15 +34,15 @@ internal sealed class LoopStructureHandler(LoopKind loop) : IActivityStructureHa
     public ActivityChildResultFacts AssessChildResult(ActivityNode activity, string producerChildNodeId, string consumerChildNodeId) =>
         new(ActivityChildResultAvailability.Unknown) { EarlierProducerRunCanReachConsumer = false };
 
-    // The body is the only child. Elsa 4 loops run their passes one after another, so passes never overlap.
+    // The body is the only child, so this relates one pass to another.
     public ActivityChildTimeRelation RelateChildren(ActivityNode activity, string firstChildNodeId, string secondChildNodeId) =>
-        ActivityChildTimeRelation.FirstBeforeSecond;
+        loop.PassesOverlap ? ActivityChildTimeRelation.Unordered : ActivityChildTimeRelation.FirstBeforeSecond;
 
     public bool? CompletesAfterItsChildren(ActivityNode activity) => true;
 
     /// <summary>
     /// The iteration values a script in the body reads as variables declared by this loop node (spec 1222 FR-004a).
-    /// ForEach's <c>currentIndex</c> is declared unless <c>ExposeIndex</c> is a literal <c>false</c>: an unauthored
+    /// <c>currentIndex</c> is declared unless <c>ExposeIndex</c> is a literal <c>false</c>: an unauthored
     /// input defaults to <c>true</c>, and an expression is only resolved at run time.
     /// </summary>
     public IReadOnlyCollection<VariableDefinition> ProjectIterationVariables(ActivityNode activity)

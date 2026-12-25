@@ -2,7 +2,6 @@ using Elsa.Http.Core.Models;
 using Elsa.Http.Options;
 using Elsa.Http.Services;
 using Microsoft.AspNetCore.Routing.Template;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -14,16 +13,12 @@ namespace Elsa.Http.Tests;
 /// never observe an empty/partial table during a publish) plus the issue #592 follow-ups: specificity-ordered
 /// enumeration (item 1), precompiled matchers at refresh (item 6), and per-table isolation (item 5).
 /// </summary>
-public sealed class RouteTableTests : IDisposable
+public sealed class RouteTableTests
 {
-    private readonly MemoryCache _cache = new(new MemoryCacheOptions());
-
-    public void Dispose() => _cache.Dispose();
-
-    private RouteTable CreateTable() => new(_cache, NullLogger<RouteTable>.Instance);
+    private RouteTable CreateTable() => new(NullLogger<RouteTable>.Instance);
 
     private RouteTable CreateTable(string shellDiscriminator) =>
-        new(_cache, NullLogger<RouteTable>.Instance, Microsoft.Extensions.Options.Options.Create(new RouteTableOptions { ShellDiscriminator = shellDiscriminator }));
+        new(NullLogger<RouteTable>.Instance, Microsoft.Extensions.Options.Options.Create(new RouteTableOptions { ShellDiscriminator = shellDiscriminator }));
 
     [Fact]
     public async Task Refresh_ReplacesTheWholeTable()
@@ -112,7 +107,7 @@ public sealed class RouteTableTests : IDisposable
         var forward = CreateTable();
         await forward.Refresh(new[] { moreSpecific, lessSpecific });
 
-        var reverse = new RouteTable(_cache, NullLogger<RouteTable>.Instance);
+        var reverse = new RouteTable(NullLogger<RouteTable>.Instance);
         await reverse.Refresh(new[] { lessSpecific, moreSpecific });
 
         Assert.Equal(moreSpecific, forward.First().Route.Trim('/'));

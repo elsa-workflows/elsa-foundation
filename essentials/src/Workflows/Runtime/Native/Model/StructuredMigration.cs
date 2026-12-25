@@ -49,7 +49,11 @@ internal static class StructuredMigration
 
         var live = new HashSet<string>(state.Results.Keys, StringComparer.Ordinal);
         if (state.TriggerNode is { } trigger) live.Add(trigger);
-        foreach (var frame in state.Frames.Values) live.Add(frame.Node);
+        foreach (var frame in state.Frames.Values)
+        {
+            live.Add(frame.Node);
+            if (frame.Results is { } pass) live.UnionWith(pass.Keys);
+        }
         foreach (var work in state.Agenda)
             if (work.Node is { } node) live.Add(node);
 

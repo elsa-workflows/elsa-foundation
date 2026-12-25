@@ -1,6 +1,7 @@
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Contract = Kernel.Foundation.Contracts;
 using static Kernel.Foundation.Hosting.RootAdmissionWire;
 using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
@@ -18,8 +19,6 @@ internal sealed partial class PostgresRootAdmission
     private static bool IsHeldKeyedDirect(string? value) => value?.StartsWith(HeldKeyedDirectPrefix, StringComparison.Ordinal) == true;
     internal static bool IsHeldDirect(string? value) => value?.StartsWith(HeldDirectPrefix, StringComparison.Ordinal) == true ||
         IsHeldPublicEvent(value) || IsHeldKeyedDirect(value);
-
-    internal enum DirectResult { Accepted, Duplicate, Refused, MissingTarget, Expired }
 
     internal async Task<HeldRootAdmission> PublishRequestAsync(HeldRootRequest request, string key, string? payload, CancellationToken token)
     {
@@ -52,146 +51,33 @@ internal sealed partial class PostgresRootAdmission
         return result;
     }
 
-    /// <returns>True for a new send, false for a duplicate and null for an unavailable exact life or invalid input.</returns>
-    internal async Task<bool?> AdmitDirectAsync(string tenant, string reference, string id, string kind, string? payload = null,
-        long? due = null, TimeSpan? keepFor = null, CancellationToken cancellationToken = default)
-        => await AdmitDirectResultAsync(tenant, reference, id, kind, payload, due, keepFor, cancellationToken) switch
-        {
-            DirectResult.Accepted => true,
-            DirectResult.Duplicate => false,
-            _ => null
-        };
+    /// <summary>Admits a message for one workflow, or returns null when its caller stopped waiting first.</summary>
+    internal Task<Contract.Admission?> SendAsync(DirectMessage message, CancellationToken token) =>
+        new MessageAdmission(new MessageStore(create, wake), deduplicationWindow, pressure).AdmitAsync(message, token);
 
-    internal async Task<DirectResult> AdmitDirectResultAsync(string tenant, string reference, string id, string kind, string? payload = null,
-        long? due = null, TimeSpan? keepFor = null, CancellationToken cancellationToken = default)
-        => await AdmitDirectCoreAsync(tenant, reference, id, kind, payload, due, keepFor, null, cancellationToken);
-
-    internal Task<DirectResult> AdmitDirectRequestAsync(string tenant, string reference, string kind, string? payload,
-        string node, Request request, bool early, CancellationToken cancellationToken, TimeSpan? keepFor = null, long? dueAt = null)
+    private sealed class MessageStore(Func<KernelDb> create, OwnerWake? wake) : IMessageStore
     {
-        if (request.Tenant != tenant || request.Done || !IsValidReplyNode(node))
-            return Task.FromResult(DirectResult.Refused);
-        return AdmitDirectCoreAsync(tenant, reference, request.Id, kind, payload, dueAt, keepFor,
-            new(request.ReplyAddress(node, early), request.Deadline), cancellationToken);
+        public Task<T> RunAsync<T>(Func<IMessageTransaction, CancellationToken, Task<T>> work, bool readOnly, CancellationToken token) =>
+            PostgresRootAdmission.RunAsync(create, wake, async (db, ct) =>
+            {
+                await RootAdmissionStatements.For(db).LockFormatAsync(db, ct);
+                return await work(new MessageTransaction(db), ct);
+            }, token);
+    }
+
+    private sealed class MessageTransaction(KernelDb db) : TargetTransaction(db), IMessageTransaction
+    {
+        public Task<bool> HasReceiptAsync(string reference, string digest, CancellationToken token) =>
+            Statements.HasDirectReceiptAsync(Database, reference, digest, token);
+
+        public Task<long?> TryWriteReceiptAsync(string reference, string digest, long windowMs, CancellationToken token) =>
+            Statements.ClaimDirectReceiptAsync(Database, reference, digest, windowMs, token);
     }
 
     internal async ValueTask<long> ReadReplyTimeAsync(CancellationToken cancellationToken)
     {
         await using var db = create();
         return await RootAdmissionStatements.For(db).ReadClockAsync(db, cancellationToken);
-    }
-
-    private sealed record DirectReply(string Address, long Deadline);
-
-    private static bool IsValidReplyNode(string node) => !string.IsNullOrWhiteSpace(node) && node.Length <= 256 &&
-        !node.Contains('|') && !node.Contains('\0') && !DurableKeyJson.HasUnpairedSurrogate(node);
-
-    private async Task<DirectResult> AdmitDirectCoreAsync(string tenant, string reference, string id, string kind, string? payload,
-        long? due, TimeSpan? keepFor, DirectReply? reply, CancellationToken cancellationToken)
-    {
-        if (!FoundationRootCreator.IsGeneratedReference(reference) || !FoundationMetadataLimits.IsOutsideMessageId(id) || !FoundationMetadataLimits.IsOrdinaryKind(kind) ||
-            !FoundationMetadataLimits.FitsContent(payload)) return DirectResult.Refused;
-        var window = ReceiptWindow(deduplicationWindow, keepFor);
-        var windowMs = (long)window.TotalMilliseconds;
-        var digest = FoundationRootCreator.OperationDigest(id);
-        using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Input);
-        await using var db = create();
-        var statements = RootAdmissionStatements.For(db);
-        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
-        await statements.LockFormatAsync(db, cancellationToken);
-        var address = await statements.ReadRootAddressAsync(db, tenant, reference, cancellationToken);
-        if (address is null) return await RefuseAsync(DirectResult.MissingTarget);
-        if (attempt?.IsBusy == true)
-        {
-            if (await HasReceiptAsync()) return await DuplicateAsync();
-            attempt.RequireCapacity();
-        }
-        var status = await AdmissionStatusAsync(db, address, tenant, reference, cancellationToken, requireCheckpoint: reply is not null);
-        if (status is null)
-        {
-            if (await HasReceiptAsync()) return await DuplicateAsync();
-            return await RefuseAsync(DirectResult.MissingTarget);
-        }
-        if (!await AcceptsDirectInputAsync(db, address, tenant, reference, status, reply is not null, cancellationToken))
-        {
-            // A Faulted or Cancelled checkpoint ends only in a family that ends that status, under the family's prefix.
-            var terminal = status == InstanceStatus.Finished ||
-                status == InstanceStatus.Faulted ||
-                status is (InstanceStatus.Faulted or InstanceStatus.Cancelled) &&
-                await statements.IsQualifiedTerminalAsync(db, address, tenant, reference, status.Value,
-                    RootState.Prefix, cancellationToken);
-            if (terminal && await HasReceiptAsync()) return await DuplicateAsync();
-            return await RefuseAsync(DirectResult.Refused);
-        }
-
-        if (reply is not null && !await statements.IsBeforeDeadlineAsync(db, reply.Deadline, cancellationToken))
-            return await RefuseAsync(DirectResult.Expired);
-
-        var target = new InstanceRef(address.Id);
-        try { attempt?.Require(target.Partition); }
-        catch (RootAdmissionRefused)
-        {
-            if (await HasReceiptAsync()) return await DuplicateAsync();
-            throw;
-        }
-        var until = await statements.ClaimDirectReceiptAsync(db, reference, digest, windowMs, cancellationToken);
-        if (until is null)
-        {
-            await transaction.CommitAsync(cancellationToken);
-            return DirectResult.Duplicate;
-        }
-
-        var occurrence = $"{reference}/{digest}/{Guid.NewGuid():N}";
-        var (header, body, storedKind) = EncodeDirect(id, address.Creation, kind, payload, due, held: reply is not null);
-        if (!FitsEnvelope(header, body, reply?.Address))
-            return await RefuseAsync(DirectResult.Refused);
-
-        db.Messages.Add(new MessageEntity
-        {
-            Id = occurrence, InboxScope = InboxKey.FoundationOccurrenceScope, Target = target.Id, Partition = target.Partition,
-            Kind = storedKind, Payload = body, Start = header, Due = due ?? 0,
-            KeepUntil = until.Value, ReplyTo = reply?.Address
-        });
-        await db.SaveChangesAsync(cancellationToken);
-        db.InboxWrites.Add(target.Partition);
-        await CommitAsync(db, transaction, cancellationToken);
-        attempt?.Committed();
-        return DirectResult.Accepted;
-
-        Task<bool> HasReceiptAsync() => statements.HasDirectReceiptAsync(db, reference, digest, cancellationToken);
-
-        async Task<DirectResult> DuplicateAsync()
-        {
-            await transaction.CommitAsync(cancellationToken);
-            return DirectResult.Duplicate;
-        }
-
-        async Task<DirectResult> RefuseAsync(DirectResult reason)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return reason;
-        }
-    }
-
-    private static async Task<bool> AcceptsDirectInputAsync(KernelDb db, CreationAddress address, string tenant, string reference,
-        InstanceStatus? status, bool held, CancellationToken token) =>
-        status == InstanceStatus.Running ||
-        status == InstanceStatus.Faulted && !held &&
-        await RootAdmissionStatements.For(db).IsParkedAsync(db, address, tenant, reference, token);
-
-    private static Task<CreationAddress?> RootAddressAsync(KernelDb db, string tenant, string reference, CancellationToken cancellationToken) =>
-        RootAdmissionStatements.For(db).ReadRootAddressAsync(db, tenant, reference, cancellationToken);
-
-    // A pending creator admits its first inputs. Re-read the checkpoint when the first commit wins the lock.
-    private static async Task<InstanceStatus?> AdmissionStatusAsync(KernelDb db, CreationAddress address, string tenant, string reference,
-        CancellationToken cancellationToken, bool requireCheckpoint = false)
-    {
-        var statements = RootAdmissionStatements.For(db);
-        var status = await statements.LockRootStatusAsync(db, address, tenant, reference, cancellationToken);
-        if (status is not null || requireCheckpoint) return status;
-        return await statements.LockPendingCreatorAsync(db, reference, cancellationToken)
-            ? InstanceStatus.Running
-            : await statements.LockRootStatusAsync(db, address, tenant, reference, cancellationToken);
     }
 
     internal async Task<IReadOnlyList<Message>> ReadPendingDirectAsync(string tenant, string reference,

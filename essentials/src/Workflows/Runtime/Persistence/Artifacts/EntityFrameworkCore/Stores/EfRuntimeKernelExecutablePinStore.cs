@@ -416,7 +416,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore(RuntimeDbContext
         RuntimeKernelExecutablePinProof proof;
         try { proof = await confirmAsync(pin, cancellationToken); }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
-            (error is TimeoutException or DbException { IsTransient: true } || EfRelationalExceptionClassifier.IsTransientWriteConflict(error)))
+            (RuntimeStorageFailures.IsTransient(error) || EfRelationalExceptionClassifier.IsTransientWriteConflict(error)))
         {
             return false;
         }

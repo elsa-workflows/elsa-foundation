@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
@@ -72,7 +71,7 @@ internal sealed class KernelPlaybackPageReader(KernelRunReader runs, KernelRuns 
         async ValueTask<T> ProviderAsync<T>(Func<ValueTask<T>> read, string operation)
         {
             try { return await read(); }
-            catch (Exception error) when (error is TimeoutException or DbException { IsTransient: true })
+            catch (Exception error) when (RuntimeStorageFailures.IsTransient(error))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 throw new RuntimeHistoryUnavailableException(request.WorkflowExecutionId, operation, error);

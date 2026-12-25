@@ -3,12 +3,8 @@ using System.Text.Json;
 namespace Elsa.Http.Core.Contracts;
 
 /// <summary>
-/// Parses an already-read inbound request body string into a wire-safe <see cref="JsonElement"/>,
-/// selecting behaviour by content type. This is the request-side counterpart to the response-side
-/// <see cref="IHttpContentParser"/> strategy set (used by SendHttpRequest): it shares the same
-/// content-type dispatch intent but operates on an in-memory body string rather than an
-/// <see cref="HttpResponseMessage"/>/stream, and it always yields wire-safe output (<see cref="JsonElement"/>),
-/// never a CLR object graph or <c>ExpandoObject</c>.
+/// Parses an inbound request body that was already read into a string, by its content type. The result is always a
+/// <see cref="JsonElement"/>, which can be persisted, and never a CLR object graph.
 /// </summary>
 /// <remarks>
 /// Semantics:

@@ -389,12 +389,8 @@ internal sealed class Elsa3DefinitionConverter(
         {
             var scopeNodeId = !string.IsNullOrWhiteSpace(parent.NodeId) ? parent.NodeId : parent.Id;
             if (parentPlan.Resolved?.ActivityTypeKey is { } typeKey &&
-                Elsa3LoopVariableReferencesRewrite.CurrentValueVariables.TryGetValue(typeKey, out var loopValue))
-            {
-                names.Add((loopValue, scopeNodeId));
-                if (loopValue == "currentItem")
-                    names.Add(("currentIndex", scopeNodeId));
-            }
+                Elsa3LoopVariableReferencesRewrite.PassVariables.TryGetValue(typeKey, out var passVariables))
+                names.AddRange(passVariables.Values.Select(name => (name, scopeNodeId)));
             // A bulk dispatch gives its Dispatch node and branches each pass's currentItem and currentIndex (spec 1242).
             else if (StringComparer.Ordinal.Equals(parentPlan.Resolved?.ActivityTypeKey, Elsa3BuiltInActivityMap.BulkDispatchWorkflows))
             {

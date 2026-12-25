@@ -77,7 +77,7 @@ not automatic constitution violations.
 
 | Domain | Catalog |
 |---|---|
-| HTTP (downloadable content handlers) | [`extensions/Http/src/Elsa.Http/EXTENSION_POINTS.md`](extensions/Http/src/Elsa.Http/EXTENSION_POINTS.md) |
+| HTTP (route table, body parsing, response content) | [`extensions/Http/src/Elsa.Http/EXTENSION_POINTS.md`](extensions/Http/src/Elsa.Http/EXTENSION_POINTS.md) |
 
 ### API
 
@@ -156,6 +156,7 @@ not automatic constitution violations.
 | Activities control-flow — Do loop (body slot, `Break`/`Done` outcomes, per-iteration `IterationId`; structure handler contribution) | [`essentials/src/Activities/ControlFlow/Do/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/Do/EXTENSION_POINTS.md) |
 | Activities control-flow — For loop (counted iteration; structure handler + consumed runtime extensions) | [`essentials/src/Activities/ControlFlow/For/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/For/EXTENSION_POINTS.md) |
 | Activities control-flow — ForEach loop (collection iteration; structure handler + runtime seam dependencies) | [`essentials/src/Activities/ControlFlow/ForEach/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/ForEach/EXTENSION_POINTS.md) |
+| Activities control-flow — ParallelForEach loop (collection items side by side; structure handler contribution) | [`essentials/src/Activities/ControlFlow/ParallelForEach/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/ParallelForEach/EXTENSION_POINTS.md) |
 | Activities control-flow — Parallel branches (fan-out/join; consumed runtime extension points + structure handler) | [`essentials/src/Activities/ControlFlow/Parallel/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/Parallel/EXTENSION_POINTS.md) |
 | Activities design — reconciliation sources | [`essentials/src/Activities/Design/Reconciliation/Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md`](essentials/src/Activities/Design/Reconciliation/Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md) |
 | Activities design — CLR reconciliation source contribution | [`essentials/src/Activities/Design/Reconciliation/Clr/EXTENSION_POINTS.md`](essentials/src/Activities/Design/Reconciliation/Clr/EXTENSION_POINTS.md) |

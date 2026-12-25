@@ -1,0 +1,354 @@
+using System.Security.Cryptography;
+using System.Text;
+using Kernel.Durable;
+using Kernel.Runtime;
+
+namespace Kernel.Foundation.Hosting;
+
+/// <summary>
+/// The rules of background jobs: who may run a waiting job, for how long, and which result counts. They are the same for every
+/// <see cref="IWorkerAssignmentStore"/>.
+/// </summary>
+/// <remarks>
+/// A grant gives one worker one attempt at a job. It holds a slot of the workflow that asked for the work, and its lease ends unless
+/// the worker renews it. The job's own deadline never moves. A worker needs no ownership of the partition: it saves the result, and
+/// the owner of the partition accepts it.
+/// </remarks>
+internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIssuer? issuer) : IWorkerJobStore
+{
+    private const int MostPerPage = 500;
+
+    public FoundationSelfIssuer? WorkerIssuer => issuer;
+
+    public ValueTask<long> ReadWorkerTimeAsync(CancellationToken token) => new(store.ReadTimeAsync(token));
+
+    public ValueTask<int[]?> ReadSparseWorkerScopesAsync(string tenant, WorkerScan scan, CancellationToken token) =>
+        new(store.ReadAsync((jobs, ct) => jobs.ReadPartitionsAsync(tenant, scan, JobWorkers.ScopeBatchSize, ct), token));
+
+    public Task<int[]> ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(scopes.Length, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(scopes.Length, JobWorkers.ScopeBatchSize);
+        return store.ReadAsync((jobs, ct) => jobs.FindPartitionsAsync(tenant, scopes, scan, ct), token);
+    }
+
+    public Task<WorkerJobCount> CountWorkerJobsAsync(string tenant, int limit, CancellationToken token) =>
+        store.ReadAsync((jobs, ct) => jobs.CountAsync(tenant, limit, ct), token);
+
+    // This only finds candidates. The grant checks the job again.
+    public Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit,
+        CancellationToken token)
+    {
+        RequirePage(tenant, partition, after, limit);
+        return store.ReadAsync(async (jobs, ct) =>
+        {
+            var now = await jobs.ReadTimeAsync(ct);
+            var page = await jobs.ReadWaitingAsync(tenant, partition, after, limit, ct);
+            return new QueuedWorkerJobPage(page.Where(row => row.Deadline > now && row.AttemptNumber < int.MaxValue)
+                .Select(row => new QueuedWorkerJob(row.Job, row.AttemptNumber, row.TakenSlots)).ToArray(),
+                page.Length == limit ? page[^1].Job : null);
+        }, token);
+    }
+
+    public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? scheduleType, CancellationToken token) =>
+        store.ReadAsync<QueuedWorkerDispatch?>(async (jobs, ct) =>
+        {
+            var job = candidate.Job;
+            if (job.Creation != 1 || await jobs.ReadJobAsync(job, ct) is not var (actor, stored) || !actor.State.StartsJobs ||
+                !Waits(stored, candidate.PriorAttempt) || stored.Deadline <= await jobs.ReadTimeAsync(ct)) return null;
+
+            // A workflow created this actor from its own checkpoint. Its birth, and its parent while attached, must still be the same at entry.
+            var generatedBirth = actor.Generated && new InstanceRef(job.Actor).ChildAddress && CreationProtocol.IsPhysicalAddress(job.Actor);
+            WorkerGeneratedChild? generated = null;
+            WorkerJobOrigin? detachedFrom = null;
+            if (stored.Origin != OwnOrigin(job))
+            {
+                if (!generatedBirth || actor.Parent is not null || stored.Origin.Actor == job.Actor ||
+                    stored.Origin.Partition != new InstanceRef(stored.Origin.Actor).Partition) return null;
+                detachedFrom = stored.Origin;
+            }
+            else if (actor.Parent is { } parent)
+            {
+                if (!generatedBirth || !IsChildOf(job, parent) || await jobs.ReadParentAsync(job, parent, ct) is not { } attached) return null;
+                generated = new(actor.Fingerprint, attached);
+            }
+            else if (generatedBirth) generated = new(actor.Fingerprint, null);
+
+            if (await jobs.ReadTicketAsync(job, ct) is not { } message ||
+                RootJobTicket.Read(message, job.Actor, actor.Model, timed: true) is not { } ticket ||
+                ticket.Key != job.Key || ticket.Deadline != stored.Deadline) return null;
+            var state = actor.Model == scheduleType ? await jobs.ReadActorStateAsync(job, ct) : null;
+            return new(candidate, actor.Model, ticket.Arguments, message.Payload!, Binding(actor, generated), stored.Deadline, state, detachedFrom);
+        }, token);
+
+    public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease,
+        CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(worker);
+        if (!FoundationMetadataLimits.FitsLiveWaitName(worker)) throw new ArgumentException("Invalid worker identity.", nameof(worker));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        var leaseMs = Milliseconds(lease, nameof(lease));
+        var job = dispatch.Queued.Job;
+        return store.WriteAsync<WorkerJobGrant?>(async (jobs, ct) =>
+        {
+            if (!await HoldsParentAsync(jobs, job, dispatch.Binding.Generated, ct)) return null;
+            if (await HoldAsync(jobs, job, ct) is not var (actor, stored) || !actor.State.StartsJobs ||
+                !Waits(stored, dispatch.Queued.PriorAttempt) || stored.AttemptNumber == int.MaxValue ||
+                stored.Origin != (dispatch.DetachedOrigin ?? OwnOrigin(job))) return null;
+            if (await jobs.HoldTicketAsync(job, actor, stored.Deadline, ct) is not { } ticket || ticket.Payload != dispatch.TicketPayload) return null;
+            if (dispatch.Binding.Generated is { } generated &&
+                !(MatchesBirth(actor, generated) && Binding(actor, generated).Matches(dispatch.Binding))) return null;
+
+            var taken = await jobs.ReadTakenSlotsAsync(stored.Origin, limit, ct);
+            if (taken.Length == limit) return null;
+            var now = await jobs.ReadTimeAsync(ct);
+            if (now >= stored.Deadline) return null;
+            var grant = new WorkerJobGrant(job, stored.Origin, worker, Guid.NewGuid().ToString("N"), FirstFreeSlot(taken),
+                stored.AttemptNumber + 1, Math.Min(checked(now + leaseMs), stored.Deadline), stored.Deadline);
+            return await jobs.TryAssignAsync(grant, ct) ? grant : null;
+        }, token);
+    }
+
+    public Task<WorkerCallbackBinding?> ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token,
+        WorkerCallbackBinding? deniedBinding = null, string? expectedPayload = null) =>
+        store.WriteAsync(async (jobs, ct) =>
+        {
+            if (await ReadEntryAsync(jobs, grant, expectedPayload, deniedBinding?.Generated, ct) is not { Binding: var binding }) return null;
+            if (deniedBinding is null) return binding;
+            // A denied predicate cannot spend the grant. Return fresh facts only for the same live route.
+            return binding.Generated is null && binding.MatchesRoute(deniedBinding) && !binding.Matches(deniedBinding) ? binding : null;
+        }, token);
+
+    // An attempt enters once, before its worker runs the job's code.
+    public Task<WorkerEntryResult> TryEnterAsync(WorkerJobGrant grant, WorkerCallbackBinding expected, string? expectedPayload,
+        CancellationToken token) =>
+        store.WriteAsync(async (jobs, ct) =>
+        {
+            if (await ReadEntryAsync(jobs, grant, expectedPayload, expected.Generated, ct) is not var (binding, target, ticket, now)) return default;
+            if (!binding.Matches(expected))
+                return binding.Generated is null && binding.MatchesRoute(expected) ? new(Changed: binding) : default;
+            await jobs.EnterAsync(grant.Job, now, ct);
+            return new WorkerEntryResult(Entered: new(binding, target, ticket));
+        }, token);
+
+    // The returned horizon is the worker's next expected value. A replay of an older acknowledgement
+    // can observe the current horizon while the exact attempt is still live.
+    public Task<WorkerJobGrant?> TryRenewWorkerGrantAsync(WorkerJobGrant grant, TimeSpan lease, CancellationToken token)
+    {
+        var leaseMs = Milliseconds(lease, nameof(lease));
+        return store.WriteAsync(async (jobs, ct) =>
+        {
+            var job = grant.Job;
+            if (await HoldAsync(jobs, job, ct) is not var (actor, stored) || !actor.State.KeepsJobs || !Matches(stored, grant) ||
+                stored.HasPendingResult || stored.LeaseUntil is not { } current || grant.LeaseUntil > current ||
+                await jobs.HoldTicketAsync(job, actor, stored.Deadline, ct) is null) return null;
+
+            var now = await jobs.ReadTimeAsync(ct);
+            if (now >= current || now >= stored.Deadline) return null;
+            if (grant.LeaseUntil < current) return grant with { LeaseUntil = current };
+            var until = now + Math.Min(leaseMs, stored.Deadline - now);
+            if (until <= current) return grant;
+            await jobs.RenewLeaseAsync(job, until, ct);
+            return grant with { LeaseUntil = until };
+        }, token);
+    }
+
+    public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) =>
+        ReleaseAsync(grant, (now, stored) => WorkerJobGrant.MayRelease(now, stored.Deadline, stored.LeaseUntil, stored.HasPendingResult), token);
+
+    public Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) =>
+        ReleaseAsync(grant, (now, stored) => now < stored.LeaseUntil && !stored.HasPendingResult, token);
+
+    // The job keeps its deadline, and the next attempt competes for a slot again. The old attempt can't be used any more.
+    private Task<bool> ReleaseAsync(WorkerJobGrant grant, Func<long, StoredWorkerJob, bool> mayRelease, CancellationToken token) =>
+        store.WriteAsync(async (jobs, ct) =>
+        {
+            if (await HoldAsync(jobs, grant.Job, ct) is not var (actor, stored) || !actor.State.KeepsJobs || !Matches(stored, grant) ||
+                !mayRelease(await jobs.ReadTimeAsync(ct), stored) ||
+                actor.State.Parked && await jobs.HoldTicketAsync(grant.Job, actor, stored.Deadline, ct) is null) return false;
+            await jobs.ReleaseAsync(grant.Job, ct);
+            return true;
+        }, token);
+
+    // The grant authorizes a worker to save its result. Only the owner of the partition can accept it.
+    public Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token)
+    {
+        if (!IsOutcomeOf(grant, outcome)) return Task.FromResult(StageWorkerCompletion.Refused);
+        var payload = JobResultEncoding.Payload(outcome);
+        return store.WriteAsync(async (jobs, ct) =>
+        {
+            var job = grant.Job;
+            var held = await jobs.HoldJobAsync(job, ct);
+            if ((held?.Job ?? await jobs.ReadSettledJobAsync(job, ct)) is not { } stored) return StageWorkerCompletion.Refused;
+            if (stored.Receipt is { } receipt)
+                return MatchesReceipt(stored, receipt, grant, await jobs.ReadTimeAsync(ct), Digest(payload))
+                    ? StageWorkerCompletion.AlreadyAccepted : StageWorkerCompletion.Refused;
+
+            if (held?.Actor is not { State.KeepsJobs: true } actor || !Registers(actor, job) || !Matches(stored, grant) || stored.EnteredAt is null ||
+                await jobs.HoldTicketAsync(job, actor, stored.Deadline, ct) is null) return StageWorkerCompletion.Refused;
+            var now = await jobs.ReadTimeAsync(ct);
+            if (now >= stored.LeaseUntil || now >= stored.Deadline) return StageWorkerCompletion.Refused;
+            if (stored.HasPendingResult)
+                return await jobs.ReadPendingResultAsync(job, ct) == payload ? StageWorkerCompletion.AlreadyStaged : StageWorkerCompletion.Refused;
+            if (outcome.Error == JobResultEncoding.DeadlineError) return StageWorkerCompletion.Refused;
+            await jobs.SavePendingResultAsync(job, payload, ct);
+            return StageWorkerCompletion.Staged;
+        }, token);
+    }
+
+    // The cursor comes from the whole page, so that a page of suspended workflows doesn't stop the sweep.
+    public Task<StagedWorkerCompletionPage> ReadStagedWorkerCompletionsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit,
+        CancellationToken token)
+    {
+        RequirePage(tenant, partition, after, limit);
+        return store.ReadAsync(async (jobs, ct) =>
+        {
+            var now = await jobs.ReadTimeAsync(ct);
+            var page = await jobs.ReadPendingAsync(tenant, partition, after, limit, ct);
+            return new StagedWorkerCompletionPage(
+                page.Where(row => row is { Actor.AcceptsResults: true } && row.Grant.Deadline > now).Select(row => row.Grant).ToArray(),
+                page.Length == limit ? page[^1].Grant.Job : null);
+        }, token);
+    }
+
+    public Task<ExpiredWorkerGrantPage> ReadExpiredWorkerGrantsAsync(string tenant, int originPartition, ActiveWorkerCursor? after, int limit,
+        CancellationToken token)
+    {
+        RequireLimit(limit);
+        return store.ReadAsync(async (jobs, ct) =>
+        {
+            var now = await jobs.ReadTimeAsync(ct);
+            var page = await jobs.ReadAssignedAsync(tenant, originPartition, after, limit, ct);
+            return new ExpiredWorkerGrantPage(
+                page.Where(row => WorkerJobGrant.MayRelease(now, row.Grant.Deadline, row.Grant.LeaseUntil, row.HasPendingResult))
+                    .Select(row => row.Grant).ToArray(),
+                page.Length == limit ? new(page[^1].Grant.Origin.Actor, page[^1].Grant.Origin.Creation, page[^1].Grant.Slot) : null);
+        }, token);
+    }
+
+    public async Task<int> SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token)
+    {
+        if (limit is < 1 or > 64) throw new ArgumentOutOfRangeException(nameof(limit));
+        // An idle host sweeps every second. On SQLite a write transaction would keep every other writer out.
+        if (!await store.ReadAsync(async (jobs, ct) => await jobs.HasExpiredReceiptAsync(tenant, await jobs.ReadTimeAsync(ct), ct), token)) return 0;
+        return await store.WriteAsync(async (jobs, ct) => await jobs.DeleteReceiptsAsync(tenant, await jobs.ReadTimeAsync(ct), limit, ct), token);
+    }
+
+    /// <summary>
+    /// Accepts a worker's result inside the commit of the partition's owner. The payload is the accepted one, or null when it is not known here.
+    /// </summary>
+    /// <param name="submitted">The result that the worker reports, or null to take the one that it saved.</param>
+    internal static async Task<(WorkerResultDisposition Disposition, string? Payload)> SettleAsync(IWorkerAssignmentTransaction jobs,
+        WorkerJobGrant grant, JobFinished? submitted, TimeSpan receiptRetention, CancellationToken token)
+    {
+        var job = grant.Job;
+        var receiptMs = Milliseconds(receiptRetention, nameof(receiptRetention));
+        var payload = submitted is null ? null : JobResultEncoding.Payload(submitted);
+        var held = await jobs.HoldJobAsync(job, token);
+        if ((held?.Job ?? await jobs.ReadSettledJobAsync(job, token)) is not { } stored) return default;
+        if (stored.Receipt is { } receipt)
+            return MatchesReceipt(stored, receipt, grant, await jobs.ReadTimeAsync(token), payload is null ? null : Digest(payload))
+                ? (WorkerResultDisposition.AlreadyAccepted, payload) : default;
+
+        // Only the deadline's own message records a timeout, so that a report can't use its reserved error.
+        if (submitted?.Error == JobResultEncoding.DeadlineError || held?.Actor is not { State.AcceptsResults: true } actor || !Registers(actor, job) ||
+            !Matches(stored, grant) || stored.EnteredAt is null || payload is null && !stored.HasPendingResult ||
+            await jobs.HoldTicketAsync(job, actor, stored.Deadline, token) is null) return default;
+        var now = await jobs.ReadTimeAsync(token);
+        if (!WorkerJobGrant.MaySettle(now, stored.Deadline, stored.LeaseUntil, fromStoredResult: payload is null)) return default;
+
+        var pending = stored.HasPendingResult ? await jobs.ReadPendingResultAsync(job, token) : null;
+        if (pending is not null && payload is not null && pending != payload) return default;
+        payload ??= pending!;
+        if (payload == JobResultEncoding.Payload(new(job.Key, null, JobResultEncoding.DeadlineError)) ||
+            actor.State.Parked && !FoundationMetadataLimits.FitsContent(payload)) return default;
+        await jobs.AcceptResultAsync(job, actor, payload, new(checked(now + receiptMs), Digest(payload)), token);
+        return (WorkerResultDisposition.Accepted, payload);
+    }
+
+    internal static bool IsOutcomeOf(WorkerJobGrant grant, JobFinished outcome) =>
+        outcome.Key == grant.Job.Key && (outcome.Result is null) != (outcome.Error is null);
+
+    private static async Task<(WorkerCallbackBinding Binding, InstanceRef Target, JobTicket Ticket, long Now)?> ReadEntryAsync(
+        IWorkerAssignmentTransaction jobs, WorkerJobGrant grant, string? expectedPayload, WorkerGeneratedChild? generated, CancellationToken token)
+    {
+        var job = grant.Job;
+        if (!await HoldsParentAsync(jobs, job, generated, token) ||
+            await HoldAsync(jobs, job, token) is not var (actor, stored) || !actor.State.StartsJobs ||
+            !Matches(stored, grant) || stored.EnteredAt is not null || !MatchesBirth(actor, generated) ||
+            await jobs.HoldTicketAsync(job, actor, stored.Deadline, token) is not { } message ||
+            expectedPayload is not null && message.Payload != expectedPayload ||
+            RootJobTicket.Read(message, job.Actor, actor.Model, timed: true) is not { } ticket) return null;
+        var now = await jobs.ReadTimeAsync(token);
+        return now < stored.LeaseUntil && now < stored.Deadline ? (Binding(actor, generated), message.Target, ticket, now) : null;
+    }
+
+    private static async Task<bool> HoldsParentAsync(IWorkerAssignmentTransaction jobs, WorkerJobIdentity job, WorkerGeneratedChild? generated,
+        CancellationToken token) =>
+        generated?.Parent is not { } parent || IsChildOf(job, parent.Actor) && await jobs.HoldParentAsync(job, parent.Actor, token) == parent;
+
+    private static bool IsChildOf(WorkerJobIdentity job, string parent) =>
+        parent != job.Actor && new InstanceRef(job.Actor).ChildAddress && CreationProtocol.IsPhysicalAddress(job.Actor);
+
+    private static async Task<(StoredJobActor Actor, StoredWorkerJob Job)?> HoldAsync(IWorkerAssignmentTransaction jobs, WorkerJobIdentity job,
+        CancellationToken token) =>
+        await jobs.HoldJobAsync(job, token) is { } held && Registers(held.Actor, job) ? held : null;
+
+    private static bool Registers(StoredJobActor actor, WorkerJobIdentity job) =>
+        JobRegistry.Read(actor.Jobs).Contains(new JobRegistration(job.Key, job.Generation));
+
+    private static bool Waits(StoredWorkerJob stored, int priorAttempt) =>
+        stored is { Slot: null, Receipt: null } && stored.AttemptNumber == priorAttempt;
+
+    private static bool Matches(StoredWorkerJob stored, WorkerJobGrant grant) =>
+        stored.Slot == grant.Slot && MatchesAttempt(stored, grant);
+
+    private static bool MatchesAttempt(StoredWorkerJob stored, WorkerJobGrant grant) =>
+        stored.Worker == grant.Worker && stored.Attempt == grant.Attempt && stored.AttemptNumber == grant.AttemptNumber &&
+        stored.Deadline == grant.Deadline && stored.Origin == grant.Origin;
+
+    private static bool MatchesReceipt(StoredWorkerJob stored, WorkerResultReceipt receipt, WorkerJobGrant grant, long now, byte[]? digest) =>
+        now < receipt.Until && MatchesAttempt(stored, grant) && (digest is null || receipt.Digest.AsSpan().SequenceEqual(digest));
+
+    private static bool MatchesBirth(StoredJobActor actor, WorkerGeneratedChild? generated) =>
+        actor.Parent == generated?.Parent?.Actor && (generated is null || actor.Generated);
+
+    private static WorkerCallbackBinding Binding(StoredJobActor actor, WorkerGeneratedChild? generated) =>
+        new(actor.Reference, actor.Model, actor.TypeData, actor.Labels, actor.Parent, actor.Fault,
+            generated is null ? null : generated with { BirthFingerprint = actor.Fingerprint });
+
+    private static WorkerJobOrigin OwnOrigin(WorkerJobIdentity job) => new(job.Tenant, job.Partition, job.Actor, job.Creation);
+
+    private static int FirstFreeSlot(int[] taken)
+    {
+        var slot = 1;
+        foreach (var used in taken)
+        {
+            if (used != slot) break;
+            slot++;
+        }
+        return slot;
+    }
+
+    private static byte[] Digest(string payload) => SHA256.HashData(Encoding.UTF8.GetBytes(payload));
+
+    private static long Milliseconds(TimeSpan time, string name)
+    {
+        var milliseconds = checked((long)time.TotalMilliseconds);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(milliseconds, name);
+        return milliseconds;
+    }
+
+    private static void RequireLimit(int limit)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, MostPerPage);
+    }
+
+    private static void RequirePage(string tenant, int partition, WorkerJobIdentity? after, int limit)
+    {
+        RequireLimit(limit);
+        if (after is not null && (after.Tenant != tenant || after.Partition != partition))
+            throw new ArgumentException("The cursor must use the requested tenant and partition.", nameof(after));
+    }
+}

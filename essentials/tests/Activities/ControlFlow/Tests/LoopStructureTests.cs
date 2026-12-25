@@ -5,12 +5,13 @@ using Xunit;
 using DoActivity = Elsa.Activities.Do.Activities.Do;
 using ForActivity = Elsa.Activities.For.Activities.For;
 using ForEachActivity = Elsa.Activities.ForEach.Activities.ForEach;
+using ParallelForEachActivity = Elsa.Activities.ParallelForEach.Activities.ParallelForEach;
 using WhileActivity = Elsa.Activities.While.Activities.While;
 
 namespace Elsa.Activities.ControlFlow.Tests;
 
 /// <summary>
-/// The four loop activities share one structure handler and one navigator, parameterized by loop. These tests
+/// The loop activities share one structure handler and one navigator, parameterized by loop. These tests
 /// pin each loop's own structure kind and the compiled payload bytes that feed executable content hashes.
 /// </summary>
 public sealed class LoopStructureTests : IDisposable
@@ -24,7 +25,7 @@ public sealed class LoopStructureTests : IDisposable
         _provider = services.BuildServiceProvider();
     }
 
-    public static TheoryData<string> Loops => ["Do", "For", "ForEach", "While"];
+    public static TheoryData<string> Loops => ["Do", "For", "ForEach", "ParallelForEach", "While"];
 
     public void Dispose() => _provider.Dispose();
 
@@ -54,6 +55,7 @@ public sealed class LoopStructureTests : IDisposable
         "Do" => (DoActivity.StructureKind, DoActivity.BodySlotName),
         "For" => (ForActivity.StructureKind, ForActivity.BodySlotName),
         "ForEach" => (ForEachActivity.StructureKind, ForEachActivity.BodySlotName),
+        "ParallelForEach" => (ParallelForEachActivity.StructureKind, ParallelForEachActivity.BodySlotName),
         "While" => (WhileActivity.StructureKind, WhileActivity.BodySlotName),
         _ => throw new ArgumentOutOfRangeException(nameof(loop), loop, null)
     };

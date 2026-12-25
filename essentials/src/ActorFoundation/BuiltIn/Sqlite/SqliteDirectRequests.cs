@@ -217,14 +217,13 @@ public static partial class SqliteEmbeddedHosting
 
             public async Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token)
             {
+                var start = RootStart.FromRequest(request, spec);
                 if (protectRootStart is null)
-                    return await WriteAsync(request.Tenant, RootAdmissionKind.Start, (admission, attempt, ct) =>
-                        admission.StartRequestAsync(request, spec, ct, attempt), token);
-                if (!request.IsOpen)
-                    throw new ArgumentException("A held SQLite start requires an open caller bound to its tenant.", nameof(request));
-                var start = new ProtectedStart(request.Tenant, request.Caller.Id, spec, request.KeepFor, new(request.Address, request.Caller.Deadline));
+                    return (await WriteAsync(request.Tenant, RootAdmissionKind.Start, (admission, attempt, ct) =>
+                        admission.StartAsync(start, ct, attempt), token))?.Actor?.Id;
+                var guarded = new ProtectedStart(start.Tenant, start.Operation, spec, start.KeepFor, start.Reply);
                 var result = await OnWriteWorkerAsync(
-                    () => ProtectedStarts.AdmitAsync(start, protectRootStart, token, token, WakeStartedActor), token);
+                    () => ProtectedStarts.AdmitAsync(guarded, protectRootStart, token, token, WakeStartedActor), token);
                 return result?.Actor?.Id;
             }
 
@@ -327,10 +326,13 @@ public static partial class SqliteEmbeddedHosting
                 WriteAsync(scope.Tenant, RootAdmissionKind.Input, (admission, attempt, ct) =>
                     admission.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, attempt, ct), token);
 
-            public Task<HeldRootAdmission> SendAsync(HeldRootRequest request, string reference, string kind, string? payload,
-                CancellationToken token) =>
-                WriteAsync(request.Tenant, RootAdmissionKind.Input, (admission, attempt, ct) =>
-                    admission.SendRequestAsync(request, reference, kind, payload, ct, attempt), token);
+            public async Task<HeldRootAdmission> SendAsync(HeldRootRequest request, string reference, string kind, string? payload,
+                CancellationToken token)
+            {
+                if (DirectMessage.FromRequest(request, reference, kind, payload) is not { } message) return HeldRootAdmission.Refused;
+                return (await WriteAsync(request.Tenant, RootAdmissionKind.Input, (admission, attempt, ct) =>
+                    admission.SendAsync(message, ct, attempt), token)).ForCaller();
+            }
 
             internal Task<Contract.Admission?> OperateAsync(Contract.ActorRef actor, string kind, Contract.OperatorCommand command,
                 HeldRootRequest request, CancellationToken token) =>

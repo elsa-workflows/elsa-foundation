@@ -10,6 +10,7 @@ using IfActivity = Elsa.Activities.If.Activities.If;
 using SwitchActivity = Elsa.Activities.Switch.Activities.Switch;
 using WhileActivity = Elsa.Activities.While.Activities.While;
 using DoActivity = Elsa.Activities.Do.Activities.Do;
+using ParallelForEachActivity = Elsa.Activities.ParallelForEach.Activities.ParallelForEach;
 using ParallelActivity = Elsa.Activities.Parallel.Activities.Parallel;
 
 namespace Elsa.Activities.ControlFlow.Tests;
@@ -218,6 +219,62 @@ public sealed class CompositeConformanceTests
             if (size == 1_001) Assert.Equal("foreach.items.limit", transition?.Fault?.Code);
             else Assert.Equal("Done", transition?.Outcome);
             Assert.Empty(run.Running);
+            return Task.CompletedTask;
+        }));
+
+    [Fact]
+    public Task ParallelForEach_fills_its_window_in_item_order_and_counts_each_pass_once() =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<ParallelForEachActivity>(() => new(), run =>
+        {
+            var inputs = Body(ParallelForEachActivity.BodySlotName, new Dictionary<string, JsonElement>
+                { ["Collection"] = Encode(new[] { "a", "b", "c", "d" }), ["MaxDegreeOfParallelism"] = Encode(2) });
+            Assert.Null(run.StartComposite(Context, inputs));
+            Assert.Equal(["a", "b"], Items());
+            var (a, b) = (run.Running[0], run.Running[1]);
+            Assert.Equal(1, b.Variables["currentIndex"].GetInt32());
+
+            // The second pass ends first, and its Break ends that pass only.
+            Assert.Null(run.CompleteChild(Context, inputs, Completed(b) with { Outcomes = ["Done", "Break"] }));
+            Assert.Equal(["a", "c"], Items());
+            Assert.NotNull(run.PrepareRetry(a));
+            Assert.Null(run.PrepareRetry(b));
+            Assert.Null(run.PrepareRetry(a with { Variables = b.Variables }));
+
+            Assert.Null(run.CompleteChild(Context, inputs, Completed(a)));
+            Assert.Equal(["c", "d"], Items());
+            Assert.Null(run.CompleteChild(Context, inputs, Completed(run.Running[0])));
+            Assert.Equal("Done", run.CompleteChild(Context, inputs, Completed(Assert.Single(run.Running)))?.Outcome);
+            return Task.CompletedTask;
+
+            string?[] Items() => run.Running.Select(pass => pass.Variables["currentItem"].GetString()).ToArray();
+        }));
+
+    [Theory]
+    [InlineData(null, 16, null)]
+    [InlineData(0, 16, null)]
+    [InlineData(1_001, 16, "parallelforeach.items.limit")]
+    [InlineData(3, 0, "parallelforeach.degree.invalid")]
+    [InlineData(3, 65, "parallelforeach.degree.invalid")]
+    public Task ParallelForEach_completes_without_items_and_refuses_values_outside_its_limits(int? size, int degree, string? fault) =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<ParallelForEachActivity>(() => new(), run =>
+        {
+            var items = size.HasValue ? Enumerable.Range(0, size.Value).ToArray() : null;
+            var transition = run.StartComposite(Context, Body(ParallelForEachActivity.BodySlotName, new Dictionary<string, JsonElement>
+                { ["Collection"] = Encode(items), ["MaxDegreeOfParallelism"] = Encode(degree) }));
+            Assert.Equal(fault, transition?.Fault?.Code);
+            if (fault is null) Assert.Equal("Done", transition?.Outcome);
+            Assert.Empty(run.Running);
+            return Task.CompletedTask;
+        }));
+
+    [Fact]
+    public Task ParallelForEach_starts_sixteen_passes_when_no_degree_is_set() =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<ParallelForEachActivity>(() => new(), run =>
+        {
+            Assert.Null(run.StartComposite(Context, Body(ParallelForEachActivity.BodySlotName, new Dictionary<string, JsonElement>
+                { ["Collection"] = Encode(Enumerable.Range(0, 20)), ["ExposeIndex"] = Encode(false) })));
+            Assert.Equal(16, run.Running.Count);
+            Assert.All(run.Running, pass => Assert.False(pass.Variables.ContainsKey("currentIndex")));
             return Task.CompletedTask;
         }));
 

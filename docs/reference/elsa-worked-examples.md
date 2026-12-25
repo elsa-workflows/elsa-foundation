@@ -135,22 +135,6 @@ PersistenceShellFeatureBase<TDbContext>
 
 Each level added to or specialised the level above it through compile-time inheritance, never through peer references. The leaf was the activated feature; intermediate levels were abstract.
 
-## Dual-integration smell: Elsa.Http and Elsa.Expressions.JavaScript
-
-Instantiates framework §2.14.
-
-The former Elsa HTTP module directly brought in JavaScript-engine dependencies because some HTTP functionality exposed JavaScript functions that belonged to the HTTP domain.
-
-That violates framework §2.14: a consumption-shape that depends on two external systems is a boundary smell. The JS-functions-in-HTTP code became its own consumption-shape module:
-
-- `Elsa.Http` - HTTP integration.
-- `Elsa.Expressions.JavaScript` - JavaScript expression integration.
-- `Elsa.Http.JavaScript` - consumption-shape that exposes HTTP-specific functions to JavaScript.
-
-Consumers who want HTTP without JavaScript reference only `Elsa.Http`.
-
-Status: resolved in the 2026-05-19 refactor session by extracting `Elsa.Http.JavaScript` under the framework §2.2 secondary-domain naming rule.
-
 ## Adapter pattern: IJavaScriptExecutionContext over Jint
 
 Instantiates framework §2.7.
@@ -183,20 +167,6 @@ Both phases may carry a shared `.Core` data record describing a contributed func
 The declarations cluster uses the Contributor kind: contributors receive `IJavaScriptDeclarationsContributionContext` and act on it.
 
 The script-evaluation cluster uses PreProcessor/PostProcessor because `OnEvaluatingScript` and `OnScriptEvaluated` are a before/after pair. Both act on the live `IJavaScriptExecutionContext`.
-
-A single feature may implement several of these interfaces, such as `Elsa.Http.JavaScript` implementing both design-time declarations and runtime bindings.
-
-## Elsa.Http.JavaScript naming walkthrough
-
-Instantiates framework §2.2.
-
-The decision was to name the cross-cutting module `Elsa.Http.JavaScript`, not `Elsa.JavaScript.Http`.
-
-The cross-cutting module contributes function declarations and function bindings for HTTP-domain concepts. Those are HTTP models. The JavaScript side ships only consumer machinery.
-
-The model-owning domain wins the prefix: HTTP owns the models and JavaScript is the consumer, so the name is `Elsa.Http.JavaScript`.
-
-The reverse form would force `Elsa.JavaScript` to grow one sub-branch per model-owning domain it exposes to JavaScript. That is the junk-drawer anti-pattern framework §2.2 prevents.
 
 ## Sync contributor pattern: IEntityModelCreatingHandler
 
@@ -489,4 +459,4 @@ Supports Elsa §E5. Moved verbatim from Elsa constitution v5.0.0. The two-versio
 
 **Reversibility.** If, e.g., `Elsa.Serialization.Newtonsoft` and `Elsa.Serialization.SystemText` become demanded by applications outside Elsa, they could graduate into separately published features that Elsa's other features pull in via NuGet. The packaging is reversible per framework §2.16 (refactor-cost test) — preserving NuGet identity insulates consumers from the restructuring.
 
-**Minimum project size (framework §2.16.1 — Elsa interpretive note).** Elsa's tree intentionally contains many sub-100-LoC projects; the 2026-07-04 audit ([MD-5 amendment report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-w21-md5-minimum-project-size-amendment.md)) found all 13 of them exempt under the §2.16.1 exemption test, so the guidance ratifies the current shape rather than triggering a merge campaign. An exemption permits a small project; it does not require one: the 2026-09 maintainability pass merged eight of them into their parents where no dependency-direction or packaging reason held them apart. Worked examples per exception class: contracts-only `.Core` seams (`Elsa.Locking.Core`, `Elsa.Caching.Core`), primitives projects (`Elsa.Primitives.Hosting`), provider leaves (`Elsa.Locking.FileSystem`), the §E2.7 migration boundary, Layer-2 helpers (`Elsa.Serialization.Newtonsoft`), and independently-composable `[ShellFeature]` units / cross-domain contribution seams (`Elsa.Http.JavaScript`). The migration-boundary class currently has no live example: the audit's example, `Elsa3.Activities.Design.Import`, measured 56 lines then and has since grown past two thousand, so it no longer needs the exemption, and no Elsa 3 project is under the threshold today. The class stays valid for future boundary projects. New sub-100-LoC projects that fit none of the six classes need the one-sentence justification of §2.16.1.
+**Minimum project size (framework §2.16.1 — Elsa interpretive note).** Elsa's tree intentionally contains many sub-100-LoC projects; the 2026-07-04 audit ([MD-5 amendment report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-w21-md5-minimum-project-size-amendment.md)) found all 13 of them exempt under the §2.16.1 exemption test, so the guidance ratifies the current shape rather than triggering a merge campaign. An exemption permits a small project; it does not require one: the 2026-09 maintainability pass merged eight of them into their parents where no dependency-direction or packaging reason held them apart. Worked examples per exception class: contracts-only `.Core` seams (`Elsa.Locking.Core`, `Elsa.Caching.Core`), primitives projects (`Elsa.Primitives.Hosting`), provider leaves (`Elsa.Locking.FileSystem`), the §E2.7 migration boundary, Layer-2 helpers (`Elsa.Serialization.Newtonsoft`), and independently-composable `[ShellFeature]` units / cross-domain contribution seams. The migration-boundary class currently has no live example: the audit's example, `Elsa3.Activities.Design.Import`, measured 56 lines then and has since grown past two thousand, so it no longer needs the exemption, and no Elsa 3 project is under the threshold today. The class stays valid for future boundary projects. New sub-100-LoC projects that fit none of the six classes need the one-sentence justification of §2.16.1.

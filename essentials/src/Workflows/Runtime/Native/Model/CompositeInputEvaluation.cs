@@ -85,6 +85,7 @@ public sealed partial class CompositeContext
             !ReferenceEquals(_failure, failure) || !JsonNode.DeepEquals(_state, state) ||
             (child is null ? state is not null : state is null)
                 ? null
-                : new(_reads, child is null ? null : child with { Result = child.Result?.DeepClone() });
+                // Without the child's result: a loop's callback never reads it, and the state may not be where the result is kept.
+                : new(_reads, child is null ? null : child with { Result = null });
     }
 }

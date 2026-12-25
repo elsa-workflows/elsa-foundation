@@ -150,7 +150,9 @@ function OrderEditor({ order }: { order: Order }) {
 - `openStudioWorkspaceTab(path)` opens an in-app path in a tab (or focuses the tab that shows it) and
   returns false on hosts without workspace tabs. `isStudioWorkspaceTabClick(event)` is the Alt-click
   gesture; leave Ctrl/Cmd, Shift and middle clicks to the browser.
-- Navigation guards receive `StudioNavigationRequest.intent`: `navigate`, `close`, or `probe`. Cancel
+- `useStudioUnsavedChanges({ dirty, saving, dialogs, subject })` protects a screen with a form. It covers
+  navigation, closing the tab and closing the browser. A screen with other needs handles the event itself:
+  navigation guards receive `StudioNavigationRequest.intent`: `navigate`, `close`, or `probe`. Cancel
   a `probe` when the screen holds unsaved or pending work, but never prompt or change UI for it; the
   host uses it to mark background tabs.
 - Effects mount again when a tab returns. An effect that loads data and seeds editable state (a draft,

@@ -185,7 +185,7 @@ public static partial class SqliteEmbeddedHosting
             {
                 try
                 {
-                    List<Task> loops = [watchdog.RunAsync(stop), ExpiredRowSweep.RunAsync(store, RecordLoopError, stop)];
+                    List<Task> loops = [watchdog.RunAsync(stop, RecordLoopError), ExpiredRowSweep.RunAsync(store, RecordLoopError, stop)];
                     // Only a shipped store has the public event tables.
                     if (shipped) loops.Add(RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop));
                     if (jobWorkers is not null) loops.Add(RunJobWorkersAsync(jobWorkers, stop));
@@ -200,7 +200,7 @@ public static partial class SqliteEmbeddedHosting
             async Task RunJobWorkersAsync(JobWorkers workers, CancellationToken stop)
             {
                 await workersReady!.Task.WaitAsync(stop);
-                await workers.RunAsync(store, (ActorAdapter)adapter, workerResults!.AcceptStagedAsync, partitions,
+                await workers.RunAsync(store.WorkerJobs, (ActorAdapter)adapter, workerResults!.AcceptStagedAsync, partitions,
                     scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
                     RecordLoopError, options.PollInterval, stop);
             }

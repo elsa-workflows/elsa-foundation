@@ -5,6 +5,7 @@ using Elsa.Workflows.Design.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using ParallelActivity = Elsa.Activities.Parallel.Activities.Parallel;
+using ParallelForEachActivity = Elsa.Activities.ParallelForEach.Activities.ParallelForEach;
 
 namespace Elsa.Activities.ControlFlow.Tests;
 
@@ -51,13 +52,13 @@ public sealed class ChildTimeRelationTests : IDisposable
             var pair = handler.RelateChildren(node, "first", "second");
             var expected = handler.Kind switch
             {
-                ParallelActivity.StructureKind => ActivityChildTimeRelation.Unordered,
+                ParallelActivity.StructureKind or ParallelForEachActivity.StructureKind => ActivityChildTimeRelation.Unordered,
                 "elsa.if.structure" or "elsa.switch.structure" => ActivityChildTimeRelation.MutuallyExclusive,
                 _ => ActivityChildTimeRelation.FirstBeforeSecond // the loops: one body, passes in turn
             };
             Assert.Equal(expected, pair);
-            // No child of these structures runs twice at once within one run.
-            Assert.Equal(ActivityChildTimeRelation.FirstBeforeSecond, handler.RelateChildren(node, "body", "body"));
+            // Only a ParallelForEach runs a child twice at once within one run.
+            Assert.Equal(handler.Kind == ParallelForEachActivity.StructureKind ? ActivityChildTimeRelation.Unordered : ActivityChildTimeRelation.FirstBeforeSecond, handler.RelateChildren(node, "body", "body"));
             Assert.True(handler.CompletesAfterItsChildren(node));
         }
     }

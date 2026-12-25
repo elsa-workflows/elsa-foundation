@@ -12,6 +12,6 @@ per item, under its own iteration id. When a pass completes it schedules the nex
 scheduling the body.
 
 The runtime activity class (`Activities/ForEach.cs`) references only the runtime contract surface. The
-design-side `LoopStructureHandler` (`../Loops/`, shared by the four loops) references
+design-side `LoopStructureHandler` (`../Loops/`, shared by the loops) references
 `Elsa.Workflows.Design.Core`. The activity module bridges both `.Core` sub-domains;
 `Elsa.Workflows.Runtime.*` never references `Elsa.Workflows.Design.*` (Elsa §E2.2).

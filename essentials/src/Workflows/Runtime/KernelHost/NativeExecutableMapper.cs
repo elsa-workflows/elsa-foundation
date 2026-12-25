@@ -1286,7 +1286,7 @@ public static partial class NativeExecutableMapper
                 case RuntimeInputBindingSource.WorkflowRequest or RuntimeInputBindingSource.WorkflowRequestMember:
                     return RequestRead(binding.WorkflowRequest!.MemberKey, binding.WorkflowRequest.Path, segments, node, input, scope);
                 case RuntimeInputBindingSource.ActivityResult or RuntimeInputBindingSource.ActivityResultMember:
-                    // Native keeps one result per node, so a read of a result an iteration scoped reads the latest.
+                    // Native keeps a result with the loop pass its node ran in, so the read names no scope.
                     var result = binding.ActivityResult!;
                     return ResultRead(result.ProducerExecutableNodeId, result.ProjectionKey, segments, node, input);
                 case RuntimeInputBindingSource.Expression:

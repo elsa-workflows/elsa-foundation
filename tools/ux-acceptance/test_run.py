@@ -963,7 +963,7 @@ class ActivityDataCompositionTests(unittest.TestCase):
         with self.assertRaises(ValueError): acceptance.selected_journeys(['agent authoring and navigation'], 'minimal')
 
     def test_private_modes_remove_exact_optional_modules_and_preserve_on_default(self):
-        backend_keys = {'HttpJavaScript', 'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions', 'JavaScriptJintEngine', 'JavaScriptWorkflowsDesign', 'Liquid'}
+        backend_keys = {'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions', 'JavaScriptJintEngine', 'JavaScriptWorkflowsDesign', 'Liquid'}
         studio_keys = {'JavaScriptExpressionEditorStudio', 'LiquidExpressionEditorStudio'}
         original_backend = {'CShells': {'Shells': {'default': {'Features': {key: {} for key in backend_keys | {'Keep'}}}}}}
         original_studio = {'CShells': {'Shells': {'Default': {'Features': {key: {} for key in studio_keys | {'Keep'}}}}}}

@@ -50,7 +50,7 @@ describe("settings and appearance", () => {
 
   it("offers the four modes, applies the choice and stays in step with the stored mode", async () => {
     await act(() => root.render(<AppearancePage />));
-    const modes = Array.from(container.querySelectorAll<HTMLInputElement>('[role="radiogroup"][aria-labelledby="settings-mode-title"] input'));
+    const modes = Array.from(container.querySelectorAll<HTMLInputElement>('[role="radiogroup"] input'));
     expect(modes.map(option => option.value)).toEqual(["system", "light", "dark", "high-contrast"]);
     expect(modes[0].checked).toBe(true);
 

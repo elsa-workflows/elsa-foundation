@@ -4,9 +4,9 @@ import { StudioField } from "../forms/Field";
 import { StudioRefreshControl, type StudioRefreshContribution } from "./RefreshControl";
 
 /** A route's content frame. The host owns the main landmark and outer page gutter. */
-export function StudioPage({ className, ...props }: React.ComponentPropsWithoutRef<"section">) {
-  return <section className={["studio-page", className].filter(Boolean).join(" ")} {...props} />;
-}
+export const StudioPage = React.forwardRef<HTMLElement, React.ComponentPropsWithoutRef<"section">>(function StudioPage({ className, ...props }, ref) {
+  return <section ref={ref} className={["studio-page", className].filter(Boolean).join(" ")} {...props} />;
+});
 
 export interface StudioPageHeaderProps extends Omit<React.ComponentPropsWithoutRef<"header">, "title"> {
   title: React.ReactNode;

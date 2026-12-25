@@ -26,7 +26,7 @@ Built, in `prototypes/kernel-model` at main `433c79341`:
 | The parent's registry of children still running (`InstanceRow.Children`) | `ChildRegistry`, `WorkflowInstance` | One entry per outstanding child in the parent's row, removed when its notice is consumed. |
 | Forced termination of a tree | `WorkflowInstance` (terminate) | A terminate goes to every child the instance started that has not finished; it recurses. |
 | Native `Parallel` with a threshold join and fault counting | [Activities.cs](../../essentials/src/Workflows/Runtime/Native/Model/Activities.cs) | The join and fault rules a combiner reuses. |
-| Native `ForEach`, sequential only; it copies its items into its state | [Activities.cs](../../essentials/src/Workflows/Runtime/Native/Model/Activities.cs), NATIVE.md | No parallel ForEach exists in the prototype. Elsa 4 on main has none either (Elsa 3's `ParallelForEach` maps to "no counterpart", `extensions/Elsa3/src/Mapping/ActivityMap/Elsa3BuiltInActivityMap.Entries.cs`). |
+| Native `ForEach`, sequential only; it copies its items into its state | [Activities.cs](../../essentials/src/Workflows/Runtime/Native/Model/Activities.cs), NATIVE.md | The parallel form is the [`ParallelForEach`](../../essentials/src/Activities/ControlFlow/ParallelForEach/README.md) activity, [below](#release-1-a-documented-cap). |
 | Effect keys `{instance origin}/{node}/{iteration path}/{attempt}`; ForEach's iteration is the body's `currentIndex` | [EffectKey.cs](../../essentials/tests/ActorFoundation/Legacy/Workflows/EffectKey.cs), `ForEach.IterationOf`, [ownership and fencing](ownership-and-fencing.md#side-effects) | The key every leaf effect carries. |
 | **The ETL fan-out spike:** a combiner tree with fanout 64 and credit 8, children spread over 4 partitions, against a direct baseline with the same credit | `models/Etl/EtlModel.cs`, `models/Etl.Run`, [ETL.md](../../prototypes/kernel-model/models/Etl/ETL.md) | The measured evidence below. In-memory store, real `Worker` and `WorkflowInstance`. |
 
@@ -247,13 +247,13 @@ tree path: the leaf's origin is unique, and the item a leaf handles is in its st
 
 ## Release 1: a documented cap
 
-Release 1 ships no tree. It adds a parallel ForEach that runs its bodies as frames inside one instance, with two
-inputs and two limits:
+Release 1 ships no tree. Its [`ParallelForEach`](../../essentials/src/Activities/ControlFlow/ParallelForEach/README.md)
+runs its bodies as frames inside one instance, with two inputs and two limits:
 
 | Input | Meaning | Limit |
 |---|---|---|
-| `Items` | The collection | At most `MaxParallelItems`, 1,000 (decision 1). The activity faults with `ParallelForEachCapExceeded` when the evaluated collection is larger. Designer validation flags a literal collection above the cap. |
-| `MaxDegreeOfParallelism` | Bodies running at once: the ForEach's credit | Default 16; from 1 to 64 (decision 1). A value outside that range faults the activity when it is evaluated, and designer validation flags a literal outside it |
+| `Collection` | The items | At most 1,000 (decision 1). The activity faults with `parallelforeach.items.limit` when the evaluated collection is larger. |
+| `MaxDegreeOfParallelism` | Bodies running at once: the ForEach's credit | Default 16; from 1 to 64 (decision 1). A value outside that range faults the activity with `parallelforeach.degree.invalid` |
 
 Why a cap is needed in this form: the items and every running body live in one instance's state, rewritten at each of
 its commits. Every body that waits (a job, a timer, an event) resumes through that one instance's inbox. With the

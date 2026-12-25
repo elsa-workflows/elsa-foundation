@@ -1381,6 +1381,74 @@
       }
     },
     {
+      "activityTypeKey": "Elsa.ParallelForEach",
+      "version": "4.0.0-dev",
+      "category": "Control Flow",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Collection",
+          "name": "Collection",
+          "type": "Any",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "ExposeIndex",
+          "name": "ExposeIndex",
+          "type": "Boolean",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": true,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "MaxDegreeOfParallelism",
+          "name": "MaxDegreeOfParallelism",
+          "type": "Int32",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": 16,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": {
+        "kind": "elsa.parallelforeach.structure",
+        "schemaVersion": "1.0.0",
+        "mode": "generic",
+        "supportsScopedVariables": false,
+        "slots": [
+          {
+            "cardinality": "single",
+            "childProperty": null,
+            "collectionProperty": null,
+            "displayName": "Body",
+            "labelProperty": null,
+            "name": "ParallelForEach.Body",
+            "property": "body",
+            "slotNameTemplate": null
+          }
+        ]
+      }
+    },
+    {
       "activityTypeKey": "Elsa.PublishEvent",
       "version": "4.0.0-dev",
       "category": "Primitives",

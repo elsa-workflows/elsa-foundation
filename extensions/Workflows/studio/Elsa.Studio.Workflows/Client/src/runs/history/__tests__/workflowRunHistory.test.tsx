@@ -48,12 +48,12 @@ describe("workflow run history", () => {
     click(refresh);
     await waitFor(() => expect(getJson).toHaveBeenLastCalledWith(expect.stringMatching(/status=Completed.*take=10.*cursor=current-cursor/)));
 
-    expect(refresh.disabled).toBe(true);
+    expect(refresh.getAttribute("aria-disabled")).toBe("true");
     expect(container.querySelector('[role="table"]')).toBe(table);
     expect(input(container, "Select workflow run execution-1").checked).toBe(true);
     expect(input(container, "Workflow run correlation").value).toBe("not-yet-applied");
     resolveRefresh(page("execution-1"));
-    await waitFor(() => expect(refresh.disabled).toBe(false));
+    await waitFor(() => expect(refresh.getAttribute("aria-disabled")).toBeNull());
     expect(getJson.mock.calls.filter(([url]) => url.includes("instances/page"))).toHaveLength(2);
     expect(input(container, "Select workflow run execution-1").checked).toBe(true);
     expect(input(container, "Workflow run correlation").value).toBe("not-yet-applied");
@@ -67,13 +67,13 @@ describe("workflow run history", () => {
     const refresh = button(container, "Refresh workflow runs");
     getJson.mockRejectedValueOnce(new Error("Temporarily offline"));
     click(refresh);
-    await waitFor(() => expect(refresh.disabled).toBe(false));
+    await waitFor(() => expect(refresh.getAttribute("aria-disabled")).toBeNull());
     expect(container.textContent).toContain("Temporarily offline");
     expect(container.querySelector('[role="table"]')).not.toBeNull();
 
     getJson.mockRejectedValueOnce(new StudioHttpError(403, "Access denied"));
     click(refresh);
-    await waitFor(() => expect(refresh.disabled).toBe(false));
+    await waitFor(() => expect(refresh.getAttribute("aria-disabled")).toBeNull());
     expect(container.textContent).toContain("Access denied");
     expect(container.querySelector('[role="table"]')).toBeNull();
   });

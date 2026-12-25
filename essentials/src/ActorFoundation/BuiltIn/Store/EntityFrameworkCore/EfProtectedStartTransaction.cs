@@ -4,19 +4,23 @@ namespace Kernel.EntityFramework;
 
 /// <summary>
 /// The rows of protected starts that both engines read and write through <see cref="PreparedStartStatements"/> and
-/// <see cref="RootEventStarts"/>. An engine adds its receipt and its birth.
+/// <see cref="RootEventStarts"/>. An engine adds its births.
 /// </summary>
-internal abstract class EfProtectedStartTransaction(KernelDb db) : IProtectedStartTransaction
+internal abstract class EfProtectedStartTransaction(KernelDb db, IRootStartTransaction births) : IProtectedStartTransaction
 {
     private readonly PreparedStartStatements _statements = PreparedStartStatements.For(db);
 
     private protected KernelDb Database => db;
 
-    public abstract Task<RootIssuer> ReadIssuerAsync(CancellationToken token);
-    public abstract Task<long> ReadClockAsync(CancellationToken token);
-    public abstract Task<string?> FindStartedAsync(string tenant, string operationDigest, CancellationToken token);
-    public abstract Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor,
-        CancellationToken token);
+    public Task<RootIssuer> ReadIssuerAsync(CancellationToken token) => births.ReadIssuerAsync(token);
+
+    public Task<long> ReadClockAsync(CancellationToken token) => births.ReadClockAsync(token);
+
+    public Task<string?> FindStartedAsync(string tenant, string operationDigest, CancellationToken token) =>
+        births.FindStartedAsync(tenant, operationDigest, token);
+
+    public Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor, CancellationToken token) =>
+        births.TryCreateRootAsync(tenant, operationDigest, root, keepFor, token);
 
     public Task<string?> FindEventStartedAsync(string tenant, string target, StartSpec start, bool settling, CancellationToken token) =>
         RootEventStarts.CheckTargetAsync(db, tenant, target, start, lockRow: settling, token);

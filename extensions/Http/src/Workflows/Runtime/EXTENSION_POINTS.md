@@ -13,19 +13,18 @@ refreshes the table when their fingerprint moves. Request admission rechecks the
 ## Overridable contracts
 
 ### `IHttpEndpointRoutesResolver` *(Feature contract — `Elsa.Workflows.Runtime.Http`)*
-- **Signature:** `ValueTask<IReadOnlyCollection<HttpRouteData>> ResolveRoutesAsync(CancellationToken ct = default)`.
-- **Default impl:** `HttpEndpointRoutesResolver` reads reservation pages in the trusted physical scope, filters standalone resource owners, and projects method-specific routes relative to the HTTP base path. Security metadata describes the route for inventory. `IHttpEndpointAuthorizationHandler` enforces request authorization.
-- **Convergence members:** `ResolveRouteSetAsync` returns routes and the fingerprint of the reservation rows used to project them. `ResolveRouteFingerprintAsync` fingerprints the current reservation rows. Owner and configuration generations and metadata participate, so revisions to access or mode trigger a refresh even when the route path is unchanged.
-- **Override:** a replacement registered as a scoped service must compute both fingerprints from the same authority that supplies its routes.
+- **Signature:** `ValueTask<HttpEndpointRouteSet> ResolveRouteSetAsync(CancellationToken ct = default)`.
+- **Default impl:** `HttpEndpointRoutesResolver` reads the reservations of standalone triggers in the shell's persistence scope and returns one route per reservation, relative to the HTTP base path. The security metadata only describes the route; `IHttpEndpointAuthorizationHandler` enforces it.
+- **Override:** register a scoped replacement. Its fingerprint must move whenever a route or its metadata changes, because nodes compare fingerprints to notice each other's changes.
 
 ### `IHttpEndpointAuthorizationHandler` *(Core contract — `Elsa.Http.Core`; default impl here)*
-- **Signature:** `ValueTask<bool> AuthorizeAsync(AuthorizeHttpEndpointContext context)` — `AuthorizeHttpEndpointContext(HttpContext, string? Policy)` (the former Runtime-specific `Workflow` resource member was dropped when the contract moved to `Elsa.Http.Core`; the middleware authorizes before any workflow instance exists).
+- **Signature:** `ValueTask<bool> AuthorizeAsync(AuthorizeHttpEndpointContext context)` — `AuthorizeHttpEndpointContext(HttpContext, string? Policy)`.
 - **Default impl:** `AuthenticationBasedHttpEndpointAuthorizationHandler` (this feature).
 - **Override:** swap via the feature's `AuthorizationHandlerType` property (replaces the DI registration at feature startup) — or `services.Replace(...)` directly for custom authorization logic.
 
 ### `IHttpEndpointFaultHandler` *(Core contract — `Elsa.Http.Core`; default impl here)*
-- **Signature:** `ValueTask HandleAsync(HttpEndpointFaultContext context)` — `HttpEndpointFaultContext(HttpContext, IEnumerable<Exception> Exceptions, CancellationToken)`.
-- **Default impl:** `HttpEndpointFaultHandler` (this feature) — maps timeout/`HttpBadRequestException`/other faults to 408/400/500.
+- **Signature:** `ValueTask HandleAsync(HttpEndpointFaultContext context)`, where the context holds the `HttpContext`, the exception and the cancellation token.
+- **Default impl:** `HttpEndpointFaultHandler` (this feature) answers a timeout or cancellation with 408 and anything else with 500.
 - **Override:** swap via the feature's `FaultHandlerType` property — or `services.Replace(...)` for custom fault handling (custom error shapes, logging, alerting).
 
 ---
@@ -53,8 +52,7 @@ refreshes the table when their fingerprint moves. Request admission rechecks the
 
 ## Cross-references
 
-- The classic authored route projection and observer contracts are described in the [pinned classic catalog](https://github.com/elsa-workflows/elsa-foundation/blob/ef70e5acd7fa8b07cfad4a6c0ca9a229a039f20a/extensions/Http/src/Workflows/Runtime/EXTENSION_POINTS.md).
-- HTTP content downloads: [`Http/Elsa.Http/EXTENSION_POINTS.md`](../../Elsa.Http/EXTENSION_POINTS.md).
+- Route table, request body parsing and response content: [`Elsa.Http/EXTENSION_POINTS.md`](../../Elsa.Http/EXTENSION_POINTS.md).
 - Repo-wide index: [`EXTENSION_POINTS.md`](../../../../../EXTENSION_POINTS.md).
 - Constitutional basis: §2.6.2 + §2.22.1.
 

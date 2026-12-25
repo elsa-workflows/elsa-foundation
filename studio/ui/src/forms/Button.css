@@ -19,7 +19,7 @@
   padding: 0 12px;
 }
 
-.studio-button:where(:hover:not(:disabled)) {
+.studio-button:where(:hover:not(:disabled, [aria-disabled="true"])) {
   background: var(--studio-surface-muted);
 }
 
@@ -33,7 +33,7 @@
   outline-offset: 2px;
 }
 
-.studio-button:disabled {
+.studio-button:is(:disabled, [aria-disabled="true"]) {
   cursor: not-allowed;
   opacity: .55;
 }

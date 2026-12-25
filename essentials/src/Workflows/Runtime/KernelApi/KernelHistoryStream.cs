@@ -4,6 +4,7 @@ using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Workflows.Runtime.Api.Authorization;
+using Elsa.Workflows.Runtime.Api.Endpoints;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
@@ -61,10 +62,10 @@ internal static class KernelHistoryStream
 
         try
         {
-            var first = await ReadAsync(kernelHistory, request, CurrentStatusAsync, token);
+            var first = await ReadAsync(context, kernelHistory, request, CurrentStatusAsync, token);
             if (first.Status is { } status)
             {
-                response.StatusCode = status;
+                Refuse(status);
                 return;
             }
 
@@ -83,7 +84,7 @@ internal static class KernelHistoryStream
 
                 // Each page opens its own bounded committed read and checks the current access binding.
                 // Advance through scanned-but-filtered entries too. Idle probes do not send a new bookmark.
-                var next = await ReadAsync(kernelHistory, request with { Cursor = cursor }, CurrentStatusAsync, token);
+                var next = await ReadAsync(context, kernelHistory, request with { Cursor = cursor }, CurrentStatusAsync, token);
                 if (next.Page is not { } current)
                 {
                     await WriteAsync(next);
@@ -99,8 +100,14 @@ internal static class KernelHistoryStream
             if (!context.RequestAborted.IsCancellationRequested && !response.HasStarted)
             {
                 response.ContentType = null;
-                response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                Refuse(StatusCodes.Status503ServiceUnavailable);
             }
+        }
+
+        void Refuse(int status)
+        {
+            if (status == StatusCodes.Status503ServiceUnavailable) response.Headers.RetryAfter = "1";
+            response.StatusCode = status;
         }
 
         async Task<int?> CurrentStatusAsync(WorkflowExecutionState workflow)
@@ -127,7 +134,7 @@ internal static class KernelHistoryStream
     private static int Refusal(CurrentSubjectPermissionStatus status) => status == CurrentSubjectPermissionStatus.Unsupported
         ? StatusCodes.Status501NotImplemented : StatusCodes.Status403Forbidden;
 
-    private static async Task<KernelHistoryStreamFrame> ReadAsync(KernelRuntimeHistoryReader history,
+    private static async Task<KernelHistoryStreamFrame> ReadAsync(HttpContext context, KernelRuntimeHistoryReader history,
         GetRuntimeHistory request, Func<WorkflowExecutionState, Task<int?>> currentPermission, CancellationToken token)
     {
         try
@@ -143,7 +150,12 @@ internal static class KernelHistoryStream
             };
         }
         catch (ArgumentException) { return new(null, StatusCodes.Status400BadRequest); }
-        catch (RuntimeHistoryUnavailableException) { return new(null, StatusCodes.Status503ServiceUnavailable); }
+        // The permission check reads the identity store, which can be away too.
+        catch (Exception error) when (error is RuntimeHistoryUnavailableException || RuntimeStorageFailures.IsTransient(error))
+        {
+            RuntimeHttpFaultRenderer.LogUnavailable(context, error, "streaming the history of a run");
+            return new(null, StatusCodes.Status503ServiceUnavailable);
+        }
     }
 }
 

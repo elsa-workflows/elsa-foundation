@@ -1,0 +1,122 @@
+import React, { useEffect, useId, useRef } from "react";
+import { RefreshCw } from "lucide-react";
+import { SkeletonRows, StudioAlert } from "../feedback/FeedbackStates";
+import { StudioButton } from "../forms/Button";
+import { StudioPage, StudioPageHeader, StudioResultState } from "../layout/Page";
+import { useFocusAfterLoad } from "./useFocusAfterLoad";
+import "./DetailPage.css";
+
+export interface StudioDetailPageProps {
+  title: string;
+  description?: string;
+  /** Lower-case name of what the page shows, such as "secret" or "package feeds". The template words its states with it. */
+  subject: string;
+  /** The state of the item, beside the title. */
+  status?: React.ReactNode;
+  breadcrumbs?: React.ReactNode;
+  actions?: React.ReactNode;
+  loading?: boolean;
+  /** Why the last load failed, in words for the user. */
+  error?: string | null;
+  /** Loads again. Shows the refresh control, and Try again after a failure. */
+  onRefresh?(): void | Promise<void>;
+  /** Turns the page into a form with one save bar. */
+  save?: {
+    dirty: boolean;
+    saving: boolean;
+    /** Why the last save failed, in words for the user. */
+    error?: string | null;
+    onSave(): void | Promise<void>;
+    /** Puts the last saved values back. Also called before a refresh, which only a page without unsaved changes offers. */
+    onDiscard(): void;
+  };
+  /** Feedback about the last action, such as a failed test. */
+  notice?: React.ReactNode;
+  /** The page's sections. Leave them out until there is something to show. */
+  children?: React.ReactNode;
+}
+
+/**
+ * A page about one item or one group of settings. The caller supplies data and `StudioPageSection`s; the page owns
+ * the layout, the loading and error states, and the save bar.
+ */
+export function StudioDetailPage({
+  title, description, subject, status, breadcrumbs, actions, loading = false, error, onRefresh, save, notice, children
+}: StudioDetailPageProps) {
+  const titleId = useId();
+  const pageRef = useRef<HTMLElement>(null);
+  // Opening the page from a list removes the row that had the focus. A screen reader then announces this page's title.
+  useEffect(() => { if (document.activeElement === document.body) pageRef.current?.focus({ preventScroll: true }); }, []);
+  const ready = React.Children.count(children) > 0;
+  const failure = `The ${subject} could not be loaded`;
+  const { retryRef, resultsRef, keepFocus } = useFocusAfterLoad(loading);
+  // A load during a save could answer later with the values from before it.
+  const keepValues = save?.dirty || save?.saving;
+  // A field that was changed and changed back isn't dirty, but the page may still hold its value and show that over the new one.
+  const reload = () => { save?.onDiscard(); return onRefresh?.(); };
+  const retryButton = onRefresh ? <StudioButton ref={retryRef} onClick={() => { keepFocus(); void reload(); }} disabled={loading || keepValues}>
+    <RefreshCw size={16} aria-hidden="true" />Try again
+  </StudioButton> : null;
+  const sections = <div ref={resultsRef} className="studio-detail-sections" tabIndex={-1}>{children}</div>;
+
+  return <StudioPage ref={pageRef} tabIndex={-1} className="studio-detail-page" aria-labelledby={titleId}>
+    <StudioPageHeader title={title} titleId={titleId} headingLevel={2} description={description} breadcrumbs={breadcrumbs}
+      actions={status || actions ? <>{status}{actions}</> : undefined}
+      refresh={onRefresh ? { id: subject, label: `Refresh ${subject}`, onRefresh: reload, refreshing: loading, disabled: keepValues } : undefined} />
+    {notice}
+    {ready && error ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
+    {!ready && error ? <StudioResultState tone="danger" title={failure} description={error} actions={retryButton} /> : null}
+    {!ready && !error ? <SkeletonRows label={`Loading ${subject}`} /> : null}
+    {ready && !save ? sections : null}
+    {ready && save ? <SaveForm {...save} loading={loading} titleId={titleId}>{sections}</SaveForm> : null}
+  </StudioPage>;
+}
+
+/**
+ * The buttons stay focusable while they can't be used, so the focus isn't lost once a save ends. A save waits for a
+ * refresh, which could otherwise answer later with the values from before the save.
+ */
+function SaveForm({ dirty, saving, error, onSave, onDiscard, loading, titleId, children }: NonNullable<StudioDetailPageProps["save"]> & { loading: boolean; titleId: string; children: React.ReactNode }) {
+  const blocked = !dirty || saving;
+  const focused = useRef<Element | null>(null);
+  useEffect(() => {
+    if (!saving && document.activeElement === document.body && focused.current instanceof HTMLElement) focused.current.focus();
+  }, [saving]);
+  return <form aria-labelledby={titleId} aria-busy={saving} noValidate onSubmit={event => {
+    event.preventDefault();
+    if (blocked || loading) return;
+    focused.current = document.activeElement;
+    void onSave();
+  }}>
+    <fieldset disabled={saving}>{children}</fieldset>
+    <footer className="studio-save-bar">
+      {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
+      <span role="status">{dirty ? "You have unsaved changes." : ""}</span>
+      <StudioButton aria-disabled={blocked} onClick={() => { if (!blocked) onDiscard(); }}>Discard</StudioButton>
+      <StudioButton type="submit" variant="primary" aria-disabled={blocked || loading}>{saving ? "Saving…" : "Save"}</StudioButton>
+    </footer>
+  </form>;
+}
+
+export interface StudioPageSectionProps {
+  title: string;
+  description?: React.ReactNode;
+  /** Actions on this section only, such as adding an entry to its list. */
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+/** A titled part of a detail page. */
+export function StudioPageSection({ title, description, actions, children }: StudioPageSectionProps) {
+  const titleId = useId();
+  return <section className="studio-page-section" aria-labelledby={titleId}>
+    <header>
+      <div>
+        <h3 id={titleId}>{title}</h3>
+        {description ? <p>{description}</p> : null}
+      </div>
+      {actions ? <div className="studio-page-actions">{actions}</div> : null}
+    </header>
+    {children}
+  </section>;
+}

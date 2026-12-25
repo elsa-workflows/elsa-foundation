@@ -32,10 +32,6 @@ internal sealed partial class PostgresRootAdmissionStatements : RootAdmissionSta
             ORDER BY ordered.lock_id
             """, token);
 
-    internal override Task<bool> IsBeforeDeadlineAsync(KernelDb db, long deadline, CancellationToken token) => db.Database.SqlQuery<bool>($"""
-        SELECT ({deadline} > floor(extract(epoch from clock_timestamp()) * 1000)::bigint) AS "Value"
-        """).SingleAsync(token);
-
     internal override async Task<RootStartWrite> WriteStartAsync(KernelDb db, RootStartRow row, CancellationToken token)
     {
         var command = """

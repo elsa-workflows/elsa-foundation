@@ -2,10 +2,7 @@ using Elsa.Http.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Http.Models;
 
-/// <summary>
-/// The routes a refresh loads into the per-shell route table, with the fingerprint of the durable stimulus identities
-/// they were projected from.
-/// </summary>
+/// <summary>The routes to load into the per-shell route table.</summary>
 /// <param name="Routes">The routes to load.</param>
-/// <param name="Fingerprint">The fingerprint of the stimulus identities read to build <paramref name="Routes"/>, computed from the same rows.</param>
+/// <param name="Fingerprint">Identifies the durable rows <paramref name="Routes"/> came from.</param>
 public sealed record HttpEndpointRouteSet(IReadOnlyCollection<HttpRouteData> Routes, string Fingerprint);

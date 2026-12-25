@@ -1,4 +1,5 @@
 using System.Data;
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 using static Kernel.Foundation.Hosting.RootAdmissionWire;
@@ -14,7 +15,7 @@ internal sealed partial class PostgresRootAdmission
     internal Task<Contract.Admission?> AdmitKeyedRequestAsync(HeldRootRequest caller, Contract.Target.Key target, string kind,
         string? payload, string? actorType, CancellationToken token)
     {
-        if (!IsValidReplyNode(caller.Node))
+        if (!ReplyTo.IsNode(caller.Node))
             return Task.FromResult<Contract.Admission?>(new(Contract.AdmissionOutcome.Refused));
         return AdmitKeyedCoreAsync(caller.Tenant, target, caller.Caller.Id, kind, payload, null, caller.KeepFor, actorType, caller, token);
     }
@@ -43,10 +44,9 @@ internal sealed partial class PostgresRootAdmission
 
         async Task<bool> CanReceiveAsync(RootKeyedAdmission.Life life, CancellationToken ct)
         {
-            var address = await RootAddressAsync(db, tenant, life.Reference, ct);
-            if (address is not { Creation: 1 } || address.Id != life.Address.Id) return false;
-            var status = await AdmissionStatusAsync(db, address, tenant, life.Reference, ct, requireCheckpoint: caller is not null);
-            return await AcceptsDirectInputAsync(db, address, tenant, life.Reference, status, caller is not null, ct);
+            var address = await RootAdmissionStatements.For(db).ReadRootAddressAsync(db, tenant, life.Reference, ct);
+            return address is { Creation: 1 } && address.Id == life.Address.Id &&
+                (await MessageAdmission.FindReceiverAsync(new MessageTransaction(db), address, tenant, life.Reference, caller is not null, ct)).Receives;
         }
     }
 }

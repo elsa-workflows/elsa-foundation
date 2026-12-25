@@ -9,32 +9,40 @@ internal sealed partial class SqliteRootAdmission
         CancellationToken token) =>
         InAdmissionTransactionAsync((db, ct) => work(new StartTransaction(db), ct), token, readOnly: !writing);
 
-    // SQLite has one writer. It holds the store from its first read, so nothing here locks and no insert meets a contender.
-    private sealed class StartTransaction(KernelDb db) : EfProtectedStartTransaction(db)
+    private sealed class StartTransaction(KernelDb db) : EfProtectedStartTransaction(db, new RootStartTransaction(db));
+
+    private sealed class RootStartStore(SqliteRootAdmission admission) : IRootStartStore
     {
-        public override async Task<RootIssuer> ReadIssuerAsync(CancellationToken token)
+        public Task<T> RunAsync<T>(Func<IRootStartTransaction, CancellationToken, Task<T>> work, bool readOnly, CancellationToken token) =>
+            admission.InAdmissionTransactionAsync((db, ct) => work(new RootStartTransaction(db), ct), token, readOnly: readOnly);
+    }
+
+    // SQLite has one writer. It holds the store from its first read, so nothing here locks and no insert meets a contender.
+    private sealed class RootStartTransaction(KernelDb db) : IRootStartTransaction
+    {
+        public async Task<RootIssuer> ReadIssuerAsync(CancellationToken token)
         {
-            var issuer = await SqliteRootAdmission.ReadIssuerAsync(Database, token);
+            var issuer = await SqliteRootAdmission.ReadIssuerAsync(db, token);
             return new(issuer.Key, issuer.PartitionCount);
         }
 
-        public override Task<long> ReadClockAsync(CancellationToken token) => SqliteRootAdmission.ReadClockAsync(Database, token);
+        public Task<long> ReadClockAsync(CancellationToken token) => SqliteRootAdmission.ReadClockAsync(db, token);
 
-        public override async Task<string?> FindStartedAsync(string tenant, string operationDigest, CancellationToken token)
+        public async Task<string?> FindStartedAsync(string tenant, string operationDigest, CancellationToken token)
         {
             var now = await ReadClockAsync(token);
-            return await Database.Database.SqlQuery<string>($"""
+            return await db.Database.SqlQuery<string>($"""
                 SELECT "Reference" AS "Value" FROM "elsa_engine_start_receipt"
                 WHERE "Tenant" = {tenant} AND "Operation" = {operationDigest} AND "Until" >= {now}
                 """).SingleOrDefaultAsync(token);
         }
 
-        public override async Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor,
+        public async Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor,
             CancellationToken token)
         {
             if (await FindStartedAsync(tenant, operationDigest, token) is { } winner) return winner;
             var until = checked(await ReadClockAsync(token) + (long)keepFor.TotalMilliseconds);
-            await WriteStartAsync(Database, tenant, operationDigest, root, until, token);
+            await WriteStartAsync(db, tenant, operationDigest, root, until, token);
             return null;
         }
     }

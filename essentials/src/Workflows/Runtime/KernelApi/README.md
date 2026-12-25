@@ -56,6 +56,13 @@ as the runtime capability link `workflow-instance-cancel`, beside `workflow-inst
   outcome is unknown, and the problem detail says to refresh and try again. Any other refusal of the Terminate answers
   `409`, for example when too many operator requests for the run are already waiting for a reply.
 
+## While the database is away
+
+`RuntimeStorageFailures.IsTransient` in Runtime Core decides for every route whether a failure is a short outage or a
+defect, also when Entity Framework wraps the provider's error. An outage answers `503` and a defect answers `500`.
+The answer to a `POST` has no `Retry-After`, because the request may have been carried out before the connection was lost.
+Every other method can be repeated without harm and gets one.
+
 ## Read boundaries
 
 A Runs list request reads the tenant's Actor runs, restricted to a definition when the request names one, before projecting the API page.
