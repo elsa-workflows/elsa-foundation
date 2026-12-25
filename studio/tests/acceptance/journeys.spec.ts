@@ -466,7 +466,7 @@ test("collections and connection creation", async ({ page }, info) => {
   await secretRow.getByRole("button", { name: `Copy technical name ${secretName}`, exact: true }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(secretName);
   await secretRow.locator(`a[data-secret-open="${secretName}"]`).click();
-  const editor = page.getByRole("region", { name: "Edit secret", exact: true });
+  const editor = page.locator(".studio-detail-page");
   // The editor names the secret through the shared copyable identifier, which keeps the whole name in its copy action.
   await expect(editor.getByRole("button", { name: `Copy technical name ${secretName}`, exact: true })).toBeVisible();
   await capture(page, info, "secret-detail");

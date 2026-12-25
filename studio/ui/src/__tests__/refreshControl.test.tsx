@@ -180,8 +180,7 @@ describe("StudioRefreshControl", () => {
       main().click();
     });
     expect(onRefresh).toHaveBeenCalledTimes(1);
-    expect(main().disabled).toBe(true);
-    expect(main().textContent).toContain("Refreshing…");
+    expect(main().getAttribute("aria-disabled")).toBe("true");
     expect(main().getAttribute("aria-busy")).toBe("true");
     await advance(60_000);
     expect(onRefresh).toHaveBeenCalledTimes(1);
@@ -198,7 +197,7 @@ describe("StudioRefreshControl", () => {
     select("Every 15 seconds");
     await advance(10_000);
     render({ refreshing: true });
-    expect(main().disabled).toBe(true);
+    expect(main().getAttribute("aria-disabled")).toBe("true");
     click(main());
     await advance(60_000);
     expect(refresh.onRefresh).not.toHaveBeenCalled();
@@ -221,7 +220,7 @@ describe("StudioRefreshControl", () => {
     await settle();
     await advance(600_000);
     expect(refresh.onRefresh).toHaveBeenCalledTimes(1);
-    expect(main().disabled).toBe(false);
+    expect(main().hasAttribute("aria-disabled")).toBe(false);
   });
 
   it("waits for both a slow automatic callback and external refreshing before scheduling again", async () => {
@@ -237,7 +236,7 @@ describe("StudioRefreshControl", () => {
     await settle();
     await advance(60_000);
     expect(refresh.onRefresh).toHaveBeenCalledTimes(1);
-    expect(main().disabled).toBe(true);
+    expect(main().getAttribute("aria-disabled")).toBe("true");
     render({ refreshing: false });
     await advance(14_999);
     expect(refresh.onRefresh).toHaveBeenCalledTimes(1);

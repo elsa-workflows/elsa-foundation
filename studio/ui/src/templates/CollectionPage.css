@@ -10,14 +10,6 @@
   overflow-wrap: anywhere;
 }
 
-.studio-collection-failure {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--studio-space-2);
-}
-
 .studio-collection-results :is(th, td)[data-kind="number"] {
   text-align: end;
   font-variant-numeric: tabular-nums;

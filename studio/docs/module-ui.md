@@ -201,8 +201,58 @@ Apply a successful action to the local items before refreshing, so that a failed
 The [Weather sample](../../extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/module.tsx)
 is the smallest complete module, and Connections adds search, creation and details.
 
-The page has no sorting yet. Build a page from the parts below only when it needs
-something that this list does not offer.
+The page has no sorting yet.
+
+## A detail or settings page
+
+A page about one item, or about one group of settings, uses `StudioDetailPage` with one
+`StudioPageSection` for each topic. Sections stand below each other, so everything can be found by scrolling.
+
+```tsx
+import { useState } from "react";
+import { StudioDetailPage, StudioField, StudioPageSection } from "@elsa-workflows/studio-ui";
+
+export function RetentionPage({ savedDays, onSave }: { savedDays: string; onSave(days: string): Promise<void> }) {
+  const [days, setDays] = useState(savedDays);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try { await onSave(days); }
+    catch { setError("The retention could not be saved. Check your connection and try again."); }
+    finally { setSaving(false); }
+  }
+  function discard() {
+    setDays(savedDays);
+    setError(null);
+  }
+  return <StudioDetailPage title="Retention" subject="retention settings" description="How long finished runs are kept."
+    save={{ dirty: days !== savedDays, saving, error, onSave: save, onDiscard: discard }}>
+    <StudioPageSection title="Finished runs">
+      <StudioField label="Days to keep"><input value={days} onChange={event => setDays(event.target.value)} /></StudioField>
+    </StudioPageSection>
+  </StudioDetailPage>;
+}
+```
+
+| Prop | Use it for |
+|---|---|
+| `save` | A page with fields that are saved together. Omit it for a page that only shows data, or whose choices apply at once, such as Appearance. |
+| `loading`, `error`, `onRefresh` | The same as on a collection page. Pass the sections as soon as there is something to show. |
+| `status` | The state of the item, as a `StatusChip`. |
+| `actions` | Actions on the whole item, beside the title. A section has its own `actions` and `description`. |
+| `breadcrumbs` | The way back to the list, as `StudioShellBreadcrumbs`. |
+| `notice` | Feedback on an action that isn't a save. |
+
+Saving keeps the user on the page. After a successful save, let `onSave` confirm it with `api.notifications.notify`.
+The breadcrumb leads back to the list. While there are unsaved changes, cancel the `studioNavigationRequestedEvent`
+of the SDK and ask with `api.dialogs.confirm`. The [secret page](../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretEditorPage.tsx)
+shows all of it together.
+
+## Page parts
+
+Build a page from these parts only when neither template fits.
 
 The host owns the main landmark and outer content gutter. `StudioPage` is a section,
 not a second main landmark or a whole-page card. Use a page title, short description
@@ -229,7 +279,7 @@ destination can keep their existing controls.
 
 ## States and behavior
 
-- On pages without `StudioCollectionPage`, use `SkeletonRows` for initial loading, `StudioResultState` for an empty collection,
+- On pages without a template, use `SkeletonRows` for initial loading, `StudioResultState` for an empty collection,
   no matches or initial request failure, and `StudioAlert` above retained results for
   refresh failures. Do not present stale rows as fresh or actionable if their scope changed.
 - Keep denied access, unsupported capability, empty data and failed requests distinct.

@@ -1,0 +1,82 @@
+import React from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { StudioDetailPage, StudioPageSection, type StudioDetailPageProps } from "../DetailPage";
+
+let unmount: (() => void) | null = null;
+afterEach(() => { unmount?.(); unmount = null; });
+
+function render(initial: Partial<StudioDetailPageProps>) {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  unmount = () => { flushSync(() => root.unmount()); host.remove(); };
+  const update = (props: Partial<StudioDetailPageProps>) => flushSync(() => root.render(<StudioDetailPage title="SMTP" subject="secret" {...props} />));
+  update(initial);
+  return { host, update };
+}
+const button = (host: HTMLElement, name: string) => [...host.querySelectorAll("button")].find(button => button.textContent === name)!;
+const section = <StudioPageSection title="Details"><input aria-label="Name" /></StudioPageSection>;
+
+describe("StudioDetailPage", () => {
+  it("takes the focus that the page before it lost, but not from a control in use", () => {
+    const { host } = render({ children: section });
+    expect(document.activeElement).toBe(host.querySelector("section"));
+    unmount!();
+    const control = document.body.appendChild(document.createElement("button"));
+    control.focus();
+    render({ children: section });
+    expect(document.activeElement).toBe(control);
+    control.remove();
+  });
+
+  it("shows a failed first load once, with a way to try again", () => {
+    const onRefresh = vi.fn();
+    const { host } = render({ error: "The server is not reachable.", onRefresh });
+    expect(host.querySelectorAll("[role=alert]")).toHaveLength(1);
+    expect(host.querySelector("[role=alert]")!.textContent).toContain("The secret could not be loaded");
+    button(host, "Try again").click();
+    expect(onRefresh).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the focus on Refresh when the refresh brings another title", () => {
+    const { host, update } = render({ onRefresh() {}, children: section });
+    const refresh = host.querySelector<HTMLButtonElement>("button[aria-label='Refresh secret']")!;
+    refresh.focus();
+    update({ title: "Renamed", onRefresh() {}, children: section });
+    expect(document.activeElement).toBe(refresh);
+  });
+
+  it("keeps the content when a refresh fails", () => {
+    const { host } = render({ error: "The server is not reachable.", onRefresh() {}, children: section });
+    expect(host.querySelector("input")).not.toBeNull();
+    expect(host.querySelector("[role=alert]")!.textContent).toContain("The server is not reachable.");
+  });
+
+  it("saves and discards only when something changed", () => {
+    const save = { dirty: false, saving: false, onSave: vi.fn(), onDiscard: vi.fn() };
+    const { host, update } = render({ save, children: section });
+    button(host, "Save").click();
+    button(host, "Discard").click();
+    expect(save.onSave).not.toHaveBeenCalled();
+    expect(save.onDiscard).not.toHaveBeenCalled();
+    update({ save: { ...save, dirty: true }, children: section });
+    expect(host.textContent).toContain("You have unsaved changes.");
+    button(host, "Save").click();
+    button(host, "Discard").click();
+    expect(save.onSave).toHaveBeenCalledOnce();
+    expect(save.onDiscard).toHaveBeenCalledOnce();
+  });
+
+  it("puts the focus back into the field that started the save", () => {
+    const save = { dirty: true, saving: false, onSave() {}, onDiscard() {} };
+    const { host, update } = render({ save, children: section });
+    const input = host.querySelector("input")!;
+    input.focus();
+    host.querySelector("form")!.requestSubmit();
+    update({ save: { ...save, saving: true }, children: section });
+    input.blur();
+    update({ save: { ...save, dirty: false }, children: section });
+    expect(document.activeElement).toBe(input);
+  });
+});

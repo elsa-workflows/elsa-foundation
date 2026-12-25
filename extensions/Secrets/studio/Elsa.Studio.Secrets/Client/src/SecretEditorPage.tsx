@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { notifyStudioNavigationGuardReleased, studioNavigationRequestedEvent, useStudioRouteLocation, useStudioWorkspaceTab, useStudioWorkspaceTitle, useStudioWorkspaceWhenActive, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { StudioShellBreadcrumbs, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, SkeletonRows, StudioPage, StudioPageHeader, StudioResultState } from "@elsa-workflows/studio-ui";
+import { StudioShellBreadcrumbs, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, SkeletonRows, StudioDetailPage } from "@elsa-workflows/studio-ui";
 import { CreateSecretDialog } from "./SecretDialogs";
 import { SecretDetail } from "./SecretDetail";
 import { createSecret, getSecret, getSecretDescriptors, updateSecret } from "./secretsApi";
@@ -25,7 +25,8 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
   const lifetime = useRef(0);
   const whenActive = useStudioWorkspaceWhenActive();
   const data = loaded?.scope === scope ? loaded : undefined;
-  useStudioWorkspaceTitle(name ? data?.secret?.displayName || data?.secret?.name || "Edit secret" : "New secret");
+  const title = name ? data?.secret?.displayName || name : "New secret";
+  useStudioWorkspaceTitle(title);
   useLayoutEffect(() => { const generation = lifetime; mounted.current = true; return () => { mounted.current = false; generation.current++; }; }, []);
   useEffect(() => {
     if (identity.current.scope !== scope || identity.current.name !== name) {
@@ -45,7 +46,7 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
       if (!current) return;
       const status = typeof failure === "object" && failure && "status" in failure ? Number(failure.status) : 0;
       if ([401, 403, 404].includes(status)) setLoaded(undefined);
-      setError(status === 404 ? "Secret not found." : status === 403 ? "You do not have permission to open this editor." : "Secret options could not be loaded. Try again.");
+      setError(status === 404 ? "Secret not found." : status === 403 ? `You do not have permission to ${name ? "open this secret" : "create a secret"}.` : name ? "Check your connection to the server." : "Secret options could not be loaded. Try again.");
     }).finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
   }, [api.backend, name, scope, revision]);
@@ -82,13 +83,20 @@ export function SecretEditorPage({ api, name, navigate }: { api: ElsaStudioModul
     return <CreateSecretDialog notice={error ? <StudioAlert tone="danger">{error}</StudioAlert> : undefined} descriptors={data.descriptors} scopeCatalogLoading={loading} scopeCatalogError={Boolean(error)} onRetryScopeCatalog={() => setRevision(value => value + 1)} onStateChange={onStateChange}
         onSave={async request => { const origin = lifetime.current; phase.current.busy = true; try { const created = await createSecret(api.backend, request); if (current()) { accepted("Secret created.", origin); route(secretPath(browse, { focus: created.name, locationHref: location.href })); } } finally { if (currentScope.current === scope) phase.current.busy = false; } }} onCancel={() => { if (current() && !phase.current.accepted) void leave(); }} />;
   }
-  return <StudioPage role="region" className="secrets-shell secrets-editor-page" aria-label="Edit secret">
-    <StudioShellBreadcrumbs items={[{ label: "Secrets", onClick: () => void leave(), disabled: formState.busy }]} current="Edit secret" />
-    <StudioPageHeader title="Edit secret" />
-    {error ? <StudioAlert tone="danger">{error}<StudioButton disabled={loading} onClick={() => setRevision(value => value + 1)}>Retry secret options</StudioButton></StudioAlert> : null}
-    {!data ? loading ? <SkeletonRows rows={3} label="Loading secret editor" /> : <StudioResultState title="Secret editor unavailable" description={error} />
-      : data.secret ? <SecretDetail notifications={api.notifications} copyScope={scope} key={data.secret.id} secret={data.secret} descriptors={data.descriptors} presentation="page" onStateChange={onStateChange}
-        onSave={async (key, request) => { const origin = lifetime.current; phase.current.busy = true; try { await updateSecret(api.backend, key, request); if (current()) accepted("Secret metadata updated.", origin); } finally { if (currentScope.current === scope) phase.current.busy = false; } }} onClose={() => { if (current()) void leave(); }} />
-      : null}
-  </StudioPage>;
+  const page = {
+    breadcrumbs: <StudioShellBreadcrumbs items={[{ label: "Secrets", onClick: () => void leave(), disabled: formState.busy }]} current={title} />,
+    loading, error, onRefresh: () => setRevision(value => value + 1)
+  };
+  if (!data?.secret) return <StudioDetailPage {...page} title={title} subject="secret" />;
+  return <SecretDetail {...page} key={data.secret.id} secret={data.secret} descriptors={data.descriptors} notifications={api.notifications}
+    copyScope={scope} onStateChange={onStateChange} onSave={async request => {
+      const origin = lifetime.current;
+      phase.current.busy = true;
+      try {
+        const secret = await updateSecret(api.backend, name, request);
+        if (!current()) return;
+        setLoaded({ ...data, secret });
+        if (origin === lifetime.current && workspace?.isActive() !== false) api.notifications?.notify({ level: "success", title: "Secret saved." });
+      } finally { if (currentScope.current === scope) phase.current.busy = false; }
+    }} />;
 }

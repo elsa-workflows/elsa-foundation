@@ -54,7 +54,7 @@ for (const mode of modes) for (const screen of ["appearance", "list", "runs", "t
 for (const mode of modes) test(`a module's plain fields are readable in ${mode} and show focus`, async ({ page }) => {
   await useMode(page, mode);
   await openScreen(page, "appearance");
-  await page.locator(".settings-page").evaluate(element => element.insertAdjacentHTML("beforeend",
+  await page.getByRole("region", { name: "Appearance", exact: true }).evaluate(element => element.insertAdjacentHTML("beforeend",
     `<input aria-label="Plain input" value="Typed text"><textarea aria-label="Plain text area">Typed text</textarea>`));
   expect(await contrastViolations(page)).toEqual([]);
   await page.getByRole("combobox").focus();
