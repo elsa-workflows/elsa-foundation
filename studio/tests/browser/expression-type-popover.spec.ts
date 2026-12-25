@@ -8,7 +8,6 @@ for (const theme of ["light", "dark"] as const) {
     const inspector = page.getByRole("complementary", { name: "Activity inspector" });
     const trigger = page.getByRole("button", { name: /^Path expression syntax:/ });
     await expect(inspector).toBeVisible();
-    expect((await trigger.boundingBox())!.width).toBeLessThanOrEqual(40);
     await trigger.click();
 
     const listbox = page.getByRole("listbox", { name: "Path expression syntax" });
@@ -24,10 +23,8 @@ for (const theme of ["light", "dark"] as const) {
     expect(box!.y).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(900);
     expect(box!.y + box!.height).toBeLessThanOrEqual(600);
-    expect(await popover.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
-
-    await popover.evaluate(element => { element.scrollTop = element.scrollHeight; });
-    expect(await popover.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    // Every choice is in view: a cut-off list would not show that it scrolls.
+    expect(await popover.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0);
     const variable = listbox.getByRole("option", { name: /Variable/ });
     await expect(variable).toBeDisabled();
     await expect(variable).toContainText("requires an inline editor Contribution");

@@ -71,7 +71,8 @@ When a host supplies actions around an opaque scalar editor that owns one shared
 adornment area. This keeps them beside the value when captions wrap or validation appears.
 Editor-owned trailing actions are retained; the supplied actions do not propagate into nested
 fields or popovers. Collection editors and contributors without field ownership retain their
-existing host action placement.
+existing host action placement. With `labelHidden` the host shows the label itself, and the field
+keeps it for assistive technology only.
 Registered host editors also import their field from `@elsa-workflows/studio-ui`, externalized
 through the host import map, so host and module editors share the same action context at runtime.
 

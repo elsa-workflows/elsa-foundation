@@ -46,6 +46,17 @@
   overflow-wrap: anywhere;
 }
 
+.studio-field > .studio-form-control > .studio-form-legend[data-hidden="true"],
+.studio-choice-control > label[data-hidden="true"] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
 .studio-form-legend > .studio-field-label {
   display: inline;
   margin: 0;

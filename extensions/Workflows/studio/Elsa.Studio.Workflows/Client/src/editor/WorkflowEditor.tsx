@@ -1285,7 +1285,7 @@ export function WorkflowEditor({
       const row = [...(editorRootRef.current?.querySelectorAll<HTMLElement>(".wf-property-row") ?? [])]
         .find(candidate => candidate.getAttribute("aria-label") === `${label} property`);
       const target = row && [...row.querySelectorAll<HTMLElement>("button, input, textarea, select, [contenteditable='true']")]
-        .find(element => !element.closest(".wf-property-row-header, .studio-field-caption-actions, .studio-form-adornment") && !element.matches(":disabled"));
+        .find(element => !element.closest(".wf-property-row-header, .wf-expression-actions") && !element.matches(":disabled"));
       if (target) target.focus();
       else if (++attempts < 30) requestAnimationFrame(focusInput);
     };

@@ -72,7 +72,7 @@ function InputReferenceEditor({ descriptor, value, disabled, onChange }: StudioE
         ) : null}
       </select></StudioField>
       {options.length === 0 ? (
-        <p className="wf-variable-picker-note">No workflow inputs are available. Add one in workflow properties.</p>
+        <p className="wf-variable-picker-note">No workflow inputs are available. Add one under Inputs.</p>
       ) : null}
     </div>
   );

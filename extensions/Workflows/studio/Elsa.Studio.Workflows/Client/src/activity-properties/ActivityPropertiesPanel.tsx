@@ -2,8 +2,8 @@ import { ExpressionEditorWithDataInsertion } from "../expressions/ExpressionEdit
 import type { StudioExpressionEditorEdit } from "@elsa-workflows/studio-sdk";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Braces, Cable, Code2, KeyRound, Maximize2, SlidersHorizontal, Type, X, type LucideIcon } from "lucide-react";
-import { StudioButton, AdvancedSection, AnchoredPopover, StudioField, StudioFieldAdornmentProvider } from "@elsa-workflows/studio-ui";
+import { Maximize2, X } from "lucide-react";
+import { StudioButton, AdvancedSection, AnchoredPopover, StudioField, StudioFieldAdornmentProvider, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
 import {
   authSessionEndedEvent,
   authSessionStartedEvent,
@@ -70,7 +70,8 @@ import {
   type ConversionProfileReference
 } from "./conversionSettings";
 import { listConversionProfiles } from "../expressions/expressionsApi";
-import { SensitiveToggle } from "./SensitiveToggle";
+import { DisclosureChip, FieldMenu, fieldMenuTrigger } from "./FieldMenu";
+import { SensitiveBadge, sensitivityMenuItem } from "./sensitivity";
 import { readOptionsProvider, useActivityInputOptions } from "./activityInputOptions";
 import {
   readWorkflowInputs,
@@ -91,13 +92,12 @@ import {
   offersActivityData,
   type ActivityDataSelectionHost
 } from "../expressions/activityDataSelection";
-import { ActivityDataBindingChangeProvider, ActivityDataSelectionProvider, ChooseDataButton, focusBeside, useActivityDataSelectionAvailable } from "../expressions/ActivityDataChooser";
+import { ActivityDataBindingChangeProvider, ActivityDataSelectionProvider, DataChooser, focusBeside, useActivityDataSelectionAvailable } from "../expressions/ActivityDataChooser";
 import { activityDataMemberDescriptors } from "../expressions/activityDataPickerModel";
-import { ActivityOutputIcon } from "../activities/activityOutputIcon";
 import { isVariableReferenceInput, VariableReferenceInputRow, VariableWritesSummary, WorkflowStateEffectsSummary } from "../variables/variableReferenceInput";
 // Imported directly. As a lazy component it was missing from the row's first commits on a fresh page, so a reopened
 // expression showed no bindings (#4743). The module is already in this graph through ExpressionEditorWithDataInsertion.
-import { readWorkflowInputExpressionArguments, readWorkflowRequestMemberKey, WorkflowInputArgumentBindings, WorkflowInputArgumentBindingsToggle } from "../expressions/workflowInputArgumentBindings";
+import { readWorkflowInputExpressionArguments, readWorkflowRequestMemberKey, WorkflowInputArgumentBindings } from "../expressions/workflowInputArgumentBindings";
 
 const inlineTextEditorIds = new Set([
   "studio.property.singleline",
@@ -932,25 +932,11 @@ function PropertyRow({
     onDisclosureFailureChange(disclosureSignalKey, hasFailure);
     return () => onDisclosureFailureChange(disclosureSignalKey, false);
   }, [disclosureSignalKey, failedOptionsScope, onDisclosureFailureChange]);
-  // A collection repeater renders multiple rows, not a single-line field, so the inline text chrome (the
-  // overlaid syntax picker + expand button, positioned top:4/bottom:4 of the field) must not wrap it —
-  // it would stretch down the whole list and cover the per-row reorder controls. Repeaters still get a
-  // block picker above the list, while dictionaries use a separate toolbar that keeps the picker clear
-  // of their table. `uiHint: "singleline"` is common on list inputs, so gating on the collection itself
-  // (not the hint) is what keeps the two features from colliding.
+  // The type decides whether an input is a list: `uiHint: "singleline"` is common on list inputs too.
   const structuredCollectionType = !moduleOwnedStructured && editingMode === "structured" && admittedExpressionEditor && !isRepeaterOptOut(effectiveInput)
     ? describeCollectionForInput(effectiveInput)
     : null;
   const isCollectionEditor = dictionaryType != null || collectionType != null || structuredCollectionType != null;
-  // A reference editor that presents the shared field takes the syntax picker inside it, like a text or literal editor.
-  // Any other reference editor owns its layout, so the picker stays in the row header instead of overlaying it.
-  const useInlineSyntaxPicker = Boolean(!rawJson && wrapped && !isCollectionEditor && !moduleOwnedStructured && (
-    editingMode === "reference"
-      ? inlineExpressionEditor?.presentsField
-      : editingMode === "text" || editingMode === "structured" || isSingleLineInput(input, editor?.id)
-  ));
-  const useDictionarySyntaxPicker = Boolean(wrapped && dictionaryType != null);
-  const useToggleLayout = editor?.id === "studio.property.checkbox" && editingMode === "literal";
   const canExpandEditor = Boolean(!rawJson && wrapped && !secretOnly && !valueMasked && (
     dictionaryType != null ||
     editingMode === "text" ||
@@ -958,7 +944,6 @@ function PropertyRow({
     (!isCollectionEditor && editingMode === "structured" && !!inlineExpressionEditor?.surfaces.expanded) ||
     (!isCollectionEditor && editingMode === "literal" && isExpandableTextInput(input, editor?.id))
   ));
-  const useControlLayout = useInlineSyntaxPicker && editingMode === "literal" && !useToggleLayout && !canExpandEditor;
   const [expandRequested, setExpandRequested] = useState(false);
   // The expanded editor is open only while the row may expand, whatever opened it and whatever changed since.
   const expanded = expandRequested && canExpandEditor;
@@ -972,17 +957,14 @@ function PropertyRow({
     replacesValue: boolean;
     discardedBindingCount: number;
   } | null>(null);
-  const [chooser, setChooser] = useState<{ nodeId: string; from: "trigger" | "syntax" } | null>(null);
+  const [chooser, setChooser] = useState<{ nodeId: string; from: "menu" | "syntax" } | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const isValidationFocusTarget = !!focusInputKey &&
     (input.name === focusInputKey || input.referenceKey?.trim() === focusInputKey);
   const portalThemeRef = useRef<HTMLDivElement>(null);
   const cancelTransitionRef = useRef<HTMLButtonElement>(null);
-  const conversionToggleRef = useRef<HTMLButtonElement>(null);
-  const inputBindingsToggleRef = useRef<HTMLButtonElement>(null);
+  const chooserAnchorRef = useRef<HTMLSpanElement>(null);
   const transitionDescriptionId = useId();
-  const conversionRegionId = useId();
-  const inputBindingsRegionId = useId();
   const conversionMode = wrapped ? readConversionMode(wrapped.conversion) : "auto";
   const conversionAuthored = wrapped ? !isDefaultConversion(wrapped.conversion) : false;
   const conversionModeDisplayName =
@@ -1051,24 +1033,21 @@ function PropertyRow({
     return () => cancelAnimationFrame(frame);
   }, [conversionOpen]);
 
-  // A cleared activity output leaves the row untouched; once it renders that way, focus moves to its Choose data action
-  // (or, where none is offered, the syntax picker) instead of falling to the document with the removed reference.
+  // A cleared activity output leaves the row untouched; once it renders that way, focus moves to its menu
+  // (or, where it has none, the syntax picker) instead of falling to the document with the removed reference.
   const focusAfterClear = useRef(false);
   useEffect(() => {
     if (!focusAfterClear.current || syntax === activityResultSyntax) return;
     focusAfterClear.current = false;
     const frame = requestAnimationFrame(() => {
-      const row = rowRef.current;
-      const chooseData = row?.querySelector<HTMLButtonElement>(".studio-field-caption-actions > .wf-choose-data-trigger");
-      const focusTarget = chooseData ?? row?.querySelector<HTMLButtonElement>(".wf-syntax-picker-trigger");
-      focusTarget?.focus();
+      (fieldMenuTrigger(rowRef.current) ?? rowRef.current?.querySelector<HTMLButtonElement>(".wf-syntax-picker-trigger"))?.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [syntax]);
 
   const closeConversion = () => {
     setConversionOpen(false);
-    requestAnimationFrame(() => conversionToggleRef.current?.focus());
+    requestAnimationFrame(() => fieldMenuTrigger(rowRef.current)?.focus());
   };
 
   const setRaw = useCallback((nextValue: unknown, edit?: StudioExpressionEditorEdit) => {
@@ -1145,7 +1124,7 @@ function PropertyRow({
   const closeExpanded = () => {
     setExpandRequested(false);
     requestAnimationFrame(() => rowRef.current?.querySelector<HTMLButtonElement>(
-      ".wf-dictionary-open-expanded, .wf-property-expand-row, .wf-expression-expand-button"
+      ".wf-dictionary-open-expanded, .wf-expression-expand-button"
     )?.focus());
   };
 
@@ -1227,21 +1206,11 @@ function PropertyRow({
     const from = chooser?.from;
     setChooser(null);
     if (focus === "none") return;
-    const opener = rowRef.current?.querySelector<HTMLElement>(from === "syntax" ? ".wf-syntax-picker-trigger" : ".wf-choose-data-trigger")
-      ?? rowRef.current?.querySelector<HTMLElement>(".wf-choose-data-trigger") ?? null;
+    const opener = (from === "syntax" ? rowRef.current?.querySelector<HTMLElement>(".wf-syntax-picker-trigger") : null)
+      ?? fieldMenuTrigger(rowRef.current);
     if (focus === "opener") opener?.focus();
     else focusBeside(opener, focus);
   };
-  const chooseDataButton = offersChooseData ? (
-    <ChooseDataButton
-      target={{ nodeId: activity.nodeId, inputKey: getInputPropertyName(input) }}
-      inputLabel={input.displayName || input.name}
-      open={chooserOpen}
-      onToggle={() => (chooserOpen ? closeChooser("none") : setChooser({ nodeId: activity.nodeId, from: "trigger" }))}
-      onClose={closeChooser}
-      onSelect={chooseData}
-    />
-  ) : null;
   // The whole collection concept resolves to a single node: a collection-scoped editor when one claims
   // the value (e.g. a multi-select for option sets), otherwise a repeater of per-element editors.
   const collectionEditor = collectionType
@@ -1362,124 +1331,104 @@ function PropertyRow({
   const renderedValueEditor = expanded && editingMode === "text"
     ? <p className="wf-expression-editor-hint">This value is open in the expanded editor.</p>
     : valueEditor;
-  // Scalar editors own the caption on their outline. Keep the row caption for composite,
-  // unavailable and third-party editors that have not opted into that presentation contract.
   const editorPresentsField = !rawJson && !(forceExpressionEditor && syntax === "Literal") && !dictionaryType && !collectionType && !expanded && (
     contributedExpressionEditor ? Boolean(inlineExpressionEditor?.presentsField)
       : !secretOnly && (valueMasked ? editingMode === "literal" && editor?.id === maskedPropertyEditorId
         : editingMode === "text" && inlineExpressionContext ? true
         : editingMode === "literal" && (!editor || editor.presentsField))
   );
-  const fieldOwnsInlineActions = editorPresentsField && !useToggleLayout;
-  const inlineSyntaxPicker = <SyntaxPicker
-    label={`${input.displayName || input.name} expression syntax`}
-    value={syntax}
-    descriptors={syntaxDescriptors}
-    getUnavailableReason={getUnavailableReason}
-    disabled={readOnly}
-    variant="inline"
-    onChange={setSyntax}
-  />;
-  const inlineExpandAction = canExpandEditor ? <StudioButton
-    type="button"
-    className="wf-expression-expand-button"
-    aria-label={`Open expanded ${input.displayName || input.name} editor`}
-    title="Open expanded editor"
-    onClick={() => setExpandRequested(true)}
-  ><Maximize2 size={13} /></StudioButton> : null;
+  // A single value holds the picker at its end. A list, a dictionary and an editor with a layout of its own get a line above
+  // them for it, so that it stands at the same place for every kind of value.
+  const holdsActions = !rawJson && !isCollectionEditor && !moduleOwnedStructured &&
+    (editorPresentsField || editingMode === "text" || editingMode === "structured" ||
+      !(editingMode === "reference" && contributedExpressionEditor) && isSingleLineInput(input, editor?.id));
+  const valueActions = wrapped ? <span className="wf-expression-actions">
+    {canExpandEditor && !dictionaryType ? <StudioButton
+      type="button"
+      className="wf-expression-expand-button"
+      aria-label={`Open expanded ${input.displayName || input.name} editor`}
+      title="Open expanded editor"
+      onClick={() => setExpandRequested(true)}
+    ><Maximize2 size={13} /></StudioButton> : null}
+    <SyntaxPicker
+      label={`${input.displayName || input.name} expression syntax`}
+      value={syntax}
+      descriptors={syntaxDescriptors}
+      getUnavailableReason={getUnavailableReason}
+      disabled={readOnly}
+      variant="inline"
+      onChange={setSyntax}
+    />
+  </span> : null;
   const canRevealConversion = !!wrapped && !secretOnly;
-  const conversionToggle = canRevealConversion ? <StudioButton
-    ref={conversionToggleRef}
-    type="button"
-    className={conversionAuthored ? "wf-conversion-toggle authored" : "wf-conversion-toggle"}
-    aria-label={`${input.displayName || input.name} conversion: ${conversionModeDisplayName} (${conversionCaption})`}
-    title={`Conversion: ${conversionModeDisplayName} (${conversionCaption})`}
-    aria-expanded={conversionOpen}
-    aria-controls={conversionRegionId}
-    onClick={() => (conversionOpen ? closeConversion() : setConversionOpen(true))}
-  >
-    <SlidersHorizontal size={13} />
-  </StudioButton> : null;
+  const inputBindingKind = isActivityDefinitionGraph ? "activity input" : "workflow input";
+  const menuItems: OverflowMenuItem[] = [];
+  if (offersChooseData) menuItems.push({
+    id: "data",
+    label: "Choose data…",
+    description: "Use data from earlier in the workflow",
+    onSelect: () => setChooser({ nodeId: activity.nodeId, from: "menu" })
+  });
+  if (canRevealInputBindings) menuItems.push({
+    id: "bindings",
+    label: `${inputBindingsOpenForCurrentValue ? "Hide" : "Show"} ${inputBindingKind} bindings`,
+    onSelect: () => setInputBindingsOpen(open => !open)
+  });
+  if (canRevealConversion) menuItems.push({
+    id: "conversion",
+    label: conversionOpen ? "Hide conversion" : "Show conversion",
+    description: `${conversionModeDisplayName} · ${conversionCaption}`,
+    onSelect: () => setConversionOpen(open => !open)
+  });
   // An input that the activity itself declares sensitive is never recorded, so it has nothing to choose. The mark is part
   // of an authored value: marking an unset input would store its default as if the author had typed it.
-  const sensitiveToggle = wrapped && hasAuthoredInput(activity, input) && !isMaskedInput(input) ? <SensitiveToggle
-    label={input.displayName || input.name}
-    argument={wrapped}
-    disabled={readOnly}
-    onChange={next => onChange(writeInputValue(activity, input, next), input)}
-  /> : null;
-  const inputBindingsToggle = canRevealInputBindings ? <WorkflowInputArgumentBindingsToggle
-    inputBindingTarget={isActivityDefinitionGraph ? "referenceKey" : "name"}
-    buttonRef={inputBindingsToggleRef}
-    count={activityInputBindingCount}
-    expanded={inputBindingsOpenForCurrentValue}
-    controls={inputBindingsRegionId}
-    onClick={() => setInputBindingsOpen(open => !open)}
-  /> : null;
-  const fieldOwnedTrailing = useInlineSyntaxPicker && fieldOwnsInlineActions ? <>{inlineSyntaxPicker}{inlineExpandAction}</> : null;
-  const captionActions = sensitiveToggle || conversionToggle || chooseDataButton || inputBindingsToggle
-    ? <>{sensitiveToggle}{conversionToggle}{chooseDataButton}{inputBindingsToggle}</>
-    : null;
-  const renderedFieldEditor = editorPresentsField && (captionActions || fieldOwnedTrailing)
-    ? <StudioFieldAdornmentProvider caption={captionActions} trailing={fieldOwnedTrailing}>{renderedValueEditor}</StudioFieldAdornmentProvider>
+  if (wrapped && hasAuthoredInput(activity, input) && !isMaskedInput(input))
+    menuItems.push(sensitivityMenuItem(wrapped, readOnly, next => onChange(writeInputValue(activity, input, next), input)));
+  const fieldEditor = editorPresentsField
+    ? <StudioFieldAdornmentProvider labelHidden trailing={holdsActions ? valueActions : null}>{renderedValueEditor}</StudioFieldAdornmentProvider>
     : renderedValueEditor;
-  const hasHeaderMeta = !canRevealConversion || Boolean(wrapped && !useInlineSyntaxPicker && !useDictionarySyntaxPicker);
 
   return (
     <div ref={rowRef} className="wf-property-row" role="group" aria-label={`${input.displayName || input.name} property`}>
-      {!editorPresentsField || hasHeaderMeta ? (
-        <div className="wf-property-row-header">
-          {editorPresentsField ? null : <>
-            <span className="wf-property-row-caption">{input.displayName || input.name}</span>
-            {captionActions ? <div className="studio-field-caption-actions">{captionActions}</div> : null}
-          </>}
-          {hasHeaderMeta ? <div className="wf-property-row-header-meta">
-            {!canRevealConversion ? <span>{formatTypeName(input.typeName)}</span> : null}
-            {wrapped && !useInlineSyntaxPicker && !useDictionarySyntaxPicker ? (
-              <SyntaxPicker
-                label={`${input.displayName || input.name} expression syntax`}
-                value={syntax}
-                descriptors={syntaxDescriptors}
-                getUnavailableReason={getUnavailableReason}
-                disabled={readOnly}
-                variant="compact"
-                onChange={setSyntax}
-              />
-            ) : null}
-          </div> : null}
-        </div>
-      ) : null}
+      <div className="wf-property-row-header">
+        {/* The editor's own label is only for screen readers here, so the caption takes the click. */}
+        <span className="wf-property-row-caption" aria-hidden="true"
+          onClick={() => rowRef.current?.querySelector<HTMLLabelElement>("label[data-hidden='true'], [data-hidden='true'] > label")?.control?.focus()}>{input.displayName || input.name}</span>
+        <SensitiveBadge argument={wrapped} />
+        {!canRevealConversion ? <span className="wf-property-row-type">{formatTypeName(input.typeName)}</span> : null}
+        <FieldMenu label={input.displayName || input.name} items={menuItems} anchorRef={chooserAnchorRef} />
+        {offersChooseData && chooserOpen ? <DataChooser
+          target={{ nodeId: activity.nodeId, inputKey: getInputPropertyName(input) }}
+          inputLabel={input.displayName || input.name}
+          anchorRef={chooserAnchorRef}
+          onClose={closeChooser}
+          onSelect={chooseData}
+        /> : null}
+      </div>
       {input.description ? <p>{input.description}</p> : null}
-      {useInlineSyntaxPicker ? (
-        <div className={`wf-expression-field${useToggleLayout ? " wf-expression-field--toggle" : useControlLayout ? " wf-expression-field--control" : ""}${fieldOwnsInlineActions ? " wf-expression-field--outlined" : ""}`}>
+      {valueActions && holdsActions ? (
+        <div className={`wf-expression-field${editorPresentsField ? "" : " wf-expression-field--boxed"}`}>
           <div className="wf-expression-editor">
-            {renderedFieldEditor}
+            {fieldEditor}
             {renderExpressionDiagnostics(inlineDiagnostics)}
           </div>
-          {fieldOwnsInlineActions ? null : <>{inlineSyntaxPicker}{inlineExpandAction}</>}
-        </div>
-      ) : useDictionarySyntaxPicker ? (
-        <div className="wf-dictionary-expression">
-          <div className="wf-dictionary-expression-toolbar">
-            <SyntaxPicker
-              label={`${input.displayName || input.name} expression syntax`}
-              value={syntax}
-              descriptors={syntaxDescriptors}
-              getUnavailableReason={getUnavailableReason}
-              disabled={readOnly}
-              variant="inline"
-              onChange={setSyntax}
-            />
-          </div>
-          {renderedFieldEditor}
-          {renderExpressionDiagnostics(inlineDiagnostics)}
+          {editorPresentsField ? null : valueActions}
         </div>
       ) : (
         <>
-          {renderedFieldEditor}
+          {valueActions ? <div className="wf-expression-field wf-expression-field--boxed">
+            <span className="wf-expression-editor wf-expression-kind">{isCollectionEditor ? dictionaryType ? "Dictionary" : "List" : null}</span>
+            {valueActions}
+          </div> : null}
+          {fieldEditor}
           {renderExpressionDiagnostics(inlineDiagnostics)}
         </>
       )}
+      {canRevealInputBindings && activityInputBindingCount > 0 && !inputBindingsOpenForCurrentValue ? (
+        <DisclosureChip onOpen={() => setInputBindingsOpen(true)}>
+          {activityInputBindingCount} {inputBindingKind} {activityInputBindingCount === 1 ? "binding" : "bindings"}
+        </DisclosureChip>
+      ) : null}
       {inputBindingMode ? (
         <WorkflowInputArgumentBindings
           inputs={workflowInputs}
@@ -1491,18 +1440,17 @@ function PropertyRow({
           wrapped={wrapped!}
           disabled={readOnly}
           expanded={inputBindingsOpenForCurrentValue}
-          bindingsId={inputBindingsRegionId}
           onChange={next => onChange(writeInputValue(activity, input, next), input)}
           onDirectInputSelect={canBindActivityInputDirectly ? selected => chooseData({
             expressionType: "WorkflowRequest",
             value: { memberKey: selected.referenceKey, path: null }
           }) : undefined}
           onExpandedChange={setInputBindingsOpen}
-          onEscape={() => inputBindingsToggleRef.current?.focus()}
+          onEscape={() => fieldMenuTrigger(rowRef.current)?.focus()}
         />
       ) : null}
       {wrapped && !secretOnly && (conversionOpen || conversionAuthored) ? (
-        <div id={conversionRegionId} className="wf-conversion-region">
+        <div className="wf-conversion-region">
           {conversionOpen ? (
             <div
               onKeyDown={event => {
@@ -1526,14 +1474,12 @@ function PropertyRow({
               />
             </div>
           ) : (
-            <StudioButton
-              type="button"
-              className="wf-conversion-chip"
-              aria-label={`Edit ${input.displayName || input.name} conversion: ${conversionModeDisplayName} (${conversionCaption})`}
-              onClick={() => setConversionOpen(true)}
+            <DisclosureChip
+              ariaLabel={`Edit ${input.displayName || input.name} conversion: ${conversionModeDisplayName} (${conversionCaption})`}
+              onOpen={() => setConversionOpen(true)}
             >
               {conversionModeDisplayName} · {conversionCaption}
-            </StudioButton>
+            </DisclosureChip>
           )}
         </div>
       ) : null}
@@ -1576,16 +1522,6 @@ function PropertyRow({
             </StudioButton>
           </div>
         </div>
-      ) : null}
-      {canExpandEditor && !useInlineSyntaxPicker && !dictionaryType ? (
-        <StudioButton
-          type="button"
-          className="wf-property-expand-row"
-          aria-label={`Open expanded ${input.displayName || input.name} editor`}
-          onClick={() => setExpandRequested(true)}
-        >
-          <Maximize2 size={13} /> Open expanded editor
-        </StudioButton>
       ) : null}
       {provider && dynamicOptions.status === "loading" ? (
         <p className="wf-property-options-status" role="status">Loading options...</p>
@@ -2152,7 +2088,7 @@ export function SyntaxPicker({
   descriptors: StudioExpressionDescriptor[];
   getUnavailableReason?(descriptor: StudioExpressionDescriptor): string | null;
   disabled: boolean;
-  variant?: "block" | "compact" | "inline";
+  variant?: "block" | "inline";
   onChange(value: string): void;
 }) {
   const [open, setOpen] = useState(false);
@@ -2162,15 +2098,14 @@ export function SyntaxPicker({
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const selected = descriptors.find(descriptor => descriptor.type === value);
   const selectedName = selected?.displayName || selected?.type || value;
-  const SyntaxIcon = syntaxIconFor(selected);
-  const iconOnly = variant !== "block";
+  const inline = variant === "inline";
   const selectedIndex = Math.max(0, descriptors.findIndex(descriptor => descriptor.type === value));
   const unavailableReasons = descriptors.map(getUnavailableReason);
   const availableIndices = descriptors.flatMap((_, index) => unavailableReasons[index] ? [] : [index]);
 
   const className = [
     "wf-syntax-picker-trigger",
-    iconOnly ? variant : "",
+    inline ? variant : "",
     open ? "open" : ""
   ].filter(Boolean).join(" ");
 
@@ -2257,30 +2192,28 @@ export function SyntaxPicker({
   };
 
   return (
-    <div className={["wf-syntax-picker", iconOnly ? variant : ""].filter(Boolean).join(" ")}>
+    <div className={["wf-syntax-picker", inline ? variant : ""].filter(Boolean).join(" ")}>
       <StudioButton
         ref={triggerRef}
         type="button"
         className={className}
-        aria-label={iconOnly ? `${label}: ${selectedName}` : label}
+        aria-label={inline ? `${label}: ${selectedName}` : label}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
-        title={iconOnly ? selectedName : undefined}
+        title={inline ? selectedName : undefined}
         disabled={disabled}
         onClick={() => open ? closePicker(false) : openPicker()}
         onKeyDown={handleTriggerKeyDown}
       >
-        {iconOnly
-          ? <SyntaxIcon className="wf-syntax-picker-icon" size={14} strokeWidth={2} aria-hidden="true" />
-          : <span>{selectedName}</span>}
+        <span>{selectedName}</span>
       </StudioButton>
       <AnchoredPopover
         anchorRef={triggerRef}
         open={open}
         className="wf-syntax-picker-menu"
-        minWidth={iconOnly ? 176 : 0}
-        maxHeight={210}
+        minWidth={inline ? 176 : 0}
+        maxHeight={360}
         onDismiss={reason => closePicker(reason !== "anchor-hidden")}
       >
         <div id={listboxId} role="listbox" aria-label={label} onKeyDown={handleListboxKeyDown}>
@@ -2313,19 +2246,6 @@ export function SyntaxPicker({
       </AnchoredPopover>
     </div>
   );
-}
-
-function syntaxIconFor(descriptor: StudioExpressionDescriptor | undefined): LucideIcon {
-  const syntax = descriptor?.type.toLowerCase() ?? "";
-  if (syntax === "literal") return Type;
-  if (syntax.includes("secret")) return KeyRound;
-  if (syntax === "connection") return Cable;
-  // The same icon as the Choose data action and the stored reference, not the generic reference (Connection) icon.
-  if (syntax === activityResultSyntax.toLowerCase() || activityDataMemberDescriptors.some(descriptor => descriptor.type.toLowerCase() === syntax)) return ActivityOutputIcon;
-  if (["input", "variable", "object", "json"].includes(syntax) || descriptor?.editingMode === "structured") return Braces;
-  if (descriptor?.editingMode === "reference") return Cable;
-  if (descriptor?.editingMode === "literal") return Type;
-  return Code2;
 }
 
 function replacesGenericDictionaryEditor(

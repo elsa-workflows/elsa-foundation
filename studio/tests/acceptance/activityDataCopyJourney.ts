@@ -214,7 +214,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const producer: Node = role === "whole" ? echo() : { nodeId: "producer", activityVersionId: customerVersion, inputs: [], outputs: [] };
       const created = await s.seed(`copy ${sequencePairs ? "sequence" : "flowchart"} ${role}`,
         s.root(sequencePairs ? [canonicalLeaf(producer), canonicalLeaf(consumerLeaf())] : [producer, consumerLeaf()], sequencePairs ? "sequence" : "flowchart"));
-      await s.settleContext(); await s.open(created); await s.trigger().click();
+      await s.settleContext(); await s.open(created); await s.openChooser();
       const projection = role === "whole" ? "Result" : "Customer";
       await s.chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: new RegExp(`› ${projection}$`) }) }).click();
       if (role === "member") await s.commit(created, member, () => s.chooser().getByRole("option", { name: /^customerId/ }).click());

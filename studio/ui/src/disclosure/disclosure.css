@@ -541,6 +541,16 @@
   background: var(--studio-accent-soft);
 }
 
+.studio-menu-text {
+  display: grid;
+  gap: 2px;
+}
+
+.studio-menu-text > small {
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+}
+
 .studio-menu-detail {
   margin-left: auto;
   color: var(--studio-text-muted);

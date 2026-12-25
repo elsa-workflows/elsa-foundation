@@ -3718,16 +3718,13 @@ button.wf-reference-select {
   gap: 6px;
 }
 
-.wf-property-row-header:has(> .studio-field-caption-actions) {
-  justify-content: flex-start;
-}
-
 .wf-property-row-caption {
   color: var(--wf-text);
   font-size: var(--studio-label-size);
   font-weight: var(--wf-label-weight, 600);
 }
 
+.wf-property-row-type,
 .wf-property-row-header-meta > span {
   border: 1px solid var(--wf-border);
   border-radius: var(--studio-radius-pill);
@@ -3858,136 +3855,80 @@ button.wf-reference-select {
   box-shadow: var(--wf-focus-ring);
 }
 
+/* The value, and at its end the actions, which keep their size and place whatever edits the value. */
 .wf-expression-field {
+  --wf-expression-picker-width: 100px;
+  --wf-expression-expand-width: 28px;
   position: relative;
-  z-index: 5;
   min-width: 0;
-}
-
-.wf-expression-field--toggle {
-  display: flex;
-  min-height: 32px;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius);
-  background: var(--studio-surface-muted);
-  padding: 2px 3px 2px 6px;
-}
-
-.wf-expression-field--toggle .wf-expression-editor {
-  flex: 1 1 auto;
-}
-
-.wf-expression-field--toggle .wf-syntax-picker.inline {
-  position: relative;
-  inset: auto;
-  align-self: stretch;
-  margin-left: auto;
 }
 
 .wf-expression-editor {
   min-width: 0;
 }
 
-/* A hint in place of an editor (missing editor module, masked value) has no text field to overlay.
-   Its syntax and expand buttons sit beside the text so they never cover a word of it. */
-.wf-expression-field:has(> .wf-expression-editor > .wf-expression-editor-hint) {
+.wf-expression-actions {
   display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.wf-expression-field:has(> .wf-expression-editor > .wf-expression-editor-hint) > .wf-expression-editor {
-  flex: 1 1 auto;
-}
-
-.wf-expression-field:has(> .wf-expression-editor > .wf-expression-editor-hint) > .wf-syntax-picker.inline,
-.wf-expression-field:has(> .wf-expression-editor > .wf-expression-editor-hint) > .wf-expression-expand-button {
-  position: relative;
-  inset: auto;
   flex: 0 0 auto;
-  height: 32px;
+  align-self: flex-start;
+  height: var(--studio-control-height);
 }
 
-.wf-expression-field:has(> .wf-expression-editor > .wf-expression-editor-hint) .wf-syntax-picker-trigger.inline,
-.wf-expression-field:has(> .wf-expression-editor > .wf-expression-editor-hint) > .wf-expression-expand-button {
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
+.wf-expression-field .studio-form-adornment:has(> .wf-expression-actions) {
+  align-self: flex-start;
+  padding: 0;
 }
 
-.wf-expression-field:has(> .wf-expression-editor > .wf-expression-editor-hint) .wf-syntax-picker-trigger.inline:is(:focus-visible, .open),
-.wf-expression-field:has(> .wf-expression-editor > .wf-expression-editor-hint) > .wf-expression-expand-button:focus-visible {
-  border-color: var(--wf-accent);
-  box-shadow: var(--wf-focus-ring);
-}
-
-/* Scalar controls share a row without overlaying native select arrows or stretching across errors. */
-.wf-expression-field--control {
+/* For an editor without a border of its own, such as a switch or a message. */
+.wf-expression-field--boxed:not(:has(.studio-code-editor-compact)) {
   display: flex;
-  align-items: flex-start;
+  border: 1px solid var(--studio-edge-control);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface);
 }
 
-.wf-expression-field--control .wf-expression-editor {
+.wf-expression-field--boxed:not(:has(.studio-code-editor-compact)) > .wf-expression-editor {
   flex: 1 1 auto;
+  align-self: center;
+  padding-inline: 8px;
 }
 
-.wf-expression-field--control .wf-expression-editor > input,
-.wf-expression-field--control .wf-expression-editor > select {
-  box-sizing: border-box;
-  height: 32px;
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-  padding-right: 9px;
-}
-
-.wf-expression-field--control .wf-syntax-picker.inline {
-  position: relative;
-  inset: auto;
-  flex: 0 0 38px;
-}
-
-.wf-expression-field--control .wf-syntax-picker-trigger.inline {
-  min-height: 32px;
-  border-color: var(--wf-border);
-  border-left: 0;
-}
-
-/* Owned scalar fields lay actions out beside their native value, below the legend and above help. */
-.wf-expression-field--outlined .studio-form-adornment > .wf-syntax-picker.inline {
-  position: static;
-  inset: auto;
-  display: flex;
-  align-self: stretch;
-  flex: 0 0 38px;
-  width: 38px;
-}
-
-.wf-expression-field--outlined .studio-form-adornment .wf-syntax-picker-trigger.inline {
-  height: auto;
-  min-height: var(--studio-control-height);
-  flex: 1;
+.wf-expression-field--boxed > .wf-expression-editor > :is(input:not([type="checkbox"]), select) {
+  padding-inline: 0;
   border: 0;
-  border-inline-start: 1px solid var(--wf-border);
-  border-radius: 0;
+  background-color: transparent;
+}
+
+.wf-expression-field--boxed .wf-object-expression-summary {
+  padding: 6px 0;
+  border: 0;
   background: transparent;
 }
 
-/* A group, such as chosen activity data, can be several lines tall. The picker stays on the first, where a single value has it. */
-.wf-expression-field--outlined .studio-field-group .studio-form-adornment > .wf-syntax-picker.inline {
-  align-self: flex-start;
+.wf-expression-kind {
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
 }
 
-.wf-expression-field--outlined .studio-form-adornment > .wf-expression-expand-button {
-  position: static;
-  inset: auto;
-  align-self: stretch;
-  height: auto;
-  min-height: var(--studio-control-height);
+/* The compact code editor has its border around the source line only, with messages below it. The actions lie on that line. */
+.wf-expression-field:has(.studio-code-editor-compact) > .wf-expression-actions {
+  position: absolute;
+  z-index: 5;
+  top: 1px;
+  right: 1px;
 }
 
-.wf-expression-field:not(.wf-expression-field--control) .wf-expression-editor > input[type="text"] {
-  padding-right: 78px;
+.wf-expression-field .studio-code-editor-compact .studio-code-editor-preview {
+  padding-block: 0;
+  padding-inline-end: calc(var(--wf-expression-picker-width) + var(--wf-expression-expand-width));
+}
+
+.wf-expression-field .studio-code-editor-compact .cm-scroller {
+  margin-inline-end: calc(var(--wf-expression-picker-width) + var(--wf-expression-expand-width) + 1px);
+}
+
+.wf-expression-field .studio-code-editor-compact :is(.studio-code-editor-preview, .cm-editor) {
+  min-block-size: calc(var(--studio-control-height) + 2px);
 }
 
 .wf-expression-editor-diagnostics {
@@ -4044,55 +3985,18 @@ button.wf-reference-select {
 }
 
 .wf-syntax-picker.inline {
-  position: absolute;
-  top: 4px;
-  right: 33px;
-  bottom: 4px;
-  width: auto;
-}
-
-.wf-syntax-picker.compact {
-  width: auto;
+  width: var(--wf-expression-picker-width);
 }
 
 .wf-syntax-picker-trigger.inline {
-  width: 38px;
   height: 100%;
-  justify-content: center;
-  gap: 3px;
-  border-color: transparent;
-  border-left-color: var(--wf-border);
-  border-radius: 0 var(--studio-radius-sm) var(--studio-radius-sm) 0;
-  background:
-    linear-gradient(color-mix(in srgb, var(--wf-bg) 22%, transparent) 0 0),
-    var(--wf-surface);
-  color: var(--wf-muted-text);
-  padding: 0;
-}
-
-.wf-syntax-picker-trigger.inline .wf-syntax-picker-icon {
-  flex: 0 0 auto;
-}
-
-.wf-syntax-picker-trigger.compact {
-  width: 32px;
-  height: 32px;
-  justify-content: center;
-  gap: 2px;
-  border-color: transparent;
-  border-radius: var(--wf-radius);
-  background: none;
-  color: var(--wf-muted-text);
-  padding: 0;
-}
-
-.wf-syntax-picker-trigger.compact .wf-syntax-picker-icon {
-  flex: 0 0 auto;
-}
-
-.wf-expression-field:focus-within .wf-syntax-picker-trigger.inline,
-.wf-syntax-picker-trigger.inline.open {
-  color: var(--wf-text);
+  gap: 4px;
+  border: 0;
+  border-inline-start: 1px solid var(--studio-border);
+  border-radius: 0 calc(var(--studio-radius) - 1px) calc(var(--studio-radius) - 1px) 0;
+  background: transparent;
+  color: var(--studio-text-muted);
+  padding: 0 8px;
 }
 
 .wf-syntax-picker-trigger::after {
@@ -4117,19 +4021,17 @@ button.wf-reference-select {
 }
 
 .wf-syntax-picker-trigger.inline:focus-visible,
-.wf-syntax-picker-trigger.inline.open {
-  border-color: transparent;
-  border-left-color: color-mix(in srgb, var(--wf-accent) 50%, var(--wf-border));
+.wf-expression-expand-button:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: -2px;
   box-shadow: none;
 }
 
-.wf-syntax-picker-trigger.compact:hover,
-.wf-syntax-picker-trigger.compact:focus-visible,
-.wf-syntax-picker-trigger.compact.open {
-  border-color: color-mix(in srgb, var(--wf-accent) 36%, var(--wf-border));
-  background: var(--wf-accent-soft);
-  color: var(--wf-accent);
-  outline: none;
+:is(.wf-syntax-picker-trigger.inline, .wf-expression-expand-button):not(:disabled):hover,
+.wf-syntax-picker-trigger.inline.open {
+  background: var(--studio-accent-soft);
+  box-shadow: none;
+  color: var(--studio-accent);
 }
 
 .wf-syntax-picker-trigger span {
@@ -4153,111 +4055,19 @@ button.wf-reference-select {
 }
 
 .wf-expression-expand-button {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  bottom: 4px;
   display: inline-flex;
-  width: 26px;
+  width: var(--wf-expression-expand-width);
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
   align-items: center;
   justify-content: center;
-  border: 1px solid transparent;
-  border-left-color: var(--wf-border);
-  border-radius: 0 var(--studio-radius-sm) var(--studio-radius-sm) 0;
-  background:
-    linear-gradient(color-mix(in srgb, var(--wf-bg) 22%, transparent) 0 0),
-    var(--wf-surface);
-  color: var(--wf-muted-text);
-  cursor: pointer;
-  padding: 0;
-}
-
-.wf-expression-expand-button:hover,
-.wf-expression-expand-button:focus-visible {
-  color: var(--wf-text);
-  outline: none;
-}
-
-.wf-expression-field:has(.wf-syntax-picker.inline):has(.wf-expression-expand-button):not(:has(> .wf-expression-editor > .wf-expression-editor-hint))
-  :is(.wf-syntax-picker-trigger.inline, .wf-expression-expand-button) {
-  border: 1px solid transparent;
-  border-radius: var(--studio-radius-sm);
+  border: 0;
+  border-radius: 0;
   background: transparent;
   color: var(--studio-text-muted);
-}
-
-.wf-expression-field:has(.wf-syntax-picker.inline):has(.wf-expression-expand-button):not(:has(> .wf-expression-editor > .wf-expression-editor-hint))
-  :is(.wf-syntax-picker-trigger.inline:not(:disabled):hover, .wf-syntax-picker-trigger.inline.open, .wf-expression-expand-button:not(:disabled):hover) {
-  background: var(--studio-accent-soft);
-  color: var(--studio-accent);
-}
-
-.wf-expression-field:has(.wf-syntax-picker.inline):has(.wf-expression-expand-button):not(:has(> .wf-expression-editor > .wf-expression-editor-hint))
-  :is(.wf-syntax-picker-trigger.inline:focus-visible, .wf-expression-expand-button:focus-visible) {
-  outline: 2px solid var(--studio-focus);
-  outline-offset: -2px;
-}
-
-/* Compact-editor feedback stays below the source line and its overlaid controls. */
-.wf-expression-field:has(.studio-code-editor-compact) {
-  --wf-expression-chrome-width: 78px;
-}
-
-.wf-expression-field:has(.studio-code-editor-compact) > .wf-syntax-picker.inline,
-.wf-expression-field:has(.studio-code-editor-compact) > .wf-expression-expand-button {
-  bottom: auto;
-  height: calc(2.25rem - 8px);
-}
-
-.wf-expression-field .studio-code-editor-compact .studio-code-editor-preview {
-  padding-inline-end: var(--wf-expression-chrome-width);
-}
-
-.wf-expression-field .studio-code-editor-compact .cm-scroller {
-  margin-inline-end: var(--wf-expression-chrome-width);
-}
-
-.wf-dictionary-expression {
-  display: grid;
-  min-width: 0;
-  gap: 7px;
-}
-
-.wf-dictionary-expression-toolbar {
-  display: flex;
-  min-height: 32px;
-  align-items: center;
-  justify-content: flex-end;
-}
-
-.wf-dictionary-expression-toolbar .wf-syntax-picker.inline {
-  position: relative;
-  inset: auto;
-}
-
-.wf-property-expand-row {
-  display: inline-flex;
-  width: fit-content;
-  min-height: 28px;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
-  background: var(--wf-panel-muted);
-  color: var(--wf-muted-text);
   cursor: pointer;
-  font: inherit;
-  font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 700);
-  padding: 0 8px;
-}
-
-.wf-property-expand-row:hover,
-.wf-property-expand-row:focus-visible {
-  border-color: color-mix(in srgb, var(--wf-accent) 36%, var(--wf-border));
-  background: var(--wf-accent-soft);
-  color: var(--wf-accent);
-  outline: none;
+  padding: 0;
 }
 
 .wf-property-editor-backdrop {
@@ -4772,6 +4582,7 @@ button.wf-reference-select {
 }
 
 .wf-syntax-picker-menu button {
+  display: block;
   width: 100%;
   border: 0;
   border-radius: var(--studio-radius-sm);
@@ -5802,43 +5613,7 @@ fieldset.wf-container-variables {
   gap: 6px;
 }
 
-.wf-conversion-toggle,
-.wf-sensitive-toggle,
-.wf-input-bindings-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: 1px solid transparent;
-  border-radius: var(--wf-radius);
-  background: none;
-  color: var(--wf-muted-text);
-  cursor: pointer;
-  padding: 0;
-}
-
-.wf-conversion-toggle:hover,
-.wf-conversion-toggle:focus-visible,
-.wf-sensitive-toggle:hover,
-.wf-sensitive-toggle:focus-visible,
-.wf-input-bindings-toggle:hover,
-.wf-input-bindings-toggle:focus-visible {
-  border-color: color-mix(in srgb, var(--wf-accent) 36%, var(--wf-border));
-  background: var(--wf-accent-soft);
-  color: var(--wf-accent);
-  outline: none;
-}
-
-.wf-conversion-toggle.authored,
-.wf-sensitive-toggle.authored,
-.wf-input-bindings-toggle.authored {
-  border-color: color-mix(in srgb, var(--wf-accent) 36%, var(--wf-border));
-  background: var(--wf-accent-soft);
-  color: var(--wf-accent);
-}
-
-.wf-conversion-chip {
+.wf-disclosure-chip {
   display: inline-flex;
   align-items: center;
   width: fit-content;
@@ -5857,62 +5632,58 @@ fieldset.wf-container-variables {
   white-space: nowrap;
 }
 
-.wf-conversion-chip:hover,
-.wf-conversion-chip:focus-visible {
+.wf-disclosure-chip:hover,
+.wf-disclosure-chip:focus-visible {
   border-color: color-mix(in srgb, var(--wf-accent) 36%, var(--wf-border));
   background: var(--wf-accent-soft);
   color: var(--wf-accent);
   outline: none;
 }
 
-.studio-field-caption-actions {
+.wf-sensitive-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-inline-start: .35rem;
-  vertical-align: middle;
+  padding: 1px 6px;
+  border-radius: var(--studio-radius-sm);
+  background: color-mix(in srgb, var(--studio-warning) 18%, transparent);
+  color: var(--studio-warning-fg);
+  font-size: var(--studio-label-size);
+  font-weight: 500;
 }
 
-.wf-conversion-toggle,
-.wf-sensitive-toggle {
-  border-radius: var(--studio-radius);
+.wf-field-menu {
+  display: inline-flex;
+  margin-inline-start: auto;
+}
+
+.wf-field-menu > .studio-overflow-menu > .wf-field-menu-trigger {
+  inline-size: 24px;
+  block-size: 24px;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
   color: var(--studio-text-muted);
 }
 
-:is(.studio-field-caption-actions, .wf-output-row-header-meta) > :is(.wf-conversion-toggle, .wf-sensitive-toggle, .wf-choose-data-trigger) {
-  flex: none;
-  inline-size: 22px;
-  block-size: 22px;
-  min-inline-size: 22px;
-  min-block-size: 22px;
-  padding: 0;
+@media (pointer: coarse) {
+  .wf-field-menu > .studio-overflow-menu > .wf-field-menu-trigger {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+
+  .wf-expression-field {
+    --studio-control-height: 44px;
+    --wf-expression-expand-width: 44px;
+  }
 }
 
-:is(.studio-field-caption-actions, .wf-output-row-header-meta) > :is(.wf-conversion-toggle, .wf-sensitive-toggle, .wf-choose-data-trigger) > svg {
-  flex: none;
-}
-
-:is(.studio-field-caption-actions, .wf-output-row-header-meta) > .wf-sensitive-toggle.authored {
-  inline-size: auto;
-  padding-inline: 6px;
-  gap: 4px;
-  font-size: var(--studio-label-size);
-}
-
-.studio-field-caption-actions > .wf-choose-data-trigger:focus-visible {
-  outline: 2px solid var(--studio-focus);
-  outline-offset: 1px;
-}
-
-.wf-conversion-toggle:hover,
-.wf-conversion-toggle:focus-visible,
-.wf-sensitive-toggle:hover,
-.wf-sensitive-toggle:focus-visible,
-.wf-conversion-toggle.authored,
-.wf-sensitive-toggle.authored {
-  border-color: var(--studio-focus);
-  background: var(--studio-surface-muted);
-  color: var(--studio-text);
+.wf-field-menu > .studio-overflow-menu > .wf-field-menu-trigger:hover,
+.wf-field-menu > .studio-overflow-menu > .wf-field-menu-trigger[aria-expanded="true"] {
+  border-color: var(--studio-accent);
+  color: var(--studio-accent);
 }
 
 .wf-conversion-expected-type {

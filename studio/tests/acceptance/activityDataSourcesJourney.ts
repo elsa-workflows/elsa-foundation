@@ -56,7 +56,7 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
     await s.commit(created, binding, () => s.chooser().getByRole("button", { name: "Use this value", exact: true }).press("Enter"));
     await expect(page.locator(".wf-data-reference")).toContainText("checked when the workflow runs");
   }
-  await s.open(created); await s.trigger().press("Enter");
+  await s.open(created); await s.openChooser();
   const variables = () => s.chooser().getByRole("group", { name: "Variables", exact: true });
   await expect(variables().getByRole("option")).toHaveCount(2);
   const labels = await variables().getByRole("option").allTextContents();
@@ -75,10 +75,10 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
   await expect(s.chooser().locator(".wf-data-members")).not.toHaveAttribute("aria-busy", "true");
   await expect(s.memberName()).toBeEnabled(); await s.memberName().focus(); await expect(s.memberName()).toBeFocused();
   await page.keyboard.press("Escape"); await expect(s.chooser()).toHaveCount(0);
-  await expect(s.trigger()).toBeFocused(); expect(await s.saved(created)).toEqual(before); expect(s.writes()).toBe(writesBefore);
+  await expect(s.menu()).toBeFocused(); expect(await s.saved(created)).toEqual(before); expect(s.writes()).toBe(writesBefore);
   s.observations.push("dotted/empty member names refused while authoring with the kernel's guidance; Back/breadcrumb/Escape focus; no hidden mutation or save on navigation/cancel");
 
-  await s.trigger().click(); await variables().getByRole("option").filter({ hasText: "Sequence" }).press("Enter"); await literal(); await chooseCurrent(created, inner);
+  await s.openChooser(); await variables().getByRole("option").filter({ hasText: "Sequence" }).press("Enter"); await literal(); await chooseCurrent(created, inner);
   await s.history(created, null, inner); await s.codeApply(created);
   await expect(s.reference()).toContainText("Sequence"); await expect(s.reference()).toContainText("customer › id");
   await capture(page, info, "variable-reference"); await s.assertComposition("Variable member"); await run("inner-id", "variable-run");
@@ -114,11 +114,11 @@ export async function activityDataSourcesJourney(page: Page, info: TestInfo, cap
   await variables().getByRole("option").filter({ hasText: "Workflow" }).press("Enter"); await expect(s.memberName()).toBeEnabled(); await s.memberName().fill("a.b");
   await capture(page, info, "source-320"); await s.memberName().press("Escape"); await expect(s.replace()).toBeFocused();
   expect(await s.stored(created)).toEqual(declared); await page.setViewportSize(viewport);
-  const empty = await s.seed("no inputs", s.root([s.line()])); await s.open(empty); await s.trigger().click();
+  const empty = await s.seed("no inputs", s.root([s.line()])); await s.open(empty); await s.openChooser();
   await expect(s.chooser().locator(".wf-data-members")).toContainText("No earlier data is available");
   await expect(s.chooser().getByRole("textbox", { name: "Request member", exact: true })).toHaveCount(0);
   await expect(s.chooser().getByRole("button", { name: "Open request member", exact: true })).toHaveCount(0);
   await expect(s.chooser()).toBeFocused();
-  await capture(page, info, "no-request-proposal"); await page.keyboard.press("Escape"); await expect(s.trigger()).toBeFocused(); expect(await s.stored(empty)).toBeNull();
+  await capture(page, info, "no-request-proposal"); await page.keyboard.press("Escape"); await expect(s.menu()).toBeFocused(); expect(await s.stored(empty)).toBeNull();
   expect(s.contexts.flatMap(item => item.response.analysis?.sources ?? []).some(source => source.shape?.state === "unknown"), "Real deferred shape facts, not runtime-key inference").toBe(true);
 }

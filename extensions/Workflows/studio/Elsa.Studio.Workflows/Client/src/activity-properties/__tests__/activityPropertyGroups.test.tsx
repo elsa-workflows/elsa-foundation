@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { javaScriptLanguageAdapter, StudioCodeEditor } from "@elsa-workflows/studio-code-editor";
+import { StudioField } from "@elsa-workflows/studio-ui";
 import type {
   StudioActivityDescriptor,
   StudioActivityInputDescriptor,
@@ -20,6 +21,8 @@ import { ActivityPropertiesPanel } from "../ActivityPropertiesPanel";
 import { createObjectExpressionEditorContribution } from "../../expressions/objectExpressionEditor";
 import { canonicalizeStateForWire, expandStateFromWire } from "../../workflow-model/activityInputWire";
 import type { ActivityNode, WorkflowDefinitionState } from "../../workflow-model/workflowTypes";
+import { chooseFieldAction, fieldAction } from "../../__tests__/fieldMenu";
+import { fieldMenuTrigger } from "../FieldMenu";
 
 let active: { root: Root; container: HTMLElement } | null = null;
 // Replaces the rendered activity from outside the panel, as an undo or selecting another activity does.
@@ -352,12 +355,6 @@ describe("validation navigation to compact code editors", () => {
   });
 });
 
-function toggleWorkflowInputBindings(container: HTMLElement) {
-  const button = container.querySelector<HTMLButtonElement>(".wf-input-bindings-toggle")!;
-  flushSync(() => button.click());
-  return button;
-}
-
 it("commits related literal inputs atomically and refreshes contributed editors after a sibling edit", () => {
   const onChange = vi.fn();
   const editors: StudioActivityPropertyEditorContribution[] = [{ id: "form-pair", supportsValidationReporting: true, readsActivityContext: true,
@@ -588,12 +585,9 @@ describe("activity property organization", () => {
       onChange: next => changes.push(next)
     });
 
-    await vi.waitFor(() => expect(container.querySelector(".wf-input-bindings-toggle")).not.toBeNull());
-    const disclosure = container.querySelector<HTMLButtonElement>(".wf-input-bindings-toggle")!;
-    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
-    expect(disclosure.getAttribute("aria-label")).toBe("Workflow input bindings");
+    expect(container.querySelector(".wf-disclosure-chip")).toBeNull();
     expect(container.querySelector(".wf-js-input-bindings select")).toBeNull();
-    toggleWorkflowInputBindings(container);
+    chooseFieldAction(container, "Show workflow input bindings");
     await vi.waitFor(() => expect(container.querySelector(".wf-js-input-bindings select")).not.toBeNull());
     const picker = container.querySelector<HTMLSelectElement>(".wf-js-input-bindings select")!;
     expect(picker).not.toBeNull();
@@ -612,7 +606,6 @@ describe("activity property organization", () => {
         OrderId: { kind: "WorkflowRequest", memberKey: "OrderId" }
       }
     });
-    expect(container.querySelector(".wf-input-bindings-toggle")?.getAttribute("aria-label")).toBe("Workflow input bindings (1)");
     expect(container.textContent).toContain("args.OrderId");
 
     const remove = container.querySelector<HTMLButtonElement>("button[aria-label='Remove OrderId binding']")!;
@@ -623,7 +616,6 @@ describe("activity property organization", () => {
       parameters: { Existing: { kind: "Literal", value: "preserve me" } }
     });
     expect(Object.keys(removed.parameters)).toEqual(["Existing"]);
-    expect(container.querySelector(".wf-input-bindings-toggle")?.getAttribute("aria-label")).toBe("Workflow input bindings");
   });
 
   it("keeps workflow input bindings collapsed and intact when reopened", async () => {
@@ -647,22 +639,17 @@ describe("activity property organization", () => {
       workflowState: { inputs: [{ referenceKey: "input-order", name: "OrderId", displayName: "Order ID" }] }
     });
 
-    await vi.waitFor(() => expect(container.querySelector(".wf-input-bindings-toggle")).not.toBeNull());
-    const disclosure = container.querySelector<HTMLButtonElement>(".wf-input-bindings-toggle")!;
-    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
-    expect(disclosure.getAttribute("aria-label")).toBe("Workflow input bindings (1)");
+    expect(container.querySelector(".wf-disclosure-chip")?.textContent).toBe("1 workflow input binding");
     expect(container.querySelector(".wf-js-input-bindings select")).toBeNull();
     expect(container.querySelector("[aria-label='Bound workflow inputs']")).toBeNull();
 
-    toggleWorkflowInputBindings(container);
-    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    chooseFieldAction(container, "Show workflow input bindings");
     expect(container.textContent).toContain("OrderId");
-    toggleWorkflowInputBindings(container);
-    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+    chooseFieldAction(container, "Hide workflow input bindings");
     expect(container.querySelector(".wf-js-input-bindings select")).toBeNull();
 
-    toggleWorkflowInputBindings(container);
-    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    flushSync(() => container.querySelector<HTMLButtonElement>(".wf-disclosure-chip")!.click());
+    expect(document.activeElement).toBe(fieldMenuTrigger(container));
     expect(container.textContent).toContain("OrderId → args.OrderId");
   });
 
@@ -689,10 +676,7 @@ describe("activity property organization", () => {
       onChange: next => changes.push(next)
     });
 
-    await vi.waitFor(() => expect(container.querySelector(".wf-input-bindings-toggle")).not.toBeNull());
-    const disclosure = container.querySelector<HTMLButtonElement>(".wf-input-bindings-toggle")!;
-    expect(disclosure.disabled).toBe(false);
-    toggleWorkflowInputBindings(container);
+    chooseFieldAction(container, "Show workflow input bindings");
     expect(container.querySelector<HTMLSelectElement>(".wf-js-input-bindings select")?.disabled).toBe(true);
     expect(container.querySelector<HTMLButtonElement>("button[aria-label='Remove OrderId binding']")?.disabled).toBe(true);
     expect(container.textContent).toContain("OrderId → args.OrderId");
@@ -720,8 +704,7 @@ describe("activity property organization", () => {
       onChange: next => changes.push(next)
     });
 
-    await vi.waitFor(() => expect(container.querySelector(".wf-input-bindings-toggle")).not.toBeNull());
-    toggleWorkflowInputBindings(container);
+    chooseFieldAction(container, "Show workflow input bindings");
     await vi.waitFor(() => expect(container.querySelector(".wf-js-input-bindings select")).not.toBeNull());
     const picker = container.querySelector<HTMLSelectElement>(".wf-js-input-bindings select")!;
     expect(picker.disabled).toBe(true);
@@ -754,8 +737,7 @@ describe("activity property organization", () => {
       onChange: next => changes.push(next)
     });
 
-    await vi.waitFor(() => expect(container.querySelector(".wf-input-bindings-toggle")).not.toBeNull());
-    toggleWorkflowInputBindings(container);
+    chooseFieldAction(container, "Show workflow input bindings");
     await vi.waitFor(() => expect(container.querySelector(".wf-js-input-bindings select")).not.toBeNull());
     expect(container.textContent).toContain("Unknown workflow input (invalid workflow input binding)");
     const remove = container.querySelector<HTMLButtonElement>("button[aria-label='Remove OrderId binding']")!;
@@ -783,8 +765,7 @@ describe("activity property organization", () => {
       onChange: next => changes.push(next)
     });
 
-    await vi.waitFor(() => expect(container.querySelector(".wf-input-bindings-toggle")).not.toBeNull());
-    toggleWorkflowInputBindings(container);
+    chooseFieldAction(container, "Show workflow input bindings");
     await vi.waitFor(() => expect(container.querySelector(".wf-js-input-bindings select")).not.toBeNull());
     const picker = container.querySelector<HTMLSelectElement>(".wf-js-input-bindings select")!;
     expect(picker.querySelector<HTMLOptionElement>("option[value='constructor']")?.disabled).toBe(false);
@@ -847,7 +828,7 @@ describe("activity property organization", () => {
     expect(container.textContent).not.toContain("Liquid");
   });
 
-  it("renders a missing-editor hint as a direct child of the field so its buttons sit beside the text (#4742)", () => {
+  it("keeps the syntax picker beside the message of a missing editor (#4742)", () => {
     const container = renderPanel([
       input("Text", { isWrapped: true, defaultSyntax: "Literal" })
     ], {
@@ -860,12 +841,7 @@ describe("activity property organization", () => {
 
     const hint = container.querySelector<HTMLElement>(".wf-expression-editor-hint")!;
     expect(hint.textContent).toContain("No editor is available for JavaScript.");
-    // styles.css lays this field out as a row with `:has(> .wf-expression-editor > .wf-expression-editor-hint)`,
-    // which only matches while the hint and the inline buttons keep this structure.
-    const field = hint.parentElement!.parentElement!;
-    expect(hint.parentElement!.classList.contains("wf-expression-editor")).toBe(true);
-    expect(field.classList.contains("wf-expression-field")).toBe(true);
-    expect(field.querySelector(":scope > .wf-syntax-picker.inline")).not.toBeNull();
+    expect(hint.closest(".wf-expression-field")!.querySelector(".wf-syntax-picker-trigger")).not.toBeNull();
   });
 
   it("reports loading and failed expression metadata without replacing a preserved backend snapshot", () => {
@@ -1565,7 +1541,7 @@ describe("activity property organization", () => {
     expect(disclosure.querySelector(".studio-status-pill")?.getAttribute("data-tone")).toBe("danger");
   });
 
-  it("opens a module-owned structured Inputs editor with a labeled expand control, not overlay chrome", async () => {
+  it("opens a module-owned structured Inputs editor from its line of actions", async () => {
     const ReportingInputsInline: StudioExpressionEditorContribution["surfaces"]["inline"] = ({
       onValidationChange
     }) => {
@@ -1604,9 +1580,7 @@ describe("activity property organization", () => {
       })
     });
     await nextFrame();
-    expect(container.querySelector(".wf-expression-expand-button")).toBeNull();
     const expand = container.querySelector<HTMLButtonElement>("button[aria-label='Open expanded Inputs editor']");
-    expect(expand?.textContent).toContain("Open expanded editor");
     expand!.focus();
     flushSync(() => expand!.click());
     await nextFrame();
@@ -1879,28 +1853,8 @@ describe("activity property organization", () => {
     });
 
     const expressionField = container.querySelector(".wf-expression-field");
-    expect(expressionField?.classList.contains("wf-expression-field--toggle")).toBe(true);
     expect(expressionField?.querySelector("input[type='checkbox']")).not.toBeNull();
     expect(expressionField?.querySelector(".wf-syntax-picker.inline")).not.toBeNull();
-    expect(container.querySelector(".wf-property-row > .wf-syntax-picker:not(.inline)")).toBeNull();
-  });
-
-  it("uses inline syntax chrome for URI inputs and a compact toolbar for dictionaries", () => {
-    const container = renderPanel([
-      input("Url", { typeName: "System.Uri", isWrapped: true }),
-      input("RequestHeaders", { collectionKind: "Dictionary", isWrapped: true })
-    ], {
-      activity: activity({
-        url: { typeName: "System.Uri", expression: { type: "Literal", value: "https://example.com" } },
-        requestHeaders: { typeName: "System.String", expression: { type: "Literal", value: {} } }
-      })
-    });
-
-    const rows = [...container.querySelectorAll<HTMLElement>(".wf-property-row")];
-    expect(rows[0]?.querySelector(".wf-expression-field .wf-syntax-picker.inline")).not.toBeNull();
-    expect(rows[0]?.querySelector(":scope > .wf-syntax-picker:not(.inline)")).toBeNull();
-    expect(rows[1]?.querySelector(".wf-dictionary-expression-toolbar .wf-syntax-picker.inline")).not.toBeNull();
-    expect(rows[1]?.querySelector(":scope > .wf-syntax-picker:not(.inline)")).toBeNull();
   });
 
   it("uses normal inline chrome for non-literal Boolean expressions", () => {
@@ -1933,12 +1887,8 @@ describe("activity property organization", () => {
       })
     });
 
-    const fields = [...container.querySelectorAll(".wf-expression-field")];
-    expect(fields).toHaveLength(1);
-    expect(fields.every(field => !field.classList.contains("wf-expression-field--toggle"))).toBe(true);
-    expect(fields[0]?.querySelector("textarea[aria-label='JavaScript expression']")).not.toBeNull();
-    const referenceRow = container.querySelector(".wf-syntax-picker-trigger.compact[aria-label^='VariableValue expression syntax']")?.closest(".wf-property-row");
-    expect(referenceRow?.querySelector(".wf-expression-field")).toBeNull();
+    expect(container.querySelector(".wf-expression-field textarea[aria-label='JavaScript expression']")).not.toBeNull();
+    const referenceRow = container.querySelector(".wf-syntax-picker-trigger[aria-label^='VariableValue expression syntax']")?.closest(".wf-property-row");
     expect(referenceRow?.textContent).toContain("current value is preserved and read-only");
   });
 
@@ -2466,8 +2416,15 @@ describe("activity property organization", () => {
     expect(container.querySelector<HTMLInputElement>("input[aria-label='Template expression']")?.value).toBe("{{ order.{");
     expect(container.querySelector(".wf-expression-editor-diagnostic.warning")?.textContent)
       .toContain("Expression is incomplete.");
-    expect(container.querySelector(".wf-conversion-toggle")).not.toBeNull();
-    expect(container.querySelector(".wf-property-row-header-meta > span")).toBeNull();
+    expect(fieldAction(container, "Show conversion")).not.toBeNull();
+    expect(container.querySelector(".wf-property-row-type")).toBeNull();
+  });
+
+  it("focuses the field on a click on its caption", () => {
+    const container = renderPanel([input("Text", { isWrapped: true })]);
+
+    container.querySelector<HTMLElement>(".wf-property-row-caption")!.click();
+    expect(document.activeElement).toBe(container.querySelector("input[type='text'], textarea"));
   });
 
   it("uses text mode instead of a collection repeater for collection-typed expressions", () => {
@@ -2690,24 +2647,18 @@ describe("secret-only inputs", () => {
     expect(rowOf(container, "Url").querySelector("[aria-label='Literal editor']")).not.toBeNull();
   });
 
-  // Reference and multiline rows use the property heading; inline and dictionary layouts keep their own controls.
-  const layouts: Array<[string, string, Partial<StudioActivityInputDescriptor>, StudioExpressionDescriptor["editingMode"]]> = [
-    ["reference", ".wf-syntax-picker-trigger.compact", {}, "reference"],
-    ["inline", ".wf-expression-field .wf-syntax-picker-trigger", {}, "literal"],
-    ["multiline heading", ".wf-syntax-picker-trigger.compact", { uiHint: "multiline" }, "reference"],
-    ["dictionary", ".wf-dictionary-expression-toolbar .wf-syntax-picker-trigger", { typeName: "System.Collections.Generic.IDictionary`2[System.String,System.String]" }, "literal"]
+  const layouts: Array<[string, Partial<StudioActivityInputDescriptor>, StudioExpressionDescriptor["editingMode"]]> = [
+    ["reference", {}, "reference"],
+    ["inline", {}, "literal"],
+    ["multiline", { uiHint: "multiline" }, "reference"],
+    ["dictionary", { typeName: "System.Collections.Generic.IDictionary`2[System.String,System.String]" }, "literal"]
   ];
 
-  it.each(layouts)("offers only the Secret syntax in the %s layout", (_layout, picker, overrides, secretMode) => {
+  it.each(layouts)("offers only the Secret syntax in the %s layout", (_layout, overrides, secretMode) => {
     const container = renderSecretOnly({ expressionDescriptors: [...backendExpressionDescriptors, { ...secretDescriptor, editingMode: secretMode }] }, overrides);
     const row = rowOf(container, "Authorization");
 
     expect(row.querySelectorAll(".wf-syntax-picker-trigger")).toHaveLength(1);
-    expect(row.querySelector(picker)).not.toBeNull();
-    if (_layout === "reference" || _layout === "multiline heading") {
-      expect(row.querySelector(".wf-property-row-header-meta > .wf-syntax-picker.compact")).not.toBeNull();
-      expect(row.querySelector(":scope > .wf-syntax-picker")).toBeNull();
-    }
     expect(syntaxOptions(row)).toEqual(["Secret"]);
   });
 
@@ -2779,8 +2730,9 @@ describe("secret-only inputs", () => {
     });
     const row = rowOf(container, "Authorization");
 
-    // An authored conversion would otherwise show its chip, and the toggle shows on every wrapped input.
-    expect(row.querySelector(".wf-conversion-toggle, .wf-conversion-chip, .wf-conversion-control")).toBeNull();
+    // An authored conversion would otherwise show its chip, and the menu offers one on every wrapped input.
+    expect(row.querySelector(".wf-disclosure-chip, .wf-conversion-control")).toBeNull();
+    expect(fieldAction(row, "Show conversion")).toBeNull();
     expect(row.querySelector("button[aria-label='Open expanded Authorization editor']")).toBeNull();
     // A secret picker that asks to expand does not open the expanded editor, which carries its own conversion control.
     clickButton(row, "Expand secret");
@@ -2817,11 +2769,11 @@ describe("property editor context", () => {
 describe("masked inputs", () => {
   const storedValue = "stored-value-words";
   const maskedNotice = "This value is masked. It is preserved and read-only here.";
-  // The panel asks nothing of the masked editor but its id; this one renders nothing of the value.
+  // The panel knows the masked editor by its id, and that it presents the field.
   const maskedEditor: StudioActivityPropertyEditorContribution = {
     id: "studio.property.password",
     supports: () => true,
-    component: () => <span>Value set</span>
+    component: () => <StudioField label="ApiToken"><output>Value set</output></StudioField>
   };
   // Shows everything it is given, as any editor but the masked one would.
   const revealingEditor: StudioActivityPropertyEditorContribution = {
@@ -2857,7 +2809,7 @@ describe("masked inputs", () => {
   const openExpandedEditor = (container: HTMLElement) => clickButton(container, "Open expanded ApiToken editor");
   const expandedEditor = () => document.querySelector<HTMLElement>("[role='dialog']");
   const expandAffordance = (container: HTMLElement) =>
-    container.querySelector(".wf-expression-expand-button, .wf-property-expand-row, .wf-dictionary-open-expanded");
+    container.querySelector(".wf-expression-expand-button, .wf-dictionary-open-expanded");
   const rowPicker = (container: HTMLElement) => container.querySelector(".wf-syntax-picker-trigger");
   const inlineSource = (container: HTMLElement) => container.querySelector<HTMLInputElement>("input[aria-label='ApiToken expression']")!.value;
   const replaceButton = () => [...document.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")]
@@ -3022,7 +2974,7 @@ describe("masked inputs", () => {
     const { container } = renderToken(token("JavaScript", "author-code"), sensitive);
     openExpandedEditor(container);
     // In the row but outside the expanded editor when the editor closes.
-    container.querySelector<HTMLButtonElement>(".wf-conversion-toggle")!.focus();
+    fieldMenuTrigger(container)!.focus();
 
     flushSync(() => replaceActivity(activity({ apiToken: token("Literal", storedValue) })));
     await nextFrame();

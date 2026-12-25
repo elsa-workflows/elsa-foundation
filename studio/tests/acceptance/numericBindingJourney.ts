@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, type Capture } from "./activityDataJourneySupport";
+import { chooseFieldAction } from "../fieldMenu";
 import { expectNoIssues, issuesToggle, openIssues } from "../workflowEditor";
 
 export async function numericBindingJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
@@ -43,7 +44,7 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   ]), [], [], [{ referenceKey: "caller-sum", name: "CallerSum", type, isNullable: false }, s.observedOutput]);
 
   await s.open(caller);
-  await s.trigger().press("Enter");
+  await s.openChooser();
   await s.chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /(?:^| › )Sum$/ }) }).press("Enter");
   // The composed host enables member reads, and a published activity's result has no described shape: the chooser opens
   // its detail view with member-name entry, and the whole value is chosen there.
@@ -56,10 +57,9 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   await expect(automatic).toBeVisible();
   await capture(page, info, "automatic-conversion");
 
-  const toggle = page.getByRole("button", { name: /^Text conversion:/ });
   const mode = page.getByRole("button", { name: "Text conversion mode", exact: true });
   async function chooseMode(name: "None" | "Auto") {
-    if (!(await mode.isVisible())) await toggle.click();
+    if (!(await mode.isVisible())) await chooseFieldAction(page, "Text", "Show conversion");
     await mode.press("Enter");
     await page.getByRole("listbox", { name: "Text conversion mode", exact: true }).getByRole("option", { name, exact: true }).press("Enter");
   }

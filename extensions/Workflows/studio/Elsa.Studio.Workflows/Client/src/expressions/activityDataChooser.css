@@ -1,42 +1,30 @@
-/* Choose data (spec 1215): the row action, the shared source browser and the readable reference. The browser is
-   portaled to the document body, so it uses host --studio-* tokens; the trigger and reference live in the property
-   row and use the module's --wf-* tokens like their neighbours. */
+/* Choose data (spec 1215): the shared source browser and the readable reference. The browser is portaled to the document
+   body, so it uses host --studio-* tokens; the reference lives in the property row and uses the module's --wf-* tokens
+   like its neighbours. */
 
-.wf-choose-data-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.wf-expression-insert-data {
   flex: none;
-  width: 24px;
-  height: 24px;
+  min-height: 22px;
   border: 1px solid var(--wf-border);
   border-radius: var(--wf-radius);
   background: none;
   color: var(--wf-text);
   cursor: pointer;
-  padding: 0;
-}
-
-.wf-choose-data-trigger.wf-expression-insert-data {
-  width: auto;
-  height: auto;
-  min-height: 22px;
   padding: 0.125rem 0.375rem;
   font-size: var(--studio-label-size);
   line-height: 1.2;
   white-space: nowrap;
 }
 
-.wf-choose-data-trigger:hover,
-.wf-choose-data-trigger:focus-visible,
-.wf-choose-data-trigger.open {
+.wf-expression-insert-data:hover,
+.wf-expression-insert-data:focus-visible {
   border-color: color-mix(in srgb, var(--wf-accent) 36%, var(--wf-border));
   background: var(--wf-accent-soft);
   color: var(--wf-accent);
   outline: none;
 }
 
-.wf-choose-data-trigger:disabled {
+.wf-expression-insert-data:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }

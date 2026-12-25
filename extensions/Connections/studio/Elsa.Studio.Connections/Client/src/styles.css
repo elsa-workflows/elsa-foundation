@@ -14,18 +14,6 @@
 .connection-credential-help,
 .connection-secret-picker-status,
 .connection-secret-selection { color: var(--connections-text-muted); }
-.connection-picker-editor button,
-.connection-picker-editor select {
-  min-height: 2.25rem;
-  padding: 0.4rem 0.7rem;
-  border: 1px solid var(--connections-border);
-  border-radius: var(--connections-radius-sm);
-  background: var(--studio-surface);
-  color: var(--connections-text);
-  font: inherit;
-}
-.connection-picker-editor button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; cursor: pointer; }
-.connection-picker-editor :focus-visible { outline: 2px solid var(--connections-focus); outline-offset: 2px; }
 
 .connection-setting-field,
 .connection-new-credential,

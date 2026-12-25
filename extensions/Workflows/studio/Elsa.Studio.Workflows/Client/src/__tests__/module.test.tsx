@@ -15,6 +15,7 @@ import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 import { createActivityDefinitionRecoveryStore } from "../activity-definitions/activityDefinitionRecovery";
 import { capabilityDocument, definition, renderRegisteredRoute, response, runJavaScriptTypeKey, testApi } from "./routeRenderingHelpers";
 import { historyCoverage, historyEvent, historyPage } from "../runs/history/__tests__/runtimeHistoryFixtures";
+import { chooseFieldAction } from "./fieldMenu";
 
 // Per-test teardown lives in the shared afterEach in routeRenderingHelpers.tsx.
 
@@ -1139,16 +1140,12 @@ describe("workflows module", () => {
     expect(repeater).toBeTruthy();
     expect(repeater?.querySelector(".wf-collection-empty")).toBeTruthy();
 
-    // Despite the "singleline" hint, the collection does NOT get wrapped in the inline expression-field
-    // chrome (whose overlaid picker would stretch over the list and hide the reorder controls). It gets a
-    // block syntax picker above the list instead.
-    expect(container.querySelector(".wf-expression-field")).toBeNull();
-    const syntaxPicker = container.querySelector(".wf-syntax-picker");
-    expect(syntaxPicker).toBeTruthy();
-    expect(syntaxPicker?.classList.contains("inline")).toBe(false);
+    // Despite the "singleline" hint, the syntax picker stands above the list, not beside it.
+    expect(container.querySelector(".wf-expression-field .wf-syntax-picker")).toBeTruthy();
+    expect(repeater?.closest(".wf-expression-field")).toBeNull();
 
     // The conversion disclosure shows a friendly label for the assembly-qualified collection type.
-    await click(container.querySelector('[aria-label="Lines property"] .wf-conversion-toggle'));
+    chooseFieldAction(container.querySelector('[aria-label="Lines property"]')!, "Show conversion");
     expect(container.querySelector(".wf-conversion-expected-type")?.textContent).toBe("Expected type: ICollection<String>");
 
     const addButton = buttonByText(container, "Add item");

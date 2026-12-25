@@ -113,6 +113,11 @@
   white-space: nowrap;
 }
 
+.studio-code-editor-placeholder {
+  color: var(--studio-text-muted);
+  font-family: var(--studio-font-ui);
+}
+
 .studio-code-editor-signature {
   background: var(--studio-surface-raised);
   border-top: 1px solid var(--studio-border);
