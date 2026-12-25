@@ -33,9 +33,9 @@ internal static partial class SqliteHostLifetimeChecks
             await store.CreateAsync(1);
             await using (var db = Open(path))
                 await db.Database.ExecuteSqlRawAsync("""
-                    CREATE TRIGGER fixture_release_after_checkpoint BEFORE UPDATE OF "Owner" ON "Partitions"
+                    CREATE TRIGGER fixture_release_after_checkpoint BEFORE UPDATE OF "Owner" ON "elsa_engine_partition"
                     WHEN OLD."Owner" = 'first' AND NEW."Owner" IS NULL
-                      AND NOT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = '0/slow' AND "Revision" = 1)
+                      AND NOT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = '0/slow' AND "Revision" = 1)
                     BEGIN SELECT RAISE(ABORT, 'ownership released before the checkpoint committed'); END
                     """, token);
             await AdmitStartAsync(store, Slow, token);
@@ -193,7 +193,7 @@ internal static partial class SqliteHostLifetimeChecks
                 var disposing = service.DisposeAsync().AsTask();
                 await using var db = Open(path);
                 await db.Database.ExecuteSqlRawAsync("""
-                    UPDATE "Partitions" SET "Owner" = 'fence-thief', "Epoch" = "Epoch" + 1
+                    UPDATE "elsa_engine_partition" SET "Owner" = 'fence-thief', "Epoch" = "Epoch" + 1
                     """, token);
                 await disposing.WaitAsync(token);
                 await service.DisposeAsync().AsTask().WaitAsync(token);

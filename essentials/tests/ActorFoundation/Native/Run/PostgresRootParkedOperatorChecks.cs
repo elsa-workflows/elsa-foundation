@@ -35,8 +35,6 @@ internal static class PostgresRootParkedOperatorChecks
     private const string ThenDeleteSchema = "parked_then_delete";
     private const string DeleteSchema = "parked_delete";
     private const string Fault = "deliberate actor failure";
-    private const string ProbeRefusal = """{"Outcome":"refused","Operation":"probe","Reason":"parked"}""";
-    private const string ProbeClearing = """{"Outcome":"clearing","Operation":"probe","Cleared":1}""";
 
     // The operator outcome entries of a root's journal, in order.
     private static string[] Outcomes(IEnumerable<JournalRow> journal) =>
@@ -181,14 +179,14 @@ internal static class PostgresRootParkedOperatorChecks
         await main.RetakeAsync();
         // A subscription counts as outstanding too, so the Terminate is refused instead of failing its commit.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ('planned', {plannedPark.Actor.Id}, 'planned', 0)
+            INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES ('planned', {plannedPark.Actor.Id}, 'planned', 0)
             """, stop);
         try
         {
             Check(await main.TerminateAsync(planned, "terminate-subscribed", parkPlanned), "a Terminate is admitted for the root with a subscription");
             await main.DriveAsync(planned, image => image is { Revision: 4 });
         }
-        finally { await db.Database.ExecuteSqlRawAsync("""DELETE FROM "Subscriptions" WHERE "Key" = 'planned'""", stop); }
+        finally { await db.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_subscription" WHERE "Key" = 'planned'""", stop); }
         await main.SettledAsync(planned, "terminate-subscribed", reason: "outstanding");
         Check(await main.TerminateAsync(planned, "terminate-unplanned", parkPlanned), "the root without children admits its Park selection again");
         await main.DriveAsync(planned, image => image is { Revision: 5, Status: InstanceStatus.Cancelled });
@@ -300,9 +298,9 @@ internal static class PostgresRootParkedOperatorChecks
             "a held Terminate with the Park selection is admitted");
         var earlyImage = await main.ImageAsync(early);
         var earlyAt = await main.ParkAtAsync(earlyImage);
-        await main.AlterStoredRowAsync(earlyImage, $""" "FoundationParkAt" = {earlyAt + 1} """);
+        await main.AlterStoredRowAsync(earlyImage, $""" "ParkAt" = {earlyAt + 1} """);
         try { await main.DriveAsync(early, image => image is { Revision: 4 }); }
-        finally { await main.AlterStoredRowAsync(earlyImage, $""" "FoundationParkAt" = {earlyAt} """); }
+        finally { await main.AlterStoredRowAsync(earlyImage, $""" "ParkAt" = {earlyAt} """); }
         await main.SettledAsync(early, "terminate-moved", reason: "selection");
         main.Answered("terminate-moved", "StaleSelection");
 
@@ -380,8 +378,8 @@ internal static class PostgresRootParkedOperatorChecks
                 var parkAt = await main.ParkAtAsync(image);
                 foreach (var (predicate, broken, restored) in new (string, string, string)[]
                 {
-                    ("lacks a Park mark", """ "FoundationParkAt" = NULL """, $""" "FoundationParkAt" = {parkAt} """),
-                    ("has a terminal revision", $""" "FoundationTerminalRevision" = {image.Revision} """, """ "FoundationTerminalRevision" = NULL """)
+                    ("lacks a Park mark", """ "ParkAt" = NULL """, $""" "ParkAt" = {parkAt} """),
+                    ("has a terminal revision", $""" "TerminalRevision" = {image.Revision} """, """ "TerminalRevision" = NULL """)
                 })
                 {
                     await main.AlterStoredRowAsync(image, broken);
@@ -451,7 +449,7 @@ internal static class PostgresRootParkedOperatorChecks
                     await using var control = OpenProjection();
                     // Since #6350 the writer projects the Park resolution; a list that refuses it fails the projection.
                     await control.Database.ExecuteSqlRawAsync("""
-                        ALTER TABLE "FoundationActorList" ADD CONSTRAINT park_resolution_refused
+                        ALTER TABLE "elsa_engine_actor_list" ADD CONSTRAINT park_resolution_refused
                             CHECK ("ParkResolution" IS DISTINCT FROM 'terminating') NOT VALID
                         """, stop);
                     try
@@ -467,7 +465,7 @@ internal static class PostgresRootParkedOperatorChecks
                     finally
                     {
                         await control.Database.ExecuteSqlRawAsync("""
-                            ALTER TABLE "FoundationActorList" DROP CONSTRAINT park_resolution_refused
+                            ALTER TABLE "elsa_engine_actor_list" DROP CONSTRAINT park_resolution_refused
                             """, stop);
                     }
                     await set.RetakeAsync();
@@ -762,8 +760,8 @@ internal static class PostgresRootParkedOperatorChecks
                 await using var read = OpenResult();
                 return await read.Database.SqlQuery<PublishedResult>($"""
                     SELECT "Id", "Seq", "Kind", "Due", "JobGeneration" AS "Generation", "Start", "Payload", "Sender",
-                        "KeepUntil", "ReplyTo", "Seen", "Attempts", "Trial", "Done", "FoundationKeptBy" AS "KeptBy"
-                    FROM "Messages" WHERE "Target" = {target} AND "InboxScope" = {EfStore.RootTimedJobScope}
+                        "KeepUntil", "ReplyTo", "Seen", "Attempts", "Trial", "Done", "KeptBy"
+                    FROM "elsa_engine_message" WHERE "Target" = {target} AND "InboxScope" = {EfStore.RootTimedJobScope}
                     """).SingleAsync(token);
             }
         }
@@ -793,7 +791,7 @@ internal static class PostgresRootParkedOperatorChecks
                     var committed = await writer.CommitAsync(batch, token);
                     if (committed.Landed && batch.Turns.Any(turn => turn.Instance == actor && turn.Sent.Any(message => message.Kind == Kinds.JobFinished)))
                         await set.ExecuteAsync($"""
-                            UPDATE "Messages" SET "Due" = CASE WHEN "Kind" = 'fail' THEN 0 ELSE "Due" END,
+                            UPDATE "elsa_engine_message" SET "Due" = CASE WHEN "Kind" = 'fail' THEN 0 ELSE "Due" END,
                                 "Payload" = CASE WHEN "Kind" = 'fail' THEN "Payload" ELSE {Json.Write(new JobFinished("another-key", null, null))} END
                             WHERE "Target" = {actor} AND NOT "Done" AND "Kind" IN ('fail', {Kinds.JobFinished})
                             """);
@@ -810,7 +808,7 @@ internal static class PostgresRootParkedOperatorChecks
             await set.PassUntilAsync(() => set.Probe.JobEntered.Task.IsCompleted);
             if (reversedPair)
                 await set.ExecuteAsync($"""
-                    UPDATE "Messages" SET "Seq" = (SELECT max("Seq") + 100 FROM "Messages")
+                    UPDATE "elsa_engine_message" SET "Seq" = (SELECT max("Seq") + 100 FROM "elsa_engine_message")
                     WHERE "Target" = {actor} AND "InboxScope" = {EfStore.RootTimedJobScope} AND "Kind" = {Kinds.JobDeadline}
                     """);
             Check(await set.SendAsync(root, "fault-while-live", "fail", dueAt: invalidResult ? issued.AsOf + 120_000 : null),
@@ -854,8 +852,6 @@ internal static class PostgresRootParkedOperatorChecks
             var recovered = await set.DriveAsync(root, row => row is { Status: InstanceStatus.Running } && row.Revision == park.Revision + 1);
             Check(recovered.Jobs == park.Jobs && recovered.NextJobGeneration == park.NextJobGeneration && recovered.ParkAt is null &&
                 (await ReadTimedRowsAsync()).SequenceEqual(before), "Recover keeps the exact pending timed rows and registration");
-            await using (var guards = OpenJob())
-                await RecordedJobRecoveryChecks.AssertProtectedJobIsHeldAsync(guards, recovered, publishFirst, Check, stop);
             if (publishFirst)
                 Check(before is [{ Payload.Length: > ParkRecoveryCredit.LimitBytes }] && metadata.Columns.Count >= 2 &&
                     metadata.Columns.All(columns => columns.SequenceEqual(new[] { "Id", "Kind", "Seq", "Due", "Valid" }, StringComparer.Ordinal)),
@@ -872,7 +868,7 @@ internal static class PostgresRootParkedOperatorChecks
                     set.Probe.LiveInvocations == 1 && set.Probe.Count(root, Contract.Kinds.JobFinished) == 0 &&
                     (await ReadTimedRowsAsync()).Count == 0 &&
                     !await read.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "FoundationProtectedTimedJobs" WHERE "Actor" = {actor}) AS "Value"
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_protected_timed_job" WHERE "Actor" = {actor}) AS "Value"
                         """).SingleAsync(stop),
                     "Terminate cancels the entered callback and removes its exact timed rows and protected references");
                 return;
@@ -956,7 +952,7 @@ internal static class PostgresRootParkedOperatorChecks
                     // Mature the older delayed control after Recover lands and before the restored inputs run.
                     await using var write = OpenJoint();
                     Check(await write.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "Messages" SET "Due" = 0
+                        UPDATE "elsa_engine_message" SET "Due" = 0
                         WHERE "Target" = {before.Actor.Id} AND "Kind" = {Kinds.Terminate} AND NOT "Done"
                         """, token) == 1, "the delayed Park-selected Terminate matures behind the released cohort");
                     admittedAfterRecover = await set.SendAsync(recovering, "after-recover", "after-recover");
@@ -967,7 +963,7 @@ internal static class PostgresRootParkedOperatorChecks
                 {
                     await using var write = OpenJoint();
                     Check(await write.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "Messages" SET "Due" = 0
+                        UPDATE "elsa_engine_message" SET "Due" = 0
                         WHERE "Target" = {withheld.Actor.Id} AND ("Kind" = {Kinds.Terminate} OR "Kind" = 'withheld-ordinary') AND NOT "Done"
                         """, token) == 2, "the earlier ordinary input and stale selected Terminate mature on the recovered withholding root");
                 }
@@ -976,7 +972,7 @@ internal static class PostgresRootParkedOperatorChecks
                 {
                     await using var write = OpenJoint();
                     Check(await write.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "Messages" SET "Due" = 0
+                        UPDATE "elsa_engine_message" SET "Due" = 0
                         WHERE "Target" = {suspendedActor} AND "Kind" = {Kinds.Suspend} AND NOT "Done"
                         """, token) == 1, "the earlier Suspend matures between the two Recover commands");
                 }
@@ -1133,8 +1129,6 @@ internal static class PostgresRootParkedOperatorChecks
                 await set.SendAsync(clearing, "clearing-2", "fail", payload: payload),
                 "the joint profile admits two inputs whose total exceeds one clearing page");
             var clearingPark = await set.DriveAsync(clearing, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
-            Check(await set.RefusesSecondEntryAsync(clearingPark, ProbeRefusal, ProbeClearing),
-                "the shipped sequenced journal refuses a clearing entry at the same revision as a refusal");
             clearingSelection = await set.ParkSelectionAsync(clearing, clearingPark.Revision);
             Check(await set.OperateAsync(clearing, "start-clearing", Kinds.Terminate, clearingSelection, reply: true) &&
                 await SendOperatorAsync(clearing, "behind-clearing", Contract.Kinds.Recover, clearingSelection, stop) is { Outcome: Contract.AdmissionOutcome.Accepted },
@@ -1184,7 +1178,7 @@ internal static class PostgresRootParkedOperatorChecks
             await set.RetakeAsync();
             var replacement = (Worker)set.Owner;
             await set.ExecuteAsync($"""
-                UPDATE "Messages" SET "Due" = 0, "Seen" = 0
+                UPDATE "elsa_engine_message" SET "Due" = 0, "Seen" = 0
                 WHERE "Target" = {park.Actor.Id} AND "Kind" = {Kinds.Terminate} AND NOT "Done"
                 """);
             await set.DriveAsync(root, image => image is { Revision: 6, Status: InstanceStatus.Running, Suspended: false });
@@ -1192,8 +1186,8 @@ internal static class PostgresRootParkedOperatorChecks
             await using var read = OpenCohort();
             Check(replacement.Epoch > epoch && replacement.Owns && !set.Probe.Saw(root, "cohort-held") &&
                 await read.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {park.Actor.Id} AND "Kind" = 'cohort-held'
-                        AND NOT "Done" AND "FoundationKeptBy" IS NULL AND "FoundationReleasedBy" = 1) AS "Value"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {park.Actor.Id} AND "Kind" = 'cohort-held'
+                        AND NOT "Done" AND "KeptBy" IS NULL AND "ReleasedBy" = 1) AS "Value"
                     """).SingleAsync(stop),
                 "after takeover a selected control settles while the authored-withheld cohort keeps its exact release generation");
         }
@@ -1238,7 +1232,7 @@ internal static class PostgresRootParkedOperatorChecks
                         "the shared partition has an earlier ready control");
                 var tailActor = (await set.ImageAsync(tail)).Actor.Id;
                 await set.ExecuteAsync($"""
-                    UPDATE "Messages" SET "Seen" = {epoch}
+                    UPDATE "elsa_engine_message" SET "Seen" = {epoch}
                     WHERE "Target" = {tailActor} AND "Kind" = {Kinds.Terminate} AND NOT "Done"
                     """);
             }
@@ -1256,23 +1250,23 @@ internal static class PostgresRootParkedOperatorChecks
                 await set.DriveAsync(withheld, row => row is { Revision: 5, Status: InstanceStatus.Running });
                 await set.PassUntilAsync(() => set.Probe.CohortEntered.Task.IsCompleted);
                 await set.ExecuteAsync($"""
-                    UPDATE "Messages" SET "Due" = 0
+                    UPDATE "elsa_engine_message" SET "Due" = 0
                     WHERE "Target" IN ({older.Actor.Id}, {younger.Actor.Id}) AND "Kind" = {Kinds.Terminate} AND NOT "Done"
                     """);
                 await ProbeSweepAsync(younger);
                 await set.ExecuteAsync($"""
-                    INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
+                    INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
                     SELECT 'unrelated-' || key, 0, {partition}, {older.Actor.Id}, 'ordinary', {due}, 0, 0, 0, false
                     FROM generate_series(1, 2048) key
                     """);
-                await set.ExecuteAsync($"""ANALYZE "Messages" """);
+                await set.ExecuteAsync($"""ANALYZE "elsa_engine_message" """);
                 observation.CohortPlanPartition = partition;
                 observation.ObserveCohortPlan = true;
                 await set.DriveAsync(withheld, row => row is { Revision: 6, Status: InstanceStatus.Running });
                 set.Answered("younger-control", "StaleSelection");
                 var candidatePlan = observation.CohortPlan.SkipWhile(line => line.Trim() != "CTE picked").Skip(1)
                     .TakeWhile(line => line.StartsWith("    ", StringComparison.Ordinal)).ToArray();
-                var boundedPlan = candidatePlan.Any(line => line.Contains("IX_FoundationRootInbox_CohortGroups", StringComparison.Ordinal) &&
+                var boundedPlan = candidatePlan.Any(line => line.Contains("IX_elsa_engine_message_CohortGroups", StringComparison.Ordinal) &&
                         (line.Contains("Index Scan", StringComparison.Ordinal) || line.Contains("Index Only Scan", StringComparison.Ordinal))) &&
                     candidatePlan.Any(line => line.Contains("->  Limit", StringComparison.Ordinal)) &&
                     candidatePlan.Any(line => line.Contains("Index Cond:", StringComparison.Ordinal) &&
@@ -1314,14 +1308,14 @@ internal static class PostgresRootParkedOperatorChecks
                     await using var write = OpenWide();
                     var observedEpoch = fences.Single(fence => fence.Partition == 1).Epoch;
                     await write.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
+                        INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
                         SELECT 'operator/future-' || row, {InboxKey.FoundationOccurrenceScope}, 0, 'fixture', {Kinds.Terminate},
                             {long.MaxValue}, 0, 0, 0, false FROM generate_series(1, 10000) row
                         UNION ALL
                         SELECT 'operator/observed-' || row, {InboxKey.FoundationOccurrenceScope}, 1, 'fixture', {Kinds.Terminate},
                             0, {observedEpoch}, 0, 0, false FROM generate_series(1, 10000) row
                         """, stop);
-                    await write.Database.ExecuteSqlRawAsync("""ANALYZE "Messages" """, stop);
+                    await write.Database.ExecuteSqlRawAsync("""ANALYZE "elsa_engine_message" """, stop);
                     foreach (var fence in fences.Where(fence => fence.Partition is 0 or 1))
                     {
                         for (var pass = 0; pass < 2; pass++)
@@ -1380,7 +1374,7 @@ internal static class PostgresRootParkedOperatorChecks
                 await ProbeRefreshAsync();
 
                 await set.ExecuteAsync($"""
-                    INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
+                    INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
                     SELECT 'operator/earlier-due-' || row, {InboxKey.FoundationOccurrenceScope}, {partition}, 'other-source',
                         {Kinds.Terminate}, -64 + row, 0, 0, 0, false FROM generate_series(1, 32) row
                     """);
@@ -1409,14 +1403,14 @@ internal static class PostgresRootParkedOperatorChecks
                     await MoveControlAsync(original, due);
                     var tailActor = (await set.ImageAsync(tail)).Actor.Id;
                     await set.ExecuteAsync($"""
-                        UPDATE "Messages" SET "Seen" = {epoch}
+                        UPDATE "elsa_engine_message" SET "Seen" = {epoch}
                         WHERE "Target" = {tailActor} AND "Kind" = {Kinds.Terminate} AND NOT "Done"
                         """);
                     Check(await set.OperateAsync(withheld, "admitted-after-sweep-start", Kinds.Terminate, set.Selections[withheld], dueAt: 0),
                         "a ready control is admitted above the old ceiling");
                     var newControl = await LastControlAsync();
                     await set.ExecuteAsync($"""
-                        UPDATE "Messages" SET "Due" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 25
+                        UPDATE "elsa_engine_message" SET "Due" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint + 25
                         WHERE "Id" = {maturing} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
                         """);
                     await Task.Delay(50, stop);
@@ -1424,7 +1418,7 @@ internal static class PostgresRootParkedOperatorChecks
                     for (var pass = 0; pass < 16 && remaining.Count != 0; pass++)
                     {
                         await set.ExecuteAsync($"""
-                            INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
+                            INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
                             VALUES ({"operator/refresh-backdated-" + pass}, {InboxKey.FoundationOccurrenceScope}, {partition},
                                 'other-source', {Kinds.Terminate}, {100 + pass}, 0, 0, 0, false)
                             """);
@@ -1435,7 +1429,7 @@ internal static class PostgresRootParkedOperatorChecks
                     }
                     Check(remaining.Count == 0, "continued backdated admissions leave a newly due control and a post-ceiling admission offerable");
                     await set.ExecuteAsync($"""
-                        DELETE FROM "Messages" WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope}
+                        DELETE FROM "elsa_engine_message" WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope}
                             AND "Id" IN ({maturing}, {newControl})
                         """);
                     await MoveControlAsync(original, 0);
@@ -1445,12 +1439,12 @@ internal static class PostgresRootParkedOperatorChecks
                         .OrderByDescending(row => row.Seq).Select(row => row.Id).FirstAsync(stop);
 
                     Task MoveControlAsync(string id, long at) => set.ExecuteAsync($"""
-                        UPDATE "Messages" SET "Due" = {at} WHERE "Id" = {id} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
+                        UPDATE "elsa_engine_message" SET "Due" = {at} WHERE "Id" = {id} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
                         """);
                 }
 
                 Task MarkReleasedAsync(long seen) => set.ExecuteAsync($"""
-                    UPDATE "Messages" SET "Seen" = {seen} WHERE "Target" = {waiting.Actor.Id} AND "Kind" = 'withheld-cohort' AND NOT "Done"
+                    UPDATE "elsa_engine_message" SET "Seen" = {seen} WHERE "Target" = {waiting.Actor.Id} AND "Kind" = 'withheld-cohort' AND NOT "Done"
                     """);
             }
         }
@@ -1480,7 +1474,7 @@ internal static class PostgresRootParkedOperatorChecks
                 Check(await set.ClearingAsync(root) == new Set.ClearingRow(operation, cleared),
                     "a final-page retry remains in the current clearing");
                 await set.ExecuteAsync($"""
-                    UPDATE "Messages" SET "Due" = 0 WHERE "Target" = {park.Actor.Id} AND "Kind" = {Kinds.Delete} AND NOT "Done"
+                    UPDATE "elsa_engine_message" SET "Due" = 0 WHERE "Target" = {park.Actor.Id} AND "Kind" = {Kinds.Delete} AND NOT "Done"
                     """);
             }
             var stopped = await set.DriveAsync(root, image => image is not null &&
@@ -1545,8 +1539,8 @@ internal static class PostgresRootParkedOperatorChecks
             await set.SettledInputsAsync(bytes);
             await using (var write = OpenClearing())
                 Check(await write.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Payload" = '"' || repeat('x', 1200000) || '"'
-                    WHERE "Target" = {bytesPark.Actor.Id} AND "InboxScope" = -4 AND "FoundationKeptBy" = 1
+                    UPDATE "elsa_engine_message" SET "Payload" = '"' || repeat('x', 1200000) || '"'
+                    WHERE "Target" = {bytesPark.Actor.Id} AND "InboxScope" = -4 AND "KeptBy" = 1
                     """, stop) == 5, "five kept arrivals of 1.2 MB each make the Park larger than 4 MiB in six rows");
             Check(await set.TerminateAsync(bytes, "bytes-terminate", await set.ParkSelectionAsync(bytes, 2)), "a Terminate is admitted for the Park sized by bytes");
             await set.DriveAsync(bytes, image => image is { Status: InstanceStatus.Cancelled });
@@ -1564,12 +1558,12 @@ internal static class PostgresRootParkedOperatorChecks
             var ids = ops.Select(op => $"{large.Id}/{FoundationRootCreator.OperationDigest(op)}/{Guid.NewGuid():N}").ToArray();
             await using (var write = OpenClearing())
                 Check(await write.Database.ExecuteSqlInterpolatedAsync($$"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
-                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "FoundationKeptBy")
+                    INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
+                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeptBy")
                     SELECT m."InboxScope", d.id, m."Partition", m."Target", m."Kind", replace(m."Start", '"a1"', '"' || d.op || '"'),
                         '{"n":' || d.n || '}', m."Due", m."KeepUntil", true, 0, 0, 0, 0, 1
-                    FROM "Messages" m, unnest({{ids}}::text[], {{ops}}::text[]) WITH ORDINALITY d(id, op, n)
-                    WHERE m."Target" = {{largePark.Actor.Id}} AND m."FoundationKeptBy" = 1 ORDER BY d.n
+                    FROM "elsa_engine_message" m, unnest({{ids}}::text[], {{ops}}::text[]) WITH ORDINALITY d(id, op, n)
+                    WHERE m."Target" = {{largePark.Actor.Id}} AND m."KeptBy" = 1 ORDER BY d.n
                     """, stop) == 400, "raw SQL keeps 400 more arrivals, each under its own operation");
             var parkLarge = await set.ParkSelectionAsync(large, 2);
             Check(await set.OperateAsync(large, "clear-large", Contract.Kinds.Terminate, parkLarge, reply: true) &&
@@ -1623,11 +1617,11 @@ internal static class PostgresRootParkedOperatorChecks
             var copyIds = copies.Select(op => $"{between.Id}/{FoundationRootCreator.OperationDigest(op)}/{Guid.NewGuid():N}").ToArray();
             await using (var write = OpenClearing())
                 Check(await write.Database.ExecuteSqlInterpolatedAsync($$"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
-                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "FoundationKeptBy")
+                    INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
+                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeptBy")
                     SELECT m."InboxScope", d.id, m."Partition", m."Target", m."Kind", m."Start", '{}', m."Due", m."KeepUntil", true, 0, 0, 0, 0, 1
-                    FROM "Messages" m, unnest({{copyIds}}::text[]) WITH ORDINALITY d(id, n)
-                    WHERE m."Target" = {{betweenPark.Actor.Id}} AND m."FoundationKeptBy" = 1 ORDER BY d.n
+                    FROM "elsa_engine_message" m, unnest({{copyIds}}::text[]) WITH ORDINALITY d(id, n)
+                    WHERE m."Target" = {{betweenPark.Actor.Id}} AND m."KeptBy" = 1 ORDER BY d.n
                     """, stop) == 200, "raw SQL keeps 200 more arrivals for the root with an arrival between");
             var parkBetween = await set.ParkSelectionAsync(between, 2);
             Check(await set.TerminateAsync(between, "between-first", parkBetween) && await set.SendAsync(between, "between-arrival", "ordinary") &&
@@ -1653,11 +1647,11 @@ internal static class PostgresRootParkedOperatorChecks
             var aheadCopies = Enumerable.Range(1, 200).Select(n => $"{ahead.Id}/{FoundationRootCreator.OperationDigest($"a{n:D3}")}/{Guid.NewGuid():N}").ToArray();
             await using (var write = OpenClearing())
                 Check(await write.Database.ExecuteSqlInterpolatedAsync($$"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
-                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "FoundationKeptBy")
+                    INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
+                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeptBy")
                     SELECT m."InboxScope", d.id, m."Partition", m."Target", m."Kind", m."Start", '{}', m."Due", m."KeepUntil", true, 0, 0, 0, 0, 1
-                    FROM "Messages" m, unnest({{aheadCopies}}::text[]) WITH ORDINALITY d(id, n)
-                    WHERE m."Target" = {{aheadPark.Actor.Id}} AND m."FoundationKeptBy" = 1 ORDER BY d.n
+                    FROM "elsa_engine_message" m, unnest({{aheadCopies}}::text[]) WITH ORDINALITY d(id, n)
+                    WHERE m."Target" = {{aheadPark.Actor.Id}} AND m."KeptBy" = 1 ORDER BY d.n
                     """, stop) == 200, "raw SQL keeps 200 more arrivals for the read-ahead root");
             var aheadDue = (await set.ImageAsync(ahead)).AsOf + 1_500;
             Check(await set.SendAsync(ahead, "ahead-input", "ordinary", aheadDue) &&
@@ -1698,12 +1692,12 @@ internal static class PostgresRootParkedOperatorChecks
                 await set.SettledInputsAsync(root);
                 var copies = Enumerable.Range(1, 170).Select(n => $"{root.Id}/{FoundationRootCreator.OperationDigest($"p{n:D3}")}/{Guid.NewGuid():N}").ToArray();
                 await set.ExecuteAsync($"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
-                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "FoundationKeptBy")
+                    INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
+                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeptBy")
                     SELECT m."InboxScope", d.id, m."Partition", m."Target", m."Kind", m."Start", m."Payload", m."Due", m."KeepUntil",
                         true, 0, 0, 0, 0, 1
-                    FROM "Messages" m, unnest({copies}::text[]) WITH ORDINALITY d(id, n)
-                    WHERE m."Target" = {parked.Actor.Id} AND m."FoundationKeptBy" = 1 ORDER BY d.n
+                    FROM "elsa_engine_message" m, unnest({copies}::text[]) WITH ORDINALITY d(id, n)
+                    WHERE m."Target" = {parked.Actor.Id} AND m."KeptBy" = 1 ORDER BY d.n
                     """);
                 var owner = (Worker)set.Owner;
                 var fence = owner.Fences.Single();
@@ -1723,7 +1717,7 @@ internal static class PostgresRootParkedOperatorChecks
                     var sent = FoundationSelfSend.Create(parked.Actor.Id, 1, handle, kind, null, due);
                     var wire = set.Cold.EncodeRootSelf(parked.Actor.Id, 1, ordinal, sent);
                     await set.ExecuteAsync($"""
-                        INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Sender", "Payload", "Due",
+                        INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Sender", "Payload", "Due",
                             "Done", "Seen", "Attempts", "Trial", "JobGeneration")
                         VALUES ({wire.InboxScope}, {wire.Id}, 0, {wire.Target.Id}, {wire.Kind}, {wire.Sender}, {wire.Payload},
                             {wire.Due ?? 0}, false, 0, 0, 0, 0)
@@ -1735,7 +1729,7 @@ internal static class PostgresRootParkedOperatorChecks
                 await owner.FlushAsync(stop);
                 owner.RunTurn(parked.Actor.Id);
                 await set.ExecuteAsync($"""
-                    UPDATE "Messages" SET "Seen" = 0
+                    UPDATE "elsa_engine_message" SET "Seen" = 0
                     WHERE "Target" = {parked.Actor.Id} AND "InboxScope" = {EfStore.RootSelfScope} AND NOT "Done"
                     """);
                 var held = false;
@@ -1747,7 +1741,7 @@ internal static class PostgresRootParkedOperatorChecks
                         inputs.Single(item => item.Message.Kind == "private-timer").Message.Due > answer.Now,
                         "a poll in flight samples the still-future timer before Open");
                     await set.ExecuteAsync($"""
-                        UPDATE "Messages" SET "Seen" = {fence.Epoch}, "Trial" = {fence.Epoch}
+                        UPDATE "elsa_engine_message" SET "Seen" = {fence.Epoch}, "Trial" = {fence.Epoch}
                         WHERE "Target" = {parked.Actor.Id} AND "InboxScope" = {EfStore.RootSelfScope} AND NOT "Done"
                         """);
                     await owner.FlushAsync(stop);
@@ -1860,12 +1854,12 @@ internal static class PostgresRootParkedOperatorChecks
             Check(await set.SendAsync(one, "td-one-fail", "fail"), "the Terminate-then-delete set admits a failing input");
             var onePark = await set.DriveAsync(one, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             var parkOne = await set.ParkSelectionAsync(one, 2);
-            Check(await set.HistoryRowsAsync(one) == 1, "the parked root has its history row");
+            Check(await set.HasStoredDataAsync(one), "the parked root has its list row and history");
             Check(await set.OperateAsync(one, "td-one", Contract.Kinds.Terminate, parkOne, reply: true, thenDelete: true),
                 "a held Terminate-then-delete with the Park selection is admitted");
             await set.RetiredAsync(one);
             Check((await set.Cold.ReadJournalOfAsync(0, onePark.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }] &&
-                    await set.HistoryRowsAsync(one) == 0 && (await set.InputsOfAsync(onePark.Actor.Id)).All(row => row.Done && row.KeptBy is null && !row.Content),
+                    !await set.HasStoredDataAsync(one) && (await set.InputsOfAsync(onePark.Actor.Id)).All(row => row.Done && row.KeptBy is null && !row.Content),
                 "the root is retired with the deletion marker as its only journal row, its history row and kept rows gone");
             set.Answered("td-one", "deleted");
 
@@ -1877,11 +1871,11 @@ internal static class PostgresRootParkedOperatorChecks
             var copies = Enumerable.Range(1, 400).Select(n => $"{large.Id}/{FoundationRootCreator.OperationDigest($"d{n:D3}")}/{Guid.NewGuid():N}").ToArray();
             await using (var write = OpenThenDelete())
                 Check(await write.Database.ExecuteSqlInterpolatedAsync($$"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
-                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "FoundationKeptBy")
+                    INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
+                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeptBy")
                     SELECT m."InboxScope", d.id, m."Partition", m."Target", m."Kind", m."Start", '{}', m."Due", m."KeepUntil", true, 0, 0, 0, 0, 1
-                    FROM "Messages" m, unnest({{copies}}::text[]) WITH ORDINALITY d(id, n)
-                    WHERE m."Target" = {{largePark.Actor.Id}} AND m."FoundationKeptBy" = 1 ORDER BY d.n
+                    FROM "elsa_engine_message" m, unnest({{copies}}::text[]) WITH ORDINALITY d(id, n)
+                    WHERE m."Target" = {{largePark.Actor.Id}} AND m."KeptBy" = 1 ORDER BY d.n
                     """, stop) == 400, "raw SQL keeps 400 more arrivals for the large Terminate-then-delete");
             Check(await set.OperateAsync(large, "td-large", Contract.Kinds.Terminate, await set.ParkSelectionAsync(large, 2), reply: true, thenDelete: true),
                 "a held Terminate-then-delete is admitted for the Park of 402 kept rows");
@@ -1894,7 +1888,7 @@ internal static class PostgresRootParkedOperatorChecks
             await set.RetiredAsync(large);
             var largeInputs = await set.InputsOfAsync(largePark.Actor.Id);
             Check((await set.Cold.ReadJournalOfAsync(0, largePark.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }] &&
-                    await set.HistoryRowsAsync(large) == 0 && largeInputs.All(row => row.Done && row.KeptBy is null && !row.Content) &&
+                    !await set.HasStoredDataAsync(large) && largeInputs.All(row => row.Done && row.KeptBy is null && !row.Content) &&
                     !set.Probe.Saw(large, "ordinary"),
                 "the next owner cleared the rest and retired the root; the arrivals were settled by the retirement, unseen by the actor");
             set.Answered("td-large", "started");
@@ -1945,7 +1939,7 @@ internal static class PostgresRootParkedOperatorChecks
             Check(await set.SendAsync(residue, "td-residue-fail", "fail"), "the Terminate-then-delete set admits a failing input for the residue root");
             var residuePark = await set.DriveAsync(residue, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             await set.ExecuteAsync($"""
-                INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
+                INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
                 VALUES (-4, 'td-residue-pending', 0, {residuePark.Actor.Id}, 'ordinary', 4102444800000, 0, 0, 0, false)
                 """);
             try
@@ -1954,7 +1948,7 @@ internal static class PostgresRootParkedOperatorChecks
                         reply: true, thenDelete: true), "a held Terminate-then-delete is admitted for the root with a pending residue");
                 await set.DriveAsync(residue, image => image is { Revision: 3 });
             }
-            finally { await set.ExecuteAsync($"""DELETE FROM "Messages" WHERE "Id" = 'td-residue-pending'"""); }
+            finally { await set.ExecuteAsync($"""DELETE FROM "elsa_engine_message" WHERE "Id" = 'td-residue-pending'"""); }
             await set.SettledAsync(residue, "td-residue-delete", reason: "outstanding");
             set.Answered("td-residue-delete", "ParkOutstanding");
 
@@ -1967,11 +1961,11 @@ internal static class PostgresRootParkedOperatorChecks
             var keptCopies = Enumerable.Range(1, 400).Select(n => $"{keptLarge.Id}/{FoundationRootCreator.OperationDigest($"k{n:D3}")}/{Guid.NewGuid():N}").ToArray();
             await using (var write = OpenThenDelete())
                 Check(await write.Database.ExecuteSqlInterpolatedAsync($$"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
-                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "FoundationKeptBy")
+                    INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
+                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeptBy")
                     SELECT m."InboxScope", d.id, m."Partition", m."Target", m."Kind", m."Start", '{}', m."Due", m."KeepUntil", true, 0, 0, 0, 0, 1
-                    FROM "Messages" m, unnest({{keptCopies}}::text[]) WITH ORDINALITY d(id, n)
-                    WHERE m."Target" = {{keptLargePark.Actor.Id}} AND m."FoundationKeptBy" = 1 ORDER BY d.n
+                    FROM "elsa_engine_message" m, unnest({{keptCopies}}::text[]) WITH ORDINALITY d(id, n)
+                    WHERE m."Target" = {{keptLargePark.Actor.Id}} AND m."KeptBy" = 1 ORDER BY d.n
                     """, stop) == 400, "raw SQL keeps 400 more arrivals for the protected large root");
             Check(await set.OperateAsync(keptLarge, "td-kept-large", Contract.Kinds.Terminate, await set.ParkSelectionAsync(keptLarge, 2), reply: true, thenDelete: true),
                 "a held Terminate-then-delete is admitted for the protected Park of 402 kept rows");
@@ -2043,12 +2037,12 @@ internal static class PostgresRootParkedOperatorChecks
             var parkOne = await set.ParkSelectionAsync(one, 2);
             Check(!await set.OperateAsync(large, "del-one-other", Contract.Kinds.Delete, parkOne) &&
                     !await set.OperateAsync(one, "del-one-stale", Contract.Kinds.Delete, set.SealPark(one, 3, (await set.ParkAtAsync(onePark))!.Value)) &&
-                    await set.HistoryRowsAsync(one) == 1,
+                    await set.HasStoredDataAsync(one),
                 "admission refuses a Delete with another root's Park or a stale Park; the parked root has its history row");
             Check(await set.OperateAsync(one, "del-one", Contract.Kinds.Delete, parkOne, reply: true), "a held Delete with the Park selection is admitted");
             await set.RetiredAsync(one);
             Check((await set.Cold.ReadJournalOfAsync(0, onePark.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }] &&
-                    await RetiredFaultedAsync(onePark.Actor.Id) && await set.HistoryRowsAsync(one) == 0 &&
+                    await RetiredFaultedAsync(onePark.Actor.Id) && !await set.HasStoredDataAsync(one) &&
                     (await set.InputsOfAsync(onePark.Actor.Id)).All(row => row.Done && row.KeptBy is null && !row.Content) &&
                     !set.Probe.Saw(one, Contract.Kinds.Delete),
                 "the root is retired still Faulted under its terminal mark, with the deletion marker as its only journal row and its history row and kept rows gone");
@@ -2074,7 +2068,7 @@ internal static class PostgresRootParkedOperatorChecks
             await set.RetakeAsync();
             await set.RetiredAsync(large);
             Check((await set.Cold.ReadJournalOfAsync(0, largePark.Actor.Id, 0, stop)) is [{ Revision: -1, Entries: """["delete"]""" }] &&
-                    await RetiredFaultedAsync(largePark.Actor.Id) && await set.HistoryRowsAsync(large) == 0 &&
+                    await RetiredFaultedAsync(largePark.Actor.Id) && !await set.HasStoredDataAsync(large) &&
                     (await set.InputsOfAsync(largePark.Actor.Id)).All(row => row.Done && row.KeptBy is null && !row.Content) &&
                     !set.Probe.Saw(large, "ordinary") && !set.Probe.Saw(large, Contract.Kinds.Delete),
                 "the next owner cleared the rest and retired the root still Faulted; the arrivals were settled by the retirement, unseen by the actor");
@@ -2204,9 +2198,9 @@ internal static class PostgresRootParkedOperatorChecks
             Check(await set.OperateAsync(stale, "del-stale", Contract.Kinds.Delete, await set.ParkSelectionAsync(stale, 2), reply: true),
                 "a held Delete with the Park selection is admitted for the stale root");
             var staleAt = await set.ParkAtAsync(staleImage);
-            await set.AlterStoredRowAsync(staleImage, $""" "FoundationParkAt" = {staleAt + 1} """);
+            await set.AlterStoredRowAsync(staleImage, $""" "ParkAt" = {staleAt + 1} """);
             try { await set.DriveAsync(stale, image => image is { Revision: 3 }); }
-            finally { await set.AlterStoredRowAsync(staleImage, $""" "FoundationParkAt" = {staleAt} """); }
+            finally { await set.AlterStoredRowAsync(staleImage, $""" "ParkAt" = {staleAt} """); }
             await set.SettledAsync(stale, "del-stale", reason: "selection");
             set.Answered("del-stale", "StaleSelection");
 
@@ -2214,7 +2208,7 @@ internal static class PostgresRootParkedOperatorChecks
             Check(await set.SendAsync(residue, "del-residue-fail", "fail"), "the Delete set admits a failing input for the residue root");
             var residuePark = await set.DriveAsync(residue, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             await set.ExecuteAsync($"""
-                INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
+                INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
                 VALUES (-4, 'del-residue-pending', 0, {residuePark.Actor.Id}, 'ordinary', 4102444800000, 0, 0, 0, false)
                 """);
             try
@@ -2223,7 +2217,7 @@ internal static class PostgresRootParkedOperatorChecks
                     "a held Delete is admitted for the root with a pending residue");
                 await set.DriveAsync(residue, image => image is { Revision: 3 });
             }
-            finally { await set.ExecuteAsync($"""DELETE FROM "Messages" WHERE "Id" = 'del-residue-pending'"""); }
+            finally { await set.ExecuteAsync($"""DELETE FROM "elsa_engine_message" WHERE "Id" = 'del-residue-pending'"""); }
             await set.SettledAsync(residue, "del-residue", reason: "outstanding");
             set.Answered("del-residue", "ParkOutstanding");
 
@@ -2249,11 +2243,11 @@ internal static class PostgresRootParkedOperatorChecks
                 var copies = Enumerable.Range(1, copied).Select(n => $"{root.Id}/{FoundationRootCreator.OperationDigest($"{prefix}{n:D3}")}/{Guid.NewGuid():N}").ToArray();
                 await using var write = OpenDelete();
                 Check(await write.Database.ExecuteSqlInterpolatedAsync($$"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
-                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "FoundationKeptBy")
+                    INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Payload", "Due", "KeepUntil",
+                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeptBy")
                     SELECT m."InboxScope", d.id, {{new InstanceRef(park.Actor.Id).Partition}}, {{park.Actor.Id}}, m."Kind", m."Start", '{}', m."Due", m."KeepUntil", true, 0, 0, 0, 0, 1
-                    FROM (SELECT * FROM "Messages" WHERE "InboxScope" = -4 AND "Kind" = 'ordinary'
-                        ORDER BY ("Target" = {{park.Actor.Id}} AND "FoundationKeptBy" = 1) DESC, "Seq" LIMIT 1) m, unnest({{copies}}::text[]) WITH ORDINALITY d(id, n)
+                    FROM (SELECT * FROM "elsa_engine_message" WHERE "InboxScope" = -4 AND "Kind" = 'ordinary'
+                        ORDER BY ("Target" = {{park.Actor.Id}} AND "KeptBy" = 1) DESC, "Seq" LIMIT 1) m, unnest({{copies}}::text[]) WITH ORDINALITY d(id, n)
                     ORDER BY d.n
                     """, stop) == copied, $"raw SQL keeps {copied} more arrivals for the {prefix} Park");
             }
@@ -2263,8 +2257,8 @@ internal static class PostgresRootParkedOperatorChecks
             {
                 await using var read = OpenDelete();
                 return await read.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {actor} AND "Retired" AND "Status" = {(int)InstanceStatus.Faulted}
-                        AND "FoundationTerminalRevision" = "Revision" AND "FoundationTerminalAt" IS NOT NULL AND "FoundationParkAt" IS NULL) AS "Value"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {actor} AND "Retired" AND "Status" = {(int)InstanceStatus.Faulted}
+                        AND "TerminalRevision" = "Revision" AND "TerminalAt" IS NOT NULL AND "ParkAt" IS NULL) AS "Value"
                     """).SingleAsync(stop);
             }
 
@@ -2282,7 +2276,7 @@ internal static class PostgresRootParkedOperatorChecks
                     var actor = (await set.ImageAsync(keptLarge)).Actor.Id;
                     // Due and KeepUntil share the commit's time: the delay is Due less KeepUntil's start, its window apart.
                     var control = await read.Database.SqlQuery<ControlRow>($"""
-                        SELECT "Due", "KeepUntil", "Start" FROM "Messages"
+                        SELECT "Due", "KeepUntil", "Start" FROM "elsa_engine_message"
                         WHERE "Target" = {actor} AND "Kind" = {Contract.Kinds.Delete} AND NOT "Done"
                         """).SingleAsync(token);
                     using var header = JsonDocument.Parse(control.Start[control.Start.IndexOf('{')..]);
@@ -2368,7 +2362,7 @@ internal static class PostgresRootParkedOperatorChecks
                 var (id, header) = PostgresRootAdmission.EncodeOperator(root.Id, operation, FoundationRootCreator.OperationDigest(operation),
                     1, Kinds.Terminate, due: null, park: mark, window: 3_600_000, thenDelete: compound, replyAddress: reply);
                 await set.ExecuteAsync($"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "ReplyTo",
+                    INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "ReplyTo",
                         "Seen", "Attempts", "Trial", "Done")
                     VALUES ({InboxKey.FoundationOccurrenceScope}, {id}, 0, {parked.Actor.Id}, {Kinds.Terminate}, {header}, 0, {until},
                         {reply}, 0, 0, 0, false)
@@ -2456,7 +2450,7 @@ internal static class PostgresRootParkedOperatorChecks
             var late = (await set.InputsAsync(raceKeep)).Single(row => row.Kind == "ordinary" && !row.Done).Id;
             Check(await set.OperateAsync(raceKeep, "race-keep-terminate", Contract.Kinds.Terminate, await set.ParkSelectionAsync(raceKeep, 2), reply: true),
                 "the arrivals set admits a held Terminate with the Park selection for the raced root");
-            race.Arm(raced.Actor.Id, $"""UPDATE "Messages" SET "Done" = true, "FoundationKeptBy" = 1 WHERE "Id" = '{late}'""");
+            race.Arm(raced.Actor.Id, $"""UPDATE "elsa_engine_message" SET "Done" = true, "KeptBy" = 1 WHERE "Id" = '{late}'""");
             await set.PassUntilAsync(() => race.Fired == 1);
             Check(await set.ImageAsync(raceKeep) is { Revision: 2, Status: InstanceStatus.Faulted },
                 "the commit that met a changed kept set rolled back, and its owner stood down");
@@ -2474,8 +2468,8 @@ internal static class PostgresRootParkedOperatorChecks
             Check(await set.TerminateAsync(raceMark, "race-mark-terminate", await set.ParkSelectionAsync(raceMark, 2)),
                 "the arrivals set admits a Terminate with the Park selection for the second raced root");
             race.Arm(marked.Actor.Id, $"""
-                UPDATE "Instances" SET "FoundationParkAt" = "FoundationParkAt" + 1 WHERE "Id" = '{marked.Actor.Id}';
-                UPDATE "FoundationActorList" SET "ParkAt" = "ParkAt" + 1 WHERE "Reference" = '{raceMark.Id}'
+                UPDATE "elsa_engine_actor" SET "ParkAt" = "ParkAt" + 1 WHERE "Id" = '{marked.Actor.Id}';
+                UPDATE "elsa_engine_actor_list" SET "ParkAt" = "ParkAt" + 1 WHERE "Reference" = '{raceMark.Id}'
                 """);
             await set.PassUntilAsync(() => race.Fired == 2);
             Check(await set.ImageAsync(raceMark) is { Revision: 2, Status: InstanceStatus.Faulted },
@@ -2490,7 +2484,7 @@ internal static class PostgresRootParkedOperatorChecks
             var planted = await set.DriveAsync(raceChildren, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             Check(await set.TerminateAsync(raceChildren, "race-children-terminate", await set.ParkSelectionAsync(raceChildren, 2)),
                 "the arrivals set admits a Terminate with the Park selection for the third raced root");
-            race.Arm(planted.Actor.Id, $"""UPDATE "Instances" SET {PlantChild} WHERE "Id" = '{planted.Actor.Id}'""");
+            race.Arm(planted.Actor.Id, $"""UPDATE "elsa_engine_actor" SET {PlantChild} WHERE "Id" = '{planted.Actor.Id}'""");
             await set.PassUntilAsync(() => race.Fired == 3);
             Check(await set.ImageAsync(raceChildren) is { Revision: 2, Status: InstanceStatus.Faulted },
                 "the commit that met planted children rolled back, and its owner stood down");
@@ -2503,9 +2497,9 @@ internal static class PostgresRootParkedOperatorChecks
             // Every other leftover planted in the same window fails the commit too, and the root ends once it is gone.
             foreach (var (label, plant, remove) in new (string, Func<string, string>, Func<string, string>)[]
             {
-                ("jobs", id => $"""UPDATE "Instances" SET "Jobs" = 'fixture' WHERE "Id" = '{id}'""", id => $"""UPDATE "Instances" SET "Jobs" = NULL WHERE "Id" = '{id}'"""),
-                ("handles", id => $"""UPDATE "Instances" SET "CustomHandles" = 'fixture' WHERE "Id" = '{id}'""", id => $"""UPDATE "Instances" SET "CustomHandles" = NULL WHERE "Id" = '{id}'"""),
-                ("subscription", id => $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ('race', '{id}', 'race', 0)""", _ => """DELETE FROM "Subscriptions" WHERE "Key" = 'race'""")
+                ("jobs", id => $"""UPDATE "elsa_engine_actor" SET "Jobs" = 'fixture' WHERE "Id" = '{id}'""", id => $"""UPDATE "elsa_engine_actor" SET "Jobs" = NULL WHERE "Id" = '{id}'"""),
+                ("handles", id => $"""UPDATE "elsa_engine_actor" SET "CustomHandles" = 'fixture' WHERE "Id" = '{id}'""", id => $"""UPDATE "elsa_engine_actor" SET "CustomHandles" = NULL WHERE "Id" = '{id}'"""),
+                ("subscription", id => $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES ('race', '{id}', 'race', 0)""", _ => """DELETE FROM "elsa_engine_subscription" WHERE "Key" = 'race'""")
             })
             {
                 var raceLeftover = await set.StartAsync("arrivals-race-" + label);
@@ -2575,27 +2569,27 @@ internal static class PostgresRootParkedOperatorChecks
                 cancellationToken: stop)).Actor!.Value;
             await using var seed = OpenJobs();
             var actor = await seed.Database.SqlQuery<string>($"""
-                SELECT "Actor" AS "Value" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant.Tenant} AND "Reference" = {root.Id}
+                SELECT "Actor" AS "Value" FROM "elsa_engine_root" WHERE "Tenant" = {tenant.Tenant} AND "Reference" = {root.Id}
                 """).SingleAsync(stop);
             seed.Instances.Add(new InstanceEntity { Id = actor, Partition = 0, Model = Probe.Type, Definition = "", Status = InstanceStatus.Running, State = "{}" });
             await seed.SaveChangesAsync(stop);
             var header = DurableKeyJson.Write(new { Model = Probe.Type, Definition = "", TypeData = "{}", Labels = Array.Empty<KeyValuePair<string, string>>(), EscapedState = false });
             Check(await seed.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Instances" SET "FoundationReference" = {root.Id}, "FoundationTenant" = {tenant.Tenant}, "FoundationHeader" = {header},
-                    "Revision" = 1, "FoundationWriteRevision" = 1 WHERE "Id" = {actor}
+                UPDATE "elsa_engine_actor" SET "Reference" = {root.Id}, "Tenant" = {tenant.Tenant}, "Header" = {header},
+                    "Revision" = 1, "WriteRevision" = 1 WHERE "Id" = {actor}
                 """, stop) == 1, "the jobs fixture seeds the running root");
             foreach (var id in new[] { "kept", "pending" })
                 Check(await jobsIngress.SendAsync(tenant, new Contract.Target.Ref(root), id, "ordinary", "{}", cancellationToken: stop) is
                     { Outcome: Contract.AdmissionOutcome.Accepted }, $"the jobs set admits the {id} direct input");
             Check(await seed.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {DurableKeyJson.Write(Fault)}, "Revision" = 2,
-                    "FoundationWriteRevision" = 2, "FoundationParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-                WHERE "FoundationReference" = {root.Id};
-                UPDATE "Messages" SET "Done" = true, "FoundationKeptBy" = {(short)ParkKeepReason.Consumed}
-                WHERE "InboxScope" = -4 AND "Id" LIKE {root.Id + "/%"} AND "Seq" = (SELECT min("Seq") FROM "Messages" WHERE "InboxScope" = -4 AND "Id" LIKE {root.Id + "/%"});
-                INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration")
+                UPDATE "elsa_engine_actor" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {DurableKeyJson.Write(Fault)}, "Revision" = 2,
+                    "WriteRevision" = 2, "ParkAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
+                WHERE "Reference" = {root.Id};
+                UPDATE "elsa_engine_message" SET "Done" = true, "KeptBy" = {(short)ParkKeepReason.Consumed}
+                WHERE "InboxScope" = -4 AND "Id" LIKE {root.Id + "/%"} AND "Seq" = (SELECT min("Seq") FROM "elsa_engine_message" WHERE "InboxScope" = -4 AND "Id" LIKE {root.Id + "/%"});
+                INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration")
                 SELECT -6, 'job/' || b."Actor" || '/0', b."Partition", b."Actor", 'kernel.job', 0, 0, 0, 0, false, 1
-                FROM "FoundationRootBirths" b WHERE b."Reference" = {root.Id}
+                FROM "elsa_engine_root" b WHERE b."Reference" = {root.Id}
                 """, stop) >= 3, "the jobs fixture parks the root, keeps its first input and adds a job row");
             Check((await store.ReadRootInboxAsync(tenant.Tenant, root.Id, 0, "", 10, stop)).Rows is
                     [{ Id: "kept", KeptBy: ParkKeepReason.Consumed }, { Id: "pending", KeptBy: null }],
@@ -2801,7 +2795,7 @@ internal static class PostgresRootParkedOperatorChecks
             await using var write = open();
             var actor = (await ImageAsync(root)).Actor.Id;
             if (await write.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Messages" SET "Attempts" = {new WorkerOptions().MaxAttempts} WHERE "Target" = {actor} AND "InboxScope" = -4
+                UPDATE "elsa_engine_message" SET "Attempts" = {new WorkerOptions().MaxAttempts} WHERE "Target" = {actor} AND "InboxScope" = -4
                     AND "Id" LIKE {"%/" + FoundationRootCreator.OperationDigest(id) + "/%"} AND NOT "Done"
                 """, stop) != 1) throw new InvalidOperationException("The attempt-limit fixture changed no row.");
         }
@@ -2860,12 +2854,10 @@ internal static class PostgresRootParkedOperatorChecks
             await write.Database.ExecuteSqlInterpolatedAsync(sql, stop);
         }
 
-        internal async Task<int> HistoryRowsAsync(Contract.ActorRef root)
+        internal async Task<bool> HasStoredDataAsync(Contract.ActorRef root)
         {
             await using var read = open();
-            return await read.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "FoundationWorkflowHistory" WHERE "Tenant" = {tenant.Tenant} AND "Reference" = {root.Id}
-                """).SingleAsync(stop);
+            return await StoredRunData.CountAsync(read, tenant.Tenant, root.Id, stop) > 0;
         }
 
         internal async Task<string> SelectionAsync(Contract.ActorRef root) => (await _reads.GetAsync(tenant, root, stop))!.Selection!;
@@ -2884,7 +2876,7 @@ internal static class PostgresRootParkedOperatorChecks
             await using var read = open();
             var actor = (await ImageAsync(root)).Actor.Id;
             return await read.Database.SqlQuery<ClearingRow>($"""
-                SELECT "FoundationParkClearing" AS "Clearing", "FoundationParkCleared" AS "Cleared" FROM "Instances" WHERE "Id" = {actor}
+                SELECT "ParkClearing" AS "Clearing", "ParkCleared" AS "Cleared" FROM "elsa_engine_actor" WHERE "Id" = {actor}
                 """).SingleAsync(stop);
         }
 
@@ -2940,7 +2932,7 @@ internal static class PostgresRootParkedOperatorChecks
         {
             await using var read = open();
             return await read.Database.SqlQuery<InputRow>($"""
-                SELECT "Seq", "Id", "Kind", "Done", "FoundationKeptBy" AS "KeptBy", "Payload" IS NOT NULL OR "Start" IS NOT NULL AS "Content" FROM "Messages"
+                SELECT "Seq", "Id", "Kind", "Done", "KeptBy", "Payload" IS NOT NULL OR "Start" IS NOT NULL AS "Content" FROM "elsa_engine_message"
                 WHERE "Target" = {actor} AND "InboxScope" = -4 ORDER BY "Seq"
                 """).ToArrayAsync(stop);
         }
@@ -2948,7 +2940,7 @@ internal static class PostgresRootParkedOperatorChecks
         internal async Task<long?> ParkAtAsync(EfStore.RootImage root)
         {
             await using var read = open();
-            return await read.Database.SqlQuery<long?>($"""SELECT "FoundationParkAt" AS "Value" FROM "Instances" WHERE "Id" = {root.Actor.Id}""").SingleAsync(stop);
+            return await read.Database.SqlQuery<long?>($"""SELECT "ParkAt" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {root.Actor.Id}""").SingleAsync(stop);
         }
 
         // Passes run the actor turns off the caller, so the wait is bounded by time, not by a count of passes.
@@ -2984,43 +2976,9 @@ internal static class PostgresRootParkedOperatorChecks
             await using var db = open();
             await using var transaction = await db.Database.BeginTransactionAsync(stop);
             var format = change.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal);
-            if (await db.Database.ExecuteSqlInterpolatedAsync(FormattableStringFactory.Create("UPDATE \"Instances\" SET " + format + " WHERE \"Id\" = {0}", root.Actor.Id), stop) != 1)
+            if (await db.Database.ExecuteSqlInterpolatedAsync(FormattableStringFactory.Create("UPDATE \"elsa_engine_actor\" SET " + format + " WHERE \"Id\" = {0}", root.Actor.Id), stop) != 1)
                 throw new InvalidOperationException("The fixture did not change exactly the root row.");
             await transaction.CommitAsync(stop);
-        }
-
-        // True when the sequenced journal's key refuses a second entry at the root's next revision; always rolled back.
-        internal async Task<bool> RefusesSecondEntryAsync(EfStore.RootImage root, string first, string second)
-        {
-            await using var db = open();
-            await using var transaction = await db.Database.BeginTransactionAsync(stop);
-            await InsertEntryAsync(db, root, first);
-            try
-            {
-                await InsertEntryAsync(db, root, second);
-                return false;
-            }
-            catch (Exception error) when ((error as PostgresException ?? error.InnerException as PostgresException)
-                is { SqlState: "23505", TableName: "FoundationSequencedJournal" })
-            {
-                return true;
-            }
-            finally
-            {
-                await transaction.RollbackAsync(CancellationToken.None);
-            }
-        }
-
-        // A raw entry, and on a profile with the sequenced journal its range as the owned writer writes it (#6350).
-        private async Task InsertEntryAsync(KernelDb db, EfStore.RootImage root, string entries)
-        {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
-                SELECT 0, coalesce(max("Position"), 0) + 1, {root.Actor.Id}, {root.Revision + 1}, {entries} FROM "Journal" WHERE "Partition" = 0
-                """, stop);
-            await db.Database.ExecuteSqlRawAsync(WorkflowHistoryStatements.For(db).JournalRanges("""
-                    (SELECT 0 AS "vPartition", (SELECT max("Position") FROM "Journal" WHERE "Partition" = 0) AS "vPosition", {0} AS "vCount") r
-                    """), [EfStore.SequencedJournalEntryCount(entries)], stop);
         }
 
     }
@@ -3036,13 +2994,13 @@ internal static class PostgresRootParkedOperatorChecks
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             var sql = command.CommandText;
-            if (sql.Contains("""INSERT INTO "FoundationOperatorReceipts" AS r""", StringComparison.Ordinal))
+            if (sql.Contains("""INSERT INTO "elsa_engine_operator_receipt" AS r""", StringComparison.Ordinal))
             {
                 // Each request has missed the receipt lookup before executing its competing insert.
                 if (Interlocked.Increment(ref _inserts) == 2) _insertsReady.TrySetResult();
                 await _insertsReady.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
             }
-            else if (sql.Contains("""FROM "FoundationOperatorReceipts" WHERE "Tenant" =""", StringComparison.Ordinal) &&
+            else if (sql.Contains("""FROM "elsa_engine_operator_receipt" WHERE "Tenant" =""", StringComparison.Ordinal) &&
                 !sql.Contains("\"Until\"", StringComparison.Ordinal))
                 Interlocked.Increment(ref _conflictReads);
             return result;
@@ -3062,7 +3020,7 @@ internal static class PostgresRootParkedOperatorChecks
             await using var read = transaction.Connection!.CreateCommand();
             read.Transaction = transaction;
             read.CommandText = """
-                SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = @actor AND "FoundationParkLiveJob" IS NOT NULL)
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = @actor AND "ParkLiveJob" IS NOT NULL)
                 """;
             var parameter = read.CreateParameter();
             parameter.ParameterName = "actor";

@@ -29,7 +29,7 @@ internal static class RootAdmissionPressureChecks
                 options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
             else
-                options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString());
+                options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
             var actor = new PressureActor();
             var eventHost = new RootPublicEventHost(actor.Type, false);
@@ -112,7 +112,7 @@ internal static class RootAdmissionPressureChecks
                 await using var blockedDb = Open();
                 await using var blockerWrite = await blockedDb.Database.BeginTransactionAsync(token);
                 await blockedDb.Database.ExecuteSqlInterpolatedAsync($"""
-                    SELECT 1 FROM "Instances" WHERE "FoundationReference" = {live.Id} FOR UPDATE
+                    SELECT 1 FROM "elsa_engine_actor" WHERE "Reference" = {live.Id} FOR UPDATE
                     """, token);
                 var first = CallAsync(target, "stalled-send", "work");
                 await CheckConcurrentBusyAsync(target, "busy-held-send", "work", first);
@@ -122,7 +122,7 @@ internal static class RootAdmissionPressureChecks
             else
             {
                 await using var writer = new SqliteConnection(new SqliteConnectionStringBuilder
-                    { DataSource = path, ForeignKeys = true, Pooling = false }.ToString());
+                    { DataSource = path, Pooling = false }.ToString());
                 await writer.OpenAsync(token);
                 await using var blockerWrite = writer.BeginTransaction(deferred: false);
                 var first = CallAsync(Start("serve"), "stalled-start", Contract.Kinds.Start);

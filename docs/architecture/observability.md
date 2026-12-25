@@ -1036,7 +1036,7 @@ Park decision.
 
   | Field | Limit |
   |---|---|
-  | A name an application or model supplies: an actor id (instance id or caller key), an ordinary wire id, an operation id, a job key, a wait id, a subscription key, an event id | `N` = 1,024 bytes each, before qualification |
+  | A name an application or model supplies: an actor id (instance id or caller key), an ordinary wire id, an operation id, a job key, a wait id, a subscription key, an event id | `N` = 256 bytes each, before qualification, without a space at the end (#6906; it was 1,024) |
   | `Kind` | 256 bytes |
   | `Id` of an issued message or a ticket (qualified origin, key, creation, generation and ordinal) | At most 2`N` + 160, from bounded parts |
   | `Id` of an event delivery | 67 bytes: `ev:` and a 64-digit digest ("The event match is a fixed digest", below) |
@@ -1205,7 +1205,7 @@ Park decision.
         an id at most 2 + (5 + 1,089) + (5 + 1,154) + (5 + 1,024) + 1 = 3,285 bytes, 130 more than the size probe's
         3,155 for a 1,024-byte event id. Doubled in SQL Server's UTF-16 they are 4,558 and 6,570 bytes, both inside
         `C` = 40 KiB. These figures are derived, and EM-4 measures them at K4. The incarnation part (sixth review R6-B2) adds 35 bytes to each, 70 in SQL Server's UTF-16, still
-        inside `C`, and the event row's 16-byte `Incarnation` is one of the fixed fields `F` counts (measured at
+        inside `C`. They use the earlier `N` of 1,024 bytes; with 256 everything is smaller. The event row's 16-byte `Incarnation` is one of the fixed fields `F` counts (measured at
         K4). On a provider whose composite key limits the event row (SQL Server's `Events (Key, Id)` within 450
         units, [tenancy](tenancy.md#names-one-namespace-per-tenant)), a turn's `Publish` checks its key jointly with
         the generated id in that maximum stored form and refuses past it by throwing as a model fault, so no accepted

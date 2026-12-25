@@ -299,7 +299,7 @@ internal sealed partial class ActorAdapter
                         !Durable.FoundationMetadataLimits.FitsLiveWaitName(subscription.Key) || !Durable.FoundationMetadataLimits.FitsLiveWaitName(subscription.Wait) ||
                         !distinct.Add((subscription.Key, subscription.Wait))) return false;
                     subscriptions.Add(new(header.Tenant + "_" + subscription.Key, row.Id, subscription.Wait, Creation: row.Creation)
-                        { FoundationTenant = header.Tenant, FoundationKeepsEvents = subscription.Keep });
+                        { Tenant = header.Tenant, FoundationKeepsEvents = subscription.Keep });
                 }
             }
             var registered = Durable.JobRegistry.Read(row.Jobs);

@@ -24,17 +24,12 @@ public sealed partial class EfStore
     internal static FormattableString WithParkInputScopeParameters(FormattableString query) =>
         FormattableStringFactory.Create(WithParkInputScopes(query.Format), query.GetArguments());
 
-    // Operator outcome entries, the only journal entries that are JSON objects. The operator reads find them
-    // through the partial index above, so its predicate repeats this text exactly. Both raw commands are formatted,
-    // so the literal brace is doubled.
-    private const string RootOutcomeEntry = "\"Entries\" LIKE '{{\"Outcome\":%'";
-
     // While released rows of the current generation are pending, the poll offers only them, in Seq order.
     internal static string RootReleasedCohortFilter() => " AND " + WithParkInputScopes(NoEarlierReleasedCohort);
     private const string NoEarlierReleasedCohort = """
-        NOT EXISTS (SELECT 1 FROM "Messages" c WHERE c."Partition" = m."Partition" AND c."Target" = m."Target"
-            AND c."InboxScope" IN (/*park-input-scopes*/) AND c."EventMatch" IS NULL AND NOT c."Done" AND c."FoundationReleasedBy" = i."FoundationParkGeneration"
-            AND m."FoundationReleasedBy" IS DISTINCT FROM i."FoundationParkGeneration")
+        NOT EXISTS (SELECT 1 FROM "elsa_engine_message" c WHERE c."Partition" = m."Partition" AND c."Target" = m."Target"
+            AND c."InboxScope" IN (/*park-input-scopes*/) AND c."EventMatch" IS NULL AND NOT c."Done" AND c."ReleasedBy" = i."ParkGeneration"
+            AND m."ReleasedBy" IS DISTINCT FROM i."ParkGeneration")
         """;
 
     private bool SamplesAuthoredCohortWithholding(KernelDb db) => db.HoldsRoots &&
@@ -43,13 +38,13 @@ public sealed partial class EfStore
     internal string RootPollCohortFilter(KernelDb db)
     {
         var withheld = SamplesAuthoredCohortWithholding(db) ? $$"""
-            OR (m."InboxScope" = {{InboxKey.FoundationOccurrenceScope}} AND m."Id" LIKE 'operator/%'
+            OR (m."InboxScope" = {{InboxKey.FoundationOccurrenceScope}} AND m."Id" >= 'operator/' AND m."Id" < 'operator0'
                 AND EXISTS (SELECT 1 FROM unnest({4}::text[], {5}::bigint[]) AS withheld("Actor", "Revision")
                     WHERE withheld."Actor" = i."Id" AND withheld."Revision" = i."Revision"))
             """ : "";
         return $"""
-            AND (i."FoundationParkAt" IS NOT NULL
-                OR (i."Suspended" AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" LIKE 'operator/%')
+            AND (i."ParkAt" IS NOT NULL
+                OR (i."Suspended" AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" >= 'operator/' AND m."Id" < 'operator0')
                 {withheld} OR {WithParkInputScopes(NoEarlierReleasedCohort)})
             """;
     }
@@ -64,18 +59,18 @@ public sealed partial class EfStore
     private int _cohortPartitionWindow;
 
     internal static readonly string CohortWaitingWork = $"""
-        "EventMatch" IS NULL AND NOT "Done" AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" LIKE 'operator/%'
+        "EventMatch" IS NULL AND NOT "Done" AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Id" >= 'operator/' AND "Id" < 'operator0'
         """;
     private static readonly string CohortEligibleRoots = $"""
-        SELECT i."Partition", i."Id" AS "Actor", i."Revision", i."FoundationTenant" AS "Tenant", i."FoundationReference" AS "Reference",
-            i."FoundationHeader" AS "Header"
+        SELECT i."Partition", i."Id" AS "Actor", i."Revision", i."Tenant", i."Reference",
+            i."Header"
         FROM (SELECT DISTINCT "Partition", "Target" FROM candidates) w
-        JOIN "Instances" i ON i."Id" = w."Target" AND i."Partition" = w."Partition"
+        JOIN "elsa_engine_actor" i ON i."Id" = w."Target" AND i."Partition" = w."Partition"
         WHERE i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired"
-            AND i."FoundationReference" IS NOT NULL AND i."FoundationParkGeneration" > 0
-            AND EXISTS (SELECT 1 FROM "Messages" c
+            AND i."Reference" IS NOT NULL AND i."ParkGeneration" > 0
+            AND EXISTS (SELECT 1 FROM "elsa_engine_message" c
                 WHERE c."Partition" = i."Partition" AND c."Target" = i."Id" AND c."EventMatch" IS NULL AND NOT c."Done"
-                    AND c."InboxScope" IN (/*park-input-scopes*/) AND c."FoundationReleasedBy" = i."FoundationParkGeneration")
+                    AND c."InboxScope" IN (/*park-input-scopes*/) AND c."ReleasedBy" = i."ParkGeneration")
         """;
 
     // Only roots with pending released inputs and waiting controls need an authored decision. The main poll accepts
@@ -152,8 +147,8 @@ public sealed partial class EfStore
             , k."InboxScope", k."Sender", k."JobGeneration" 
             )::text, 'UTF8')), 'hex')
         """;
-    internal static string KeptDigest() => KeptDigestOf("""k."KeepUntil" """, """k."FoundationKeptBy" """);
-    internal static string KeptEnvelopeDigest() => KeptDigestOf("NULL::bigint", """k."FoundationKeptBy" """);
+    internal static string KeptDigest() => KeptDigestOf("""k."KeepUntil" """, """k."KeptBy" """);
+    internal static string KeptEnvelopeDigest() => KeptDigestOf("NULL::bigint", """k."KeptBy" """);
 
     // Each row's stored size, measured as the inbox inspection measures it: metadata plus payload in the stored encoding.
     internal static string KeptBytes() => $"""
@@ -209,8 +204,8 @@ public sealed partial class EfStore
         if (retained is null) return default;
         if (retained.KeptBy != (short)ParkKeepReason.Arrived) return (true, null);
         var row = await db.Messages.FromSqlRaw($$"""
-            SELECT * FROM "Messages" WHERE "Target" = {0} AND "Partition" = {1} AND "Id" = {2}
-                AND "InboxScope" = {3} AND "EventMatch" IS NULL AND "Done" AND "FoundationKeptBy" = {4}
+            SELECT * FROM "elsa_engine_message" WHERE "Target" = {0} AND "Partition" = {1} AND "Id" = {2}
+                AND "InboxScope" = {3} AND "EventMatch" IS NULL AND "Done" AND "KeptBy" = {4}
             """, actor, partition, key.Id, RootSelfScope, (short)ParkKeepReason.Arrived).AsNoTracking().SingleOrDefaultAsync(token);
         return (true, row is null ? null : DecodeRootSelf(row, issuer));
     }

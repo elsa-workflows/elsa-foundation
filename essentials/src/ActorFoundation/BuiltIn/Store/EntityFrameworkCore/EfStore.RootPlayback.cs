@@ -6,8 +6,8 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal const string PlaybackName = "FoundationJournalPlayback";
-    private const string PlaybackInvalidName = "FoundationJournalPlaybackInvalid";
+    internal const string PlaybackName = "elsa_engine_playback_activity";
+    private const string PlaybackInvalidName = "elsa_engine_playback_gap";
 
     private sealed record PlaybackRoot(int Partition, string Actor, long RetainedAfter, long Latest, long? LastRecordedAt);
     private sealed record PlaybackOrdinal(long Ordinal);
@@ -16,7 +16,7 @@ public sealed partial class EfStore
         string Observation, long RecordedAt);
     private const string PlaybackRowsSql = """
         SELECT "Activity", "Ordinal", "Sequence", "Revision", "CommitOrdinal", "Observation", "RecordedAt"
-        FROM "FoundationJournalPlayback" WHERE "Partition" = {0} AND "Actor" = {1}
+        FROM "elsa_engine_playback_activity" WHERE "Partition" = {0} AND "Actor" = {1}
         """;
 
     internal async Task<ActorPlaybackPage?> ReadRootPlaybackAsync(string tenant, string reference, ActorPlaybackQuery query,
@@ -39,18 +39,18 @@ public sealed partial class EfStore
             var roots = await ReadRowsAsync<PlaybackRoot>($"""
                 /* playback root bounds */
                 SELECT birth."Partition", birth."Actor",
-                    COALESCE((SELECT "FirstSequence" - 1 FROM "FoundationSequencedJournal" s
+                    COALESCE((SELECT "FirstSequence" - 1 FROM "elsa_engine_journal" s
                         WHERE s."Partition" = birth."Partition" AND s."Actor" = birth."Actor"
                         ORDER BY s."LastSequence" LIMIT 1), 0) AS "RetainedAfter",
-                    COALESCE((SELECT "LastSequence" FROM "FoundationSequencedJournal" s
+                    COALESCE((SELECT "LastSequence" FROM "elsa_engine_journal" s
                         WHERE s."Partition" = birth."Partition" AND s."Actor" = birth."Actor"
                         ORDER BY s."LastSequence" DESC LIMIT 1), 0) AS "Latest",
-                    (SELECT "RecordedAt" FROM "FoundationSequencedJournal" s
+                    (SELECT "RecordedAt" FROM "elsa_engine_journal" s
                         WHERE s."Partition" = birth."Partition" AND s."Actor" = birth."Actor"
                         ORDER BY s."LastSequence" DESC LIMIT 1) AS "LastRecordedAt"
-                FROM "FoundationRootBirths" birth JOIN "Instances" i ON i."Partition" = birth."Partition"
-                    AND i."Id" = birth."Actor" AND i."FoundationReference" = birth."Reference"
-                    AND i."FoundationTenant" = birth."Tenant"
+                FROM "elsa_engine_root" birth JOIN "elsa_engine_actor" i ON i."Partition" = birth."Partition"
+                    AND i."Id" = birth."Actor" AND i."Reference" = birth."Reference"
+                    AND i."Tenant" = birth."Tenant"
                 WHERE birth."Tenant" = {tenant} AND birth."Reference" = {reference} AND birth."Creation" = 1 AND NOT i."Retired"
                 """);
             var root = roots.SingleOrDefault();
@@ -61,7 +61,7 @@ public sealed partial class EfStore
             if (upper > root.Latest || query.RetainedAfterSequence is { } retained && retained != root.RetainedAfter)
                 return Result(ActorPlaybackAvailability.Invalidated, "retained-range-changed");
             var invalid = await ReadRowsAsync<PlaybackInvalid>($"""
-                SELECT "Sequence" FROM "FoundationJournalPlaybackInvalid"
+                SELECT "Sequence" FROM "elsa_engine_playback_gap"
                 WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor}
                     AND "Sequence" > {root.RetainedAfter} AND "Sequence" <= {upper}
                 ORDER BY "Sequence" LIMIT 1
@@ -70,7 +70,7 @@ public sealed partial class EfStore
                 return Result(ActorPlaybackAvailability.Unavailable, "occurrence-observation-unknown");
 
             var scope = query.Activity;
-            PlaybackOrdinal? scopeStart = null;
+            PlaybackRow? composite = null;
             if (scope is not null)
             {
                 var scoped = await FindMemberAsync(scope);
@@ -86,21 +86,22 @@ public sealed partial class EfStore
 
                 var unknown = await ReadRowsAsync<PlaybackInvalid>($"""
                     /* playback scoped ancestry */
-                    SELECT "Sequence" FROM "FoundationJournalPlaybackScopes"
-                    WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor} AND "Known" = 0
+                    SELECT "Sequence" FROM "elsa_engine_playback_scope"
+                    WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor} AND "Scope" = {UnknownScope}
                         AND "Sequence" > {root.RetainedAfter} AND "Sequence" <= {upper}
                     ORDER BY "Sequence" LIMIT 1
                     """);
                 if (unknown.Length != 0)
                     return Result(ActorPlaybackAvailability.Unavailable, "scope-ancestry-unknown");
-                scopeStart = await FindScopedOrdinalAsync(scope, scoped)
-                    ?? throw new StoreFormatException("The playback index is missing its scope's first occurrence.");
+                // The composite activity is the first of its scope, and the scope's rows follow it.
+                composite = scoped with { Ordinal = 0 };
             }
 
-            var first = scopeStart ?? (await ReadRowsAsync<PlaybackOrdinal>(PlaybackOrdinalBound(root, scope, upper, last: false))).SingleOrDefault();
+            var first = composite is not null ? new(0) :
+                (await ReadRowsAsync<PlaybackOrdinal>(PlaybackOrdinalBound(root, scope, upper, last: false))).SingleOrDefault();
             if (first is null)
                 return Result(ActorPlaybackAvailability.Unavailable, "occurrence-recording-unavailable");
-            var last = (await ReadRowsAsync<PlaybackOrdinal>(PlaybackOrdinalBound(root, scope, upper, last: true))).Single().Ordinal;
+            var last = ((await ReadRowsAsync<PlaybackOrdinal>(PlaybackOrdinalBound(root, scope, upper, last: true))).SingleOrDefault() ?? first).Ordinal;
             var count = checked(last - first.Ordinal + 1);
             var selected = query.Position ?? 0;
             if (query.Anchor is { } anchor)
@@ -119,6 +120,7 @@ public sealed partial class EfStore
             var through = Math.Min(last, end + 1);
             var rankRange = PlaybackRankRange(statements, root, scope, from, through, upper, query.Limit + 2);
             var rows = await ReadRowsAsync<PlaybackRow>(rankRange);
+            if (composite is not null && from == 0) rows = [composite, .. rows];
             if (rows.Length != through - from + 1 || rows.Where((row, index) => row.Ordinal != from + index).Any())
                 throw new StoreFormatException("The playback index has an incomplete occurrence range.");
             var items = rows.Select((row, index) => Entry(row, row.Ordinal - first.Ordinal,
@@ -135,10 +137,10 @@ public sealed partial class EfStore
                     row.Sequence > root.RetainedAfter && row.Sequence <= upper ? row : null;
 
             async Task<PlaybackOrdinal?> FindScopedOrdinalAsync(string scopeId, PlaybackRow member) =>
+                member.Activity == scopeId ? new(0) :
                 (await ReadRowsAsync<PlaybackOrdinal>($"""
-                    SELECT "Ordinal" FROM "FoundationJournalPlaybackScopes" WHERE "Partition" = {root.Partition}
-                        AND "Actor" = {root.Actor} AND "Scope" = {scopeId} AND "Activity" = {member.Activity}
-                        AND "Sequence" = {member.Sequence}
+                    SELECT "Ordinal" FROM "elsa_engine_playback_scope" WHERE "Partition" = {root.Partition}
+                        AND "Actor" = {root.Actor} AND "Scope" = {scopeId} AND "Sequence" = {member.Sequence}
                     """)).SingleOrDefault();
 
             ActorPlaybackPage Available(long total, long target, IReadOnlyList<ActorPlaybackEntry> items) =>

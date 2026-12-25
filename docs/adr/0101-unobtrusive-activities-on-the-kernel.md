@@ -180,8 +180,10 @@ records the actual read. The engine stages admitted writes, returns pending valu
 successful writes before explicit captures. Refusal, cancellation or fault discards staged writes. The service expires
 when the invocation ends. `IActivityWorkflowState` remains a separate capability for outputs and labels. It is absent
 from reusable bodies that only have local variables. `IActivityExecutionSettings` exposes the workflow's pinned
-`UndefinedAsNull` policy read-only. The Scripting module uses these services to run JavaScript and translate its typed
-result and outcome selection. The kernel applies the same value and commit rules without selecting a JavaScript evaluator.
+`UndefinedAsNull` policy read-only. `IExecutionWarningSink` records a warning on the step, in its protected form when
+the step has a protected input or a secret. A read of a protected workflow variable does not select that
+form. The Scripting module uses these services to run JavaScript and translate its typed result and outcome selection.
+The kernel applies the same value and commit rules without selecting a JavaScript evaluator.
 
 **Built-ins register the same way.** `ActivitiesControlFlowFeature` registers If, Switch, For, ForEach, While, Do
 and Parallel; `ActivitiesSequenceFeature` registers Sequence; `ActivitiesFlowchartFeature` registers Flowchart,
@@ -235,7 +237,7 @@ The first wait that arrives resumes the activity with its payload; the engine wi
 activity may suspend again. When a waiting activity is cancelled, the engine withdraws its waits and calls
 `OnCancelled` with its state, so the module can release what it holds outside (close a task, free a reservation).
 
-**Keys are the module's.** A key is an opaque string of at most 1,024 UTF-8 bytes with its prefix, as an event name
+**Keys are the module's.** A key is an opaque string of at most 256 UTF-8 bytes with its prefix, as an event name
 is today; the tenant scope does not count.
 
 - Its first segment is a **key prefix** (`http`, `event`, `user-task`, `acme-orders`). A module declares its

@@ -13,13 +13,13 @@ internal abstract class CommonStandaloneEventStatements : StandaloneEventStateme
 
     internal override Task<int> InsertHostAsync(KernelDb db, string? tenant, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationAuthoredStandaloneEventHost" ("Singleton", "Tenant") VALUES (true, {tenant})
+            INSERT INTO "elsa_engine_authored_event_host" ("Singleton", "Tenant") VALUES (true, {tenant})
             """, token);
 
     internal override Task<HostSelection?> ReadHostAsync(KernelDb db, CancellationToken token)
     {
         FormattableString query = $"""
-            SELECT host."Tenant" FROM "FoundationAuthoredStandaloneEventHost" host WHERE host."Singleton" = true /*lock-host*/
+            SELECT host."Tenant" FROM "elsa_engine_authored_event_host" host WHERE host."Singleton" = true /*lock-host*/
             """;
         query = FormattableStringFactory.Create(query.Format.Replace("/*lock-host*/", LockHost, StringComparison.Ordinal),
             query.GetArguments());
@@ -30,10 +30,10 @@ internal abstract class CommonStandaloneEventStatements : StandaloneEventStateme
         string? payload, bool escaped, long committed, string fingerprint,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationAuthoredStandaloneEventTransfers"
+            INSERT INTO "elsa_engine_authored_event_transfer"
                 ("Occurrence", "Publisher", "Partition", "EventName", "Payload", "PayloadEscaped", "CommittedAt", "Fingerprint")
             SELECT {occurrence}, b."Reference", b."Partition", {name}, {payload}, {escaped}, {committed}, {fingerprint}
-            FROM "FoundationRootBirths" b, "FoundationAuthoredStandaloneEventHost" host
+            FROM "elsa_engine_root" b, "elsa_engine_authored_event_host" host
             WHERE host."Singleton" = true AND host."Tenant" = {tenant}
                 AND b."Tenant" = {tenant} AND b."Reference" = {root.Reference} AND b."Actor" = {root.Actor}
                 AND b."Partition" = {root.Partition} AND b."Creation" = 1 AND b."Fingerprint" = {root.Fingerprint}
@@ -43,22 +43,22 @@ internal abstract class CommonStandaloneEventStatements : StandaloneEventStateme
         db.Database.SqlQuery<Transfer>($"""
             WITH page AS MATERIALIZED (
                 SELECT "Occurrence", "CommittedAt", CAST(coalesce(octet_length("Payload"), 0) + 2048 AS BIGINT) AS "Bytes"
-                FROM "FoundationAuthoredStandaloneEventTransfers" WHERE ("CommittedAt", "Occurrence") > ({committedAfter}, {occurrenceAfter})
+                FROM "elsa_engine_authored_event_transfer" WHERE ("CommittedAt", "Occurrence") > ({committedAfter}, {occurrenceAfter})
                 ORDER BY "CommittedAt", "Occurrence" LIMIT {pageSize}
             ), budget AS (
                 SELECT "Occurrence", row_number() OVER ordered AS "Position", sum("Bytes") OVER ordered AS "Bytes"
                 FROM page WINDOW ordered AS (ORDER BY "CommittedAt", "Occurrence" ROWS UNBOUNDED PRECEDING)
             )
-            SELECT e.* FROM budget JOIN "FoundationAuthoredStandaloneEventTransfers" e USING ("Occurrence")
+            SELECT e.* FROM budget JOIN "elsa_engine_authored_event_transfer" e USING ("Occurrence")
             WHERE budget."Position" = 1 OR budget."Bytes" <= {FoundationMetadataLimits.MessageContentBytes}
             ORDER BY e."CommittedAt", e."Occurrence"
             """).ToListAsync(token);
 
     internal override Task<int> DeleteTransferAsync(KernelDb db, string occurrence, string fingerprint, string tenant, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "FoundationAuthoredStandaloneEventTransfers"
+            DELETE FROM "elsa_engine_authored_event_transfer"
             WHERE "Occurrence" = {occurrence} AND "Fingerprint" = {fingerprint}
-                AND EXISTS (SELECT 1 FROM "FoundationAuthoredStandaloneEventHost"
+                AND EXISTS (SELECT 1 FROM "elsa_engine_authored_event_host"
                     WHERE "Singleton" = true AND "Tenant" = {tenant})
             """, token);
 }

@@ -83,10 +83,6 @@ public static class WorkflowsPublishingApi
             api.MapEndpoint<Endpoints.ActivityTestRuns.Get.Endpoint>();
             api.MapEndpoint<Endpoints.ActivityTestRuns.GetVersionByIdempotencyKey.Endpoint>();
             api.MapEndpoint<Endpoints.ActivityTestRuns.StartVersion.Endpoint>();
-        }
-
-        if (testRuns.ActivityDraft)
-        {
             api.MapEndpoint<Endpoints.ActivityTestRuns.GetByIdempotencyKey.Endpoint>();
             api.MapEndpoint<Endpoints.ActivityTestRuns.Start.Endpoint>();
         }

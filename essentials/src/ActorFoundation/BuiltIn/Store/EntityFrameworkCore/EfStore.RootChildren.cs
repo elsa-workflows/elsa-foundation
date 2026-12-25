@@ -250,11 +250,11 @@ public sealed partial class EfStore
             """);
 
     internal static string RootChildParkInputs(string input, string target) => $"""
-        ({target}."FoundationParkAt" IS NULL OR NOT {RootChildNoticePredicate(input)} OR
-            {RootChildTerminatePredicate(input, target)} AND {target}."FoundationParkClearing" IS NULL
-            AND ({target}."Jobs" IS NULL OR {target}."FoundationParkJobResult" IS NOT NULL OR {target}."FoundationParkLiveJob" IS NOT NULL)
+        ({target}."ParkAt" IS NULL OR NOT {RootChildNoticePredicate(input)} OR
+            {RootChildTerminatePredicate(input, target)} AND {target}."ParkClearing" IS NULL
+            AND ({target}."Jobs" IS NULL OR {target}."ParkJobResult" IS NOT NULL OR {target}."ParkLiveJob" IS NOT NULL)
             AND {target}."CustomHandles" IS NULL
-            AND NOT EXISTS (SELECT 1 FROM "Subscriptions" s WHERE s."Instance" = {target}."Id"))
+            AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" s WHERE s."Actor" = {target}."Id"))
         """;
 
     internal static bool IsRootChildTerminate(Message message) => message.FoundationRootChildInput && message.Kind == Kinds.Terminate;

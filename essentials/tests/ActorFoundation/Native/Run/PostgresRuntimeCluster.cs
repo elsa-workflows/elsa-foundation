@@ -140,7 +140,7 @@ internal static class PostgresRuntimeCluster
             while (true)
             {
                 var rows = await db.Database.SqlQueryRaw<OwnershipRow>("""
-                    SELECT "Id", "Owner", "Epoch", "Died", xmin::text AS "Transaction" FROM "Partitions"
+                    SELECT "Id", "Owner", "Epoch", "Died", xmin::text AS "Transaction" FROM "elsa_engine_partition"
                     """).OrderBy(p => p.Id).ToArrayAsync(token);
                 if (rows.Length == partitions && complete(rows)) return rows;
                 await Task.Delay(75, token);

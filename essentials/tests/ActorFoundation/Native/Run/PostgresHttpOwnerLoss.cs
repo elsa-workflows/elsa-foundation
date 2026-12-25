@@ -255,7 +255,7 @@ internal static class PostgresHttpOwnerLoss
         Task<LeaseImage> ReadLeaseAsync() => db.Database.SqlQueryRaw<LeaseImage>("""
             SELECT p."Owner", p."Epoch", p."Position", n."LeaseUntil" AS "Until",
                 floor(extract(epoch from clock_timestamp()) * 1000)::bigint AS "Now"
-            FROM "Partitions" p JOIN "Nodes" n ON n."Id" = p."Owner" WHERE p."Id" = 0
+            FROM "elsa_engine_partition" p JOIN "elsa_engine_node" n ON n."Id" = p."Owner" WHERE p."Id" = 0
             """).SingleAsync(stop);
     }
 

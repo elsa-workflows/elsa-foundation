@@ -288,7 +288,7 @@ internal static class KernelHttpWaitChecks
         {
             await using var db = open();
             return await db.Database.SqlQueryRaw<int>("""
-                    SELECT CAST(COUNT(*) AS integer) AS "Value" FROM "FoundationPublicEventPublications"
+                    SELECT CAST(COUNT(*) AS integer) AS "Value" FROM "elsa_engine_event_publication"
                     """).SingleAsync(token);
         }
 

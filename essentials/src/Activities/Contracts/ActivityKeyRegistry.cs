@@ -11,6 +11,9 @@ public sealed record ActivityKeyNamespace(string Prefix, bool AllowsTestDelivery
 /// <summary>The event-key namespaces declared in the current host composition.</summary>
 public sealed class ActivityKeyRegistry
 {
+    /// <summary>The most UTF-8 bytes in an event key, its namespace included.</summary>
+    public const int MaxKeyBytes = 256;
+
     private readonly Dictionary<string, ActivityKeyNamespace> _namespaces = new(StringComparer.Ordinal);
 
     public ActivityKeyRegistry(IEnumerable<ActivityKeyNamespace> namespaces)
@@ -29,6 +32,10 @@ public sealed class ActivityKeyRegistry
                 throw new ArgumentException($"Event-key alias '{registration.Prefix}' does not name a canonical namespace.", nameof(namespaces));
     }
 
+    /// <summary>Whether every database can store the key: it is at most <see cref="MaxKeyBytes"/> long and does not end with a space.</summary>
+    public static bool Fits(string key) =>
+        key.Length <= MaxKeyBytes && !key.EndsWith(' ') && Encoding.UTF8.GetByteCount(key) <= MaxKeyBytes;
+
     public ActivityKeyNamespace? Find(string key) =>
         FindRegistered(key) is { OwnerPrefix: null } registration ? registration : null;
 
@@ -41,7 +48,7 @@ public sealed class ActivityKeyRegistry
     {
         if (string.IsNullOrEmpty(key)) return null;
         var separator = key.IndexOf(':');
-        return separator > 0 && separator < key.Length - 1 && key.Length <= 1024 && Encoding.UTF8.GetByteCount(key) <= 1024
+        return separator > 0 && separator < key.Length - 1 && Fits(key)
             ? _namespaces.GetValueOrDefault(key[..separator])
             : null;
     }

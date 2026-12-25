@@ -80,10 +80,10 @@ internal static class PostgresAtomicAdmissionChecks
 
         // xmin is the inserting transaction. No savepoint is used here, so equal values mean one transaction.
         Task<AtomicRows> RowsAsync() => db.Database.SqlQueryRaw<AtomicRows>("""
-            SELECT (SELECT count(*) FROM "AtomicPinFixture") AS "Pins", (SELECT count(*) FROM "FoundationRootBirths") AS "Births",
-                (SELECT count(*) FROM "Messages") AS "Creators",
-                (SELECT count(*) FROM "AtomicPinFixture" p JOIN "FoundationRootBirths" b ON b."Reference" = p."Actor" AND b.xmin = p.xmin
-                    JOIN "Messages" m ON m."Id" = b."Creator" AND m.xmin = p.xmin) AS "Matching"
+            SELECT (SELECT count(*) FROM "AtomicPinFixture") AS "Pins", (SELECT count(*) FROM "elsa_engine_root") AS "Births",
+                (SELECT count(*) FROM "elsa_engine_message") AS "Creators",
+                (SELECT count(*) FROM "AtomicPinFixture" p JOIN "elsa_engine_root" b ON b."Reference" = p."Actor" AND b.xmin = p.xmin
+                    JOIN "elsa_engine_message" m ON m."Id" = b."Creator" AND m.xmin = p.xmin) AS "Matching"
             """).SingleAsync(stop);
 
         static void Require(bool condition, string failure)

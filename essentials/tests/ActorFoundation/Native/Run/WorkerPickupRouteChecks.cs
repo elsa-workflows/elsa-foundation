@@ -259,7 +259,7 @@ internal static partial class WorkerPickupRouteChecks
         await using var query = connection.CreateCommand();
         query.CommandText = """
             SELECT a."AttemptNumber", a."Slot", a."EnteredAt", a."LeaseUntil", a."Deadline", a."Attempt"
-            FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b
+            FROM "elsa_engine_worker_assignment" a JOIN "elsa_engine_root" b
               ON a."Tenant" = b."Tenant" AND a."Partition" = b."Partition" AND a."Actor" = b."Actor" AND a."Creation" = b."Creation"
             WHERE b."Tenant" = $tenant AND b."Reference" = $actor AND a."Generation" = $generation
             """;

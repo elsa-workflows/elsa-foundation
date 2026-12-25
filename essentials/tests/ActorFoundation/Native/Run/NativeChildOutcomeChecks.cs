@@ -93,9 +93,9 @@ internal static class NativeChildOutcomeChecks
             {
                 await using var db = open();
                 return await db.Database.SqlQuery<string>($"""
-                    SELECT child."FoundationReference" AS "Value" FROM "Instances" child
-                    JOIN "Instances" parent ON child."Parent" = parent."Id" AND child."FoundationTenant" = parent."FoundationTenant"
-                    WHERE parent."FoundationReference" = {parent.Id} AND parent."FoundationTenant" = {scope.Tenant}
+                    SELECT child."Reference" AS "Value" FROM "elsa_engine_actor" child
+                    JOIN "elsa_engine_actor" parent ON child."Parent" = parent."Id" AND child."Tenant" = parent."Tenant"
+                    WHERE parent."Reference" = {parent.Id} AND parent."Tenant" = {scope.Tenant}
                     """).SingleOrDefaultAsync(token);
             }
         }

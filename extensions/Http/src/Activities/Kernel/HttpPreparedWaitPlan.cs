@@ -62,11 +62,7 @@ internal sealed record HttpPreparedWaitPlan(string Method, string Path, string T
                 // An unstamped or differently stamped alternate could belong to another template's literal.
                 deliveries.Add(new(key, key == matches ? JsonSerializer.Serialize(model with { RouteValues = names }, JsonBaseline.Options) : null, suffix, alternate));
             }
-            // The existing hashed alias can coincide with a literal '#<digest>' activity. A resolved key
-            // which cannot be checked as a concrete path is likewise unsafe for a new source.
-            return deliveries.Any(delivery => delivery.Key.Contains('#'))
-                ? null
-                : new(request.Method, "/" + path, template.Text, deliveries);
+            return new(request.Method, "/" + path, template.Text, deliveries);
         }
         catch (Exception error) when (error is JsonException or HttpRouteTemplateException or HttpFieldsException or InvalidOperationException or KeyNotFoundException)
         {
@@ -129,7 +125,9 @@ internal sealed record HttpPreparedWaitPlan(string Method, string Path, string T
         });
     }
 
-    private static bool SafeRelativePath(string path) => path.Length is > 0 and <= HttpWorkflowKeys.MaxReadableKeyBytes &&
+    private const int MaxPathLength = 512;
+
+    private static bool SafeRelativePath(string path) => path.Length is > 0 and <= MaxPathLength &&
         path.Split('/').All(segment => segment.Length > 0 && segment is not ("." or "..") &&
             segment.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~'));
 

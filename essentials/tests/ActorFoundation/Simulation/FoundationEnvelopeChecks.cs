@@ -62,7 +62,7 @@ internal static class FoundationEnvelopeChecks
         var validMetadata = store.ReadFoundationActor(scope.Tenant, metadataAtCap.Id).Actor!.Row;
         var invalidMetadata = store.ReadFoundationActor(scope.Tenant, metadataAboveCap.Id).Actor!;
         var kindAtCap = new string('é', 128);
-        var nameAtCap = new string('é', 512);
+        var nameAtCap = new string('é', 128);
         check(store.Messages.Values.Any(item => item.Message.Target.Id == validMetadata.Id && item.Message.Kind == kindAtCap) &&
             invalidMetadata.Park is not null && !store.Messages.Values.Any(item =>
                 item.Message.Target.Id == invalidMetadata.Row.Id && item.Message.Kind == "before-metadata"),
@@ -109,7 +109,7 @@ internal static class FoundationEnvelopeChecks
         var fullHeader = new string('é', maxTypeData / 2);
         var oversizedHeader = fullHeader + "x";
         var model = new TerminalProbe(maxState, growth, fullHeader);
-        var maxType = new string('é', 512);
+        var maxType = new string('é', 128);
         var hugeType = new string('t', 16_800_000);
         var hugeNamedActor = new TerminalProbe(maxState, growth, fullHeader, hugeType);
         var store = new InMemoryStore(1, () => now);
@@ -195,7 +195,7 @@ internal static class FoundationEnvelopeChecks
             "a large multibyte fault preserves the last checkpoint with a bounded diagnostic");
 
         check(Row(jobAtCap) is { Status: InstanceStatus.Running, State: "key-fit" } && model.LegalJobEntered,
-            "a job key at the 1,024-byte admission bound can run");
+            "a job key at the 256-byte admission bound can run");
         foreach (var rejected in new[] { jobAboveCap, hugeJob })
         {
             var row = Row(rejected);
@@ -210,7 +210,7 @@ internal static class FoundationEnvelopeChecks
             typeFit is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } named } &&
             (await reads.GetAsync(scope, named)) is { Header: { Status: Contract.ActorStatus.Running, Type: var type }, Park: null } &&
             type == maxType,
-            "oversized registered type names reserve no id and a 1,024-byte type can start on the same id");
+            "oversized registered type names reserve no id and a 256-byte type can start on the same id");
         check(await reads.GetAsync(scope, new(legacyNamedStart.Reference)) is null && !hugeNamedActor.LegacyStartEntered &&
             store.Messages.Values.All(item => item.Message.Id != "legacy-type"),
             "an inherited oversized type cannot execute or enter the Park checkpoint");
@@ -285,8 +285,8 @@ internal static class FoundationEnvelopeChecks
                         turn.Send(turn.Header.Ref, "speculative", dueAt: turn.Now + 1);
                         var key = message.Payload switch
                         {
-                            "key-fit" => new string('é', 512),
-                            "key-over" => new string('é', 512) + "x",
+                            "key-fit" => new string('é', 128),
+                            "key-over" => new string('é', 128) + "x",
                             _ => new string('x', 40_000)
                         };
                         turn.StartJob(key);
@@ -331,7 +331,7 @@ internal static class FoundationEnvelopeChecks
 
         public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
         {
-            LegalJobEntered |= job.Key == new string('é', 512);
+            LegalJobEntered |= job.Key == new string('é', 128);
             return new((object?)null);
         }
         public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);

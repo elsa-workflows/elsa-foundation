@@ -42,7 +42,7 @@ internal static class WorkerAssignmentAdmissionChecks
             var options = new DbContextOptionsBuilder<KernelDb>();
             if (postgres) options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
-            else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "assignments.db"), ForeignKeys = true }.ToString());
+            else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "assignments.db") }.ToString());
             var txProbe = new BeginProbe();
             var observe = new TransactionProbe(txProbe);
             options.AddInterceptors(observe, txProbe);
@@ -796,7 +796,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 {
                     await using var db = Open();
                     return await db.Database.SqlQuery<string>($"""
-                        SELECT "Kind" AS "Value" FROM "Messages" WHERE "Target" = {cutoffJob.Actor}
+                        SELECT "Kind" AS "Value" FROM "elsa_engine_message" WHERE "Target" = {cutoffJob.Actor}
                             AND "Partition" = {cutoffJob.Partition} AND "InboxScope" = {EfStore.RootTimedJobScope}
                             AND "JobGeneration" = {cutoffJob.Generation} AND NOT "Done"
                         ORDER BY "Seq"
@@ -908,7 +908,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 {
                     await using var db = Open();
                     return await db.Database.SqlQuery<string?>($"""
-                        SELECT "PendingResult" AS "Value" FROM "FoundationWorkerAssignments"
+                        SELECT "PendingResult" AS "Value" FROM "elsa_engine_worker_assignment"
                         WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor}
                             AND "Creation" = {job.Creation} AND "Generation" = {job.Generation}
                         """).SingleOrDefaultAsync(token);
@@ -919,7 +919,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     var job = grant.Job;
                     await using var db = Open();
                     return await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "FoundationWorkerAssignments" SET "PendingResult" = {after}
+                        UPDATE "elsa_engine_worker_assignment" SET "PendingResult" = {after}
                         WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor}
                             AND "Creation" = {job.Creation} AND "Generation" = {job.Generation}
                             AND "Attempt" = {grant.Attempt} AND "ReceiptUntil" IS NULL
@@ -963,7 +963,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     var outerRoot = (await store.ReadFirstRootAsync(Tenant, outer.Id, token))!;
                     var attachment = ChildRegistry.Read(outerRoot.Children).Single();
                     target = new(await read.Database.SqlQuery<string>($"""
-                        SELECT "Reference" AS "Value" FROM "FoundationRootBirths"
+                        SELECT "Reference" AS "Value" FROM "elsa_engine_root"
                         WHERE "Actor" = {attachment.Id} AND "Tenant" = {Tenant} AND "Creation" = {attachment.Creation}
                         """).SingleAsync(token));
                     await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Running });
@@ -989,7 +989,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 foreach (var child in children)
                 {
                     childRefs.Add(new(await read.Database.SqlQuery<string>($"""
-                        SELECT "Reference" AS "Value" FROM "FoundationRootBirths"
+                        SELECT "Reference" AS "Value" FROM "elsa_engine_root"
                         WHERE "Actor" = {child.Id} AND "Tenant" = {Tenant} AND "Creation" = {child.Creation}
                         """).SingleAsync(token)));
                     var childRef = childRefs[^1];
@@ -1078,11 +1078,11 @@ internal static class WorkerAssignmentAdmissionChecks
                 {
                     var affected = cascadeCut == "missing"
                         ? await read.Database.ExecuteSqlInterpolatedAsync($"""
-                          DELETE FROM "FoundationWorkerAssignments"
+                          DELETE FROM "elsa_engine_worker_assignment"
                           WHERE "Tenant" = {Tenant} AND "Actor" = {parent.Actor.Id} AND "Generation" = {last.Generation}
                           """, token)
                         : await read.Database.ExecuteSqlInterpolatedAsync($"""
-                          UPDATE "FoundationWorkerAssignments" SET "JobKey" = {DurableKeyJson.Write("unrelated")}
+                          UPDATE "elsa_engine_worker_assignment" SET "JobKey" = {DurableKeyJson.Write("unrelated")}
                           WHERE "Tenant" = {Tenant} AND "Actor" = {parent.Actor.Id} AND "Generation" = {last.Generation}
                           """, token);
                     Check(affected == 1, "negative fixture perturbed only the committed tail assignment");
@@ -1159,8 +1159,8 @@ internal static class WorkerAssignmentAdmissionChecks
                 {
                     Check(lost && controls.Count == 1, "the physical continuation cut ran once");
                     var heldUntil = await read.Database.SqlQuery<long>($"""
-                        SELECT coalesce(n."LeaseUntil", 0) AS "Value" FROM "Partitions" p
-                        LEFT JOIN "Nodes" n ON n."Id" = p."Owner" WHERE p."Id" = 0
+                        SELECT coalesce(n."LeaseUntil", 0) AS "Value" FROM "elsa_engine_partition" p
+                        LEFT JOIN "elsa_engine_node" n ON n."Id" = p."Owner" WHERE p."Id" = 0
                         """).SingleAsync(token);
                     while (await store.ReadRootTimedJobPublicationTimeAsync(token) <= heldUntil)
                         await Task.Delay(TimeSpan.FromMilliseconds(20), token);
@@ -1239,7 +1239,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     }
 
                     var parkRevision = await read.Database.SqlQuery<long>($"""
-                        SELECT "FoundationParkRevision" AS "Value" FROM "Instances" WHERE "Id" = {parent.Actor.Id}
+                        SELECT "ParkRevision" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {parent.Actor.Id}
                         """).SingleAsync(token);
                     var cursor = postgres ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(read, token);
                     var selection = RootSelection.SealPark(cursor, Tenant, target.Id, parkRevision, parked.ParkAt!.Value);
@@ -1293,7 +1293,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         if (!retainReceipt)
                         {
                             var currentFence = await read.Database.SqlQuery<PartitionFence>($"""
-                                SELECT "Id" AS "Partition", "Epoch", "Position" FROM "Partitions" WHERE "Id" = {grant!.Job.Partition}
+                                SELECT "Id" AS "Partition", "Epoch", "Position" FROM "elsa_engine_partition" WHERE "Id" = {grant!.Job.Partition}
                                 """).SingleAsync(token);
                             Check(currentFence.Epoch == writer.EpochOf(currentFence.Partition) &&
                                 await backing.CommitWorkerJobResultAsync(grant, outcome, currentFence, TimeSpan.FromSeconds(35),
@@ -1321,8 +1321,8 @@ internal static class WorkerAssignmentAdmissionChecks
                         catch (InvalidOperationException) when (rolledBack && !opened && !owner.Owns) { }
                         Check(rolledBack && !opened, "the operator transaction rolled back before a terminal checkpoint");
                         var heldUntil = await read.Database.SqlQuery<long>($"""
-                            SELECT coalesce(n."LeaseUntil", 0) AS "Value" FROM "Partitions" p
-                            LEFT JOIN "Nodes" n ON n."Id" = p."Owner" WHERE p."Id" = 0
+                            SELECT coalesce(n."LeaseUntil", 0) AS "Value" FROM "elsa_engine_partition" p
+                            LEFT JOIN "elsa_engine_node" n ON n."Id" = p."Owner" WHERE p."Id" = 0
                             """).SingleAsync(token);
                         while (await store.ReadRootTimedJobPublicationTimeAsync(token) <= heldUntil)
                             await Task.Delay(TimeSpan.FromMilliseconds(20), token);
@@ -1396,7 +1396,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         if (sentChildren is { } sent)
                         {
                             var dispatched = await read.Database.SqlQuery<string>($"""
-                                SELECT "Target" AS "Value" FROM "Messages"
+                                SELECT "Target" AS "Value" FROM "elsa_engine_message"
                                 WHERE "Sender" = {parent.Actor.Id} AND "Kind" = {Kinds.Terminate} ORDER BY "Seq"
                                 """).ToArrayAsync(token);
                             Check(dispatched.SequenceEqual(children.Take(sent).Select(child => child.Id)), "exact ordered descendant commands");
@@ -1404,7 +1404,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     }
 
                     async Task<string[]> ProtectedAsync() => (await read.Database.SqlQuery<string>($"""
-                        SELECT "Id" AS "Value" FROM "FoundationProtectedTimedJobs" WHERE "Actor" = {parent.Actor.Id}
+                        SELECT "Id" AS "Value" FROM "elsa_engine_protected_timed_job" WHERE "Actor" = {parent.Actor.Id}
                         """).ToArrayAsync(token)).Order(StringComparer.Ordinal).ToArray();
                 }
 
@@ -1436,7 +1436,7 @@ internal static class WorkerAssignmentAdmissionChecks
                             .SequenceEqual(entered.Where(row => row.Generation >= settledJobs || row.ReceiptUntil is not null)),
                         $"exact timed pair and assignment suffix retained after {settledJobs} jobs");
                     var dispatched = await independent.Database.SqlQuery<string>($"""
-                        SELECT "Target" AS "Value" FROM "Messages"
+                        SELECT "Target" AS "Value" FROM "elsa_engine_message"
                         WHERE "Sender" = {parent.Actor.Id} AND "Kind" = {Kinds.Terminate} ORDER BY "Seq"
                         """).ToArrayAsync(token);
                     Check(dispatched.SequenceEqual(children.Take(sentChildren).Select(child => child.Id)),
@@ -1449,14 +1449,14 @@ internal static class WorkerAssignmentAdmissionChecks
                 }
 
                 Task<TimedRow[]> TimedAsync(KernelDb db) => db.Database.SqlQuery<TimedRow>($"""
-                    SELECT "Id", "Kind", "Seq", "Due", "JobGeneration", "Payload" FROM "Messages"
+                    SELECT "Id", "Kind", "Seq", "Due", "JobGeneration", "Payload" FROM "elsa_engine_message"
                     WHERE "Target" = {parent.Actor.Id} AND "InboxScope" = {EfStore.RootTimedJobScope} AND NOT "Done" ORDER BY "Seq"
                     """).ToArrayAsync(token);
                 Task<CascadeLedger[]> LedgerAsync() => read.Database.SqlQuery<CascadeLedger>($"""
-                    SELECT "Revision", "Cursor" FROM "FoundationRootChildCascades" WHERE "Reference" = {target.Id}
+                    SELECT "Revision", "Cursor" FROM "elsa_engine_child_cascade" WHERE "Reference" = {target.Id}
                     """).ToArrayAsync(token);
                 Task<string> ControlAsync() => read.Database.SqlQuery<string>($"""
-                    SELECT "Id" AS "Value" FROM "Messages"
+                    SELECT "Id" AS "Value" FROM "elsa_engine_message"
                     WHERE "Target" = {parent.Actor.Id} AND "Kind" = {Kinds.Cascade} AND NOT "Done"
                     """).SingleAsync(token);
             }
@@ -2016,7 +2016,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 {
                     if (postgres)
                         await locked.Database.SqlQuery<string>($"""
-                            SELECT "Actor" AS "Value" FROM "FoundationWorkerAssignments"
+                            SELECT "Actor" AS "Value" FROM "elsa_engine_worker_assignment"
                             WHERE "Tenant" = {losing.Job.Tenant} AND "Actor" = {losing.Job.Actor}
                             FOR UPDATE
                             """).ToArrayAsync(token);
@@ -2225,7 +2225,7 @@ internal static class WorkerAssignmentAdmissionChecks
             {
                 await using var db = Open();
                 return await db.Database.SqlQuery<TimedObservation>($"""
-                    SELECT "Kind", "Payload" FROM "Messages" WHERE "Target" = {job.Actor} AND "Partition" = {job.Partition}
+                    SELECT "Kind", "Payload" FROM "elsa_engine_message" WHERE "Target" = {job.Actor} AND "Partition" = {job.Partition}
                         AND "InboxScope" = {EfStore.RootTimedJobScope} AND "JobGeneration" = {job.Generation} AND NOT "Done"
                     ORDER BY "Seq"
                     """).ToArrayAsync(token);
@@ -2315,7 +2315,7 @@ internal static class WorkerAssignmentAdmissionChecks
             {
                 await using var db = Open();
                 return await db.Database.SqlQuery<string>($"""
-                    SELECT "Reference" AS "Value" FROM "FoundationRootBirths" WHERE "Actor" = {grant.Job.Actor}
+                    SELECT "Reference" AS "Value" FROM "elsa_engine_root" WHERE "Actor" = {grant.Job.Actor}
                         AND "Tenant" = {grant.Job.Tenant} AND "Creation" = {grant.Job.Creation}
                     """).SingleAsync(token);
             }
@@ -2324,7 +2324,7 @@ internal static class WorkerAssignmentAdmissionChecks
             {
                 await using var db = Open();
                 return await db.Database.SqlQuery<string>($"""
-                    SELECT "Kind" AS "Value" FROM "Messages" WHERE "Target" = {grant.Job.Actor}
+                    SELECT "Kind" AS "Value" FROM "elsa_engine_message" WHERE "Target" = {grant.Job.Actor}
                         AND "Partition" = {grant.Job.Partition} AND "InboxScope" = {EfStore.RootTimedJobScope} AND NOT "Done"
                     ORDER BY "Seq"
                     """).ToArrayAsync(token);
@@ -2393,7 +2393,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                         while (!await verify.Database.SqlQueryRaw<bool>("""
                             SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()
-                              AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0 AND query LIKE 'UPDATE "FoundationWorkerAssignments"%') AS "Value"
+                              AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0 AND query LIKE 'UPDATE "elsa_engine_worker_assignment"%') AS "Value"
                             """).SingleAsync(timeout.Token))
                             await Task.Delay(10, timeout.Token);
                     }
@@ -2438,7 +2438,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 await using var db = Open();
                 return await db.Database.SqlQuery<AdmissionRow>($"""
                     SELECT "Partition", "Actor", "Creation", "Generation", "JobKey", "Deadline", "OriginPartition", "OriginActor", "OriginCreation",
-                        "Slot", "Worker", "Attempt", "LeaseUntil", "AttemptNumber", "EnteredAt", "ReceiptUntil" FROM "FoundationWorkerAssignments" WHERE "Tenant" = {Tenant}
+                        "Slot", "Worker", "Attempt", "LeaseUntil", "AttemptNumber", "EnteredAt", "ReceiptUntil" FROM "elsa_engine_worker_assignment" WHERE "Tenant" = {Tenant}
                     """).ToArrayAsync(token);
             }
 
@@ -2568,39 +2568,39 @@ internal static class WorkerAssignmentAdmissionChecks
         public override async ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result,
             CancellationToken cancellationToken = default)
         {
-            if (AbortAdmission && command.CommandText.StartsWith("INSERT INTO \"FoundationWorkerAssignments\"", StringComparison.Ordinal))
+            if (AbortAdmission && command.CommandText.StartsWith("INSERT INTO \"elsa_engine_worker_assignment\"", StringComparison.Ordinal))
             {
                 Check(command.Transaction is not null && result == 1, "the queued record is written inside the real checkpoint transaction");
                 AbortAdmission = false;
                 throw new InvalidOperationException(Injected);
             }
-            if (AbortRemoval && command.CommandText.StartsWith("DELETE FROM \"FoundationWorkerAssignments\"", StringComparison.Ordinal))
+            if (AbortRemoval && command.CommandText.StartsWith("DELETE FROM \"elsa_engine_worker_assignment\"", StringComparison.Ordinal))
             {
                 Check(command.Transaction is not null && result == 1, "terminal grant removal is staged inside the fenced checkpoint transaction");
                 AbortRemoval = false;
                 throw new InvalidOperationException(Injected);
             }
-            if (AbortResult && command.CommandText.StartsWith("UPDATE \"FoundationWorkerAssignments\"", StringComparison.Ordinal) &&
+            if (AbortResult && command.CommandText.StartsWith("UPDATE \"elsa_engine_worker_assignment\"", StringComparison.Ordinal) &&
                 command.CommandText.Contains("\"ReceiptUntil\" =", StringComparison.Ordinal))
             {
                 Check(command.Transaction is not null && result == 1, "the receipt and released slot are staged inside the fenced result transaction");
                 AbortResult = false;
                 throw new InvalidOperationException(Injected);
             }
-            if (LoseResultAcknowledgement && result == 1 && command.CommandText.StartsWith("UPDATE \"FoundationWorkerAssignments\"", StringComparison.Ordinal) &&
+            if (LoseResultAcknowledgement && result == 1 && command.CommandText.StartsWith("UPDATE \"elsa_engine_worker_assignment\"", StringComparison.Ordinal) &&
                 command.CommandText.Contains("\"ReceiptUntil\" =", StringComparison.Ordinal))
             {
                 LoseResultAcknowledgement = false;
                 transaction.DropAcknowledgement = true;
             }
-            if (HoldRenewal && command.CommandText.StartsWith("UPDATE \"FoundationWorkerAssignments\" SET \"LeaseUntil\" =", StringComparison.Ordinal))
+            if (HoldRenewal && command.CommandText.StartsWith("UPDATE \"elsa_engine_worker_assignment\" SET \"LeaseUntil\" =", StringComparison.Ordinal))
             {
                 HoldRenewal = false;
                 Check(command.Transaction is not null && result == 1, "the renewal has staged its exact store row");
                 GrantWritten.SetResult();
                 await ReleaseGrant.Task.WaitAsync(cancellationToken);
             }
-            if (HoldGrant && command.CommandText.StartsWith("UPDATE \"FoundationWorkerAssignments\"", StringComparison.Ordinal) &&
+            if (HoldGrant && command.CommandText.StartsWith("UPDATE \"elsa_engine_worker_assignment\"", StringComparison.Ordinal) &&
                 command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, "first-contender")))
             {
                 HoldGrant = false;

@@ -359,7 +359,7 @@ migration has a transaction of its own: when a later one fails, the earlier ones
 The `ActorFoundation` file first checks the database, and stops without changes when:
 
 - the history holds a migration the file does not know, such as one from a newer Elsa version; or
-- the version marker in `KernelStoreVersions` differs from what the latest applied migration wrote, or exists without a migration
+- the version marker in `elsa_engine_store_version` differs from what the latest applied migration wrote, or exists without a migration
   history.
 
 It does not compare the tables themselves, so a missing index or column goes unnoticed.

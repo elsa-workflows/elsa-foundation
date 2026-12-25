@@ -283,7 +283,7 @@ public sealed partial class InMemoryStore
             after != (before with { Deletion = deletion }) ||
             next != (previous with { Revision = checked(previous.Revision + 1), ParkDiscard = after }) ||
             turn.Delete || turn.OpensPark || turn.Journal is not null || turn.FoundationParkClear is not null ||
-            turn.FoundationKept is not null || turn.FoundationHeader is not null || turn.FoundationCascade is not null ||
+            turn.FoundationKept is not null || turn.Header is not null || turn.FoundationCascade is not null ||
             turn.Sent.Count != 0 || turn.Held is { Count: > 0 } || turn.FoundationReleasedHolds is { Count: > 0 } ||
             turn.Unsubscribe || turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 ||
             StoreBatchRules.AddressPartition(next.Id) is not { } partition || !epochs.ContainsKey(partition) ||

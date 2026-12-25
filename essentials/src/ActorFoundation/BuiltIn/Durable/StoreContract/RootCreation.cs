@@ -57,7 +57,7 @@ internal sealed record RootCreation(string Reference, Message Creator, string Fi
         string? replyTo, long? due = null) => Create(tenant, actor, operation, workflow, issuer, replyTo, due);
 
     private static RootCreation Create(string tenant, string name, string operation, StartSpec specification, RootIssuer issuer) =>
-        Create(tenant, InstanceRef.In(InstanceRef.Spread(name, issuer.Partitions), name), operation, specification, issuer, replyTo: null, due: null);
+        Create(tenant, InstanceRef.In(InstanceRef.Spread(name, issuer.PartitionCount), name), operation, specification, issuer, replyTo: null, due: null);
 
     private static RootCreation Create(string tenant, InstanceRef actor, string operation, StartSpec specification, RootIssuer issuer,
         string? replyTo, long? due)

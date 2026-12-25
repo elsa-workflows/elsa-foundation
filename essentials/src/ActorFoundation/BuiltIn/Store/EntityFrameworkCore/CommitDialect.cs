@@ -355,16 +355,16 @@ internal abstract class ReturningDialect(string now, string @true, string @false
             var r = rows[0];
             var set = $"{Position(c, r.NewPosition)}{Window(c, window)}" + (r.Backlog is { } backlog ? $", \"Backlog\" = {Backlog(c, backlog)}" : "");
             var held = unfenced ? "1 = 1" : $"\"Epoch\" = {Epoch(c, r.Epoch)} AND \"Position\" = {Position(c, r.Position)}";
-            c.Statement($"""UPDATE "Partitions" SET "Position" = {set} WHERE "Id" = {Id(c, r.Id)} AND ({held}) RETURNING {Now} AS "Value" """, Expect.Fence, 1);
+            c.Statement($"""UPDATE "elsa_engine_partition" SET "Position" = {set} WHERE "Id" = {Id(c, r.Id)} AND ({held}) RETURNING {Now} AS "Value" """, Expect.Fence, 1);
             return;
         }
         // k rows: locked in ascending Id order first, then one UPDATE.
         LockRows(c, rows);
         var columns = Window(c, window);
         var backlogColumns = rows.Any(row => row.Backlog.HasValue);
-        if (backlogColumns) columns += """, "Backlog" = COALESCE(f."vBacklog", "Partitions"."Backlog")""";
-        var matched = unfenced ? "1 = 1" : """ "Partitions"."Epoch" = f."vEpoch" AND "Partitions"."Position" = f."vPos" """;
-        c.Statement($"""UPDATE "Partitions" SET "Position" = f."vNp"{columns} FROM {FenceSet(c, "f", rows, backlogColumns)} WHERE "Partitions"."Id" = f."vId" AND ({matched}) RETURNING {Now} AS "Value" """, Expect.Fence, rows.Count);
+        if (backlogColumns) columns += """, "Backlog" = COALESCE(f."vBacklog", "elsa_engine_partition"."Backlog")""";
+        var matched = unfenced ? "1 = 1" : """ "elsa_engine_partition"."Epoch" = f."vEpoch" AND "elsa_engine_partition"."Position" = f."vPos" """;
+        c.Statement($"""UPDATE "elsa_engine_partition" SET "Position" = f."vNp"{columns} FROM {FenceSet(c, "f", rows, backlogColumns)} WHERE "elsa_engine_partition"."Id" = f."vId" AND ({matched}) RETURNING {Now} AS "Value" """, Expect.Fence, rows.Count);
     }
 
     public override void Checked(OwnedCommand c, string dml, int count) => c.Statement(dml + " RETURNING 1", Expect.Count, count);
@@ -375,18 +375,18 @@ internal abstract class ReturningDialect(string now, string @true, string @false
 
     /// <summary>The rows in send order make the seqs: identity (PostgreSQL) or max + place (SQLite), assigned row by row.</summary>
     public override void InsertMessages(OwnedCommand c, string columns, string rows, Func<string> keys, string key, int count) =>
-        c.Statement($"""INSERT INTO "Messages" ({columns}) {rows} RETURNING "Seq" """, Expect.Seq, count);
+        c.Statement($"""INSERT INTO "elsa_engine_message" ({columns}) {rows} RETURNING "Seq" """, Expect.Seq, count);
 
     /// <summary>PostgreSQL: the locking read sorts first, then locks (LockRows above Sort). SQLite has one writer and no lock statement.</summary>
     protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
-        c.Statement($"""SELECT "Id" FROM "Partitions" WHERE "Id" IN (SELECT l."vId" FROM {IdSet(c, "l", ids)}) ORDER BY "Id" FOR UPDATE""", Expect.Count, ids.Count);
+        c.Statement($"""SELECT "Id" FROM "elsa_engine_partition" WHERE "Id" IN (SELECT l."vId" FROM {IdSet(c, "l", ids)}) ORDER BY "Id" FOR UPDATE""", Expect.Count, ids.Count);
 
     public override string SubscribeRows(string rows) =>
-        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES {rows} ON CONFLICT DO NOTHING""";
+        $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES {rows} ON CONFLICT DO NOTHING""";
 
     /// <summary>A WHERE keeps SQLite from reading ON CONFLICT as a join's ON.</summary>
     public override string SubscribeIfAbsent(string source) =>
-        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT s."vKey", s."vInstance", s."vWait", s."vPartition" FROM {source} WHERE 1 = 1 ON CONFLICT DO NOTHING""";
+        $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") SELECT s."vKey", s."vActor", s."vWait", s."vPartition" FROM {source} WHERE 1 = 1 ON CONFLICT DO NOTHING""";
 
     public override async Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken)
     {
@@ -479,8 +479,8 @@ internal sealed class SqlServerCommitDialect : CommitDialect
             DECLARE @kernel_wait int = (SELECT MIN("ord") FROM @kernel_waits);
             WHILE @kernel_wait IS NOT NULL
             BEGIN
-                INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT s."vKey", s."vInstance", s."vWait", s."vPartition" FROM @kernel_waits AS w CROSS APPLY {row} WHERE w."ord" = @kernel_wait AND s."vThere" = 1 AND NOT EXISTS (SELECT 1 FROM "Subscriptions" AS x WHERE x."Key" = s."vKey" AND x."Instance" = s."vInstance" AND x."Wait" = s."vWait");
-                DELETE t FROM @kernel_waits AS w CROSS APPLY {row} INNER JOIN "Subscriptions" AS t ON t."Key" = s."vKey" AND t."Instance" = s."vInstance" AND t."Wait" = s."vWait" AND t."Partition" = s."vPartition" WHERE w."ord" = @kernel_wait AND s."vThere" = 0;
+                INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") SELECT s."vKey", s."vActor", s."vWait", s."vPartition" FROM @kernel_waits AS w CROSS APPLY {row} WHERE w."ord" = @kernel_wait AND s."vThere" = 1 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" AS x WHERE x."Key" = s."vKey" AND x."Actor" = s."vActor" AND x."Wait" = s."vWait");
+                DELETE t FROM @kernel_waits AS w CROSS APPLY {row} INNER JOIN "elsa_engine_subscription" AS t ON t."Key" = s."vKey" AND t."Actor" = s."vActor" AND t."Wait" = s."vWait" AND t."Partition" = s."vPartition" WHERE w."ord" = @kernel_wait AND s."vThere" = 0;
                 SET @kernel_wait = (SELECT MIN("ord") FROM @kernel_waits WHERE "ord" > @kernel_wait);
             END
             """);
@@ -512,7 +512,7 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     {
         if (ids.Count == 1)
         {
-            c.Statement($"""SELECT @kernel_locked = COUNT(*) FROM "Partitions" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = {Id(c, ids[0])}; IF @kernel_locked <> 1 {Throw(FenceMissed, "kernel fence: a partition row is missing")}""");
+            c.Statement($"""SELECT @kernel_locked = COUNT(*) FROM "elsa_engine_partition" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = {Id(c, ids[0])}; IF @kernel_locked <> 1 {Throw(FenceMissed, "kernel fence: a partition row is missing")}""");
             return;
         }
         c.Statement($"""
@@ -522,7 +522,7 @@ internal sealed class SqlServerCommitDialect : CommitDialect
             SET @kernel_locked = 0;
             WHILE @kernel_id IS NOT NULL
             BEGIN
-                SELECT @kernel_locked = @kernel_locked + COUNT(*) FROM "Partitions" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = @kernel_id;
+                SELECT @kernel_locked = @kernel_locked + COUNT(*) FROM "elsa_engine_partition" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = @kernel_id;
                 SET @kernel_id = (SELECT MIN("Id") FROM @kernel_ids WHERE "Id" > @kernel_id);
             END;
             IF @kernel_locked <> {Count(c, ids.Count)} {Throw(FenceMissed, "kernel fence: a partition row is missing")}
@@ -537,13 +537,13 @@ internal sealed class SqlServerCommitDialect : CommitDialect
         {
             var r = rows[0];
             var held = unfenced ? "1 = 1" : $"\"Epoch\" = {Epoch(c, r.Epoch)} AND \"Position\" = {Position(c, r.Position)}";
-            matched = $"""UPDATE "Partitions" SET "Position" = {Position(c, r.NewPosition)} WHERE "Id" = {Id(c, r.Id)} AND ({held})""";
+            matched = $"""UPDATE "elsa_engine_partition" SET "Position" = {Position(c, r.NewPosition)} WHERE "Id" = {Id(c, r.Id)} AND ({held})""";
         }
         else
         {
             // k rows: an update lock on each in ascending Id order first, then one UPDATE.
             LockRows(c, rows);
-            matched = $"""UPDATE p SET "Position" = f."vNp" FROM {FenceSet(c, "f", rows, false)} INNER LOOP JOIN "Partitions" AS p ON p."Id" = f."vId" WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.\"vEpoch\" AND p.\"Position\" = f.\"vPos\"")}""";
+            matched = $"""UPDATE p SET "Position" = f."vNp" FROM {FenceSet(c, "f", rows, false)} INNER LOOP JOIN "elsa_engine_partition" AS p ON p."Id" = f."vId" WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.\"vEpoch\" AND p.\"Position\" = f.\"vPos\"")}""";
         }
         // The fence's count is checked twice: by the server, which stops the batch, and by the client, which reads it back. The
         // FenceIgnoresCount mutation skips both, else the server's check alone would mask it (COMMIT-SQL.md, the pins).
@@ -569,15 +569,15 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     /// </summary>
     public override void InsertMessages(OwnedCommand c, string columns, string rows, Func<string> keys, string key, int count)
     {
-        c.Statement($"""INSERT INTO "Messages" ({columns}) OUTPUT inserted."Seq" {rows}""", Expect.Seq, count);
+        c.Statement($"""INSERT INTO "elsa_engine_message" ({columns}) OUTPUT inserted."Seq" {rows}""", Expect.Seq, count);
         c.Statement($"IF @@ROWCOUNT <> {Count(c, count)} {Throw(CountMismatch, "kernel commit: a message insert did not match")}");
     }
 
     public override void AliasCheck(OwnedCommand c, string source, int count) =>
-        c.Statement($"""IF (SELECT COUNT(*) FROM {source} INNER JOIN "Instances" AS t ON t."Id" = s."vRow" AND t."Id" = s."vActor") <> {Count(c, count)} {Throw(AliasMismatch, "kernel actor alias mismatch")}""");
+        c.Statement($"""IF (SELECT COUNT(*) FROM {source} INNER JOIN "elsa_engine_actor" AS t ON t."Id" = s."vRow" AND t."Id" = s."vActor") <> {Count(c, count)} {Throw(AliasMismatch, "kernel actor alias mismatch")}""");
 
     public override string SubscribeIfAbsent(string source) =>
-        $"""INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") SELECT s."vKey", s."vInstance", s."vWait", s."vPartition" FROM {source} WHERE NOT EXISTS (SELECT 1 FROM "Subscriptions" AS x WHERE x."Key" = s."vKey" AND x."Instance" = s."vInstance" AND x."Wait" = s."vWait")""";
+        $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") SELECT s."vKey", s."vActor", s."vWait", s."vPartition" FROM {source} WHERE NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" AS x WHERE x."Key" = s."vKey" AND x."Actor" = s."vActor" AND x."Wait" = s."vWait")""";
 
     public override async Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken)
     {

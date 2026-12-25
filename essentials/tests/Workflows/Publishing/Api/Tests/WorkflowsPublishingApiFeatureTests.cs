@@ -1,3 +1,6 @@
+using Elsa.Activities.Design.Core.Services;
+using Elsa.Activities.Design.Persistence.Core.Stores;
+using Elsa.Api.Capabilities.Contracts;
 using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Publishing.Api;
@@ -23,6 +26,32 @@ public sealed class WorkflowsPublishingApiFeatureTests
 
         Assert.Equal("publishing/workflows/preflight", link.Href);
         Assert.False(link.Templated);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Offers_draft_and_version_activity_runs_together_when_the_host_dispatches_directly(bool readsResults)
+    {
+        var services = new ServiceCollection();
+        var feature = new WorkflowsPublishingApiFeature();
+        feature.ConfigureServices(services);
+        Type[] direct = [typeof(IWorkflowStartDispatcher), typeof(IWorkflowTestScopeStore), typeof(IWorkflowDirectTestRunDispatcher),
+            typeof(IWorkflowExecutionPartitionAccessor), typeof(IRuntimeExecutionIdGenerator), typeof(IActivityDefinitionStore),
+            typeof(IActivityDefinitionDraftStore), typeof(IActivityDefinitionLayoutStore), typeof(IWorkflowExecutableInputValidator),
+            typeof(IActivityDefinitionVersionPublicationStore)];
+        foreach (var contract in readsResults ? direct.Append(typeof(IPublishedActivityTestRunReader)) : direct)
+            services.AddSingleton(contract, _ => throw new NotSupportedException());
+        feature.PostConfigureServices(services);
+
+        await using var provider = services.BuildServiceProvider();
+        var links = new List<string>();
+        foreach (var source in provider.GetServices<IApiCapabilitySource>())
+            links.AddRange((await source.GetCapabilitiesAsync()).SelectMany(item => item.Links).Select(link => link.Rel));
+        Assert.Equal(readsResults, links.Contains("activity-draft-test-run-dispatch"));
+        Assert.Equal(readsResults, links.Contains("activity-draft-test-run-idempotency-status"));
+        Assert.Equal(readsResults, links.Contains("activity-version-test-run-dispatch"));
+        Assert.Contains("workflow-draft-test-runs", links);
     }
 
     [Fact]

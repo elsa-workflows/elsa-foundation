@@ -111,7 +111,7 @@ public sealed partial class EfStore : IInlineRootStore
             creator.FoundationRootBinding is not { } binding || binding.Actor != creator.Target.Id || binding.Tenant != scope.Tenant ||
             !PreparedStartRules.IsInlineOperation(creator.Id) ||
             creator.Due is not null || creator.ReplyTo is not null && (installed is null || !installed.Holds(scope)) || creator.KeepUntil is not null ||
-            turn is not { Expected: null, Journal: not null, FoundationHeader: { } header,
+            turn is not { Expected: null, Journal: not null, Header: { } header,
                 Row: { Revision: > 0, FoundationInlineBirth: { } birth } row } ||
             turn.Instance != binding.Actor || birth != (binding.Tenant, creator.InboxKey) ||
             receiptWindow <= TimeSpan.Zero)
@@ -148,7 +148,7 @@ public sealed partial class EfStore : IInlineRootStore
         var supported = new TurnCommit(row.Id, row, null, turn.Consumed, turn.Done, turn.Sent,
             turn.Subscribed, turn.Unsubscribed, turn.Journal, Unsubscribe: ended || parked, Held: turn.Held)
         {
-            FoundationHeader = header,
+            Header = header,
             OpensPark = parked,
             FoundationInlinePark = turn.FoundationInlinePark,
             FoundationKept = parked && turn.FoundationKept is { Count: 0 } ? turn.FoundationKept : null,
@@ -318,7 +318,7 @@ public sealed partial class EfStore : IInlineRootStore
             if (row is not { Revision: 1, FoundationNullState: true, Jobs: null, Children: null } ||
                 row.StartIntent != root.Fingerprint || park.Inputs is not [{ Failed: true, Envelope: var failed }] ||
                 !ReferenceEquals(failed, witness.Creator) ||
-                turn.FoundationHeader is not { } header || header.TypeData != row.Definition ||
+                turn.Header is not { } header || header.TypeData != row.Definition ||
                 !StartLabels.Match(header.Labels, failed.Start?.Labels))
                 throw RootShape();
             var retry = FoundationInlineRetry.Create(issuer, failed);
@@ -361,31 +361,23 @@ public sealed partial class EfStore : IInlineRootStore
             if (!await RootPreparedStarts.AdmitInlineBirthAsync(db, Stage, StartLabels.Executable(First.Creator.Start), now,
                 checked(now + ReceiptWindow), token, requiresPreparation: SharedStart is null))
                 return false;
-            // The birth qualifies the new row for its range and Playback rows, written below (WriteRootHistoryAsync).
-            var journaled = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
-                VALUES ({Stage.Partition}, {Position}, {Stage.Actor}, {JournalRevision}, {Journal})
-                """, token);
-            if (journaled != 1) return false;
-            // Its range and Playback rows (EfStore.RootHistoryWriter.cs); the new actor's birth qualifies it.
-            if (await WriteRootHistoryAsync(db, Stage.Partition, Position, Journal, token) != 1)
-                return false;
+            await AppendRunJournalAsync(db, Stage.Partition, Position, Stage.Actor, JournalRevision, Journal, token);
             var ended = Park is null && First.Row.Status != InstanceStatus.Running;
             var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Instances" SET "FoundationReference" = {Stage.Reference}, "FoundationTenant" = {Stage.Tenant},
-                    "FoundationHeader" = {First.Header}, "FoundationStateWire" = {First.Wire},
-                    "FoundationWriteRevision" = {Stage.FirstRevision},
-                    "FoundationTerminalRevision" = {(ended ? JournalRevision : (long?)null)},
-                    "FoundationTerminalAt" = {(ended ? now : (long?)null)},
-                    "FoundationParkAt" = {(Park is null ? (long?)null : now)},
-                    "FoundationParkRevision" = {(Park is null ? (long?)null : JournalRevision)},
+                UPDATE "elsa_engine_actor" SET "Reference" = {Stage.Reference}, "Tenant" = {Stage.Tenant},
+                    "Header" = {First.Header}, "StateWire" = {First.Wire},
+                    "WriteRevision" = {Stage.FirstRevision},
+                    "TerminalRevision" = {(ended ? JournalRevision : (long?)null)},
+                    "TerminalAt" = {(ended ? now : (long?)null)},
+                    "ParkAt" = {(Park is null ? (long?)null : now)},
+                    "ParkRevision" = {(Park is null ? (long?)null : JournalRevision)},
                     "State" = {RootState.Prefix} || "State"
                 WHERE "Id" = {Stage.Actor} AND "Partition" = {Stage.Partition} AND "Revision" = {First.JournalRevision}
-                    AND "Status" = {(int)First.Row.Status} AND "FoundationReference" IS NULL
-                    AND (NOT {ended || Park is not null} OR NOT EXISTS (SELECT 1 FROM "Subscriptions" WHERE "Instance" = {Stage.Actor}))
+                    AND "Status" = {(int)First.Row.Status} AND "Reference" IS NULL
+                    AND (NOT {ended || Park is not null} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_subscription" WHERE "Actor" = {Stage.Actor}))
                 """, token);
             if (updated != 1) return false;
-            // The bound root's list and history rows, before the terminal output and Park bindings that read them.
+            // The bound root's list row, before the terminal output and Park bindings that read them.
             await WriteRootListAsync(db, Stage.Actor, First.Header, token);
             return (Output is null || await Output.BindCheckpointAsync(db, token)) &&
                 (RecordedValues is null || await RecordedValues.BindCheckpointAsync(db, token)) &&

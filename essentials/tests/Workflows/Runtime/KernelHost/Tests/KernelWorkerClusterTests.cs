@@ -70,7 +70,7 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
         await cluster.Receiver.WaitForAsync(calls => calls.Length == 2);
         var two = await cluster.StartNodeAsync("two", hostCapacity: 10, owners: 1);
         Assert.True(await cluster.Receiver.TryWaitForAsync(calls => calls.Length == 12, TimeSpan.FromSeconds(12)), "The free host left jobs waiting.");
-        var owners = await cluster.QueryAsync("""SELECT "Owner", count(*) FROM "Partitions" p WHERE EXISTS (SELECT 1 FROM "FoundationWorkerAssignments" a WHERE a."Partition" = p."Id") GROUP BY 1""");
+        var owners = await cluster.QueryAsync("""SELECT "Owner", count(*) FROM "elsa_engine_partition" p WHERE EXISTS (SELECT 1 FROM "elsa_engine_worker_assignment" a WHERE a."Partition" = p."Id") GROUP BY 1""");
         output.WriteLine("  workflow owners: " + string.Join(", ", owners.Select(row => $"{row[0]} {row[1]}")));
         var first = cluster.Receiver.Calls;
         (lost == "one" ? one : two).Kill();
@@ -146,7 +146,7 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
             if (run.Status != "Accepted") await Task.Delay(200, cluster.Token);
         } while (run.Status != "Accepted");
         await cluster.Receiver.TryWaitForAsync(calls => calls.Length == 3, TimeSpan.FromSeconds(10));
-        foreach (var row in await cluster.QueryAsync("""SELECT "Tenant", "JobKey", "Slot", "AttemptNumber" FROM "FoundationWorkerAssignments" """))
+        foreach (var row in await cluster.QueryAsync("""SELECT "Tenant", "JobKey", "Slot", "AttemptNumber" FROM "elsa_engine_worker_assignment" """))
             output.WriteLine("  assignment tenant {0} key {1} slot {2} attempt {3}", row);
         KernelWorkerClusterNode.TestRun state;
         do
@@ -420,12 +420,12 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
         internal Task ExecuteAsync(HostProcess host, int workflow) => KernelWorkerClusterNode.ExecuteAsync(host.Http, "jobs-" + workflow, Token);
 
         internal async Task<long> CountAsync(string predicate) =>
-            Convert.ToInt64((await QueryAsync($"""SELECT count(*) FROM "FoundationWorkerAssignments" WHERE {predicate}""")).Single()[0]);
+            Convert.ToInt64((await QueryAsync($"""SELECT count(*) FROM "elsa_engine_worker_assignment" WHERE {predicate}""")).Single()[0]);
 
         internal async Task WaitForFinishedAsync(int workflows)
         {
             // The root row stays until retention removes it.
-            while ((await QueryAsync("""SELECT "Reference", "Status" FROM "FoundationActorList" """)) is var rows &&
+            while ((await QueryAsync("""SELECT "Reference", "Status" FROM "elsa_engine_actor_list" """)) is var rows &&
                 rows.Count(row => Convert.ToInt32(row[1]) == (int)Kernel.Foundation.Contracts.ActorStatus.Finished) < workflows)
                 await Task.Delay(50, Token);
         }
@@ -452,10 +452,10 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
             foreach (var call in Receiver.Calls) _output.WriteLine($"  call {call.At.TotalSeconds,7:0.000} {call.Workflow}/{call.Branch} from {call.Node}");
             foreach (var row in (await QueryAsync("""
                 SELECT "Partition", left("Actor", 12), "JobKey", "Slot", right("Worker", 6), "AttemptNumber", "EnteredAt" IS NOT NULL,
-                    "PendingResult" IS NOT NULL, "ReceiptUntil" IS NOT NULL FROM "FoundationWorkerAssignments" ORDER BY "Slot" NULLS LAST, "Partition" LIMIT 24
+                    "PendingResult" IS NOT NULL, "ReceiptUntil" IS NOT NULL FROM "elsa_engine_worker_assignment" ORDER BY "Slot" NULLS LAST, "Partition" LIMIT 24
                 """)))
                 _output.WriteLine("  job partition {0} actor {1} key {2} slot {3} worker {4} attempt {5} entered {6} staged {7} accepted {8}", row);
-            foreach (var row in await QueryAsync("""SELECT right("Owner", 12), count(*), max("Epoch") FROM "Partitions" GROUP BY "Owner" ORDER BY 1"""))
+            foreach (var row in await QueryAsync("""SELECT right("Owner", 12), count(*), max("Epoch") FROM "elsa_engine_partition" GROUP BY "Owner" ORDER BY 1"""))
                 _output.WriteLine("  owner {0} holds {1} partitions, highest epoch {2}", row);
         }
 

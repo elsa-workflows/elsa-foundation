@@ -123,10 +123,8 @@ public class WorkflowsPublishingApiFeature : IWebShellFeature, IPostConfigureShe
         var workflow = Select(WorkflowRuns, legacyWorkflow || directWorkflow);
         var waits = Select(WorkflowWaits, workflow && (legacyWaits || directWaits)) && workflow;
         var activity = Select(ActivityRuns, legacyActivity || directActivity);
-        var customActivity = activity && !services.Contains(ActivityRuns);
         services.RemoveAll<PublishingTestRunRoutes>();
-        services.AddSingleton(new PublishingTestRunRoutes(workflow, waits,
-            activity && (legacyActivity || customActivity), activity));
+        services.AddSingleton(new PublishingTestRunRoutes(workflow, waits, activity));
 
         bool Has<T>() => services.Any(item => !item.IsKeyedService && item.ServiceType == typeof(T));
 

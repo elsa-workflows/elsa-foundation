@@ -62,7 +62,7 @@ internal static partial class KernelAuthoredEventChecks
             await using (var db = open())
             {
                 var keeping = await db.Database.SqlQuery<int>($"""
-                    SELECT CAST(count(*) AS integer) AS "Value" FROM "FoundationPublicEventLiveWaits" WHERE "Key" = {qualified}
+                    SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_subscription" WHERE "Key" = {qualified} AND "Registration" IS NOT NULL
                     """).SingleAsync(token);
                 Sb7Require(keeping == 0, "the 100,000 committed subscriptions are all ordinary waits");
             }
@@ -98,8 +98,8 @@ internal static partial class KernelAuthoredEventChecks
             await using var resumed = await restart(token);
             await UntilAsync(resumed, async db =>
                 await db.Database.SqlQuery<int>($"""
-                    SELECT CAST(count(*) AS integer) AS "Value" FROM "Instances"
-                    WHERE "FoundationTenant" = {scope.Tenant} AND "Status" = {(int)InstanceStatus.Finished}
+                    SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_actor"
+                    WHERE "Tenant" = {scope.Tenant} AND "Status" = {(int)InstanceStatus.Finished}
                     """).SingleAsync(token) == Sb7Actors);
             await resumed.DisposeAsync();
 
@@ -151,8 +151,8 @@ internal static partial class KernelAuthoredEventChecks
 
                     await using var db = open();
                     var broken = await db.Database.SqlQuery<string>($"""
-                        SELECT "Id" || ': ' || coalesce("Fault", 'parked') AS "Value" FROM "Instances"
-                        WHERE "FoundationTenant" = {scope.Tenant} AND ("Status" = {(int)InstanceStatus.Faulted} OR "FoundationParkAt" IS NOT NULL)
+                        SELECT "Id" || ': ' || coalesce("Fault", 'parked') AS "Value" FROM "elsa_engine_actor"
+                        WHERE "Tenant" = {scope.Tenant} AND ("Status" = {(int)InstanceStatus.Faulted} OR "ParkAt" IS NOT NULL)
                         """).FirstOrDefaultAsync(token);
                     Sb7Require(broken is null, "the owner parked or faulted an SB-7 actor: " + broken);
                     if (await done(db)) return;
@@ -169,26 +169,26 @@ internal static partial class KernelAuthoredEventChecks
         await using var db = open();
         var publication = await db.Database.SqlQuery<Sb7Publication>($"""
             SELECT p."Occurrence", p."EventId", d."Ticket", d."Target", d."Partition", d."Status",
-                d."LiveComplete", d."LiveThroughInstance", d."LiveThroughWait", d."StartThrough"
-            FROM "FoundationPublicEventPublications" p JOIN "FoundationPublicEventDispatch" d ON d."Occurrence" = p."Occurrence"
+                d."LiveComplete", d."LiveThroughActor", d."LiveThroughWait", d."StartThrough"
+            FROM "elsa_engine_event_publication" p JOIN "elsa_engine_event_dispatch" d ON d."Occurrence" = p."Occurrence"
             WHERE p."Tenant" = {tenant} AND p."Key" = {qualified}
             """).SingleAsync(token);
         var eventId = DurableKeyJson.Read<string>(publication.EventId);
         Sb7Require(authored ? eventId.StartsWith('~') : eventId == Sb7Outside, "the persisted publication has the exact source id");
 
         var recipients = await db.Database.SqlQuery<Sb7Recipient>($"""
-            SELECT "Id", "FoundationReference" AS "Reference" FROM "Instances"
-            WHERE "FoundationTenant" = {tenant} AND "Status" = {(int)InstanceStatus.Finished}
+            SELECT "Id", "Reference" FROM "elsa_engine_actor"
+            WHERE "Tenant" = {tenant} AND "Status" = {(int)InstanceStatus.Finished}
             """).ToListAsync(token);
         Sb7Require(recipients.Select(row => row.Reference).ToHashSet(StringComparer.Ordinal)
             .SetEquals(subscribers.Select(actor => actor.Id)), "the physical recipient lives equal the admitted subscriber set");
         recipients.Sort((left, right) => StringComparer.Ordinal.Compare(left.Id, right.Id));
         Sb7Require(publication.Status == (int)Contract.PublicationStatus.Matched && publication.LiveComplete &&
-            publication.LiveThroughInstance == recipients[^1].Id && publication.LiveThroughWait == Sb7Names[^1] &&
+            publication.LiveThroughActor == recipients[^1].Id && publication.LiveThroughWait == Sb7Names[^1] &&
             publication.StartThrough is null, "the publication is Matched at the exact final live wait");
 
         var receiptIds = await db.Database.SqlQuery<string>($"""
-            SELECT "Delivery" AS "Value" FROM "FoundationPublicEventLiveReceipts" WHERE "Occurrence" = {publication.Occurrence}
+            SELECT "Delivery" AS "Value" FROM "elsa_engine_event_live_receipt" WHERE "Occurrence" = {publication.Occurrence}
             """).ToListAsync(token);
         var receipts = receiptIds.ToHashSet(StringComparer.Ordinal);
         Sb7Require(receipts.Count == Sb7Waits && receiptIds.Count == Sb7Waits, "every named wait has exactly one durable occurrence receipt");
@@ -223,7 +223,7 @@ internal static partial class KernelAuthoredEventChecks
     }
 
     private sealed record Sb7Publication(string Occurrence, string EventId, string Ticket, string Target, int Partition, int Status,
-        bool LiveComplete, string? LiveThroughInstance, string? LiveThroughWait, string? StartThrough);
+        bool LiveComplete, string? LiveThroughActor, string? LiveThroughWait, string? StartThrough);
     private sealed record Sb7Recipient(string Id, string Reference);
 
     private static void Sb7Require(bool condition, string message)

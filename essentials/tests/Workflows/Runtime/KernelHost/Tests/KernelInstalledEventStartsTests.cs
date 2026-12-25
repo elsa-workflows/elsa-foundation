@@ -1128,9 +1128,9 @@ public sealed class KernelInstalledEventStartsTests
                     await db.OpenAsync(token);
                     await using var read = db.CreateCommand();
                     read.CommandText = """
-                        SELECT s."Reference", m."Id", m."Due" FROM "FoundationScheduleRoots" s
-                        JOIN "FoundationRootBirths" b ON b."Reference" = s."Reference" AND b."Tenant" = s."Tenant"
-                        JOIN "Messages" m ON m."Target" = b."Actor" AND m."Partition" = b."Partition"
+                        SELECT s."Reference", m."Id", m."Due" FROM "elsa_engine_schedule" s
+                        JOIN "elsa_engine_root" b ON b."Reference" = s."Reference" AND b."Tenant" = s."Tenant"
+                        JOIN "elsa_engine_message" m ON m."Target" = b."Actor" AND m."Partition" = b."Partition"
                         WHERE s."Tenant" = @tenant AND m."Due" > 0 AND NOT m."Done"
                         """;
                     var tenant = read.CreateParameter();
@@ -1324,12 +1324,12 @@ public sealed class KernelInstalledEventStartsTests
                     await db.OpenAsync(token);
                     await using var command = db.CreateCommand();
                     command.CommandText = matched ? """
-                        SELECT count(*) FROM "FoundationPublicEventPublications" p
-                        JOIN "FoundationPublicEventDispatch" d ON d."Occurrence" = p."Occurrence"
+                        SELECT count(*) FROM "elsa_engine_event_publication" p
+                        JOIN "elsa_engine_event_dispatch" d ON d."Occurrence" = p."Occurrence"
                         WHERE p."EventId" = @id AND d."Status" = 1 AND d."LiveComplete" AND d."StartsComplete"
                         """ : """
-                        SELECT count(*) FROM "FoundationPublicEventPublications" p
-                        JOIN "FoundationPagedEventStarts" s ON s."Occurrence" = p."Occurrence"
+                        SELECT count(*) FROM "elsa_engine_event_publication" p
+                        JOIN "elsa_engine_event_start_page" s ON s."Occurrence" = p."Occurrence"
                         WHERE p."EventId" = @id
                         """;
                     var value = command.CreateParameter();

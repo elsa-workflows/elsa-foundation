@@ -14,7 +14,7 @@ internal static partial class RootEventStarts
     internal const long ReplayWindowMilliseconds = 60 * 60 * 1000;
     internal const int PageSize = 64;
 
-    private sealed record RegistrationRow(string Node, string Key, string Authority);
+    private sealed record RegistrationRow(int Ordinal, string Node, string Key, string Authority);
 
     // A slot update and authored publisher take the same event-key locks. The slot is guarded first so
     // a concurrent higher revision cannot replace the old key set before it has been locked.
@@ -43,7 +43,7 @@ internal static partial class RootEventStarts
 
     private static List<RegistrationRow> EncodePublication(string slot, IReadOnlyList<EventStartRegistration> registrations, string tenant) =>
         [.. EventStartRegistration.Encode(slot, registrations)
-            .Select(item => new RegistrationRow(item.Registration.Node, Qualify(tenant, item.Registration.Key), item.Authority))];
+            .Select((item, ordinal) => new RegistrationRow(ordinal, item.Registration.Node, Qualify(tenant, item.Registration.Key), item.Authority))];
 
     private static string? PackPayload(string? payload) => payload is null ? null : DurableKeyJson.Write(payload);
 
@@ -56,7 +56,7 @@ internal static partial class RootEventStarts
     private static async Task InsertMatchesAsync(KernelDb db, EventRow publication, long publicationUntil,
         List<MatchRow> matches, string? packedPayload, string stagedOccurrence, CancellationToken token)
     {
-        var tenant = publication.FoundationTenant!;
+        var tenant = publication.Tenant!;
         // The key lock (or SQLite writer) keeps the bounded quote current. Only matched rows load the registered authority.
         var identities = JsonSerializer.Serialize(matches.Select(match => new
         {

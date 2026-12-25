@@ -5,7 +5,7 @@ public sealed partial class EfStore
     // The timer wire lets the quote seek only live or Park-retained timers, including a timer with a zero due time.
     internal static readonly string ParkTimerRowPredicate = $"""
         "InboxScope" = {RootSelfScope} AND "EventMatch" IS NULL AND "Kind" = '{RootSelfTimerWire}'
-            AND (NOT "Done" OR "FoundationKeptBy" IS NOT NULL)
+            AND (NOT "Done" OR "KeptBy" IS NOT NULL)
         """;
 
     internal static async Task<string?> ReadRootParkTimersAsync(KernelDb db, string actor, int partition,

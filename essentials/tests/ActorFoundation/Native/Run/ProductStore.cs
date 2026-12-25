@@ -47,7 +47,7 @@ internal static class ProductStore
             NextJobGeneration = 0
         };
         return new(row.Id, row, null, [creator.InboxKey], [], [], [], [], entries, Unsubscribe: status != InstanceStatus.Running)
-            { FoundationHeader = header };
+            { Header = header };
     }
 
     /// <summary>A message a turn sends to its own actor, remembered as issued by that turn the way the runner does.</summary>
