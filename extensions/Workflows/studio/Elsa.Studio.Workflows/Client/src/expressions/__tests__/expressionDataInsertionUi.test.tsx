@@ -1,7 +1,7 @@
 import React, { StrictMode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished } from "vitest";
 import { StudioCodeEditor, javaScriptLanguageAdapter } from "@elsa-workflows/studio-code-editor";
 import type { StudioActivityDescriptor, StudioExpressionEditorContribution, StudioExpressionEditorProps } from "@elsa-workflows/studio-sdk";
 import { ActivityPropertiesPanel } from "../../activity-properties/ActivityPropertiesPanel";
@@ -33,6 +33,7 @@ let ownerContext = {}, readOnly = false, installed = true, changes = 0;
 let serverRefusal: ActivityDataContextResult | null = null;
 // Member reads are on by default; the member-reads-off tests turn them off (owner decision, 17 Nov).
 let memberReads = true;
+let saving = false, baseRevision = "base";
 const rangeRects = Object.getOwnPropertyDescriptor(Range.prototype, "getClientRects");
 const rangeBounds = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
 const shape = (scalar: boolean) => ({ state: "known" as const, kind: scalar ? "scalar" as const : "object" as const,
@@ -43,7 +44,7 @@ const request = vi.fn(async (_target: unknown, _signal: AbortSignal, _skip: numb
   const path = [...query?.memberPath ?? []];
   const selected = shape(path.length > 0);
   const rootShape = path.length ? selected : { ...selected, members: [{ serializedName: "customerId", displayName: "Customer ID", shape: shape(true) }] };
-  return { state: "supported", code: null, documentRevision: getDraftContentRevision(doc.state.draft!), baseRevision: "base", snapshotHash: "hash", contextRevision: "context",
+  return { state: "supported", code: null, documentRevision: getDraftContentRevision(doc.state.draft!), baseRevision, snapshotHash: "hash", contextRevision: "context",
     hasMoreSources: false, memberReadsEnabled: memberReads, expressionParametersEnabled: true, expressionType: "JavaScript",
     target: { displayName: "Message", target: { nodeId: "consumer", inputKey: "Text" }, constraint: null, type: { alias: "String", collectionKind: "Single" } },
     sources: [{ id: "activity:fetch:$result", displayName: "Fetch", activityResultSource: parameter, binding: null, reasonCode: "EarlierProducerRun", availability: "definite",
@@ -53,7 +54,7 @@ function Harness() {
   doc = useWorkflowDocument();
   history = useDraftHistory({ draft: doc.state.draft, restoreDraft: snapshot => doc.editDraft(() => snapshot), transitions: doc.state.historyTransitions, onTransitionsCaptured: doc.acknowledgeHistoryTransitions });
   const draft = doc.state.draft;
-  const host: ActivityDataSelectionHost = { ownerContext, expressionInsertion: true, documentRevision: draft ? getDraftContentRevision(draft) : "", baseRevision: "base", saving: false,
+  const host: ActivityDataSelectionHost = { ownerContext, expressionInsertion: true, documentRevision: draft ? getDraftContentRevision(draft) : "", baseRevision, saving,
     requestSources: request, describeActivity: () => ({ label: "Get Customer", outputLabels: {} }), findingsFor: () => [] };
   return draft ? <ActivityPropertiesPanel draftId={draft.id} activity={draft.state.rootActivity!} workflowState={draft.state} descriptor={descriptor}
     descriptorStatus="ready" expressionDescriptorStatus="ready" editors={[]} expressionEditors={installed ? [contribution] : []}
@@ -69,7 +70,7 @@ beforeEach(() => {
   // jsdom has no text geometry; only the missing DOM APIs are supplied, never editor/history behavior.
   if (!rangeRects) Object.defineProperty(Range.prototype, "getClientRects", { configurable: true, value: () => [] });
   if (!rangeBounds) Object.defineProperty(Range.prototype, "getBoundingClientRect", { configurable: true, value: () => new DOMRect() });
-  window.dispatchEvent(new Event("elsa:auth-session-started")); ownerContext = {}; readOnly = false; installed = true; changes = 0; serverRefusal = null; memberReads = true; request.mockClear();
+  window.dispatchEvent(new Event("elsa:auth-session-started")); ownerContext = {}; readOnly = false; installed = true; changes = 0; serverRefusal = null; memberReads = true; saving = false; baseRevision = "base"; request.mockClear();
   container = document.createElement("div"); document.body.append(container); root = createRoot(container); render();
   const draft: WorkflowDraft = { id: "draft", definitionId: "definition", sourceVersionId: null, validationErrors: [], layout: [], state: { variables: [], inputs: [], outputs: [],
     rootActivity: { nodeId: "consumer", activityVersionId: "writer", inputs: [], outputs: [], Text: { typeName: "System.String", expression: { type: "JavaScript", value: "0" } } } } };
@@ -101,7 +102,7 @@ async function open() {
   await vi.waitFor(() => expect(document.querySelector(".wf-data-chooser-panel")!.contains(document.activeElement)).toBe(true));
 }
 async function selectMember() {
-  const source = [...document.querySelectorAll<HTMLElement>("[role='dialog'] [role='option']")].find(element => element.textContent?.includes("Get Customer"))!;
+  const source = [...document.querySelectorAll<HTMLElement>(".wf-data-chooser-panel [role='option']")].find(element => element.textContent?.includes("Get Customer"))!;
   click(source);
   await vi.waitFor(() => expect([...document.querySelectorAll("[role='option']")].some(element => element.textContent?.includes("customerId"))).toBe(true));
   click([...document.querySelectorAll<HTMLElement>("[role='option']")].find(element => element.textContent?.includes("customerId"))!);
@@ -156,10 +157,6 @@ it("transfers the real editor selection/history through compact unmount, expande
   await vi.waitFor(() => expect(document.activeElement).toBe(content()));
   expect(cursorOffset()).toBe(selected);
   content().focus(); expect(key(content(), "z", true)).toBe(true); expect(stored()).toBe("0");
-  await open();
-  key(document.querySelector<HTMLElement>(".wf-data-chooser-panel")!, "Escape");
-  await vi.waitFor(() => expect(document.querySelector(".wf-data-chooser")).toBeNull());
-  await vi.waitFor(() => expect(document.activeElement).toBe(insertButton()));
   click(document.querySelector<HTMLButtonElement>("[aria-label='Close Message editor']")!);
   await vi.waitFor(() => expect(document.querySelector(".wf-property-editor-dialog")).toBeNull());
   await vi.waitFor(() => expect(document.activeElement).toBe(container.querySelector("[aria-label='Open expanded Message editor']")));
@@ -168,6 +165,128 @@ it("transfers the real editor selection/history through compact unmount, expande
   expect(document.querySelector(".cm-editor")).not.toBe(expanded);
   content().focus(); expect(key(content(), "y", true)).toBe(true);
   expect(stored()).toMatchObject({ source: 'args.data["customerId"]', parameters: { data: parameter } });
+});
+const data = () => document.querySelector<HTMLElement>(".wf-property-editor-data .wf-data-chooser-panel")!;
+const dataOption = (label: string) => [...data().querySelectorAll<HTMLElement>("[role='option']")].find(element => element.textContent?.includes(label));
+/** Opens the large editor on a host that answers like the real one: after a moment, and stale when the draft moved meanwhile. */
+async function openLarge(delay = 20) {
+  const answer = request.getMockImplementation()!;
+  request.mockImplementation(async (...args) => {
+    const asked = doc.state.draft!;
+    const result = await answer(...args);
+    await new Promise(resolve => setTimeout(resolve, delay));
+    return getDraftContentRevision(doc.state.draft!) === getDraftContentRevision(asked) ? result
+      : { ...result, state: "stale", code: "activity-data.revision-changed", sources: [], target: null };
+  });
+  onTestFinished(() => { request.mockImplementation(answer); });
+  click(container.querySelector<HTMLButtonElement>("[aria-label='Open expanded Message editor']")!);
+  await vi.waitFor(() => { expect(content()).not.toBeNull(); expect(document.activeElement).toBe(content()); });
+}
+function watchForAlerts() {
+  const alerts: string[] = [];
+  const observer = new MutationObserver(() => data()?.querySelectorAll("[role='alert']").forEach(alert => alerts.push(alert.textContent!)));
+  observer.observe(document.body, { childList: true, subtree: true });
+  onTestFinished(() => observer.disconnect());
+  return alerts;
+}
+it("shows the data beside the large editor, inserts at the caret and stays open for the next choice", async () => {
+  await openLarge(); const alerts = watchForAlerts();
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
+  expect(document.querySelector(".wf-property-editor-dialog .wf-expression-insert-data")).toBeNull();
+  expect(document.activeElement).toBe(content());
+  key(content(), "a", true);
+  await selectMember();
+  expect(stored()).toMatchObject({ source: 'args.data["customerId"]', parameters: { data: parameter } });
+  await vi.waitFor(() => expect(document.activeElement).toBe(content()));
+
+  // The members stay for the next choice, which counts even while the list still catches up with the insertion.
+  expect(dataOption("customerId")).toBeTruthy();
+  click(dataOption("customerId")!);
+  expect(dataOption("customerId")).toBeTruthy();
+  await vi.waitFor(() => expect((stored() as { source: string }).source.match(/customerId/g)).toHaveLength(2));
+  expect(alerts).toEqual([]);
+});
+it("keeps the data in place while the author types, and asks for fresh data once the typing pauses", async () => {
+  await openLarge(150);
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
+  const alerts = watchForAlerts();
+  key(content(), "a", true); await selectMember();
+  click([...data().querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Back")!);
+  const search = await vi.waitFor(() => { const found = data().querySelector<HTMLInputElement>("input[type='search']"); expect(found).not.toBeNull(); return found!; });
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  const find = (text: string) => flushSync(() => { setValue.call(search, text); search.dispatchEvent(new Event("input", { bubbles: true })); });
+  find("customer");
+  content().focus();
+  await new Promise(resolve => setTimeout(resolve, 300));
+  request.mockClear();
+  for (const letter of ["z", "y", "z", "y", "z"]) { key(content(), letter, true); await new Promise(resolve => setTimeout(resolve, 60)); }
+  expect(request).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  // A key while the answer is under way.
+  key(content(), "y", true);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  expect(search.isConnected).toBe(true); expect(search.value).toBe("customer"); expect(dataOption("Get Customer")).toBeTruthy();
+  expect(document.activeElement).toBe(content()); expect(alerts).toEqual([]);
+
+  find("invoice");
+  expect(data().textContent).toContain("No data has this name.");
+});
+it("drops a choice that still waits when the author goes on typing", async () => {
+  await openLarge(100);
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
+  key(content(), "a", true); await selectMember();
+  click(dataOption("customerId")!);
+  key(content(), "z", true);
+  await new Promise(resolve => setTimeout(resolve, 900));
+  expect(stored()).toBe("0"); expect(dataOption("customerId")).toBeTruthy();
+});
+it("keeps the data and a waiting choice through the editor's own save", async () => {
+  await openLarge();
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
+  key(content(), "a", true); click(dataOption("Get Customer")!);
+  await vi.waitFor(() => expect(dataOption("customerId")).toBeTruthy());
+  // The server has stored the draft; the editor hasn't had the reply yet.
+  saving = true; render();
+  const answer = request.getMockImplementation()!;
+  request.mockImplementationOnce(async (...args) => ({ ...await answer(...args), state: "stale", code: "base-changed", sources: [], target: null }));
+  click(dataOption("customerId")!);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(stored()).toBe("0"); expect(dataOption("customerId")).toBeTruthy();
+  saving = false; baseRevision = "saved"; render();
+  await vi.waitFor(() => expect(stored()).toMatchObject({ source: 'args.data["customerId"]' }));
+});
+it("says that the workflow changed elsewhere when the editor's own save fails", async () => {
+  await openLarge();
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
+  click(dataOption("Get Customer")!);
+  await vi.waitFor(() => expect(dataOption("customerId")).toBeTruthy());
+  saving = true; render();
+  const answer = request.getMockImplementation()!;
+  request.mockImplementation(async (...args) => ({ ...await answer(...args), state: "stale", code: "activity-data.base-changed", sources: [], target: null }));
+  click(dataOption("customerId")!);
+  await vi.waitFor(() => expect(data().textContent).toContain("Updating for your latest changes"));
+  saving = false; render();
+  await vi.waitFor(() => expect(data().textContent).toContain("Reload"));
+  expect(stored()).toBe("0");
+});
+it("goes back one step, and forgets the waiting choice", async () => {
+  await openLarge(100);
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
+  key(content(), "a", true); click(dataOption("Get Customer")!);
+  await vi.waitFor(() => expect(dataOption("customerId")).toBeTruthy());
+  click(dataOption("customerId")!);
+  click([...data().querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Back")!);
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
+  await new Promise(resolve => setTimeout(resolve, 300));
+  expect(stored()).toBe("0"); expect(dataOption("Get Customer")).toBeTruthy();
+});
+it("removes the data beside the large editor when the session ends", async () => {
+  await openLarge();
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
+  flushSync(() => { window.dispatchEvent(new Event("elsa:auth-session-ended")); });
+  await vi.waitFor(() => expect(data()).toBeNull());
+  flushSync(() => { window.dispatchEvent(new Event("elsa:auth-session-started")); });
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
 });
 it("invalidates an already accepted listing on owner-context change, but not a harmless host rerender", async () => {
   await open(); const before = JSON.stringify(doc.state.draft);

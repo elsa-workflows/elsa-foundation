@@ -54,12 +54,12 @@ test(`expanded property editor covers panel handles`, async ({ page }, testInfo)
   const editor = dialog.locator('.cm-content[contenteditable="true"]');
   await editor.press("End");
   await editor.pressSequentially(" + '.updated'");
-  await dialog.getByRole("button", { name: "Close", exact: true }).focus();
+  await dialog.getByRole("button", { name: "Done", exact: true }).focus();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "Open expanded Text editor", exact: true }).click();
   await expect(dialog.locator(".cm-content")).toContainText(".updated");
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 });
 

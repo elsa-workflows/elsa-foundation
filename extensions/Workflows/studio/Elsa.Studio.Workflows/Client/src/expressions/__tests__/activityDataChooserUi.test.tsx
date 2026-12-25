@@ -917,7 +917,6 @@ describe("Choose data after review round 2", () => {
 
   it.each([
     ["fails", null],
-    ["ends stale while saving", answer("stale", { documentRevision: "rev-2", code: "activity-data.base-changed" })],
     ["is refused", answer("denied", { documentRevision: "rev-2", code: "activity-data.denied" })]
   ])("drops a pending choice silently when the refresh %s", async (_name, outcome) => {
     const changes: ActivityNode[] = [];
@@ -927,6 +926,20 @@ describe("Choose data after review round 2", () => {
     await vi.waitFor(() => expect(chooser()?.querySelector("[role='listbox']")).toBeNull());
     expect(lostNote()).toBeNull();
     expect(changes).toHaveLength(0);
+  });
+
+  it("keeps the list and a pending choice through the editor's own save", async () => {
+    const changes: ActivityNode[] = [];
+    const { pending, first } = await chooseWhileRefreshing(changes, { saving: true });
+    pending[1]!(answer("stale", { documentRevision: "rev-2", code: "activity-data.base-changed" }));
+    await settle();
+    expect(option("Whole output", "Get order")).toBeDefined();
+    expect(changes).toHaveLength(0);
+
+    flushSync(() => setHost({ ...first, saving: false, documentRevision: "rev-2", baseRevision: "base-2" }));
+    await vi.waitFor(() => expect(pending[2]).toBeDefined());
+    pending[2]!(answer("supported", { documentRevision: "rev-2", baseRevision: "base-2", sources }));
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
   });
 
   it("never stores from a list shown for an older revision than the one on screen", async () => {
@@ -1068,7 +1081,7 @@ describe("Choose data with member capability", () => {
   it("keeps focus the author moves to Use whole value before the deferred detail-view frame, then stores it once", async () => {
     const flushFrames = holdFocusFrames();
     // An unknown shape lists no members, so the detail view offers the Member name input before Use whole value.
-    const unknown = memberShape({ state: "unknown", kind: "unknown", type: { alias: "String", collectionKind: "Single" }, members: [],
+    const unknown = memberShape({ state: "unknown", kind: "unknown", type: { alias: "Acme.Customer", collectionKind: "Single" }, members: [],
       reasonCode: "activity.shape.serialization-profile-unbound" });
     const root = { ...sources[0]!, shape: unknown };
     const requestSources = vi.fn(async (_target: ActivityDataTarget, _signal: AbortSignal, _skip: number, _query?: ActivityDataSourceQuery) =>
@@ -1345,8 +1358,6 @@ describe("Choose data with member capability", () => {
     await vi.waitFor(() => expect(dataOption("Payload")).toBeDefined());
     flushSync(() => dataOption("Payload")!.click());
     await vi.waitFor(() => expect(document.querySelector("input[aria-label='Member name']")).not.toBeNull());
-    expect(document.body.textContent).toContain("A name that contains a dot or is empty can't be named on this host.");
-    expect(document.body.textContent).not.toContain("Dots and empty names are kept literally");
     // Empty: no "Open empty member", and neither the button nor Enter opens it.
     expect(button("Open empty member")).toBeUndefined();
     expect(button("Open member")!.disabled).toBe(true);

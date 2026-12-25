@@ -75,6 +75,11 @@
   outline-offset: 2px;
 }
 
+/* The header stands right above the code: keep the ring off it. */
+.studio-code-editor-expanded .studio-code-editor-rich .cm-editor:focus-within {
+  outline-offset: -2px;
+}
+
 .studio-code-editor-rich .cm-scroller {
   font-family: var(--studio-font-mono);
 }

@@ -221,7 +221,7 @@
   z-index: 2;
   inset: 0;
   border: 0;
-  background: var(--wf-modal-scrim);
+  background: var(--studio-scrim);
 }
 
 .wf-instance-detail-workbench.run-layout-narrow.narrow-canvas-view .wf-instance-inspector,

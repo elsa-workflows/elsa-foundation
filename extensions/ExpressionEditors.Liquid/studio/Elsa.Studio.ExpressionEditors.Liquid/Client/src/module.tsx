@@ -98,7 +98,7 @@ function LiquidCodeEditor({
         actions={actions}
         hoverProvider={tooling.hoverProvider}
         languageAdapter={liquidLanguageAdapter}
-        minHeight={profile === "compact" ? "2.25rem" : "240px"}
+        minHeight={profile === "compact" ? "2.25rem" : "max(260px, 40vh)"}
         profile={profile}
         readOnly={disabled}
         sessionKey={context.editorSessionScope

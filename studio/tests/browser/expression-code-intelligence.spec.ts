@@ -20,7 +20,7 @@ for (const activation of ["Enter", "Space"]) {
     const dialog = page.getByRole("dialog", { name: "Path", exact: true });
     await expect(dialog.locator(".studio-code-editor-rich-expanded .cm-content")).toBeFocused();
     await test.info().attach("validation-multiline-expanded-focused", { body: await page.screenshot(), contentType: "image/png" });
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
     await expect(dialog).toHaveCount(0);
   });
 }
@@ -71,7 +71,7 @@ test("the activity inspector preserves a JavaScript session across compact, expa
   await expect(dialog).toBeVisible();
   await expect(dialog.locator(".studio-code-editor-rich-expanded .cm-gutters")).toBeVisible();
   await expect(dialog.locator(".cm-content")).toContainText("format");
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
 
   await syntax.click();
   await page.getByRole("option", { name: "Liquid", exact: true }).click();

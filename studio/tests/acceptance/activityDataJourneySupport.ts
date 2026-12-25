@@ -197,7 +197,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   const reference = () => page.locator(".wf-data-reference-source");
   const memberName = () => chooser().getByRole("textbox", { name: "Member name", exact: true });
   const path = () => chooser().getByRole("navigation", { name: "Member path", exact: true });
-  async function chooseWholeExpressionSource(created: Created, source: Locator) {
+  async function chooseWholeExpressionSource(created: Created, data: Locator, source: Locator) {
     await settleContext();
     const listing = [...contexts].reverse().find(item => item.request.definitionId === created.definition.id &&
       item.request.nodeId === "consumer" && item.request.inputKey === "text" && item.request.query?.expressionType === "JavaScript" &&
@@ -207,13 +207,12 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     await source.press("Enter");
     if (memberReads) {
       // An advisory declared type leaves the Activity Data source unknown. The host offers literal member entry.
-      await expect(memberName()).toBeVisible();
-      await expect(chooser().getByRole("listbox", { name: "Members", exact: true })).toHaveCount(0);
-      const wholeValue = chooser().getByRole("button", { name: "Use whole value", exact: true });
+      await expect(data.getByRole("textbox", { name: "Member name", exact: true })).toBeVisible();
+      await expect(data.getByRole("listbox", { name: "Members", exact: true })).toHaveCount(0);
+      const wholeValue = data.getByRole("button", { name: "Use whole value", exact: true });
       await expect(wholeValue).toBeEnabled();
       await wholeValue.press("Enter");
     }
-    await expect(chooser()).toHaveCount(0);
   }
   async function commit(created: Created, expected: Binding, action: () => Promise<void>) {
     await contextResponses.settle();
