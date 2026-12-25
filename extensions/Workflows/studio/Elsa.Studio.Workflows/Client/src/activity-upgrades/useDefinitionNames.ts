@@ -2,6 +2,7 @@ import { useQueries } from "@tanstack/react-query";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { activityDesignKeys, getActivityDefinition } from "../activity-definitions/activityDesignApi";
 import { isActivityDefinitionEnumValue } from "../activity-definitions/activityDefinitionTypes";
+import { compareVersions } from "../shared/semver";
 import { getDefinition } from "../workflow-model/workflowDesignApi";
 
 interface DefinitionReference {
@@ -16,6 +17,7 @@ export interface DefinitionName {
   readOnly: boolean;
   /** Set for a workflow that someone is working on. */
   hasDraft: boolean;
+  newestVersionId?: string;
 }
 
 /** The plans and usages of the server only have ids. This looks up the names of what they refer to. */
@@ -27,7 +29,8 @@ export function useDefinitionNames(context: StudioEndpointContext, references: D
       queryFn: async ({ signal }: { signal: AbortSignal }): Promise<DefinitionName> => {
         if (kind.startsWith("Workflow")) {
           const workflow = await getDefinition(context, definitionId, signal);
-          return { name: workflow.definition.name, readOnly: false, hasDraft: Boolean(workflow.draft) };
+          const [newest] = [...workflow.versions].sort((left, right) => compareVersions(right.version, left.version));
+          return { name: workflow.definition.name, readOnly: false, hasDraft: Boolean(workflow.draft), newestVersionId: newest?.id };
         }
         const { definition } = await getActivityDefinition(context, definitionId, signal);
         return { name: definition.displayName, readOnly: !isActivityDefinitionEnumValue(definition.contentAuthority.kind, "Design"), hasDraft: false };

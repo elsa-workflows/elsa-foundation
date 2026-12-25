@@ -66,13 +66,17 @@ describe("New activity upgrade", () => {
     expect(container.textContent).toContain("0 of 0 selected");
   });
 
-  it("offers only the newest published version of a workflow, because the first upgrade gives it a draft", async () => {
-    const published = (version: string) => ({ owner: { kind: "WorkflowVersion", definitionId: "workflow", versionId: `workflow-${version}`, version }, path: [], isDirect: true });
+  it("doesn't offer an older version of a workflow, even when the newest no longer uses the activity", async () => {
     const { container } = open(`${upgrades}?definition=dependency`, {
-      "GET /versions/dependency-v1/dependencies": () => ({ nextCursor: null, items: [published("9.0.0"), published("10.0.0")] })
+      "GET /versions/dependency-v1/dependencies": () => ({ nextCursor: null, items: [
+        { owner: { kind: "WorkflowVersion", definitionId: "workflow", versionId: "workflow-v9", version: "9.0.0" }, path: [], isDirect: true }
+      ] }),
+      "GET /design/workflows/definitions/workflow": () => ({ definition: { id: "workflow", name: "Invoice approval" }, draft: null, versions: [
+        { id: "workflow-v9", version: "9.0.0" }, { id: "workflow-v10", version: "10.0.0" }
+      ] })
     });
-    await waitForText(container, "Workflow version 9.0.0. A newer version uses it too. Upgrade that instead.");
-    expect(container.textContent).toContain("0 of 1 selected");
+    await waitForText(container, "Workflow version 9.0.0. The workflow has a newer version, which would be undone.");
+    expect(container.textContent).toContain("0 of 0 selected");
   });
 
   it("notices on a refresh that a workflow lost its draft", async () => {

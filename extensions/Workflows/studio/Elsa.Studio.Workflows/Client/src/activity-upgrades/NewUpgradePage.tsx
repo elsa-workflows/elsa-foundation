@@ -117,9 +117,8 @@ function UsageSection({ context, fromVersionId, toVersionId, navigate }: {
     if (user.root.kind !== "WorkflowVersion") return null;
     // A workflow opens its newest draft only, so a second one would hide what the author is working on.
     if (definition?.hasDraft) return "It already has a draft. Upgrade and publish that instead.";
-    const newer = users.some(other => other.root.kind === "WorkflowVersion" && other.owner.definitionId === user.owner.definitionId
-      && compareVersions(other.owner.version ?? "", user.owner.version ?? "") > 0);
-    return newer ? "A newer version uses it too. Upgrade that instead." : null;
+    // Its draft would undo what the newer versions changed.
+    return definition?.newestVersionId && definition.newestVersionId !== user.root.id ? "The workflow has a newer version, which would be undone." : null;
   };
   const selectable = users.filter(user => !fixedReason(user));
   // A published version only changes through a new draft, so it is left to the user to ask for that.

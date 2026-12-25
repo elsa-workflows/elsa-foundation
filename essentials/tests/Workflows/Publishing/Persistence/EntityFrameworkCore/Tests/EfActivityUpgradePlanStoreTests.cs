@@ -465,6 +465,29 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
         Assert.Equal(WorkflowDraftId, (await after.Drafts.SingleAsync()).Id);
     }
 
+    [Fact]
+    public async Task An_older_workflow_version_gets_no_draft_that_would_undo_the_newer_one()
+    {
+        await using (var workflows = database.Workflows())
+        {
+            foreach (var (version, activityVersionId) in new[] { ("1.0.0", OldVersionId), ("2.0.0", NewVersionId) })
+                workflows.Versions.Add(new(WorkflowDefinitionId, version, payloads.Serialize(WorkflowState(activityVersionId)))
+                {
+                    Id = $"w-{version}", TenantId = Tenant, CreatedAt = TimeProvider.System.GetUtcNow()
+                });
+            await workflows.SaveChangesAsync();
+            await workflows.Drafts.ExecuteDeleteAsync();
+        }
+        await using var scope = Scope();
+        var plan = await Planner(scope).PlanAsync(new([new(OldVersionId, NewVersionId)], [new("WorkflowVersion", "w-1.0.0")], true, true, Tenant, "access"));
+
+        await Assert.ThrowsAsync<ActivityUpgradeApplyException>(() => scope.Applier(new FrozenTimeProvider(Now.AddMinutes(1)))
+            .ApplyAsync(new(plan.PlanId, Assert.Single(plan.Stages).StageId, "apply")).AsTask());
+
+        await using var after = database.Workflows();
+        Assert.Empty(await after.Drafts.ToListAsync());
+    }
+
     /// <summary>
     /// The usage information can get back what a published version uses after a step made a draft of that version.
     /// </summary>

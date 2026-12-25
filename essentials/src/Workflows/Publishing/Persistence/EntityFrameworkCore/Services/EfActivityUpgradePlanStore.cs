@@ -568,6 +568,9 @@ public sealed class EfActivityUpgradePlanStore(
                      ?? throw Stale("The source workflow version is unavailable.");
         if (!StringComparer.Ordinal.Equals(await FindWorkflowHeadAsync(lane, source.DefinitionId, cancellationToken), step.ExpectedDefinitionHeadVersionId))
             throw Stale("The workflow definition head changed.");
+        // A draft of an older version would undo what the newer ones changed.
+        if (step.ExpectedDefinitionHeadVersionId != source.Id)
+            throw Stale("The workflow has a newer version, which has to be upgraded instead.");
         // A workflow opens its newest draft only, so a second one would hide what the author is working on.
         if (await lane.WorkflowDrafts.FindByWorkflowDefinitionIdAsync(source.DefinitionId, cancellationToken) is not null)
             throw Stale("The workflow has a draft, which has to be upgraded instead.");
