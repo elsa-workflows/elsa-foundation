@@ -1,4 +1,4 @@
-.wf-ran-activities { display: grid; gap: var(--studio-space-2); min-width: 0; }
+.wf-ran-activities { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--studio-space-2); min-width: 0; }
 .wf-ran-activities h4,
 .wf-ran-activities p { margin: 0; color: var(--studio-text-muted); font-size: var(--studio-label-size); }
 .wf-ran-activities ol { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
@@ -21,8 +21,8 @@
   font: inherit;
   padding: var(--studio-space-1) var(--studio-space-2);
   text-align: start;
-  /* An activity that opens at the bottom has room for its values. */
-  scroll-margin-block-end: 16rem;
+  /* An activity that opens at the bottom has room for its values. Row and room together must fit in the list, also above the sheet of a phone. */
+  scroll-margin-block-end: min(16rem, 20vh);
 }
 .wf-ran-activities li > button:hover { background: var(--studio-surface-muted); }
 .wf-ran-activities li > button:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: -2px; }
@@ -34,10 +34,14 @@
 .wf-ran-activities svg[data-state="completed"] { color: var(--studio-success-fg); }
 .wf-ran-activities svg[data-state="faulted"] { color: var(--studio-danger-fg); }
 .wf-ran-activities svg[data-state="waiting"] { color: var(--studio-warning-fg); }
-.wf-ran-activity-values { display: grid; min-width: 0; gap: var(--studio-space-2); margin-block-end: var(--studio-space-2); border-block-end: 1px solid var(--studio-border); padding: var(--studio-space-2); }
+.wf-ran-activity-values { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--studio-space-2); margin-block-end: var(--studio-space-2); border-block-end: 1px solid var(--studio-border); padding: var(--studio-space-2); }
+.wf-ran-activity-region { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--studio-space-2); }
+.wf-ran-activity-region:focus { outline: none; }
+.wf-ran-activity-region > header { display: grid; justify-items: start; gap: var(--studio-space-1); }
+.wf-ran-activity-region > header h5 { margin: 0; overflow-wrap: anywhere; }
 /* The list is narrow, and the tab names its panel already. */
 .wf-ran-activity-values .wf-activity-inspection-tabs { padding-inline: 0; }
 .wf-ran-activity-values .wf-activity-inspection-tabs > button { padding-inline: var(--studio-space-2); }
 .wf-ran-activity-values .wf-activity-inspection-tab-panel { padding: 0; }
 .wf-ran-activity-values .wf-activity-inspection-tab-panel .wf-runtime-evidence-heading { display: none; }
-.wf-ran-activity-values > .wf-instance-section { margin: 0; border: 0; padding: 0; }
+.wf-ran-activity-region > .wf-instance-section { margin: 0; border: 0; padding: 0; }

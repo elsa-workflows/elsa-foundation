@@ -3250,29 +3250,6 @@
 }
 
 .wf-runtime-reason {
-  color: var(--studio-text-muted);
-  font-size: var(--studio-label-size);
-  line-height: 1.45;
-}
-
-.wf-runtime-incident-warning {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  border-left: 3px solid var(--studio-warning);
-  background: color-mix(in srgb, var(--studio-warning) 9%, var(--studio-surface));
-  color: var(--studio-warning-fg);
-  font-size: var(--studio-label-size);
-  line-height: 1.45;
-  padding: 9px 10px;
-}
-
-.wf-runtime-incident-warning span {
-  flex: 1 1 260px;
-}
-
-.wf-runtime-reason {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;

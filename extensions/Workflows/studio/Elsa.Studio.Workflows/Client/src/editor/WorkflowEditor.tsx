@@ -96,7 +96,7 @@ import { AttachedTestRunControls } from "../test-runs/AttachedTestRunControls";
 import { PreviousTestRunNotice } from "../test-runs/PreviousTestRunNotice";
 import { RanActivities } from "../test-runs/RanActivities";
 import { browseActivityExecutions } from "../runs/runtimeApi";
-import { findExecutableNodeFacts } from "../executables/executableGraph";
+import { findExecutableGraphNodeId } from "../executables/executableGraph";
 import { runActivityLabel } from "../test-runs/runActivityLabel";
 import { useTestRunObservation } from "../test-runs/useTestRunObservation";
 import { useTestRunRestoration } from "../test-runs/useTestRunRestoration";
@@ -609,15 +609,15 @@ export function WorkflowEditor({
     observationRevision: observation.revision, canvasOwnerId: scopeOwner?.nodeId, visibleNodeIds: authoringNodes.map(node => node.data.runtimeNodeId ?? node.id), activityCatalog: catalog,
     enabled: Boolean(observation.details && testRun?.snapshot && testRun.endpointContext === context && draft && testRun.draftSignature === getDraftSignature(draft)
       && testRun.view.definitionId === definitionId && testRun.snapshot.definitionId === definitionId) });
-  const runScope = [...runSelection.scopes].reverse().find(item => item.execution.authoredActivityId === scopeOwner?.nodeId)?.execution;
+  const runScope = runSelection.scopeOf(scopeOwner?.nodeId)?.execution;
   const runCanvas: ReturnType<typeof useEditorRunCanvas> = useEditorRunCanvas({ context, definitionId, testRun, observation, snapshotView: editorDoc.pinned, draftSignature: editableDraft ? getDraftSignature(editableDraft) : "", catalog, nodes: authoringNodes, selectedNodeId,
     ancestorId: runScope?.activityExecutionId, selectedExecution: runSelection.execution, prepared: runSelection.prepared?.canvas,
     onOpenIncident: (incidentId, targetNodeId) => {
       const incident = runCanvas.details?.incidents?.find(item => item.incidentId === incidentId);
       const execution = runCanvas.activities.find(item => item.activityExecutionId === incident?.activityExecutionId);
-      const nodeId = targetNodeId ?? (execution ? authoringNodes.find(node => (node.data.runtimeNodeId ?? node.id) === execution.authoredActivityId)?.id : null);
+      const nodeId = targetNodeId ?? (execution ? authoringNodes.find(node => (node.data.runtimeNodeId ?? node.id) === findExecutableGraphNodeId(runCanvas.graph, execution))?.id : null);
       if (execution && nodeId && runCanvas.graph) {
-        runSelection.queue(execution, runCanvas.graph, runActivityLabel(runCanvas.graph, catalog), execution.authoredActivityId);
+        runSelection.queue(execution, runCanvas.graph, runActivityLabel(runCanvas.graph, catalog), nodeId);
         select(nodeId);
       } else {
         select(nodeId ?? null);
@@ -1425,31 +1425,34 @@ export function WorkflowEditor({
   const returnToEditing = () => { editorDoc.returnToEditing(); runCanvas.detach(); setActiveRightPanelId("inspector"); };
   /** Opens the scope of an activity that ran and selects it there. */
   const goToRanActivity = (execution: ActivityExecutionStateSummary, enter: boolean) => {
+    const nodeId = findExecutableGraphNodeId(runCanvas.graph, execution);
+    if (!nodeId) return;
     const root = draft.state.rootActivity;
-    const node = root && enter ? findActivityNode(root, execution.authoredActivityId, catalogByVersion) : null;
-    const target = (node ? getChildSlots(node, catalogByVersion)[0]?.activities[0]?.nodeId : null) ?? execution.authoredActivityId;
+    const node = root && enter ? findActivityNode(root, nodeId, catalogByVersion) : null;
+    const target = (node ? getChildSlots(node, catalogByVersion)[0]?.activities[0]?.nodeId : null) ?? nodeId;
     const path = root ? findNodeScopePath(root, target, activity => { const item = catalogByVersion.get(activity.activityVersionId); return item ? getActivityDisplay(item) : activity.nodeId; }, catalogByVersion) : null;
     if (!path) return;
     navigateToScope(path, target);
     showNode(target);
   };
   const showRanActivity = (execution: ActivityExecutionStateSummary) => {
-    runSelection.queue(execution, runCanvas.graph!, runActivityLabel(runCanvas.graph!, catalog), execution.authoredActivityId);
+    runSelection.queue(execution, runCanvas.graph!, runActivityLabel(runCanvas.graph!, catalog), findExecutableGraphNodeId(runCanvas.graph, execution)!);
     setRunValuesOpen(true);
     goToRanActivity(execution, false);
   };
-  /** Opens a step that ran inside a reusable activity, which has no place of its own in this design. */
-  const enterRanActivity = (execution: ActivityExecutionStateSummary, position: number) => {
-    const labelFor = runActivityLabel(runCanvas.graph!, catalog);
-    void runSelection.choose(execution, runCanvas.graph!, labelFor, true, `${labelFor(execution)} · Execution ${position}`)
-      .then(ready => { if (ready) goToRanActivity(execution, true); });
+  const isInDesign = (execution: ActivityExecutionStateSummary) => {
+    const nodeId = findExecutableGraphNodeId(runCanvas.graph, execution);
+    return Boolean(nodeId && findActivityNode(draft.state.rootActivity, nodeId, catalogByVersion));
   };
-  // A step that failed inside a reusable activity has no place here. The reusable activity reports the failure as well.
-  const failedStep = observation.details?.incidents?.find(incident => findExecutableNodeFacts(runCanvas.graph, incident))?.activityExecutionId;
+  const failedStep = runCanvas.graph ? observation.details?.incidents?.[0]?.activityExecutionId : undefined;
+  /** Opens the step, or the reusable activity that it is a part of. */
   const showFailedStep = async (activityExecutionId: string) => {
-    const page = await browseActivityExecutions(context, testRun!.view.workflowExecutionId!, { anchorActivityExecutionId: activityExecutionId, limit: 1 });
-    const execution = page.items[0]?.execution;
-    if (execution) showRanActivity(execution);
+    for (let id: string | null | undefined = activityExecutionId; id;) {
+      const page = await browseActivityExecutions(context, testRun!.view.workflowExecutionId!, { anchorActivityExecutionId: id, limit: 1 });
+      const execution: ActivityExecutionStateSummary | undefined = page.items[0]?.execution;
+      if (execution && isInDesign(execution)) { showRanActivity(execution); return; }
+      id = execution?.parentActivityExecutionId;
+    }
   };
   // A panel that loads its data when it opens has to be mounted again when it is opened again.
   const whileOpen = (id: string, panel: React.ReactNode) => activeRightPanelId === id ? panel : null;
@@ -1537,15 +1540,15 @@ export function WorkflowEditor({
         executionControls={<AttachedTestRunControls expired={testRunExpired} canvas={{ ...runCanvas,
           attach: () => { if (!runCanvas.stale || editorDoc.showSnapshot()) runCanvas.attach(); } }} />}>
         {!testRunExpired && runCanvas.graph && testRun.view.workflowExecutionId ?
-          <RanActivities context={context} workflowExecutionId={testRun.view.workflowExecutionId} graph={runCanvas.graph} catalog={catalog} refreshKey={observation.revision}
+          <RanActivities context={context} workflowExecutionId={testRun.view.workflowExecutionId} graph={runCanvas.graph} isInDesign={isInDesign} catalog={catalog}
+            refreshKey={observation.revision} active={activeRightPanelId === "test-run"}
             selectedId={runSelection.execution?.activityExecutionId} selectedNodeId={selectedNodeId} onSelect={showRanActivity}
             valuesOpen={runValuesOpen} onValuesOpenChange={setRunValuesOpen}
             renderValues={activity => <React.Suspense fallback={<p role="status">Loading values…</p>}>
               <RanActivityValues context={context} activity={activity} graph={runCanvas.graph!} catalog={catalog} expressionEditors={expressionEditors}
-                prepared={runSelection.prepared?.observationRevision === observation.revision ? runSelection.prepared : undefined} refreshKey={runCanvas.refreshKey}
-                onEnter={enterRanActivity} onIncident={showRanActivity} />
+                prepared={runSelection.prepared?.observationRevision === observation.revision ? runSelection.prepared : undefined} refreshKey={observation.revision} />
             </React.Suspense>}>
-            {inspectedNode ? <DisclosureFold bodyClassName="wf-ran-activity-values" label={`Values of ${inspectedLabel}`} open={runValuesOpen} onOpenChange={setRunValuesOpen}>
+            {inspectedNode && runCanvas.attached ? <DisclosureFold bodyClassName="wf-ran-activity-values" label={`Values of ${inspectedLabel}`} open={runValuesOpen} onOpenChange={setRunValuesOpen}>
               {runValuesOpen ? <React.Suspense fallback={<p role="status">Loading values…</p>}>
                 <AttachedRunActivityInspector observationRevision={observation.revision} context={context} canvas={runCanvas} selection={runSelection}
                   activityId={inspectedNode.nodeId} ownerId={scopeOwner?.nodeId ?? null} catalog={catalog} expressionEditors={expressionEditors} onEnter={execution => goToRanActivity(execution, true)} />

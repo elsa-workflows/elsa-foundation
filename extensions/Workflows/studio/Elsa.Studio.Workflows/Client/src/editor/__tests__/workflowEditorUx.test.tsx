@@ -439,7 +439,7 @@ describe("test run results", () => {
     flushSync(() => root.render(<TestRunPanel testRun={testRun} onOpenRun={() => {}} />));
 
     expect(container.querySelector(".wf-runtime-summary")?.getAttribute("data-state")).toBe("accepted");
-    expect(container.querySelector(".wf-runtime-incident-warning")).toBeNull();
+    expect(container.querySelector("[role='alert']")).toBeNull();
   });
 });
 

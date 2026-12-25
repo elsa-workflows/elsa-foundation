@@ -1,25 +1,27 @@
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioAlert, StudioButton, StudioLoadingStatus } from "@elsa-workflows/studio-ui";
 import { Check, CircleAlert, Clock, LoaderCircle } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { findExecutableNodeFacts, type ExecutableActivityGraph } from "../executables/executableGraph";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { findExecutableGraphNodeId, type ExecutableActivityGraph } from "../executables/executableGraph";
 import { isFaultedActivityExecution, isRunningActivityExecution, isWaitingActivityExecution } from "../runs/history/RunActivitiesTimeline";
 import { useHistoryResource } from "../runs/history/useHistoryResource";
-import { browseActivityExecutions } from "../runs/runtimeApi";
 import type { ActivityCatalogItem, ActivityExecutionStateSummary } from "../workflow-model/workflowTypes";
 import { buildRanActivityTree, type RanActivity } from "./ranActivityTree";
+import { readRanActivities, shownCount } from "./readRanActivities";
 import { runActivityLabel } from "./runActivityLabel";
 import "./ranActivities.css";
 
-const shownCount = 50;
-
 /** The activities of this design that ran, inside the containers that ran them. The values of an activity open under its name. */
-export function RanActivities({ context, workflowExecutionId, graph, catalog, refreshKey, selectedId, selectedNodeId, onSelect, valuesOpen, onValuesOpenChange, renderValues, children }: {
+export function RanActivities({ context, workflowExecutionId, graph, isInDesign, catalog, refreshKey, active, selectedId, selectedNodeId, onSelect, valuesOpen, onValuesOpenChange, renderValues, children }: {
   context: StudioEndpointContext;
   workflowExecutionId: string;
   graph: ExecutableActivityGraph;
+  /** An activity inside a reusable activity has no place in this design. */
+  isInDesign(execution: ActivityExecutionStateSummary): boolean;
   catalog: ActivityCatalogItem[];
   refreshKey: number;
+  /** The list is not refreshed while nobody can see it. */
+  active: boolean;
   selectedId?: string;
   selectedNodeId: string | null;
   onSelect(execution: ActivityExecutionStateSummary): void;
@@ -29,26 +31,28 @@ export function RanActivities({ context, workflowExecutionId, graph, catalog, re
   /** The values of a selection that this list doesn't have. */
   children?: ReactNode;
 }) {
-  const ran = useHistoryResource(context, workflowExecutionId,
-    signal => browseActivityExecutions(context, workflowExecutionId, { limit: shownCount }, signal), refreshKey);
-  // A long run answers with its last steps.
-  const partial = Boolean(ran.value?.previousCursor);
-  // The root is the workflow itself. Activities inside a reusable activity have no place in this design.
-  const root = graph.factsByNodeId.size > 1 ? graph.factsByNodeId.get(graph.root.nodeId) : undefined;
-  const executions = ran.value?.items.map(item => item.execution).filter(execution => {
-    const facts = findExecutableNodeFacts(graph, execution);
-    return facts && facts !== root;
-  });
+  const openId = useRef<string | undefined>(undefined);
+  const [shownRefreshKey, setShownRefreshKey] = useState(refreshKey);
+  const ran = useHistoryResource(context, workflowExecutionId, signal => readRanActivities(context, workflowExecutionId, signal, openId.current), shownRefreshKey);
+  const nodeIdOf = (execution: ActivityExecutionStateSummary) => findExecutableGraphNodeId(graph, execution);
+  const partial = ran.value?.partial === true;
+  // The root is the workflow itself.
+  const rootId = graph.factsByNodeId.size > 1 ? graph.root.nodeId : undefined;
+  const executions = ran.value?.executions.filter(execution => nodeIdOf(execution) !== rootId && isInDesign(execution));
   const labelFor = runActivityLabel(graph, catalog);
 
   // The editor confirms a choice after it has read where the execution belongs. The list doesn't wait for that.
   const [chosenId, setChosenId] = useState<string>();
-  const ofSelectedNode = executions?.filter(execution => execution.authoredActivityId === selectedNodeId) ?? [];
+  const ofSelectedNode = executions?.filter(execution => nodeIdOf(execution) === selectedNodeId) ?? [];
   const current = selectedId ? executions?.find(execution => execution.activityExecutionId === selectedId)
     : ofSelectedNode.find(execution => execution.activityExecutionId === chosenId) ?? (ofSelectedNode.length === 1 ? ofSelectedNode[0] : undefined);
   const currentId = current?.activityExecutionId;
   const isCurrent = (execution: ActivityExecutionStateSummary) => currentId ? execution.activityExecutionId === currentId
-    : !selectedId && execution.authoredActivityId === selectedNodeId;
+    : !selectedId && nodeIdOf(execution) === selectedNodeId;
+
+  // New steps push the oldest ones out of a long list. The step that is being read stays.
+  useEffect(() => { openId.current = valuesOpen ? selectedId ?? chosenId ?? currentId : undefined; }, [chosenId, currentId, selectedId, valuesOpen]);
+  useEffect(() => { if (active) setShownRefreshKey(refreshKey); }, [active, refreshKey]);
 
   const list = useRef<HTMLOListElement>(null);
   const focusInRest = useRef(false);
@@ -85,7 +89,7 @@ export function RanActivities({ context, workflowExecutionId, graph, catalog, re
     {ran.status === "loading" ? <StudioLoadingStatus>Loading what ran…</StudioLoadingStatus> : null}
     {ran.error ? <StudioAlert tone="danger">What ran could not be loaded. <StudioButton size="sm" onClick={ran.retry}>Try again</StudioButton></StudioAlert> : null}
     {partial ? <p>These are the last {shownCount} steps. Open the run to see all of them.</p> : null}
-    {executions?.length === 0 ? <p>No activity has run yet.</p> : null}
+    {executions?.length === 0 && !partial ? <p>No activity of this design has run yet.</p> : null}
     {executions?.length ? <ol ref={list}>{renderItems(buildRanActivityTree(executions))}</ol> : null}
     {current || (ofSelectedNode.length && !selectedId && !partial) ? null
       : <div onFocus={() => { focusInRest.current = true; }} onBlur={() => { focusInRest.current = false; }}>{children}</div>}

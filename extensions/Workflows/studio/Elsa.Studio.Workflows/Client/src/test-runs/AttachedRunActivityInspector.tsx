@@ -34,8 +34,7 @@ export function AttachedRunActivityInspector({ context, canvas, selection, activ
   const selected = execution?.executableNodeId === identity.executableNodeId ? execution : null;
   const prepared = selection.prepared;
   const inspected = prepared?.execution?.executableNodeId === identity.executableNodeId ? prepared.execution : selected;
-  const scopeIndex = selection.scopes.map(item => item.execution.authoredActivityId).lastIndexOf(ownerId ?? "");
-  const scope = scopeIndex >= 0 ? selection.scopes[scopeIndex] : undefined;
+  const scope = selection.scopeOf(ownerId);
   const ancestorId = scope?.execution.executableNodeId === identity.executableNodeId
     ? scope.execution.parentActivityExecutionId ?? undefined : scope?.execution.activityExecutionId;
   const choose = (value: ActivityExecutionStateSummary) => { void selection.choose(value, graph, labelFor); };

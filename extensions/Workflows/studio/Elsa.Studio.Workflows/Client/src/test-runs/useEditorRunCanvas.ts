@@ -147,7 +147,8 @@ export function useEditorRunCanvas({ context, definitionId, testRun, draftSignat
 
   const current = !attached || !canReadRun ? null : evidence?.key === key && evidence.context === context ? evidence
     : preparedCanvas;
-  const graph = attached && canReadRun ? verifiedGraph : null;
+  // The list of what ran stays when the results leave the canvas, also after an edit.
+  const graph = eligible && authorized && canReadRun ? verifiedGraph : null;
   const shownNodes = useMemo(() => {
     if (!current?.details || !graph) return nodes;
     const executionIds = new Set(current.activities.map(activity => activity.activityExecutionId));

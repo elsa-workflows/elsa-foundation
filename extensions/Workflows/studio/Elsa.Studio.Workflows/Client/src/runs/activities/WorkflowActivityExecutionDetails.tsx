@@ -200,9 +200,11 @@ export function WorkflowActivityExecutionDetails({
   const activityDescription = executableNodeFacts?.presentation?.description?.trim();
   const activityTypeLabel = shortTypeName(activity.activityType) ?? activity.activityType;
   const overviewVersion = formatActivityVersion(activity.activityTypeVersion);
-  const startedLabel = formatDate(activity.startedAt);
-  const completedLabel = formatDate(activity.completedAt);
-  const durationLabel = formatDuration(activity.startedAt, activity.completedAt) || "Unknown";
+  // The refreshed record, because the activity can have ended since it was chosen.
+  const recorded = currentInspectionState.inspection ?? activity;
+  const startedLabel = formatDate(recorded.startedAt);
+  const completedLabel = formatDate(recorded.completedAt);
+  const durationLabel = formatDuration(recorded.startedAt, recorded.completedAt) || "Unknown";
   const incidentCount = resolveReportedCount(activity.incidentCount, activity.incidentIds);
   const overviewTab: StudioTabItem = { id: "overview", label: "Overview" };
   const detailTabs: StudioTabItem[] = [
@@ -223,7 +225,7 @@ export function WorkflowActivityExecutionDetails({
   const panelFor = (tab: ActivityExecutionDetailView) => ({ baseId: detailTabsId, index: detailTabs.findIndex(item => item.id === tab), hidden: activeDetailTab !== tab });
   const executionDetailRows = [
     ...(compact ? [
-      { label: "Status", value: activity.status, copiedLabel: "activity status" },
+      { label: "Status", value: recorded.status, copiedLabel: "activity status" },
       { label: "Started", value: startedLabel, copiedLabel: "start time" },
       { label: "Elapsed", value: durationLabel, copiedLabel: "duration" },
       { label: "Incidents", value: incidentCount == null ? "Unavailable" : String(incidentCount), copiedLabel: "incident count" }

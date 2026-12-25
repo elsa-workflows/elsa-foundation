@@ -14,7 +14,8 @@ function showNode<TNode extends Node>(instance: CanvasInstance<TNode>, id: strin
  * scope, or becoming smaller above the sheet of a phone. A node that isn't on the canvas, such as the container it
  * shows, changes nothing.
  */
-export function useShowNode<TNode extends Node>(canvasRef: RefObject<HTMLElement | null>, instance: CanvasInstance<TNode> | null) {
+export function useShowNode<TNode extends Node>(canvasRef: RefObject<HTMLElement | null>,
+  instance: CanvasInstance<TNode> & Pick<ReactFlowInstance<TNode>, "getNode"> | null) {
   const latestInstance = useRef(instance);
   latestInstance.current = instance;
   return useCallback((id: string) => {
@@ -23,14 +24,16 @@ export function useShowNode<TNode extends Node>(canvasRef: RefObject<HTMLElement
     const check = () => {
       const canvas = canvasRef.current;
       const node = canvas?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"], .wf-sequence-step[data-id="${CSS.escape(id)}"]`);
-      if (canvas && node) {
+      const isStep = node?.classList.contains("wf-sequence-step");
+      // A canvas that opens again gets its instance, and then the viewport it had, after its activities are on the screen.
+      if (canvas && node && (isStep || latestInstance.current?.getNode(id))) {
         const view = canvas.getBoundingClientRect(), box = node.getBoundingClientRect();
         const position = JSON.stringify([view, box]);
         unchangedFrames = view.width && view.height && position === previous ? unchangedFrames + 1 : 0;
         previous = position;
         if (unchangedFrames === 3) {
           if (box.left >= view.left && box.right <= view.right && box.top >= view.top && box.bottom <= view.bottom) return;
-          if (node.classList.contains("wf-sequence-step")) node.scrollIntoView({ block: "center" });
+          if (isStep) node.scrollIntoView({ block: "center" });
           else if (latestInstance.current) showNode(latestInstance.current, id);
           return;
         }

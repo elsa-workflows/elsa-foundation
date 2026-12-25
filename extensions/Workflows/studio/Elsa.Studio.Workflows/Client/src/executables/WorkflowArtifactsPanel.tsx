@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, RotateCcw, ScanSearch, Sparkles } from "lucide-react";
 import { qualifyStudioBackendPath, useStudioTimeZone, type StudioEndpointContext, type StudioWeaverRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import { CopyableIdentifier, StatusChip, StudioButton, TechnicalDetails } from "@elsa-workflows/studio-ui";
-import { compareExecutablesByPublishedDate, formatExecutableRoot, formatExecutableSourceKind } from "../editor/editorHelpers";
+import { formatExecutableRoot, formatExecutableSourceKind } from "../editor/editorHelpers";
 import type { ExecutableRunState } from "../editor/editorTypes";
 import { describeActivationSource, getPublicationSlotLifecycleSupport, listPublicationSlots, restorePublicationSlot, unpublishSlot, type PublicationSlot } from "../publishing/publishingApi";
 import { createExecutableWorkflowRunFeedback, createExecutableWorkflowRunTarget, useExecutableWorkflowRun } from "../run-workflow/useExecutableWorkflowRun";
@@ -58,7 +58,7 @@ export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitio
       ]);
       const publicationSlots = slotsView.available ? slotsView.slots : [];
       const publicationArtifactIds = new Set(publicationSlots.flatMap(slot => slot.publication?.artifactId ? [slot.publication.artifactId] : []));
-      setArtifacts(executables.filter(executable => publicationArtifactIds.has(executable.artifactId)).sort(compareExecutablesByPublishedDate));
+      setArtifacts(executables.filter(executable => publicationArtifactIds.has(executable.artifactId)));
       setSlots(publicationSlots);
       setSlotsUnavailableReason(slotsView.available ? null : slotsView.reason);
       setLifecycleSupport(lifecycle);
