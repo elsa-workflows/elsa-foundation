@@ -385,7 +385,7 @@ internal static class PostgresShippedFormatChecks
             await RefusesFormatAsync(() => store.ReadRootRetentionPolicyAsync(ContractScopes.Bind("tenant"), "workflow", token));
             await RefusesFormatAsync(() => store.TryApplyRootRetentionPolicyAsync(ContractScopes.Bind("tenant"), "workflow", 0, new(), 0, confirmation: null, token));
             await RefusesFormatAsync(() => store.ReadRootJournalAsync("tenant", "missing", 1, 1, token));
-            await RefusesFormatAsync(() => store.ReadRootInboxAsync("tenant", "missing", 0, "", 1, token));
+            await RefusesFormatAsync(() => store.ReadRootInboxAsync("tenant", "missing", 0, 1, token));
             Require(true, "the owner and all shipped snapshot readers refuse a store of another format");
         }
         finally

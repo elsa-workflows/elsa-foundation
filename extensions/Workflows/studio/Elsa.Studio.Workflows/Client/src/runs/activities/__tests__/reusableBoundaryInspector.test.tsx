@@ -463,7 +463,7 @@ describe("ReusableBoundaryInspector", () => {
       {
         cursor: "next-cursor",
         limit: 100,
-        include: ["outcomes", "bookmarks", "incidents"]
+        include: ["outcomes", "incidents"]
       },
       expect.any(AbortSignal)
     );
@@ -472,12 +472,12 @@ describe("ReusableBoundaryInspector", () => {
       context,
       "run",
       "outer",
-      { limit: 100, include: ["outcomes", "bookmarks", "incidents"] },
+      { limit: 100, include: ["outcomes", "incidents"] },
       expect.any(AbortSignal)
     );
   });
 
-  it("shows attempt-specific canonical incidents, bookmarks, causal links, and distinct value data states", async () => {
+  it("shows attempt-specific canonical incidents, causal links, and distinct value data states", async () => {
     vi.mocked(getActivityExecutionLayout).mockResolvedValue(layout("outer", []));
     vi.mocked(getActivityExecutionDescendants).mockResolvedValue(page(4, [
       hierarchyItem("attempt-2", 4, {
@@ -489,7 +489,6 @@ describe("ReusableBoundaryInspector", () => {
           previousAttemptActivityExecutionId: "attempt-1",
           totalAttempts: 2
         },
-        bookmarkCount: 1,
         incidentCount: 1,
         blockingIncidentCount: 1
       })
@@ -507,14 +506,6 @@ describe("ReusableBoundaryInspector", () => {
         ...canonicalInspection("attempt-2").provenance,
         parentActivityExecutionId: "parent-execution"
       },
-      bookmarks: [{
-        bookmarkId: "bookmark-attempt-2",
-        resumeTargetId: "resume-target",
-        stimulusType: "Message",
-        stimulusHash: "sha256:message",
-        createdAt: "2026-07-19T00:00:01Z",
-        metadata: {}
-      }],
       incidents: [{
         incidentId: "incident-attempt-2",
         severity: "Error",
@@ -554,7 +545,6 @@ describe("ReusableBoundaryInspector", () => {
     click(technical.querySelector("summary")!);
     expect(technical.textContent).toContain("attempt-2");
     expect(container.textContent).toContain("Input · Int32");
-    expect(container.textContent).toContain("bookmark-attempt-2");
     expect(container.textContent).toContain("incident-attempt-2");
     expect(container.querySelector('[aria-label="Selected activity step"]')?.textContent).toContain("The first fault remains visible.");
     expect(container.textContent).toContain("Previous attempt");
@@ -786,7 +776,6 @@ function activitySummary(activityExecutionId: string): ActivityExecutionStateSum
     branchId: null,
     iterationId: null,
     callStackDepth: null,
-    bookmarkIds: [],
     incidentIds: [],
     metadata: {}
   };
@@ -816,7 +805,6 @@ function canonicalInspection(activityExecutionId: string): ActivityExecutionInsp
       metadata: {}
     },
     outcomeNames: [],
-    bookmarks: [],
     incidents: [],
     valueSnapshots: [],
     metadata: {}
@@ -860,7 +848,6 @@ function hierarchyItem(
     scheduledAt: "2026-07-19T00:00:00Z",
     relativeDepth: 1,
     outcomeNames: [],
-    bookmarkCount: 0,
     incidentCount: 0,
     blockingIncidentCount: 0,
     metadata: {},

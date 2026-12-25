@@ -190,7 +190,6 @@ export type IncidentActivityInspection = Pick<ActivityExecutionInspection,
   | "scheduledAt"
   | "startedAt"
   | "completedAt"
-  | "bookmarks"
   | "incidents"
   | "metadata"
   | "workflowStateEffects"
@@ -198,7 +197,6 @@ export type IncidentActivityInspection = Pick<ActivityExecutionInspection,
 >;
 
 export function activityExecutionSummaryFromInspection(inspection: IncidentActivityInspection): ActivityExecutionStateSummary {
-  const bookmarks = Array.isArray(inspection.bookmarks) ? inspection.bookmarks : null;
   const incidents = Array.isArray(inspection.incidents) ? inspection.incidents : null;
   return {
     activityExecutionId: inspection.activityExecutionId,
@@ -212,8 +210,6 @@ export function activityExecutionSummaryFromInspection(inspection: IncidentActiv
     scheduledAt: inspection.scheduledAt,
     startedAt: inspection.startedAt,
     completedAt: inspection.completedAt,
-    bookmarkCount: bookmarks?.length ?? null,
-    bookmarkIds: bookmarks?.map(bookmark => bookmark.bookmarkId),
     incidentCount: incidents?.length ?? null,
     incidentIds: incidents?.map(incident => incident.incidentId),
     metadata: inspection.metadata,

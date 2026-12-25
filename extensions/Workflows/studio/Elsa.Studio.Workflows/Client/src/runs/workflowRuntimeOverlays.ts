@@ -3,7 +3,6 @@ import type { Node } from "@xyflow/react";
 import type { ActivityCatalogItem, ActivityExecutionStateSummary, ActivityNode, IncidentStateSummary } from "../workflow-model/workflowTypes";
 import { getChildSlots, type ChildSlot, type WorkflowRuntimeNodeOverlay } from "../workflow-model/workflowAdapter";
 import type { ExecutableActivityGraph } from "../executables/executableGraph";
-import { compensatedOutcome } from "../compensation/compensationRuntime";
 
 export function isActiveIncident(incident: Pick<IncidentStateSummary, "status">) {
   const status = incident.status.trim().toLowerCase();
@@ -129,7 +128,6 @@ export function applyRuntimeOverlays<TNodeData extends Record<string, unknown>>(
       containedAffectedActivityCount: containedAffectedNodeIds.length,
       containedPrimaryIncidentId: containedPrimaryIncident?.incidentId,
       containsBlockingIncident: uniqueContainedIncidents.some(incident => incident.isBlocking),
-      ...(latestActivity?.status === "Completed" && latestActivity.outcomeNames?.includes(compensatedOutcome) ? { compensated: true } : {}),
       selected
     };
 

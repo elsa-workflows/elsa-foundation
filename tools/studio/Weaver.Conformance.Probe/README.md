@@ -326,8 +326,8 @@ record; `witness_manifest()` counts the four cases.
 Then `run_journeys.py` runs two cases, `{copilot,anthropic}-workflow-run`. Each case seeds, through the design, publishing
 and runtime APIs' own relations (`owner_resources.seed_faulted_run`), two Runs in the packaged consumer: one that faults (a
 Write Line whose text, a fresh private canary, is authored sensitive, then a Fault with one blocking incident) and one still
-in progress (an Event that does not start the workflow: the runtime keeps the Run `Running` and suspends the Event's activity
-execution on its bookmark, `Suspended`/`BookmarkWaiting`, which is the waiting signal the seed settles on, `run_waiting`). The runtime's default capture
+in progress (an Event that does not start the workflow: the runtime keeps the Run and the Event's activity
+execution `Running`, which is the waiting signal the seed settles on, `run_waiting`). The runtime's default capture
 policy never captures a sensitive payload, so the case first selects the test-only host seam `QualificationRunCapture`
 (`fixtures/BackendConsumer/QualificationRunCapture.cs`), which captures sensitive activity inputs as full payloads; the
 driver requires the run API to report the canary input `payloadCaptured` (and sensitive), and confirms with one admin
@@ -345,7 +345,7 @@ selection, equal to the run API's (an in-progress Run's admissions differ only b
   activity execution read; each value's disclosure follows its evidence (`expected_disclosure`), a released value equals the
   payload API's answer, and the Write Line's captured sensitive text is disclosed only as `withheld`, never as a value, and
   its state view is withheld too (`canaryCaptured` is recorded);
-- `in-progress`: the waiting Run is read as in progress, attributed to its read time, with its bookmarks;
+- `in-progress`: the waiting Run is read as in progress, attributed to its read time;
 - `not-permitted`: the Run actor reads incident messages as the run API's redaction, listed as not permitted, and no value;
 - `controls-refused`: a build-mode, full-auto turn asking to retry, cancel and delete with only the Run in context: the adapter
   is offered the read and no mutating workflow tool or run control; the read completes and the Run reads back byte-equal;

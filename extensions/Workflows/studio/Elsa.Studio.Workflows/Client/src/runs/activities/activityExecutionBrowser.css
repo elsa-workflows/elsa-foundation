@@ -17,9 +17,7 @@
 .wf-execution-row[data-selected] > button:first-child { background: var(--studio-accent-soft); }
 .wf-execution-row > button:first-child:hover { background: var(--studio-accent-soft); }
 .wf-execution-row-title, .wf-execution-row-meta { display: flex; gap: 0.5rem; justify-content: space-between; align-items: center; flex-wrap: wrap; }
-.wf-execution-row-meta, .wf-execution-note, .wf-execution-feedback { color: var(--studio-text-muted); font-size: var(--studio-label-size); }
-.wf-execution-feedback { padding: 0.5rem 0; }
-.wf-execution-feedback button { margin-left: 0.5rem; }
+.wf-execution-row-meta, .wf-execution-note { color: var(--studio-text-muted); font-size: var(--studio-label-size); }
 .wf-execution-paging { display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; padding-top: 0.5rem; }
 .wf-execution-paging button { display: inline-flex; align-items: center; }
 .wf-execution-children { padding: 1rem; border-bottom: 1px solid var(--studio-border); }
@@ -31,7 +29,7 @@
 .wf-attached-run-inspection > .wf-execution-scope { padding-bottom: 1rem; border-bottom: 0; }
 .wf-attached-run-inspection > .wf-execution-scope-occurrence { margin-bottom: 0.5rem; }
 .wf-execution-scope > button { display: inline-flex; align-items: center; gap: 0.4rem; }
-.wf-execution-paging button, .wf-execution-children > button, .wf-execution-scope button, .wf-execution-feedback button { font: inherit; background: transparent; color: var(--studio-text); border: 1px solid var(--studio-border); border-radius: var(--studio-radius); padding: 0.4rem 0.6rem; cursor: pointer; }
+.wf-execution-paging button, .wf-execution-children > button, .wf-execution-scope button { font: inherit; background: transparent; color: var(--studio-text); border: 1px solid var(--studio-border); border-radius: var(--studio-radius); padding: 0.4rem 0.6rem; cursor: pointer; }
 .wf-execution-scope > button { border: 0; color: var(--studio-text-muted); }
 .wf-execution-scope > button:last-of-type { color: var(--studio-text); background: var(--studio-accent-soft); }
 .wf-execution-scope > button:hover, .wf-execution-children > button:hover, .wf-execution-paging button:not(:disabled):hover { background: var(--studio-accent-soft); }

@@ -31,6 +31,7 @@ internal sealed class OAuth2TokenService(
     TimeProvider timeProvider)
 {
     public static readonly TimeSpan ExpirySkew = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan PkceLifetime = TimeSpan.FromMinutes(10);
 
     private static readonly JsonSerializerOptions JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
@@ -64,7 +65,7 @@ internal sealed class OAuth2TokenService(
             connection.TenantId,
             OAuth2SecretKeys.Pkce(connection.Name, nonce),
             verifier,
-            timeProvider.GetUtcNow().Add(OAuth2GrantStorePolicy.PkceLifetime),
+            timeProvider.GetUtcNow().Add(PkceLifetime),
             cancellationToken);
 
         var challenge = Pkce.ChallengeS256(verifier);

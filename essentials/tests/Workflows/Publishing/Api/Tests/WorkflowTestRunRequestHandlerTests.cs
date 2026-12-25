@@ -33,6 +33,7 @@ using Elsa.Workflows.Runtime.Services.Dispatch;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Extensions;
+using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.Extensions.DependencyInjection;
@@ -1076,6 +1077,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         var services = new ServiceCollection();
         services.AddLogging();
         WorkflowPublicationDefaults.Add(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
         new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = "Sqlite",

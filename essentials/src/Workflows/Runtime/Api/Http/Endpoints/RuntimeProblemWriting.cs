@@ -17,10 +17,6 @@ internal static class RuntimeProblemWriting
     public static Task ProblemAsync(HttpContext context, int status, string detail) =>
         ProblemAsync(context, new RuntimeProblemDetails("https://elsa.dev/problems/runtime-request", "Runtime request failed", status, detail, null));
 
-    /// <summary>The generic runtime problem with a machine-readable code (for example a refused comparison's reason).</summary>
-    public static Task ProblemAsync(HttpContext context, int status, string code, string detail) =>
-        ProblemAsync(context, new RuntimeProblemDetails("https://elsa.dev/problems/runtime-request", "Runtime request failed", status, detail, null, Code: code));
-
     public static Task InputProblemAsync(HttpContext context, string code, string detail, string? path) =>
         ProblemAsync(context, new RuntimeProblemDetails("https://elsa.dev/problems/runtime-request", "Runtime request failed", StatusCodes.Status400BadRequest, detail, null,
             path is null ? null : new Dictionary<string, string[]> { [path] = [detail] }, code));

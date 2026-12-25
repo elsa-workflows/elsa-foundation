@@ -9,7 +9,11 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 internal static partial class Compiled
 {
-    internal static void UseRegisteredHttpActivities(IServiceCollection services)
+    internal static void UseRegisteredHttpActivities(IServiceCollection services) =>
+        UseRegisteredActivities(services, Types.HttpEndpoint, Types.WriteHttpResponse);
+
+    /// <summary>Runs these activities as their modules register them, instead of the prototypes of <see cref="RegisterFixtureActivities"/>.</summary>
+    internal static void UseRegisteredActivities(IServiceCollection services, params string[] types)
     {
         var fixtureRegistry = services.Last(service => service.ServiceType == typeof(Elsa.Activities.IActivityRegistry));
         services.Remove(fixtureRegistry);
@@ -17,11 +21,10 @@ internal static partial class Compiled
         {
             using var scope = provider.CreateScope();
             var prototypes = (Elsa.Activities.IActivityRegistry)fixtureRegistry.ImplementationFactory!(provider);
-            var http = scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>()
-                .Where(activity => activity.Descriptor.Type is Types.HttpEndpoint or Types.WriteHttpResponse).ToArray();
-            if (http.Length != 2) throw new InvalidOperationException("The HTTP module must register both endpoint activities.");
-            return new KernelActivityRegistry(prototypes.All.Where(activity =>
-                activity.Descriptor.Type is not (Types.HttpEndpoint or Types.WriteHttpResponse)).Concat(http), [], provider);
+            var registered = scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>()
+                .Where(activity => types.Contains(activity.Descriptor.Type)).ToArray();
+            if (registered.Length != types.Length) throw new InvalidOperationException("The installed modules must register each of these activities.");
+            return new KernelActivityRegistry(prototypes.All.Where(activity => !types.Contains(activity.Descriptor.Type)).Concat(registered), [], provider);
         });
     }
 

@@ -15,7 +15,7 @@ for (const width of [320, 900, 1440]) {
     const surfaces: Array<[string, Locator]> = [
       ["Search field", search.locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' studio-form-control ')][1]")],
       ["Search surface", search.locator("..")],
-      ...["History scope", "History detail", "History category"].map(name => [name, filterDialog.getByRole("combobox", { name, exact: true })] as [string, Locator]),
+      ["History scope", filterDialog.getByRole("combobox", { name: "History scope", exact: true })],
       ["Search button", submit]
     ];
     for (const [name, control] of surfaces) {
@@ -34,11 +34,11 @@ for (const width of [320, 900, 1440]) {
     await expect(submit).toHaveCSS("outline-width", "2px");
     await page.keyboard.press("Shift+Tab");
     await expect(search).toBeFocused();
-    await search.fill("bookmark");
+    await search.fill("order");
     expect(new URL(page.url()).searchParams.get("historySearch")).toBeNull();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
-    await expect.poll(() => new URL(page.url()).searchParams.get("historySearch")).toBe("bookmark");
+    await expect.poll(() => new URL(page.url()).searchParams.get("historySearch")).toBe("order");
     await filterDialog.getByRole("button", { name: "Clear filters", exact: true }).press("Enter");
     await expect(search).toHaveValue("");
     await expect.poll(() => new URL(page.url()).searchParams.get("historySearch")).toBeNull();

@@ -13,7 +13,7 @@ public sealed partial class ArchitectureGuardTests
         var tokenService = File.ReadAllText(Path.Combine(
             RepoRoot, "extensions", "Integrations", "src", "Connectors", "OAuth2", "OAuth2TokenService.cs"));
         var scheme = File.ReadAllText(Path.Combine(
-            RepoRoot, "extensions", "Integrations", "src", "Connectors", "OAuth2", "OAuth2AuthenticationScheme.cs"));
+            RepoRoot, "extensions", "Integrations", "src", "Connectors", "OAuth2", "OAuth2SchemeProvider.cs"));
 
         Assert.DoesNotContain("SecretStoreNames.Encrypted", ownedSecrets, StringComparison.Ordinal);
         Assert.DoesNotContain("SecretStoreNames.Encrypted", tokenService, StringComparison.Ordinal);

@@ -42,7 +42,7 @@ internal static class OAuth2TestSupport
     public const string NamedCredentialName = "oauth-client";
 
     public static async Task<OAuth2Harness> StartAsync(
-        OAuth2AuthenticationScheme scheme,
+        IReadOnlyDictionary<string, string> scheme,
         OAuth2ClientCredentialBinding credentials = OAuth2ClientCredentialBinding.Secret,
         Action<MockOAuthServer>? configureServer = null,
         TimeProvider? timeProvider = null,
@@ -121,7 +121,7 @@ internal static class OAuth2TestSupport
             secretFields[OAuth2SecretFields.ClientSecret] = new() { ExistingSecretName = "oauth2-client-secret" };
         }
 
-        var settings = new Dictionary<string, string>(scheme.ToConnectionSettings(), StringComparer.Ordinal)
+        var settings = new Dictionary<string, string>(scheme, StringComparer.Ordinal)
         {
             [HttpConnectionSettingKeys.AllowedHosts] = "oauth.test"
         };
@@ -130,7 +130,7 @@ internal static class OAuth2TestSupport
         await manager.CreateAsync(TenantId, new CreateConnectionRequest
         {
             Name = ConnectionName,
-            AuthScheme = OAuth2AuthenticationScheme.Name,
+            AuthScheme = HttpAuthSchemes.OAuth2,
             Settings = settings,
             SecretFields = secretFields
         });
@@ -138,23 +138,23 @@ internal static class OAuth2TestSupport
         return new OAuth2Harness(provider, scope, server, logs);
     }
 
-    public static OAuth2AuthenticationScheme ClientCredentialsScheme(MockOAuthServer server) => new()
+    public static IReadOnlyDictionary<string, string> ClientCredentialsScheme(MockOAuthServer server) => new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        GrantType = OAuth2GrantTypes.ClientCredentials,
-        TokenUrl = server.TokenEndpoint.ToString(),
-        ScopesUrl = server.ScopesEndpoint.ToString(),
-        Scopes = "read",
-        ClientId = server.ExpectedClientId
+        [OAuth2SettingKeys.GrantType] = OAuth2GrantTypes.ClientCredentials,
+        [OAuth2SettingKeys.TokenUrl] = server.TokenEndpoint.ToString(),
+        [OAuth2SettingKeys.ScopesUrl] = server.ScopesEndpoint.ToString(),
+        [OAuth2SettingKeys.Scopes] = "read",
+        [OAuth2SettingKeys.ClientId] = server.ExpectedClientId
     };
 
-    public static OAuth2AuthenticationScheme AuthorizationCodeScheme(MockOAuthServer server) => new()
+    public static IReadOnlyDictionary<string, string> AuthorizationCodeScheme(MockOAuthServer server) => new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        GrantType = OAuth2GrantTypes.AuthorizationCode,
-        AuthorizationUrl = server.AuthorizationEndpoint.ToString(),
-        TokenUrl = server.TokenEndpoint.ToString(),
-        ScopesUrl = server.ScopesEndpoint.ToString(),
-        Scopes = "read write",
-        ClientId = server.ExpectedClientId
+        [OAuth2SettingKeys.GrantType] = OAuth2GrantTypes.AuthorizationCode,
+        [OAuth2SettingKeys.AuthorizationUrl] = server.AuthorizationEndpoint.ToString(),
+        [OAuth2SettingKeys.TokenUrl] = server.TokenEndpoint.ToString(),
+        [OAuth2SettingKeys.ScopesUrl] = server.ScopesEndpoint.ToString(),
+        [OAuth2SettingKeys.Scopes] = "read write",
+        [OAuth2SettingKeys.ClientId] = server.ExpectedClientId
     };
 
     /// <summary>Sends a request the way a connector does: the bound connection is applied, then the named client sends it.</summary>

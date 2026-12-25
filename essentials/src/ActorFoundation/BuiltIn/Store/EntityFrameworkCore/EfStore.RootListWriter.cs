@@ -22,7 +22,7 @@ public sealed partial class EfStore
             {
                 var pairs = DurableKeyJson.Read<KeyValuePair<string, string>[]>(labels.GetRawText());
                 return new(model.GetRawText(), labels.GetRawText(),
-                    ActorListFilter.DefinitionKey(pairs), ActorListFilter.CorrelationKey(pairs));
+                    ActorListKeys.OfDefinition(pairs), ActorListKeys.OfCorrelation(pairs));
             }
         }
         catch (JsonException error) { throw new StoreFormatException("A root header is not valid JSON.", error); }

@@ -2682,7 +2682,6 @@ test("published recommendation is placed exactly, dispatched once, and inspected
 
   const longLabel = "Long Unusually Long Activity Name With Many Words And Compound Segments";
   const longRow = internals.getByRole("treeitem").filter({ hasText: longLabel });
-  await expect(longRow).toContainText("1234567890");
   await expect(longRow).toContainText("987654321");
   await internals.evaluate(element => {
     const inspector = element as HTMLElement;
@@ -2747,7 +2746,6 @@ test("published recommendation is placed exactly, dispatched once, and inspected
   await expect(technical).not.toHaveAttribute("open");
   await expectBoundarySnapshotSequence(internals, 5);
   await expect(technical).toContainText("descendant-execution-1");
-  await expect(technical).toContainText("bookmark-attempt-2");
   await expect(technical).toContainText("incident-attempt-2");
 
   await technical.getByRole("button", { name: /Previous attempt/ }).click();
@@ -3928,7 +3926,6 @@ async function mockActivityDefinitionAuthoring(page: Page) {
       completedAt: "2026-07-19T12:00:02Z",
       provenance: { parentActivityExecutionId: null, schedulingActivityExecutionId: null, branchId: null, iterationId: null, invocationOrigin: [] },
       outcomeNames: ["Done"],
-      bookmarks: [],
       incidents: [],
       valueSnapshots: [...outputs, {
         name: "Reference",
@@ -4123,7 +4120,7 @@ async function mockReusableBoundaryJourney(page: Page) {
     const url = new URL(route.request().url());
     const cursor = url.searchParams.get("cursor");
     expect(url.searchParams.get("limit")).toBe("100");
-    expect(url.searchParams.get("include")).toBe("outcomes,bookmarks,incidents");
+    expect(url.searchParams.get("include")).toBe("outcomes,incidents");
     if (cursor === "cursor-expired") {
       return route.fulfill({
         status: 410,
@@ -4182,7 +4179,6 @@ async function mockReusableBoundaryJourney(page: Page) {
               previousAttemptActivityExecutionId: "faulted-execution-1",
               totalAttempts: 2
             },
-            bookmarkCount: 1,
             incidentCount: 1
           },
           {
@@ -4192,7 +4188,6 @@ async function mockReusableBoundaryJourney(page: Page) {
               "Elsa.Activities.Test.LongUnusuallyLongActivityNameWithManyWordsAndCompoundSegments",
               4
             ),
-            bookmarkCount: 1234567890,
             incidentCount: 987654321
           },
           {
@@ -4243,7 +4238,7 @@ async function mockReusableBoundaryJourney(page: Page) {
       })
     });
   });
-  await page.route(/\/runtime\/workflows\/instances\/workflow-execution-1\/activity-executions\/nested-boundary-execution-1\/descendants\?limit=100&include=outcomes%2Cbookmarks%2Cincidents$/, route => route.fulfill({
+  await page.route(/\/runtime\/workflows\/instances\/workflow-execution-1\/activity-executions\/nested-boundary-execution-1\/descendants\?limit=100&include=outcomes%2Cincidents$/, route => route.fulfill({
     status: 200,
     contentType: "application/json",
     body: JSON.stringify({
@@ -4338,7 +4333,6 @@ function boundaryInspection() {
       metadata: {}
     },
     outcomeNames: [],
-    bookmarks: [],
     incidents: [],
     valueSnapshots: [],
     metadata: {},
@@ -4394,14 +4388,6 @@ function descendantInspection() {
       parentActivityExecutionId: "boundary-execution-1",
       schedulingActivityExecutionId: "boundary-execution-1"
     },
-    bookmarks: [{
-      bookmarkId: "bookmark-attempt-2",
-      resumeTargetId: "resume-target",
-      stimulusType: "Message",
-      stimulusHash: "sha256:message",
-      createdAt: "2026-07-17T10:00:01Z",
-      metadata: {}
-    }],
     incidents: [{
       incidentId: "incident-attempt-2",
       severity: "Warning",
@@ -4460,7 +4446,6 @@ function faultedAttemptInspection() {
       previousAttemptActivityExecutionId: null,
       totalAttempts: 2
     },
-    bookmarks: [],
     incidents: [{
       incidentId: "incident-attempt-1",
       severity: "Error",
@@ -4545,7 +4530,6 @@ function hierarchyBrowserItem(
     scheduledAt: "2026-07-17T10:00:01Z",
     relativeDepth: 1,
     outcomeNames: [],
-    bookmarkCount: 0,
     incidentCount: 0,
     blockingIncidentCount: 0,
     metadata: {}

@@ -104,20 +104,16 @@ test("failed requested positions retain the cursor and retry stays paused", asyn
   await playback.getByRole("button", { name: "Retry requested activity" }).click(); await expect(playback).toContainText("Step 2 of 200");
   await expect(playback.getByRole("button", { name: "Play", exact: true })).toBeVisible();
 });
-for (const scenario of ["unknown", "gap", "unavailable", "missing-pin", "one", "empty", "disabled", "uncaptured", "unsupported", "unknown-coverage", "unknown-reason"]) {
+for (const scenario of ["unknown", "unavailable", "missing-pin", "one", "empty", "unsupported", "unknown-reason"]) {
   test(`keeps the ${scenario} state distinct without fabricated positions`, async ({ page }) => {
     await page.goto(`/activity-playback.html?scenario=${scenario}`); const playback = page.getByRole("region", { name: "Activity playback", exact: true });
     await expect(playback).toHaveAttribute("aria-busy", "false");
     if (scenario === "unknown") { await expect(playback).toContainText("total unknown"); await expect(playback.getByRole("slider")).toHaveCount(0); }
-    if (scenario === "gap") { await expect(playback).toContainText("gap whose boundaries are unknown"); await expect(playback.getByRole("slider")).toHaveCount(0); }
     if (scenario === "unavailable") await expect(playback).toContainText("recording is unavailable");
     if (scenario === "missing-pin") await expect(playback).toContainText("Pinned diagram unavailable");
     if (scenario === "one") { await expect(playback).toContainText("Step 1 of 1"); await expect(playback.getByRole("button", { name: "Next", exact: true })).toBeDisabled(); }
     if (scenario === "empty") await expect(playback).toContainText("No recorded activity occurrences");
-    if (scenario === "disabled") await expect(playback).toContainText("Recording was disabled for this admission");
-    if (scenario === "uncaptured") await expect(playback).toContainText("No recording was captured for this admission");
     if (scenario === "unsupported") await expect(playback).toContainText("does not support recorded activity playback");
-    if (scenario === "unknown-coverage") await expect(playback).toContainText("Recording status is unavailable");
     if (scenario === "unknown-reason") await expect(playback).toContainText("unavailable in this range");
   });
 }

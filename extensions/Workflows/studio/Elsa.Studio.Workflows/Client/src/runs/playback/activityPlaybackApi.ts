@@ -1,6 +1,5 @@
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { capabilityIds, resolveCapabilityLink } from "../../shared/capabilities";
-import type { RuntimeHistoryCoverage, RuntimeHistoryEvent } from "../history/runtimeHistoryTypes";
 
 // This private adapter consumes the history owner's frozen occurrence facet, never the live browser.
 const pageSize = 50;
@@ -8,19 +7,17 @@ const maximum = 9223372036854775807n;
 export class ActivityPlaybackIdentityError extends Error {
   constructor() { super("The recorded activity sequence could not be verified. Refresh playback to recover."); }
 }
-export type PlaybackCoverage = Omit<RuntimeHistoryCoverage, "firstSequence" | "lastSequence" | "settledSequence" | "purgedThroughSequence"> & {
-  firstSequence: string; lastSequence: string; settledSequence: string; purgedThroughSequence: string;
-};
+export interface PlaybackCoverage {
+  state: "partial" | "unsupported"; limitation?: string | null; lastSequence: string; purgedThroughSequence: string;
+}
 export interface PlaybackOccurrence {
   position: string; workflowExecutionId: string; activityExecutionId: string; historyEventId: string; sequence: string;
-  observationKind: string; occurredAt?: string | null; occurredAtKnown?: boolean | null; recordedAt?: string | null;
-  executableNodeId?: string | null; parentActivityExecutionId?: string | null; activityAncestryKnown?: boolean | null;
-  executionScopeId?: string | null; iterationId?: string | null; attemptId?: string | null;
-  causation?: RuntimeHistoryEvent["causation"];
+  observationKind: string; occurredAt: string; recordedAt: string;
+  executableNodeId: string; parentActivityExecutionId?: string | null;
   previousActivityExecutionId: string | null; nextActivityExecutionId: string | null;
 }
 export interface PlaybackPage {
-  state: "available" | "partial" | "unavailable" | "range-invalidated" | "target-unavailable";
+  state: "partial" | "unavailable" | "range-invalidated" | "target-unavailable";
   reason: string | null; coverage: PlaybackCoverage; upperSequence: string; retainedAfterSequence: string;
   totalCount: string | null; selectedPosition: string | null; items: PlaybackOccurrence[];
   sequenceToken: string | null; hasNewerHistory: boolean; readAt: string;
@@ -41,7 +38,7 @@ export function playbackOrdinal(value: unknown): bigint {
   return result;
 }
 export function playbackWindow(page: PlaybackPage): PlaybackWindow | null {
-  return (page.state === "available" || page.state === "partial") && page.sequenceToken
+  return page.state === "partial" && page.sequenceToken
     ? { sequenceToken: page.sequenceToken, upperSequence: page.upperSequence, retainedAfterSequence: page.retainedAfterSequence, totalCount: page.totalCount }
     : null;
 }
@@ -57,33 +54,25 @@ const record = (value: unknown): value is Record<string, unknown> => typeof valu
 const identity = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 const optionalIdentity = (value: unknown) => value == null || identity(value);
 const neighborIdentity = (value: unknown) => value === null || identity(value);
-const optionalBoolean = (value: unknown) => value == null || typeof value === "boolean";
-const instant = (value: unknown) => value == null || typeof value === "string" && Number.isFinite(Date.parse(value));
-const observationKinds = new Set(["ActivityScheduled", "ActivityStarted", "ActivityAttemptClaimed", "ActivityResumeClaimed", "ActivityResumeRetried",
-  "ActivityCompleted", "ActivitySuspended", "ActivityCancelled", "ActivityRecovered", "ActivityFaulted", "ActivityContinuationStarted",
-  "ActivityContinuationSuspended", "ActivityContinuationCompleted", "ActivityContinuationFaulted", "ActivityContinuationCancelled",
-  "ActivityContinuationReturned", "ActivityRetryScheduled"]);
+const instant = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value));
+const observationKinds = new Set(["ActivityStarted", "ActivityCompleted", "ActivityFaulted", "ActivityCancelled"]);
 
 function validatePage(value: unknown, run: string, request: PlaybackRequest): PlaybackPage {
   const invalid = () => { throw new ActivityPlaybackIdentityError(); };
   if (!record(value) || !record(value.coverage) || !Array.isArray(value.items) || value.items.length > pageSize
-    || !["available", "partial", "unavailable", "range-invalidated", "target-unavailable"].includes(String(value.state))
-    || !optionalIdentity(value.reason) || typeof value.hasNewerHistory !== "boolean" || !identity(value.readAt) || !instant(value.readAt)) invalid();
+    || !["partial", "unavailable", "range-invalidated", "target-unavailable"].includes(String(value.state))
+    || !optionalIdentity(value.reason) || typeof value.hasNewerHistory !== "boolean" || !instant(value.readAt)) invalid();
   const page = value as unknown as PlaybackPage;
   const upper = playbackOrdinal(page.upperSequence), retained = playbackOrdinal(page.retainedAfterSequence);
-  for (const field of ["firstSequence", "lastSequence", "settledSequence", "purgedThroughSequence"] as const) playbackOrdinal(page.coverage[field]);
-  if (page.coverage.state === "invalid" || typeof page.coverage.state !== "string" || typeof page.coverage.capturedFromStart !== "boolean"
-    || typeof page.coverage.hasGaps !== "boolean" || !Array.isArray(page.coverage.supportedKinds)
-    || !page.coverage.supportedKinds.every(identity)) invalid();
+  for (const field of ["lastSequence", "purgedThroughSequence"] as const) playbackOrdinal(page.coverage[field]);
+  if (page.coverage.state !== "partial" && page.coverage.state !== "unsupported") invalid();
   if (page.totalCount !== null) playbackOrdinal(page.totalCount);
   if (page.selectedPosition !== null) playbackOrdinal(page.selectedPosition);
-  if (page.state !== "available" && page.state !== "partial") {
+  if (page.state !== "partial") {
     if (page.items.length || page.sequenceToken !== null || page.selectedPosition !== null || page.totalCount !== null) invalid();
     return page;
   }
-  const readableCoverage = ["captured", "partial"].includes(page.coverage.state)
-    || page.coverage.state === "pending" && page.coverage.sourceHistoryPending === true;
-  if (!identity(page.sequenceToken) || retained > upper || page.coverage.hasGaps || !readableCoverage
+  if (!identity(page.sequenceToken) || retained > upper || page.coverage.state !== "partial"
     || playbackOrdinal(page.coverage.lastSequence) < upper || page.coverage.purgedThroughSequence !== page.retainedAfterSequence
     || page.hasNewerHistory !== (playbackOrdinal(page.coverage.lastSequence) > upper)) invalid();
   if (request.window && (page.sequenceToken !== request.window.sequenceToken || page.upperSequence !== request.window.upperSequence
@@ -98,9 +87,8 @@ function validatePage(value: unknown, run: string, request: PlaybackRequest): Pl
   for (const item of page.items) {
     if (!record(item) || item.workflowExecutionId !== run || !identity(item.activityExecutionId) || !identity(item.historyEventId)
       || !observationKinds.has(item.observationKind) || !neighborIdentity(item.previousActivityExecutionId) || !neighborIdentity(item.nextActivityExecutionId)
-      || ![item.executableNodeId, item.parentActivityExecutionId, item.executionScopeId, item.iterationId, item.attemptId].every(optionalIdentity)
-      || !optionalBoolean(item.occurredAtKnown) || !optionalBoolean(item.activityAncestryKnown)
-      || !instant(item.occurredAt) || !instant(item.recordedAt) || item.occurredAtKnown === false && item.occurredAt != null
+      || !identity(item.executableNodeId) || !optionalIdentity(item.parentActivityExecutionId)
+      || !instant(item.occurredAt) || !instant(item.recordedAt)
       || request.activityExecutionId && !request.includeDescendants && item.activityExecutionId !== request.activityExecutionId
       || ids.has(item.activityExecutionId) || events.has(item.historyEventId)) invalid();
     const position = playbackOrdinal(item.position), currentSequence = playbackOrdinal(item.sequence);

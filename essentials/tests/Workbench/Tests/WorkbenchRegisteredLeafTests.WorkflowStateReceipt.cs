@@ -221,7 +221,6 @@ public sealed partial class WorkbenchRegisteredLeafTests
                             entry => (string?)entry?["activityExecutionId"] == activityId);
                         Assert.Equal(id, (string?)completion!["workflowExecutionId"]);
                         Assert.Equal("seed", (string?)completion["executableNodeId"]);
-                        Assert.Equal("CommittedTransition", (string?)completion["authority"]);
                         Assert.Equal(receipt["acceptedAt"]!.GetValue<DateTimeOffset>(), completion["occurredAt"]!.GetValue<DateTimeOffset>());
                         var outcomes = JsonNode.Parse((string)completion["metadata"]!["history.outcomeNames"]!)!.AsArray();
                         Assert.Equal("Done", (string?)Assert.Single(outcomes));

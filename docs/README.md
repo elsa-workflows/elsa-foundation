@@ -6,6 +6,7 @@ Start here if you are a developer who wants to run, understand or contribute to 
 
 ## Run it
 
+- [Try a preview](try-a-preview.md): a matching server and Studio on PostgreSQL, for testing before 4.0.
 - [Docker Hub quickstart](docker-hub-quickstart.md): run the prebuilt images with plain `docker run`, supply your own `shells.json`, and see how Studio feature toggles are saved.
 - [Docker and compose](docker.md): the production image for Elsa.Workbench, and the PostgreSQL + Elsa.Workbench + Elsa Studio reference stack.
 - [PostgreSQL tuning](postgresql-tuning.md): one connection string, the defaults it turns on, and the settings that override them.

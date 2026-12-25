@@ -1,18 +1,8 @@
-using Elsa.Workflows.Runtime.Core.Models;
-
 namespace Elsa.Workflows.Runtime.Api.Models;
 
 /// <summary>Coverage describes retained evidence, independently of the run's current lifecycle status.</summary>
 public sealed record RuntimeHistoryCoverageView(string State, string? Limitation, string? PolicyId, int? PolicyVersion,
-    IReadOnlyList<string> SupportedKinds, bool CapturedFromStart, bool HasGaps, long FirstSequence,
-    long LastSequence, long SettledSequence, long PurgedThroughSequence, string? LastPhysicalCommitId,
-    DateTimeOffset? LastCommittedAt)
-{
-    public bool? CaptureAvailable { get; init; }
-    public string? CaptureLimitation { get; init; }
-    public bool? SourceHistoryPending { get; init; }
-    public string? SourceHistoryLimitation { get; init; }
-}
+    IReadOnlyList<string> SupportedKinds, long FirstSequence, long LastSequence, long PurgedThroughSequence);
 
 public sealed record RuntimeHistoryPageView(RuntimeHistoryCoverageView Coverage, IReadOnlyList<RuntimeHistoryEventView> Items,
     long UpperSequence, long ScannedThroughSequence, int ScannedCount, string? NextContinuationToken,
@@ -21,21 +11,7 @@ public sealed record RuntimeHistoryPageView(RuntimeHistoryCoverageView Coverage,
 /// <summary>One retained event with the coverage of the history it was read from.</summary>
 public sealed record RuntimeHistoryEventDetailsView(RuntimeHistoryCoverageView Coverage, RuntimeHistoryEventView Event, DateTimeOffset ReadAt);
 
-public sealed record RuntimeHistoryEventView(string HistoryEventId, string WorkflowExecutionId, long Sequence,
-    int SchemaVersion, string Name, string Category, string Authority, DateTimeOffset? OccurredAt,
-    DateTimeOffset? RecordedAt, string? ActivityExecutionId, string? ExecutableNodeId, string? CheckpointId,
-    int? CheckpointOrdinal, string? PhysicalCommitId, string? BookmarkId, string? IncidentId, string? AttemptId,
-    string? ParentActivityExecutionId, string? ExecutionScopeId, string? IterationId,
-    RuntimeHistoryCausation? Causation, IReadOnlyDictionary<string, string> Metadata)
-{
-    public bool? OccurredAtKnown { get; init; }
-    public bool? ActivityAncestryKnown { get; init; }
-
-    internal static RuntimeHistoryEventView From(RuntimeHistoryEvent item) => new(item.HistoryEventId,
-        item.WorkflowExecutionId, item.Sequence, item.SchemaVersion, item.Name, item.Category.ToString(),
-        item.Authority.ToString(), item.OccurredAtKnown == false ? null : item.OccurredAt, item.RecordedAt, item.ActivityExecutionId, item.ExecutableNodeId,
-        item.CheckpointId, item.CheckpointOrdinal, item.PhysicalCommitId, item.BookmarkId, item.IncidentId,
-        item.AttemptId, item.ParentActivityExecutionId, item.ExecutionScopeId, item.IterationId, item.Causation,
-        item.Metadata)
-        { OccurredAtKnown = item.OccurredAtKnown, ActivityAncestryKnown = item.ActivityAncestryKnown };
-}
+/// <summary>One committed activity observation. Events of the same commit share its ID and are ordered by their ordinal.</summary>
+public sealed record RuntimeHistoryEventView(string HistoryEventId, string WorkflowExecutionId, long Sequence, string Name,
+    DateTimeOffset OccurredAt, DateTimeOffset RecordedAt, string ActivityExecutionId, string ExecutableNodeId,
+    string? ParentActivityExecutionId, string CommitId, int CommitOrdinal, IReadOnlyDictionary<string, string> Metadata);
