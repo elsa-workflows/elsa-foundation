@@ -36,6 +36,9 @@ public sealed class StepTests(StepTests.App app) : IClassFixture<StepTests.App>
     public Task ForEach_gives_the_body_each_item() => ReturnsAsync<ForEachWorkflow>("2 pens, 1 pads, ");
 
     [Fact]
+    public Task ParallelForEach_gives_each_pass_its_own_item() => ReturnsAsync<ParallelForEachWorkflow>("2 pens, 1 pads, ");
+
+    [Fact]
     public Task Nested_loops_keep_their_own_item() => ReturnsAsync<NestedForEachWorkflow>("a1 a2 b1 b2 ");
 
     [Fact]
@@ -95,6 +98,7 @@ public sealed class StepTests(StepTests.App app) : IClassFixture<StepTests.App>
                 .AddWorkflow<DoWhileWorkflow>()
                 .AddWorkflow<ForWorkflow>()
                 .AddWorkflow<ForEachWorkflow>()
+                .AddWorkflow<ParallelForEachWorkflow>()
                 .AddWorkflow<NestedForEachWorkflow>()
                 .AddWorkflow<ParallelWorkflow>()
                 .AddWorkflow<ActivityResultWorkflow>()

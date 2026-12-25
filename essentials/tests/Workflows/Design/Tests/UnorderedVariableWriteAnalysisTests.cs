@@ -38,6 +38,17 @@ public sealed class UnorderedVariableWriteAnalysisTests
         Assert.Equal(["first", "second"], finding.WriterNodeIds);
     }
 
+    [Fact]
+    public void Runs_that_overlap_above_a_variables_own_scope_each_write_their_own_copy()
+    {
+        ActivityNode Writer(string id) => new(id, "test@1", [], [VariableOutput("result", "total", "inner")]);
+        var root = Container("multi", Container("inner", Writer("first"), Writer("second")));
+
+        Assert.Empty(Analyze(root, new DeclaredStructures { SelfOverlapping = { "inner" }, Ordered = { "inner" } }).UnorderedWrites);
+        // Below that scope the runs share the variable.
+        Assert.Single(Analyze(root, new DeclaredStructures { SelfOverlapping = { "first" }, Ordered = { "inner" } }).UnorderedWrites);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]

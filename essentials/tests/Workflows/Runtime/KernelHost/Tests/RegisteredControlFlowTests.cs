@@ -18,6 +18,7 @@ using Contract = Kernel.Foundation.Contracts;
 using Do = Elsa.Activities.Do.Activities.Do;
 using For = Elsa.Activities.For.Activities.For;
 using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
+using ParallelForEach = Elsa.Activities.ParallelForEach.Activities.ParallelForEach;
 using If = Elsa.Activities.If.Activities.If;
 using While = Elsa.Activities.While.Activities.While;
 using Switch = Elsa.Activities.Switch.Activities.Switch;
@@ -34,6 +35,7 @@ public sealed class RegisteredControlFlowTests
     [InlineData(typeof(For), "Elsa.For", true, false)]
     [InlineData(typeof(Switch), "Elsa.Switch", true, false)]
     [InlineData(typeof(ForEach), "Elsa.ForEach", true, false)]
+    [InlineData(typeof(ParallelForEach), "Elsa.ParallelForEach", true, false)]
     [InlineData(typeof(SequenceActivity), "Elsa.Sequence", false, false)]
     public void The_installed_class_registration_declares_its_version_and_retry_boundaries(
         Type type, string key, bool retryOnStart, bool retryOnBodyCompleted)
@@ -289,6 +291,7 @@ public sealed class RegisteredControlFlowTests
     [Theory]
     [InlineData("Elsa.For", "elsa.for.structure", "For.Body", "index", 3, "4")]
     [InlineData("Elsa.ForEach", "elsa.foreach.structure", "ForEach.Body", "currentItem", 2, "\"last\"")]
+    [InlineData("Elsa.ParallelForEach", "elsa.parallelforeach.structure", "ParallelForEach.Body", "currentItem", 2, "\"last\"")]
     public async Task Installed_counted_loops_publish_iteration_values_and_finish_the_expected_passes(
         string type, string kind, string slot, string variable, int count, string result)
     {

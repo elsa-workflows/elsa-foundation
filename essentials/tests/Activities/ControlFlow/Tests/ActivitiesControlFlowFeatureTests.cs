@@ -5,6 +5,7 @@ using Xunit;
 using DoActivity = Elsa.Activities.Do.Activities.Do;
 using ForActivity = Elsa.Activities.For.Activities.For;
 using ForEachActivity = Elsa.Activities.ForEach.Activities.ForEach;
+using ParallelForEachActivity = Elsa.Activities.ParallelForEach.Activities.ParallelForEach;
 using IfActivity = Elsa.Activities.If.Activities.If;
 using ParallelActivity = Elsa.Activities.Parallel.Activities.Parallel;
 using SwitchActivity = Elsa.Activities.Switch.Activities.Switch;
@@ -24,10 +25,10 @@ public sealed class ActivitiesControlFlowFeatureTests
     }
 
     [Fact]
-    public void ConfigureServices_RegistersSevenKindsAndBothSwitchSchemas()
+    public void ConfigureServices_RegistersEveryKindAndBothSwitchSchemas()
     {
-        Assert.Equal(7, _handlers.Select(handler => handler.Kind).Distinct().Count());
-        Assert.Equal(8, _handlers.Count);
+        Assert.Equal(8, _handlers.Select(handler => handler.Kind).Distinct().Count());
+        Assert.Equal(9, _handlers.Count);
     }
 
     [Theory]
@@ -35,6 +36,7 @@ public sealed class ActivitiesControlFlowFeatureTests
     [InlineData(SwitchActivity.StructureKind, SwitchActivity.StructureSchemaVersion)]
     [InlineData(SwitchActivity.StructureKind, SwitchActivity.LegacyStructureSchemaVersion)]
     [InlineData(ForEachActivity.StructureKind, ForEachActivity.StructureSchemaVersion)]
+    [InlineData(ParallelForEachActivity.StructureKind, ParallelForEachActivity.StructureSchemaVersion)]
     [InlineData(ForActivity.StructureKind, ForActivity.StructureSchemaVersion)]
     [InlineData(WhileActivity.StructureKind, WhileActivity.StructureSchemaVersion)]
     [InlineData(DoActivity.StructureKind, DoActivity.StructureSchemaVersion)]

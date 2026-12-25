@@ -41,13 +41,13 @@ public sealed class ForEach : CompositeActivity, ICompositePublicationValidation
     /// <c>Variable</c> expression <c>{ referenceKey: "currentItem", declaringScopeId: &lt;ForEach node id&gt; }</c>
     /// resolves to the current pass's item.
     /// </summary>
-    public const string CurrentItemVariableName = "currentItem";
+    public const string CurrentItemVariableName = LoopItems.ItemVariableName;
 
     /// <summary>
     /// The variable name body activities use to read the zero-based iteration index (also its reference
     /// key within the iteration scope). Surfaced only when <see cref="ExposeIndex"/> is <c>true</c>.
     /// </summary>
-    public const string CurrentIndexVariableName = "currentIndex";
+    public const string CurrentIndexVariableName = LoopItems.IndexVariableName;
 
     /// <summary>The collection iterated over; each item is exposed to the body for one pass.</summary>
     [ActivityInput]
@@ -57,8 +57,6 @@ public sealed class ForEach : CompositeActivity, ICompositePublicationValidation
     [ActivityInput(DefaultValue = "true")]
     public bool ExposeIndex { get; set; } = true;
 
-    private const int MaxRegisteredItems = 1_000;
-
     public override string? IterationOf(JsonElement? state, ChildActivation child) => child.Tag;
 
     void ICompositePublicationValidation.ValidatePublication(CompositePublication publication) =>
@@ -66,15 +64,8 @@ public sealed class ForEach : CompositeActivity, ICompositePublicationValidation
 
     public override void Execute(CompositeContext context)
     {
-        var items = RegisteredLoop.Read<JsonElement[]>(context, nameof(Collection), []);
-        if (items.Length > MaxRegisteredItems)
-        {
-            context.Fault(new("foreach.items.limit", $"ForEach accepts at most {MaxRegisteredItems} items. It received {items.Length}."));
-            return;
-        }
-        var expose = context.Input(nameof(ExposeIndex));
-        var hide = expose is { ValueKind: JsonValueKind.False } ||
-            expose is { ValueKind: JsonValueKind.String } text && bool.TryParse(text.GetString(), out var parsed) && !parsed;
+        if (LoopItems.Read(context, nameof(Collection), nameof(ForEach)) is not { } items) return;
+        var hide = LoopItems.HidesIndex(context, nameof(ExposeIndex));
         var body = RegisteredLoop.Body(context, BodySlotName);
         if (body is null || items.Length == 0) context.Complete();
         else Schedule(context, new RegisteredPass(body, items, 0, hide));
@@ -92,13 +83,8 @@ public sealed class ForEach : CompositeActivity, ICompositePublicationValidation
     public override JsonElement? PrepareRetry(JsonElement? state, ChildActivation child)
     {
         var pass = state?.Deserialize<RegisteredPass>(JsonBaseline.Options);
-        if (pass is null || pass.Items is null || pass.Index < 0 || pass.Index >= pass.Items.Length || pass.Body != child.Child ||
-            child.Tag != RegisteredLoop.Iteration(pass.Index) || child.Variables.Count != (pass.HidesIndex ? 1 : 2) ||
-            !child.Variables.TryGetValue(CurrentItemVariableName, out var item) || !JsonElement.DeepEquals(item, pass.Items[pass.Index]) ||
-            (!pass.HidesIndex && (!child.Variables.TryGetValue(CurrentIndexVariableName, out var index) ||
-                index.ValueKind != JsonValueKind.Number || !index.TryGetInt32(out var current) || current != pass.Index)))
-            return null;
-        return state;
+        return pass is { Items: not null, Index: >= 0 } && pass.Index < pass.Items.Length &&
+            LoopItems.IsPass(child, pass.Body, pass.Items[pass.Index], pass.Index, pass.HidesIndex) ? state : null;
     }
 
     public override StructureMigration MigrateStructure(StructureMove move) =>
@@ -121,10 +107,8 @@ public sealed class ForEach : CompositeActivity, ICompositePublicationValidation
 
     private static void Schedule(CompositeContext context, RegisteredPass pass)
     {
-        var variables = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { [CurrentItemVariableName] = pass.Items[pass.Index] };
-        if (!pass.HidesIndex) variables.Add(CurrentIndexVariableName, JsonSerializer.SerializeToElement(pass.Index));
         context.SetState(pass);
-        context.Schedule(pass.Body, RegisteredLoop.Iteration(pass.Index), variables);
+        context.Schedule(pass.Body, RegisteredLoop.Iteration(pass.Index), LoopItems.Variables(pass.Items[pass.Index], pass.Index, pass.HidesIndex));
     }
 
     private sealed record RegisteredPass(string Body, JsonElement[] Items, int Index, bool HidesIndex);
