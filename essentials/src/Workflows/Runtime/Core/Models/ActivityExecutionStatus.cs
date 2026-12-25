@@ -9,7 +9,5 @@ public enum ActivityExecutionStatus
     Completed,
     Faulted,
     Cancelled,
-    Recovered,
-    /// <summary>A terminal historical source replaced by a distinct activity execution.</summary>
-    Superseded
+    Recovered
 }

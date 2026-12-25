@@ -106,14 +106,14 @@ internal sealed class WorkflowRuntimeWeaverTestHost : IDisposable
         var at = new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero);
         var status = inProgress ? "Running" : "Faulted";
         var write = new WorkflowRunInspectionActivitySummary("act-write", "write", "write", "Elsa.Activities.Primitives.Activities.WriteLine", "1.0.0", "Completed",
-            null, 1, at, at, at, ["Done"], 0);
+            1, at, at, at, ["Done"], 0);
         var summaries = Enumerable.Range(0, activities).Select(index => index switch
         {
             0 => write,
-            1 => new WorkflowRunInspectionActivitySummary("act-fault", "fault", "fault", "Elsa.Activities.Primitives.Activities.Fault", "1.0.0", "Faulted", null, 2,
+            1 => new WorkflowRunInspectionActivitySummary("act-fault", "fault", "fault", "Elsa.Activities.Primitives.Activities.Fault", "1.0.0", "Faulted", 2,
                 at, at, null, [], 1),
             _ => new WorkflowRunInspectionActivitySummary($"act-{index}", $"node-{index}", $"node-{index}", "Elsa.Activities.Primitives.Activities.WriteLine", "1.0.0",
-                "Completed", null, index + 1, at, at, at, ["Done"], 0)
+                "Completed", index + 1, at, at, at, ["Done"], 0)
         }).ToArray();
         var recorded = Enumerable.Range(0, incidents).Select(index => new WorkflowRunInspectionIncident(index == 0 ? "incident-1" : $"incident-{index + 1}",
             index == 0 ? "act-fault" : "act-pruned", "fault", "Error", "Active", "workflow.fault",
@@ -122,8 +122,7 @@ internal sealed class WorkflowRuntimeWeaverTestHost : IDisposable
         WorkflowRunInspectionSelection? selection = request.ActivityExecutionId switch
         {
             null => null,
-            "act-write" => new("act-write", new(write, "root", "root", 1,
-                [], [
+            "act-write" => new("act-write", new(write, "root", [], [
                     Value("text", "ActivityInput", WorkflowRunValueDisclosure.Withheld, null, JsonSerializer.SerializeToElement(Canary), sensitive: true),
                     Value("result", "ActivityOutput", release ? WorkflowRunValueDisclosure.Resolved : WorkflowRunValueDisclosure.Resolvable,
                         null, release ? resultValue is null ? JsonSerializer.SerializeToElement(new { ok = true }) : JsonSerializer.SerializeToElement(resultValue) : null),
@@ -141,11 +140,11 @@ internal sealed class WorkflowRuntimeWeaverTestHost : IDisposable
 
     private static WorkflowRunInspectionValue Value(string key, string subject, WorkflowRunValueDisclosure disclosure, WorkflowRunUnavailableReason? reason,
         JsonElement? value = null, bool sensitive = false) =>
-        new("evidence-" + key, key, subject, subject == "ActivityInput" ? key : null, sensitive ? "None" : "DiagnosticSnapshot",
-            sensitive ? "notCaptured" : disclosure == WorkflowRunValueDisclosure.Unavailable && reason == WorkflowRunUnavailableReason.NotCaptured ? "notCaptured" : "diagnosticSnapshotCaptured",
+        new("evidence-" + key, key, subject, subject == "ActivityInput" ? key : null, sensitive ? "MetadataOnly" : "Payload",
+            sensitive || reason == WorkflowRunUnavailableReason.NotCaptured ? "metadataOnly" : "payloadCaptured",
             disclosure == WorkflowRunValueDisclosure.Resolved || disclosure == WorkflowRunValueDisclosure.Resolvable ? "resolutionAvailable"
                 : reason == WorkflowRunUnavailableReason.NotPermitted ? "resolutionPermissionRequired" : "unavailable",
-            sensitive, new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero), sensitive ? "Sensitive runtime payloads are excluded by default." : "Diagnostic snapshot captured by runtime diagnostics policy.",
+            sensitive, new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero), sensitive ? "Sensitive runtime payloads are excluded by default." : "The workflow records its values.",
             "primitive", "String", null, null, disclosure, reason, value);
 
     /// <summary>The Runtime's Run read, over <see cref="Run"/>; a Run outside <see cref="Known"/> reads as absent.</summary>

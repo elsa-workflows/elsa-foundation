@@ -33,7 +33,6 @@ Known host-owned Slot IDs:
 - `workflow.activity.property-editors`
 - `workflow.expression-editors`
 - `workflow.run-input.editors`
-- `workflow.run.related-links`
 - `workflow.designer.node-renderers`
 - `workflow.designer.toolbox-items`
 - `workflow.designer.panels`
@@ -55,10 +54,6 @@ and the host matches the result's resource module against them instead of the re
 previous match). A result control (`api.weaver.resultControls`) is the resource-owning module's interactive control for
 a result type, such as a designer-history Undo of a change it applied; the host renders every matching control after
 the renderer, so a renderer from another package never needs the owning module's internals.
-
-## Related run links
-
-Hosts may expose the optional `api.workflowRunRelatedLinks` registry. A `StudioWorkflowRunRelatedLinkContribution` names its native activity types and exact public state-view kind/version, then synchronously returns related Studio routes from that authorized projection. A provider-owned family of user-defined activities, whose type keys are not known in advance, sets `anyActivityType: true` instead; the host then reads the state view of every selected activity, and the view kind alone decides. The native inspector owns the read and scope retirement; the host rejects foreign destinations/backends and the target route authorizes its own reads. Contributions never receive private activity frames. Hosts without this Slot retain ordinary native inspection.
 
 ## Activity icons
 

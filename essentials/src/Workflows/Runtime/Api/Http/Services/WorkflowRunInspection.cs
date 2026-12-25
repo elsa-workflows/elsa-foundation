@@ -220,11 +220,10 @@ internal sealed class WorkflowRunInspection(
                 canInspectValues, sensitiveInputs));
         }
         var summary = new WorkflowRunInspectionActivitySummary(execution.ActivityExecutionId, execution.ExecutableNodeId, execution.AuthoredActivityId,
-            execution.ActivityType, execution.ActivityTypeVersion, execution.Status, execution.SubStatus, execution.ExecutionSequence, execution.ScheduledAt,
+            execution.ActivityType, execution.ActivityTypeVersion, execution.Status, execution.ExecutionSequence, execution.ScheduledAt,
             execution.StartedAt, execution.CompletedAt, execution.OutcomeNames.ToArray(), execution.Incidents.Count);
         // The selected activity's sensitivity (its Executable node or its own value evidence) covers its incidents and state view.
-        return new(activityExecutionId, new(summary, execution.Provenance.ParentActivityExecutionId, execution.Provenance.SchedulingActivityExecutionId,
-            execution.Attempt?.AttemptNumber,
+        return new(activityExecutionId, new(summary, execution.ParentActivityExecutionId,
             incidents,
             values,
             new(false, nodeSensitive ? null : WorkflowRunUnavailableReason.Unsupported, null, null, null, Withheld: nodeSensitive)),
@@ -234,13 +233,13 @@ internal sealed class WorkflowRunInspection(
     // The evidence record as the activity execution read discloses it, without the value: this read resolves none.
     private static WorkflowRunInspectionValue Value(ActivityExecutionInspectionValueSnapshotView snapshot)
     {
-        // A withheld record has no value, whatever it carries. A sensitive value is withheld too, even when a capture policy
-        // captured it; the run page's own payload read stays the only way to see it.
+        // A withheld record has no value, whatever it carries. A sensitive value is withheld too, even when it was
+        // recorded; the run page's own payload read stays the only way to see it.
         var (disclosure, reason) = snapshot.WithheldKind is not null || snapshot.IsSensitive
             ? (WorkflowRunValueDisclosure.Withheld, (WorkflowRunUnavailableReason?)null)
             : (WorkflowRunValueDisclosure.Unavailable, (snapshot.CaptureState, snapshot.AccessState) switch
             {
-                ("notCaptured" or "metadataOnly" or "captureFailed" or "unavailable", _) => WorkflowRunUnavailableReason.NotCaptured,
+                ("metadataOnly" or "unavailable", _) => WorkflowRunUnavailableReason.NotCaptured,
                 (_, "redacted" or "resolutionPermissionRequired") => WorkflowRunUnavailableReason.NotPermitted,
                 (_, "resolutionAvailable") => WorkflowRunUnavailableReason.Unsupported,
                 _ => WorkflowRunUnavailableReason.NotCaptured
@@ -269,7 +268,7 @@ internal sealed class WorkflowRunInspection(
 
     private static WorkflowRunInspectionActivitySummary Summary(ActivityExecutionInspectionSummaryView activity) =>
         new(activity.ActivityExecutionId, activity.ExecutableNodeId, activity.AuthoredActivityId, activity.ActivityType, activity.ActivityTypeVersion, activity.Status,
-            activity.SubStatus, activity.ExecutionSequence, activity.ScheduledAt, activity.StartedAt, activity.CompletedAt, activity.OutcomeNames.ToArray(),
+            activity.ExecutionSequence, activity.ScheduledAt, activity.StartedAt, activity.CompletedAt, activity.OutcomeNames.ToArray(),
             activity.IncidentCount);
 }
 

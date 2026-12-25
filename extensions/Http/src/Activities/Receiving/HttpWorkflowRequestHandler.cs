@@ -12,7 +12,8 @@ namespace Elsa.Activities.Http.Receiving;
 
 /// <summary>Matches authored module routes and sends their bounded payload through the generic request port.</summary>
 internal sealed class HttpWorkflowRequestHandler(
-    HttpWorkflowTriggerIndex index, HttpWorkflowDelivery delivery, WorkflowHttpEndpointSettings settings, TimeProvider? time = null)
+    HttpWorkflowTriggerIndex index, HttpWorkflowDelivery delivery, HttpEndpointAuthorization authorization,
+    WorkflowHttpEndpointSettings settings, TimeProvider? time = null)
 {
     private const int MaxPayloadBytes = 15 * 1024 * 1024;
 
@@ -49,6 +50,8 @@ internal sealed class HttpWorkflowRequestHandler(
         context.RequestAborted = drop.Token;
         try
         {
+            if (route.Options.Protection is { } protection && !await authorization.AuthorizeAsync(context, protection)) return;
+
             var decoded = (request.PathBase + request.Path).Value ?? "";
             var path = decoded.StartsWith(basePath, StringComparison.OrdinalIgnoreCase) ? decoded : sent;
             var result = await HttpWorkflowRequestReader.ReadAsync(request, match, path[basePath.Length..].Trim('/'),

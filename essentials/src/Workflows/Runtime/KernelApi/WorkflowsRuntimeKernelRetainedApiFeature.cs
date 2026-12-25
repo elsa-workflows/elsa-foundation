@@ -7,7 +7,6 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Runtime.Api.Authorization;
-using Elsa.Workflows.Runtime.Api.Capabilities;
 using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Services;
@@ -44,6 +43,8 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
     // Keep historic endpoint ownership and capability contributor identities stable.
     internal const string RouteOwner = "WorkflowsRuntimeKernelApi";
 
+    internal const string CapabilityId = "elsa.api.runtime";
+
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddRetainedRuntimeHttpServices();
@@ -57,19 +58,29 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
     {
         ConfigureKernelServices(services);
         services.AddScoped<IWorkflowRetainedRunSource>(serviceProvider => serviceProvider.GetRequiredService<KernelRunReader>());
-        var links = RuntimeApiCapabilities.StaticDeclaration.Links.Where(link => link.Rel is
-            "workflow-executables" or "workflow-executable" or "workflow-executable-provenance" or
-            "workflow-activation-slots" or "workflow-activation-slot" or "workflow-instances" or "workflow-instances-page" or
-            "workflow-instance" or "activity-execution" or "activity-execution-value-evidence" or "activity-execution-value-payload").ToList();
-        links.Add(new("activity-executions", "runtime/workflows/instances/{workflowExecutionId}/activity-executions", templated: true));
-        links.Add(new("runtime-persistence-mode", KernelPersistenceMode.Route));
-        // Native member paths split on '.', so publishing refuses a member that contains a dot or is empty
-        // (NativeExecutableMapper.RequireSegment). Studio reads this link to refuse such a name while authoring (#6692).
-        // It states a fact about this host and is never followed; its href only names where the refusal happens. It sits
-        // here because the kernel host features advertise their runtime routes through this feature: a kernel shell
-        // without it would only lose the authoring-time warning, and publishing still refuses such a member.
-        links.Add(new(MemberPathsSplitOnDotRelation, "runtime/workflows/executables"));
-        services.AddApiCapability(new ApiCapabilityDeclaration(RuntimeApiCapabilities.CapabilityId, 1, links, FeatureName));
+        ApiCapabilityLink[] links =
+        [
+            new("workflow-executables", "runtime/workflows/executables"),
+            new("workflow-executable", "runtime/workflows/executables/{artifactId}", templated: true),
+            new("workflow-executable-provenance", "runtime/workflows/executables/{artifactId}/provenance", templated: true),
+            new("workflow-activation-slots", "runtime/workflows/activation-slots/{definitionId}", templated: true),
+            new("workflow-activation-slot", "runtime/workflows/activation-slots/{definitionId}/{slotName}", templated: true),
+            new("workflow-instances", "runtime/workflows/instances"),
+            new("workflow-instances-page", "runtime/workflows/instances/page"),
+            new("workflow-instance", "runtime/workflows/instances/{workflowExecutionId}", templated: true),
+            new("activity-executions", "runtime/workflows/instances/{workflowExecutionId}/activity-executions", templated: true),
+            new("activity-execution", "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}", templated: true),
+            new("activity-execution-value-evidence", "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}", templated: true),
+            new("activity-execution-value-payload", "runtime/workflows/instances/{workflowExecutionId}/activity-executions/{activityExecutionId}/value-evidence/{evidenceId}/payload", templated: true),
+            new("runtime-persistence-mode", KernelPersistenceMode.Route),
+            // Native member paths split on '.', so publishing refuses a member that contains a dot or is empty
+            // (NativeExecutableMapper.RequireSegment). Studio reads this link to refuse such a name while authoring (#6692).
+            // It states a fact about this host and is never followed; its href only names where the refusal happens. It sits
+            // here because the kernel host features advertise their runtime routes through this feature: a kernel shell
+            // without it would only lose the authoring-time warning, and publishing still refuses such a member.
+            new(MemberPathsSplitOnDotRelation, "runtime/workflows/executables")
+        ];
+        services.AddApiCapability(new ApiCapabilityDeclaration(CapabilityId, 1, links, FeatureName));
         services.AddApiCapabilitySource<OptionalRuntimeRoutesCapability>();
     }
 
@@ -139,19 +150,24 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
             services.GetService<IPermissionCatalog>()?.Find(WorkflowRuntimePermissions.WorkflowPublishingRead) is not null);
     }
 
+    private sealed class SelectedRunDeletionAvailable;
+
     private sealed class OptionalRuntimeRoutesCapability(IServiceProvider services) : IApiCapabilitySource
     {
         public ValueTask<IReadOnlyCollection<ApiCapabilityDeclaration>> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
         {
             var (execute, delete, inputSources) = GetOptionalRoutes(services);
-            var links = RuntimeApiCapabilities.StaticDeclaration.Links.Where(link =>
-                (execute && link.Rel == "workflow-execute") ||
-                (inputSources && link.Rel == "workflow-executable-input-sources")).ToList();
+            var links = new List<ApiCapabilityLink>();
+            if (execute)
+                links.Add(new("workflow-execute", "runtime/workflows/executables/{artifactId}/execute", templated: true));
+            if (inputSources)
+                links.Add(new("workflow-executable-input-sources",
+                    "runtime/workflows/executables/{artifactId}/source-references/{sourceReferenceId}/input-sources", templated: true));
             if (delete)
                 links.Add(new("workflow-instance-delete", "runtime/workflows/instances/{workflowExecutionId}", templated: true));
             return ValueTask.FromResult<IReadOnlyCollection<ApiCapabilityDeclaration>>(links.Count == 0
                 ? []
-                : [new(RuntimeApiCapabilities.CapabilityId, 1, links, FeatureName)]);
+                : [new(CapabilityId, 1, links, FeatureName)]);
         }
     }
 }

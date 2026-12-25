@@ -1,12 +1,10 @@
 using CShells.Features;
 using Elsa.Events.Core.Extensions;
-using Elsa.Http.Core.Authorization;
 using Elsa.Http.Core.Faults;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Primitives.Extensions;
 using Elsa.Tasks.Core;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Elsa.Workflows.Runtime.Http.Authorization;
 using Elsa.Workflows.Runtime.Http.Faults;
 using Elsa.Workflows.Runtime.Http.Routes;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,16 +20,13 @@ namespace Elsa.Workflows.Runtime.Http;
 [ShellFeature(
     name: "WorkflowsRuntimeStandaloneHttp",
     DisplayName = "Workflow Standalone HTTP",
-    Description = "Provides standalone HTTP route projection, authorization and fault handling without the workflow runner.",
+    Description = "Provides standalone HTTP route projection and fault handling without the workflow runner.",
     DependsOn = new object[] { "Http", "Tasks" }
 )]
 public sealed class WorkflowsRuntimeStandaloneHttpFeature : IShellFeature
 {
     [ManifestSetting(DisplayName = "Fault handler type", Description = "CLR type name of the HTTP endpoint fault handler implementation.", Category = "Services", Advanced = true)]
     public string FaultHandlerType { get; set; } = typeof(HttpEndpointFaultHandler).GetSimpleAssemblyQualifiedName();
-
-    [ManifestSetting(DisplayName = "Authorization handler type", Description = "CLR type name of the HTTP endpoint authorization handler implementation.", Category = "Services", Advanced = true)]
-    public string AuthorizationHandlerType { get; set; } = typeof(AuthenticationBasedHttpEndpointAuthorizationHandler).GetSimpleAssemblyQualifiedName();
 
     [ManifestSetting(DisplayName = "Route table convergence interval (seconds)", Description = "Seconds between checks for changed reservations on other nodes.", Category = "Runtime", DefaultValue = "5")]
     public double RouteTableConvergenceIntervalSeconds { get; set; } = 5;
@@ -41,13 +36,8 @@ public sealed class WorkflowsRuntimeStandaloneHttpFeature : IShellFeature
 
     public void ConfigureServices(IServiceCollection services)
     {
-        // AuthenticationBasedHttpEndpointAuthorizationHandler needs IAuthorizationService. Hosts that enable
-        // this feature without FoundationIdentityAbstractions still have to resolve that handler when the
-        // standalone HTTP trigger middleware is constructed.
-        services.AddAuthorization();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IIngressReservationPolicy, HttpIngressReservationPolicy>());
         services.AddScoped(typeof(IHttpEndpointFaultHandler), FaultHandlerType.GetLoadedType());
-        services.AddScoped(typeof(IHttpEndpointAuthorizationHandler), AuthorizationHandlerType.GetLoadedType());
 
         // Startup and reservation commits serialize route-table refreshes. Each refresh opens a fresh scope.
         services.TryAddSingleton<IHttpEndpointRouteTableSynchronizer, HttpEndpointRouteTableSynchronizer>();

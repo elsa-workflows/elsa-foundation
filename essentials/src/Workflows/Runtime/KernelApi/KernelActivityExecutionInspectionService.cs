@@ -15,7 +15,7 @@ internal sealed class KernelActivityExecutionInspectionService(KernelRunReader r
         if (await runs.GetAsync(request.WorkflowExecutionId, cancellationToken) is not { } run) return null;
         if (!await authorization.CanInspectStructureAsync(run.State, cancellationToken) ||
             await timeline.OpenAsync(run, upperRevision: null, request.ActivityExecutionId, cancellationToken) is not { } snapshot ||
-            await snapshot.Activities.FindAsync(request.WorkflowExecutionId, request.ActivityExecutionId, cancellationToken) is not { } activity)
+            snapshot.Activities.Find(request.ActivityExecutionId) is not { } activity)
             return null;
 
         var shown = await NamedAsync(activity, run, cancellationToken) with { ValueSnapshots = await values.ListAsync(run, activity, cancellationToken) };

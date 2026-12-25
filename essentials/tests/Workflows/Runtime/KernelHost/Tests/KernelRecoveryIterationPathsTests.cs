@@ -202,7 +202,7 @@ public sealed class KernelRecoveryIterationPathsTests
         var state = Nested();
         var owner = state.Frames["f2"];
         if (registrationKind == "other-frame-type")
-            owner.ActivityType = "Kernel.Native.HostedComposite:Elsa.While";
+            owner.ActivityType = "HostedComposite:Elsa.While";
 
         Assert.Equal(expected, InstalledComposites.ProjectRecoveryPosition(services, registration, owner, state.Frames["f3"]));
         Assert.Equal(0, creations);

@@ -6,7 +6,7 @@ import { buildInputInspectionRows, inputRuntimeSnapshot, readDeclaredActivityInp
 import type { ActivityCatalogItem, ActivityExecutionInspection, ActivityExecutionStateSummary } from "../workflow-model/workflowTypes";
 import type { loadExecutionScope } from "../runs/activities/executionScope";
 import { readVisibleActivityExecutions } from "../runs/activities/scopedExecutionEvidence";
-import { canAutomaticallyResolveValue, runtimeValueContextId, runtimeValuePayloadKey, type PreparedRuntimeValue } from "../runs/activities/RuntimeValueEvidence";
+import { canAutomaticallyResolveValue, runtimeValueContextId, type PreparedRuntimeValue } from "../runs/activities/RuntimeValueEvidence";
 
 export interface PreparedAttachedExecution {
   /** Observation revision captured while preparing this selection. */
@@ -44,9 +44,8 @@ export async function prepareAttachedExecution(context: StudioEndpointContext, w
   }
   const pagePromise = execution && !page ? browseActivityExecutions(context, workflowExecutionId, { executableNodeId: execution.executableNodeId,
     ...(ancestorId ? { ancestorActivityExecutionId: ancestorId } : {}), anchorActivityExecutionId: execution.activityExecutionId }, signal) : Promise.resolve(page);
-  const scopePagePromise = owner ? Promise.resolve(scope.pages.get(owner.activityExecutionId)
-    ?? browseActivityExecutions(context, workflowExecutionId, { executableNodeId: owner.executableNodeId,
-      parentActivityExecutionId: owner.parentActivityExecutionId ?? undefined, anchorActivityExecutionId: owner.activityExecutionId }, signal)) : Promise.resolve(undefined);
+  const scopePagePromise = owner ? browseActivityExecutions(context, workflowExecutionId, { executableNodeId: owner.executableNodeId,
+      parentActivityExecutionId: owner.parentActivityExecutionId ?? undefined, anchorActivityExecutionId: owner.activityExecutionId }, signal) : Promise.resolve(undefined);
   const canvasPromise = visibleNodeIds ? readVisibleActivityExecutions(context, workflowExecutionId,
     visibleNodeIds.flatMap(id => graph.factsByNodeId.get(id)?.executableNodeId ?? []), ancestorId, selected, signal) : null;
   const inspectionPromise = execution ? Promise.resolve(scope.inspections.find(item => item.activityExecutionId === execution!.activityExecutionId)
@@ -68,12 +67,12 @@ export async function prepareAttachedExecution(context: StudioEndpointContext, w
       evaluations: snapshots.filter(item => item.subject === "ActivityInput")
     }).flatMap(row => inputRuntimeSnapshot(row) ?? []);
     const visibleValues = [...inputs, ...snapshots.filter(item => item.subject === "ActivityOutput")];
-    await Promise.all([...new Map(visibleValues.filter(canAutomaticallyResolveValue).map(snapshot => [runtimeValuePayloadKey(snapshot), snapshot])).values()].map(async snapshot => {
-      const key = runtimeValuePayloadKey(snapshot);
+    await Promise.all([...new Map(visibleValues.filter(canAutomaticallyResolveValue).map(snapshot => [snapshot.evidenceId, snapshot])).values()].map(async snapshot => {
+      const key = snapshot.evidenceId;
       if (values.has(key)) return;
       try {
         const response = await getActivityExecutionValuePayload(context, workflowExecutionId, inspection.activityExecutionId,
-          snapshot.evidenceId!.trim(), snapshot.captureMode, signal);
+          snapshot.evidenceId, signal);
         values.set(key, { status: "ready", payload: response.payload });
       } catch (error) {
         const status = typeof error === "object" && error !== null && "status" in error ? Number(error.status) : 0;

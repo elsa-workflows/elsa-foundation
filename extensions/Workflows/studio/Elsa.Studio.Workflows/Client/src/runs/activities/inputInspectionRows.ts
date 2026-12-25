@@ -34,11 +34,7 @@ export type InputInspectionState =
   | "legacyIdentity"
   | "redacted"
   | "permissionHidden"
-  | "metadataOnly"
-  | "unavailable"
-  | "unsupported"
-  | "truncated"
-  | "failedEvaluation";
+  | "unavailable";
 
 export interface InputInspectionRow {
   rowKey: string;
@@ -70,8 +66,8 @@ interface InputBucket {
 }
 
 /**
- * Correlates only new-contract records that carry the stable activity input ReferenceKey.
- * Keyless compatibility records remain honest, independent rows; display names are never a join key.
+ * Correlates records by the stable activity input ReferenceKey. A declaration or binding without one
+ * gets its own row; display names are never a join key.
  */
 export function buildInputInspectionRows({
   declarations = [],
@@ -111,23 +107,9 @@ export function buildInputInspectionRows({
     else legacyRows.push(legacyRow(`binding:${legacyIndex++}`, binding.inputName || "Unknown input", undefined, { compiledBinding: binding }));
   }
 
-  const legacyEvidence = new Map<string, ActivityExecutionInspectionValueSnapshot[]>();
   for (const evaluation of evaluations) {
     const inputKey = normalizeKey(evaluation.inputKey);
     if (inputKey) bucketFor(inputKey).evaluations.push(evaluation);
-    else {
-      const identity = evaluation.name || "Unknown input";
-      legacyEvidence.set(identity, [...(legacyEvidence.get(identity) ?? []), evaluation]);
-    }
-  }
-
-  for (const [name, records] of legacyEvidence) {
-    const ordered = orderEvaluations(records);
-    legacyRows.push(legacyRow(`evidence:${legacyIndex++}`, name, runtimeType(ordered.at(-1)), {
-      evaluations: ordered,
-      latestEvaluation: ordered.at(-1),
-      states: ["orphanEvidence", ...evaluationStates(ordered)]
-    }));
   }
 
   const rows: InputInspectionRow[] = [];
@@ -221,54 +203,11 @@ function deriveStates({
 }
 
 function evaluationStates(evaluations: ActivityExecutionInspectionValueSnapshot[]): InputInspectionState[] {
-  const states: InputInspectionState[] = [];
-  for (const evaluation of evaluations) {
-    const access = (evaluation.accessState ?? evaluation.access)?.toLowerCase();
-    const state = (evaluation.captureState ?? evaluation.state)?.replace(/[^a-z]/gi, "").toLowerCase();
-    const snapshotKind = evaluation.snapshot?.kind.toLowerCase();
-    if (access === "redacted" || snapshotKind === "redacted") states.push("redacted");
-    if (access === "unavailable" || state === "unavailable") states.push("unavailable");
-    if (access === "permissionhidden" || access === "permission-hidden" || snapshotKind === "permissionhidden") states.push("permissionHidden");
-    if (state === "metadataonly") states.push("metadataOnly");
-    if (snapshotKind === "unsupported") states.push("unsupported");
-    if (snapshotKind === "truncated") states.push("truncated");
-    if (evaluation.failure) states.push("failedEvaluation");
-  }
-  return uniqueStates(states);
+  return evaluations.flatMap(({ accessState }) => accessState === "redacted" || accessState === "unavailable" ? [accessState] : []);
 }
 
 function orderEvaluations(evaluations: ActivityExecutionInspectionValueSnapshot[]) {
-  const seenEvaluationIds = new Set<string>();
-  return evaluations
-    .map((evaluation, index) => ({ evaluation, index }))
-    .sort((left, right) => compareEvaluations(left.evaluation, right.evaluation) || left.index - right.index)
-    .filter(({ evaluation }) => {
-      const evaluationId = normalizeKey(evaluation.evaluationId);
-      if (!evaluationId) return true;
-      if (seenEvaluationIds.has(evaluationId)) return false;
-      seenEvaluationIds.add(evaluationId);
-      return true;
-    })
-    .map(({ evaluation }) => evaluation);
-}
-
-function compareEvaluations(left: ActivityExecutionInspectionValueSnapshot, right: ActivityExecutionInspectionValueSnapshot) {
-  const leftSequence = evaluationSequence(left);
-  const rightSequence = evaluationSequence(right);
-  if (typeof leftSequence === "number" && typeof rightSequence === "number" && leftSequence !== rightSequence) {
-    return leftSequence - rightSequence;
-  }
-  if (typeof leftSequence === "number" && typeof rightSequence !== "number") return -1;
-  if (typeof leftSequence !== "number" && typeof rightSequence === "number") return 1;
-  return Date.parse(left.capturedAt) - Date.parse(right.capturedAt);
-}
-
-export function evaluationSequence(evaluation: ActivityExecutionInspectionValueSnapshot) {
-  return evaluation.evaluationSequence ?? evaluation.sequence;
-}
-
-export function evaluationPhase(evaluation: ActivityExecutionInspectionValueSnapshot) {
-  return evaluation.evaluationPhase ?? evaluation.phase;
+  return [...evaluations].sort((left, right) => Date.parse(left.capturedAt) - Date.parse(right.capturedAt));
 }
 
 function runtimeType(evaluation: ActivityExecutionInspectionValueSnapshot | undefined) {

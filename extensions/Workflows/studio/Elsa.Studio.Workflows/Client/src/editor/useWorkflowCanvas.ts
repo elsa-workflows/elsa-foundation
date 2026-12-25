@@ -33,7 +33,6 @@ import type { WorkflowEdge, WorkflowErrorInput } from "./editorTypes";
 import { editorCommandHistory, forgetRemovedNodes, type OrdinaryWorkflowEditHistory, type WorkflowDraftRecipe } from "./workflowDocument";
 import { planActivityDrop } from "./addActivityRouting";
 import type { ScopeFrame } from "../workflow-model/workflowAdapter";
-import { observeReusableActivity } from "../runs/activities/reusableActivityObservability";
 import {
   useGraphCanvasInteractions,
   type GraphCanvasCommitOptions,
@@ -218,11 +217,6 @@ export function useWorkflowCanvas({
     }, options?.removedNodeIds ? editorCommandHistory : undefined);
   }, [catalogByVersion, isUnsupportedDesigner, editDraft, mode, readOnly]);
 
-  const observeReusablePlacement = useCallback((activity: ActivityCatalogItem) => {
-    if (!activity.activityDefinitionVersionId) return;
-    observeReusableActivity({ event: "placement", surface: "workflow-designer", outcome: "ready" });
-  }, []);
-
   // In a BPMN scope a catalog placement creates a task/subProcess ELEMENT bound to a fresh ActivityNode:
   // the element becomes the canvas node (its id is the elementId) and the activity lands in the
   // Bpmn.Activities slot via the canvas sync.
@@ -271,7 +265,6 @@ export function useWorkflowCanvas({
         ({ draft: current }) => current ? { ...current, state: { ...current.state, rootActivity: next } } : null,
         next.nodeId
       );
-      observeReusablePlacement(activity);
       return next;
     }
 
@@ -301,7 +294,6 @@ export function useWorkflowCanvas({
       }, draft?.state.rootActivity?.nodeId ?? null);
       setError("");
       setStatus(`Wrapped root in ${getActivityDisplay(activity)}`);
-      observeReusablePlacement(activity);
       return null;
     }
 
@@ -339,9 +331,8 @@ export function useWorkflowCanvas({
       setStatus(`Replaced ${plan.slot.label} content`);
     }
 
-    observeReusablePlacement(activity);
     return next;
-  }, [readOnly, isOfferedActivity, addCatalogActivityToBpmn, catalogByVersion, draft?.state.rootActivity, frames, isBpmnDesigner, isUnsupportedDesigner, editDraftAndSelect, observeReusablePlacement, resetToRoot, pinLayout, setError, setStatus]);
+  }, [readOnly, isOfferedActivity, addCatalogActivityToBpmn, catalogByVersion, draft?.state.rootActivity, frames, isBpmnDesigner, isUnsupportedDesigner, editDraftAndSelect, resetToRoot, pinLayout, setError, setStatus]);
 
   const resolveRemovedActivityNodeIds = useCallback((deletedNodes: Node<WorkflowNodeData>[]) =>
     collectRemovedGraphNodeIds(
@@ -370,8 +361,7 @@ export function useWorkflowCanvas({
       ? (source, target) => createBpmnFlowEdge(source, target) as WorkflowEdge
       : createWorkflowEdge,
     resolveRemovedActivityNodeIds,
-    onStatus: setStatus,
-    onActivityPlaced: observeReusablePlacement
+    onStatus: setStatus
   });
   const { stampCanvasNode } = interactions;
   stampCanvasNodeRef.current = stampCanvasNode;

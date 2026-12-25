@@ -186,7 +186,7 @@ internal sealed class MemoryTestRunTargetStore(TimeProvider timeProvider) : ITes
     {
         var dispatch = result.Dispatch;
         var projection = new WorkflowExecutionStartDispatchResult(dispatch.WorkflowExecutionId, dispatch.PinnedExecutable,
-            dispatch.CommandDispatch, dispatch.Agent, dispatch.PinnedSource)
+            dispatch.CommandDispatch, dispatch.PinnedSource)
             { TestRunHeldReply = reply };
         return result with { Dispatch = projection };
     }

@@ -198,7 +198,6 @@ internal sealed class WorkflowReadRunTool(
                 selected = new
                 {
                     activityExecutionId, summary = Summary(execution.Summary), parentActivityExecutionId = execution.ParentActivityExecutionId,
-                    schedulingActivityExecutionId = execution.SchedulingActivityExecutionId, attemptNumber = execution.AttemptNumber,
                     incidents = execution.Incidents.Take(tier.Incidents).Select(incident => Incident(incident, tier.MessageChars)).ToArray(),
                     incidentsTruncated = execution.Incidents.Count > tier.Incidents,
                     values, valueCount = execution.Values.Count, valuesTruncated = execution.Values.Count > values.Length,
@@ -281,7 +280,7 @@ internal sealed class WorkflowReadRunTool(
     private static object Summary(WorkflowRunInspectionActivitySummary activity) => new
     {
         activityExecutionId = activity.ActivityExecutionId, executableNodeId = activity.ExecutableNodeId, authoredActivityId = activity.AuthoredActivityId,
-        activityType = activity.ActivityType, activityTypeVersion = activity.ActivityTypeVersion, status = activity.Status, subStatus = activity.SubStatus,
+        activityType = activity.ActivityType, activityTypeVersion = activity.ActivityTypeVersion, status = activity.Status,
         executionSequence = activity.ExecutionSequence, scheduledAt = activity.ScheduledAt, startedAt = activity.StartedAt, completedAt = activity.CompletedAt,
         outcomes = activity.OutcomeNames.Take(OutcomeLimit).ToArray(), outcomesTruncated = activity.OutcomeNames.Count > OutcomeLimit,
         incidentCount = activity.IncidentCount

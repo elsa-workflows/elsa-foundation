@@ -51,8 +51,6 @@ flowchart LR
 The dependency arrows only ever point **into** the seams (down onto `.Core`). Neither seam points at
 the other. That invariant is the whole game (see [the rules behind this](#the-rules-behind-this)).
 
-> *Good to know:* a deferred allow-list entry (`ArchitectureGuardTests.DeferredRuntimeDesignReferences`) remains, although `Elsa.Workflows.Runtime.JavaScript` no longer references `Elsa.Workflows.Design.Core`.
-
 ## The seam map
 
 The domain splits into two co-equal sub-domains, each with its own seam:

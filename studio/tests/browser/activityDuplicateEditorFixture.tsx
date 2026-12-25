@@ -346,7 +346,6 @@ export function createEditorContext(live?: { status: string; disconnected: boole
   const runCanvas = new URLSearchParams(window.location.search).get("run-canvas");
   const runExpiresAt = new URLSearchParams(window.location.search).get("run-expires-at");
   const hostPersistenceMode = new URLSearchParams(window.location.search).get("host-persistence-mode");
-  const iterationFixture = new URLSearchParams(window.location.search).has("iteration-provenance");
   const motionFixture = new URLSearchParams(window.location.search).has("execution-motion");
   const paletteFixtures: ActivityCatalogItem[] = new URLSearchParams(window.location.search).has("palette-context") ? [
     bpmnActivity,
@@ -377,19 +376,12 @@ export function createEditorContext(live?: { status: string; disconnected: boole
     getChildSlots(node, catalog).forEach(slot => slot.activities.forEach(child => visit(child, node.nodeId)));
   };
   visit(draft.state.rootActivity!, null);
-  const predecessors = new Map<string, string>();
-  for (const { node } of runtimeNodes) for (const slot of getChildSlots(node, catalog))
-    slot.activities.forEach((child, index) => { if (index > 0) predecessors.set(child.nodeId, slot.activities[index - 1].nodeId); });
   const records = runtimeNodes.flatMap(({ node, parent }) => Array.from({ length: runCanvas === "repeated" && node.nodeId === "write-one" ? 10 : 1 }, (_, index) => ({
     activityExecutionId: `activity-exec-${node.nodeId}${runCanvas === "repeated" && node.nodeId === "write-one" ? `-${index + 1}` : ""}`,
     workflowExecutionId: "editor-execution", executableNodeId: `exec-${node.nodeId}`, authoredActivityId: node.nodeId,
     activityType: catalog.find(item => item.activityVersionId === node.activityVersionId)?.activityTypeKey ?? "unknown", activityTypeVersion: "1.0.0",
     parentActivityExecutionId: parent ? `activity-exec-${parent}` : null,
-    ...(iterationFixture && node.nodeId === "write-one" ? { iterationId: `iteration-${index + 1}`,
-      provenance: { parentActivityExecutionId: parent ? `activity-exec-${parent}` : null, iterationId: `iteration-${index + 1}` } } : {}),
-    ...(motionFixture ? { outcomeNames: ["Done"], provenance: { parentActivityExecutionId: parent ? `activity-exec-${parent}` : null,
-      schedulingActivityExecutionId: `activity-exec-${predecessors.get(node.nodeId) ?? parent}`,
-      schedulingCause: draft.state.rootActivity?.structure?.kind === "elsa.sequence.structure" ? "ActivityCompletion" : "continuation" } } : {}),
+    ...(motionFixture ? { outcomeNames: ["Done"] } : {}),
     scheduledAt: "2026-10-27T10:00:00Z", status: runCanvas === "incident" && node.nodeId === "write-two" ? "Faulted" : "Completed", metadata: {}, position: index + 1
   })));
   const observedRecords = () => records.filter(record => !motionFixture || live?.status !== "Running" || record.authoredActivityId === draft.state.rootActivity?.nodeId || record.authoredActivityId === "write-one")
@@ -434,6 +426,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
                   ] : []),
                   { rel: "workflow-executable", href: "runtime/workflows/executables/{artifactId}", templated: true },
                   { rel: "activity-execution", href: "runtime/workflows/instances/{workflowExecutionId}/activities/{activityExecutionId}", templated: true },
+                  { rel: "activity-execution-value-payload", href: "fixture-values/{evidenceId}", templated: true },
                   { rel: "activity-executions", href: "runtime/workflows/instances/{workflowExecutionId}/activity-executions", templated: true }
                 ] }
               ] : []),
@@ -535,8 +528,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
             && (!ancestor || record.parentActivityExecutionId === ancestor));
           const anchor = query.get("anchorActivityExecutionId");
           const items = filtered.map((execution, index) => ({ execution, position: index + 1,
-            ...(execution.iterationId ? { iterationPosition: index + 1 } : {}),
-            ...(motionFixture ? { attempt: null } : {}), previousActivityExecutionId: filtered[index - 1]?.activityExecutionId ?? null, nextActivityExecutionId: filtered[index + 1]?.activityExecutionId ?? null }));
+            previousActivityExecutionId: filtered[index - 1]?.activityExecutionId ?? null, nextActivityExecutionId: filtered[index + 1]?.activityExecutionId ?? null }));
           return { totalCount: items.length, previousCursor: null, nextCursor: null,
             items: query.get("limit") === "1" ? [anchor ? items.find(item => item.execution.activityExecutionId === anchor) : items.at(-1)].filter(Boolean) : items };
         }
@@ -545,13 +537,16 @@ export function createEditorContext(live?: { status: string; disconnected: boole
           const execution = observedRecords().find(record => record.activityExecutionId === id);
           if (!execution) throw new Error("Unknown activity execution");
           return { ...execution, executionSequence: execution.position,
-            provenance: execution.provenance ?? { parentActivityExecutionId: execution.parentActivityExecutionId, metadata: {} },
-            incidents: runCanvas === "incident" && execution.authoredActivityId === "write-two" ? [incident] : [], outcomeNames: execution.status !== "Completed" ? [] : ["Done"], valueSnapshots: [{ name: "Text", inputKey: "text", subject: "ActivityInput",
-              captureMode: "DiagnosticSnapshot", snapshot: { kind: "string", preview: `Current: ${execution.position}` },
+            incidents: runCanvas === "incident" && execution.authoredActivityId === "write-two" ? [incident] : [], outcomeNames: execution.status !== "Completed" ? [] : ["Done"], valueSnapshots: [{ evidenceId: `Current: ${execution.position}`, name: "Text", inputKey: "text", subject: "ActivityInput",
+              captureMode: "Payload", accessState: "resolutionAvailable",
               capturedAt: execution.scheduledAt, captureReason: "Captured by fixture policy", isSensitive: false, metadata: {} },
-              ...(live?.status === "Completed" ? [{ name: "Receipt", outputKey: "receipt", subject: "ActivityOutput", captureMode: "DiagnosticSnapshot",
-                snapshot: { kind: "string", preview: `Completion receipt: ${execution.position}` }, capturedAt: execution.scheduledAt,
+              ...(live?.status === "Completed" ? [{ evidenceId: `Completion receipt: ${execution.position}`, name: "Receipt", outputKey: "receipt", subject: "ActivityOutput",
+                captureMode: "Payload", accessState: "resolutionAvailable", capturedAt: execution.scheduledAt,
                 captureReason: "Captured on completion", isSensitive: false, metadata: {} }] : [])] };
+        }
+        if (runCanvas && url.startsWith("/fixture-values/")) {
+          const evidenceId = decodeURIComponent(url.split("/").at(-1)!);
+          return { evidenceId, payload: evidenceId };
         }
         if (runCanvas && url === "/publishing/test-runs/editor-test") return runView;
         if (runCanvas && url === "/publishing/test-runs/editor-test/waits") return { waits: [] };

@@ -571,7 +571,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     await retry.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
                 Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Duplicate), repeated.CommandDispatchStatus);
                 Assert.Equal(id, repeated.WorkflowExecutionId);
-                Assert.Equal(id, repeated.AgentId);
                 Assert.Equal(flowchart.Identity.ArtifactId, repeated.ArtifactId);
                 Assert.Equal(flowchart.Identity.ArtifactHash, repeated.ArtifactHash);
                 Assert.Equal(WorkflowActivationSlotIdentity.Create(flowchart.Identity.DefinitionId, "default"), repeated.SlotId);
@@ -619,7 +618,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 Assert.Equal("Finished", volatileResult.ActorStatus);
                 Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), volatileResult.CommandDispatchStatus);
                 Assert.Null(volatileResult.WorkflowExecutionId);
-                Assert.Null(volatileResult.AgentId);
                 Assert.Null(await read.GetAsync(scope, new(volatileResult.EnvelopeId), token));
                 using (var response = await ReadRunAsync(volatileResult.EnvelopeId))
                     Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);

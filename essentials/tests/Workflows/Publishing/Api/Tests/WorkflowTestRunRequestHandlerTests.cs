@@ -1325,8 +1325,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
                 request.ArtifactId, request.SourceSelection, request.ProvenanceRequirement, requiredScope, cancellationToken);
             var id = Guid.NewGuid().ToString("N");
             var now = time.GetUtcNow();
-            return new(id, executable.Identity, new(id, id, WorkflowExecutionCommandDispatchStatus.Accepted, now),
-                new(id, id, "test", WorkflowExecutionActorStatus.Active, WorkflowExecutionActorCapabilities.None, now), source);
+            return new(id, executable.Identity, new(id, id, WorkflowExecutionCommandDispatchStatus.Accepted, now), source);
         }
     }
 
@@ -1436,8 +1435,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             var id = request.TestScope!.ScopeId;
             var executable = (await executables.FindAsync(request.ArtifactId, cancellationToken))!;
             var recordedAt = DateTimeOffset.UtcNow;
-            return new(id, executable.Identity, new(id, id, status, recordedAt, reason),
-                new(id, id, "actor-foundation", WorkflowExecutionActorStatus.Active, WorkflowExecutionActorCapabilities.None, recordedAt));
+            return new(id, executable.Identity, new(id, id, status, recordedAt, reason));
         }
 
         public override ValueTask<WorkflowDirectTestRunObservation?> ObserveAsync(WorkflowTestScopeRecord scope,

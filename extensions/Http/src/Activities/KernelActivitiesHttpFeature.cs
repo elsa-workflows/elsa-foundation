@@ -69,6 +69,10 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         services.AddActivity<WriteHttpResponse>();
         services.AddActivity<SendHttpRequest>();
         services.AddActivityKeys(HttpWorkflowKeys.Namespace);
+        // The host's own schemes and policies apply; these calls only add the services that a host without any would lack.
+        services.AddAuthenticationCore();
+        services.AddAuthorization();
+        services.TryAddSingleton<HttpEndpointAuthorization>();
         services.TryAddSingleton<HttpWorkflowTriggerIndex>();
         services.AddSingleton<ITriggerIndex>(provider => provider.GetRequiredService<HttpWorkflowTriggerIndex>());
         services.AddKeyedSingleton<ITriggerIndex>(TriggerReach.Request,

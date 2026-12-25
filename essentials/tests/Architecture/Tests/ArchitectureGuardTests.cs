@@ -13,11 +13,6 @@ public sealed partial class ArchitectureGuardTests
         "Microsoft.Extensions.Options"
     ];
 
-    private static readonly HashSet<(string Project, string Reference)> DeferredRuntimeDesignReferences =
-    [
-        ("Elsa.Workflows.Runtime.JavaScript", "Elsa.Workflows.Design.Core")
-    ];
-
     [Fact]
     public void Solution_has_no_global_layer_marker_folders()
     {
@@ -244,7 +239,6 @@ public sealed partial class ArchitectureGuardTests
                 .Where(reference =>
                     reference.Name.StartsWith("Elsa.Workflows.Design.", StringComparison.Ordinal) ||
                     reference.Name.StartsWith("Elsa.Activities.Design.", StringComparison.Ordinal))
-                .Where(reference => !DeferredRuntimeDesignReferences.Contains((project.Name, reference.Name)))
                 .Select(reference => $"{project.Name} -> {reference.Name}"))
             .ToList();
 

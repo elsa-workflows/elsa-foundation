@@ -46,38 +46,6 @@ internal static class ActivityExecutionProblemDetails
             "The run did not record this value, or it is no longer kept.",
             cancellationToken);
 
-    public static Task CursorAsync(
-        HttpContext context,
-        ActivityExecutionHierarchyCursorException exception,
-        CancellationToken cancellationToken) =>
-        exception.Failure switch
-        {
-            ActivityExecutionHierarchyCursorFailure.BindingMismatch => WriteAsync(
-                context,
-                StatusCodes.Status409Conflict,
-                "activity.cursor.binding-mismatch",
-                "Activity execution cursor does not match",
-                "The activity execution hierarchy cursor does not belong to this query or authorization scope.",
-                exception.Metadata,
-                cancellationToken),
-            ActivityExecutionHierarchyCursorFailure.Expired => WriteAsync(
-                context,
-                StatusCodes.Status410Gone,
-                ActivityErrorCodes.CursorExpired,
-                "Activity execution cursor expired",
-                "The activity execution hierarchy snapshot used by this cursor is no longer available.",
-                exception.Metadata,
-                cancellationToken),
-            _ => WriteAsync(
-                context,
-                StatusCodes.Status400BadRequest,
-                ActivityErrorCodes.RequestInvalid,
-                "Invalid activity execution cursor",
-                "The activity execution hierarchy cursor is invalid.",
-                null,
-                cancellationToken)
-        };
-
     /// <summary>A schema write refusal: a 409 with its code, and a detail naming the family and both versions.</summary>
     public static Task SchemaWriteRefusedAsync(HttpContext context, SchemaWriteRefusedException refusal, CancellationToken cancellationToken) =>
         WriteAsync(
@@ -115,7 +83,6 @@ internal static class ActivityExecutionProblemDetails
         string errorCode,
         string title,
         string detail,
-        ActivityExecutionCursorFailureMetadata? cursor,
         CancellationToken cancellationToken)
     {
         var response = new ActivityExecutionProblemDetailsView(
@@ -126,29 +93,11 @@ internal static class ActivityExecutionProblemDetails
             context.Request.Path,
             errorCode,
             context.TraceIdentifier,
-            [],
-            cursor is null
-                ? null
-                : new(
-                    cursor.CursorClass,
-                    cursor.BoundaryBinding.ToString(),
-                    cursor.QueryBinding.ToString(),
-                    cursor.AccessBinding.ToString(),
-                    cursor.Recoverable,
-                    cursor.RecoveryAction));
+            []);
         context.Response.StatusCode = status;
         context.Response.ContentType = "application/problem+json";
         await JsonSerializer.SerializeAsync(context.Response.Body, response, RuntimeHttpJsonContext.WireContext.ActivityExecutionProblemDetailsView, cancellationToken);
     }
-
-    private static Task WriteAsync(
-        HttpContext context,
-        int status,
-        string errorCode,
-        string title,
-        string detail,
-        CancellationToken cancellationToken) =>
-        WriteAsync(context, status, errorCode, title, detail, null, cancellationToken);
 
     private static string Type(string errorCode) =>
         $"https://elsa.dev/problems/{errorCode.Replace('.', '-')}";
