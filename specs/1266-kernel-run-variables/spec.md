@@ -102,7 +102,7 @@ value, or says why the value is not shown.
   failed transiently): the view carries no variables field; Studio shows no Variables tab for it unless the host
   advertises write history.
 - A loop's iteration variables and a reusable activity's own variables are not workflow variables and are not listed.
-  A published activity's Test Run runs the activity's body as its root, so it carries no variables field, as it carries
+  An activity's Test Run runs the activity's body as its root, so it carries no variables field, as it carries
   no workflow outputs.
 
 ### Known limits (accepted at architect confirmation, #6876)

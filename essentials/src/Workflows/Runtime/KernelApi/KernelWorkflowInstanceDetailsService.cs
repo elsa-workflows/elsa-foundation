@@ -46,7 +46,7 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             WorkflowInstanceSummaryView.From(state, canInspectSensitiveValues: canInspectSensitive) with { CanManage = canManage },
             [],
             incidents,
-            run.Header.TestStart?.SourceKind == IPublishedActivityTestRunReader.SourceKind
+            IPublishedActivityTestRunReader.IsActivitySource(run.Header.TestStart?.SourceKind)
                 ? Outputs
                 : ProjectOutputs(await runs.ReadTerminalOutputAsync(run, canInspectSensitive, cancellationToken), canInspectSensitive),
             projection?.PersistenceMode,

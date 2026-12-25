@@ -10,16 +10,21 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 public sealed partial class ActivityDraftTestRunServiceTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Published_activity_reconciles_committed_result_and_distinguishes_retirement(bool loseAcknowledgement)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Activity_run_reconciles_committed_result_and_distinguishes_retirement(bool draft, bool loseAcknowledgement)
     {
         var kernel = new PublishedTestRuntime(loseAcknowledgement ? new IOException("Synthetic lost acknowledgement.") : null);
         var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, publishedRuntime: kernel);
         var version = fixture.PublishedVersion!.DefinitionVersionId;
-        var request = new StartActivityVersionTestRun(version, "published-committed");
+        const string key = "activity-committed";
+        Task<ActivityDraftTestRunView> StartAsync() => draft
+            ? fixture.Service.StartAsync(new(fixture.Draft.Id, fixture.Draft.Revision, key))
+            : fixture.Service.StartVersionAsync(new(version, key));
 
-        var pending = await fixture.Service.StartVersionAsync(request);
+        var pending = await StartAsync();
         Assert.Equal("Pending", pending.ResultStatus);
         Assert.Equal(loseAcknowledgement ? "DispatchAmbiguous" : "DispatchAccepted", pending.Status);
         Assert.Null(pending.WorkflowExecutionId);
@@ -30,14 +35,24 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.Equal(pending.TestRunId, kernel.LastRequest.TestScope!.ScopeId);
         Assert.Equal(pending.TestRunId, kernel.LastRequest.SourceSelection!.SourceReferenceId);
 
+        var source = Assert.Single(await fixture.References.ListAllAsync(), item => item.SourceReferenceId == pending.TestRunId);
+        Assert.Equal(pending.RequestedAt, source.CreatedAt);
+        Assert.Equal(fixture.Draft.DefinitionId, source.DefinitionId);
+        Assert.Equal(draft ? "ActivityDraftTestRun" : "ActivityDefinitionVersionTestRun", source.SourceKind);
+        Assert.Equal(draft ? fixture.Draft.Id : version, source.SourceId);
+        Assert.Equal(draft ? "4" : fixture.PublishedVersion.Version, source.SourceVersion);
+        Assert.Equal(new ActivityTestRunSource(source.SourceKind, source.SourceId!, pending.ArtifactId!, source.DefinitionId!, source.DefinitionVersionId!),
+            kernel.LastSource);
+
         var artifact = await fixture.Artifacts.FindAsync(pending.ArtifactId!);
+        Assert.True(IPublishedActivityTestRunReader.IsActivityScope(artifact!.CompatibilityMetadata["runtime.scope"]));
         var ended = fixture.Clock.GetUtcNow();
         kernel.Evidence = new(new WorkflowExecutionState(
-            "actual-kernel-execution", artifact!.Identity, WorkflowExecutionStatus.Completed, null, ended, ended,
+            "actual-kernel-execution", artifact.Identity, WorkflowExecutionStatus.Completed, null, ended, ended,
             ended, ended, null, null, null, new Dictionary<string, string>()),
             "committed-outer", Json("""{"echo":"example","optional":null}"""), "Accepted");
 
-        var available = await fixture.Service.StartVersionAsync(request);
+        var available = await StartAsync();
         Assert.Equal("Available", available.ResultStatus);
         Assert.Equal("Completed", available.Status);
         Assert.Equal("actual-kernel-execution", available.WorkflowExecutionId);
@@ -48,7 +63,9 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.Equal(1, kernel.DispatchCount);
 
         fixture.Clock.Advance(ActivityDraftTestRunService.DefaultRetention);
-        var retained = await fixture.Service.GetVersionByIdempotencyKeyAsync(version, request.IdempotencyKey);
+        var retained = draft
+            ? await fixture.Service.GetByIdempotencyKeyAsync(fixture.Draft.Id, key)
+            : await fixture.Service.GetVersionByIdempotencyKeyAsync(version, key);
         Assert.True(retained.Expiration.SourceReferenceExpired);
         Assert.True(retained.Expiration.EvidenceRetained);
         Assert.Equal("Available", retained.ResultStatus);
@@ -62,11 +79,29 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.Contains(pending.TestRunId,
             await fixture.References.DeleteExpiredOrRetiredAsync(new(), fixture.Clock.GetUtcNow()));
         kernel.Retired = true;
-        var retired = await fixture.Service.StartVersionAsync(request);
+        var retired = await StartAsync();
         Assert.Equal("Expired", retired.ResultStatus);
         Assert.False(retired.Expiration.EvidenceRetained);
         Assert.False(retired.Expiration.SourceReferenceRetained);
         Assert.Equal(1, kernel.DispatchCount);
+    }
+
+    [Fact]
+    public async Task Draft_run_refuses_a_value_of_the_wrong_type_before_dispatch()
+    {
+        var kernel = new PublishedTestRuntime();
+        var contract = new Elsa.Activities.Design.Core.Models.ActivityContract("1",
+            [new("count", "Count", new("Int32"), IsRequired: false, IsNullable: false, null, "elsa.json")], [], []);
+        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), publicContract: contract, publishedRuntime: kernel);
+
+        var refused = await fixture.Service.StartAsync(new(fixture.Draft.Id, fixture.Draft.Revision, "text-count",
+            new Dictionary<string, ActivityDraftTestRunInput> { ["count"] = new("Present", Json("\"text\"")) }));
+
+        Assert.Equal("ValidationRejected", refused.Status);
+        Assert.Equal("Failed", refused.ResultStatus);
+        Assert.Equal("activity.test-run.input-invalid", refused.Failure!.Code);
+        Assert.Equal("count", Assert.Single(refused.Failure.Diagnostics).Location?.ReferenceKey);
+        Assert.False(kernel.WasCalled);
     }
 
     [Fact]
@@ -110,6 +145,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         public bool WasCalled => DispatchCount > 0;
         public int DispatchCount { get; private set; }
         public WorkflowExecutionStartDispatchRequest? LastRequest { get; private set; }
+        public ActivityTestRunSource? LastSource { get; private set; }
 
         public ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request,
             WorkflowExecutableReferenceScope requiredScope, WorkflowExecutionCommandDispatchOptions? dispatchOptions,
@@ -126,8 +162,12 @@ public sealed partial class ActivityDraftTestRunServiceTests
                     WorkflowExecutionActorCapabilities.None, DateTimeOffset.UtcNow)));
         }
 
-        public ValueTask<PublishedActivityTestRunEvidence?> ReadAsync(WorkflowTestScopeRecord scope, string artifactId, string definitionId,
-            string versionId, CancellationToken cancellationToken) => ValueTask.FromResult(Evidence);
+        public ValueTask<PublishedActivityTestRunEvidence?> ReadAsync(WorkflowTestScopeRecord scope, ActivityTestRunSource source,
+            CancellationToken cancellationToken)
+        {
+            LastSource = source;
+            return ValueTask.FromResult(Evidence);
+        }
 
         public bool SupportsTrigger(string driverId) => false;
 
