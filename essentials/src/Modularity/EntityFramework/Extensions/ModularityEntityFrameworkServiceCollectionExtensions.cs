@@ -49,7 +49,8 @@ public static class ModularityEntityFrameworkServiceCollectionExtensions
             new EfPersistenceActivationContextPreparer(
                 configuration,
                 provider.GetRequiredService<CShells.Features.IRuntimeFeatureCatalog>(),
-                provider.GetRequiredService<IEfToolingShellDefaults>()));
+                provider.GetRequiredService<IEfToolingShellDefaults>(),
+                provider.GetService<ISupersededAssemblySource>()));
         return services;
     }
 
