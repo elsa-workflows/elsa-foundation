@@ -26,7 +26,9 @@ interface SplitAction {
   title?: string;
   variant?: "primary" | "default";
   /** Keeps the action focusable while it can't run, and says why. The options stay available. */
-  unavailableReason?: string;
+  disabledReason?: string;
+  /** The action runs. Both buttons do nothing, but keep the focus, which `disabled` takes away. */
+  busy?: boolean;
   onSelect(): void;
 }
 
@@ -83,6 +85,7 @@ function ActionMenu({
 }: OverflowMenuProps & { primaryAction?: SplitAction; disabled?: boolean }) {
   const menuId = useId();
   const splitVariant = primaryAction?.variant ?? "primary";
+  const busy = primaryAction?.busy;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const previousDisabled = useRef(disabled);
@@ -165,6 +168,7 @@ function ActionMenu({
   }
 
   function openAt(index: number) {
+    if (busy) return;
     if (open) focusMenuItem(index);
     else {
       setActiveIndex(index);
@@ -173,7 +177,7 @@ function ActionMenu({
   }
 
   function activate(item: OverflowMenuAction, button: HTMLButtonElement) {
-    if (item.disabled || disabled) return;
+    if (item.disabled || disabled || busy) return;
     if (item.selection?.type !== "checkbox") {
       returnFocus.current = document.activeElement === button ? triggerRef.current : null;
       close();
@@ -213,16 +217,16 @@ function ActionMenu({
     <div className={primaryAction ? "studio-split-button" : "studio-overflow-menu"}
       role={primaryAction ? "group" : undefined} aria-label={primaryAction?.groupLabel}>
       {primaryAction && <StudioButton ref={primaryRef} size="sm" variant={splitVariant}
-        className="studio-split-button-primary" title={primaryAction.unavailableReason ?? primaryAction.title} disabled={disabled}
-        aria-disabled={primaryAction.unavailableReason ? true : undefined} aria-description={primaryAction.unavailableReason}
+        className="studio-split-button-primary" title={primaryAction.disabledReason ?? primaryAction.title} disabled={disabled}
+        aria-disabled={busy || primaryAction.disabledReason ? true : undefined} aria-description={primaryAction.disabledReason}
         onClick={event => {
-          if (primaryAction.unavailableReason) return;
+          if (busy || primaryAction.disabledReason) return;
           returnFocus.current = document.activeElement === event.currentTarget ? primaryRef.current : null;
           primaryAction.onSelect();
         }}>{primaryAction.label}</StudioButton>}
       <StudioButton ref={triggerRef} size="sm" variant={primaryAction ? splitVariant : "default"}
         className={primaryAction ? "studio-split-button-trigger" : triggerClassName ?? "studio-overflow-menu-trigger"}
-        disabled={disabled} aria-label={ariaLabel} title={triggerTitle} aria-haspopup="menu" aria-expanded={open}
+        disabled={disabled} aria-disabled={busy || undefined} aria-label={ariaLabel} title={triggerTitle} aria-haspopup="menu" aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => {
           if (open) close();

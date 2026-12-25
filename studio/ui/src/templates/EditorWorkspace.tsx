@@ -24,7 +24,7 @@ export interface StudioEditorWorkspaceHandle {
   revealInspector(): void;
   /** For a selection with the keyboard, or from a list of issues. Opens the right panel and moves the focus to its first field, or to the first invalid one. */
   focusInspector(): void;
-  /** Closes the sheet on a phone, such as after the user chose what to add. */
+  /** Closes the sheet on a phone and restores a maximized panel, such as after the user chose what to add. */
   showCanvas(): void;
 }
 
@@ -53,8 +53,10 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
     inspectorCollapsed: `elsa-studio-${storageId}-inspector-collapsed`,
     maximized: `elsa-studio-${storageId}-side-panel-maximized`
   }, { palettePresent: Boolean(palette) });
-  const { containerRef, phoneWidth, maximizedSidePanel, setInspectorCollapsed } = layout;
+  const { containerRef, phoneWidth, maximizedSidePanel, setInspectorCollapsed, toggleSidePanelMaximized } = layout;
   const [sheet, setSheet] = useState<StudioSidePanel | null>(null);
+  // The item can become read-only while the user adds to it.
+  if (sheet === "palette" && !palette) setSheet(null);
   const workspace = useRef<HTMLDivElement>(null);
   const setWorkspace = useCallback((element: HTMLDivElement | null) => {
     workspace.current = element;
@@ -84,8 +86,11 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
         target?.focus();
       });
     },
-    showCanvas: () => setSheet(null)
-  }), [setInspectorCollapsed]);
+    showCanvas: () => {
+      setSheet(null);
+      if (maximizedSidePanel && !phoneWidth) toggleSidePanelMaximized(maximizedSidePanel);
+    }
+  }), [maximizedSidePanel, phoneWidth, setInspectorCollapsed, toggleSidePanelMaximized]);
 
   // A window that becomes narrow keeps the panel open in which the user is working.
   useLayoutEffect(() => {
@@ -106,7 +111,7 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
     }
     const focused = document.activeElement;
     if (focused !== document.body && !focused?.closest("[data-studio-side-panel]")) return;
-    if (!focusOpener()) bar.querySelector<HTMLElement>(`[data-side="${closed}"]`)?.focus();
+    if (!focusOpener()) (bar.querySelector<HTMLElement>(`[data-side="${closed}"]`) ?? bar.querySelector("button"))?.focus();
   }, [phoneWidth, sheet]);
 
   const panel = (side: StudioSidePanel, title: string, content: React.ReactNode) => <aside aria-label={title} data-studio-side-panel={side}

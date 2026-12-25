@@ -23,11 +23,11 @@ export type StudioEditorSaveState =
   /** Someone else saved the item since it was opened. */
   | { state: "conflict"; onReload(): void };
 
-/** Something the user has to correct before the primary action can run. */
+/** A problem in the item. The primary action can't run until every error is corrected. */
 export interface StudioEditorIssue {
   id: string;
   message: string;
-  /** A warning is listed too, but does not stop the primary action. */
+  /** Without a tone it is an error. A warning is listed after the errors and does not stop the primary action. */
   tone?: "warning";
   /** Brings the user to the place of the problem. */
   onSelect(): void;
@@ -35,6 +35,9 @@ export interface StudioEditorIssue {
 
 export interface StudioEditorAction {
   label: string;
+  /** Replaces the label while the action runs. It can't be started again until then. */
+  busyLabel: string;
+  busy: boolean;
   /** Why the action can't run now, such as "There are no changes to publish." */
   disabledReason?: string;
   onAction(): void;
@@ -67,8 +70,8 @@ export interface StudioEditorPageProps {
   live?: React.ReactNode;
   /** Leave it out for a user who may only look. */
   save?: StudioEditorSaveState;
-  /** Publishes or finishes the item. While there are issues it shows those instead. */
-  primaryAction?: StudioEditorAction & { busyLabel: string; busy: boolean };
+  /** Publishes or finishes the item. While there are errors, it and its options show the list of issues instead. */
+  primaryAction?: StudioEditorAction;
   /** Tries the item out, such as "Test run". */
   secondaryAction?: StudioEditorAction;
   history?: StudioEditorHistory;
@@ -85,7 +88,7 @@ export interface StudioEditorPageProps {
   onSelectView?(id: string): void;
   /** Everything that is wrong now. Shows the status bar, also when it is empty. */
   issues?: readonly StudioEditorIssue[];
-  /** The item is being checked, so the issues can still change. */
+  /** The item is being checked, so the issues can still change. The primary action stays available: the server has the last word. */
   checking?: boolean;
 }
 
@@ -107,16 +110,16 @@ export function StudioEditorPage({
   const issueList = useRef<HTMLUListElement>(null);
   const failure = `The ${subject} could not be loaded`;
 
-  const errors = issues?.filter(issue => !issue.tone).length ?? 0;
-  const warnings = (issues?.length ?? 0) - errors;
-  const disabledReason = errors ? undefined : primaryAction?.disabledReason;
-
-  const runPrimaryAction = () => {
-    if (!primaryAction) return;
-    if (!errors) { primaryAction.onAction(); return; }
+  const errors = issues?.filter(issue => !issue.tone) ?? [];
+  const warnings = issues?.filter(issue => issue.tone) ?? [];
+  const showIssues = () => {
     setIssuesOpen(true);
     requestAnimationFrame(() => issueList.current?.querySelector("button")?.focus());
   };
+  const publishing = primaryAction && errors.length ? {
+    ...primaryAction, disabledReason: undefined, onAction: showIssues,
+    options: primaryAction.options?.map(item => "type" in item ? item : { ...item, onSelect: showIssues })
+  } : primaryAction;
 
   return <StudioPage ref={pageRef} tabIndex={-1} onFocus={onFocus} className="studio-editor-page studio-authoring-workspace" aria-labelledby={titleId}>
     {breadcrumbs}
@@ -136,8 +139,7 @@ export function StudioEditorPage({
       </div> : null}
       <div className="studio-page-actions">
         {save?.state === "unsaved" && save.onSave ? <StudioButton onClick={save.onSave}>Save</StudioButton> : null}
-        {primaryAction ? <ActionButton variant="primary" busy={primaryAction.busy}
-          action={{ ...primaryAction, label: primaryAction.busy ? primaryAction.busyLabel : primaryAction.label, disabledReason, onAction: runPrimaryAction }} /> : null}
+        {publishing ? <ActionButton action={publishing} variant="primary" /> : null}
         {menu.length ? <OverflowMenu items={menu} ariaLabel={`More ${subject} actions`} /> : null}
       </div>
     </header>
@@ -164,11 +166,11 @@ export function StudioEditorPage({
         }}>
           {issues.length ? <>
             {issuesOpen ? <ul ref={issueList} aria-label="Issues">
-              {issues.map(issue => <li key={issue.id} data-tone={issue.tone ?? "danger"}><button type="button" onClick={issue.onSelect}>{issue.message}</button></li>)}
+              {[...errors, ...warnings].map(issue => <li key={issue.id} data-tone={issue.tone ?? "danger"}><button type="button" onClick={issue.onSelect}>{issue.message}</button></li>)}
             </ul> : null}
-            <button type="button" aria-expanded={issuesOpen} data-tone={errors ? "danger" : "warning"} onClick={() => setIssuesOpen(open => !open)}>
-              {errors ? <CircleAlert size={16} aria-hidden="true" /> : <TriangleAlert size={16} aria-hidden="true" />}
-              {[count(errors, "issue"), count(warnings, "warning"), checking ? "checking…" : null].filter(Boolean).join(", ")}
+            <button type="button" aria-expanded={issuesOpen} data-tone={errors.length ? "danger" : "warning"} onClick={() => setIssuesOpen(open => !open)}>
+              {errors.length ? <CircleAlert size={16} aria-hidden="true" /> : <TriangleAlert size={16} aria-hidden="true" />}
+              {[count(errors.length, "issue"), count(warnings.length, "warning"), checking ? "checking…" : null].filter(Boolean).join(", ")}
               {issuesOpen ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
             </button>
           </> : checking ? <span>Checking…</span> : <span data-tone="success"><CircleCheck size={16} aria-hidden="true" />No issues</span>}
@@ -181,10 +183,11 @@ function count(items: number, noun: string) {
   return items ? `${items} ${noun}${items === 1 ? "" : "s"}` : null;
 }
 
-function ActionButton({ action, variant, busy = false }: { action: StudioEditorAction; variant: "primary" | "default"; busy?: boolean }) {
-  const { label, disabledReason, onAction, options } = action;
-  if (options?.length) return <StudioSplitButton items={options} ariaLabel={`${label} options`} disabled={busy}
-    primaryAction={{ label, groupLabel: label, variant, unavailableReason: disabledReason, onSelect: onAction }} />;
+function ActionButton({ action, variant }: { action: StudioEditorAction; variant: "primary" | "default" }) {
+  const { busy, disabledReason, onAction, options } = action;
+  const label = busy ? action.busyLabel : action.label;
+  if (options?.length) return <StudioSplitButton items={options} ariaLabel={`${action.label} options`}
+    primaryAction={{ label, groupLabel: action.label, variant, busy, disabledReason, onSelect: onAction }} />;
   return <StudioButton variant={variant} aria-disabled={busy || Boolean(disabledReason)} aria-description={disabledReason} title={disabledReason}
     onClick={() => { if (!busy && !disabledReason) onAction(); }}>{label}</StudioButton>;
 }
