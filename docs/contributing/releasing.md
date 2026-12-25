@@ -81,6 +81,9 @@ The environment `release` must require the owner's approval, because nothing els
     last. It first refuses the whole release if any destination holds other content. If it stops part way, run the
     failed job again: what is already published is skipped.
 14. Point `docker/compose` and the quickstart docs at the published `elsa-essentials-host` and `elsa-studio` instead of the
-    Workbench server, with the Elsa 3 import override, and follow the quickstart on a clean machine.
+    Workbench server, and follow the quickstart on a clean machine. The Essentials image has no Elsa 3 import screen:
+    rewrite `website/docs/essentials/import-elsa-3.md` for the published conversion tool and
+    [converted workflows](../../docker/profiles/essentials/converted-workflows.md), and delete
+    `docker/compose/docker-compose.elsa3-import.yml`.
 15. Keep the `release` artifact, tag the commit `v4.0.0` and announce it with the manifest attached.
 16. Resume previews. Main's next preview follows the released versions.

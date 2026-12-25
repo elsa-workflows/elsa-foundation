@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>The Elsa 3 workflows migration CLI (spec 1237): a test migration of an Elsa 3 export and the converted workflows and activities as files that Elsa 4 loads.</Description>
+    <Description>The elsa3-migration command-line tool. It converts an Elsa 3 workflow export, test-publishes it in memory, reports what to fix, and writes the converted workflows and activities as files that Elsa 4 loads.</Description>
     <OutputType>Exe</OutputType>
     <AssemblyName>Elsa3.Migration.Cli</AssemblyName>
     <RootNamespace>Elsa3.Migration.Cli</RootNamespace>

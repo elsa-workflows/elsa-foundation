@@ -241,8 +241,8 @@ The layers of step 1 are:
 The addition list of step 2, `elsa3-migration.features.json`, only adds feature entries, so a local source cannot
 remove an Elsa 3 addition.
 
-Configuration is read from the host project folder, never from the CLI's output folder, and the CLI has no settings
-file of its own. Then the tooling activates the shell itself: CShells activates lazily, and the host's activation
+Configuration is read from beside the CLI's assembly, where the build and the tool package put the host's settings files.
+The git-ignored `shells.Local.json` is copied there by a build and is never part of the package. Then the tooling activates the shell itself: CShells activates lazily, and the host's activation
 hosted service never runs because the CLI's host is never started, so `MigrationComposition` calls
 `IShellRegistry.GetOrActivateAsync` with the host composition's shell name. An exception from that call is
 `composition-failed`, and `--out` is created only after it returns. No web server starts.
@@ -259,10 +259,8 @@ The run sets it in its override layer. Nothing removes or skips an internal type
 `apps/Elsa.Migration.Host`.
 
 The tooling does not reference the host. The CLI does, and passes into the tooling a `HostWiring` record: the host
-assembly, the host project folder, the CLI project folder, and the two host methods as delegates, which the tooling
-calls without referencing the host; the two folders are written by the CLI's project file into
-`AssemblyMetadataAttribute`s at build time. The addition list is read from the CLI project folder only, and is not
-copied to the output. There is no option to point elsewhere. Tests pass a test-only host folder and addition list
+assembly, the folder with the settings files and the addition list, and the two host methods as delegates, which the
+tooling calls without referencing the host. There is no option to point elsewhere. Tests pass a test-only host folder and addition list
 through an internal seam of the tooling (`InternalsVisibleTo` for the migration test project).
 
 **Rejected**: replicating the host's root wiring in the tooling. It drifts from the host as the host changes, and a
@@ -342,8 +340,8 @@ loads no packages, so the test migration would have run on another closure than 
   section is updated in this unit.
 
 **Decision**: the implementing PR adds the EF admissions and the build-only reference above, regenerates the solution
-filters and `dependency-map.json`, and places the test project in `tools/ci/test-tiers.json`. The tooling library is `IsPackable=false` like the CLI: it
-ships only with the CLI, so `FeatureCompositionTests`' packable-library rule does not ask the architecture tests to
+filters and `dependency-map.json`, and places the test project in `tools/ci/test-tiers.json`. The tooling library is `IsPackable=false`: it
+ships only inside the CLI's tool package, so `FeatureCompositionTests`' packable-library rule does not ask the architecture tests to
 load it, and its shell feature never composes next to `Elsa3JsonReconciliation` there. No other guard changes.
 
 ## R-8 Exporting migrated content
