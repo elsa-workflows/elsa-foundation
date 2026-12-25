@@ -12,9 +12,7 @@ public sealed class KernelPersistenceModeTests
     public void Reads_workflow_choice_and_configured_default_without_a_legacy_runner()
     {
         var services = new ServiceCollection();
-        var feature = new WorkflowsRuntimeKernelFeature();
-        feature.ConfigureServices(services);
-        var options = services.Single(descriptor => descriptor.ServiceType == typeof(PersistenceModeOptions));
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
         var executable = Executable(Node("write", Types.WriteLine));
         using (var provider = services.BuildServiceProvider())
         {
@@ -22,9 +20,8 @@ public sealed class KernelPersistenceModeTests
             Assert.Equal(PersistenceMode.Balanced, KernelPersistenceMode.Resolve(provider, executable));
         }
 
-        services.Remove(options);
-        services.AddSingleton(new PersistenceModeOptions { Mode = PersistenceMode.Durable });
-        feature.ConfigureServices(services);
+        services = [];
+        new WorkflowsRuntimeKernelFeature { DefaultPersistenceMode = PersistenceMode.Durable }.ConfigureServices(services);
         var chosen = new WorkflowExecutable(executable.Identity, executable.RootActivity,
             executable.CreatedAt, executable.CompatibilityMetadata, executable.InputContract, executable.Dependencies,
             executable.RuntimeRequirements, executable.StorageDriverRequirements, executable.IncidentStrategy,

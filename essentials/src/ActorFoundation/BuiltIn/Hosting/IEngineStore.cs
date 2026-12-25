@@ -84,7 +84,18 @@ public interface ITransactionSharingEngineStore : IEngineStore
 public sealed record EngineStoreAccess(IIngress Ingress, IActorReads Reads, IActorRetentionPolicies RetentionPolicies);
 
 /// <summary>Runs the actors of an engine store for the lifetime of a host.</summary>
-public interface IEngineOwner : IHostedService, IAsyncDisposable;
+public interface IEngineOwner : IHostedService, IAsyncDisposable
+{
+    /// <summary>
+    /// Runs the job of a <see cref="JobOffer"/> on this host, unless the offer was used before or ended. Returns when the attempt is over,
+    /// whatever its result. Fails without using the offer when this host cannot run the job.
+    /// </summary>
+    /// <param name="abandon">Gives the job back, so that it is offered again.</param>
+    Task RunJobAsync(string reference, CancellationToken abandon);
+}
+
+/// <summary>One of the owners that a host runs. They share the host's job workers.</summary>
+internal interface IEngineNode : IHostedService, IAsyncDisposable;
 
 /// <param name="Actor">The actor to run.</param>
 /// <param name="Schedule">The schedule actor, when the host serves schedules.</param>

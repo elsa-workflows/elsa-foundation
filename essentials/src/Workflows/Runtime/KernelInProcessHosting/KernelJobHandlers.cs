@@ -19,40 +19,42 @@ internal sealed class KernelJobHandlers(KernelJobs jobs, PersistenceScope persis
     {
         try
         {
-            if (job.ActorType == ScheduleActor.ActorType) return ReadSchedule(job) is { } schedule ? new(schedules!, schedule) : null;
-            if (CarriesWorkForItsStarter(job.ActorType, job.TypeData)) return RunsDetachedWork(job) ? new(workflows) : null;
+            if (job.ActorType == ScheduleActor.ActorType) return ReadSchedule(job) is { } schedule ? new(schedules!, Schedule: schedule) : null;
+            if (CarriesWorkForItsStarter(job.ActorType, job.TypeData)) return ReadDetachedWork(job) is { } work ? new(workflows, work.Name) : null;
             return KernelExecutableSelection.Read(job.ActorType, job.TypeData) switch
             {
                 null => null,
-                { Executable: null } start => BindHostWorkflow(job, start) is { } host ? new(host) : null,
-                { } start => await RunsExecutableAsync(job, start.Workflow, token) ? new(workflows) : null
+                { Executable: null } start => FindHostWorkflow(job, start),
+                { } start => await FindExecutableAsync(job, start.Workflow, token)
             };
         }
         catch (JsonException) { return null; }
     }
 
-    private bool RunsDetachedWork(WaitingJob job) =>
+    private RegisteredWorkRequest? ReadDetachedWork(WaitingJob job) =>
         job.Key == DetachedRegisteredWork.JobKey &&
         ReadArguments<DetachedRegisteredWorkRequest>(job, DetachedRegisteredWork.ModelKey) is { RunId.Length: > 0, Work: { } work } &&
-        CanRun(work);
+        CanRun(work) ? work : null;
 
-    private WorkflowActor? BindHostWorkflow(WaitingJob job, KernelExecutableSelection start)
+    private JobHandler? FindHostWorkflow(WaitingJob job, KernelExecutableSelection start)
     {
         if (serving.FindHostWorkflow(start.Workflow, start.Definition) is not { } host) return null;
-        var runs = RegisteredWork.WaitId(job.Key) is { } wait
-            ? ReadWork(job, wait) is { } work && NativeExecutionModel.SupportsRegisteredWait(host, work.Node)
-            : ReadArguments<BackgroundArgs>(job) is { } activity && NativeExecutionModel.SupportsHostJob(host, activity);
-        return runs ? new WorkflowActor([model.BoundTo(host)]) : null;
+        if (RegisteredWork.WaitId(job.Key) is { } wait)
+            return ReadWork(job, wait) is { } work && NativeExecutionModel.SupportsRegisteredWait(host, work.Node) ? Bind(work.Name) : null;
+        return ReadArguments<BackgroundArgs>(job) is { } arguments && NativeExecutionModel.FindHostLeaf(host, arguments) is { } activity
+            ? Bind(activity.Hosted?.Activity) : null;
+
+        JobHandler Bind(string? name) => new(new WorkflowActor([model.BoundTo(host)]), name);
     }
 
-    private async ValueTask<bool> RunsExecutableAsync(WaitingJob job, string executable, CancellationToken token)
+    private async ValueTask<JobHandler?> FindExecutableAsync(WaitingJob job, string executable, CancellationToken token)
     {
-        if (WorkflowActor.DescribeStart(job.ActorType, job.TypeData)?.ExecutableSelection is not { } selection) return false;
+        if (WorkflowActor.DescribeStart(job.ActorType, job.TypeData)?.ExecutableSelection is not { } selection) return null;
         if (RegisteredWork.WaitId(job.Key) is { } wait)
-            return ReadWork(job, wait) is { } work &&
-                await model.CanRouteRegisteredWaitAsync(executable, selection, work.Node, token);
-        return ReadArguments<BackgroundArgs>(job) is { } activity && activity.ExecutableSelection == selection &&
-            await model.CanRoutePublishedLeafAsync(executable, activity, token);
+            return ReadWork(job, wait) is { } work && await model.CanRouteRegisteredWaitAsync(executable, selection, work.Node, token)
+                ? new(workflows, work.Name) : null;
+        return ReadArguments<BackgroundArgs>(job) is { } arguments && arguments.ExecutableSelection == selection &&
+            await model.FindPublishedLeafAsync(executable, arguments, token) is { } activity ? new(workflows, activity.Hosted?.Activity) : null;
     }
 
     private JobSchedule? ReadSchedule(WaitingJob job)

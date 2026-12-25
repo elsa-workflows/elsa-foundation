@@ -76,7 +76,6 @@ public sealed record WorkflowTestRunActorBinding(string ActorReference, string I
 public enum WorkflowTestRunInlineState
 {
     Pending,
-    CompletedWithoutRecord,
     Refused,
     Unavailable,
     RateLimited

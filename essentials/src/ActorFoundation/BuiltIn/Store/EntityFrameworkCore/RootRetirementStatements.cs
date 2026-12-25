@@ -68,9 +68,6 @@ internal abstract class RootRetirementStatements
                 WHERE member."Tenant" = i."Tenant" AND member."RootReference" = i."Reference" AND NOT member."Retired")
             OR EXISTS (SELECT 1 FROM "elsa_engine_schedule" schedule WHERE schedule."Reference" = i."Reference")
         """;
-
-    /// <summary>The clause that holds the live compound root's row until the transaction ends, on engines that lock rows.</summary>
-    internal abstract string LiveRootLock { get; }
 }
 
 /// <summary>The PostgreSQL root retirement: row locks and the database clock.</summary>
@@ -105,10 +102,8 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
             """).ToListAsync(token);
         var thenDelete = retirement.Command.Operator?.RootThenDelete == true;
         if (rows.Count != 1 || retirement.Park is { } parked && (!await ClearParkedAsync(parked))) return false;
-        // A parked root without Park arrivals, or one being cleared, receives only its operator rows.
-        if (!await SettleRootInputsAsync(db, retirement.Root.Reference, retirement.Current.Actor, [retirement.Command.InboxKey], [retirement.Command], null,
-                retirement.Park is null ? running && (retirement.Current.Suspended || retirement.WithheldInputs) : retirement.Park.Clearing is not null,
-                token, parked: retirement.Park is not null))
+        if (!await WorkflowInbox.SettleCommandAsync(db, retirement.Root, retirement.Command, null,
+                commandsOnly: running && (retirement.Current.Suspended || retirement.WithheldInputs), token))
             return false;
 
         if (clearsPrivate && (!await ClearTerminalRootSelfAsync(db, retirement.Current.Actor, retirement.Root.Partition, retirement.Current.Revision, retirement.SelfIssuer, includeImmediate: true, token) ||
@@ -227,7 +222,6 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
         DELETE FROM "elsa_engine_root" b USING gone WHERE b."Reference" = gone."Reference"
         """;
 
-    internal override string LiveRootLock => " FOR UPDATE OF i";
 }
 
 /// <summary>The SQLite root retirement: the owned immediate transaction holds the root, so reads take no row lock.</summary>
@@ -261,5 +255,4 @@ internal sealed class SqliteRootRetirementStatements : RootRetirementStatements
             """;
     }
 
-    internal override string LiveRootLock => "";
 }

@@ -1,4 +1,10 @@
 #nullable enable
+Elsa.Workflows.Runtime.Core.Models.JobDelivery
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobDelivery(string! Reference, string! JobName) -> void
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobName.get -> string!
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.JobName.init -> void
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.Reference.get -> string!
+Elsa.Workflows.Runtime.Core.Models.JobDelivery.Reference.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.CheckpointValueCapture.get -> Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture?
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionInspectionProjection.CheckpointValueCapture.init -> void
 Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture
@@ -13,6 +19,10 @@ override Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture.GetHas
 override Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture.ToString() -> string!
 static Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture.operator !=(Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture? left, Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture.operator ==(Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture? left, Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpointValueCapture? right) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.IJobDispatcher
+Elsa.Workflows.Runtime.Core.Contracts.IJobDispatcher.DispatchAsync(Elsa.Workflows.Runtime.Core.Models.JobDelivery! delivery, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Runtime.Core.Contracts.IJobRunner
+Elsa.Workflows.Runtime.Core.Contracts.IJobRunner.RunAsync(string! reference, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Elsa.Workflows.Runtime.Core.Exceptions.RuntimeHistoryIntegrityException
 Elsa.Workflows.Runtime.Core.Models.RuntimeHistoryAuthority.DeliveryObservation = 2 -> Elsa.Workflows.Runtime.Core.Models.RuntimeHistoryAuthority
 Elsa.Workflows.Runtime.Core.Models.RuntimeHistoryAuthority.Unspecified = 0 -> Elsa.Workflows.Runtime.Core.Models.RuntimeHistoryAuthority
@@ -376,10 +386,9 @@ Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation.Disarmed 
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation.Started = 3 -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation.Ended = 4 -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation.Retired = 5 -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation.CompletedWithoutRecord = 6 -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation.Unavailable = 7 -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation.Refused = 8 -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation.RateLimited = 9 -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation
+Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation.Unavailable = 6 -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation
+Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation.Refused = 7 -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation
+Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation.RateLimited = 8 -> Elsa.Workflows.Runtime.Core.Contracts.WorkflowDirectTestRunObservation
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeAdmissionStore
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeAdmissionStore.AdmitIsolatedActorAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope! scope, string! actorReference, System.Func<System.DateTimeOffset>! readClock, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTestScopeAdmissionStore.BeginInlineStartAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope! scope, System.Func<System.DateTimeOffset>! readClock, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
@@ -1681,12 +1690,6 @@ Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Models.PersistenceMode.Balanced = 1 -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Models.PersistenceMode.Durable = 0 -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Models.PersistenceMode.Ephemeral = 2 -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
-Elsa.Workflows.Runtime.Core.Models.PersistenceModeOptions
-Elsa.Workflows.Runtime.Core.Models.PersistenceModeOptions.Mode.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
-Elsa.Workflows.Runtime.Core.Models.PersistenceModeOptions.Mode.set -> void
-Elsa.Workflows.Runtime.Core.Models.PersistenceModeOptions.PersistenceModeOptions() -> void
-Elsa.Workflows.Runtime.Core.Models.PersistenceModeOptions.RecordCompletion.get -> bool
-Elsa.Workflows.Runtime.Core.Models.PersistenceModeOptions.RecordCompletion.set -> void
 Elsa.Workflows.Runtime.Core.Models.RecurringScheduleDescriptor
 Elsa.Workflows.Runtime.Core.Models.RecurringScheduleDescriptor.Expression.get -> string!
 Elsa.Workflows.Runtime.Core.Models.RecurringScheduleDescriptor.Kind.get -> Elsa.Workflows.Runtime.Core.Models.RecurringScheduleKind
@@ -2958,8 +2961,6 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.Agent.ge
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.CommandDispatch.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchResult!
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.PinnedExecutable.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity!
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.PinnedSource.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceProvenance?
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.TestRunCompletedWithoutRecord.get -> bool
-Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.TestRunCompletedWithoutRecord.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.WorkflowExecutionId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.WorkflowExecutionStartDispatchResult(string! workflowExecutionId, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity! pinnedExecutable, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchResult! commandDispatch, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionActorDescriptor! agent, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceProvenance? pinnedSource = null) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState
@@ -3144,10 +3145,9 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord.WorkflowTestScopeReco
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeState
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState.Pending = 0 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState.CompletedWithoutRecord = 1 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState.Refused = 2 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState.Unavailable = 3 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState
-Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState.RateLimited = 4 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState.Refused = 1 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState.Unavailable = 2 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState.RateLimited = 3 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunInlineState
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeState.Closed = 2 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeState
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeState.Closing = 1 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeState
 Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeState.Open = 0 -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeState

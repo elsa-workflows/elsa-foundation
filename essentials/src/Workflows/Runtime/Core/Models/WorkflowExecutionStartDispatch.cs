@@ -268,8 +268,4 @@ public sealed class WorkflowExecutionStartDispatchResult
     /// <summary>An in-process reply for the authenticated request that owns this Test Run.</summary>
     [JsonIgnore]
     public WorkflowTestRunHeldReply? TestRunHeldReply { get; init; }
-
-    /// <summary>The scoped Test Run finished before a workflow execution record was created.</summary>
-    [JsonIgnore]
-    public bool TestRunCompletedWithoutRecord { get; init; }
 }

@@ -3,9 +3,7 @@ using System.Text.Json.Serialization;
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>
-/// When a run's state is committed to the durable store, and therefore how much work a crash costs. Suspension,
-/// bookmark, fault, cancellation and completion checkpoints are committed in every mode, with one exception that a
-/// host opts into: see <see cref="Ephemeral"/>.
+/// When a run's state is committed to the durable store, and therefore how much work a crash costs.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<PersistenceMode>))]
 public enum PersistenceMode
@@ -24,12 +22,9 @@ public enum PersistenceMode
     Balanced,
 
     /// <summary>
-    /// Commits when the run suspends or faults, when it dispatches a child workflow, before an activity that is not safe
-    /// to repeat runs, at the end of a pass that does not complete the run, and once at completion. A host that turns
-    /// <see cref="PersistenceModeOptions.RecordCompletion"/> off drops that completion record for a run that was never
-    /// committed before, so a run that completes in one pass with none of those earlier commits leaves no trace; a run
-    /// that already has a record always gets its completion committed. After a crash the run starts again from its
-    /// last commit, which may be the beginning.
+    /// Keeps the run in memory. A run that ends without sending a message, starting a child workflow or waiting longer
+    /// than a short time leaves no record, and a crash loses it. A run that does any of these is committed from then on.
+    /// A Test Run is always recorded, so its result can be shown.
     /// </summary>
     Ephemeral
 }

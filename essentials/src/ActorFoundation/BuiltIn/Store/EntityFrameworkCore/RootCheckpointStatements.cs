@@ -56,13 +56,6 @@ internal abstract class RootCheckpointStatements
     internal abstract Task<bool> BindSharedInlineAsync(KernelDb db, EfStore.InlineRootCheckpoint[] cohort, CancellationToken token);
 
     /// <summary>
-    /// Settles the due FIFO prefix a model turn or a terminal no-turn disposition consumed. False rolls the commit back.
-    /// </summary>
-    internal abstract Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
-        Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken token, bool includePrivateInputs,
-        bool parked);
-
-    /// <summary>
     /// Completes a physical root read with its state wire, Park time and read clock columns.
     /// </summary>
     internal abstract FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query);

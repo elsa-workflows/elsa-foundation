@@ -1400,7 +1400,7 @@ public sealed class KernelInstalledEventStartsTests
                 services.AddSingleton<IWorkflowExecutableStartPolicy, FixturePolicy>();
                 services.AddSingleton<IWellKnownTypeRegistry, FixtureTypes>();
                 KernelRuntimeFixture.Add(services, provider, runtime);
-                services.Replace(ServiceDescriptor.Singleton(new PersistenceModeOptions { Mode = gate.DefaultMode }));
+                services.Replace(ServiceDescriptor.Singleton(new KernelDefaultPersistenceMode(gate.DefaultMode)));
                 services.AddPublishingEntityFrameworkCore(new() { Provider = provider, ConnectionString = runtime });
                 services.AddScoped<PublicationActivator>();
                 services.AddScoped<UnpublishPublicationSlotRequestHandler>();

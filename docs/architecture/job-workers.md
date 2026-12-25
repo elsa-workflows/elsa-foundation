@@ -150,6 +150,47 @@ activity, the job is not stopped: its attempts go on, and the result is dropped.
 The host logs every retry. An attempt that is lost with its host is not a failure and does not count towards the limit
 ([KernelJobs.cs](../../essentials/src/Workflows/Runtime/KernelInProcessHosting/KernelJobs.cs)).
 
+### Another scheduler
+
+A host can leave the start of its jobs to another scheduler, for example Hangfire, for its queues, dashboard or worker machines.
+A module registers one `IJobDispatcher`, and the scheduler's worker calls `IJobRunner`:
+
+```csharp
+internal sealed class HangfireDispatcher(IBackgroundJobClient hangfire) : IJobDispatcher
+{
+    public ValueTask DispatchAsync(JobDelivery delivery, CancellationToken cancellationToken)
+    {
+        // JobName tells the kinds of jobs apart, so each can have its own queue or display name.
+        hangfire.Enqueue<IJobRunner>(QueueOf(delivery.JobName), runner => runner.RunAsync(delivery.Reference, CancellationToken.None));
+        return ValueTask.CompletedTask;
+    }
+}
+
+services.AddSingleton<IJobDispatcher, HangfireDispatcher>();
+```
+
+Elsa saves the job first, takes a slot of its workflow and then passes on a reference, without the job's arguments. A reference
+starts one attempt, on any host that has the job's code and runs Elsa. From there the attempt is like any other: the host renews
+its lease, watches the time limit and the cancellation, and saves the result. So the scheduler cannot change what happens:
+
+| When the scheduler | Elsa |
+|---|---|
+| repeats a job, or runs it again from its dashboard | does nothing, because the reference was used |
+| loses a job, or starts it after more than 5 minutes | offers it again under a new reference |
+| refuses a job, or takes more than 30 seconds to accept it | offers it again after 5 seconds |
+| cancels a running job | cancels its code, and offers the job again once that code has returned |
+| starts it on a host without the job's code | fails that call and keeps the reference usable |
+
+A failure of the job itself never reaches the scheduler: Elsa [retries it](#a-job-that-fails) or gives it to the workflow. Turn
+the scheduler's own retries on only for calls that fail. `JobsPerHost` still limits the jobs that run in one host, and a call waits
+for a free slot. The jobs of schedules always run in the host that takes them, in the same slots
+([JobWorkers.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/JobWorkers.cs)).
+
+- **The runner belongs to a shell.** The dispatcher and `IJobRunner` are services of one shell. When the scheduler lives outside it,
+  or serves several shells, pass the shell's name on with the job, and take `IJobRunner` from the services of that shell.
+- **The waiting jobs are the scheduler's.** Elsa counts a job that it passed on as running, so the queue here does not fill up and
+  workflows do not wait. When jobs wait longer than 5 minutes in the scheduler, its queue also holds references that do nothing.
+
 ### The parts
 
 - **Background jobs inside an instance.** `StartJob` writes a ticket (`Kinds.Job` in
@@ -172,8 +213,8 @@ The host logs every retry. An attempt that is lost with its host is not a failur
   instance emits, released by default after the commit of the turn that wrote it, up to its deadline.
 - **The local lease guard** ([LEASE.md](../../prototypes/kernel-model/LEASE.md)): an owner starts no new turn or job
   body after its conservative local lease deadline.
-- **Still pending:** workers outside an Elsa host, named worker pools, and a public way to replace the built-in worker. The
-  standalone Job/Queue/Reply spike and the mechanisms in the November candidate topology are also absent from main.
+- **Still pending:** workers outside an Elsa host, and named worker pools. The standalone Job/Queue/Reply spike and the
+  mechanisms in the November candidate topology are also absent from main.
 
 The November design used Elsa.Jobs at `a786c52f` as a reference
 (`Extensions/Jobs/src/Core/JobAttempts.cs`: claim request, attempt lease, renewal, physical receipt, selected result,
