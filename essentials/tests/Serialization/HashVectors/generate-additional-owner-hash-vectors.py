@@ -336,16 +336,6 @@ def generate():
                 assembly='Elsa.Modularity.Api', type='Elsa.Modularity.Api.Services.JsonShellFeatureConfigurationStore', method='CreateRevision',
                 arguments=[dict(rawJson=raw)], instance=instance, canonical=text,
                 expected=hmac.new(key.encode('utf-8'), text.encode('utf-8'), hashlib.sha256).hexdigest()))
-    reservation = dict(reservationId='reservation-é', scope=dict(persistence=dict(value='partition-é'), tenantId=None), stimulusType='omitted-type', stimulusHash='stimulus-é',
-        ownerKind='omitted-owner-kind', ownerId='owner-é', ownerRevision=9007199254740993, configurationRevision=7, metadata={'ZOwner':'René','aOwner':'a|b'})
-    for label, changes in [('base',{}), ('metadata-order',dict(metadata={'aOwner':'a|b','ZOwner':'René'})),
-        ('metadata-case',dict(metadata={'zOwner':'René','aOwner':'a|b'})), ('owner-revision',dict(ownerRevision=9007199254740992)),
-        ('configuration-revision',dict(configurationRevision=8)), ('ignored-stimulus',dict(stimulusType='other')), ('ignored-kind',dict(ownerKind='other'))]:
-        value = dict(reservation, **changes)
-        projected = {key:value[key] for key in ['reservationId','ownerId','ownerRevision','configurationRevision','scope','stimulusHash']}
-        projected['metadata'] = [dict(key=key,value=item) for key,item in sorted(value['metadata'].items())]
-        add('http-reservation/' + label, 'Elsa.Workflows.Runtime.Http', 'Elsa.Workflows.Runtime.Http.Services.HttpEndpointRoutesResolver',
-            'ReservationIdentity', [dict(json=value)], projected, 'standalone-http:', uppercase=True)
     for label, value in [('absent',{}), ('explicit-null',dict(variables=None,rootActivity=None,inputs=None,outputs=None,strategyOptions=None)),
                          ('empty',dict(variables=[],rootActivity=None,inputs=[],outputs=[],strategyOptions=None))]:
         add('authoring-snapshot/' + label, 'Elsa.Workflows.Design.Api', 'Elsa.Workflows.Design.Api.Services.WorkflowAuthoringRevision', 'Snapshot',

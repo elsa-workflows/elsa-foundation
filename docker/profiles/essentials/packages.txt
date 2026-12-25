@@ -32,7 +32,6 @@ Elsa.Foundation.Identity.Oidc
 Elsa.Foundation.Identity.OpenIddict
 Elsa.Foundation.Identity.Persistence.EntityFrameworkCore
 Elsa.Http
-Elsa.Http.JavaScript
 Elsa.Locking.FileSystem
 Elsa.Mediator
 Elsa.Primitives.Hosting

@@ -416,7 +416,6 @@
   <Folder Name="/extensions/Http/src/">
     <Project Path="extensions/Http/src/Core/Elsa.Http.Core.csproj" />
     <Project Path="extensions/Http/src/Elsa.Http/Elsa.Http.csproj" />
-    <Project Path="extensions/Http/src/JavaScript/Elsa.Http.JavaScript.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Foundation/">
     <Project Path="essentials/src/Foundation/Hosting/Elsa.Foundation.Hosting.csproj" />

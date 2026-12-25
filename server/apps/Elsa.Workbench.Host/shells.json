@@ -69,7 +69,6 @@
           "ActivitiesDesignEntityFrameworkCore": {},
           "WorkflowsDesignEntityFrameworkCore": {},
           "Http": {},
-          "HttpJavaScript": {},
           "JavaScriptActivities": {},
           "ActivitiesScripting": {},
           "JavaScriptEndpoints": {},

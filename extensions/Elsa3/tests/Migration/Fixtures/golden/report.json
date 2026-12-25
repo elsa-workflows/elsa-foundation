@@ -1442,7 +1442,6 @@
       "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore",
       "FoundationIdentityOpenIddict",
       "Http",
-      "HttpJavaScript",
       "IdentityIamEntityFrameworkCore",
       "JavaScriptActivities",
       "JavaScriptExpressions",
