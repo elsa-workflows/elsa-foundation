@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
@@ -198,7 +197,7 @@ internal sealed class KernelRuntimeHistoryReader(KernelRunReader runs, KernelRun
         CancellationToken cancellationToken)
     {
         try { return await read(); }
-        catch (Exception error) when (error is TimeoutException or DbException { IsTransient: true })
+        catch (Exception error) when (RuntimeStorageFailures.IsTransient(error))
         {
             cancellationToken.ThrowIfCancellationRequested();
             throw new RuntimeHistoryUnavailableException(runId, operation, error);

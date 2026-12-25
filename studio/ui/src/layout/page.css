@@ -37,6 +37,7 @@
   font-weight: var(--studio-title-weight);
   line-height: 1.3;
   letter-spacing: normal;
+  overflow-wrap: anywhere;
 }
 .studio-page-header :is(h1, h2) > span { display: inline-flex; }
 .studio-page-header--compact :is(h1, h2) { font-size: var(--studio-section-title-size); font-weight: 600; }
@@ -60,6 +61,14 @@
   align-items: center;
   gap: var(--studio-space-2);
   min-width: 0;
+}
+
+.studio-page-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--studio-space-2);
 }
 
 .studio-collection-toolbar {

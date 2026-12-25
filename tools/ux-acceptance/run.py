@@ -53,7 +53,7 @@ CAPTURES = {
     'exact published activity Test Run shows committed results': ['reference', 'published-version-selection', 'published-run-inputs', 'published-run-result', 'published-run-rerun-details', 'published-run-inspection'],
     'activity definition identity survives reopening': ['reference', 'activity-created', 'activity-more-actions', 'activity-reloaded', 'activity-reopened', 'input-invalid-name', 'input-empty-string-default', 'input-installed-hint', 'input-null-default', 'input-compact-list', 'input-reopened'] + [f'activity-tabs-{view}' for view in ('designer', 'inputs', 'outputs', 'outcomes', 'variables')],
     'Switch MatchAny case activities survive authoring publication and execution': ['reference', 'mode-history', 'invalid-label', 'match-any-authored', 'match-any-reopened', 'match-first', 'match-any-empty-authored', 'recorded-outcomes', 'no-match', 'default', 'read-only'],
-    'tabbed Secrets authoring and metadata': ['reference', 'secret-section', 'first-invalid-field', 'storage-section', 'details-section', 'persisted-list', 'persisted-metadata', 'metadata-390', 'storage-390', 'configuration-reference', 'configuration-metadata'],
+    'tabbed Secrets authoring and metadata': ['reference', 'secret-section', 'first-invalid-field', 'storage-section', 'details-section', 'persisted-list', 'persisted-metadata', 'metadata-390', 'configuration-reference', 'configuration-metadata'],
     'business decisions authoring and explanations': ['reference', 'decisions-list', 'decisions-search', 'decision-create', 'decision-table', 'decision-case-editor', 'decision-case-expectation', 'decision-cases', 'decision-regression', 'decision-published', 'decision-explanation', 'decision-conflict', 'decision-history', 'decisions-no-matches', 'decision-imported', 'decision-table-320', 'decision-table-320-scrolled', 'decision-picker', 'decision-picker-new-tab', 'decision-picker-saved-tab', 'decision-picker-selected-toast', 'decision-picker-returned', 'decision-saved-toast'],
     'feature filtering and settings dialogs': ['reference', 'features-server-no-matches', 'features-server-populated', 'features-studio-no-matches', 'features-studio-populated', 'feature-settings-dialog', 'feature-impact-dialog'],
     'collections and connection creation': ['reference', 'no-matches', 'connections-list', 'secret-create', 'secret-list', 'secret-detail', 'secret-duplicate', 'invalid-name', 'completed', 'library-initial', 'secret-created-toast', 'secret-dialog-over-toast', 'primary-action-with-toasts', 'toasts-above-expanded-dock', 'toasts-over-maximized-dock', 'notification-history'],
@@ -169,7 +169,7 @@ def configure_activity_data(backend_shells, studio_shells, composition, journeys
     if composition == 'member-reads-off':
         backend.setdefault('WorkflowDesignValidations', {})['MemberReads'] = False
     if composition == 'minimal':
-        for key in ('HttpJavaScript', 'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions',
+        for key in ('JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions',
                     'JavaScriptJintEngine', 'JavaScriptWorkflowsDesign', 'Liquid'):
             backend.pop(key, None)
         for key in ('JavaScriptExpressionEditorStudio', 'LiquidExpressionEditorStudio'):
@@ -546,7 +546,7 @@ def validate_minimal_composition(observation, title):
     for feature in features:
         if feature.get('enabled'):
             visit(feature['id'])
-    optional = {'HttpJavaScript', 'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions',
+    optional = {'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions',
                 'JavaScriptJintEngine', 'JavaScriptWorkflowsDesign', 'Liquid'}
     if reached & optional or sorted(reached) != observation.get('mandatoryClosure'):
         raise ValueError('Minimal resolved graph retains optional backend features or mismatches its closure')

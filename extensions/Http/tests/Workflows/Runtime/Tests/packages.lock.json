@@ -388,13 +388,6 @@
           "ValenceWorks.MinimalEndpoints": "[1.0.0, )"
         }
       },
-      "elsa.caching.core": {
-        "type": "Project",
-        "dependencies": {
-          "Microsoft.Extensions.Caching.Abstractions": "[10.0.12, )",
-          "Microsoft.Extensions.Primitives": "[10.0.12, )"
-        }
-      },
       "elsa.cluster.core": {
         "type": "Project",
         "dependencies": {
@@ -443,17 +436,12 @@
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
-          "Elsa.Caching.Core": "[4.0.0-dev, )",
           "Elsa.Http.Core": "[4.0.0-dev, )",
-          "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )"
         }
       },
       "elsa.http.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Serialization.Core": "[4.0.0-dev, )"
-        }
+        "type": "Project"
       },
       "elsa.locking.core": {
         "type": "Project"

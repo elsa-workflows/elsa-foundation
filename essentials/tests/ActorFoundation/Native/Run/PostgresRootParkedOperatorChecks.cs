@@ -2739,7 +2739,7 @@ internal static class PostgresRootParkedOperatorChecks
             var deadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 600_000;
             var request = new Requests().OpenBound(id, deadline, tenant.Tenant, null);
             return await Admission.AdmitDirectRequestAsync(tenant.Tenant, root.Id, kind, "{}", HeldCaller, request, false, stop, dueAt: dueAt)
-                == PostgresRootAdmission.DirectResult.Accepted ? ReplyTo.Parse(request.ReplyAddress(HeldCaller, false)).Request : null;
+                == DirectResult.Accepted ? ReplyTo.Parse(request.ReplyAddress(HeldCaller, false)).Request : null;
         }
 
         internal bool AnsweredAny(string request) => _replies.Sent.Any(sent => sent.Reply.Request == request);

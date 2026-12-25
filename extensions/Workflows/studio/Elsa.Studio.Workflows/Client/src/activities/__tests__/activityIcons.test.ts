@@ -50,7 +50,8 @@ describe("resolveActivityIcon", () => {
     ["Timer", "Scheduling", "timer"],
     ["Cron", "Scheduling", "clock"],
     ["If", "Control Flow", "branch"],
-    ["ForEach", "Control Flow", "loop"]
+    ["ForEach", "Control Flow", "loop"],
+    ["ParallelForEach", "Control Flow", "loop"]
   ])("keeps the semantic icon for recommended %s activities without icon metadata", (type, category, icon) => {
     expect(resolveActivityIcon(catalog({
       activityDefinitionId: `definition-${type}`,

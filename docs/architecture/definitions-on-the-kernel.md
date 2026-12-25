@@ -246,7 +246,8 @@ be met does); the run ends faulted, with the first incident's fault, once no sch
 completes. Under `ContinueWithIncidents/1` (ADR 0101 decision 3) the faulted activity raises an open incident and ends
 with no outcome, so no connection from it is followed; its composite is told through `OnChildCompleted` with outcome
 `Faulted`; sibling branches carry on, a Sequence goes on with its next step, a loop with a fault anywhere in its body
-starts no further pass and ends with no outcome in turn, a Parallel counts the branch as faulted
+starts no further pass and ends with no outcome in turn, a ParallelForEach gives the remaining items their pass first and
+then ends the same way, a Parallel counts the branch as faulted
 rather than toward its threshold, a reusable workflow whose body faults selects no outcome, and the run ends Finished
 with its incidents. The journal records the incident with its code and
 message, and a run read shows it on the activity. Any other strategy, a custom one or another version, is refused at
@@ -308,7 +309,10 @@ section lists what is applied.
   guidance: read the whole value and select the member in an expression (#6692).
 - **Result projections.** For an installed activity, a compiled read uses the projection path pinned by the
   activity contract or declared by its registration. A graph boundary exposes its own outputs by reference key.
-  Native keeps one result per node, so an iteration-scoped read (`ProducerScopeId`) reads the latest result.
+  Native keeps one result per node in each loop pass that has iteration variables, and one per node for the rest of the
+  run. An iteration-scoped read (`ProducerScopeId`) reads the result of its own pass, also where passes overlap,
+  and reads null for a step that has not run yet in that pass. One exception: a bulk dispatch runs an item's Dispatch node
+  and its completion branch as two children of the loop, so an optional read of the Dispatch result in that branch reads the latest item's.
 - **Conversions.** The kernel applies the conversion plan publication pins (spec 1228), with the values the designer's
   runtime gave, at three places: where an input binding is read, where an expression parameter is read, and where a
   capture is written (#6694). The mapper turns a plan into a `Conversion` of the Native model, which does not know the

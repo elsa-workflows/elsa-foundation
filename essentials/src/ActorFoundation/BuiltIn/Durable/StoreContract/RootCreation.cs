@@ -39,8 +39,17 @@ internal sealed record RootScheduleOccurrence(ScheduleRootKey Schedule, string S
 }
 
 /// <summary>A generated root that has not been written yet: its reference and the inbox message that creates it.</summary>
-internal sealed record RootCreation(string Reference, Message Creator, string Fingerprint)
+internal sealed class RootCreation
 {
+    private (string Header, string? Payload)? _encoded;
+
+    private RootCreation(string reference, Message creator, string fingerprint) =>
+        (Reference, Creator, Fingerprint) = (reference, creator, fingerprint);
+
+    internal string Reference { get; }
+    internal Message Creator { get; }
+    internal string Fingerprint { get; }
+
     /// <summary>The first message of the schedule actor for <paramref name="key"/>, under a new reference.</summary>
     internal static RootCreation ForSchedule(string tenant, ScheduleRootKey key, StartSpec schedule, RootIssuer issuer)
     {
@@ -70,9 +79,11 @@ internal sealed record RootCreation(string Reference, Message Creator, string Fi
     /// <summary>The inbox row's header and payload. Throws when they do not fit.</summary>
     internal (string Header, string? Payload) Encode()
     {
+        if (_encoded is { } known) return known;
         var encoded = EncodeCreator(Creator);
         if (!FitsEnvelope(encoded.Header, encoded.Payload, Creator.ReplyTo))
             throw new MetadataLimitExceeded(nameof(Creator), FoundationMetadataLimits.RootContentBytes);
+        _encoded = encoded;
         return encoded;
     }
 }

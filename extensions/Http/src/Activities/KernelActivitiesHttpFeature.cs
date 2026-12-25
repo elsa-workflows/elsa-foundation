@@ -106,14 +106,8 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         {
             var options = provider.GetRequiredService<IOptions<HttpEndpointOptions>>().Value;
             return new WorkflowHttpEndpointSettings(options.BasePath, options.SyncRequestTimeout, options.MaxRequestBodyBytes,
-                static (context, fault, token) =>
-                {
-                    if (context.RequestServices?.GetService<IHttpEndpointFaultHandler>() is { } handler)
-                        return handler.HandleAsync(new HttpEndpointFaultContext(context, [fault], token));
-
-                    context.Response.StatusCode = HttpEndpointFaultMapping.ToStatusCode(fault);
-                    return ValueTask.CompletedTask;
-                });
+                static (context, fault, token) => context.RequestServices.GetRequiredService<IHttpEndpointFaultHandler>()
+                    .HandleAsync(new HttpEndpointFaultContext(context, fault, token)));
         });
 
         services.AddHttpClient(HttpActivityConstants.HttpClientName)

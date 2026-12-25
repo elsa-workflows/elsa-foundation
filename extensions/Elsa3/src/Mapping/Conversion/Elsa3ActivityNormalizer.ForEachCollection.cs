@@ -274,6 +274,22 @@ internal sealed partial class Elsa3ActivityNormalizer
     }
 
     /// <summary>
+    /// A ParallelForEach <c>Items</c> that Elsa 3 read as a value (<see cref="IsElsa3CollectionValue"/>). It took text for no
+    /// list and completed at once without a pass (#5832), as it did for null, which leaves the collection unset.
+    /// </summary>
+    private static JsonElement? CheckParallelForEachValue(Elsa3RewriteContext context, string propertyName, JsonElement value)
+    {
+        if (HoldsEscapedHalfCharacter(value))
+            context.Error(ValueOutsideContract, $"Input '{propertyName}' {EscapedHalfMessage}.", ForEachDefinitionGuidance, propertyName);
+        else if (!Elsa3TypedValues.IsNullLiteral(value))
+            context.Error(ValueOutsideContract,
+                $"Input '{propertyName}' is a value, not an expression that computes the items. Elsa 3 read a value here as text, which is not a list, so the ParallelForEach ran no pass and the workflow went on. Elsa 4 would read the text itself: a list runs a pass for each item, anything else faults the loop.",
+                "Decide whether the loop should run. If so, set Items in Elsa 3 to a JavaScript expression that returns the items, such as return ['acme-a', 'acme-b'];, and run the migration again. If not, remove the ParallelForEach.",
+                propertyName);
+        return null;
+    }
+
+    /// <summary>
     /// Whether the ForEach has a body that runs an activity: a <c>Body</c> property, in any letter case as the conversion
     /// reads members, that is not JSON null and not an empty Flowchart or Sequence (<see cref="IsEmptyBody"/>), which the
     /// Elsa 3 designer writes for a port nobody touched. Without a body, Elsa 3 completed the loop at its first item

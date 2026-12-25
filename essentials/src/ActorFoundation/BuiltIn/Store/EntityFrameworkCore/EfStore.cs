@@ -123,6 +123,7 @@ public class KernelDb : DbContext
 
     private KernelDb(DbContextOptions<KernelDb> options, bool holdsRoots, RootPublicEventHost? publicEventHost) : base(options)
     {
+        HostOptions = options;
         HoldsRoots = holdsRoots;
         PublicEventHost = publicEventHost;
     }
@@ -130,6 +131,9 @@ public class KernelDb : DbContext
     /// <summary>Opens the store that the EF migrations of the Actor Foundation create.</summary>
     internal static KernelDb ForRoots(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, holdsRoots: true, publicEventHost);
+
+    /// <summary>The options that the host made. EF gives every context a copy of its own.</summary>
+    internal DbContextOptions<KernelDb> HostOptions { get; }
 
     /// <summary>Whether this is the store of a host, which the EF migrations create, and not the plain store.</summary>
     internal bool HoldsRoots { get; }
@@ -1081,6 +1085,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     /// <summary>
     /// Whether the store holds tenants' runs. Their checkpoint writer alone changes such a run: an ordinary turn that updates or
     /// deletes one is a count that does not match, and an ordinary journal entry needs the row write that proves its revision.
+    /// The plain store takes no workflow starts, so it has no such rule.
     /// The SQL Server and MySQL definitions have no tenant column yet.
     /// </summary>
     internal static bool KeepsTenantRuns(KernelDb db) => db.HoldsRoots;

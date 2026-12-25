@@ -66,11 +66,6 @@ $settings = @{
     ASPNETCORE_URLS = "http://localhost:$Port"
     "${feature}JsonWorkflowReconciliation__Options__FolderPath" = "$RunFolder/out/migrated/workflows"
     "${feature}JsonActivityReconciliation__Options__FilePath" = "$RunFolder/out/migrated/activities/activities.json"
-    # The big-data suite passes 6 MB of JSON to its scripts; the defaults are 1 MB and 100,000 nodes.
-    "${feature}JavaScriptJintEngine__MaxInputBytes" = '16777216'
-    "${feature}JavaScriptJintEngine__MaxInputNodes" = '1000000'
-    "${feature}JavaScriptJintEngine__MaxResultBytes" = '16777216'
-    "${feature}JavaScriptJintEngine__MaxResultNodes" = '1000000'
 }
 $server = Start-Process dotnet "`"$hostProject/bin/Release/net10.0/Elsa.Migration.Host.dll`"" -WorkingDirectory "$RunFolder/host" `
     -Environment $settings -RedirectStandardOutput "$RunFolder/host/host.log" -RedirectStandardError "$RunFolder/host/host.err" -PassThru

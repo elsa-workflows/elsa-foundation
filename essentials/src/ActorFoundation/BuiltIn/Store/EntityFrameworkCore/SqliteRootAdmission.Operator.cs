@@ -16,72 +16,41 @@ internal sealed partial class SqliteRootAdmission
         RootAdmissionPressure.Attempt? reserved = null) =>
         new OperatorAdmission(new OperatorStore(this), deduplicationWindow, pressure).AdmitAsync(command, token, reserved);
 
-    // SQLite has one writer. An attempt that writes holds the store from its first read, so nothing here locks. A busy node only reads.
     private sealed class OperatorStore(SqliteRootAdmission admission) : IOperatorStore
     {
         public Task<T> RunAsync<T>(Func<IOperatorTransaction, CancellationToken, Task<T>> work, bool readOnly,
             CancellationToken token) =>
             admission.InAdmissionTransactionAsync(async (db, ct) =>
-                await work(new OperatorTransaction(db, await SqliteRootAdmission.ReadClockAsync(db, ct)), ct), token, readOnly: readOnly);
+                await work(new OperatorTransaction(db, await ReadClockAsync(db, ct)), ct), token, readOnly: readOnly);
     }
 
-    private sealed class OperatorTransaction(KernelDb db, long now) : IOperatorTransaction
+    private sealed class OperatorTransaction(KernelDb db, long now) : TargetTransaction(db, now), IOperatorTransaction
     {
-        public Task<long> ReadClockAsync(CancellationToken token) => Task.FromResult(now);
-
         public Task<FoundationReadCursor> ReadSelectionCursorAsync(CancellationToken token) =>
-            SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
-
-        public Task<CreationAddress?> FindRootAsync(string tenant, string reference, bool exclusive, CancellationToken token) =>
-            db.Database.SqlQuery<CreationAddress>($"""
-                SELECT "Actor" AS "Id", "Creation" FROM "elsa_engine_root"
-                WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Creation" = 1
-                """).SingleOrDefaultAsync(token);
-
-        public async Task<OperatorTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference,
-            CancellationToken token) =>
-            (await db.Database.SqlQuery<OperatorTargetRow>($"""
-                SELECT "Status", "Suspended", "TerminalRevision", "TerminalAt",
-                    "ParkRevision", "ParkAt",
-                    "ParkClearing" IS NOT NULL AS "Clearing"
-                FROM "elsa_engine_actor"
-                WHERE "Id" = {root.Id} AND "Partition" = {new InstanceRef(root.Id).Partition}
-                    AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"
-                """).SingleOrDefaultAsync(token))?.Read();
-
-        public Task<bool> LockPendingCreatorAsync(string reference, CancellationToken token) =>
-            db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" b
-                    JOIN "elsa_engine_message" m ON m."Id" = b."Creator" AND m."InboxScope" = 0 AND m."Target" = b."Actor" AND m."Partition" = b."Partition"
-                    WHERE b."Reference" = {reference} AND NOT m."Done") AS "Value"
-                """).SingleAsync(token);
+            SqliteRootAdmission.ReadSelectionCursorAsync(Database, token);
 
         public Task<string?> ReadReceiptAsync(string tenant, string digest, bool liveOnly, CancellationToken token) =>
-            db.Database.SqlQuery<string>($"""
+            Database.Database.SqlQuery<string>($"""
                 SELECT "Reference" AS "Value" FROM "elsa_engine_operator_receipt"
-                WHERE "Tenant" = {tenant} AND "Operation" = {digest} AND (NOT {liveOnly} OR "Until" >= {now})
+                WHERE "Tenant" = {tenant} AND "Operation" = {digest} AND (NOT {liveOnly} OR "Until" >= {Now})
                 """).SingleOrDefaultAsync(token);
 
         public async Task<string?> ReadFailedDeliveryAsync(string tenant, string reference, FoundationParkMark park, CancellationToken token) =>
-            (await EfStore.ReadFailedParkDeliveryAsync(db, tenant, reference, park, token))?.Proof;
+            (await EfStore.ReadFailedParkDeliveryAsync(Database, tenant, reference, park, token))?.Proof;
 
         public Task<bool> HasHeldCallersAsync(CreationAddress root, int limit, CancellationToken token) =>
-            EfStore.SqliteHeldOperatorCapacityReachedAsync(db, root.Id, new InstanceRef(root.Id).Partition, limit, token);
+            EfStore.SqliteHeldOperatorCapacityReachedAsync(Database, root.Id, new InstanceRef(root.Id).Partition, limit, token);
 
         public async Task<long?> TryWriteReceiptAsync(string tenant, string digest, string reference, long windowMs, CancellationToken token)
         {
-            var until = checked(now + windowMs);
-            return await db.Database.ExecuteSqlInterpolatedAsync($"""
+            var until = checked(Now + windowMs);
+            return await Database.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "elsa_engine_operator_receipt" ("Tenant", "Operation", "Reference", "Until")
                 VALUES ({tenant}, {digest}, {reference}, {until})
                 ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = excluded."Reference", "Until" = excluded."Until"
-                WHERE "Until" < {now}
+                WHERE "Until" < {Now}
                 """, token) == 1 ? until : null;
         }
-
-        public Task EnqueueAsync(OperatorRow row, CancellationToken token) =>
-            SqliteRootAdmission.EnqueueAsync(db, row.Target, row.Partition, row.Id, InboxKey.FoundationOccurrenceScope, row.Kind, row.Header,
-                payload: null, row.Due, row.KeepUntil, row.ReplyTo, token);
     }
 
     internal async ValueTask<Contract.ActorStatus?> ReadOperatorStatusAsync(string tenant, string reference, CancellationToken token)

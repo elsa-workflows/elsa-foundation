@@ -26,16 +26,8 @@ internal interface IProtectedStartStore
 }
 
 /// <summary>One open transaction on protected starts. A read sees what others committed before it began, or a store runs the work again.</summary>
-internal interface IProtectedStartTransaction
+internal interface IProtectedStartTransaction : IRootStartTransaction
 {
-    Task<RootIssuer> ReadIssuerAsync(CancellationToken token);
-
-    /// <summary>The store's clock, in Unix milliseconds.</summary>
-    Task<long> ReadClockAsync(CancellationToken token);
-
-    /// <summary>The root that the operation started, while its receipt lives, or null.</summary>
-    Task<string?> FindStartedAsync(string tenant, string operationDigest, CancellationToken token);
-
     /// <summary>
     /// The root that the Event target already started, or null when it still waits. Refuses a target that is unknown or asks for
     /// another start. With <paramref name="settling"/> it also keeps others from settling the target until the transaction ends.
@@ -50,12 +42,6 @@ internal interface IProtectedStartTransaction
 
     /// <summary>Removes the exact preparation. False when it no longer exists.</summary>
     Task<bool> TryRemovePreparationAsync(PreparedRootStart prepared, CancellationToken token);
-
-    /// <summary>
-    /// Writes the root's birth, its first message and the operation's receipt, which lives for <paramref name="keepFor"/>. When a
-    /// live receipt already names another root, it writes nothing and returns that root; otherwise it returns null.
-    /// </summary>
-    Task<string?> TryCreateRootAsync(string tenant, string operationDigest, RootCreation root, TimeSpan keepFor, CancellationToken token);
 
     /// <summary>Whether the exact prepared root was born. A birth stays after its workflow retired.</summary>
     Task<bool> IsBornAsync(PreparedRootStart prepared, CancellationToken token);

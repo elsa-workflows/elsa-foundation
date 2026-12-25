@@ -72,8 +72,7 @@ public sealed class Watchdog
     {
         var now = _monotonic();
         var (twice, grace) = ((long)(_lease.TotalMilliseconds * 2), (long)(_lease.TotalMilliseconds / 3));
-        List<Call> closing = [];
-        Call? stuck = null;
+        List<Call> closing = [], stuck = [];
         lock (_calls)
             foreach (var call in _calls)
                 if (call.ClosedAt is null && now - call.Started >= twice)
@@ -81,21 +80,19 @@ public sealed class Watchdog
                     call.ClosedAt = now;
                     closing.Add(call);
                 }
-                else if (call.ClosedAt is { } at && !call.Ended && now - at >= grace)
-                {
-                    call.Ended = true;
-                    stuck ??= call;
-                }
+                else if (call.ClosedAt is { } at && !call.Ended && now - at >= grace) stuck.Add(call);
         foreach (var call in closing)
         {
             Interlocked.Increment(ref _closed);
             // Off this loop: an abort that throws or blocks neither ends the watchdog nor holds back the end-process look.
             _ = Task.Run(() => { try { call.Close.Cancel(); } catch (Exception) { /* the call ended meanwhile, or the grace covers it */ } });
         }
-        if (stuck is not null)
+        if (stuck.Count > 0)
         {
+            _endProcess($"the {stuck[0].What} call has outlasted twice the lease and its connection could not be closed: the process ends");
+            // A policy that throws did not end the process, so the next look asks it again.
+            foreach (var call in stuck) call.Ended = true;
             Interlocked.Increment(ref _ended);
-            _endProcess($"the {stuck.What} call has outlasted twice the lease and its connection could not be closed: the process ends");
         }
         return closing.Count;
     }

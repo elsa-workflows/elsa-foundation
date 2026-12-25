@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Switch.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -78,7 +80,7 @@ public sealed class SelectiveItemRetryTests
             {
                 trace.Add("body:" + call.Node);
                 called.Add(call.Node);
-                return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete, Outcome: "Done"));
+                return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete, call.Node, Outcome: "Done"));
             }
         });
 
@@ -178,6 +180,7 @@ public sealed class SelectiveItemRetryTests
         Assert.NotEqual(originalSecond.Intervention!.Id, replacement.Intervention!.Id);
         Assert.Equal(completedChild?.Frame, replacement.InputEvaluation?.Composite?.CompletedChild?.Frame);
         Assert.Equal(originalSecond.InputEvaluation?.Id, replacement.InputEvaluation?.Id);
+        Assert.Equal(completedChild is null ? null : "second-body", replacement.Results?["second-body"]?.GetValue<string>());
         Assert.Equal(callsBeforeRefault, called);
         inputs.Repair("second");
         waiting = await ApplyRetryAsync(waiting, replacement, "repair-second");
@@ -251,6 +254,56 @@ public sealed class SelectiveItemRetryTests
                     throw new ArgumentOutOfRangeException(nameof(type));
             }
         }
+    }
+
+    /// <summary>A retry keeps the faulted loop pass it replaces, and hands on the results of the steps that ran in it.</summary>
+    [Fact]
+    public async Task A_retry_keeps_a_storage_drivers_value_of_the_faulted_pass_out_of_every_checkpoint()
+    {
+        const string canary = "canary-7141";
+        using var services = RegisteredParallelTests.Host.BuildServices(collection =>
+            Activities.ActivityServiceCollectionExtensions.AddActivity<RetryableItems>(collection));
+        var body = Leaf("second-body", background: false);
+        var item = Node("second", Types.Do, [Expression("Condition", "JavaScript", "second", "Boolean")],
+            Structure(DoActivity.StructureKind, new { body = "second-body" }), [Slot(DoActivity.BodySlotName, body)]);
+        var workflow = NativeExecutableMapper.Map(
+            Executable(Sequence("root", Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer, slots: [Slot("Items", item)]))),
+            KernelHostCapabilities.All, null, activityRegistry: services.GetRequiredService<Activities.IActivityRegistry>());
+        workflow.Nodes["second-body"].ResultStorage[""] = Native.NativeValueStorage.In(RememberingStorageDriver.Key);
+        var inputs = new CompositeBindingProbe(Types.Do, fail: true, failWithNull: false, ["body:second-body"]);
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            Expressions = inputs,
+            RepeatableRegisteredInputs = true,
+            ValueStorage = new HostValueStorage(new RuntimeDurableValueStorageDriverRegistry([new RememberingStorageDriver()])),
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
+            RunRegisteredLeaf = (_, _) => ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete, canary, Outcome: "Done"))
+        });
+
+        var turn = await FinishBurstAsync(await NativeTurn.StartAsync(model, workflow));
+        var faulted = Faulted();
+        turn = await FinishBurstAsync(await turn.DeliverAsync(model, Retry(faulted, "still-broken")));
+
+        var successor = Faulted();
+        Assert.NotEqual(faulted.Id, successor.Id);
+        Assert.Equal([$"p:{successor.Id}/second-body/"], turn.Native.StoredValues!.Keys);
+        inputs.Repair("second");
+        turn = await FinishBurstAsync(await turn.DeliverAsync(model, Retry(successor, "repaired")));
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Null(turn.Native.StoredValues);
+
+        Native.Frame Faulted() => Assert.Single(turn.Native.Frames.Values, frame => frame.Intervention is not null);
+
+        async Task<NativeTurn> FinishBurstAsync(NativeTurn next)
+        {
+            AssertKeptOut(next);
+            while (next.Sent.Any(message => message.Message.Kind == Native.NativeKinds.Continue))
+                AssertKeptOut(next = await next.ResumeAsync(model));
+            return next;
+        }
+
+        void AssertKeptOut(NativeTurn next) => Assert.DoesNotContain(canary, JsonSerializer.Serialize(
+            next.Native.Frames.Values.Concat(next.Native.Retries?.Values.Select(retry => retry.Source) ?? []).Select(frame => frame.Results)), StringComparison.Ordinal);
     }
 
     private sealed class CompositeBindingProbe(string activity, bool fail, bool failWithNull, List<string> trace) : Native.INativeExpressions, Native.INativeExpressionSession
@@ -950,7 +1003,8 @@ public sealed class SelectiveItemRetryTests
         {
             var children = context.Children("Items");
             context.SetState(children.Count);
-            foreach (var child in children) context.ScheduleForRetry(child);
+            foreach (var child in children)
+                context.ScheduleForRetry(child, variables: new Dictionary<string, JsonElement> { ["item"] = JsonSerializer.SerializeToElement(child) });
         }
 
         public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child)

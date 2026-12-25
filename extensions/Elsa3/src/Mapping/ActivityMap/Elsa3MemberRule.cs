@@ -212,5 +212,11 @@ public enum Elsa3ValueContract
     /// items Elsa 4 cannot hold are refused (#6010). In a loop without a body, or with an empty Flowchart or Sequence as its
     /// body, no activity read an item, so it converts those last two to an empty list.
     /// </summary>
-    ForEachCollection
+    ForEachCollection,
+
+    /// <summary>
+    /// A ParallelForEach collection. Elsa 3 read a value (a literal, an Object expression, a bare value) as text, which is
+    /// no list, and ran no pass; that is refused, because no author can have meant it.
+    /// </summary>
+    ParallelForEachCollection
 }

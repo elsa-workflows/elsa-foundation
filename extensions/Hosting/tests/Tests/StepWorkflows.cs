@@ -90,6 +90,17 @@ public sealed class ForEachWorkflow : BasketWorkflow
     }
 }
 
+public sealed class ParallelForEachWorkflow : BasketWorkflow
+{
+    protected override void Build(IWorkflowBuilder<Basket, string> workflow)
+    {
+        var list = workflow.Variable("List", "");
+        workflow.ParallelForEach(workflow.From(basket => basket.Lines), (body, line) =>
+            body.Set(list, Text(workflow, "`${variables.List}${args.line.quantity} ${args.line.product}, `", ("line", line))), 2);
+        workflow.Return(list.Value);
+    }
+}
+
 /// <summary>The inner body reads the outer loop's item.</summary>
 public sealed class NestedForEachWorkflow : BasketWorkflow
 {

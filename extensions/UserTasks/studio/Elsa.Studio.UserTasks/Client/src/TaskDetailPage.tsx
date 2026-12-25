@@ -3,11 +3,12 @@ import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import { notifyStudioNavigationGuardReleased, studioNavigationRequestedEvent, useStudioRouteLocation, useStudioWorkspaceTitle, type ElsaStudioModuleApi, type StudioNavigationRequest } from "@elsa-workflows/studio-sdk";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { History as HistoryIcon } from "lucide-react";
-import { SkeletonRows, StudioTimestamp, StudioShellBreadcrumbs, OverflowMenu, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioPage, StudioPageHeader, StudioResultState, StudioField } from "@elsa-workflows/studio-ui";
+import { SkeletonRows, StudioTimestamp, StudioShellBreadcrumbs, OverflowMenu, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioPage, StudioPageHeader, StudioResultState } from "@elsa-workflows/studio-ui";
 import { actor, basicProvider, hasTaskOperation, read, mutate, message, statusOf, type TaskActor, type TaskItem } from "./taskApi";
 import { resolveTaskFieldControl } from "./fieldControls";
 import { TaskStatus } from "./TaskStatus";
 import { taskPerson } from "./taskPeople";
+import { TaskTargetPicker, type TaskTarget } from "./TaskTargetPicker";
 import { readTaskBrowseLocation, taskCollectionPath } from "./taskNavigation";
 
 const responsePendingNotice = "Your response is recorded. The workflow will continue when delivery completes. You can leave this page.";
@@ -45,9 +46,9 @@ export function TaskDetail({ api, id, identity, onClose, accessNotice }: { api: 
   const [validationNotice, setValidationNotice] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({}); const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false); const [missing, setMissing] = useState(false); const [stale, setStale] = useState(false);
-  const [targetKind, setTargetKind] = useState("user"); const [target, setTarget] = useState("");
+  const [target, setTarget] = useState<TaskTarget | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false); const [reassignOpen, setReassignOpen] = useState(false); const [reassignError, setReassignError] = useState("");
-  const assigneeField = useRef<HTMLInputElement>(null);
+  const assigneeField = useRef<HTMLSelectElement>(null);
   const taskTools = useRef<HTMLDivElement>(null);
   const owner = useMemo(() => ({ api, id }), [api, id]);
   const currentOwner = useRef(owner); currentOwner.current = owner;
@@ -96,7 +97,7 @@ export function TaskDetail({ api, id, identity, onClose, accessNotice }: { api: 
         const next = previous ?? { action: action!, data: structuredClone(data), requestId: crypto.randomUUID(), revision: task.revision };
         attempt.current = next; request = next;
       }
-      if (operation === "reassign") request = { ...request, assigneeId: targetKind === "user" ? target : null, groupId: targetKind === "group" ? target : null };
+      if (operation === "reassign") request = { ...request, ...target };
       const result = await mutate(api, task, operation, request);
       if (currentOwner.current !== owner) return;
       if (sequence.current !== operationSequence) { await refresh(); return; }
@@ -163,7 +164,7 @@ export function TaskDetail({ api, id, identity, onClose, accessNotice }: { api: 
   return frame(<>
     <StudioPageHeader title={task.title} refresh={{ id: "user-task-detail", label: "Refresh task", onRefresh: refresh, autoRefresh: !pending, disabled: busy }} description={task.description ? <span className="user-task-description">{task.description}</span> : undefined} actions={<div ref={taskTools} className="user-task-detail-tools">
       <StudioButton aria-controls="user-task-history-dialog" aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}><HistoryIcon size={16} aria-hidden="true" />History</StudioButton>
-      {manageable ? <OverflowMenu ariaLabel="Task actions" items={[{ id: "reassign", label: "Reassign task", onSelect: () => { setReassignError(""); setReassignOpen(true); }, disabled: busy || stale || Boolean(attempt.current) }]} /> : null}
+      {manageable ? <OverflowMenu ariaLabel="Task actions" items={[{ id: "reassign", label: "Reassign task", onSelect: () => { setTarget(null); setReassignError(""); setReassignOpen(true); }, disabled: busy || stale || Boolean(attempt.current) }]} /> : null}
     </div>}><TaskStatus status={task.status} /></StudioPageHeader>
     {accessNotice}
     {readOnly && !terminal ? <StudioAlert tone="info">{recordAllowsActions ? "This backend provides read-only access to task records." : "This task record is read-only."}</StudioAlert> : null}
@@ -190,12 +191,10 @@ export function TaskDetail({ api, id, identity, onClose, accessNotice }: { api: 
         taskTools.current?.querySelector<HTMLButtonElement>('[aria-label="Task actions"]')?.focus();
       }}
       footer={<StudioDialogFooter onCancel={() => setReassignOpen(false)} cancelDisabled={busy} confirmType="button"
-        confirmDisabled={!target.trim() || busy || stale || Boolean(attempt.current)} onConfirm={() => void act("reassign")} confirmLabel="Reassign" />}>
+        confirmDisabled={!target || busy || stale || Boolean(attempt.current)} onConfirm={() => void act("reassign")} confirmLabel="Reassign" />}>
       {reassignError ? <StudioAlert tone="danger">{reassignError}</StudioAlert> : null}
-      <fieldset className="user-task-reassign-fields" disabled={busy || stale || Boolean(attempt.current)}>
-        <StudioField label="Assign to"><select value={targetKind} onChange={event => { setTargetKind(event.target.value); setReassignError(""); }}><option value="user">User</option><option value="group">Group</option></select></StudioField>
-        <StudioField label={targetKind === "user" ? "User ID" : "Group ID"}><input ref={assigneeField} value={target} onChange={event => { setTarget(event.target.value); setReassignError(""); }} /></StudioField>
-      </fieldset>
+      <TaskTargetPicker api={api} value={target} fieldRef={assigneeField} disabled={busy || stale || Boolean(attempt.current)}
+        onChange={next => { setTarget(next); setReassignError(""); }} />
     </StudioDialog> : null}
   </>);
 }

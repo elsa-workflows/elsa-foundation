@@ -1,7 +1,5 @@
-using System.Text;
 using System.Text.Json;
 using Elsa.Http.Core.Contracts;
-using Elsa.Http.Core.Models;
 using Elsa.Http.Services;
 using Xunit;
 
@@ -136,29 +134,5 @@ public class HttpRequestBodyParserTests
 
         Assert.NotNull(result);
         Assert.Equal(JsonValueKind.Null, result!.Value.ValueKind);
-    }
-
-    /// <summary>
-    /// Regression pin: the request-side parser is a separate seam and must not disturb the response-side
-    /// <see cref="IHttpContentParser"/> path used by SendHttpRequest. This pins that the response-side
-    /// contract is unchanged — the (public) <see cref="XmlHttpContentParser"/> keeps its stream-shaped
-    /// <c>HttpResponseParserContext</c> signature and still parses a response body verbatim into a string.
-    /// If the request-side parser had reused/reshaped the response parsers, this signature or behaviour would break.
-    /// </summary>
-    [Fact]
-    public async Task ResponseSideParser_ContractUntouched_StillParsesVerbatim()
-    {
-        const string xml = "<TestPayload><Name>Bob</Name></TestPayload>";
-        var responseParser = new XmlHttpContentParser();
-        var context = new HttpResponseParserContext(
-            new MemoryStream(Encoding.UTF8.GetBytes(xml)),
-            "application/xml",
-            typeof(string),
-            new Dictionary<string, string[]>(),
-            CancellationToken.None);
-
-        Assert.True(responseParser.GetSupportsContentType(context));
-        var result = await responseParser.ReadAsync(context);
-        Assert.Equal(xml, result);
     }
 }

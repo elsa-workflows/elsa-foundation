@@ -495,7 +495,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 await using var write = locked.BeginTransaction(deferred: false);
                 timing?.Mark("delete-competing-writer");
                 using var busy = await DeleteAsync(completed, manage: true);
-                Assert.Equal(HttpStatusCode.Conflict, busy.StatusCode);
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, busy.StatusCode);
                 await write.RollbackAsync(token);
                 Assert.NotNull(await reads.GetAsync(bound, new(completed), token));
             }

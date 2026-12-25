@@ -25,7 +25,7 @@ public sealed partial class EfStore
             key.Id == DurableTurn.FoundationJobDeadlineId(actor, 1, generation) ? actor : null;
     }
 
-    private static Message DecodeRootTimedRow(MessageEntity row)
+    internal static Message DecodeRootTimedRow(MessageEntity row)
     {
         if (row.Kind == Kinds.Job) return DecodeRootJob(row, timed: true);
         if (row.Payload is null || row.EventMatch is not null || row.Start is not null || row.Sender != row.Target ||

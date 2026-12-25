@@ -30,10 +30,10 @@ test("keeps list, details and edit separate; persists personal metadata on reloa
   await page.getByLabel("Name",{exact:true}).fill("Unsaved backend name");
   const backendsLink=breadcrumbs.getByRole("link",{name:"Backends",exact:true});
   await backendsLink.click();
-  await page.getByRole("dialog",{name:"Discard backend profile changes?"}).getByRole("button",{name:"Cancel"}).click();
+  await page.getByRole("dialog",{name:"Discard unsaved changes?"}).getByRole("button",{name:"Keep editing"}).click();
   await expect(page.getByRole("heading",{name:"Edit backend",exact:true})).toBeVisible();
   await backendsLink.click();
-  await page.getByRole("dialog",{name:"Discard backend profile changes?"}).getByRole("button",{name:"Discard"}).click();
+  await page.getByRole("dialog",{name:"Discard unsaved changes?"}).getByRole("button",{name:"Discard changes"}).click();
   await expect(page.getByRole("heading",{name:"Backends",exact:true})).toBeVisible();
   await page.getByRole("button",{name:/^My personal backend/}).click();
   await page.getByRole("button",{name:"Edit",exact:true}).click();

@@ -1,0 +1,51 @@
+.studio-detail-sections {
+  display: grid;
+  gap: var(--studio-page-gap);
+  max-width: 52rem;
+}
+.studio-detail-page:focus, .studio-detail-sections:focus { outline: none; }
+
+.studio-page-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--studio-space-4);
+  min-width: 0;
+  padding: var(--studio-space-4);
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-md);
+  background: var(--studio-surface);
+}
+
+.studio-page-section > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--studio-space-2) var(--studio-space-4);
+}
+.studio-page-section > header :is(h3, p) { margin: 0; }
+.studio-page-section > header h3 { font-size: var(--studio-section-title-size); font-weight: 600; }
+.studio-page-section > header p { margin-block-start: var(--studio-space-1); color: var(--studio-text-muted); }
+
+.studio-detail-page > form > fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Stays in view, so a change far up a long page can be saved from anywhere. */
+.studio-save-bar {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--studio-space-2);
+  max-width: 52rem;
+  padding-block: var(--studio-space-3);
+  background: var(--studio-bg);
+}
+.studio-save-bar > .studio-alert { flex: 1 0 100%; }
+.studio-save-bar > [role="status"]:not(.studio-alert) { margin-inline-end: auto; color: var(--studio-text-muted); }

@@ -159,13 +159,18 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(await missingRead.Content.ReadAsStringAsync(token), await foreignRead.Content.ReadAsStringAsync(token));
         }
 
+        // The run can be read, and then the database of the identity store goes away.
+        timing?.Mark("tenant-read/history/live/outage");
+        using var lostGrant = await ReadAsync($"{instances}/{actor.Id}/history/live", owner.Tenant, subject: FixtureReadAuthorizer.OutageSubject);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, lostGrant.StatusCode);
+
         string ListUrl(Contract.ActorRef reference) =>
             $"{instances}/page?definitionId={Uri.EscapeDataString(definition)}&workflowExecutionId={reference.Id}";
 
-        async Task<HttpResponseMessage> ReadAsync(string url, string tenant, bool payloadGrant = false)
+        async Task<HttpResponseMessage> ReadAsync(string url, string tenant, bool payloadGrant = false, string? subject = null)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Add("X-Fixture-Subject", payloadGrant ? FixtureReadAuthorizer.PayloadSubject : FixtureReadAuthorizer.Subject);
+            request.Headers.Add("X-Fixture-Subject", subject ?? (payloadGrant ? FixtureReadAuthorizer.PayloadSubject : FixtureReadAuthorizer.Subject));
             request.Headers.Add("X-Fixture-Tenant", tenant);
             request.Headers.Add("X-Fixture-Read", "yes");
             request.Headers.Add("X-Fixture-Inspect", "yes");
@@ -178,10 +183,13 @@ public sealed partial class KernelPublishedExecuteTests
     {
         internal const string Subject = "read-verifier";
         internal const string PayloadSubject = "payload-verifier";
+        internal const string OutageSubject = "outage-verifier";
 
         public ValueTask<CurrentSubjectPermissionResult> AuthorizeAsync(CurrentSubjectPermissionRequest request,
             CancellationToken cancellationToken = default)
         {
+            if (request.SubjectId == OutageSubject)
+                throw new InvalidOperationException("Likely due to a transient failure.", new TimeoutException());
             var canInspect = request is { SubjectId: Subject or PayloadSubject, Permission: WorkflowRuntimePermissions.WorkflowRuntimeRead or
                 HttpContextActivityExecutionInspectionAuthorizationContext.StructurePermission };
             var canResolve = request is { SubjectId: PayloadSubject, Permission:

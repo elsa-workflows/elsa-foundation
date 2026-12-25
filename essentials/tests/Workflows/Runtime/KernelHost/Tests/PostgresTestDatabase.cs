@@ -29,6 +29,14 @@ internal sealed class PostgresTestDatabase : IAsyncDisposable
         return new(name);
     }
 
+    /// <summary>Drops every connection and refuses new ones, as a server that restarts does.</summary>
+    public Task CloseAsync(CancellationToken token) => ExecuteAsync(Server, $"""
+        ALTER DATABASE "{_name}" WITH ALLOW_CONNECTIONS false;
+        SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{_name}';
+        """, token);
+
+    public Task OpenAsync(CancellationToken token) => ExecuteAsync(Server, $"ALTER DATABASE \"{_name}\" WITH ALLOW_CONNECTIONS true", token);
+
     /// <summary>Lets <paramref name="user"/> read and write the tables that exist now, but not change the schema.</summary>
     public Task GrantDataAccessAsync(string user, CancellationToken token) => ExecuteAsync(ConnectionString, $"""
         REVOKE CREATE ON SCHEMA public FROM PUBLIC;

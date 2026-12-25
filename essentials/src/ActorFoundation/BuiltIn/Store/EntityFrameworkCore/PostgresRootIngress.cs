@@ -45,11 +45,11 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
             if (!StartLabels.TryEncode(spec.Labels, out var labels)) return new(Contract.AdmissionOutcome.Refused);
             try
             {
-                var accepted = await admission.AdmitAsync(scope.Tenant, id,
-                    new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: labels),
-                    options?.DueAt, options?.KeepFor, cancellationToken);
-                return new(accepted.Duplicate ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted,
-                    new Contract.ActorRef(accepted.Reference));
+                return (await admission.StartAsync(new(scope.Tenant, id,
+                    new(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: labels))
+                {
+                    Due = options?.DueAt, KeepFor = options?.KeepFor
+                }, cancellationToken))!;
             }
             catch (MetadataLimitExceeded)
             {
@@ -61,15 +61,10 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
                 actorType, cancellationToken);
         if (target is not Contract.Target.Ref direct || FoundationMetadataLimits.IsReservedKind(kind))
             throw new NotSupportedException("The preview supports ordinary input addressed to a root reference.");
-        var admitted = await admission.AdmitDirectResultAsync(scope.Tenant, direct.Actor.Id, id, kind, payload,
-            options?.DueAt, options?.KeepFor, cancellationToken);
-        return admitted switch
+        return (await admission.SendAsync(new(scope.Tenant, direct.Actor.Id, id, kind, payload)
         {
-            PostgresRootAdmission.DirectResult.Accepted => new(Contract.AdmissionOutcome.Accepted, direct.Actor),
-            PostgresRootAdmission.DirectResult.Duplicate => new(Contract.AdmissionOutcome.Duplicate, direct.Actor),
-            PostgresRootAdmission.DirectResult.MissingTarget => new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch),
-            _ => new(Contract.AdmissionOutcome.Refused)
-        };
+            Due = options?.DueAt, KeepFor = options?.KeepFor
+        }, cancellationToken))!;
     }
 
     internal bool Authorizes(Contract.BoundScope scope, Contract.ActorRef actor, string kind) =>

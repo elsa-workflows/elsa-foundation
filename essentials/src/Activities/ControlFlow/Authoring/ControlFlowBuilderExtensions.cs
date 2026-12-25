@@ -10,6 +10,7 @@ using ForActivity = Elsa.Activities.For.Activities.For;
 using ForEachActivity = Elsa.Activities.ForEach.Activities.ForEach;
 using IfActivity = Elsa.Activities.If.Activities.If;
 using ParallelActivity = Elsa.Activities.Parallel.Activities.Parallel;
+using ParallelForEachActivity = Elsa.Activities.ParallelForEach.Activities.ParallelForEach;
 using SwitchActivity = Elsa.Activities.Switch.Activities.Switch;
 using WhileActivity = Elsa.Activities.While.Activities.While;
 
@@ -98,6 +99,20 @@ public static class ControlFlowBuilderExtensions
             slots => new LoopAuthoredStructure(slots.Sequence("body",
                 pass => body(pass, slots.Variable<T>(ForEachActivity.CurrentItemVariableName, pass)))),
             inputs => inputs.From(nameof(ForEachActivity.Collection), items), nodeId);
+
+    /// <summary>Runs the body for each item, up to <paramref name="maxDegreeOfParallelism"/> items at the same time (16 when not set).</summary>
+    public static void ParallelForEach<T>(
+        this ISequenceBuilder sequence,
+        IWorkflowValue<IEnumerable<T>> items,
+        Action<ISequenceBuilder, WorkflowValue<T>> body,
+        ActivityArgument<int> maxDegreeOfParallelism = default,
+        string? nodeId = null) =>
+        Add<ParallelForEachActivity>(sequence, ParallelForEachActivity.StructureKind, ParallelForEachActivity.StructureSchemaVersion,
+            slots => new LoopAuthoredStructure(slots.Sequence("body",
+                pass => body(pass, slots.Variable<T>(LoopItems.ItemVariableName, pass)))),
+            inputs => inputs
+                .From(nameof(ParallelForEachActivity.Collection), items)
+                .Set(nameof(ParallelForEachActivity.MaxDegreeOfParallelism), maxDegreeOfParallelism), nodeId);
 
     /// <summary>Starts all branches, and continues when every branch has finished.</summary>
     public static void Parallel(this ISequenceBuilder sequence, params Action<ISequenceBuilder>[] branches) =>

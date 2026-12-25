@@ -63,10 +63,10 @@ internal sealed class UserTaskOperations(IUserTaskStore store, IUserTaskAccess a
 
     public async ValueTask<UserTaskRecord> ReassignAsync(string id, UserTaskAssignment request, CancellationToken cancellationToken = default)
     {
-        if (runtime is null) throw Failure("unavailable", "This host provides read-only task access.");
         var actor = await ActorAsync(cancellationToken);
         if (!actor.CanManage) throw Failure("forbidden", "Task management permission is required.");
         var task = await ReadAsync(id, actor, cancellationToken);
+        RequireTaskActions(task);
         await access.AuthorizeAsync(task, "manage", cancellationToken);
         RequireRevision(task, request.Revision, request.RequestId); RequireOpen(task);
         await access.ValidateAssignmentAsync(actor.TenantId, request.AssigneeId, request.GroupId, cancellationToken);

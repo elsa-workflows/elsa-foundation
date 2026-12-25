@@ -36,3 +36,4 @@ export * from "./overlay/StudioDialog";
 export * from "./stat/StatTile";
 export * from "./disclosure";
 export * from "./templates/CollectionPage";
+export * from "./templates/DetailPage";

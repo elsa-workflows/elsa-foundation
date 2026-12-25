@@ -188,5 +188,5 @@ a race to a publication already serving the artifact; the request is answered wi
 problem response's `errorCode`.
 
 See [the Publishing extension-point catalog](EXTENSION_POINTS.md) for supported replacements and provider work,
-and [the feature quickstart](../../../../../specs/220-domain-owned-apis/quickstart.md) for the `/foo` to `/bar`
+and [the feature quickstart](https://github.com/elsa-workflows/elsa-foundation/blob/a2d80de0ff6db876db2948edc91f6ac835a1543a/specs/220-domain-owned-apis/quickstart.md) for the `/foo` to `/bar`
 replacement scenario.

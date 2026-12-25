@@ -311,7 +311,7 @@ These tasks are OPEN and carry into the tasks list.
   converter behaviour except through a separate defect or specification.
 - [Mapping rules](../../extensions/Elsa3/src/Mapping/README.md) and
   [migration readiness](../../docs/reference/elsa3-migration-readiness.md) explain expected diagnostics.
-- [JSON data integrity, spec 1207](../1207-json-data-integrity-baseline/spec.md) must be implemented on the initiative head
+- [JSON data integrity, spec 1207](https://github.com/elsa-workflows/elsa-foundation/blob/a2d80de0ff6db876db2948edc91f6ac835a1543a/specs/1207-json-data-integrity-baseline/spec.md) must be implemented on the initiative head
   before the qualifying Elsa 4 run.
 - JOIN behaviour belongs to the separate JOIN initiative, and complete value capture to the separate value-capture
   initiative; their acceptance in this corpus belongs here.

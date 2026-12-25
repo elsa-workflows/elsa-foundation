@@ -504,9 +504,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IActivityTriggerStimulusProvider
 Elsa.Workflows.Runtime.Core.Contracts.IActivityTriggerStimulusProvider.Cardinality.get -> Elsa.Workflows.Runtime.Core.Models.TriggerCardinality
 Elsa.Workflows.Runtime.Core.Contracts.IActivityTriggerStimulusProvider.Describe(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! node) -> Elsa.Workflows.Runtime.Core.Models.ActivityTriggerStimulusResult!
 Elsa.Workflows.Runtime.Core.Contracts.IActivityTriggerStimulusProvider.ProviderId.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.IBookmarkLifecycleObserver
-Elsa.Workflows.Runtime.Core.Contracts.IBookmarkLifecycleObserver.OnBookmarkConsumedAsync(Elsa.Workflows.Runtime.Core.Models.BookmarkState! bookmark, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Runtime.Core.Contracts.IBookmarkLifecycleObserver.OnBookmarkCreatedAsync(Elsa.Workflows.Runtime.Core.Models.BookmarkState! bookmark, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.IBookmarkResumeDispatcher
 Elsa.Workflows.Runtime.Core.Contracts.IBookmarkResumeDispatcher.DispatchAsync(Elsa.Workflows.Runtime.Core.Models.BookmarkResumeDispatchRequest! request, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions? dispatchOptions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.BookmarkResumeDispatchResult!>
 Elsa.Workflows.Runtime.Core.Contracts.IBookmarkStateStore
@@ -557,10 +554,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IExecutionLivenessStateStore.TrySaveAsync(
 Elsa.Workflows.Runtime.Core.Contracts.IExternalPayloadStore
 Elsa.Workflows.Runtime.Core.Contracts.IExternalPayloadStore.ReadAsync(Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference! reference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Text.Json.JsonElement>
 Elsa.Workflows.Runtime.Core.Contracts.IExternalPayloadStore.WriteAsync(Elsa.Workflows.Runtime.Core.Contracts.ExternalPayloadWriteRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.DurableValueExternalReference!>
-Elsa.Workflows.Runtime.Core.Contracts.IGlobalBookmarkStimulusLookup
-Elsa.Workflows.Runtime.Core.Contracts.IGlobalBookmarkStimulusLookup.FindWaitingAsync(Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupResult!>
-Elsa.Workflows.Runtime.Core.Contracts.IGlobalBookmarkStimulusLookup.FindWaitingByTypeAsync(Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusTypeLookupRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupResult!>
-Elsa.Workflows.Runtime.Core.Contracts.IGlobalBookmarkStimulusLookup.FindWaitingStimulusHashesByTypeAsync(Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusTypeLookupRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<string!>!>
 Elsa.Workflows.Runtime.Core.Contracts.IIncidentResolutionAction
 Elsa.Workflows.Runtime.Core.Contracts.IIncidentResolutionAction.ExecuteAsync(Elsa.Workflows.Runtime.Core.Models.IncidentResolutionActionContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.IIncidentResolutionAction.Kind.get -> string!
@@ -2519,21 +2512,6 @@ Elsa.Workflows.Runtime.Core.Models.GeneratorStopPolicy.NoSubscribers = 5 -> Elsa
 Elsa.Workflows.Runtime.Core.Models.GeneratorStopPolicy.RepeatCount = 1 -> Elsa.Workflows.Runtime.Core.Models.GeneratorStopPolicy
 Elsa.Workflows.Runtime.Core.Models.GeneratorStopPolicy.ScopeEnd = 0 -> Elsa.Workflows.Runtime.Core.Models.GeneratorStopPolicy
 Elsa.Workflows.Runtime.Core.Models.GeneratorStopPolicy.TimeWindow = 2 -> Elsa.Workflows.Runtime.Core.Models.GeneratorStopPolicy
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupRequest
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupRequest.CorrelationId.get -> string?
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupRequest.EvaluatedAt.get -> System.DateTimeOffset
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupRequest.GlobalBookmarkStimulusLookupRequest(string! stimulusType, string! stimulusHash, System.DateTimeOffset evaluatedAt, string? correlationId = null) -> void
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupRequest.StimulusHash.get -> string!
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupRequest.StimulusType.get -> string!
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupResult
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupResult.GlobalBookmarkStimulusLookupResult(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.BookmarkState!>! matches) -> void
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupResult.HasMatches.get -> bool
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupResult.Matches.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.BookmarkState!>!
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupResult.WorkflowExecutionIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusTypeLookupRequest
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusTypeLookupRequest.EvaluatedAt.get -> System.DateTimeOffset
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusTypeLookupRequest.GlobalBookmarkStimulusTypeLookupRequest(string! stimulusType, System.DateTimeOffset evaluatedAt) -> void
-Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusTypeLookupRequest.StimulusType.get -> string!
 Elsa.Workflows.Runtime.Core.Models.IncidentHealth
 Elsa.Workflows.Runtime.Core.Models.IncidentHealth.Active = 0 -> Elsa.Workflows.Runtime.Core.Models.IncidentHealth
 Elsa.Workflows.Runtime.Core.Models.IncidentHealth.Blocking = 1 -> Elsa.Workflows.Runtime.Core.Models.IncidentHealth
@@ -6497,7 +6475,6 @@ static Elsa.Workflows.Runtime.Core.Models.ExecutionLivenessStateWriteResult.oper
 static Elsa.Workflows.Runtime.Core.Models.ExecutionLivenessStateWriteResult.operator ==(Elsa.Workflows.Runtime.Core.Models.ExecutionLivenessStateWriteResult? left, Elsa.Workflows.Runtime.Core.Models.ExecutionLivenessStateWriteResult? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.GeneratedEventPayloadReference.operator !=(Elsa.Workflows.Runtime.Core.Models.GeneratedEventPayloadReference? left, Elsa.Workflows.Runtime.Core.Models.GeneratedEventPayloadReference? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.GeneratedEventPayloadReference.operator ==(Elsa.Workflows.Runtime.Core.Models.GeneratedEventPayloadReference? left, Elsa.Workflows.Runtime.Core.Models.GeneratedEventPayloadReference? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.GlobalBookmarkStimulusLookupResult.CorrelationMatches(Elsa.Workflows.Runtime.Core.Models.BookmarkState! bookmark, string? correlationId) -> bool
 static Elsa.Workflows.Runtime.Core.Models.IncidentHealthCounts.From(System.Collections.Generic.IEnumerable<Elsa.Workflows.Runtime.Core.Models.IncidentState!>! incidents) -> Elsa.Workflows.Runtime.Core.Models.IncidentHealthCounts!
 static Elsa.Workflows.Runtime.Core.Models.IncidentHealthCounts.operator !=(Elsa.Workflows.Runtime.Core.Models.IncidentHealthCounts? left, Elsa.Workflows.Runtime.Core.Models.IncidentHealthCounts? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.IncidentHealthCounts.operator ==(Elsa.Workflows.Runtime.Core.Models.IncidentHealthCounts? left, Elsa.Workflows.Runtime.Core.Models.IncidentHealthCounts? right) -> bool

@@ -30,7 +30,7 @@ internal sealed class EfActorUserTaskJournal(RuntimeDbContext context, IPersiste
             var prior = await FindAsync(record.TenantId, record.Id, cancellationToken);
             if (prior?.Revision != expectedRevision) return false;
             if (prior!.ActorRecipient != recipient || prior.ExecutableNodeId != record.ExecutableNodeId ||
-                prior.AssigneeId != record.AssigneeId || prior.GroupId != record.GroupId || !AdmitsTransition(prior, record))
+                !AdmitsAssignment(prior, record) || !AdmitsTransition(prior, record))
                 throw new UserTaskException("conflict", "The Actor task no longer accepts this transition.");
         }
 
@@ -53,6 +53,11 @@ internal sealed class EfActorUserTaskJournal(RuntimeDbContext context, IPersiste
             entry.State = EntityState.Detached;
         }
     }
+
+    // A task that moves to another person or group starts over there: open and unclaimed.
+    private static bool AdmitsAssignment(UserTaskRecord prior, UserTaskRecord next) =>
+        prior.AssigneeId == next.AssigneeId && prior.GroupId == next.GroupId ||
+        next is { Status: UserTaskStatus.Open, ClaimantId: null };
 
     private static bool AdmitsTransition(UserTaskRecord prior, UserTaskRecord next) => prior.Status switch
     {

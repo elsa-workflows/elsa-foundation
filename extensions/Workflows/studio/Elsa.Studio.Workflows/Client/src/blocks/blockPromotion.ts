@@ -17,12 +17,12 @@ type Fields = Record<string, unknown>;
 const clone = <T,>(value: T): T => structuredClone(value);
 const safeActivities = new Set([
   "Elsa.Sequence", "Elsa.Flowchart", "Elsa.BpmnProcess",
-  "Elsa.Do", "Elsa.For", "Elsa.ForEach", "Elsa.While",
+  "Elsa.Do", "Elsa.For", "Elsa.ForEach", "Elsa.ParallelForEach", "Elsa.While",
   "Elsa.If", "Elsa.Switch", "Elsa.Parallel",
   "Elsa.WriteLine", "Elsa.WriteLines", "Elsa.Fault", "Elsa.Log",
   "Elsa.Inline", "Elsa.ReadLine", "Elsa.Event", "Elsa.Delay"
 ]);
-const loopKinds = new Set(["elsa.do.structure", "elsa.for.structure", "elsa.foreach.structure", "elsa.while.structure"]);
+const loopKinds = new Set(["elsa.do.structure", "elsa.for.structure", "elsa.foreach.structure", "elsa.parallelforeach.structure", "elsa.while.structure"]);
 
 export function blockPromotionSource(context: BlockPromotionContext) {
   return JSON.stringify([context.resourceKind, context.sourceKey, context.canEdit, context.scope, context.document, context.referenceContext,

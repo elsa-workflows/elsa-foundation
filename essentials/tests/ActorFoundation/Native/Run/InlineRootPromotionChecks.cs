@@ -915,7 +915,7 @@ internal static class InlineRootPromotionChecks
                     {
                         if (postgres)
                             await new PostgresRootAdmission(Open, TimeSpan.FromHours(1), pressure: pressure)
-                                .AdmitProtectedRootStartAsync(scope.Tenant, "same-tenant-durable", durableStart,
+                                .StartProtectedAsync(new(scope.Tenant, "same-tenant-durable", durableStart),
                                     (_, _) => ValueTask.FromResult(true), token, token);
                         else
                             await new SqliteRootAdmission(Open, TimeSpan.FromHours(1), pressure)

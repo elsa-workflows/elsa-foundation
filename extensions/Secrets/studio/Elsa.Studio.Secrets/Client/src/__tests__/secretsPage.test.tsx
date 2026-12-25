@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, reviewStudioNavigation, settleStudioNavigationReview, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { SecretEditorPage } from "../SecretEditorPage";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { SecretsPage } from "../SecretsPage";
@@ -82,34 +82,25 @@ describe("secrets page", () => {
     expect([...deletedMenu.querySelectorAll<HTMLButtonElement>("[role='menuitem']")].every(item => item.disabled)).toBe(true);
   });
 
-  it("opens a separate editor and cancels to the original collection", async () => {
+  it("opens the secret on its own page, discards edits and returns to the same row", async () => {
     const putJson = vi.fn(); const { container } = render({ putJson });
     await waitForText(container, "Payments API");
     await openEditor(container);
     expect(container.querySelector("table")).toBeNull();
     expect(window.location.pathname).toBe("/security/secrets/payments.api/edit");
-    change(container.querySelector<HTMLInputElement>(".secrets-edit-form input")!, "Unsaved edit");
-    clickButton(container, "Cancel");
+    flushSync(() => change(container.querySelector<HTMLInputElement>(".studio-detail-page form input")!, "Unsaved edit"));
+    clickButton(container, "Discard");
+    await waitFor(() => container.querySelector<HTMLInputElement>(".studio-detail-page form input")?.value === "Payments API");
+    await returnToList(container);
     await waitForText(container, "Payments API");
-    expect(container.querySelector(".secrets-editor-page")).toBeNull();
+    expect(container.querySelector(".studio-detail-page")).toBeNull();
     await waitFor(() => document.activeElement?.getAttribute("data-secret-open") === "payments.api");
     expect(putJson).not.toHaveBeenCalled();
     await openEditor(container);
-    expect(container.querySelector<HTMLInputElement>(".secrets-edit-form input")?.value).toBe("Payments API");
+    expect(container.querySelector<HTMLInputElement>(".studio-detail-page form input")?.value).toBe("Payments API");
   });
 
-  it("uses canonical keyboard tabs without trapping the standalone editor", async () => {
-    const { container } = render(); await waitForText(container, "Payments API"); await openEditor(container);
-    const selected = container.querySelector<HTMLButtonElement>("[role=tab][aria-selected=true]")!;
-    expect(selected.textContent).toBe("Details");
-    flushSync(() => { selected.focus(); selected.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })); });
-    expect(document.activeElement?.textContent).toBe("Storage & lifetime");
-    expect(container.querySelector("[role=tab][aria-selected=true]")?.textContent).toBe("Storage & lifetime");
-    clickButton(container, "Cancel"); await waitForText(container, "Payments API");
-    await waitFor(() => document.activeElement?.getAttribute("data-secret-open") === "payments.api");
-  });
-
-  it("saves metadata and returns to the updated list", async () => {
+  it("stays on the page after saving and shows the change in the list", async () => {
     let current = paymentSecret();
     const putJson = vi.fn(async (_url: string, request: { displayName: string; description: string }) => {
       current = paymentSecret(request);
@@ -118,27 +109,36 @@ describe("secrets page", () => {
     const { container } = render({ getItems: () => [current], putJson });
     await waitForText(container, "Payments API");
     await openEditor(container);
-    flushSync(() => change(container.querySelector<HTMLInputElement>(".secrets-edit-form input")!, "Updated payments"));
+    flushSync(() => change(container.querySelector<HTMLInputElement>(".studio-detail-page form input")!, "Updated payments"));
     clickButton(container, "Save");
-    await waitFor(() => notifications.notify.mock.calls.some(([input]) => input.title === "Secret metadata updated."));
-    expect(container.querySelector(".secrets-editor-page")).toBeNull();
+    await waitFor(() => notifications.notify.mock.calls.some(([input]) => input.title === "Secret saved."));
+    await waitFor(() => container.querySelector("h2")?.textContent === "Updated payments");
+    expect(container.querySelector("[role=status]")?.textContent).not.toContain("unsaved");
+    await returnToList(container);
     await waitFor(() => container.querySelector("table")?.textContent?.includes("Updated payments") === true);
     await waitFor(() => document.activeElement?.getAttribute("data-secret-open") === "payments.api");
     expect(putJson).toHaveBeenCalledWith("/secrets/payments.api", { displayName: "Updated payments", description: "Token for payment provider" });
   });
 
+  it("shows a change made elsewhere after a refresh, not as an unsaved edit", async () => {
+    let current = paymentSecret();
+    const { container } = render({ getItems: () => [current], getSecret: () => current });
+    await waitForText(container, "Payments API");
+    await openEditor(container);
+    current = paymentSecret({ displayName: "Renamed elsewhere" });
+    await waitFor(() => container.querySelector(".studio-detail-page") === document.activeElement);
+    clickButton(container, "Refresh");
+    await waitFor(() => container.querySelector<HTMLInputElement>(".studio-detail-page form input")?.value === "Renamed elsewhere");
+    expect(container.textContent).not.toContain("You have unsaved changes.");
+  });
+
   it("keeps existing material and immutable metadata read-only in named sections", async () => {
     const { container } = render({ getItems: () => [paymentSecret({ scope: "module.payments", tags: ["billing"], expiresAt: "2026-12-31T00:00:00Z" })] });
     await waitForText(container, "Payments API"); await openEditor(container);
-    expect(container.querySelector<HTMLInputElement>("[data-dialog-initial-focus]")?.value).toBe("Payments API");
-    const storage = [...container.querySelectorAll<HTMLButtonElement>("[role=tab]")].find(t => t.textContent === "Storage & lifetime")!;
-    flushSync(() => storage.click());
     const scope = [...container.querySelectorAll<HTMLInputElement>("input")].find(i => i.readOnly)!;
     expect(scope.value).toBe("module.payments");
     expect(document.getElementById(scope.getAttribute("aria-describedby")!)?.textContent).toContain("Scope does not grant access");
-    const secret = [...container.querySelectorAll<HTMLButtonElement>("[role=tab]")].find(t => t.textContent === "Secret")!;
-    flushSync(() => secret.click());
-    expect(container.querySelector("[role=tabpanel]:not([hidden])")?.textContent).toContain("existing value stays hidden");
+    expect(container.querySelector("form")?.textContent).toContain("existing value stays hidden");
     expect(container.querySelector("input[type=password]")).toBeNull();
     expect(container.querySelector("details")).toBeNull();
   });
@@ -149,33 +149,33 @@ describe("secrets page", () => {
     const { container } = render({ putJson });
     await waitForText(container, "Payments API");
     await openEditor(container);
-    flushSync(() => change(container.querySelector<HTMLInputElement>(".secrets-edit-form input")!, "Pending save"));
+    flushSync(() => change(container.querySelector<HTMLInputElement>(".studio-detail-page form input")!, "Pending save"));
     clickButton(container, "Save");
     await waitFor(() => putJson.mock.calls.length === 1);
-    const editor = container.querySelector<HTMLElement>(".secrets-editor-page")!;
+    const editor = container.querySelector<HTMLElement>(".studio-detail-page")!;
     flushSync(() => editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    expect(container.querySelector(".secrets-editor-page")).toBe(editor);
+    expect(container.querySelector(".studio-detail-page")).toBe(editor);
     await waitFor(() => [...editor.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.includes("Secrets"))?.disabled === true);
     finishSave(paymentSecret());
-    await waitFor(() => notifications.notify.mock.calls.some(([input]) => input.title === "Secret metadata updated."));
-    expect(container.querySelector(".secrets-editor-page")).toBeNull();
+    await waitFor(() => notifications.notify.mock.calls.some(([input]) => input.title === "Secret saved."));
+    expect(container.querySelector(".studio-detail-page")).not.toBeNull();
   });
 
-  it("keeps failed metadata edits in the dialog for retry", async () => {
+  it("keeps the edits after a failed save for retry", async () => {
     const putJson = vi.fn().mockRejectedValueOnce(new Error("Metadata save unavailable.")).mockResolvedValue(paymentSecret());
     const { container } = render({ putJson });
     await waitForText(container, "Payments API");
     await openEditor(container);
-    flushSync(() => change(container.querySelector<HTMLInputElement>(".secrets-edit-form input")!, "Retry payments"));
+    flushSync(() => change(container.querySelector<HTMLInputElement>(".studio-detail-page form input")!, "Retry payments"));
     clickButton(container, "Save");
     await waitForText(container, "Metadata save unavailable.");
-    const editor = container.querySelector<HTMLElement>(".secrets-editor-page")!;
+    const editor = container.querySelector<HTMLElement>(".studio-detail-page")!;
     expect(editor).not.toBeNull();
     expect(editor.querySelector("[role=alert]")?.textContent).toContain("Metadata save unavailable.");
-    expect(editor.querySelector<HTMLInputElement>(".secrets-edit-form input")?.value).toBe("Retry payments");
+    expect(editor.querySelector<HTMLInputElement>(".studio-detail-page form input")?.value).toBe("Retry payments");
     clickButton(container, "Save");
-    await waitFor(() => notifications.notify.mock.calls.some(([input]) => input.title === "Secret metadata updated."));
-    expect(container.querySelector(".secrets-editor-page")).toBeNull();
+    await waitFor(() => notifications.notify.mock.calls.some(([input]) => input.title === "Secret saved."));
+    expect(container.querySelector(".studio-detail-page")).not.toBeNull();
     expect(putJson).toHaveBeenCalledTimes(2);
   });
 
@@ -470,9 +470,11 @@ describe("secrets page", () => {
         change(search, "draftB");
     await waitFor(() => getSearchTerm(listRequests.at(-1)!) === "draftB");
     await openEditor(container);
-    flushSync(() => change(container.querySelector<HTMLInputElement>(".secrets-edit-form input")!, "Updated payments"));
+    flushSync(() => change(container.querySelector<HTMLInputElement>(".studio-detail-page form input")!, "Updated payments"));
     clickButton(container, "Save");
-    await waitFor(() => notifications.notify.mock.calls.some(([input]) => input.title === "Secret metadata updated."));
+    await waitFor(() => notifications.notify.mock.calls.some(([input]) => input.title === "Secret saved."));
+    await returnToList(container);
+    await waitFor(() => container.querySelector("table") !== null);
 
     expect(putJson).toHaveBeenCalledWith("/secrets/payments.api", { displayName: "Updated payments", description: "Token for payment provider" });
     expect(getSearchTerm(listRequests.at(-1)!)).toBe("draftB");
@@ -634,13 +636,13 @@ describe("secrets page", () => {
     const trigger = container.querySelector<HTMLButtonElement>("[data-secret-open='known.later.secret']")!;
     trigger.focus();
     flushSync(() => trigger.click());
-    expect(container.querySelector(".secrets-editor-page")).not.toBeNull();
+    expect(container.querySelector(".studio-detail-page")).not.toBeNull();
     await waitFor(() => metadataRequests.length === 1);
     expect(metadataRequests).toEqual([`/secrets/${encodeURIComponent(laterSecret.name)}`]);
     expect(getSecret).toHaveBeenCalledWith(laterSecret.name, "");
-    await waitFor(() => container.querySelector(".secrets-edit-form") !== null);
-    clickButton(container, "Cancel", ".secrets-editor-page");
-    await waitFor(() => !container.querySelector(".secrets-editor-page"));
+    await waitFor(() => container.querySelector(".studio-detail-page form") !== null);
+    await returnToList(container);
+    await waitFor(() => !container.querySelector(".studio-detail-page"));
     await waitFor(() => document.activeElement?.getAttribute("data-secret-open") === "known.later.secret");
     expect(container.querySelector("[data-secret-open='known.later.secret']")).not.toBeNull();
     expect(filter(container, "Scope").value).toBe(laterSecret.scope);
@@ -732,7 +734,7 @@ describe("secrets page", () => {
     clickButton(container, "Create", ".secrets-create-form");
 
     await waitFor(() => notifications.notify.mock.calls.some(([input]) => input.title === "Secret created."));
-    expect(container.querySelector(".secrets-editor-page")).toBeNull();
+    expect(container.querySelector(".studio-detail-page")).toBeNull();
     expect(container.querySelector(".secrets-detail")).toBeNull();
     await waitForText(container, "smtp-password");
     expect(postJson).toHaveBeenCalledWith("/secrets", expect.objectContaining({ value: "secret-value" }));
@@ -747,8 +749,8 @@ describe("secrets page", () => {
 
     await waitForText(container, "Payments API");
     await openEditor(container);
-    await waitFor(() => container.querySelector<HTMLInputElement>(".secrets-edit-form input")?.value === "Payments API");
-    change(container.querySelector<HTMLTextAreaElement>(".secrets-edit-form textarea")!, "");
+    await waitFor(() => container.querySelector<HTMLInputElement>(".studio-detail-page form input")?.value === "Payments API");
+    change(container.querySelector<HTMLTextAreaElement>(".studio-detail-page form textarea")!, "");
     clickButton(container, "Save");
 
     await waitFor(() => putJson.mock.calls.length > 0);
@@ -826,7 +828,11 @@ function render(options: {
   let visible = true;
   function Harness({ context }: { context: StudioEndpointContext }) {
     const [path, setPath] = useState("/security/secrets");
-    const navigate = (next: string) => { window.history.pushState(window.history.state, "", next); setPath(next); };
+    const navigate = (next: string) => settleStudioNavigationReview(reviewStudioNavigation(path, next), allowed => {
+      if (!allowed) return;
+      window.history.pushState(window.history.state, "", next);
+      setPath(next);
+    });
     const pathname = new URL(path, window.location.origin).pathname;
     const api = { backend: context, dialogs, notifications } as unknown as ElsaStudioModuleApi;
     if (pathname.endsWith("/new")) return <SecretEditorPage api={api} navigate={navigate} />;
@@ -942,8 +948,13 @@ async function openEditor(container: HTMLElement) {
   const trigger = container.querySelector<HTMLButtonElement>("a[data-secret-open='payments.api']")!;
   trigger.focus();
   flushSync(() => trigger.click());
-  await waitFor(() => container.querySelector(".secrets-edit-form") !== null);
+  await waitFor(() => container.querySelector(".studio-detail-page form") !== null);
   return trigger;
+}
+
+async function returnToList(container: HTMLElement) {
+  await waitFor(() => [...container.querySelectorAll<HTMLButtonElement>("nav button")].some(button => button.textContent === "Secrets" && !button.disabled));
+  clickButton(container, "Secrets");
 }
 
 async function clickSecretAction(container: HTMLElement, secretName: string, action: string) {
