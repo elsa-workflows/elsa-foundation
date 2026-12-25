@@ -138,16 +138,12 @@ public sealed class WorkflowMaterialActivationTests
             Reference = host.Reference(material) with { DefinitionId = "second-definition", DefinitionVersionId = "second-version" }
         };
         var second = await host.Coordinator().ActivateMaterialAsync(another);
-        var noOp = await host.Coordinator().ActivateMaterialAsync(host.Command(material, "no-op", first.Slot.Revision) with
-        {
-            Reference = host.Reference(material) with { DefinitionVersionId = "new-authored-version", SourceId = "new-authored-version" }
-        });
+        var noOp = await host.Coordinator().ActivateMaterialAsync(host.Command(material, "no-op", first.Slot.Revision));
 
         Assert.True(second.Succeeded);
         Assert.NotEqual(first.Slot.SlotId, second.Slot.SlotId);
         Assert.Equal(WorkflowActivationOutcome.AlreadyActive, noOp.Outcome);
         Assert.True(WorkflowExecutableSourceReferenceComparer.SameSnapshot(first.Reference!, noOp.Reference!));
-        Assert.Equal("authored-version", noOp.Reference!.DefinitionVersionId);
         Assert.Null(await host.References.FindAsync(WorkflowActivationReferenceIdentity.Create("no-op")));
         Assert.Equal(first.Slot, await host.Authority.FindAsync("logical-definition", "default"));
         Assert.Equal(second.Slot, await host.Authority.FindAsync("second-definition", "default"));

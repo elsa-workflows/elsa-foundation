@@ -29,7 +29,9 @@ public sealed class WorkflowDefinitionLifecycleContractTests
         { "Drafts.Discard", "DELETE", "design/workflows/drafts/{draftId}" },
         { "Drafts.PromotionPreflight", "POST", "design/workflows/drafts/{draftId}/promotion-preflight" },
         { "Drafts.Promote", "POST", "design/workflows/drafts/{draftId}/promote" },
-        { "Versions.Get", "GET", "design/workflows/versions/{versionId}" }
+        { "Versions.Get", "GET", "design/workflows/versions/{versionId}" },
+        { "Versions.Restore", "POST", "design/workflows/versions/{versionId}/restore" },
+        { "Versions.Delete", "DELETE", "design/workflows/versions/{versionId}" }
     };
 
     [Theory]

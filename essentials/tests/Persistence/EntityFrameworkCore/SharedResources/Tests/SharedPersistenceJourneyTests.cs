@@ -95,21 +95,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         var sequenceId = await ActivityVersionIdAsync(client, "Elsa.Sequence");
         var marker = $"shared-resource-{Guid.NewGuid():N}";
         var reusable = await PublishReusableActivityAsync(client, marker, sequenceId, writeLineId);
-        var submitted = await PostAsync(client, "design/workflows/definitions/submit", new
-        {
-            name = marker,
-            description = "Shared persistence resource restart proof",
-            state = new
-            {
-                variables = Array.Empty<object>(),
-                inputs = Array.Empty<object>(),
-                outputs = Array.Empty<object>(),
-                workflowActivityOptions = (object?)null,
-                strategyOptions = (object?)null,
-                rootActivity = ActivityNode(reusable.VersionId)
-            }
-        });
-        var versionId = Required(submitted, "version", "id");
+        var versionId = await SubmitAsync(client, marker, ActivityNode(reusable.VersionId));
         var published = await PostAsync(client, $"publishing/workflows/{versionId}/publish", new { });
         var artifactId = Required(published, "artifactId");
         var sourceReferenceId = Required(published, "sourceReferenceId");
@@ -124,6 +110,44 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
             StringComparer.OrdinalIgnoreCase.Equals((string?)item?["execution"]?["activityType"], reusable.TypeKey) &&
             (string?)item?["execution"]?["status"] is "Completed" or "Finished");
         return journey;
+    }
+
+    [SkippableFact]
+    public async Task Restored_version_can_replace_the_published_one_which_can_then_be_deleted()
+    {
+        Skip.IfNot(targets.IsAvailable, targets.SkipReason ?? "Docker/PostgreSQL unavailable.");
+        await using var host = new SharedPersistenceHostFixture(targets, ActorPostgreSql(SharedPersistenceHostFixture.PrimaryResourceSettings()));
+        await host.StartAsync();
+        var client = host.Process.Client;
+        await SignInAsync(client);
+        // The run waits, so it still needs the version it started from.
+        var old = await SubmitAsync(client, $"versions-{Guid.NewGuid():N}",
+            ActivityNode(await ActivityVersionIdAsync(client, "Elsa.Delay"), "01:00:00", "Duration"));
+        var published = await PostAsync(client, $"publishing/workflows/{old}/publish", new { });
+        var started = await PostAsync(client, $"runtime/workflows/executables/{Required(published, "artifactId")}/execute",
+            new { sourceReferenceId = Required(published, "sourceReferenceId") });
+        await AssertRefusedAsync("latest version");
+
+        var restored = await PostAsync(client, $"design/workflows/versions/{old}/restore", new { });
+        Assert.Equal("2.0.0", Required(restored, "version"));
+        await AssertRefusedAsync("is published");
+
+        await PostAsync(client, $"publishing/workflows/{Required(restored, "id")}/publish", new { });
+        await AssertRefusedAsync("runs that are not finished");
+
+        await PostAsync(client, $"runtime/workflows/instances/{Required(started, "workflowExecutionId")}/cancel", new { });
+        using var deleted = await client.DeleteAsync($"design/workflows/versions/{old}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        using var gone = await client.GetAsync($"design/workflows/versions/{old}");
+        Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+
+        async Task AssertRefusedAsync(string reason)
+        {
+            using var response = await client.DeleteAsync($"design/workflows/versions/{old}");
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var problem = await response.Content.ReadFromJsonAsync<JsonNode>();
+            Assert.Contains(reason, (string?)problem!["errors"]!["generalErrors"]![0], StringComparison.Ordinal);
+        }
     }
 
     [SkippableFact]
@@ -252,7 +276,26 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         Assert.True(run.ExitCode == expectedExitCode, safeOutput);
     }
 
-    private static object ActivityNode(string versionId, string? text = null) => new
+    private static async Task<string> SubmitAsync(HttpClient client, string name, object rootActivity)
+    {
+        var submitted = await PostAsync(client, "design/workflows/definitions/submit", new
+        {
+            name,
+            description = "Shared persistence resource restart proof",
+            state = new
+            {
+                variables = Array.Empty<object>(),
+                inputs = Array.Empty<object>(),
+                outputs = Array.Empty<object>(),
+                workflowActivityOptions = (object?)null,
+                strategyOptions = (object?)null,
+                rootActivity
+            }
+        });
+        return Required(submitted, "version", "id");
+    }
+
+    private static object ActivityNode(string versionId, string? text = null, string input = "text") => new
     {
         nodeId = "root",
         activityVersionId = versionId,
@@ -260,7 +303,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         {
             new
             {
-                referenceKey = "text",
+                referenceKey = input,
                 value = new { value = text, expressionType = "Literal" },
                 autoEvaluate = (object?)null,
                 evaluatorType = (object?)null,

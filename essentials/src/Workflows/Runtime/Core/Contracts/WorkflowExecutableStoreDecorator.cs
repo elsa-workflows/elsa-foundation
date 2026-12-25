@@ -73,6 +73,11 @@ public abstract class WorkflowExecutableStoreDecorator : IWorkflowExecutableStor
         CancellationToken cancellationToken = default) =>
         Inner.FindAsync(artifactId, cancellationToken);
 
+    public virtual ValueTask<IReadOnlyList<string>> ListCallersAsync(
+        string artifactId,
+        CancellationToken cancellationToken = default) =>
+        Inner.ListCallersAsync(artifactId, cancellationToken);
+
     public virtual ValueTask<RuntimeStorePage<WorkflowExecutable>> ListPageAsync(
         RuntimeStorePageRequest request,
         CancellationToken cancellationToken = default) =>

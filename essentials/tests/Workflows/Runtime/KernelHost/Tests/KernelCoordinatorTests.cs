@@ -324,13 +324,13 @@ public sealed class KernelCoordinatorTests
             };
 
         public async Task<WorkflowActivationResult> ActivateAsync(WorkflowExecutable executable, string activationId, string slot = KernelServing.DefaultSlotName,
-            KernelActivationCoordinator? coordinator = null)
+            KernelActivationCoordinator? coordinator = null, string? versionId = null)
         {
             await Executables.SaveAsync(executable);
             var current = await Authority.FindAsync(executable.Identity.DefinitionId, slot);
             var identity = executable.Identity;
             var reference = new WorkflowExecutableSourceReference("candidate", identity.ArtifactId, "definition", identity.DefinitionId, "1",
-                identity.DefinitionId, identity.DefinitionVersionId, identity.ArtifactVersion, Clock.GetUtcNow(), Clock.GetUtcNow(), WorkflowExecutableReferenceScope.Published);
+                identity.DefinitionId, versionId ?? identity.DefinitionVersionId, identity.ArtifactVersion, Clock.GetUtcNow(), Clock.GetUtcNow(), WorkflowExecutableReferenceScope.Published);
             return await (coordinator ?? Coordinator).ActivateAsync(new WorkflowActivationCommand(executable, reference, slot, activationId, WorkflowActivationSource.Publishing,
                 current?.Revision ?? 0));
         }
@@ -604,6 +604,20 @@ public sealed class KernelCoordinatorTests
         Assert.Equal(WorkflowActivationOutcome.AlreadyActive, again.Outcome);
         Assert.Equal(first.Slot.Revision, again.Slot.Revision);
         Assert.Null(await host.ReferenceAsync("orders-1b"));
+    }
+
+    [Fact]
+    public async Task Another_version_with_the_same_artifact_replaces_the_active_one()
+    {
+        using var host = new Host();
+        await host.ActivateAsync(Orders("orders@1"), "orders-1");
+
+        var restored = await host.ActivateAsync(Orders("orders@1"), "orders-2", versionId: "restored");
+
+        Assert.Equal((WorkflowActivationOutcome.Activated, "orders-1"), (restored.Outcome, restored.ReplacedActivationId));
+        Assert.Equal("orders-2", restored.Slot.ActiveActivationId);
+        Assert.NotNull((await host.ReferenceAsync("orders-1"))!.DeletedAt);
+        Assert.NotNull(host.Serving.HttpStart("POST", "orders"));
     }
 
     [Fact]

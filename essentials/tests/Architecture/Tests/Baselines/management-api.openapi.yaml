@@ -272,6 +272,65 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Workflow Design]
+      operationId: deleteWorkflowDefinitionVersion
+      summary: Delete an older version that nothing uses
+      responses:
+        '204':
+          description: Version deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The version is the latest one, is published, can still be restored after an unpublish, has unfinished runs,
+            or is started by another workflow that is in use. `errorCode` is `version-in-use`; the message says which.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '501':
+          description: This host has no publications or no workflow runs, so it cannot tell whether the version is in use.
+
+  /design/workflows/versions/{versionId}/restore:
+    parameters:
+      - $ref: '#/components/parameters/VersionId'
+    post:
+      tags: [Workflow Design]
+      operationId: restoreWorkflowDefinitionVersion
+      summary: Create a new version, and a draft, with the content of an older version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                operationKey:
+                  type: string
+                replaceDraftChanges:
+                  type: boolean
+                  default: false
+                  description: Confirms that changes in the draft that are not saved as a version may be lost.
+      responses:
+        '201':
+          description: The new version. The older version does not change, and nothing is published.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowDefinitionVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The draft has changes that are not saved as a version (`errorCode` is `draft-has-changes`), or the content is no
+            longer valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 
   /design/workflows/scoped-variables/analyze:
     post:

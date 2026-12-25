@@ -12,10 +12,11 @@ using Elsa.Workflows.Design.Api.Endpoints.Drafts.PromotionPreflight;
 using Elsa.Workflows.Design.Api.Endpoints.Drafts.Replace;
 using Elsa.Workflows.Design.Api.Endpoints.Drafts.Validations;
 using Elsa.Workflows.Design.Api.Endpoints.Versions.Add;
+using Elsa.Workflows.Design.Api.Endpoints.Versions.Delete;
 using Elsa.Workflows.Design.Api.Endpoints.Versions.Get;
 using Elsa.Workflows.Design.Api.Endpoints.Versions.List;
+using Elsa.Workflows.Design.Api.Endpoints.Versions.Restore;
 using Elsa.Workflows.Design.Api.Endpoints.Definitions.Add;
-using Elsa.Workflows.Design.Api.Endpoints.Definitions.Delete;
 using Elsa.Workflows.Design.Api.Endpoints.Definitions.DeletePermanently;
 using Elsa.Workflows.Design.Api.Endpoints.Definitions.Get;
 using Elsa.Workflows.Design.Api.Endpoints.Definitions.List;
@@ -94,7 +95,6 @@ internal static class WorkflowsDesignJsonOptions
 [JsonSerializable(typeof(IReadOnlyCollection<WorkflowTemplateView>))]
 [JsonSerializable(typeof(AddDefinition))]
 [JsonSerializable(typeof(AddVersion))]
-[JsonSerializable(typeof(DeleteDefinition))]
 [JsonSerializable(typeof(DeleteDefinitionPermanently))]
 [JsonSerializable(typeof(DiscardDraft))]
 [JsonSerializable(typeof(PromoteDraft))]
@@ -110,6 +110,8 @@ internal static class WorkflowsDesignJsonOptions
 [JsonSerializable(typeof(GetDraft))]
 [JsonSerializable(typeof(GetDraftValidations))]
 [JsonSerializable(typeof(GetVersion))]
+[JsonSerializable(typeof(DeleteVersion))]
+[JsonSerializable(typeof(RestoreVersion))]
 [JsonSerializable(typeof(AnalyzeScopedVariablesRequest))]
 [JsonSerializable(typeof(PlanVariableRenameRequest))]
 [JsonSerializable(typeof(Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan))]

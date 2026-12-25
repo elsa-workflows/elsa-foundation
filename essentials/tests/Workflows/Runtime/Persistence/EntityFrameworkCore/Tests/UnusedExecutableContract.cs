@@ -66,8 +66,10 @@ internal static class UnusedExecutableContract
         Assert.Equal(0, await context.KernelExecutableProtections.CountAsync(row => gone.Contains(row.ArtifactIdHash)));
 
         // A child stays as long as its parent, and goes in the pass after it.
+        Assert.Equal(["parent"], await materials.ListCallersAsync("child"));
         Assert.True(await references.RetireAsync("reference-parent", host.Clock.GetUtcNow()));
         Assert.Equal(1, await host.CleanAsync(context));
+        Assert.Empty(await materials.ListCallersAsync("child"));
         Assert.Equal(1, await host.CleanAsync(context));
         Assert.Equal(needed.Order(), await host.StoredAsync(context));
 

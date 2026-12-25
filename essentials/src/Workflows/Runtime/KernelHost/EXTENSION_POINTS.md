@@ -87,6 +87,12 @@ module's availability reason for the pinned activity version.
 - **Override:** register your own mask before the feature, or `services.Replace(...)` it after. A protected HTTP job on
   the kernel does not resolve it: `KernelShellRuntime` masks that job's values with its own `DefaultRuntimeSecretMask`.
 
+### `IUnfinishedWorkflowRunReader` *(Core contract — `Elsa.Workflows.Runtime.Core`; implemented by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
+- **Kind:** Replacement. Lists the runs of a workflow that have not ended, with the executable and version each started from.
+- **Implementation:** `KernelUnfinishedWorkflowRunReader`, scoped. It refuses a tenant whose runs this host does not hold,
+  because an empty answer would say that nothing runs.
+- **Depends on it:** Publishing's `WorkflowVersionDeletionGuard`, which keeps a version that an unfinished run started from.
+
 ## Selected providers
 
 ### `IEngineStoreProvider` *(Contract — `Elsa.ActorFoundation.BuiltIn.Hosting`, namespace `Kernel.Foundation.Hosting`; selected by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*

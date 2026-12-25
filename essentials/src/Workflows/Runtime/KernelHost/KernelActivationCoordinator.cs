@@ -1234,7 +1234,7 @@ public sealed class KernelActivationCoordinator(
             activeReference is null ||
             !StringComparer.Ordinal.Equals(activeReference.ArtifactId, command.Identity.ArtifactId) ||
             !StringComparer.Ordinal.Equals(activeReference.TenantId, command.Reference.TenantId) ||
-            !WorkflowExecutableSourceReferenceComparer.SameInspectionSidecars(activeReference, command.Reference))
+            !WorkflowExecutableSourceReferenceComparer.SameVersionAndSidecars(activeReference, command.Reference))
             return null;
         return new(true, WorkflowActivationOutcome.AlreadyActive, slot, activeReference);
     }

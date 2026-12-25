@@ -426,52 +426,17 @@ public sealed class EfDiscardDraftCommand(WorkflowsDesignDbContext db, IPersiste
 public sealed class EfDeleteWorkflowDefinitionPermanentlyCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IEnumerable<IWorkflowDefinitionPermanentDeletionGuard>? guards = null) : EfDesignCommand(db, access, atomic), IDeleteWorkflowDefinitionPermanentlyCommand
 {
     public const string OperationKind = "workflow.definition.permanent-delete.v1";
-    private const int ProviderSafeKeyBatchSize = 200;
 
     public async Task Execute(DesignOperationKey key, string definitionId, CancellationToken ct = default) { ArgumentException.ThrowIfNullOrWhiteSpace(definitionId); var allGuards = (guards ?? []).ToArray(); var publicationGuards = allGuards.OfType<IWorkflowDefinitionPublicationDeletionGuard>().ToArray(); await Atomic.ExecuteAsync(key, OperationKind, new PermanentDeleteRequestMaterial(definitionId), [DesignPersistenceUnitNames.Definitions, DesignPersistenceUnitNames.Drafts, DesignPersistenceUnitNames.Versions, DesignPersistenceUnitNames.DraftLayouts, DesignPersistenceUnitNames.VersionLayouts], async token => { if (publicationGuards.Length == 0) throw new PermanentDeletionUnavailableException(definitionId); var idKey = EfDesignSupport.LookupHash(EfDesignSupport.SearchKey(definitionId)); var row = await Scoped(Db.Definitions, x => x.TenantId).SingleOrDefaultAsync(x => x.IdLookupHash == idKey, token) ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinition), definitionId); EfDesignSupport.EnsureDefinitionIdentity(definitionId, row.Id, "workflow definition permanent deletion lookup"); if (row.DeletedAt is null) throw new WorkflowDefinitionNotSoftDeletedException(row.Id); foreach (var guard in allGuards) await guard.EnsureCanDeleteAsync(row.Id, token); await RetireReconciliationMarkersAsync(row, token); await Scoped(Db.Drafts, x => x.TenantId).Where(x => x.WorkflowDefinitionIdLookupHash == row.IdLookupHash).LoadAsync(token); Db.Definitions.Remove(row); return true; }, ct); }
 
-    /// <summary>
-    /// Removes, in the delete's own transaction, every operation marker the workflow reconciler wrote for
-    /// <paramref name="row"/>: the materialization of the definition and of each version, each metadata write, each
-    /// draft clone and draft discard (#6070), and the per-version metadata markers written before #2187. A source that still lists the definition imports it again
-    /// under the same materialization keys, and a surviving marker would replay without writing a row, or conflict
-    /// once the re-imported version carries a new id. Nothing looks the metadata markers up again, but they would be
-    /// left behind for a definition that no longer exists.
-    /// </summary>
     private async Task RetireReconciliationMarkersAsync(WorkflowDefinition row, CancellationToken ct)
     {
-        var tenantId = EfDesignSupport.OperationTenant(Access);
         var versionSortKeys = await Scoped(Db.Versions.AsNoTracking(), x => x.TenantId)
             .Where(x => x.DefinitionIdLookupHash == row.IdLookupHash)
             .Select(x => x.SemVerSortKey)
             .ToListAsync(ct);
-        await RetireAsync(EfMaterializeWorkflowDefinitionCommand.OperationKind, [WorkflowReconciliationOperationKeys.Definition(row.Id)]);
-        await RetireAsync(EfMaterializeWorkflowDefinitionVersionCommand.OperationKind, versionSortKeys.Select(sortKey => WorkflowReconciliationOperationKeys.Version(row.Id, sortKey)));
-        await RetireAsync(EfSaveWorkflowDefinitionCommand.OperationKind, versionSortKeys.Select(sortKey => WorkflowReconciliationOperationKeys.LegacyDefinitionMetadata(row.Id, sortKey)));
-        await RetireAsync(EfCloneDraftFromVersionCommand.OperationKind, versionSortKeys.Select(sortKey => WorkflowReconciliationOperationKeys.DraftClone(row.Id, sortKey)));
-        await RetireAsync(EfDiscardDraftCommand.OperationKind, versionSortKeys.Select(sortKey => WorkflowReconciliationOperationKeys.DraftDiscard(row.Id, sortKey)));
-
-        // Every metadata write has a key of its own, so they are found by the start their keys share. A substring
-        // compare rather than LIKE: a provider that does not escape the pattern would read characters of the
-        // definition id as wildcards or escapes, and could miss a marker.
-        var writePrefix = WorkflowReconciliationOperationKeys.DefinitionMetadataWritePrefix(row.Id);
-        var writes = await EfDesignSupport.Operations(Db, tenantId, EfSaveWorkflowDefinitionCommand.OperationKind)
-            .Where(x => x.OperationKey.Substring(0, writePrefix.Length) == writePrefix)
-            .ToListAsync(ct);
-        Db.Operations.RemoveRange(writes.Where(marker => marker.OperationKey.StartsWith(writePrefix, StringComparison.Ordinal)));
-
-        async Task RetireAsync(string operationKind, IEnumerable<DesignOperationKey> keys)
-        {
-            var exactKeys = keys.Select(key => key.Value).ToHashSet(StringComparer.Ordinal);
-            foreach (var keyHashes in exactKeys.Select(EfDesignSupport.LookupHash).Chunk(ProviderSafeKeyBatchSize))
-            {
-                var markers = await EfDesignSupport.Operations(Db, tenantId, operationKind)
-                    .Where(x => keyHashes.Contains(x.OperationKeyLookupHash))
-                    .ToListAsync(ct);
-                // The hashes only narrow the read. The exact key decides, as it does when the writer resolves a marker.
-                Db.Operations.RemoveRange(markers.Where(marker => exactKeys.Contains(marker.OperationKey)));
-            }
-        }
+        await EfReconciliationMarkers.RetireDefinitionAsync(Db, Access, row.Id, ct);
+        await EfReconciliationMarkers.RetireVersionsAsync(Db, Access, row.Id, versionSortKeys, ct);
     }
 }
 

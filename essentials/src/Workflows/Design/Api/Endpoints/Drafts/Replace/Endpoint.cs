@@ -35,7 +35,7 @@ public sealed class Endpoint(
             ?? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinitionDraft), command.DraftId);
         var layout = command.Layout is null
             ? current.Layout
-            : command.Layout.Select(ToRecord).ToArray();
+            : command.Layout.Select(x => x.ToRecord()).ToArray();
         var activityPresentation = command.ActivityPresentation is null
             ? current.ActivityPresentation
             : ActivityPresentationRecord.NormalizeCollection(
@@ -57,7 +57,4 @@ public sealed class Endpoint(
             updated.Layout,
             updated.ActivityPresentation);
     }
-
-    private static DesignMetadataRecord ToRecord(WorkflowDefinitionLayoutRecordView view) =>
-        new(view.NodeId, view.X, view.Y, view.Width, view.Height, view.AdditionalProperties);
 }

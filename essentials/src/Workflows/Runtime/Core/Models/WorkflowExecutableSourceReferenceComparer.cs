@@ -52,17 +52,21 @@ public static class WorkflowExecutableSourceReferenceComparer
         StringComparer.Ordinal.Equals(left.DeletedReason, right.DeletedReason);
 
     /// <summary>
-    /// Returns whether two references carry identical non-behavioral inspection sidecars
-    /// (layout, nested boundary layout, authored inputs, and activity presentation).
+    /// Returns whether two references to one artifact show the same source: the same definition version with identical
+    /// non-behavioral inspection sidecars (layout, nested boundary layout, authored inputs, and activity presentation).
     /// </summary>
-    public static bool SameInspectionSidecars(
+    /// <remarks>
+    /// Versions that behave the same share one artifact, so the artifact id alone does not say which version is published.
+    /// </remarks>
+    public static bool SameVersionAndSidecars(
         WorkflowExecutableSourceReference left,
         WorkflowExecutableSourceReference right)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
 
-        return SameLayout(left.Layout, right.Layout) &&
+        return StringComparer.Ordinal.Equals(left.DefinitionVersionId, right.DefinitionVersionId) &&
+               SameLayout(left.Layout, right.Layout) &&
                SameSidecar(left.LayoutSidecar, right.LayoutSidecar) &&
                SameAuthoredInputs(left.AuthoredInputs, right.AuthoredInputs) &&
                SameActivityPresentation(left.ActivityPresentation, right.ActivityPresentation);

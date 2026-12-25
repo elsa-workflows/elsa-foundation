@@ -109,7 +109,7 @@ public sealed class WorkflowsDesignApiContractTests
     }
 
     [Fact]
-    public void Mapper_retains_the_57_owned_operations_and_two_additive_candidate_validation_routes()
+    public void Mapper_retains_the_59_owned_operations_and_two_additive_candidate_validation_routes()
     {
         using var services = new ServiceCollection().AddRouting().AddElsaEndpoints().BuildServiceProvider();
         var routes = new TestEndpointRouteBuilder(services);
@@ -117,10 +117,10 @@ public sealed class WorkflowsDesignApiContractTests
         Elsa.Workflows.Design.Api.WorkflowsDesignApi.MapWorkflowsDesignApi(routes);
 
         var endpoints = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
-        Assert.Equal(59, endpoints.Length);
-        Assert.Equal(57, endpoints.Count(endpoint => !endpoint.RoutePattern.RawText!.EndsWith("/candidate-validation", StringComparison.Ordinal)));
+        Assert.Equal(61, endpoints.Length);
+        Assert.Equal(59, endpoints.Count(endpoint => !endpoint.RoutePattern.RawText!.EndsWith("/candidate-validation", StringComparison.Ordinal)));
         Assert.Equal(2, endpoints.Count(endpoint => endpoint.RoutePattern.RawText!.EndsWith("/candidate-validation", StringComparison.Ordinal)));
-        Assert.Equal(59, endpoints.Select(endpoint => endpoint.Metadata.GetMetadata<EndpointOwnershipMetadata>()?.OwnerId).Distinct().Count() == 1 ? endpoints.Length : 0);
+        Assert.Equal(61, endpoints.Select(endpoint => endpoint.Metadata.GetMetadata<EndpointOwnershipMetadata>()?.OwnerId).Distinct().Count() == 1 ? endpoints.Length : 0);
 
         foreach (var endpoint in endpoints)
         {
@@ -175,6 +175,8 @@ public sealed class WorkflowsDesignApiContractTests
             "PUT design/workflows/drafts/{draftId}",
             "DELETE design/workflows/drafts/{draftId}",
             "POST design/workflows/versions/ingest",
+            "DELETE design/workflows/versions/{versionId}",
+            "POST design/workflows/versions/{versionId}/restore",
             "POST design/workflows/folders",
             "POST design/workflows/folders/{folderId}/rename",
             "POST design/workflows/folders/{folderId}/move",
@@ -191,7 +193,7 @@ public sealed class WorkflowsDesignApiContractTests
             ["PUT design/workflows/tags/{tagId}"] = WorkflowDesignPermissions.ManageTags
         };
         var endpoints = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
-        Assert.Equal(59, endpoints.Length);
+        Assert.Equal(61, endpoints.Length);
         foreach (var endpoint in endpoints)
         {
             var method = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single();
@@ -519,6 +521,7 @@ public sealed class WorkflowsDesignApiContractTests
     [InlineData("POST", "/design/workflows/drafts/route-draft/promote")]
     [InlineData("POST", "/design/workflows/drafts/route-draft/promotion-preflight")]
     [InlineData("POST", "/design/workflows/versions/ingest")]
+    [InlineData("POST", "/design/workflows/versions/route-version/restore")]
     public async Task A_reader_cannot_write_or_promote_workflow_state(string method, string route)
     {
         await using var host = await AuthorizationHost.StartAsync();

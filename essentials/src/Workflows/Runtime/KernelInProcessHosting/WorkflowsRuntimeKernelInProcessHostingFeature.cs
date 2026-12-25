@@ -382,6 +382,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                 sourceCache: sp.GetRequiredService<KernelPublishedSourceCache>());
         });
         services.AddSingleton(sp => new KernelRuns(tenant, sp.GetRequiredService<KernelShellRuntime>().ReadAsync));
+        services.AddScoped<IUnfinishedWorkflowRunReader, KernelUnfinishedWorkflowRunReader>();
         services.AddKeyedSingleton<IWorkflowTriggerBindingExtractor, WorkflowTriggerBindingExtractor>(
             IWorkflowDirectTestRunDispatcher.TriggerBindingKey);
         services.AddSingleton(sp => new KernelTestRuns(new(testTenant, sp.GetRequiredService<KernelShellRuntime>().ReadAsync)));
