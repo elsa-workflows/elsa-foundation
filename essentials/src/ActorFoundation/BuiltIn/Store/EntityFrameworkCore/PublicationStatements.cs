@@ -9,7 +9,7 @@ namespace Kernel.EntityFramework;
 /// </summary>
 internal abstract class PublicationStatements
 {
-    internal sealed record CleanupPublication(string Occurrence, long? ReceiptUntil, long? ClosedKeepUntil);
+    internal sealed record CleanupPublication(string Tenant, string Key, long Ordinal, string Occurrence, long? ClosedKeepUntil);
 
     internal static PublicationStatements For(KernelDb db) =>
         db.Database.IsNpgsql() ? PostgresPublicationStatements.Instance
@@ -45,25 +45,28 @@ internal abstract class PublicationStatements
     /// <summary>Raises the tenant's retention horizon to <paramref name="sweptThrough"/>. Returns how many it wrote.</summary>
     internal abstract Task<int> AdvanceHorizonAsync(KernelDb db, string tenant, long sweptThrough, CancellationToken token);
 
-    /// <summary>The first publication expired before <paramref name="now"/> that nothing still covers.</summary>
-    internal abstract Task<RootPublicEventPublications.CleanupKey?> FindCleanupAsync(KernelDb db, long now, CancellationToken token);
+    /// <summary>The first page of publications expired before <paramref name="now"/> that nothing still covers.</summary>
+    internal abstract Task<List<RootPublicEventPublications.CleanupKey>> FindCleanupAsync(KernelDb db, long now, CancellationToken token);
 
-    /// <summary>The target publication when it expired before <paramref name="now"/> and nothing still covers it.</summary>
-    internal abstract Task<CleanupPublication?> ReadCleanupAsync(KernelDb db, RootPublicEventPublications.CleanupKey target, long now, CancellationToken token);
+    /// <summary>The target publications that expired before <paramref name="now"/> and that nothing still covers.</summary>
+    internal abstract Task<List<CleanupPublication>> ReadCleanupAsync(KernelDb db, IReadOnlyCollection<RootPublicEventPublications.CleanupKey> targets,
+        long now, CancellationToken token);
 
-    /// <summary>Deletes one page of the publication's live delivery receipts. Returns how many it deleted.</summary>
-    internal abstract Task<int> PruneLiveReceiptsAsync(KernelDb db, string occurrence,
-        CancellationToken token);
+    /// <summary>Deletes one page of the live delivery receipts of the publications in <paramref name="page"/>.</summary>
+    internal abstract Task PruneLiveReceiptsAsync(KernelDb db, string page, CancellationToken token);
 
     /// <summary>
-    /// Deletes one page of the publication's captured start intents that have their root, within the park recovery credit.
-    /// Returns how many it deleted.
+    /// Deletes one page of the captured start intents that have their root, within the park recovery credit, of the
+    /// publications in <paramref name="page"/>.
     /// </summary>
-    internal abstract Task<int> PruneBoundTargetsAsync(KernelDb db, string tenant, string occurrence, CancellationToken token);
+    internal abstract Task PruneBoundTargetsAsync(KernelDb db, string page, CancellationToken token);
 
-    /// <summary>Drops the publication's payload and keeps its receipt until it lapses. Returns how many it changed.</summary>
-    internal abstract Task<int> CloseAsync(KernelDb db, RootPublicEventPublications.CleanupKey target, CancellationToken token);
+    /// <summary>
+    /// Drops the payload of the publications in <paramref name="page"/> without deliveries whose receipt is still kept, and keeps
+    /// the receipt until it lapses.
+    /// </summary>
+    internal abstract Task CloseAsync(KernelDb db, string page, long now, CancellationToken token);
 
-    /// <summary>Deletes the publication. Returns how many it deleted.</summary>
-    internal abstract Task<int> DeleteAsync(KernelDb db, RootPublicEventPublications.CleanupKey target, string occurrence, CancellationToken token);
+    /// <summary>Deletes the publications in <paramref name="page"/> without deliveries or a kept receipt.</summary>
+    internal abstract Task DeleteAsync(KernelDb db, string page, long now, CancellationToken token);
 }

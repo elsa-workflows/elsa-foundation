@@ -1,5 +1,5 @@
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
-using Elsa.Diagnostics.StructuredLogs.Core.Options;
+using Elsa.Diagnostics.StructuredLogs.Core;
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 using Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore;
 using Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores;

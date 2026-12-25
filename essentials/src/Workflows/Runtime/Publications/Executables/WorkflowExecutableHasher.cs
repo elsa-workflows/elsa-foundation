@@ -48,9 +48,9 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference? incidentStrategy,
         WorkflowValuePolicies valuePolicies,
-        ValueRecordingPolicy? valueRecording = null) =>
+        IReadOnlyDictionary<string, string>? outputStorageDrivers = null, ValueRecordingPolicy? valueRecording = null) =>
         ComputeBehavioralHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables,
-            incidentStrategy, valuePolicies, valueRecording);
+            incidentStrategy, valuePolicies, outputStorageDrivers, valueRecording);
 
     public bool MatchesHash(WorkflowExecutable executable)
     {
@@ -63,7 +63,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
             return false;
 
         return StringComparer.Ordinal.Equals(ComputeHash(executable.RootActivity, contract, executable.Dependencies,
-            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies, executable.ValueRecording), executable.Identity.ArtifactHash);
+            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies,
+            executable.OutputStorageDrivers, executable.ValueRecording), executable.Identity.ArtifactHash);
     }
 
     private static string ComputeBehavioralHash(
@@ -74,6 +75,7 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference? incidentStrategy,
         WorkflowValuePolicies? valuePolicies = null,
+        IReadOnlyDictionary<string, string>? outputStorageDrivers = null,
         ValueRecordingPolicy? valueRecording = null)
     {
         ArgumentNullException.ThrowIfNull(rootActivity);
@@ -91,6 +93,7 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
                 workflowVariables,
                 incidentStrategy ?? IncidentStrategyBuiltIns.FaultReference,
                 valuePolicies,
+                outputStorageDrivers,
                 valueRecording);
 
         return Hash(stream.ToArray());
@@ -288,6 +291,7 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference incidentStrategy,
         WorkflowValuePolicies? valuePolicies,
+        IReadOnlyDictionary<string, string>? outputStorageDrivers,
         ValueRecordingPolicy? valueRecording)
     {
         writer.WriteStartObject();
@@ -334,6 +338,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
                 writer.WriteString("name", variable.Name);
                 writer.WriteString("type", FormatType(variable.Type));
                 writer.WriteString("policy", FormatPolicy(variable.Policy));
+                if (variable.StorageDriverKey is { } driver)
+                    writer.WriteString("storageDriver", driver);
                 writer.WriteString("initialBinding", variable.InitialBinding is { Literal: { } literal }
                     ? FormatEnvelope(literal)
                     : string.Empty);
@@ -358,6 +364,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
             writer.WriteString("collectionKind", input.Type.CollectionKind.ToString());
             writer.WriteBoolean("isRequired", input.IsRequired);
             writer.WriteBoolean("hasDefaultValue", input.DefaultValue.HasValue);
+            if (input.StorageDriverKey is { } driver)
+                writer.WriteString("storageDriver", driver);
             writer.WritePropertyName("defaultValue");
             if (input.DefaultValue is { } defaultValue)
                 WriteCanonicalJson(writer, defaultValue);
@@ -368,6 +376,14 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         }
         writer.WriteEndArray();
         writer.WriteEndObject();
+
+        if (outputStorageDrivers is { Count: > 0 })
+        {
+            writer.WriteStartObject("outputStorageDrivers");
+            foreach (var (output, driver) in outputStorageDrivers.OrderBy(item => item.Key, StringComparer.Ordinal))
+                writer.WriteString(output, driver);
+            writer.WriteEndObject();
+        }
 
         writer.WriteStartArray("dependencies");
         foreach (var dependency in dependencies

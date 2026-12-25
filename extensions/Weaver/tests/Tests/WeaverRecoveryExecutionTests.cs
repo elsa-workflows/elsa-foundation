@@ -1,10 +1,16 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Elsa.Weaver.Policy;
 using Elsa.Weaver.Api;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
 using Elsa.Api.AspNetCore;
 using Elsa.Testing;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Tools;
+using Elsa.Weaver.Sessions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -92,7 +98,7 @@ public sealed class WeaverRecoveryExecutionTests
         using var fixture = await ProposalFixture.CreateAsync(new ProposalMutationTool(), configure: services => services.AddRouting().AddElsaEndpoints());
         var proposal = await fixture.ProposeAsync();
         await fixture.ApproveAsync(proposal);
-        var owner = (Services.InMemoryWeaverSessionService)fixture.Services.GetRequiredService<IWeaverSessionService>();
+        var owner = (InMemoryWeaverSessionService)fixture.Services.GetRequiredService<IWeaverSessionService>();
         owner.ReleaseProposal(fixture.Session.Id, proposal.Id);
         Assert.True((await fixture.Services.GetRequiredService<IWeaverSessionPolicyService>().ChangeAutonomyAsync(
             new(fixture.Session.Id, fixture.Session.ActorId, fixture.Session.TenantId, WeaverAutonomyMode.FullAuto, 1))).Succeeded);
@@ -116,7 +122,7 @@ public sealed class WeaverRecoveryExecutionTests
     /// <summary>The default policy evaluator, except that host availability can be withdrawn.</summary>
     private sealed class SwitchablePolicyEvaluator : IWeaverPolicyEvaluator
     {
-        private readonly Services.DefaultWeaverPolicyEvaluator _inner = new();
+        private readonly DefaultWeaverPolicyEvaluator _inner = new();
         public bool Available { get; set; } = true;
         public ValueTask<WeaverPolicyDecision> EvaluateAvailabilityAsync(WeaverPolicy policy, CancellationToken cancellationToken = default)
             => Available ? _inner.EvaluateAvailabilityAsync(policy, cancellationToken)

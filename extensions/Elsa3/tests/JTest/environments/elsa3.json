@@ -21,6 +21,10 @@
         "rootSubStatus": "Suspended",
         "writeHttpResponseStatus": "Running"
     },
+    "recordedSetVariable": {
+        "input": "Variable.id",
+        "expected": "variableIds.httpResponseBody"
+    },
     "unreachedJoin": {
         "httpStatusCode": 200,
         "status": "Running"

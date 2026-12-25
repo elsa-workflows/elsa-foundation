@@ -72,9 +72,7 @@
                             "id": "{{ $.this.body.activityExecutionId }}",
                             "startedAt": "{{ $.this.body.startedAt }}",
                             "completedAt": "{{ $.this.body.completedAt }}",
-                            "snapshots": "{{ $.this.body.valueSnapshots }}",
-                            "activityState": {},
-                            "outputs": {}
+                            "snapshots": "{{ $.this.body.valueSnapshots }}"
                         }
                     },
                     {
@@ -1064,6 +1062,54 @@
                 "output": {
                     "count": "{{ $.count }}"
                 }
+            },
+            {
+                "name": "elsa-activity-assert-excluded-from-log",
+                "description": "Checks a value that the workflow's log persistence settings exclude. Elsa 4 does not convert those settings: a workflow records every value of its steps or none (ADR 0100), so the value is expected here.",
+                "params": {
+                    "baseUrl": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Base URL for the Elsa API (note that this is not the same base URL as the Executor API)"
+                    },
+                    "authHeader": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Bearer token authentication header value"
+                    },
+                    "workflowInstanceId": {
+                        "type": "string",
+                        "required": true
+                    },
+                    "activityInstanceId": {
+                        "type": "string",
+                        "required": true
+                    },
+                    "value": {
+                        "type": "string",
+                        "required": true,
+                        "description": "Path of the value in the output of elsa-activity-instance-get, for example activityState.ResponseHeaders"
+                    }
+                },
+                "steps": [
+                    {
+                        "type": "use",
+                        "name": "Get the activity instance",
+                        "template": "elsa-activity-instance-get",
+                        "with": {
+                            "baseUrl": "{{ $.baseUrl }}",
+                            "authHeader": "{{ $.authHeader }}",
+                            "workflowInstanceId": "{{ $.workflowInstanceId }}",
+                            "activityInstanceId": "{{ $.activityInstanceId }}"
+                        },
+                        "assert": [
+                            {
+                                "op": "exists",
+                                "actualValue": "{{ $.this.{{ $.value }} }}"
+                            }
+                        ]
+                    }
+                ]
             }
         ]
     }

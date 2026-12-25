@@ -4,7 +4,6 @@ using Elsa.Etl.Design.Stores;
 using Elsa.Etl.Persistence.EntityFrameworkCore;
 using Elsa.Etl.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Etl.Runtime.Bindings;
-using Elsa.Persistence.EntityFramework;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Etl.Tests;

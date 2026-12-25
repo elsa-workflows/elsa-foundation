@@ -1,5 +1,5 @@
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Services;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Tools;
 
 namespace Elsa.Weaver.Tests;
 

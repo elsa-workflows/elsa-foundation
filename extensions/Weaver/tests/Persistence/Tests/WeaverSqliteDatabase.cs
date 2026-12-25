@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Elsa.Secrets.Core.Encryption;
 using Elsa.Secrets.Encryption;
-using Elsa.Weaver.Core.Contracts;
+using Elsa.Weaver.Core.Storage;
 using Elsa.Weaver.Persistence.EntityFrameworkCore;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Services;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Stores;

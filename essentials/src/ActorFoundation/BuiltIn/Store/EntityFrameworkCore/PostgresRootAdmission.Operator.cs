@@ -11,11 +11,6 @@ internal sealed partial class PostgresRootAdmission
     internal Task<Contract.Admission?> OperateAsync(OperatorCommandRequest command, CancellationToken token) =>
         new OperatorAdmission(new OperatorStore(create, wake), deduplicationWindow, pressure).AdmitAsync(command, token);
 
-    // Only the host's own retention worker asks this. It has no operation id: the admission derives one from the workflow's end.
-    internal async ValueTask<Contract.Admission> AdmitRetentionDeleteAsync(Contract.BoundScope scope, Contract.ActorRef actor,
-        string selection, CancellationToken token) =>
-        (await OperateAsync(new(scope.Tenant, actor.Id, "", Kinds.Delete, selection) { ByRetention = true }, token))!;
-
     private sealed class OperatorStore(Func<KernelDb> create, OwnerWake? wake) : IOperatorStore
     {
         public Task<T> RunAsync<T>(Func<IOperatorTransaction, CancellationToken, Task<T>> work, bool readOnly, CancellationToken token) =>
@@ -29,9 +24,6 @@ internal sealed partial class PostgresRootAdmission
     private sealed class OperatorTransaction(KernelDb db) : TargetTransaction(db), IOperatorTransaction
     {
         public Task<FoundationReadCursor> ReadSelectionCursorAsync(CancellationToken token) => ReadCursorAsync(Database, token);
-
-        public async Task<IRetentionDecision> ReadRetentionAsync(string tenant, CancellationToken token) =>
-            await EfStore.ReadRetentionAdmissionPolicyAsync(Database, tenant, now: null, token);
 
         public Task<string?> ReadReceiptAsync(string tenant, string digest, bool liveOnly, CancellationToken token) =>
             Statements.ReadOperatorReceiptAsync(Database, tenant, digest, liveOnly, token);

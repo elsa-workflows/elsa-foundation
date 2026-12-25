@@ -22,7 +22,9 @@ import {
   isContractTypeSelectionAuthorable,
   parseLiteralDefault,
   selectTypeForMember,
-  serializeDefaultValue
+  serializeDefaultValue,
+  memoryOnlyNote,
+  storageDriverLabel
 } from "./activityContractAuthoring";
 import { useDialogFocus } from "../../shared/useDialogFocus";
 import { WorkflowPropertyRemoveCell, WorkflowPropertySection } from "../../editor/WorkflowPropertiesView";
@@ -541,11 +543,13 @@ function StorageCell<T extends ValueContractMember>({ member, type, capabilities
 }) {
   const drivers = activatedStorageDrivers(type, capabilities);
   const available = drivers.includes(member.storageDriverKey);
-  const control = <select aria-label="Storage provider" data-contract-field="storageDriverKey" title={drivers.length === 0 ? "No compatible storage driver is active." : drivers.length === 1 ? "Only one compatible storage driver is active." : "Choose where this value is stored durably."} value={member.storageDriverKey} onChange={event => onChange({ ...member, storageDriverKey: event.target.value })} disabled={readOnly || drivers.length === 0}>
-    {!available ? <option value={member.storageDriverKey} disabled>{member.storageDriverKey || "No driver"} · unavailable</option> : null}
-    {drivers.map(driver => <option key={driver} value={driver}>{driver}</option>)}
+  const note = memoryOnlyNote(member.storageDriverKey, "default" in member ? "input" : "output");
+  const noteId = useId();
+  const control = <select aria-label="Storage provider" aria-describedby={note ? noteId : undefined} data-contract-field="storageDriverKey" title={drivers.length === 0 ? "No compatible storage driver is active." : drivers.length === 1 ? "Only one compatible storage driver is active." : "Choose where this value is kept."} value={member.storageDriverKey} onChange={event => onChange({ ...member, storageDriverKey: event.target.value })} disabled={readOnly || drivers.length === 0}>
+    {!available ? <option value={member.storageDriverKey} disabled>{member.storageDriverKey ? storageDriverLabel(member.storageDriverKey) : "No driver"} · unavailable</option> : null}
+    {drivers.map(driver => <option key={driver} value={driver}>{storageDriverLabel(driver)}</option>)}
   </select>;
-  return field ? <StudioField label="Storage provider">{control}</StudioField> : control;
+  return <>{field ? <StudioField label="Storage provider">{control}</StudioField> : control}{note ? <small className="ad-contract-default-hint" id={noteId}>{note}</small> : null}</>;
 }
 
 function defaultSummary(value: ActivityInputContract["default"]) {

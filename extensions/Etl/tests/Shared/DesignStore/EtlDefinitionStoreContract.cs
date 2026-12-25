@@ -3,7 +3,6 @@ using Elsa.Etl.Design;
 using Elsa.Etl.Design.Stores;
 using Elsa.Etl.Persistence.EntityFrameworkCore;
 using Elsa.Etl.Persistence.EntityFrameworkCore.Stores;
-using Elsa.Persistence.EntityFramework;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;

@@ -1,6 +1,4 @@
-using Elsa.Studio.Dashboard.Core.Contracts;
-using Elsa.Studio.Dashboard.Core.Exceptions;
-using Elsa.Studio.Dashboard.Core.Models;
+using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Studio.Dashboard.Core.Resources;
 
 namespace Elsa.Studio.Dashboard.Management.Query;

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
@@ -46,8 +47,6 @@ public sealed partial class EfStore
                 !await AbandonParkPublicationsAsync(db, root, token)) return false;
         }
 
-        if (retire.RetentionEligible == false) return true;
-
         if (clearsPrivate && (!await ClearTerminalRootSelfAsync(db, current.Actor, root.Partition, current.Revision, retire.SelfIssuer, includeImmediate: true, token) ||
             await HasRootRetirementInboxResidueAsync(db, root, token)))
             return false;
@@ -56,16 +55,14 @@ public sealed partial class EfStore
         var status = running || park is not null && retire.Command.Operator?.RootThenDelete == true ? InstanceStatus.Cancelled : current.Status;
         var terminalRevision = ending ? revision : current.TerminalRevision;
         var terminalAt = ending ? await ReadSqliteParkClockAsync(db, token) : current.TerminalAt;
-        if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_actor" SET "State" = 'null', "Header" = NULL, "StateWire" = NULL,
-                "Model" = '', "Definition" = '', "Fault" = NULL, "StateVersion" = 1, "History" = {(int)History.Minimal},
-                "NextJobGeneration" = NULL, "Parent" = NULL, "Suspended" = false, "Retired" = true, "Revision" = {revision},
-                "WriteRevision" = {revision}, "Status" = {(int)status},
+        FormattableString retired = $"""
+            UPDATE "elsa_engine_actor" SET /*retired*/, "Status" = {(int)status},
                 "ParkAt" = NULL, "ParkRevision" = NULL, "ParkClearing" = NULL, "ParkClearingKind" = NULL, "ParkCleared" = NULL,
                 "TerminalRevision" = {terminalRevision}, "TerminalAt" = {terminalAt}
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {current.Revision}
-            """, token) != 1) return false;
-        await WriteRootListAsync(db, root.Actor, null, token);
+            """;
+        if (await db.Database.ExecuteSqlInterpolatedAsync(FormattableStringFactory.Create(
+                retired.Format.Replace("/*retired*/", RetiredColumns, StringComparison.Ordinal), retired.GetArguments()), token) != 1) return false;
 
         var waiting = await db.Messages.AsNoTracking().Where(message => message.InboxScope == scope && message.Target == root.Actor &&
             message.Partition == root.Partition && !message.Done && message.ReplyTo != null).OrderBy(message => message.Seq).ToListAsync(token);
@@ -80,8 +77,7 @@ public sealed partial class EfStore
                 (db.RetiredReplies ??= []).Add(new(row.Id, new(route, root.Tenant)));
         }
 
-        await RootRetirementStatements.DeleteRootDataAsync(db, root, token);
-        await ClearSkippedParkEventsAsync(db, root.Reference, token);
+        await RootRetirementStatements.DeleteRootDataAsync(db, [new(root.Tenant, root.Reference, root.Actor, root.Partition)], token);
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "elsa_engine_journal" ("Actor", "Partition", "Position", "Revision", "Entries")
             SELECT {root.Actor}, {root.Partition}, {retire.Position}, -1, '["delete"]'
@@ -95,8 +91,6 @@ public sealed partial class EfStore
                 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition})
                 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
                     AND (NOT "Done" OR "Payload" IS NOT NULL OR "Start" IS NOT NULL OR "ReplyTo" IS NOT NULL))
-            """, token) == 1 &&
-            (await RootScheduleLineage.MarkRetiredAsync(db, root.Tenant, root.Reference,
-                root.Actor, root.Partition, retire.Position, token));
+            """, token) == 1;
     }
 }

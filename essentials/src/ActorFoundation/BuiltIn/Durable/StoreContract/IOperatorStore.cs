@@ -3,7 +3,7 @@ using Kernel.Durable;
 namespace Kernel.Foundation.Hosting;
 
 /// <summary>
-/// Commands that an operator, or the retention worker, sends to one workflow. <see cref="OperatorAdmission"/> holds the rules; a store
+/// Commands that an operator sends to one workflow. <see cref="OperatorAdmission"/> holds the rules; a store
 /// supplies transactions and rows. An exception rolls a transaction back. A store may run the work again after it lost a lock, so the
 /// work must not keep anything from an earlier run.
 /// </summary>
@@ -22,9 +22,6 @@ internal interface IOperatorTransaction : IRootTargetTransaction
     /// <summary>What opens the selections that this store's reads sealed.</summary>
     Task<FoundationReadCursor> ReadSelectionCursorAsync(CancellationToken token);
 
-    /// <summary>The tenant's retention policy, kept as it is until the transaction ends.</summary>
-    Task<IRetentionDecision> ReadRetentionAsync(string tenant, CancellationToken token);
-
     /// <summary>
     /// The workflow that the operation's receipt names, or null. With <paramref name="liveOnly"/>, only while the receipt lives.
     /// </summary>
@@ -41,13 +38,4 @@ internal interface IOperatorTransaction : IRootTargetTransaction
     /// receipt already holds the operation.
     /// </summary>
     Task<long?> TryWriteReceiptAsync(string tenant, string digest, string reference, long windowMs, CancellationToken token);
-}
-
-/// <summary>A retention policy as it stands when a cleanup is admitted.</summary>
-internal interface IRetentionDecision
-{
-    long Revision { get; }
-
-    /// <summary>Whether the policy covers this kind of workflow and its time to be kept has passed.</summary>
-    bool Allows(string? header, InstanceStatus status, long endedAt);
 }

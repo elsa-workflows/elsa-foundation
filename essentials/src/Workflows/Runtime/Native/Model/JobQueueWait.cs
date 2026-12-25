@@ -20,8 +20,10 @@ internal sealed partial class Burst
     private static readonly TimeSpan LongestJobQueueWait = TimeSpan.FromSeconds(30);
     private bool? _jobQueueIsFull;
 
-    // One answer for the whole turn. A resume never starts a job, and other branches go on.
+    // One answer for the whole turn. A resume never starts a job, and other branches go on. This wait would end the burst, and
+    // the activity would then read the default of a memory-only value. A workflow that has one starts its jobs at once.
     private bool WaitsForJobQueue(Work work) => !work.Resume && options.SelfSends && _wf.Nodes[work.Node!].Background &&
+        !_wf.Storages.Contains(NativeValueStorage.Memory) &&
         (_jobQueueIsFull ??= options.JobQueueIsFull?.Invoke() == true);
 
     private void ReceiveContinue(Contract.Message message)

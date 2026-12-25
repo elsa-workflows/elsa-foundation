@@ -96,12 +96,12 @@ internal sealed class MessageAdmission(IMessageStore store, TimeSpan deduplicati
     internal static async Task<(bool Exists, bool Receives)> FindReceiverAsync(IRootTargetTransaction transaction, CreationAddress root,
         string tenant, string reference, bool held, CancellationToken token)
     {
-        var target = await transaction.LockTargetAsync(root, tenant, reference, withHeader: false, token);
+        var target = await transaction.LockTargetAsync(root, tenant, reference, token);
         if (target is null && !held)
         {
             if (await transaction.LockPendingCreatorAsync(reference, token)) return (true, true);
             // Its first turn may have committed since.
-            target = await transaction.LockTargetAsync(root, tenant, reference, withHeader: false, token);
+            target = await transaction.LockTargetAsync(root, tenant, reference, token);
         }
         return (target is not null, target is { Status: InstanceStatus.Running } ||
             !held && target is { Status: InstanceStatus.Faulted, Park: not null });

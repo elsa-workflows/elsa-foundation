@@ -1,10 +1,13 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Elsa.Weaver.Api;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Services;
 using Elsa.Api.AspNetCore;
 using Elsa.Testing;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Turns;
+using Elsa.Weaver.Sessions;
+using Elsa.Weaver.Storage;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -73,7 +76,7 @@ public sealed class WeaverSessionOwnershipTests
         // The running turn was cancelled through the registry; it ends without the provider being released.
         var ended = await Assert.ThrowsAnyAsync<Exception>(() => running.WaitAsync(HandoffTimeout));
         Assert.NotNull(WeaverSessionOwnershipException.Find(ended));
-        Assert.False(a.Services.GetRequiredService<Core.Contracts.IWeaverTurnRegistry>().IsActive(session.Id));
+        Assert.False(a.Services.GetRequiredService<IWeaverTurnRegistry>().IsActive(session.Id));
         // The row was evicted: the earlier owner now sees the live lease elsewhere instead of its stale copy.
         Assert.Equal(WeaverSessionOwnershipException.OwnedElsewhere,
             (await Assert.ThrowsAsync<WeaverSessionOwnershipException>(() => a.Sessions.FindAsync(session.Id))).Code);

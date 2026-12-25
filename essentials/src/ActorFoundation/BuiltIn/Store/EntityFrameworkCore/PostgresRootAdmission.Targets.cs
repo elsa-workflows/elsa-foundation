@@ -33,8 +33,8 @@ internal sealed partial class PostgresRootAdmission
             ? Statements.LockRootAddressAsync(db, tenant, reference, token)
             : Statements.ReadRootAddressAsync(db, tenant, reference, token);
 
-        public async Task<RootTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference, bool withHeader,
-            CancellationToken token) => (await Statements.LockTargetAsync(db, root, tenant, reference, withHeader, token))?.Read();
+        public async Task<RootTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference,
+            CancellationToken token) => (await Statements.LockTargetAsync(db, root, tenant, reference, token))?.Read();
 
         public Task<bool> LockPendingCreatorAsync(string reference, CancellationToken token) =>
             Statements.LockPendingCreatorAsync(db, reference, token);

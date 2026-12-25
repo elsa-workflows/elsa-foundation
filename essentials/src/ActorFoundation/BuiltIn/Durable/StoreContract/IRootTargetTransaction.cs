@@ -16,9 +16,8 @@ internal interface IRootTargetTransaction
 
     /// <summary>
     /// The workflow's committed checkpoint, or null when it has none or is retired. It does not change until the transaction ends.
-    /// Only <paramref name="withHeader"/> reads its header.
     /// </summary>
-    Task<RootTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference, bool withHeader, CancellationToken token);
+    Task<RootTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference, CancellationToken token);
 
     /// <summary>Whether the workflow's first message still waits. It is not consumed until the transaction ends.</summary>
     Task<bool> LockPendingCreatorAsync(string reference, CancellationToken token);
@@ -28,9 +27,8 @@ internal interface IRootTargetTransaction
 }
 
 /// <summary>What a committed checkpoint says about the messages that fit it. A parked workflow has no terminal mark until it ends.</summary>
-/// <param name="Header">The checkpoint's header, which a retention policy needs, or null when it was not read.</param>
 internal sealed record RootTarget(InstanceStatus Status, bool Suspended, FoundationTerminalStamp? Terminal, FoundationParkMark? Park,
-    bool Clearing, string? Header);
+    bool Clearing);
 
 /// <summary>A message for an existing workflow, as its inbox stores it. A <paramref name="Due"/> of zero is due at once.</summary>
 internal sealed record InboxRow(string Id, int Partition, string Target, string Kind, string Header, string? Payload, long Due, long KeepUntil,

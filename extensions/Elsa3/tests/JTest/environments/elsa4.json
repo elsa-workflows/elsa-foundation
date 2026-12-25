@@ -21,6 +21,10 @@
         "rootSubStatus": "Finished",
         "writeHttpResponseStatus": "Completed"
     },
+    "recordedSetVariable": {
+        "input": "Value.testProperty1",
+        "expected": "requestBody.testProperty1"
+    },
     "unreachedJoin": {
         "httpStatusCode": 204,
         "status": "Finished"

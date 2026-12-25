@@ -29,9 +29,6 @@ internal sealed partial class SqliteRootAdmission
         public Task<FoundationReadCursor> ReadSelectionCursorAsync(CancellationToken token) =>
             SqliteRootAdmission.ReadSelectionCursorAsync(Database, token);
 
-        public async Task<IRetentionDecision> ReadRetentionAsync(string tenant, CancellationToken token) =>
-            await EfStore.ReadRetentionAdmissionPolicyAsync(Database, tenant, Now, token);
-
         public Task<string?> ReadReceiptAsync(string tenant, string digest, bool liveOnly, CancellationToken token) =>
             Database.Database.SqlQuery<string>($"""
                 SELECT "Reference" AS "Value" FROM "elsa_engine_operator_receipt"

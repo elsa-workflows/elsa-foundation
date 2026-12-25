@@ -51,10 +51,8 @@ internal sealed partial class ActorAdapter
             ? (message.Operator.QualifiedTerminal is not null) != (message.Operator.RootParkMark is not null)
             : message.Operator.QualifiedTerminal is null)
         && (message.ReplyTo is not null) == message.Operator.RootHeldReply
-        && (message.ReplyTo is null || !message.Operator.RetentionDelete &&
-            message.Kind is Durable.Kinds.Terminate or Durable.Kinds.Delete &&
+        && (message.ReplyTo is null || message.Kind is Durable.Kinds.Terminate or Durable.Kinds.Delete &&
             Durable.ReplyTo.Parse(message.ReplyTo) is { BeforeCommit: false })
-        && (!message.Operator.RetentionDelete || message.Kind == Durable.Kinds.Delete)
         && (message.Operator.RootThenDelete ? message.Kind == Durable.Kinds.Terminate && message.Operator.DeleteTarget is not null
             : message.Operator.DeleteTarget is null);
 
@@ -64,7 +62,7 @@ internal sealed partial class ActorAdapter
         KeepUntil: not null, ReplyTo: null, Start: null, Payload: null, EventMatch: null, Sender: null, SenderCreation: 0,
         ActorAuthored: false, JobGeneration: 0,
         Operator: { Selection: null, RecoverMode: Durable.ParkRecoveryMode.Resume or Durable.ParkRecoveryMode.Retry, RecoverHandles: null, QualifiedTerminal: null,
-            DeleteTarget: null, RootThenDelete: false, RetentionDelete: false, RootHeldReply: false, RootParkMark: not null, RootParkWindow: >= 0, RootParkFacts: not null }
+            DeleteTarget: null, RootThenDelete: false, RootHeldReply: false, RootParkMark: not null, RootParkWindow: >= 0, RootParkFacts: not null }
     };
 
     // One page of a qualified root's kept set resolves in one fenced commit: the store restores the arrivals and clears the
@@ -370,8 +368,6 @@ internal sealed partial class ActorAdapter
 
         var current = RootHeader(row);
         var now = input.Services.Now;
-        if (command.RetentionDelete && roots is null && !RetentionElapsed(current, header.Terminal.At, now))
-            return Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "NotEligible");
         var externalGuard = RootActor(row.Model) as Contract.IActorTerminalDeletionGuard;
         if (externalGuard is not { HasExternalDeletionGuard: true } && DeletionRefusal(current, row.State, now) is { } protection)
             return Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, protection);

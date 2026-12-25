@@ -11,7 +11,7 @@
   truly dead-letters → operator redrives → the child materializes) is **not reachable over REST with the default
   server**: producing a real `DispatchFailed` needs delivery-failure injection, and a bogus child id fails at parent
   *publish* (pinned then), not at runtime. The redrive endpoint's bogus-id no-op is covered in-process by
-  `WorkflowDispatchRedriveContractTests`. The [classic Runtime archive](../../docs/contributing/classic-runtime-witnesses.md#classic-runtime-internals-and-collectible-material)
+  `WorkflowDispatchRedriveContractTests`. The [classic Runtime archive](https://github.com/elsa-workflows/elsa-foundation/blob/1e7d3a1c06e53781c585d2c458bb6a53ebb8cefa/docs/contributing/classic-runtime-witnesses.md#classic-runtime-internals-and-collectible-material)
   contains the original full redrive loop and its `WorkflowDispatchRedriveTests`.
 
 Requires the server from source (see ../README.md). `Test-IncidentTroubleshooting.ps1` requires an exclusively owned fresh database and host; it scopes its three runs by their creation time.

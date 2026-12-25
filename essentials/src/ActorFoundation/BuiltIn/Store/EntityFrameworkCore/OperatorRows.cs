@@ -20,7 +20,7 @@ internal static class OperatorRows
             header.Creation, row.Kind, null, Due(header, row.Due), until, row.ReplyTo, new(null)
             {
                 QualifiedTerminal = header.Terminal, DeleteTarget = command.ThenDelete ? reference : null,
-                RootThenDelete = command.ThenDelete, RetentionDelete = command.ByRetention, RootHeldReply = command.Held,
+                RootThenDelete = command.ThenDelete, RootHeldReply = command.Held,
                 RecoverMode = row.Kind == Kinds.Recover
                     ? header.FailedDeliveryProof is not null ? ParkRecoveryMode.Retry : ParkRecoveryMode.Resume
                     : null,

@@ -1,4 +1,4 @@
-using Elsa.Diagnostics.StructuredLogs.Core.Options;
+using Elsa.Diagnostics.StructuredLogs.Core;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Diagnostics.StructuredLogs.Tests;

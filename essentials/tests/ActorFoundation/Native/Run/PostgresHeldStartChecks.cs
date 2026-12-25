@@ -213,34 +213,28 @@ internal static class PostgresHeldStartChecks
                 Require(await PostgresPreviewHosting.ConfirmPreparedStartAsync(Open, scope, finishedOffer.Actor,
                         finishedOffer.Issuance, stop) == RootStartProof.Unresolved,
                     "the finished held root keeps its protection until retirement");
-                var policies = (Contract.IActorRetentionPolicies)foundation;
-                Require(await policies.TryApplyRetentionPolicyAsync(scope, 0, new(Finished: TimeSpan.Zero),
-                        long.MaxValue, cancellationToken: stop) is { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied },
-                    "the host enables terminal retention");
-                var terminal = await foundation.GetAsync(scope, finishedOffer.Actor, stop);
-                Require(terminal?.Selection is not null &&
-                        (await foundation.AdmitRetentionDeleteAsync(scope, finishedOffer.Actor, terminal.Selection, stop)).Outcome ==
-                        Contract.AdmissionOutcome.Accepted, "normal retention accepts the exact held root");
-                while (await PostgresPreviewHosting.ConfirmPreparedStartAsync(Open, scope, finishedOffer.Actor,
-                           finishedOffer.Issuance, stop) != RootStartProof.BirthRetired)
-                    await Task.Delay(25, stop);
-                Console.WriteLine("ok protected held root retires with its committed deletion mark");
                 Require(oneWayOffer is not null &&
                         await ReadRootAsync(store, scope, oneWayOffer.Actor, stop) is { Status: InstanceStatus.Finished } &&
                         await PostgresPreviewHosting.ConfirmPreparedStartAsync(Open, scope, oneWayOffer.Actor, oneWayOffer.Issuance, stop) ==
                             RootStartProof.Unresolved,
                     "the one-way birth finishes on the owner and remains protected until retirement");
-                var oneWayTerminal = await foundation.GetAsync(scope, oneWayOffer!.Actor, stop);
                 await using (var proof = Open())
-                    await PreparedBirthProofWitness.ExpireReceiptAsync(proof, scope, oneWayOffer, stop);
+                    await PreparedBirthProofWitness.ExpireReceiptAsync(proof, scope, oneWayOffer!, stop);
                 Require(await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, stop),
                     "the exact birth still proves commitment after its ordinary operation receipt expires and is removed");
-                Require(oneWayTerminal?.Selection is not null &&
-                        (await foundation.AdmitRetentionDeleteAsync(scope, oneWayOffer.Actor, oneWayTerminal.Selection, stop)).Outcome ==
-                            Contract.AdmissionOutcome.Accepted, "normal retention accepts the exact protected one-way root");
-                while (await PostgresPreviewHosting.ConfirmPreparedStartAsync(Open, scope, oneWayOffer.Actor,
-                           oneWayOffer.Issuance, stop) != RootStartProof.BirthRetired)
-                    await Task.Delay(25, stop);
+                var policies = (Contract.IActorRetentionPolicies)foundation;
+                Require(await policies.TryApplyRetentionPolicyAsync(scope, 0, new(Finished: TimeSpan.Zero),
+                        long.MaxValue, cancellationToken: stop) is { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied },
+                    "the host enables terminal retention");
+                var retention = new RetentionSweepChecks(policies, actor, scope, Open, stop);
+                foreach (var offer in new[] { finishedOffer, oneWayOffer })
+                    while (await PostgresPreviewHosting.ConfirmPreparedStartAsync(Open, scope, offer.Actor, offer.Issuance, stop) !=
+                           RootStartProof.BirthRetired)
+                    {
+                        await retention.SweepAsync();
+                        await Task.Delay(25, stop);
+                    }
+                Console.WriteLine("ok retention deletes the held and the one-way root, and both births prove it");
                 Require(await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, stop),
                     "the retained birth survives terminal actor retirement and receipt removal");
             }

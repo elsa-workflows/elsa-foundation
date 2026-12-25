@@ -16,26 +16,12 @@ internal sealed class KernelRetentionActivation(BoundScope tenant, ActorRetentio
     internal KernelRetentionStatus Status => Volatile.Read(ref _status);
     internal string Tenant => tenant.Tenant;
 
-    internal TimeSpan? Window(ActorHeader header)
-    {
-        if (!StringComparer.Ordinal.Equals(header.Tenant, tenant.Tenant)) return null;
-
-        var effective = Status.Effective;
-        return header.Status switch
-        {
-            ActorStatus.Finished => effective.Finished,
-            ActorStatus.Cancelled => effective.Cancelled,
-            ActorStatus.Faulted => effective.Faulted,
-            _ => null
-        };
-    }
-
     internal async ValueTask<bool> InitializeAsync(IActorRetentionPolicies policies, CancellationToken token)
     {
         var current = await policies.ReadRetentionPolicyAsync(tenant, token);
         for (var attempt = 0; attempt < 4; attempt++)
         {
-            // Commit policy extensions first so expired commands use the longer windows even while a shortening waits.
+            // Commit policy extensions first so the sweeps use the longer windows even while a shortening waits.
             var relaxed = SaferWindows(current.Windows, proposed);
             if (relaxed != current.Windows)
             {

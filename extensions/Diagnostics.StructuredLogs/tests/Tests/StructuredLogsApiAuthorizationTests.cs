@@ -1,6 +1,6 @@
 using System.Net;
 using System.Reflection;
-using Elsa.Diagnostics.StructuredLogs.Core.Contracts;
+using Elsa.Diagnostics.StructuredLogs.Core.Live;
 using Elsa.Diagnostics.StructuredLogs.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

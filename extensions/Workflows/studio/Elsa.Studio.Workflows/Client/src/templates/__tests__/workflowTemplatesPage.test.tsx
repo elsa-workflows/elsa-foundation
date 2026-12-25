@@ -30,12 +30,25 @@ beforeEach(async () => {
 });
 afterEach(() => { flushSync(() => root.unmount()); host.remove(); });
 
-it("hides the templates once the user may no longer see them", async () => {
+it("hides the templates once the user may no longer see them, also when the next load fails for another reason", async () => {
   vi.mocked(listWorkflowTemplates).mockRejectedValue(new StudioHttpError(403, "Forbidden"));
   click("Refresh templates");
   await vi.waitFor(() => expect(host.textContent).toContain("You don't have permission to view this list."));
   expect(host.textContent).not.toContain("Order starter");
   expect(button("New template").disabled).toBe(true);
+  vi.mocked(listWorkflowTemplates).mockRejectedValue(new Error("The server is offline."));
+  click("Try again");
+  await vi.waitFor(() => expect(host.textContent).toContain("The server is offline."));
+  expect(host.textContent).not.toContain("Order starter");
+});
+
+it("doesn't copy a template whose latest content could not be loaded", async () => {
+  vi.mocked(listWorkflowTemplates).mockRejectedValue(new Error("The server is offline."));
+  click("Refresh templates");
+  await vi.waitFor(() => expect(host.textContent).toContain("The server is offline."));
+  click("Actions for Order starter");
+  const copy = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(item => item.textContent === "Copy")!;
+  expect(copy.disabled || copy.ariaDisabled === "true").toBe(true);
 });
 
 it("names the template that could not be deleted and keeps it", async () => {

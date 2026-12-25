@@ -26,7 +26,7 @@ schema selection and pooling. The stable history module is `ElsaWeaver`.
 ## Selection
 
 The store and the audit trio are chosen through `SelectWeaverSessionRecordStore` and
-`SelectWeaverAuditStore` (`Elsa.Weaver.Extensions.WeaverPersistenceSelection`). A selection replaces
+`SelectWeaverAuditStore` (`Elsa.Weaver.WeaverPersistenceSelection`). A selection replaces
 only the process-local default, whichever of the two registrations runs first. A second selection,
 or a selection over a store registered some other way, throws at registration; the
 `WeaverRegistrationValidator` still refuses two record stores or two of any audit facet at shell

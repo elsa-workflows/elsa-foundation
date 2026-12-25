@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Elsa.Serialization.Core;
@@ -53,8 +52,8 @@ public sealed class JsonDataBoundaryArchitectureTests
         Assert.Empty(snapshot.Errors);
         Assert.Equal(new[]
         {
-            "Elsa.Weaver.Api.WeaverSseJsonContext|Elsa.Weaver.Core.Models.WeaverStreamEvent.payload",
-            "Elsa.Weaver.Api.WeaverSseJsonContext|Elsa.Weaver.Core.Models.WeaverToolCallOutcome.result",
+            "Elsa.Weaver.Api.WeaverSseJsonContext|Elsa.Weaver.Core.Tools.WeaverToolCallOutcome.result",
+            "Elsa.Weaver.Api.WeaverSseJsonContext|Elsa.Weaver.Core.Turns.WeaverStreamEvent.payload",
             "Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Models.RuntimePreflightProblemDetails.diagnostics"
         }, snapshot.LooseMembers);
         Assert.Equal(new[]
@@ -81,7 +80,7 @@ public sealed class JsonDataBoundaryArchitectureTests
     [InlineData("Elsa.Workflows.Runtime.Api.Models.WorkflowOutputView", "Value")]
     [InlineData("Elsa.Workflows.Runtime.Api.StandaloneTriggers.TriggerSubscriptionView", "TriggerSummary")]
     [InlineData("Elsa.Workflows.Runtime.Api.StandaloneTriggers.TriggerChangeResult", "Effects")]
-    [InlineData("Elsa.Weaver.Core.Models.WeaverContextAttachment", "Content")]
+    [InlineData("Elsa.Weaver.Core.Context.WeaverContextAttachment", "Content")]
     public void Reviewed_data_members_remain_JSON_values(string owner, string member)
     {
         var type = Assert.Single(RuntimeLibraries.Assemblies.Select(assembly => assembly.GetType(owner)).OfType<Type>());
@@ -93,7 +92,7 @@ public sealed class JsonDataBoundaryArchitectureTests
     [Fact]
     public void Proposal_operations_remain_a_sequence_of_JSON_values()
     {
-        var property = typeof(Elsa.Weaver.Core.Models.WeaverActionProposal).GetProperty("Operations")!;
+        var property = typeof(Elsa.Weaver.Core.Proposals.WeaverActionProposal).GetProperty("Operations")!;
         Assert.Equal(typeof(IReadOnlyCollection<JsonElement>), property.PropertyType);
     }
 

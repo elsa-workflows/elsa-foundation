@@ -34,5 +34,5 @@ internal static class OperatorCalls
         OperatorEnvelope.Encode(new("", reference, operation, kind, null)
         {
             ThenDelete = thenDelete, Reply = replyAddress is null ? null : new(replyAddress, 0)
-        }, operation, OperatorEnvelope.Digest(operation), creation: 1, terminal: null, park, window, failedDelivery: null);
+        }, OperatorEnvelope.Digest(operation), creation: 1, terminal: null, park, window, failedDelivery: null);
 }

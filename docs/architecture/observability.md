@@ -1385,10 +1385,8 @@ terminate of that origin (DT-5). And "in progress" comes before check 5, so a se
 already ends in a delete is refused as "in progress" even while `ProtectsDeletion` protects the row; during a drain
 that does not end in a delete, the same delete is refused at check 5 as "protected" (DT-6).
 
-A Retention delete that passes check 3 while a drain is open is refused as "in progress" when a delete already owns
-the drain, and otherwise at check 4 as "not eligible", since the Park stays unresolved. In the rows with no mark it
-fails check 3 as "transition". The retention worker selects the run again after Complete, under the mark Complete
-leaves.
+The retention sweep never selects a parked run or one with an open drain. It looks at the run again after Complete, under
+the mark Complete leaves.
 
 - **The takeover.** The delete's command turn records its operation and selection in the open
   `ParkRecord.Resolution`. The kind, the cursor, the generation and the `kernel.drain` in flight stay as they are, so

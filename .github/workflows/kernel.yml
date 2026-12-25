@@ -109,7 +109,6 @@ jobs:
           $SIM --native --seeds 10000
           $SIM --lease-check
           MIGRATION="dotnet ../../essentials/tests/Workflows/Runtime/Native/Migration/Run/$BIN/Elsa.Workflows.Runtime.Native.Migration.Run.dll"
-          $MIGRATION --retention-pass-check
           # The migration witnesses take a second or two each, and nothing else runs them.
           for mode in --native-migration-validation --native-migration-apply --migration-plan-actor --migration-plan-runner --migration-plan-reads --migration-plan-dispatch; do
             $MIGRATION "$mode"
@@ -321,7 +320,6 @@ jobs:
           code=0; out=$($SIM --job-trial-check --flaw NoResetAfterFailedCommit 2>&1) || code=$?
           if [ "$code" -ne 1 ] || ! grep -Fq "the job did not retry with a fresh physical attempt" <<<"$out"; then printf 'Unexpected job-trial control (exit %s): %s\n' "$code" "$out"; exit 1; fi
           $SIM --lease-check
-          dotnet ../../essentials/tests/Workflows/Runtime/Native/Migration/Run/$BIN/Elsa.Workflows.Runtime.Native.Migration.Run.dll --retention-pass-check
           $SIM --landed-check
           # K1 slice 5: the placement check witnesses the balancer's fewest moves, and must fail under its placement-cost mutation.
           $SIM --placement-check

@@ -1,4 +1,3 @@
-using Elsa.Weaver.Api.Constants;
 using Elsa.Foundation.Identity.Core.Authorization;
 
 namespace Elsa.Weaver.Api.Authorization;

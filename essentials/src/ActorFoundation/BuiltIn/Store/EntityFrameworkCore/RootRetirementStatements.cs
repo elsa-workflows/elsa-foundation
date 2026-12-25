@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using static Kernel.EntityFramework.EfStore;
 
@@ -21,19 +22,27 @@ internal abstract class RootRetirementStatements
     /// </summary>
     internal abstract Task<bool> BindRetirementAsync(KernelDb db, EfStore.RootRetirement retirement, CancellationToken token);
 
-    /// <summary>Ends the root's remaining inputs and deletes its history, outputs and recorded values.</summary>
-    internal static Task<int> DeleteRootDataAsync(KernelDb db, WorkerRoot root, CancellationToken token) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
+    /// <summary>Ends the remaining inputs of <paramref name="roots"/>, takes them off the actor list and deletes their history, outputs and recorded values.</summary>
+    internal static Task<int> DeleteRootDataAsync(KernelDb db, IReadOnlyCollection<RetiredRoot> roots, CancellationToken token)
+    {
+        var rows = JournalStatements.For(db).JsonRows("r", [("vTenant", "text"), ("vReference", "text"), ("vActor", "text"), ("vPartition", "integer")]);
+        var actors = $"""("Partition", "Actor") IN (SELECT "vPartition", "vActor" FROM {rows})""";
+        var references = $"""("Tenant", "Reference") IN (SELECT "vTenant", "vReference" FROM {rows})""";
+        return db.Database.ExecuteSqlRawAsync($"""
             UPDATE "elsa_engine_message" SET "Done" = true, "Payload" = NULL, "Start" = NULL, "ReplyTo" = NULL
-            WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Target" = {root.Actor} AND "Partition" = {root.Partition} AND NOT "Done";
-            DELETE FROM "elsa_engine_playback_scope" WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor};
-            DELETE FROM "elsa_engine_playback_activity" WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor};
-            DELETE FROM "elsa_engine_playback_gap" WHERE "Partition" = {root.Partition} AND "Actor" = {root.Actor};
-            DELETE FROM "elsa_engine_journal" WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" > 0;
-            DELETE FROM "elsa_engine_workflow_output" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference};
-            DELETE FROM "elsa_engine_recorded_value" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference};
-            DELETE FROM "elsa_engine_recorded_value_read" WHERE "Tenant" = {root.Tenant} AND "Reference" = {root.Reference};
-            """, token);
+            WHERE ("Partition", "Target") IN (SELECT "vPartition", "vActor" FROM {rows}) AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND NOT "Done";
+            DELETE FROM "elsa_engine_playback_scope" WHERE {actors};
+            DELETE FROM "elsa_engine_playback_activity" WHERE {actors};
+            DELETE FROM "elsa_engine_playback_gap" WHERE {actors};
+            DELETE FROM "elsa_engine_journal" WHERE {actors} AND "Revision" > 0;
+            DELETE FROM "elsa_engine_workflow_output" WHERE {references};
+            DELETE FROM "elsa_engine_recorded_value" WHERE {references};
+            DELETE FROM "elsa_engine_recorded_value_read" WHERE {references};
+            DELETE FROM "elsa_engine_actor_list" WHERE {references};
+            DELETE FROM "elsa_engine_park_skipped_event" WHERE "Reference" IN (SELECT "vReference" FROM {rows});
+            UPDATE "elsa_engine_schedule_lineage" SET "Retired" = true WHERE "Reference" IN (SELECT "vReference" FROM {rows});
+            """, [JsonSerializer.Serialize(roots.Select(root => new object[] { root.Tenant, root.Reference, root.Actor, root.Partition }))], token);
+    }
 
     /// <summary>The clause that holds the live compound root's row until the transaction ends, on engines that lock rows.</summary>
     internal abstract string LiveRootLock { get; }
@@ -77,8 +86,6 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
                 token, parked: retirement.Park is not null))
             return false;
 
-        if (retirement.RetentionEligible == false) return true;
-
         if (clearsPrivate && (!await ClearTerminalRootSelfAsync(db, retirement.Current.Actor, retirement.Root.Partition, retirement.Current.Revision, retirement.SelfIssuer, includeImmediate: true, token) ||
             await HasRootRetirementInboxResidueAsync(db, retirement.Root, token)))
             return false;
@@ -90,10 +97,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
             WITH terminal AS MATERIALIZED (
                 SELECT CASE WHEN {ending} THEN floor(extract(epoch from clock_timestamp()) * 1000)::bigint
                     ELSE {retirement.Current.TerminalAt} END AS "At")
-            UPDATE "elsa_engine_actor" i SET "State" = 'null', "Header" = NULL, "StateWire" = NULL,
-                "Model" = '', "Definition" = '', "Fault" = NULL, "StateVersion" = 1, "History" = {(int)History.Minimal},
-                "NextJobGeneration" = NULL, "Suspended" = false, "Retired" = true, "Parent" = NULL,
-                "Revision" = {revision}, "WriteRevision" = {revision},
+            UPDATE "elsa_engine_actor" i SET /*retired*/,
                 "Status" = {(int)status}, /*park*/
                 "TerminalRevision" = CASE WHEN {ending} THEN {revision} ELSE "TerminalRevision" END,
                 "TerminalAt" = terminal."At"
@@ -101,13 +105,11 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
             WHERE i."Id" = {retirement.Root.Actor} AND i."Partition" = {retirement.Root.Partition} AND i."Revision" = {retirement.Current.Revision}
             RETURNING terminal."At" AS "Value"
             """;
-        var updated = await db.Database.SqlQuery<long>(FormattableStringFactory.Create(retire.Format.Replace("/*park*/", retirement.Park is null ? "" : """
+        var updated = await db.Database.SqlQuery<long>(FormattableStringFactory.Create(retire.Format.Replace("/*retired*/", RetiredColumns).Replace("/*park*/", retirement.Park is null ? "" : """
             "ParkAt" = NULL, "ParkRevision" = NULL, "ParkClearing" = NULL,
             "ParkClearingKind" = NULL, "ParkCleared" = NULL,
             """, StringComparison.Ordinal), retire.GetArguments())).ToListAsync(token);
         if (updated is not [var terminalAt]) return false;
-        // The retired root leaves the actor list (EfStore.RootListWriter.cs).
-        await WriteRootListAsync(db, retirement.Root.Actor, null, token);
 
         // Admission holds a shared lock on this root. The retirement lock fixes the set of remaining callers.
         var waiting = await db.Messages.FromSqlInterpolated($"""
@@ -140,8 +142,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
                 (db.RetiredReplies ??= []).Add(new(row.Id, new(route, retirement.Root.Tenant)));
         }
 
-        await DeleteRootDataAsync(db, retirement.Root, token);
-        await ClearSkippedParkEventsAsync(db, retirement.Root.Reference, token);
+        await DeleteRootDataAsync(db, [new(retirement.Root.Tenant, retirement.Root.Reference, retirement.Root.Actor, retirement.Root.Partition)], token);
         var marked = await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "elsa_engine_journal" ("Actor", "Partition", "Position", "Revision", "Entries")
             SELECT {retirement.Root.Actor}, {retirement.Root.Partition}, {retirement.Position}, -1, '["delete"]'
@@ -156,9 +157,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
                 AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {retirement.Root.Actor} AND "Partition" = {retirement.Root.Partition}
                     AND (NOT "Done" OR "Payload" IS NOT NULL OR "Start" IS NOT NULL OR "ReplyTo" IS NOT NULL))
             """, token);
-        return marked == 1 &&
-            (await RootScheduleLineage.MarkRetiredAsync(db, retirement.Root.Tenant, retirement.Root.Reference,
-                retirement.Root.Actor, retirement.Root.Partition, retirement.Position, token));
+        return marked == 1;
 
         // The Park, its clearing and its kept set as decided; the last kept rows are cleared as format 22 clears them.
         async Task<bool> ClearParkedAsync(ParkedRetirement parked)

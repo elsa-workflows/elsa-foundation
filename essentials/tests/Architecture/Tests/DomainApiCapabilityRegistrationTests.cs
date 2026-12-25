@@ -15,7 +15,6 @@ using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.Liquid;
-using Elsa.Secrets;
 using Elsa.Workflows.Design.Api;
 using Elsa.Workflows.Design.Api.Capabilities;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -23,8 +22,6 @@ using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Capabilities;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -117,7 +114,7 @@ public sealed class DomainApiCapabilityRegistrationTests
     {
         var services = new ServiceCollection();
         new Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature().ConfigureServices(services);
-        services.Configure<Elsa.Diagnostics.StructuredLogs.Core.Options.StructuredLogsOptions>(options =>
+        services.Configure<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions>(options =>
         {options.RecentPath="/custom/logs";options.SourcesPath="/custom/sources";options.StreamPath="/custom/stream";});
         using var provider = services.BuildServiceProvider();
         var source = Assert.Single(provider.GetServices<IApiCapabilitySource>());

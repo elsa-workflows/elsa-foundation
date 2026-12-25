@@ -81,54 +81,48 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     /// <summary>Creates the host service whose reply edge also serves <see cref="OpenIngressAsync"/>.</summary>
     public SqliteEmbeddedHostedService CreateHostedService(Contract.IActorType actor, Action<string> endProcess,
         LoopOptions? options = null, bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null) =>
-        CreateHostedServiceWithRetention(actor, endProcess, null, options, fenceInBatch, logger);
-
-    /// <summary>Creates a hosted owner that rechecks retention eligibility under the supplied host policy.</summary>
-    public SqliteEmbeddedHostedService CreateHostedServiceWithRetention(Contract.IActorType actor, Action<string> endProcess,
-        Func<Contract.ActorHeader, TimeSpan?>? retentionWindow, LoopOptions? options = null, bool fenceInBatch = true,
-        ILogger<SqliteEmbeddedHostedService>? logger = null) =>
-        CreateHostedServiceCore(actor, endProcess, retentionWindow, options, fenceInBatch, logger, auxiliaryActor: null);
+        CreateHostedServiceCore(actor, endProcess, options, fenceInBatch, logger, auxiliaryActor: null);
 
     /// <summary>Creates one owner for the primary actor and a distinct auxiliary actor on a qualified store.</summary>
     public SqliteEmbeddedHostedService CreateHostedServiceWithAuxiliaryActor(Contract.IActorType actor, Contract.IActorType auxiliaryActor,
-        Action<string> endProcess, Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, LoopOptions? options = null,
+        Action<string> endProcess, LoopOptions? options = null,
         bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null)
     {
         Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return CreateHostedServiceCore(actor, endProcess, retentionWindow, options, fenceInBatch, logger, auxiliaryActor);
+        return CreateHostedServiceCore(actor, endProcess, options, fenceInBatch, logger, auxiliaryActor);
     }
 
     /// <summary>Creates an owner that protects every prepared child birth before committing its parent checkpoint.</summary>
     public SqliteEmbeddedHostedService CreateHostedServiceWithChildBirthProtection(Contract.IActorType actor,
         ProtectChildBirthsAsync protectChildBirths, Action<string> endProcess,
-        Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, LoopOptions? options = null,
+        LoopOptions? options = null,
         bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null, Contract.IActorType? auxiliaryActor = null)
     {
         ArgumentNullException.ThrowIfNull(protectChildBirths);
         if (auxiliaryActor is not null) Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return CreateHostedServiceCore(actor, endProcess, retentionWindow, options, fenceInBatch, logger, auxiliaryActor, protectChildBirths);
+        return CreateHostedServiceCore(actor, endProcess, options, fenceInBatch, logger, auxiliaryActor, protectChildBirths);
     }
 
     /// <summary>Creates the SQLite owner with inline start promotion.</summary>
     internal SqliteEmbeddedHostedService CreateInlineQualification(Contract.IActorType actor, Contract.IActorType? auxiliaryActor,
         ProtectChildBirthsAsync protectChildren, InlineRootRequests inlineStarts, Action<string> endProcess,
-        Func<Contract.ActorHeader, TimeSpan?> retentionWindow, ILogger<SqliteEmbeddedHostedService> logger)
+        ILogger<SqliteEmbeddedHostedService> logger)
     {
         ArgumentNullException.ThrowIfNull(protectChildren);
         ArgumentNullException.ThrowIfNull(inlineStarts);
         if (auxiliaryActor is not null) Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return CreateHostedServiceCore(actor, endProcess, retentionWindow, null, true, logger, auxiliaryActor, protectChildren, inlineStarts);
+        return CreateHostedServiceCore(actor, endProcess, null, true, logger, auxiliaryActor, protectChildren, inlineStarts);
     }
 
     private SqliteEmbeddedHostedService CreateHostedServiceCore(Contract.IActorType actor, Action<string> endProcess,
-        Func<Contract.ActorHeader, TimeSpan?>? retentionWindow, LoopOptions? options, bool fenceInBatch,
+        LoopOptions? options, bool fenceInBatch,
         ILogger<SqliteEmbeddedHostedService>? logger, Contract.IActorType? auxiliaryActor, ProtectChildBirthsAsync? protectChildBirths = null,
         InlineRootRequests? inlineStarts = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (actor.Type != actorType) throw new ArgumentException("The actor type must match the Embedded foundation.", nameof(actor));
         return SqliteEmbeddedHostedService.ForShipped(node, actor, endProcess, options, fenceInBatch, logger,
-            () => (InstalledPath, requests.Value), retentionWindow, auxiliaryActor, protectChildBirths, inlineStarts);
+            () => (InstalledPath, requests.Value), auxiliaryActor, protectChildBirths, inlineStarts);
     }
 
     /// <summary>Confirms an exact protected child in this foundation's installed file.</summary>
@@ -169,11 +163,6 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         CancellationToken cancellationToken) =>
         SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(InstalledPath, actorType, authorize, requests.Value, cancellationToken);
 
-    /// <summary>Submits a projected terminal selection from the trusted host retention worker.</summary>
-    public ValueTask<Contract.Admission> AdmitRetentionDeleteAsync(Contract.BoundScope scope, Contract.ActorRef actor,
-        string selection, CancellationToken cancellationToken = default) =>
-        SqliteEmbeddedHosting.AdmitRetentionDeleteAsync(InstalledPath, scope, actor, selection, requests.Value.DeduplicationWindow,
-            cancellationToken);
 
     /// <summary>Creates a paged reader of committed roots, inboxes and journals.</summary>
     ValueTask<Contract.ActorRetentionPolicy> Contract.IActorRetentionPolicies.ReadRetentionPolicyAsync(
@@ -187,6 +176,11 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath,
             store => store.TryApplyRootRetentionPolicyAsync(scope, actorType, expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, cancellationToken),
             cancellationToken);
+
+    ValueTask<Contract.ActorRetentionPage> Contract.IActorRetentionPolicies.DeleteExpiredAsync(Contract.BoundScope scope,
+        Contract.IActorType actor, int limit, Contract.ActorRetentionCursor? from, CancellationToken cancellationToken) =>
+        SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath,
+            store => store.DeleteExpiredRootsAsync(scope, actorType, actor, limit, from, cancellationToken), cancellationToken);
 
     public Contract.IActorReads CreateReads(int pageSize = 100) => SqliteEmbeddedHosting.CreateFoundationReads(InstalledPath, pageSize);
 

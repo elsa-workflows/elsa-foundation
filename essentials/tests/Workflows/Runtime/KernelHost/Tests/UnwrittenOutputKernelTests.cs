@@ -50,7 +50,7 @@ public sealed class UnwrittenOutputKernelTests
         var descriptor = new
         {
             definitionId = "producer-def", definitionVersionId = "producer-v1", version = "1", templateHash = "sha256:producer", entryNodeId = "body",
-            outputs = new[] { new { referenceKey = "extra", type = new { alias = type }, storageDriverKey = "json" } },
+            outputs = new[] { new { referenceKey = "extra", type = new { alias = type }, storageDriverKey = WellKnownRuntimeDurableValueStorageDrivers.Json } },
             outputMappings = written is null ? [] : new[] { new { outputReferenceKey = "extra", source = new { syntax = "Literal", value = written } } },
             outcomeMappings = new[] { new { sourceOutcomeName = "Done", boundaryOutcomeName = "Done" } },
         };

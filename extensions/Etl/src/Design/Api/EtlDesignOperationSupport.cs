@@ -1,7 +1,6 @@
 using Elsa.Etl.Api;
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
-using Elsa.Etl.Design.Api.Models;
 
 namespace Elsa.Etl.Design.Api;
 

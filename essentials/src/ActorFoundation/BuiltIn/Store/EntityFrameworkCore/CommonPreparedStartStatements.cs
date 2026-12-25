@@ -100,8 +100,6 @@ internal sealed class CommonPreparedStartStatements : PreparedStartStatements
                     SELECT 1 FROM "elsa_engine_root" b
                     JOIN "elsa_engine_actor" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
                         AND i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
-                    JOIN "elsa_engine_journal" j ON j."Actor" = i."Id" AND j."Partition" = i."Partition"
-                        AND j."Revision" = -1 AND j."Entries" = '["delete"]'
                     WHERE b."Tenant" = {stage.Tenant} AND b."Reference" = {stage.Reference} AND b."Actor" = {stage.Actor}
                         AND b."Partition" = {stage.Partition} AND b."Creation" = 1 AND b."Creator" = {creator}
                         AND b."FirstRevision" = {stage.FirstRevision ?? 1}

@@ -31,10 +31,10 @@ internal abstract partial class RootAdmissionStatements
 
     /// <summary>
     /// What the root's checkpoint says about the messages that fit it, locked shared until the transaction ends, or null when it has no
-    /// checkpoint or is retired. With <paramref name="withHeader"/>, also its header.
+    /// checkpoint or is retired.
     /// </summary>
     internal abstract Task<RootTargetRow?> LockTargetAsync(KernelDb db, CreationAddress address, string tenant, string reference,
-        bool withHeader, CancellationToken token);
+        CancellationToken token);
 
     /// <summary>The root's first pending operator command that has fallen due, or null.</summary>
     internal abstract Task<MessageEntity?> ReadDueOperatorAsync(KernelDb db, string tenant, string reference, CancellationToken token);

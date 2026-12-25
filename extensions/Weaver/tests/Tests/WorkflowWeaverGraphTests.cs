@@ -1,8 +1,10 @@
 using System.Text.Json;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Workflows.Services;
-using Elsa.Weaver.Workflows.Tools;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Tools;
+using Elsa.Weaver.Workflows.Drafts;
+using Elsa.Weaver.Workflows.Editing;
 
 namespace Elsa.Weaver.Tests;
 

@@ -4,7 +4,6 @@ using Elsa.Cluster.Core.Models;
 using Elsa.Locking.Core;
 using Elsa.Tasks.Core;
 using Elsa.Tasks.Core.Attributes;
-using Elsa.Tasks.Diagnostics;
 using Elsa.Tasks.Testing;
 using Microsoft.Extensions.DependencyInjection;
 

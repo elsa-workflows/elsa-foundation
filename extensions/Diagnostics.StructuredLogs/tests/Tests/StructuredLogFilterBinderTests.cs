@@ -1,5 +1,5 @@
-using Elsa.Diagnostics.StructuredLogs.Core.Exceptions;
-using Elsa.Diagnostics.StructuredLogs.Endpoints;
+using Elsa.Diagnostics.StructuredLogs.Api;
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 using Microsoft.Extensions.Logging;
 using Xunit;
 

@@ -1,6 +1,6 @@
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Compatibility.Testing.Endpoints;
-using Elsa.Diagnostics.OpenTelemetry.Permissions;
+using Elsa.Diagnostics.OpenTelemetry.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
 using FastEndpoints;

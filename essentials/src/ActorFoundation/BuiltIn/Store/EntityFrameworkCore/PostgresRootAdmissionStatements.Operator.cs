@@ -53,11 +53,11 @@ internal sealed partial class PostgresRootAdmissionStatements
 
     // The checkpoint stays shared-locked until the receipt and occurrence commit, so its status and marks cannot move underneath them.
     internal override Task<RootTargetRow?> LockTargetAsync(KernelDb db, CreationAddress address, string tenant, string reference,
-        bool withHeader, CancellationToken token) =>
+        CancellationToken token) =>
         db.Database.SqlQuery<RootTargetRow>($"""
             SELECT i."Status", i."Suspended", i."TerminalRevision", i."TerminalAt",
                 i."ParkRevision", i."ParkAt",
-                i."ParkClearing" IS NOT NULL AS "Clearing", CASE WHEN {withHeader} THEN i."Header" END AS "Header"
+                i."ParkClearing" IS NOT NULL AS "Clearing"
             FROM "elsa_engine_actor" i
             WHERE i."Id" = {address.Id} AND i."Tenant" = {tenant} AND i."Reference" = {reference} AND NOT i."Retired"
             FOR SHARE OF i

@@ -1,5 +1,5 @@
 using System.Globalization;
-using Elsa.Studio.Dashboard.Core.Models;
+using Elsa.Studio.Dashboard.Core.Query;
 
 namespace Elsa.Workflows.Dashboard.Queries;
 

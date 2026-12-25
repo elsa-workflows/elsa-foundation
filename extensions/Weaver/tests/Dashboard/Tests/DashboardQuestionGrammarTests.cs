@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Weaver.Core.Contracts;
 using Elsa.Studio.Dashboard.Core.Authoring;
+using Elsa.Weaver.Core.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

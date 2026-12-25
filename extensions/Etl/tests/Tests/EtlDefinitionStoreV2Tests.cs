@@ -1,8 +1,5 @@
 using System.Text.Json;
 using Elsa.Etl.Core;
-using Elsa.Etl.Design;
-using Elsa.Etl.Design.Stores;
-using Elsa.Etl.Persistence.EntityFrameworkCore;
 using Elsa.Etl.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Etl.Tests.Support;
 using Microsoft.EntityFrameworkCore;

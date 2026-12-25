@@ -220,12 +220,8 @@ public sealed class KernelShellHeldExecutableTests
                     "finish-held-pinned", NativeKinds.Resume,
                     JsonSerializer.Serialize(new ResumeStimulus(eventName)), cancellationToken: token);
 
-                var policy = await store.RetentionPolicies.ReadRetentionPolicyAsync(tenant, token);
-                var applied = await store.RetentionPolicies.TryApplyRetentionPolicyAsync(tenant, policy.Revision,
-                    new(Finished: TimeSpan.Zero), long.MaxValue, cancellationToken: token);
-                Assert.Equal(Contract.ActorRetentionPolicyChangeOutcome.Applied, applied.Outcome);
-                Assert.Equal(Contract.AdmissionOutcome.Accepted, (await store.AdmitRetentionDelete(tenant, actor, terminal!.Selection!, token)).Outcome);
-                await WaitAsync(() => store.Reads.GetAsync(tenant, actor, token), item => item is null, token);
+                await store.DeleteFinishedRunsAsync(services, tenant, token);
+                Assert.Null(await store.Reads.GetAsync(tenant, actor, token));
 
                 await using var runtimeScope = await services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                 var stores = runtimeScope.ServiceProvider;

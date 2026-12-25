@@ -29,7 +29,6 @@ The bucket keeps the observability port coherent across two repos and two sub-do
 - A literal port of elsa-studio Blazor/MudBlazor pages, Dashboard widgets, or `RemoteFeature` gating.
 - Eagerly extracting a shared real-time live-feed package before a second consumer proves the seam.
 - gRPC OTLP ingestion (source ships it disabled/stubbed); revisit only on demand.
-- **Engine telemetry** — This bucket owns OTLP ingestion. W19 (MS-9) in [Elsa 4 Review Remediation](https://github.com/elsa-workflows/elsa-foundation/blob/4efe0661c6b85501f6f714c310576dcdca0a5eb6/docs/program-goals/elsa-4-review-remediation.md) delivered the classic engine's separate `ActivitySource` instrumentation and optional listener. See the [classic engine telemetry reference](../reference/engine-telemetry.md).
 
 ## Objective History and Active Work
 

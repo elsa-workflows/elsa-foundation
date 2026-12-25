@@ -20,12 +20,11 @@ internal sealed partial class SqliteRootAdmission
                 WHERE "Tenant" = {tenant} AND "Reference" = {reference} AND "Creation" = 1
                 """).SingleOrDefaultAsync(token);
 
-        public async Task<RootTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference, bool withHeader,
-            CancellationToken token) =>
+        public async Task<RootTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference, CancellationToken token) =>
             (await db.Database.SqlQuery<RootTargetRow>($"""
                 SELECT "Status", "Suspended", "TerminalRevision", "TerminalAt",
                     "ParkRevision", "ParkAt",
-                    "ParkClearing" IS NOT NULL AS "Clearing", CASE WHEN {withHeader} THEN "Header" END AS "Header"
+                    "ParkClearing" IS NOT NULL AS "Clearing"
                 FROM "elsa_engine_actor"
                 WHERE "Id" = {root.Id} AND "Partition" = {new InstanceRef(root.Id).Partition}
                     AND "Tenant" = {tenant} AND "Reference" = {reference} AND NOT "Retired"

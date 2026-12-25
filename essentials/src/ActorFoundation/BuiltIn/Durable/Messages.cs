@@ -64,7 +64,6 @@ public readonly record struct InboxKey(string Id, long Scope = 0, string? Match 
 internal sealed record FoundationOperatorCommand(string? Selection)
 {
     internal string? DeleteTarget { get; init; }
-    internal bool RetentionDelete { get; init; }
     internal FoundationTerminalStamp? QualifiedTerminal { get; init; }
     internal bool RootThenDelete { get; init; }
     internal bool RootHeldReply { get; init; }
