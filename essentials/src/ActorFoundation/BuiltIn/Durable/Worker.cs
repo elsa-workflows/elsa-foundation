@@ -287,10 +287,14 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 throw new NotSupportedException("This store cannot measure due backlog.");
             _backlog = new(depths, backlog);
         }
+        _flushLimit = _options.MaxBatch;
         _gate = Has(Flaw.TrialPerPartition) ? new TrialGate() : _options.Gate ?? new TrialGate();
     }
 
     private readonly TrialGate _gate;
+
+    // How many turns, and how many marks, the next flush commits at most. A lost lease does not reset it, because the retry must be smaller.
+    private int _flushLimit;
 
     // Finding F11: another worker of this process has a trial in flight, so this one starts nothing.
     private bool Blocked => _gate.Blocks(this);
@@ -388,6 +392,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private int RefreshPassTurns(CancellationToken cancellationToken)
     {
         var generation = Volatile.Read(ref _generation);
+        // No more turns than the next flush can commit. Otherwise the queue grows as long as the database is slow.
+        var budget = Math.Min(_options.PassTurnBudget, Math.Max(0, _flushLimit - _queue.Count));
         var ready = new List<PassTurnSchedule.ReadyTurn>();
         foreach (var (id, row, inbox) in ReadyForTurns(cancellationToken))
         {
@@ -395,7 +401,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             ready.Add(new(id, TurnTenant(id, row, oldest.Message), oldest.ObservedOrder));
         }
         lock (_turnSync)
-            return generation == _generation ? _passTurns.Refresh(ready, _options.PassTurnBudget) : 0;
+            return generation == _generation ? _passTurns.Refresh(ready, budget) : 0;
     }
 
     private string TurnTenant(string id, InstanceRow? row, Message input) =>
@@ -3295,7 +3301,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 _queue.Add(unit);
             }
         }
-        var units = _queue.GetRange(0, Math.Min(_queue.Count, _options.MaxBatch));     // rows per flush are capped
+        var units = _queue.GetRange(0, Math.Min(_queue.Count, _flushLimit));
         var changing = units.Exists(unit => unit.FoundationRecoveryPage is not null || unit.FoundationRecoveryTimers is { Rearms.Count: > 0 } ||
             unit.FoundationRecoveryJobs is { DeadlineRearms.Count: > 0 })
             ? units.SelectMany(unit => (unit.FoundationRecoveryPage?.Writes().Select(row => row.Cursor.Key) ?? [])
@@ -3307,7 +3313,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         var cascading = units.Where(unit => unit.FoundationCascade is not null).Select(unit => unit.Instance).ToHashSet(StringComparer.Ordinal);
         bool SettlingCascade(Delivery item) => (item.IsJobWork || item.Message.Kind == Kinds.JobDeadline) &&
             cascading.Contains(Canonical(item.Message.Target.Id));
-        var marks = markable.Where(item => !SettlingCascade(item) && Unmarked(item)).Take(_options.MaxBatch).ToList();
+        var marks = markable.Where(item => !SettlingCascade(item) && Unmarked(item)).Take(_flushLimit).ToList();
         var trial = units.Count == _queue.Count ? NextTrial() : [];
         if (changing is not null) trial.RemoveAll(item => changing.Contains(item.Message.InboxKey));    // a trial starts only when this commit leaves nothing else in flight
         if (cascading.Count != 0) trial.RemoveAll(SettlingCascade);
@@ -3322,7 +3328,9 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         _queue.RemoveRange(0, units.Count);
         var generation = _generation;
         _flushing = true;
+        var started = _options.Monotonic();
         var outcome = await CommitAsync(units, marks, trial, generation, cancellationToken, beat);
+        if (units.Count > 0 || marks.Count > 0) SizeNextFlush(units.Count, marks.Count, _options.Monotonic() - started, landed: outcome == Outcome.Landed);
         if (outcome == Outcome.Refused)
         {
             // A definite error: no reset. The batch's instances are committed one by one and the one that fails is parked.
@@ -3371,6 +3379,14 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             if (outcome == Outcome.Refused && generation == _generation) Reset();   // nothing left to set apart
         }
         if (generation == _generation) _flushing = false;
+    }
+
+    // A commit that outlasts the lease is lost, and one of the same size would be lost again. The lease also has to cover the rest of the pass,
+    // so a commit that takes a quarter of it is already too large. Marks alone cost little, so they do not show that the database can take more.
+    private void SizeNextFlush(int turns, int marks, long milliseconds, bool landed)
+    {
+        if (milliseconds > _options.Lease.TotalMilliseconds / 4) _flushLimit = Math.Max(1, _flushLimit / 2);
+        else if (landed && turns > 0 && Math.Max(turns, marks) == _flushLimit) _flushLimit = Math.Min(_options.MaxBatch, _flushLimit * 2);
     }
 
     // The save is tried again for as long as the lease allows, which is longer than a caller waits.
