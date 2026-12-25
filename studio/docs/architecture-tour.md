@@ -28,7 +28,7 @@ flowchart LR
 The [Essentials Docker profile](../docker/profiles/essentials/README.md) supplies the curated Studio packages and shell configuration.
 Each host's `Program.cs` names its in-box modules and calls
 [`Elsa.Studio.Hosting.Distribution`](../src/essentials/Elsa.Studio.Hosting.Distribution/README.md), which composes the public
-APIs of [`Elsa.Studio.Hosting`](../src/essentials/Elsa.Studio.Hosting), Backends, Nuplane administration and the Theme Store.
+APIs of [`Elsa.Studio.Hosting`](../src/essentials/Elsa.Studio.Hosting), Backends and Nuplane administration.
 Reusable Hosting code:
 
 - builds the ASP.NET Core host;
@@ -64,7 +64,7 @@ The domain vocabulary and governance model are maintained in [`CONTEXT.md`](../C
 
 Studio routing is client-side and registry-driven. ASP.NET Core serves the SPA fallback for browser deep links, while [`App.tsx`](../src/essentials/Elsa.Studio.Hosting/Client/src/app/App.tsx) tracks `window.location`, uses the History API, and selects a route Contribution for the current path.
 
-The host owns a small set of shell-level pages such as Dashboard, module management, package feeds, theme management, and diagnostics. Modules add their routed UI through `api.routes` and add discoverability independently through `api.navigation`. A route therefore does not appear in navigation unless a navigation Contribution points to it. Feature-area Contributions can group owned routes and navigation without changing route ownership.
+The host owns a small set of shell-level pages such as Dashboard, module management, package feeds, and diagnostics. Modules add their routed UI through `api.routes` and add discoverability independently through `api.navigation`. A route therefore does not appear in navigation unless a navigation Contribution points to it. Feature-area Contributions can group owned routes and navigation without changing route ownership.
 
 Route order and navigation order are deterministic. Contribution order and stable fallback keys, rather than module load order, decide presentation.
 
@@ -72,7 +72,7 @@ Route order and navigation order are deterministic. Contribution order and stabl
 
 The module API exposes two endpoint contexts:
 
-- `api.host` targets the Studio origin. It is used for Studio-owned surfaces such as module discovery, module and feature management, theme management, Studio diagnostics, and server-side bridge endpoints.
+- `api.host` targets the Studio origin. It is used for Studio-owned surfaces such as module discovery, module and feature management, Studio diagnostics, and server-side bridge endpoints.
 - `api.backend` targets the browser-facing `Studio:BackendBaseUrl`, surfaced without secrets through [`StudioRuntimeScript`](../src/essentials/Elsa.Studio.Hosting/StudioRuntimeScript.cs) and read by [`runtime.ts`](../src/essentials/Elsa.Studio.Hosting/Client/src/app/runtime.ts). When no backend URL is configured, it resolves to the Studio origin. Server-side authentication and privileged relays use `Studio:BackendServerBaseUrl`, falling back to `Studio:BackendBaseUrl` for single-URL deployments.
 
 Workflow, Secrets, and other Elsa-domain modules normally call their backend APIs through `api.backend`. Studio administration calls Studio-owned endpoints through `api.host`. Privileged backend host-control operations go through [`StudioBackendManagementBridge`](../src/essentials/Elsa.Studio.Hosting/StudioBackendManagementBridge.cs) or its related relays: the browser sends only the user credential, and Studio attaches the server-side management key on the Studio-to-backend call. The management key is never emitted in `/studio-runtime.js`.

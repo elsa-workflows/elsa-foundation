@@ -13,11 +13,13 @@ public sealed class JobQueueWaitTests : IDisposable
 {
     private readonly ServiceProvider _services = RegisteredParallelTests.Host.BuildServices(collection =>
         Activities.ActivityServiceCollectionExtensions.AddActivity<SelectiveItemRetryTests.BackgroundItem>(collection));
-    private readonly Native.Workflow _workflow;
+    private Native.Workflow _workflow;
     private readonly List<string> _calls = [];
     private bool _full = true;
 
-    public JobQueueWaitTests()
+    public JobQueueWaitTests() => _workflow = Map();
+
+    private Native.Workflow Map(params Core.Models.RuntimeVariableDeclaration[] variables)
     {
         var branches = new[] { Branch("job", "Tests.BackgroundItem"), Branch("inline", "Tests.Leaf") };
         var root = Node("parallel", "Elsa.Parallel",
@@ -27,7 +29,7 @@ public sealed class JobQueueWaitTests : IDisposable
                 threshold = (int?)null
             }),
             slots: branches.Select(branch => Slot(Parallel.BranchSlotName(branch.ExecutableNodeId), branch)).ToArray());
-        _workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, null,
+        return NativeExecutableMapper.Map(Executable(root, variables), KernelHostCapabilities.All, null,
             activityRegistry: _services.GetRequiredService<Activities.IActivityRegistry>());
 
         static Core.Models.ExecutableNode Branch(string id, string type) =>
@@ -91,6 +93,16 @@ public sealed class JobQueueWaitTests : IDisposable
         var look = AssertWaits(started, seconds: 1, tries: 1);
         var timer = Assert.Single(Open().RestoreWaits(started.Instance, started.State).Timers);
         Assert.Equal(new(look.Id, Native.NativeKinds.Continue, null, started.Now + 1000), timer);
+    }
+
+    [Theory]
+    [InlineData(Core.Models.WellKnownRuntimeDurableValueStorageDrivers.Memory, 1)]
+    [InlineData(Core.Models.WellKnownRuntimeDurableValueStorageDrivers.Json, 0)]
+    public async Task A_run_with_a_memory_only_value_does_not_wait_for_room_because_the_value_would_start_over(string driver, int jobs)
+    {
+        _workflow = Map(StoredVariable(driver, "token", "Token", "none", "String"));
+
+        Assert.Equal(jobs, (await NativeTurn.StartAsync(Open(), _workflow)).Jobs.Count);
     }
 
     public void Dispose() => _services.Dispose();

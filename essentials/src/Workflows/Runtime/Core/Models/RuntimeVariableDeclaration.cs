@@ -38,4 +38,8 @@ public sealed class RuntimeVariableDeclaration
     public ValueTypeDescriptor Type { get; }
     public ValueProtectionPolicy Policy { get; }
     public RuntimeInputBinding? InitialBinding { get; }
+
+    /// <summary>The storage driver that keeps the variable's value, or null when the run's own state does.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? StorageDriverKey { get; init; }
 }

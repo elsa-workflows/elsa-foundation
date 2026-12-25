@@ -34,9 +34,6 @@
 .ad-dependency-path li div { display: grid; min-width: 0; }
 .ad-dependency-path code { overflow-wrap: anywhere; color: var(--studio-text-muted); }
 
-html[data-theme-material] .ad-dependency-controls, html[data-theme-material] .ad-dependency-table-scroll, html[data-theme-material] .ad-dependency-path { background: var(--studio-material-panel-bg); background-size: var(--studio-material-panel-bg-size); }
-html[data-theme-material] .ad-dependency-controls select { background: var(--studio-material-well-bg); background-size: var(--studio-material-well-bg-size); box-shadow: var(--studio-material-well-shadow); }
-
 @media (max-width: 980px) {
   .ad-dependency-controls, .ad-dependency-snapshot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ad-dependency-advanced[open] { grid-column: 1 / -1; }

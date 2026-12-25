@@ -9,7 +9,6 @@ namespace Elsa.Connections.Expressions;
 internal sealed class ConnectionTypeDescriptorProvider : IVariableTypeDescriptorProvider
 {
     private static readonly IReadOnlySet<CollectionKind> CollectionKinds = new HashSet<CollectionKind> { CollectionKind.Single };
-    private static readonly IReadOnlySet<string> JsonStorage = new HashSet<string>(StringComparer.Ordinal) { "elsa.json" };
 
     public IEnumerable<TypeDescriptor> GetDescriptors()
     {
@@ -20,7 +19,6 @@ internal sealed class ConnectionTypeDescriptorProvider : IVariableTypeDescriptor
             "Connections",
             "connection-picker",
             CollectionKinds,
-            SupportsDurability: true,
-            JsonStorage);
+            SupportsDurability: true);
     }
 }

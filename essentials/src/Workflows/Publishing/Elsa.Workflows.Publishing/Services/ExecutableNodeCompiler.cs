@@ -390,16 +390,8 @@ public sealed class ExecutableNodeCompiler(
     {
         if (plan.WorkflowState.HasInvalidLiteralCall)
             throw new ArgumentException("VF-STATE-001: A workflow-state call has an invalid literal output name, identity kind, argument count or undefined payload. Use a nonblank string output name, string/null identity, defined JSON payload and exact method arguments.");
-        foreach (var (write, code) in plan.RefusedLiteralWrites(IsTransient))
+        foreach (var (write, code) in plan.RefusedLiteralWrites())
             throw new ArgumentException(ScriptVariableReadDiagnostics.DescribeLiteralWriteRefusal(code, inputKey, nodeId, script, write));
-    }
-
-    private static bool IsTransient(VariableDefinition variable)
-    {
-        var storageProfile = StringComparer.Ordinal.Equals(variable.StorageDriverType, WellKnownRuntimeDurableValueStorageDrivers.Json)
-            ? null
-            : variable.StorageDriverType;
-        return ValuePolicyCombiner.ToProtectionPolicy(ValuePolicyCombiner.FromAuthoredStorage(storageProfile)).Lifecycle == DurableValueLifecycle.None;
     }
 
     private static void EnsureResolvable(string nodeId, string inputKey, ScriptVariableReadPlan plan)
@@ -412,14 +404,6 @@ public sealed class ExecutableNodeCompiler(
                 "but no variable with that name is visible from the node. Declare it on the workflow or an enclosing container, " +
                 "or correct the name. A loop index is visible only inside the loop's body, and ForEach declares currentIndex only " +
                 "while ExposeIndex is not the literal false.");
-        }
-
-        foreach (var read in plan.Pinned.Where(read => !read.IsIterationValue))
-        {
-            if (IsTransient(read.Variable))
-                throw new ArgumentException(
-                    $"{ScriptVariableReadDiagnostics.TransientLiteralRead}: Input '{inputKey}' on activity node '{nodeId}' reads transient variable '{read.Name}' by name; " +
-                    "its value cannot enter the step's input snapshot. Make the variable durable or stop reading it here.");
         }
     }
 
@@ -834,7 +818,7 @@ public sealed class ExecutableNodeCompiler(
             outputStates.TryGetValue(key, out var outputState);
             var type = ValueTypeDescriptor.FromTypeReference(reference);
             return new(key, path, type, isRequired,
-                CompileActivityPolicy(outputDefinition?.StorageDriverType, outputState, $"Result projection '{key}' on activity node '{activity.NodeId}'"),
+                ActivityValuePolicy.Default with { IsSensitive = outputState?.IsSensitive == true },
                 outputDefinition?.SourceRepresentation ?? representation ?? ValueRepresentationDefaults.Infer(type));
         }
 
@@ -905,19 +889,6 @@ public sealed class ExecutableNodeCompiler(
                         $"outcome set [{string.Join(", ", contract.Outcomes.Select(name => $"'{name}'"))}]. Connect it from a declared outcome, or remove it.");
             }
         }
-    }
-
-    private static ActivityValuePolicy CompileActivityPolicy(
-        string? ownerStorageProfile,
-        ArgumentState? authored,
-        string valueRole)
-    {
-        var owner = ValuePolicyCombiner.FromAuthoredStorage(ownerStorageProfile);
-        if (authored is null)
-            return owner;
-
-        var authoredMinimum = ValuePolicyCombiner.FromAuthoredStorage(authored.StorageDriverType, authored.IsSensitive == true);
-        return ValuePolicyCombiner.Combine(owner, authoredMinimum, valueRole);
     }
 
     /// <summary>

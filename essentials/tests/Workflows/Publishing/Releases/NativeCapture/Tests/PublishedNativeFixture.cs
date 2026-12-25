@@ -102,7 +102,7 @@ internal sealed partial class PublishedNativeFixture : IAsyncDisposable
         var types = sp.GetRequiredService<IWellKnownTypeRegistry>();
         types.RegisterType(typeof(string), "String");
         var inputs = new RuntimeInputBindingCompiler(types);
-        var outputs = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
+        var outputs = new RuntimeOutputCaptureCompiler();
         var compiler = new WorkflowExecutableCompiler(sp.GetRequiredService<IActivityDataSelectionAnalyzer>(), versions, activityVersions, activityPublications,
             templates, f.References, new ActivityTemplatePlacer(activityPublications, templates, f.References, new Sha256ActivityPlacementHasher(), structures, inputs, outputs),
             inputs, outputs, new PublishingWorkflowExecutableHasher(), new ActivityTreeProjector(structures), new ExecutableNodeCompiler(structures, types, inputs, outputs));

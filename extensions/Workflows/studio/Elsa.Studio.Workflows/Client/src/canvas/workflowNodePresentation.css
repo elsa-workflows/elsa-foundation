@@ -1,25 +1,13 @@
 /* Quiet authoring chrome must not override runtime incident, unavailable or ghost states. */
-html:not([data-theme-material]) .wf-node:not(.selected):not(.wf-node-runtime):not(.wf-node-unavailable):not(.wf-node-ghost) {
+.wf-node:not(.selected):not(.wf-node-runtime):not(.wf-node-unavailable):not(.wf-node-ghost) {
   border-color: color-mix(in srgb, var(--studio-border) 82%, transparent);
   background: var(--studio-surface);
   box-shadow: 0 1px 4px color-mix(in srgb, var(--studio-text) 9%, transparent);
 }
 
-html:not([data-theme-material]) .wf-node:hover:not(.selected):not(.wf-node-runtime):not(.wf-node-unavailable):not(.wf-node-ghost) {
+.wf-node:hover:not(.selected):not(.wf-node-runtime):not(.wf-node-unavailable):not(.wf-node-ghost) {
   border-color: color-mix(in srgb, var(--studio-accent) 28%, var(--studio-border));
   box-shadow: 0 3px 9px color-mix(in srgb, var(--studio-text) 12%, transparent);
-}
-
-html:not([data-theme-material]) .wf-node[data-icon] .wf-node-icon,
-html:not([data-theme-material]) .wf-node[data-tone] .wf-node-icon {
-  border: 0;
-  background: color-mix(in srgb, currentColor 13%, transparent);
-}
-
-html:not([data-theme-material]) .wf-activity-icon[data-icon],
-html:not([data-theme-material]) .wf-activity-icon[data-tone] {
-  border-color: transparent;
-  background: color-mix(in srgb, currentColor 11%, transparent);
 }
 
 .wf-node-context-toolbar-host,

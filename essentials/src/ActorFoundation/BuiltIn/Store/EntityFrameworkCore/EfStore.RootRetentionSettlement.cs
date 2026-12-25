@@ -1,18 +1,19 @@
+using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal sealed record RetentionAdmissionPolicy(ActorRetentionPolicy Policy, string? EncodedType, long AsOf)
+    internal sealed record RetentionAdmissionPolicy(ActorRetentionPolicy Policy, string? EncodedType, long AsOf) : IRetentionDecision
     {
-        internal bool Allows(string? header, InstanceStatus status, long endedAt) =>
+        public long Revision => Policy.Revision;
+
+        public bool Allows(string? header, InstanceStatus status, long endedAt) =>
             EncodedType is not null && header is not null &&
             Elapsed(RetentionMillis.From(Policy.Windows), status, endedAt, AsOf) &&
             EncodedType == EncodeRetentionActorType(DurableKeyJson.Read<RootHeader>(header).Model);
     }
-
-    internal sealed record RetentionAdmissionTarget(string? Header, InstanceStatus Status);
 
     internal static Task<RetentionAdmissionPolicy> ReadRetentionAdmissionPolicyAsync(KernelDb db, string tenant,
         long? now, CancellationToken token) =>

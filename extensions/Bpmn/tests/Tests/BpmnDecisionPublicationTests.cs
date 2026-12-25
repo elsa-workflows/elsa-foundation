@@ -66,7 +66,7 @@ public sealed class BpmnDecisionPublicationTests
             new(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion, JsonSerializer.SerializeToElement(structure, Web)));
         var structureService = new DefaultActivityStructureService([new BpmnStructureHandler()]);
         var compiler = new ExecutableNodeCompiler(structureService, registry, new RuntimeInputBindingCompiler(registry),
-            new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()])));
+            new RuntimeOutputCaptureCompiler());
         return compiler.CompileRoot(root, new ActivityTreeProjector(structureService).Project(root), versions);
     }
 }

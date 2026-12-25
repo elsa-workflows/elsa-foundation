@@ -435,7 +435,7 @@ public sealed class BpmnDocumentStructureHandlerTests
         var structures = new DefaultActivityStructureService([new BpmnStructureHandler(), new BpmnDocumentStructureHandler(), new BpmnDocumentScopeViewHandler(), .. provider.GetServices<IActivityStructureHandler>()]);
         var registry = SerializationServices.TypeRegistry();
         var compiler = new ExecutableNodeCompiler(structures, registry, new RuntimeInputBindingCompiler(registry),
-            new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()])));
+            new RuntimeOutputCaptureCompiler());
         var rows = new[] { RegisteredActivityRow.Of<BpmnProcess>(), RegisteredActivityRow.Of<SequenceActivity>() }.ToDictionary(version => version.Id);
         return (compiler, structures, rows);
     }

@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using static Kernel.EntityFramework.EfStore;
 
@@ -43,7 +44,7 @@ internal sealed partial class PostgresParkCheckpointStatements
         if (refusal.ProtectionRefusals is { } refusals && !refusal.Stops)
         {
             // Retry the same last page after the backoff. The actor's kept rows never move on an unavailable result.
-            var (id, header) = PostgresRootAdmission.ClearControl(refusal.Root.Reference, refusal.Command.Id, refusal.Command.Kind, refusal.Command.Operator!.RootParkMark!,
+            var (id, header) = OperatorEnvelope.ClearControl(refusal.Root.Reference, refusal.Command.Id, refusal.Command.Kind, refusal.Command.Operator!.RootParkMark!,
                 refusal.Command.Operator.RootParkWindow!.Value, refusal.Command.Operator.RootThenDelete);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial")
@@ -160,7 +161,7 @@ internal sealed partial class PostgresParkCheckpointStatements
         if (!terminate.Ends)
         {
             // The next control, bound to the command's kind, operation and Park mark, clears the next page.
-            var (id, header) = PostgresRootAdmission.ClearControl(terminate.Root.Reference, terminate.Command.Id, terminate.Command.Kind, terminate.Mark, window,
+            var (id, header) = OperatorEnvelope.ClearControl(terminate.Root.Reference, terminate.Command.Id, terminate.Command.Kind, terminate.Mark, window,
                 terminate.Command.Operator.RootThenDelete);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial")

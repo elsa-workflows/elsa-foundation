@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -38,8 +39,8 @@ public sealed partial class EfStore
         var repark = !opening && reason == ParkKeepReason.Consumed;
         // S5a: a composed Park set opens the Park without the operator command whose own turn failed. The command keeps its
         // row and FIFO place, unmarked, so the owner polls it again on the parked root.
-        var split = opening && turn.Done.Any(PostgresRootAdmission.IsOperatorOccurrence);
-        string[] returned = split ? turn.Done.Where(PostgresRootAdmission.IsOperatorOccurrence).Select(key => key.Id).ToArray() : [];
+        var split = opening && turn.Done.Any(OperatorEnvelope.IsOccurrence);
+        string[] returned = split ? turn.Done.Where(OperatorEnvelope.IsOccurrence).Select(key => key.Id).ToArray() : [];
         if (split) turn = WithoutOperators(turn);
         // A recorded timed result is already durably published. If its actor callback faults,
         // keep that exact result beside the same job registration in the Park commit.
@@ -55,7 +56,7 @@ public sealed partial class EfStore
                 (RootSelfIssuer is null ||
                     !FoundationSelfSend.IsSelfInput(input, root.Actor, 1)))) ||
             turn.Done.Any(key => !root.Owns(key) ||
-                PostgresRootAdmission.IsOperatorOccurrence(key) || !kept.TryGetValue(key, out var actual) ||
+                OperatorEnvelope.IsOccurrence(key) || !kept.TryGetValue(key, out var actual) ||
                 actual != reason) || turn.Done.Distinct().Count() != kept.Count ||
             turn.Consumed.Count != 0 || turn.Sent.Count != 0 || turn.Subscribed.Count != 0 ||
             turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
@@ -91,7 +92,7 @@ public sealed partial class EfStore
 
     private static TurnCommit WithoutOperators(TurnCommit turn)
     {
-        bool Ordinary(InboxKey key) => !PostgresRootAdmission.IsOperatorOccurrence(key);
+        bool Ordinary(InboxKey key) => !OperatorEnvelope.IsOccurrence(key);
         var command = turn.FoundationRootOperator;
         if (turn.FoundationKept is not { } kept || turn.FoundationRootParkInputs is not { } inputs ||
             command is not null && (Ordinary(command.InboxKey) || turn.Done is not [var only] || only != command.InboxKey)) throw RootShape();

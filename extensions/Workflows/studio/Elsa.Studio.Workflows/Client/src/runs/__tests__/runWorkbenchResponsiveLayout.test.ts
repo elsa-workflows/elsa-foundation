@@ -36,7 +36,6 @@ describe("run workbench responsive layout styles", () => {
     expect(minimap).toMatch(/background:\s*var\(--studio-surface\);/);
     expect(minimap).toMatch(/border:\s*1px solid var\(--studio-border\);/);
     expect(minimap).toMatch(/border-radius:\s*var\(--studio-radius-sm\);/);
-    expect(styles).toMatch(/html\[data-theme-material\][\s\S]*\.react-flow__minimap/);
   });
 
   it("docks run workbench panes flush without outer rounded borders and uses hairline splitters", () => {

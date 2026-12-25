@@ -115,6 +115,7 @@ internal static class WorkflowActorChecks
         public long Now => WorkflowActorChecks.Now;
         public IReadOnlyList<Message> Inbox { get; } = inbox;
         public string? State { get; set; } = state;
+        public object? Memory { get; set; }
         public object? Ambient => null;
         public int ReplyCount { get; private set; }
         public object? LastRecord { get; private set; }
@@ -130,6 +131,7 @@ internal static class WorkflowActorChecks
 
         public void StartJob(string key, string? arguments, TimeSpan? timeout) => Job = (key, arguments, timeout);
         public void End(ActorStatus status, object? output) => Ended = (status, output);
+        public void RecordOutput(object output) => throw Unexpected();
         public void SetHeader(string typeData, IReadOnlyDictionary<string, string> labels) => Header = Header with { TypeData = typeData, Labels = labels };
 
         public void Emit(string channel, object? item) => throw Unexpected();

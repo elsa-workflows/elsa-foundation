@@ -35,7 +35,7 @@ How often a burst of ordinary work is committed depends on the mode.
 | Each activity | ✓ | every `MaxActivitiesPerCommit` | ✗ |
 | End of a burst | ✓ | ✓ | only if the run stopped without completing |
 
-"Not safe to repeat" covers activities that call out to other systems: an HTTP endpoint, publishing an event, and any custom activity not marked safe to repeat. The runtime commits each activity's attempt claim before its body runs, so a crash never repeats it silently. Marking an activity safe to repeat drops that commit, which is why publication warns when a [compensation scope](compensation.md#crashes-and-repeated-calls) step that has a compensation, or a compensation handler, is a leaf activity marked safe to repeat. Composite activities never get this warning.
+"Not safe to repeat" covers activities that call out to other systems: an HTTP endpoint, publishing an event, and any custom activity not marked safe to repeat. The runtime commits each activity's attempt claim before its body runs, so a crash never repeats it silently. Marking an activity safe to repeat drops that commit.
 
 > **Good to know: the one exception.** A host can opt into it. Under Ephemeral with `RecordCompletion` off, a run that completes **without ever having been saved** writes no record at all. Completion is still always committed when:
 >

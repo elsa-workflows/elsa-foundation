@@ -1,6 +1,6 @@
 import { canonicalizeStateForWire } from "../workflow-model/activityInputWire";
 import { activityGraphLayoutFromDesign } from "../activity-definitions/graph/activityGraphDocumentAdapter";
-import { activatedStorageDrivers } from "../activity-definitions/contract/activityContractAuthoring";
+import { activatedStorageDrivers, defaultStorageDriver } from "../activity-definitions/contract/activityContractAuthoring";
 import { getActivityGraphOutcomeMappingOptions } from "../activity-definitions/graph/activityGraphOutcomeMappingOptions";
 import { getChildSlots, replaceSlotActivities } from "../workflow-model/workflowAdapter";
 import type { ActivityCatalogItem, ActivityNode, CollectionKind } from "../workflow-model/workflowTypes";
@@ -90,7 +90,7 @@ function analyze(context: BlockPromotionContext, blockNodeId: string, requestedN
   };
   const descriptorType = (item: Fields, path: string) => type(record(item.type) ? item.type
     : { alias: item.type ?? item.typeName, collectionKind: item.collectionKind ?? "Single" }, path);
-  const driver = (value: ActivityTypeReference) => activatedStorageDrivers(context.capabilities.types.find(item => item.alias === value.alias), context.capabilities)[0];
+  const driver = (value: ActivityTypeReference) => defaultStorageDriver(context.capabilities.types.find(item => item.alias === value.alias), context.capabilities);
   const publicInput = (reference: PromotionReference, path: string) => {
     let valueType: ActivityTypeReference;
     let label: string;

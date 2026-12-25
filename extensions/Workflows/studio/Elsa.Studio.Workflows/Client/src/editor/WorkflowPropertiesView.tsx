@@ -5,6 +5,7 @@ import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { listVariableTypeDescriptors } from "../expressions/expressionsApi";
 import { getActivityAuthoringCapabilities } from "../activity-definitions/activityDesignApi";
+import { memoryOnlyNote, storageDriverLabel } from "../activity-definitions/contract/activityContractAuthoring";
 import { isJsonTypeName } from "../workflow-model/jsonType";
 import type { ActivityAuthoringCapabilities } from "../activity-definitions/activityDefinitionTypes";
 import { IncidentStrategySection } from "./IncidentStrategySection";
@@ -100,7 +101,7 @@ export function useDescriptorOptions(context: StudioEndpointContext): Descriptor
     const capabilities = storage?.context === context ? storage.capabilities : undefined;
     const activated = new Set(capabilities?.storageDriverKeys ?? []);
     const byAlias = new Map((capabilities?.types ?? []).map(type => [type.alias,
-      type.supportsDurability ? [...new Set(type.compatibleStorageDriverKeys.filter(key => activated.has(key)))].sort().map(key => ({ value: key, label: key })) : []
+      type.supportsDurability ? [...new Set(type.compatibleStorageDriverKeys.filter(key => activated.has(key)))].sort().map(key => ({ value: key, label: storageDriverLabel(key) })) : []
     ]));
     return (alias: string) => byAlias.get(alias) ?? [];
   }, [context, storage]);
@@ -167,12 +168,13 @@ function buildCollectionOps<T extends Record<string, unknown>>(
   };
 }
 
-function PickerCell({ value, options, placeholder, allowEmpty, ariaLabel, disabled, onChange }: {
+function PickerCell({ value, options, placeholder, allowEmpty, ariaLabel, describedBy, disabled, onChange }: {
   value: string;
   options: PickerOption[] | null;
   placeholder?: string;
   allowEmpty?: boolean;
   ariaLabel: string;
+  describedBy?: string;
   disabled?: boolean;
   onChange(value: string): void;
 }) {
@@ -181,6 +183,7 @@ function PickerCell({ value, options, placeholder, allowEmpty, ariaLabel, disabl
     return (
       <StudioField label={ariaLabel}><input
         aria-label={ariaLabel}
+        aria-describedby={describedBy}
         type="text"
         disabled={disabled}
         value={value}
@@ -196,7 +199,7 @@ function PickerCell({ value, options, placeholder, allowEmpty, ariaLabel, disabl
   const grouped = groups.length > 0;
 
   return (
-    <StudioField label={ariaLabel}><select aria-label={ariaLabel} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
+    <StudioField label={ariaLabel}><select aria-label={ariaLabel} aria-describedby={describedBy} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
       {allowEmpty ? <option value="">{placeholder ?? "—"}</option> : null}
       {/* An alias the descriptor list doesn't know about is preserved but shown as an unresolved, disabled option. */}
       {!hasValue ? <option value={value} disabled>{value} (unresolved)</option> : null}
@@ -675,13 +678,12 @@ function CheckboxCell({ checked, ariaLabel, title, onChange }: {
 // no default, and inputs alone carry the `isRequired` and `isSensitive` flags.
 interface ArgumentColumns {
   default: boolean;
-  storage: boolean;
   workflowInputDefault?: boolean;
   inputFlags?: boolean;
 }
 
-// One row editor for all three collections. They share Name / Type / Collection-kind; Variables and
-// Inputs add a type-aware Default and a Storage picker; Outputs are minimal (produced, not consumed).
+// One row editor for all three collections. They share Name / Type / Collection-kind / Storage;
+// Variables and Inputs add a type-aware Default; Outputs are minimal (produced, not consumed).
 function ArgumentsEditor({
   items, typeOptions, storageOptions, storageOptionsStatus, editorForAlias,
   namePrefix, nameKeys, title, addLabel, emptyLabel,
@@ -705,6 +707,7 @@ function ArgumentsEditor({
   onNameCommitted?(referenceKey: string, oldName: string, newName: string): void;
   onChange(next: unknown[]): void;
 }) {
+  const storageNoteIds = useId();
   // The name each row had when its name field took focus: a rename is reported once, when the edit ends — on blur, or
   // when the editor unmounts while a name field still has focus (a view switch), so no rename goes unreported.
   const namesAtFocus = useRef(new Map<number, string>());
@@ -727,7 +730,7 @@ function ArgumentsEditor({
     patch
   });
 
-  const headers = ["Name", "Type", "Collection", ...(columns.default ? ["Default"] : []), ...(columns.storage ? ["Storage"] : []), ...(columns.inputFlags ? ["Required", "Sensitive"] : [])];
+  const headers = ["Name", "Type", "Collection", ...(columns.default ? ["Default"] : []), "Storage", ...(columns.inputFlags ? ["Required", "Sensitive"] : [])];
   const noun = namePrefix.toLowerCase();
 
   return (
@@ -750,6 +753,9 @@ function ArgumentsEditor({
           ? "json"
           : editorForAlias(argType.alias);
         const isCollection = argType.collectionKind !== "Single";
+        const storageDriver = readStringField(item, storageDriverKeys);
+        const storageNote = memoryOnlyNote(storageDriver, columns.default ? "input" : "output");
+        const storageNoteId = `${storageNoteIds}-${index}`;
         const editor = columns.workflowInputDefault && isCollection ? "json" : typeEditor;
         return (
           <tr key={index} data-variable-index={columns.default && !columns.workflowInputDefault ? index : undefined}>
@@ -819,19 +825,19 @@ function ArgumentsEditor({
                 )}
               </td>
             ) : null}
-            {columns.storage ? (
-              <td data-label="Storage">
-                <PickerCell
-                  ariaLabel={`${namePrefix} storage driver`}
-                  value={readStringField(item, storageDriverKeys)}
-                  options={rowStorageOptions}
-                  placeholder={storageOptionsStatus === "loading" ? "Loading storage…" : storageOptionsStatus === "unavailable" ? "Storage unavailable" : rowStorageOptions?.length === 0 ? "No compatible storage" : "Select storage"}
-                  disabled={storageOptionsStatus === "loading" || storageOptionsStatus === "unavailable" || rowStorageOptions?.length === 0}
-                  allowEmpty
-                  onChange={value => update(index, { storageDriverType: value || null })}
-                />
-              </td>
-            ) : null}
+            <td data-label="Storage">
+              <PickerCell
+                ariaLabel={`${namePrefix} storage driver`}
+                describedBy={storageNote ? storageNoteId : undefined}
+                value={storageDriver}
+                options={rowStorageOptions}
+                placeholder={storageOptionsStatus === "loading" ? "Loading storage…" : storageOptionsStatus === "unavailable" ? "Storage unavailable" : rowStorageOptions?.length === 0 ? "No compatible storage" : "Default"}
+                disabled={storageOptionsStatus === "loading" || storageOptionsStatus === "unavailable" || rowStorageOptions?.length === 0}
+                allowEmpty
+                onChange={value => update(index, { storageDriverType: value || null })}
+              />
+              {storageNote ? <span className="wf-properties-note" id={storageNoteId}>{storageNote}</span> : null}
+            </td>
             {columns.inputFlags ? <>
               <td data-label="Required">
                 <CheckboxCell
@@ -887,13 +893,9 @@ export function VariablesEditor({ items, typeOptions, storageOptions, storageOpt
       title={title}
       addLabel={addLabel}
       emptyLabel={emptyLabel}
-      create={(name, alias) => {
-        const variable = createVariable({ name, alias });
-        const available = storageChoices(storageOptions, readArgumentType(variable).alias);
-        return available?.length === 1 ? { ...variable, storageDriverType: available[0].value } : variable;
-      }}
+      create={(name, alias) => createVariable({ name, alias })}
       patch={(existing, next) => updateVariable(existing as VariableDefinition, next)}
-      columns={{ default: true, storage: true }}
+      columns={{ default: true }}
       warnings={warnings}
       onChange={onChange}
     />
@@ -922,16 +924,17 @@ function InputsEditor({ items, typeOptions, storageOptions, storageOptionsStatus
       emptyLabel="No inputs defined."
       create={(name, alias) => createInput({ name, alias })}
       patch={(existing, next) => updateInput(existing as WorkflowInput, next)}
-      columns={{ default: true, storage: true, workflowInputDefault: true, inputFlags: true }}
+      columns={{ default: true, workflowInputDefault: true, inputFlags: true }}
       onChange={onChange}
     />
   );
 }
 
-function OutputsEditor({ items, typeOptions, storageOptions, editorForAlias, onChange }: {
+function OutputsEditor({ items, typeOptions, storageOptions, storageOptionsStatus, editorForAlias, onChange }: {
   items: Record<string, unknown>[];
   typeOptions: PickerOption[] | null;
   storageOptions: StorageOptions;
+  storageOptionsStatus?: StorageOptionsStatus;
   editorForAlias: EditorForAlias;
   onChange(next: unknown[]): void;
 }) {
@@ -940,6 +943,7 @@ function OutputsEditor({ items, typeOptions, storageOptions, editorForAlias, onC
       items={items}
       typeOptions={typeOptions}
       storageOptions={storageOptions}
+      storageOptionsStatus={storageOptionsStatus}
       editorForAlias={editorForAlias}
       namePrefix="Output"
       nameKeys={argumentNameKeys}
@@ -948,7 +952,7 @@ function OutputsEditor({ items, typeOptions, storageOptions, editorForAlias, onC
       emptyLabel="No outputs defined."
       create={(name, alias) => createOutput({ name, alias })}
       patch={(existing, next) => updateOutput(existing as WorkflowOutput, next)}
-      columns={{ default: false, storage: false }}
+      columns={{ default: false }}
       onChange={onChange}
     />
   );
@@ -1132,6 +1136,7 @@ export function WorkflowDataView({ section, draft, context, onStateChange }: {
         items={toRecords(draft.state.outputs)}
         typeOptions={typeOptions}
         storageOptions={storageOptions}
+        storageOptionsStatus={storageOptionsStatus}
         editorForAlias={editorForAlias}
         onChange={next => onStateChange(state => ({ ...state, outputs: next }))}
       />}

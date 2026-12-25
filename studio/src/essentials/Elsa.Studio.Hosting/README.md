@@ -1,7 +1,7 @@
 # Elsa.Studio.Hosting
 
 Server composition and the prebuilt standard browser for a Studio host. References Studio Api/Core and
-CShells.AspNetCore; Nuplane, Theme Store and distribution modules are separate choices. The package owns
+CShells.AspNetCore; Nuplane and distribution modules are separate choices. The package owns
 the standard application, shared SDK/UI sources and generated `/studio` payload. Package consumers need
 no frontend source copy or Node/pnpm build.
 
@@ -96,7 +96,7 @@ Browser source/tool inputs are excluded from .NET content and packages.
 The reference Web project removes its obsolete generated wwwroot/studio subtree during build so existing
 checkouts adopt Hosting's payload without retaining a conflicting copy.
 
-Optional administration/themes are separate public packages; the thin reference distribution composes the same APIs.
+Optional administration is a separate public package; the thin reference distribution composes the same APIs.
 See the [standalone package-host recipe and migration guide](../../../docs/custom-hosting.md) for explicit candidate versions/preview sources, module selection and supported limits.
 The package declares no domain events, contributor contracts or scheduled tasks; its
 private resolver implementations use existing CShells contracts. Public composition/options/coordination and
