@@ -21,7 +21,7 @@
   .user-menu-button::after {
     content: "";
     position: absolute;
-    inset: -6px;
+    inset: -6px -6px -6px 0;
   }
 
   .user-menu-content .user-menu-item { min-height: 44px; }

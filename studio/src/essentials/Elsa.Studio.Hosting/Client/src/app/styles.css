@@ -341,8 +341,6 @@ select option:disabled {
   overflow-y: auto;
 }
 
-.content:focus { outline: none; }
-
 .content > section,
 .content > .studio-workspace-panel > section {
   width: 100%;

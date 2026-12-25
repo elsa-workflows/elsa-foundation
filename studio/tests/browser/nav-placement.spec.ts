@@ -109,11 +109,16 @@ for (const width of [720, 768, 1025]) {
   });
 }
 
-test("the skip link moves past the navigation", async ({ page }) => {
+for (const width of [390, 1440]) test(`the skip link moves past the navigation and the top bar at ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 700 });
   await page.goto("/?mode=nav-placement");
   await expect(areas(page)).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("main")).toBeFocused();
+  expect(await page.evaluate(() => {
+    const focused = document.activeElement!;
+    const follows = document.querySelector(".topbar")!.compareDocumentPosition(focused) & Node.DOCUMENT_POSITION_FOLLOWING;
+    return Boolean(follows && focused.closest("main"));
+  })).toBe(true);
 });

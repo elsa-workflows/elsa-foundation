@@ -48,7 +48,7 @@ export function WorkspaceTabMenu({ buttonRef, tabs, activeId, onActivate, onNewT
     <WorkspaceMenu anchorRef={buttonRef} open={open} label="All tabs" items={[
       ...tabs.map(tab => ({ id: `tab-${tab.id}`, label: `${tabLabel(tab)}${tab.guarded ? " (unsaved changes)" : ""}`, checked: tab.id === activeId, onSelect: () => onActivate(tab.id) })),
       { id: "new", label: "New tab", hint: workspaceShortcuts.newTab, onSelect: onNewTab },
-      { id: "close", label: "Close tab", hint: workspaceShortcuts.closeTab, onSelect: () => onClose(activeId) },
+      { id: "close", label: "Close tab", hint: workspaceShortcuts.closeTab, disabled: tabs.length === 1, onSelect: () => onClose(activeId) },
       { id: "close-others", label: "Close other tabs", disabled: tabs.every(tab => tab.id === activeId || tab.pinned), onSelect: () => onCloseOthers(activeId) },
       { id: "close-all", label: "Close all tabs", disabled: tabs.every(tab => tab.pinned), onSelect: onCloseAll }
     ]} onClose={() => {

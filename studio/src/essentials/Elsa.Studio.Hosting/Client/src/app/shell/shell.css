@@ -348,6 +348,12 @@
   color: var(--studio-text);
 }
 
+/* Out of the flow, so that it does not count as part of the page. */
+.shell-content-start {
+  position: absolute;
+  outline: none;
+}
+
 .shell-skip-link:not(:focus) {
   clip-path: inset(50%);
   pointer-events: none;
@@ -360,18 +366,11 @@
 
 @media (pointer: coarse) {
   .shell-pages a, .shell-search-dialog li { min-height: 44px; }
-  .topbar-actions > :is(a, button, button:not(.shell-search)) { height: 44px; }
-}
 
-/* Forced colors drop the backgrounds that mark the current and the selected item. */
-@media (forced-colors: active) {
-  .shell-area-button[aria-current], .shell-pages a[aria-current="page"], .shell-search-dialog li[aria-selected="true"] {
-    background: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
+  .topbar-actions > :is(a, button, button:not(.shell-search)) {
+    min-width: 40px;
+    height: 44px;
   }
-
-  .shell-pages a[aria-current="page"] > svg, .shell-search-dialog li[aria-selected="true"] > small { color: inherit; }
 }
 
 /* A phone has one bar for the areas, under the thumb. The areas' pages open above it. */
@@ -466,4 +465,15 @@
     border: 0;
     background: transparent;
   }
+}
+
+/* Forced colors drop the backgrounds that mark the current and the selected item. */
+@media (forced-colors: active) {
+  .shell-area-button[aria-current], .shell-pages a[aria-current="page"], .shell-search-dialog li[aria-selected="true"] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .shell-pages a[aria-current="page"] > svg, .shell-search-dialog li[aria-selected="true"] > small { color: inherit; }
 }

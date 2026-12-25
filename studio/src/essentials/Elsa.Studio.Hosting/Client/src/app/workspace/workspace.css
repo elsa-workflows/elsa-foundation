@@ -243,6 +243,14 @@
 }
 
 @media (pointer: coarse) {
+  .studio-workspace-tab-button { height: 44px; }
+
+  .studio-workspace-tab-close {
+    width: 44px;
+    height: 44px;
+    margin-right: 0;
+  }
+
   .studio-workspace-menu-item { min-height: 44px; }
   .studio-workspace-menu-item kbd { display: none; }
 }

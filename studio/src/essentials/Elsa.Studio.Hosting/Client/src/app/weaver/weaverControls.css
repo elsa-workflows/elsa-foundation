@@ -40,9 +40,9 @@
   color: var(--studio-warning-fg);
 }
 
-/* On a phone the top bar has room for the icon only, with a dot when a session needs the user. The text stays
+/* A narrow top bar has room for the icon only, with a dot when a session needs the user. The text stays
    available to assistive technology. */
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .weaver-launcher {
     position: relative;
   }
