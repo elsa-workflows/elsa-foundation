@@ -105,7 +105,6 @@ function seedLayout(api: ElsaStudioModuleApi, widgetIds: string[]) {
   }));
 }
 
-/** Empty Home at main fbfc347: feature-gated widgets never rendered, so only Get started showed. */
 function createHomeApi(): ElsaStudioModuleApi {
   const { api } = createWidgetHost();
 
