@@ -107,19 +107,23 @@ public sealed class EfConnectionDefaultsTests
             configured, "Test", "SqlServer", null, null, "Module", "Data Source=module-file.db"));
     }
 
-    /// <summary>A module that missed the host's provider says which setting it needs, and never shows the connection.</summary>
+    /// <summary>A module that missed its provider says which settings can name one, and never shows the connection.</summary>
     [Theory]
-    [InlineData(null, EfConnectionDefaults.ConnectionName, "Host=db;Password=canary")]
-    [InlineData(null, EfConnectionDefaults.ConnectionName, "Server=db;Password=canary")]
-    [InlineData("Named", "Named", "Data Source=db;Initial Catalog=elsa;Password=canary")]
-    public void A_sqlite_module_is_refused_the_connection_of_a_database_server(string? connectionName, string entry, string connection)
+    [InlineData("Host=db;Password=canary")]
+    [InlineData("Server=db;Password=canary")]
+    [InlineData("Data Source=db;Initial Catalog=elsa;Password=canary")]
+    [InlineData("Data Source=db;User ID=elsa;Password=canary")]
+    public void A_sqlite_module_is_refused_the_connection_of_a_database_server(string connection)
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => Resolve(Configured((entry, connection)), "Sqlite", null, connectionName));
+        AssertRefused(Configured((EfConnectionDefaults.ConnectionName, connection)), null, null);
+        AssertRefused(Configured(("Named", connection)), null, "Named");
+        AssertRefused(Configured(), connection, null);
 
-        Assert.Equal(
-            $"Test EF uses Sqlite, but ConnectionStrings:{entry} names a database server. Set Elsa:Persistence:EntityFramework:Provider " +
-            "to PostgreSql, SqlServer or MySql for every module of this host, or set Provider on the feature that stores Test data.",
-            exception.Message);
+        static void AssertRefused(IServiceProvider services, string? connectionString, string? connectionName) =>
+            Assert.Equal(
+                "Test EF uses Sqlite, but its connection string is for a database server. Set Elsa:Persistence:EntityFramework:Provider to PostgreSql, " +
+                "SqlServer or MySql for every module that names no Provider, or set the Provider of this module.",
+                Assert.Throws<InvalidOperationException>(() => Resolve(services, "Sqlite", connectionString, connectionName)).Message);
     }
 
     [Fact]

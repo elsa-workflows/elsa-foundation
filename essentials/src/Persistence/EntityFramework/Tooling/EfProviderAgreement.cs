@@ -11,7 +11,7 @@ namespace Elsa.Persistence.EntityFramework.Tooling;
 /// <remarks>
 /// <see cref="DeclaresProvider"/> is the distinction the agreement check's two rules turn on, and they look
 /// alike without being alike: a feature that declares the setting and leaves it unset is compared, as
-/// <c>Sqlite</c>; a feature that declares no such setting at all is skipped entirely, because the provider
+/// the host's provider or else <c>Sqlite</c>; a feature that declares no such setting at all is skipped entirely, because the provider
 /// of the contexts it reads is decided by whichever features register those contexts' migrations.
 /// </remarks>
 public sealed record EfFeatureModuleUsage(string Feature, Type FeatureType, IReadOnlyList<string> Modules, bool DeclaresProvider)
@@ -71,14 +71,14 @@ public sealed record EfCapabilitySelectionDisagreement(IReadOnlyList<string> Opt
 /// can equal the requested provider and the other is always reported.
 /// </para>
 /// <para>
-/// Nothing here instantiates a feature: the feature's own default for an unset setting is taken from
-/// the rule that an unset setting is <c>Sqlite</c>, rather than by constructing the class, which would run module code purely
+/// Nothing here instantiates a feature: the provider of an unset setting is taken from
+/// the rule that it is the host's (<see cref="EfHostProvider"/>), else <c>Sqlite</c>, rather than by constructing the class, which would run module code purely
 /// to read a default.
 /// </para>
 /// </remarks>
 public static class EfProviderAgreement
 {
-    /// <summary>What an unset <c>Provider</c> setting resolves to on a feature that declares one.</summary>
+    /// <summary>What an unset <c>Provider</c> setting resolves to on a feature that declares one, when the host names none either.</summary>
     public const string UnsetProvider = "Sqlite";
 
     /// <summary>

@@ -306,8 +306,8 @@ one feature of a module never speaks for another.
 Which features are compared is decided by `[UsesEfModule("<module>")]` on the feature class:
 
 - A feature that is not enabled in the shell is ignored.
-- A feature that declares a `Provider` setting and leaves it unset is compared as `Sqlite`, which is that
-  feature's own default.
+- A feature that declares a `Provider` setting and leaves it unset is compared as the host's provider,
+  `Elsa:Persistence:EntityFramework:Provider`, and as `Sqlite` when the host names none.
 - A feature that declares **no** `Provider` setting at all — `WorkflowsDashboardPortfolioEntityFrameworkCoreFeature`,
   which reads two modules' contexts and registers migrations for neither — is skipped entirely. It is not
   defaulted to `Sqlite`: the provider of the contexts it reads is decided by the features that register
@@ -315,8 +315,9 @@ Which features are compared is decided by `[UsesEfModule("<module>")]` on the fe
 
 The manifest records `host.providerAgreement` as `checked` whenever that configuration was found, and
 `not-checked` only when none was found at all. What the check cannot see is stated in the tool's own report
-output rather than in the manifest: it reads those two files, not the process environment a running host
-additionally consults, so a live host's effective provider can differ from the one verified here.
+output rather than in the manifest: it reads the host's shell files and `appsettings` files, not the process
+environment a running host additionally consults, so a live host's effective provider can differ from the
+one verified here.
 
 ## Exit codes
 

@@ -58,6 +58,7 @@
           },
           "StudioDashboardApi": {},
           "StudioDashboardEntityFrameworkCore": {
+            "Provider": "Sqlite",
             "ConnectionString": "Data Source=elsa-studio-dashboards.db"
           },
           "StudioDashboardWeaver": {},
@@ -68,15 +69,12 @@
             "Provider": "SQLite"
           },
           "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {
-            "Provider": "SQLite",
             "CacheWorkflowExecutables": true,
             "WorkflowExecutableCacheCapacity": 256,
             "RecoveryContinuationSigningKey": "development-demo-only-recovery-continuation-key"
           },
           "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
-          "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {
-            "Provider": "SQLite"
-          },
+          "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
           "KernelActivitiesScheduling": {},
           "WorkflowsDashboardRetained": {},
           "WorkflowsDashboardPortfolioEntityFrameworkCore": {},

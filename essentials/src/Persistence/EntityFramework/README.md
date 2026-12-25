@@ -98,12 +98,13 @@ Oracle container leg is the first of the three conditions ADR 0075 requires to r
 
 A host names its database once: `Elsa:Persistence:EntityFramework:Provider` and `ConnectionStrings:Elsa`. Every enabled
 feature with `[UsesEfModule]` and both a `Provider` and a `ConnectionName` setting uses them, so a module added later needs
-no setting of its own. In order, a feature's provider is its own `Provider` setting, the persistence resource selected for
-it, the key in the shell's own `Configuration`, the key in the host's configuration, and SQLite.
+no setting of its own. A feature's own `Provider` setting or the persistence resource selected for it comes first, then the
+key in the shell's own `Configuration`, the key in the host's configuration, and SQLite.
 
 `AddEfPersistenceResources` fills the setting in before CShells constructs the features, so a host without it leaves each
 feature on its own default. A feature that names a provider and no connection by name, as the workflow engine's does, finds
-a database of its own and is left alone, and so is a feature the host configures in code.
+a database of its own and is left alone, and so is a feature the host configures in code. A host that does not share this
+assembly with its package feeds, as Workbench does not, cannot recognize a feed module's feature: set `Provider` on it.
 Cluster membership and the Data Protection key store read the same key. The OpenIddict token store does not: it moves off its
 SQLite file only when its own `Provider` says so.
 

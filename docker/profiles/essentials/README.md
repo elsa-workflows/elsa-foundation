@@ -39,7 +39,8 @@ For the PostgreSQL preset, add both connection strings below. The Actor connecti
 | `CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString` | Dedicated PostgreSQL Actor Foundation database |
 
 The preset names the provider once, as `Elsa__Persistence__EntityFramework__Provider`. A module you add uses that provider and
-`ConnectionStrings__Elsa` too, unless you set `Provider` or a connection on its feature. The workflow engine and the OpenIddict
+`ConnectionStrings__Elsa` too, unless its feature has a `Provider` or a connection of its own. A feature that connects to another
+engine needs both. The workflow engine and the OpenIddict
 token store have settings of their own.
 
 Switching a deployment from SQLite to PostgreSQL requires a separate data migration. Keep the same preset and

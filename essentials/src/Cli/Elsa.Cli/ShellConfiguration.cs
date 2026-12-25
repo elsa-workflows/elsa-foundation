@@ -10,8 +10,8 @@ namespace Elsa.Cli;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Only <c>Features</c> and the host's own provider are read, and of each feature only its name and its <c>Provider</c> setting. That is
-/// deliberate and is the whole defense here: shell configuration is where a host's connection strings live,
+/// Only the host's provider and <c>Features</c> are read, and of each feature only its name and its <c>Provider</c>
+/// setting. That is deliberate and is the whole defense here: shell configuration is where a host's connection strings live,
 /// so nothing that could be one is ever lifted out of the file — not into the request that travels to the
 /// worker, not into a message, not into the manifest. Every refusal below names a file, a shell, or a
 /// feature, never a configured value other than <c>Provider</c>.
