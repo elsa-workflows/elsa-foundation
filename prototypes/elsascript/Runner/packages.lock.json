@@ -54,17 +54,24 @@
           "Elsa.Primitives": "[4.0.0-dev, )"
         }
       },
+      "elsascript.activities": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "ElsaScript": "[0.4.0-innovation, )"
+        }
+      },
       "elsascript.native": {
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
-          "ElsaScript": "[1.0.0, )"
+          "ElsaScript": "[0.4.0-innovation, )"
         }
       },
       "example.resilience": {
         "type": "Project",
         "dependencies": {
-          "ElsaScript": "[1.0.0, )"
+          "ElsaScript": "[0.4.0-innovation, )"
         }
       },
       "example.shipping": {

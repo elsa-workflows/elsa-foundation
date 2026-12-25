@@ -26,6 +26,7 @@ public interface IScriptExtension
 
 public sealed partial class Catalog
 {
+    public Dictionary<(string Module, string Name), string> Exclusions { get; } = new();
     private readonly List<Export> exports = [];
     public IReadOnlyList<Export> Exports => exports;
     public Dictionary<string, Export> Bound { get; } = new();
@@ -67,6 +68,8 @@ public sealed partial class Catalog
                 var min = Parse(import.Version);
                 matches = matches.Where(e => e.Version.Major == min.Major && e.Version >= min).ToArray();
             }
+            if (matches.Length == 0 && Exclusions.TryGetValue((import.Module, import.Name), out var reason))
+                throw new ScriptError(import.At, $"No compatible export '{import.Name}' from '{import.Module}'. {reason}");
             if (matches.Length == 0)
                 throw new ScriptError(import.At, $"No compatible export '{import.Name}' from '{import.Module}' {import.Version}.");
             if (matches.Any(e => e.Version.Major != matches[0].Version.Major))

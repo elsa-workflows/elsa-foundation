@@ -10,7 +10,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent
 HOST = "ElsaScript.InvoiceHost.dll"
-DLL = ROOT / "invoice" / HOST
+DLL = ROOT / HOST
 if not DLL.exists():
     DLL = ROOT / "InvoiceHost/bin/Release/net10.0" / HOST
 

@@ -1,0 +1,20 @@
+import { requestApproval } from "HumanTasks"
+import { sendInvoice } from "Shipping"
+import { retry } from "Resilience"
+
+@id("invoice.delivery")
+@version("1.0.0")
+workflow DeliverInvoice(invoice: Invoice): String {
+    const approval = requestApproval({
+        assignee: "manager",
+        title: "Approve invoice"
+    })
+    if (approval.action != "Approve") return "Rejected"
+
+    retry({ attempts: 3, delay: 15s }) {
+        sendInvoice(invoice)
+    } exhausted {
+        return "Manual intervention required"
+    }
+    return "Delivered"
+}

@@ -4,6 +4,7 @@
     <AssemblyName>elsascript-cli</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Activities/ElsaScript.Activities.csproj" />
     <ProjectReference Include="../../../essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <ProjectReference Include="../Extensions/Shipping/Example.Shipping.csproj" />

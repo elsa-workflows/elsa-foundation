@@ -1,3 +1,4 @@
+using ElsaScript.Activities;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -12,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ElsaScript.Hosting;
 
-public sealed record Argument(string Input, int Index, string? Member = null, bool Literal = false);
+public sealed record Argument(string Input, int Index, string? Member = null, bool Literal = false, bool Whole = false);
 public sealed record FailureOutcome(string Outcome, string Code, string Message);
 public sealed record Route(Export Export, Argument[] Arguments, IReadOnlyDictionary<string, object>? Constants = null, FailureOutcome? Failure = null);
 public sealed record PublishedScript(WorkflowExecutable Executable, IReadOnlyDictionary<string, Shape> Parameters)
@@ -23,33 +24,38 @@ public sealed record PublishedScript(WorkflowExecutable Executable, IReadOnlyDic
 
 public static class ScriptModule
 {
-    public static IServiceCollection AddElsaScript(this IServiceCollection services) =>
-        services.AddActivity<ScriptProgram>().AddActivity<ScriptDelay>().AddScoped<ScriptDirectory>();
+    public static IServiceCollection AddElsaScript(this IServiceCollection services, ActivityExposure? exposure = null) =>
+        services.AddActivity<ScriptProgram>().AddActivity<ScriptDelay>().AddActivity<ScriptFunction>()
+            .AddSingleton(exposure ?? ActivityExposure.Discoverable).AddScoped<HostedCatalog>().AddScoped<ScriptDirectory>();
 }
 
 /// <summary>One explicit publication boundary. Resume reads the artifact, never a mutable file.</summary>
-public sealed class ScriptDirectory(IActivityRegistry registry, IEnumerable<Route> routes,
-    IEnumerable<IScriptExtension> extensions, IWorkflowExecutableStore store,
+public sealed class ScriptDirectory(IActivityRegistry registry, HostedCatalog catalog, IWorkflowExecutableStore store,
     IWorkflowActivationAuthority authority, IWorkflowActivationCoordinator activation, IWorkflowStartDispatcher dispatcher)
 {
+    public Catalog Language => catalog.Language;
+
+    public PublishedScript Compile(string source, string entry)
+    {
+        var script = Script.Compile(source, Language);
+        if (!script.Workflows.TryGetValue(entry, out var definition)) throw new ScriptError(new(1,1), $"Missing entry '{entry}'.");
+        if (definition.Id == null) throw new ScriptError(definition.At, "Add @id to publish this workflow.");
+        return Build(source, script, definition);
+    }
+
     private static readonly ValueProtectionPolicy Inline = ValueProtectionPolicy.InstanceInline;
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
 
     public IReadOnlyDictionary<string, PublishedScript> Discover(string directory)
     {
-        var catalog = new Catalog();
-        var installed = routes.ToDictionary(r => r.Export.Identity, StringComparer.Ordinal);
-        foreach (var e in extensions) e.Register(catalog);
-        foreach (var route in installed.Values) catalog.Register(route.Export);
-        catalog.Calls.Add("delay", new(new("Unit"), new Shape("Duration")));
         var scripts = new Dictionary<string, PublishedScript>(StringComparer.Ordinal);
         foreach (var file in Directory.EnumerateFiles(directory, "*.elsa").Order(StringComparer.Ordinal))
         {
             var source = File.ReadAllText(file);
-            var script = Script.Compile(source, catalog);
+            var script = Script.Compile(source, Language);
             foreach (var definition in script.Workflows.Values.Where(w => w.Id != null))
             {
-                if (!scripts.TryAdd(definition.Id!, Build(source, script, definition, installed)))
+                if (!scripts.TryAdd(definition.Id!, Build(source, script, definition)))
                     throw new InvalidDataException($"Duplicate @id '{definition.Id}' in {file}.");
             }
         }
@@ -57,12 +63,13 @@ public sealed class ScriptDirectory(IActivityRegistry registry, IEnumerable<Rout
         return scripts;
     }
 
-    private PublishedScript Build(string source, Script script, Definition entry, Dictionary<string, Route> installed)
+    private PublishedScript Build(string source, Script script, Definition entry)
     {
         var tape = new Lowering(script, (id, _, _) => Kernel.Native.Wf.Node<ScriptFrame>(id)).Sequential(entry.Name);
         var children = new List<ExecutableNode>();
         var mappings = new List<Argument[]>();
         var failures = new List<FailureOutcome?>();
+        var pins = new List<ActivityPin>();
         foreach (var op in tape.Where(op => op.Code is Op.Call or Op.Fork))
         {
             if (op.Code == Op.Fork || script.Workflows.ContainsKey(op.Name))
@@ -71,21 +78,46 @@ public sealed class ScriptDirectory(IActivityRegistry registry, IEnumerable<Rout
             Argument[] args = [new("Milliseconds", 0)];
             IReadOnlyDictionary<string, object>? constants = null;
             FailureOutcome? failure = null;
-            if (op.Name != "delay")
+            bool automatic = false;
+            var export = script.Bindings.GetValueOrDefault(op.Name);
+            if (export?.Function != null)
             {
-                if (!script.Bindings.TryGetValue(op.Name, out var export) || !installed.TryGetValue(export.Identity, out var route))
-                    throw new ScriptError(op.At, $"No installed activity route for '{op.Name}'.");
-                type = export.Activity!;
-                version = export.Version;
-                args = route.Arguments;
-                constants = route.Constants;
-                failure = route.Failure;
+                type = "ElsaScript.Function";
+                args = [new("Arguments", 0, Whole: true)];
+                constants = new Dictionary<string, object>
+                {
+                    ["Identity"] = export.Identity, ["Contract"] = ScriptFunction.Digest(export)
+                };
             }
+            else if (export?.Activity is { } activity)
+            {
+                type = activity;
+                version = export.Version;
+                if (catalog.Routes.TryGetValue(export.Identity, out var route))
+                {
+                    args = route.Arguments;
+                    constants = route.Constants;
+                    failure = route.Failure;
+                }
+                else automatic = true;
+            }
+            else if (op.Name != "delay") throw new ScriptError(op.At, $"Unsupported hosted call '{op.Name}'.");
             var registration = registry.Find(type, version);
             if (registration == null || registration.Unavailable != null || registration.Descriptor.Version != version)
                 throw new ScriptError(op.At, $"Missing exact activity {type} v{version}.");
             var descriptor = registration.Descriptor;
-            if (args.Any(a => a.Index < 0 || a.Index >= op.Keys!.Length))
+            var digest = ActivityCatalog.Digest(descriptor);
+            if (export?.Activity != null && export.Contract != digest)
+                throw new ScriptError(op.At, $"The registered contract changed for {type} v{version}.");
+            pins.Add(new(type, version, digest, automatic));
+            if (automatic)
+            {
+                var call = script.Expressions.Keys.First(x => x.Kind == Kind.Call && x.Name == op.Name && x.At == op.At);
+                var fields = call.Parts.Length > 0 ? script.Expressions[call.Parts[0]].Fields : null;
+                args = descriptor.Inputs.Where(d => fields == null || fields.ContainsKey(ActivityCatalog.Key(d.Key)))
+                    .Select(d => new Argument(d.Key, 0, fields == null ? null : ActivityCatalog.Key(d.Key))).ToArray();
+            }
+            if (args.Any(a => !a.Whole && (a.Index < 0 || a.Index >= op.Keys!.Length)))
                 throw new ScriptError(op.At, $"Invalid argument mapping for {type} v{version}.");
             var argsAtRuntime = args.Where(a => !a.Literal).ToArray();
             var inputs = argsAtRuntime.Select((a, i) => Variable(a.Input, "arg" + i)).ToList();
@@ -120,13 +152,13 @@ public sealed class ScriptDirectory(IActivityRegistry registry, IEnumerable<Rout
             JsonSerializer.SerializeToElement(new { kind = "SetOutput", schemaVersion = "1.0.0" }),
             bindings.ToDictionary(i => i.InputKey), new Dictionary<string, string>(), intrinsicKind: WorkflowIntrinsicKind.SetOutput));
         var imports = script.Bindings.Values.Select(b => b.Identity).Order(StringComparer.Ordinal).ToArray();
-        var plan = new Plan(source, entry.Name, [.. entry.Parameters.Keys], tape, [.. mappings], [.. failures],
+        var plan = new Plan(source, entry.Name, [.. entry.Parameters.Keys], tape, [.. mappings], [.. failures], [.. pins],
             [.. Enumerable.Range(0, Math.Max(1, mappings.Select(m => m.Length).DefaultIfEmpty().Max())).Select(i => "arg" + i)], imports);
         var root = Node("root", "ElsaScript.Program", "1.0.0",
             [new("Arguments", new ValueTypeDescriptor("Object"), Inline, RuntimeInputBindingSource.WorkflowRequest,
                 workflowRequest: new RuntimeWorkflowRequestReference("arguments"))],
             [new("Steps", children)], new("elsascript.program", "1.0.0", JsonSerializer.SerializeToElement(plan, Json)));
-        var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { compiler = "0.5", root }, Json)));
+        var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { compiler = "0.6", root }, Json)));
         var identity = new WorkflowExecutableIdentity(hash, entry.Id!, entry.Id + "-" + hash, entry.Version ?? "1", "sha256:" + hash);
         var executable = new WorkflowExecutable(identity, root, new Dictionary<string, WorkflowExecutableResumeTarget>(),
             DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
@@ -149,10 +181,22 @@ public sealed class ScriptDirectory(IActivityRegistry registry, IEnumerable<Rout
         if (!result.Succeeded) throw new InvalidOperationException(result.Diagnostic);
     }
 
-    public async Task<string> StartAsync(PublishedScript script, JsonObject arguments, CancellationToken token = default)
+    private static void Validate(PublishedScript script, JsonObject arguments)
     {
         if (script.Parameters.Count != arguments.Count || script.Parameters.Any(p => !arguments.ContainsKey(p.Key) || !p.Value.Matches(arguments[p.Key])))
             throw new ArgumentException("Arguments do not match the published script.");
+    }
+
+    public async Task<string> PublishAndStartAsync(PublishedScript script, JsonObject arguments, CancellationToken token = default)
+    {
+        Validate(script, arguments);
+        await PublishAsync(script, token);
+        return await StartAsync(script, arguments, token);
+    }
+
+    public async Task<string> StartAsync(PublishedScript script, JsonObject arguments, CancellationToken token = default)
+    {
+        Validate(script, arguments);
         var receipt = await dispatcher.DispatchAsync(new(script.ArtifactId, "elsascript",
             inputs: new Dictionary<string, object?> { ["arguments"] = JsonSerializer.SerializeToElement(arguments) },
             runKind: WorkflowRunKind.PublishedRun, provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference), cancellationToken: token);

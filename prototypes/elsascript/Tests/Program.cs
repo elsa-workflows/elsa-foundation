@@ -3,6 +3,10 @@ using System.Text.Json.Nodes;
 using ElsaScript;
 using ElsaScript.Native;
 using Innovation;
+using ElsaScript.Activities;
+using ElsaScript.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Example.Shipping;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
 
@@ -395,6 +399,35 @@ Check(HashWith(baseCatalog, withQuote) != HashWith(upgraded, withQuote), "Resolv
 var unused = quoteImport + "workflow X() { return 1 }";
 Check(HashWith(baseCatalog, unused) == HashWith(upgraded, unused), "Unused package does not affect release");
 Check(HashWith(baseCatalog, construct) == HashWith(baseCatalog, service.Format(construct)), "Ignore generated IDs in block fingerprints");
+using (var app = new ServiceCollection().AddShipping().BuildServiceProvider(validateScopes: true))
+using (var scope = app.CreateScope())
+{
+    var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+    var activity = registry.Find("Shipping.CalculateShippingCost", "1.2.0")!.Descriptor;
+    var automatic = new HostedCatalog(registry, [], [], ActivityExposure.Discoverable).Language;
+    var quoteExport = automatic.Exports.Single();
+    Check(quoteExport.Contract == exported.Contract && quoteExport.Version == "1.2.0", "Same exact contract in both hosts");
+    Check(automatic.Exclusions[("Shipping", "sendInvoice")].Contains("leaf"), "Waiting activities need an adapter");
+    var renamed = new Route(quoteExport with { Name = "price" }, [new("country", 0, "country"), new("weight", 0, "weight")]);
+    var adapted = new HostedCatalog(registry, [renamed], [], ActivityExposure.Discoverable).Language;
+    Check(adapted.Exports.Single().Name == "price", "Overrides suppress the implicit name");
+    var denied = new HostedCatalog(registry, [renamed], [], new(_ => false)).Language;
+    Check(denied.Exports.Count == 0 && denied.Exclusions.ContainsKey(("Shipping", "price")), "Policy also applies to overrides");
+    var incompatible = new HostedCatalog(registry, [renamed with { Export = renamed.Export with { Version = "1.0.0" } }], [],
+        ActivityExposure.Discoverable).Language;
+    Check(incompatible.Exports.Count == 0, "A route never silently upgrades to 1.2.0");
+    Check(ActivityCatalog.Digest(activity with { Outcomes = ["Standard"] }) != quoteExport.Contract, "Changed contract under the same version");
+    var row = JsonNode.Parse("""{"cost":20,"currency":"EUR"}""");
+    Check(ActivityCatalog.Project(quoteExport, activity, row, "Standard", null)!["outcome"]!.ToString() == "Standard", "Outcome projection");
+    foreach (var (value, outcome) in new[] { (row, "Unknown"), (JsonNode.Parse("""{"cost":"bad","currency":"EUR"}"""), "Standard") })
+    {
+        try { ActivityCatalog.Project(quoteExport, activity, value, outcome, null); throw new Exception("Invalid result accepted"); }
+        catch (InvalidDataException) { count++; }
+    }
+    var unsafeActivity = activity with { IsTrigger = true };
+    try { ActivityCatalog.Describe(unsafeActivity); throw new Exception("Trigger accepted"); }
+    catch (NotSupportedException) { count++; }
+}
 Console.WriteLine($"Passed {count} assertions on the Native model, fixture host, language and releases.");
 
 internal sealed class TestVersions : IWorkflowVersionProvider

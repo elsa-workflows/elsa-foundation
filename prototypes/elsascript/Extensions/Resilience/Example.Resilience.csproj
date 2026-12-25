@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><IsPackable>true</IsPackable><Version>1.0.0-innovation</Version></PropertyGroup>
+  <PropertyGroup><IsPackable>true</IsPackable><Version>1.0.1-innovation</Version></PropertyGroup>
   <ItemGroup><ProjectReference Include="../../Language/ElsaScript.csproj" /></ItemGroup>
 </Project>

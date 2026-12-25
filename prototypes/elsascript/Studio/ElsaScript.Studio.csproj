@@ -3,6 +3,7 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);Client/**;node_modules/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../InvoiceHost/ElsaScript.InvoiceHost.csproj" />
     <ProjectReference Include="../Runner/Runner.csproj" />
     <ProjectReference Include="../../../studio/src/essentials/Elsa.Studio.Hosting/Elsa.Studio.Hosting.csproj" />
     <ProjectReference Include="../../../studio/src/essentials/Elsa.Studio.Hosting.Themes/Elsa.Studio.Hosting.Themes.csproj" />

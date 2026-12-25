@@ -17,7 +17,13 @@ public sealed class InvoiceFeature : IShellFeature
 
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddElsaScript().AddActivity<SendInvoice>();
+        services.AddElsaScript(new(d => d.Type is
+                "Shipping.CalculateShippingCost" or "Shipping.SendInvoice" or "Fulfillment.LabelParcel" or CreateUserTask.ActivityType))
+            .AddActivity<SendInvoice>()
+            .AddScoped<Example.Shipping.RateTable>()
+            .AddActivity<Example.Shipping.CalculateShippingCost>()
+            .AddActivity<Example.Fulfillment.LabelParcel>()
+            .AddActivity<Example.Fulfillment.InternalRate>();
         services.AddSingleton(new DeliveryLedger(Ledger));
         services.AddScoped<IUserTaskAccess, LocalManager>();
         services.AddSingleton<IScriptExtension, Resilience>();

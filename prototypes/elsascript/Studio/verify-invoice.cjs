@@ -76,7 +76,7 @@ async function main() {
       exportRun("retry");
       await refresh();
       await line(14);
-      await expect(p.getByText("Waiting for retry")).toBeVisible();
+      await expect(p.getByText("Waiting for timer")).toBeVisible();
       await capture(p, "retry");
       exportRun("completed");
       await refresh();

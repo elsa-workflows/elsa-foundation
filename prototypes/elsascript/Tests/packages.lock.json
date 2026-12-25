@@ -9,6 +9,14 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
       },
+      "elsa.activities.runtime.core": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Events.Core": "[4.0.0-dev, )",
+          "Elsa.Expressions.Core": "[4.0.0-dev, )",
+          "Elsa.Primitives": "[4.0.0-dev, )"
+        }
+      },
       "elsa.actorfoundation.contracts": {
         "type": "Project"
       },
@@ -18,8 +26,53 @@
           "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
         }
       },
+      "elsa.events.core": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Pipelines.Core": "[4.0.0-dev, )",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
+        }
+      },
+      "elsa.expressions.core": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Primitives": "[4.0.0-dev, )",
+          "Elsa.Serialization.Core": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.persistence.core": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
+        }
+      },
+      "elsa.pipelines.core": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
+        }
+      },
       "elsa.primitives": {
         "type": "Project"
+      },
+      "elsa.serialization.core": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Events.Core": "[4.0.0-dev, )",
+          "Elsa.Primitives": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.runtime.core": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
+          "Elsa.Expressions.Core": "[4.0.0-dev, )",
+          "Elsa.Persistence.Core": "[4.0.0-dev, )",
+          "Elsa.Primitives": "[4.0.0-dev, )",
+          "Elsa.Serialization.Core": "[4.0.0-dev, )",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )"
+        }
       },
       "elsa.workflows.runtime.graph": {
         "type": "Project"
@@ -49,23 +102,40 @@
         "type": "Project",
         "dependencies": {
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "ElsaScript.Activities": "[0.6.0-innovation, )",
           "ElsaScript.Native": "[1.0.0, )",
-          "Example.Resilience": "[1.0.0, )",
-          "Example.Shipping": "[1.2.0, )",
+          "Example.Resilience": "[1.0.1-innovation, )",
+          "Example.Shipping": "[1.2.0-innovation, )",
           "Microsoft.Extensions.DependencyInjection": "[10.0.10, )"
+        }
+      },
+      "elsascript.activities": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "ElsaScript": "[0.6.0-innovation, )"
+        }
+      },
+      "elsascript.hosting": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
+          "ElsaScript.Activities": "[0.6.0-innovation, )",
+          "ElsaScript.Native": "[1.0.0, )"
         }
       },
       "elsascript.native": {
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
-          "ElsaScript": "[1.0.0, )"
+          "ElsaScript": "[0.6.0-innovation, )"
         }
       },
       "example.resilience": {
         "type": "Project",
         "dependencies": {
-          "ElsaScript": "[1.0.0, )"
+          "ElsaScript": "[0.6.0-innovation, )"
         }
       },
       "example.shipping": {
@@ -88,6 +158,15 @@
         "requested": "[10.0.12, )",
         "resolved": "10.0.12",
         "contentHash": "9/qymSh7hVDMGTGwrLz8MRp5zRyXy9adGDOs4HwRdnLil3oZGYuWeZjbmHgCQ9BL1qBroVfgUK3U/nb61617Cw=="
+      },
+      "Microsoft.Extensions.Logging.Abstractions": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.12, )",
+        "resolved": "10.0.12",
+        "contentHash": "+24lC4plfbEDNfLAdTV/SWKS7dW+16X4HdydO3R++134kSNTzcbYA4KpR1Hdh6uWisB8Za3AzwyOn+K+NxWIug==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12"
+        }
       }
     }
   }

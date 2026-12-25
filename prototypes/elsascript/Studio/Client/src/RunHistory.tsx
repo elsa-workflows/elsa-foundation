@@ -8,8 +8,8 @@ type Event = { revision: number; step: {
 }};
 type Snapshot = { colors: Span[]; report: {
   definition: string; run: string; source: string; artifact: string; version: string; imports: string[];
-  status: string; history: Event[]; observedAt: string; output?: {result?: string}; waiting: boolean;
-  task?: { title: string; assigneeId: string }
+  status: string; history: Event[]; observedAt: string; output?: {result?: unknown}; waiting: boolean;
+  task?: { id: string; title: string; assigneeId: string }
 }};
 
 function timeline(events: Event[]) {
@@ -54,25 +54,32 @@ function Source({ snapshot, line, column }: { snapshot: Snapshot; line?: number;
   })}</pre>;
 }
 
-export function RunHistory({load}: {load: () => Promise<Snapshot[]>}) {
+export function RunHistory({load, initialRun = "", back, decide}: {
+  load: () => Promise<Snapshot[]>; initialRun?: string; back?: () => void;
+  decide?: (run: string, task: string, approve: boolean) => Promise<void>;
+}) {
   const [items, setItems] = useState<Snapshot[]>([]);
-  const [run, select] = useState("");
+  const [run, select] = useState(initialRun);
+  const [awaiting, waitForRun] = useState(!!initialRun);
+  const [submitted, markSubmitted] = useState("");
   const [selection, choose] = useState("");
   const [error, fail] = useState("");
   const [busy, setBusy] = useState(true);
   const target = useRef<HTMLDivElement>(null);
-  const selected = items.find(s => s.report.run === run) ?? items[0];
+  const selected = items.find(s => s.report.run === run) ?? (awaiting ? undefined : items[0]);
   const report = selected?.report;
   const rows = timeline(report?.history ?? []);
   const current = rows.find(row => row.key === selection) ?? rows.at(-1);
+  const result = report?.output?.result;
   const status = report?.status === "Faulted" ? "Faulted" : report?.task ? "Awaiting approval" :
-    report?.waiting ? "Waiting for retry" : report?.output?.result ?? report?.status;
+    report?.waiting ? "Waiting for timer" : typeof result === "string" ? result : report?.status;
   async function refresh() {
     setBusy(true);
     try {
       const result = await load();
       setItems(result);
-      if (!result.some(item => item.report.run === run)) {
+      if (result.some(item => item.report.run === run)) waitForRun(false);
+      else if (!awaiting) {
         select(result[0]?.report.run ?? "");
         choose("");
       }
@@ -81,6 +88,21 @@ export function RunHistory({load}: {load: () => Promise<Snapshot[]>}) {
     finally { setBusy(false); }
   }
   useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    if (!back || busy || error || (!awaiting && (!report || (report.task && report.task.id !== submitted) || ["Faulted", "Finished", "Cancelled"].includes(report.status)))) return;
+    const timer = setTimeout(() => void refresh(), 1200);
+    return () => clearTimeout(timer);
+  }, [back, busy, error, awaiting, report, submitted]);
+  async function complete(approve: boolean) {
+    if (!report?.task || !decide) return;
+    setBusy(true);
+    try {
+      await decide(report.run, report.task.id, approve);
+      markSubmitted(report.task.id);
+      choose("");
+      await refresh();
+    } catch (e) { fail((e as Error).message); setBusy(false); }
+  }
   function locate(key: string) {
     choose(key);
     requestAnimationFrame(() => target.current?.querySelector("[aria-current]")?.scrollIntoView({block: "center"}));
@@ -95,17 +117,27 @@ export function RunHistory({load}: {load: () => Promise<Snapshot[]>}) {
           {items.map(({report: r}) => <option value={r.run} key={r.run}>{r.definition} · {r.run.slice(0,10)}</option>)}
         </select>}
       </div>
-      <Button disabled={busy} onClick={() => void refresh()}><RefreshCw size={14}/>Refresh</Button>
+      <div className="es-row">
+        {back && <Button onClick={back}>Back to editor</Button>}
+        <Button disabled={busy} onClick={() => void refresh()}><RefreshCw size={14}/>Refresh</Button>
+      </div>
     </div>
     {error && <div role="alert" className="es-problem">{error} {report && "Showing the last readable snapshot."}</div>}
-    {!report && !error && <p role="status">{busy ? "Reading snapshots…" : "No runs yet. Start an invoice in the local host, then refresh."}</p>}
+    {!report && !error && <p role="status">{awaiting ? "Opening the published run…" : busy ? "Reading runs…" :
+        back ? "No runs yet. Publish a saved workflow from the editor." : "No runs yet. Start an invoice in the local host, then refresh."}</p>}
     {report && <>
       <div className="es-bar es-result">
         <div className="es-row">
           <StatusChip tone={report.status === "Faulted" ? "danger" : report.status === "Finished" ? "neutral" : "warning"}>{status}</StatusChip>
           {report.task && <span>{report.task.title} · Assigned to {report.task.assigneeId}</span>}
-          {report.waiting && <span>The local host resumes delivery when the timer is due.</span>}
-          <small>Snapshot · {new Date(report.observedAt).toLocaleString()}</small>
+          {report.task && report.task.id === submitted && <span>Decision submitted</span>}
+          {report.task && decide && report.task.id !== submitted && <>
+            <Button disabled={busy} onClick={() => void complete(false)}>Reject</Button>
+            <Button variant="primary" disabled={busy} onClick={() => void complete(true)}>Approve</Button>
+          </>}
+          {report.waiting && <span>The local host resumes execution when the timer is due.</span>}
+          {result !== undefined && typeof result !== "string" && <code aria-label="Workflow result">{JSON.stringify(result)}</code>}
+          <small>{back ? "Updated" : "Snapshot"} · {new Date(report.observedAt).toLocaleString()}</small>
         </div>
         <details><summary>Run details</summary>
           <div>Run · {report.run}</div><div>Artifact · {report.artifact}</div>

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <Version>0.4.0-innovation</Version>
+    <Version>0.6.0-innovation</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../essentials/src/Primitives/Primitives/Elsa.Primitives.csproj" />

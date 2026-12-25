@@ -1,6 +1,8 @@
-# ElsaScript 0.5 · An invoice that survives its host
+# ElsaScript · An invoice that survives its host
 
 A .NET 10 application opts in to ElsaScript. It uses Elsa's in-process kernel, the EF Core runtime artifact store, SQLite actor persistence and Elsa.UserTasks. Closing the process at a human task or a timer leaves the work in SQLite. The workflow never polls, sleeps or reads its source file during a resume.
+
+For the live editor and approval controls in 0.6, see [Connected Studio](Connected.md). This walkthrough deliberately uses a separate host process for each operation and the read-only export viewer.
 
 ## Try it locally
 
@@ -36,11 +38,11 @@ PW_CHANNEL=chrome node Studio/verify-invoice.cjs /tmp/invoice-browser \
   Studio/bin/Release/net10.0/ElsaScript.Studio.dll /tmp/invoice-evidence
 ```
 
-To stop and resume the commands yourself, use `invoice/ElsaScript.InvoiceHost.dll` in the kit. From source the DLL is in `InvoiceHost/bin/Release/net10.0`. Each command opens the same store and exits. Run one host per store at a time. Use the run and task IDs from the JSON report.
+To stop and resume the commands yourself, use `ElsaScript.InvoiceHost.dll` in the kit. From source the DLL is in `InvoiceHost/bin/Release/net10.0`. Each command opens the same store and exits. Run one host per store at a time. Use the run and task IDs from the JSON report.
 
 ```sh
 state=$(mktemp -d)
-host=invoice/ElsaScript.InvoiceHost.dll
+host=ElsaScript.InvoiceHost.dll
 dotnet "$host" start "$state" Demo/Hosted INV-1042
 dotnet "$host" show "$state" "$run"
 dotnet "$host" approve "$state" "$run" "$task"
@@ -68,7 +70,7 @@ The host and original local runner share one lowering pass and one instruction i
 
 ## Boundaries
 
-- This optional host supports a sequential entry with typed inputs, local control flow, installed block expansions, routed activities and durable delay. Forks, nested workflow calls and unrouted functions are refused at publication preparation. The 0.4 editor, automatic discovery, parallel examples and package runner remain available in their existing host. New hosted activities currently need a route. The demo maps a record to activity inputs and configures a failure outcome.
+- This optional host supports a sequential entry with typed inputs, local control flow, installed block expansions, pure functions, compatible registered activities, explicit adapters and durable delay. Forks and nested workflow calls are refused at publication preparation. The fixture editor, parallel examples and package runner remain available in their existing host. The demo maps a record to activity inputs and configures a failure outcome.
 - This checkout's user task validator requires fixed literal fields. The manager and title are literal values. The demo does not implement dynamic assignment, external authentication or an inbox.
-- Studio reads an atomic snapshot exported after a host command. It uses the artifact selected by Elsa's run header and ordered journal events. Refresh reads exports. It does not poll SQLite, resume an instance or write source. The invoice is authored on disk. The 0.4 Studio editor still runs its own fixture catalog.
+- In `--runs` mode Studio reads an atomic snapshot exported after a host command. It uses the artifact selected by Elsa's run header and ordered journal events. Refresh reads exports. It does not poll SQLite, resume an instance or write source. The invoice is authored on disk. The 0.4 Studio editor still runs its own fixture catalog.
 - The proof covers local process exits, republishing, recovery and deduplication by the simulated gateway. It makes no distributed failover, arbitrary crash-window, real provider or exactly-once guarantee. The CLI and Studio use trusted local mounts. There is no public package, GA integration or service deployment.

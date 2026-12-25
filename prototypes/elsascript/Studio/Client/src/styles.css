@@ -173,6 +173,7 @@
 .es-history .es-problem { color: var(--studio-danger-fg); margin-bottom: 12px; }
 .es-history .es-panes { grid-template-columns: minmax(0, .79fr) minmax(0, 1.21fr); }
 .es-history .es-title { max-width: 100%; }
+.es-history .es-result code { overflow-wrap: anywhere; min-width: 0; }
 .es-history details { min-width: 0; max-width: 100%; overflow-wrap: anywhere; font-size: 13px; }
 .es-history details[open] { width: 100%; line-height: 1.9; }
 .es-history summary { cursor: pointer; color: var(--studio-text-muted); }

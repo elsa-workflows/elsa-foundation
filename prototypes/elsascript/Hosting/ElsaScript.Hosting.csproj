@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><Version>0.5.0-innovation</Version></PropertyGroup>
+  <PropertyGroup><Version>0.6.0-innovation</Version></PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Activities/ElsaScript.Activities.csproj" />
     <ProjectReference Include="../Native/ElsaScript.Native.csproj" />
     <ProjectReference Include="../../../essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
     <ProjectReference Include="../../../essentials/src/Workflows/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />

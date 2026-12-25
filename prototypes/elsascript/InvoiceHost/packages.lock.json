@@ -658,11 +658,19 @@
           "Elsa.Primitives": "[4.0.0-dev, )"
         }
       },
+      "elsascript.activities": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "ElsaScript": "[0.4.0-innovation, )"
+        }
+      },
       "elsascript.hosting": {
         "type": "Project",
         "dependencies": {
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
+          "ElsaScript.Activities": "[0.6.0-innovation, )",
           "ElsaScript.Native": "[1.0.0, )"
         }
       },
@@ -673,10 +681,22 @@
           "ElsaScript": "[0.4.0-innovation, )"
         }
       },
+      "example.fulfillment": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )"
+        }
+      },
       "example.resilience": {
         "type": "Project",
         "dependencies": {
           "ElsaScript": "[0.4.0-innovation, )"
+        }
+      },
+      "example.shipping": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )"
         }
       },
       "Acornima": {

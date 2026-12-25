@@ -2,6 +2,8 @@
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Extensions/Resilience/Example.Resilience.csproj" />
+    <ProjectReference Include="../Extensions/Shipping/Example.Shipping.csproj" />
+    <ProjectReference Include="../Extensions/Fulfillment/Example.Fulfillment.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="CShells" />
     <ProjectReference Include="../Hosting/ElsaScript.Hosting.csproj" />

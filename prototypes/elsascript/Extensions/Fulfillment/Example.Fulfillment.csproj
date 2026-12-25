@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><IsPackable>true</IsPackable><Version>1.0.0-innovation</Version></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../../../essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" /></ItemGroup>
+</Project>

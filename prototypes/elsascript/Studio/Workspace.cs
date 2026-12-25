@@ -13,7 +13,7 @@ internal sealed record Decision(string Task, string Value);
 internal sealed class RevisionConflict() : IOException("The file changed on disk. Your edits are still here. Copy them or reload the file before saving.");
 
 /// <summary>One local user and one trusted, nonrecursive directory or immutable package per process.</summary>
-internal sealed class Workspace(string path, bool packaged, bool writable)
+internal sealed class Workspace(string path, bool packaged, bool writable, bool hosted = false)
 {
     internal const string Example = "OrderDispatch.cs";
     private readonly WorkflowPackage? package = packaged ? WorkflowPackage.Load(path) : null;
@@ -28,9 +28,11 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
         IEnumerable<string> names = package?.Sources.Keys ?? Directory.EnumerateFiles(path)
             .Select(f => Path.GetFileName(f)).Where(Allowed);
         var files = names.Order(StringComparer.Ordinal).AsEnumerable();
-        return new { files = (package == null ? files.Append(Example) : files).ToArray(),
-            writable, package = package?.Manifest, location = Path.GetFileName(path) };
+        return new { files = (hosted ? files.Where(IsScript) : package == null ? files.Append(Example) : files).ToArray(),
+            hosted, writable, package = package?.Manifest, location = Path.GetFileName(path) };
     }
+
+    private static bool IsScript(string name) => name.EndsWith(".elsa", StringComparison.Ordinal);
 
     private static bool Allowed(string name) => !string.IsNullOrWhiteSpace(name) &&
         (name.EndsWith(".elsa", StringComparison.Ordinal) || name.EndsWith(".json", StringComparison.Ordinal)) &&
@@ -38,7 +40,7 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
 
     private string Local(string name)
     {
-        if (packaged || !Allowed(name)) throw new InvalidDataException("Choose a workflow filename in the mounted directory.");
+        if (packaged || !Allowed(name) || hosted && !IsScript(name)) throw new InvalidDataException("Choose a workflow filename in the mounted directory.");
         var file = Path.Combine(path, name);
         if (new FileInfo(file).LinkTarget != null) throw new InvalidDataException("Symbolic links cannot be opened.");
         return file;
@@ -46,7 +48,7 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
 
     public SourceFile Read(string name)
     {
-        if (name == Example)
+        if (!hosted && name == Example)
         {
             using var stream = typeof(OrderDispatch).Assembly.GetManifestResourceStream("ElsaScript.Studio.OrderDispatch.cs")!;
             using var reader = new StreamReader(stream);

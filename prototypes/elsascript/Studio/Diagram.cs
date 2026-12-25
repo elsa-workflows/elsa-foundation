@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ElsaScript;
+using ElsaScript.Hosting;
 using ElsaScript.Native;
 
 namespace Innovation.Studio;
@@ -12,8 +13,9 @@ internal sealed record Step(string Label, string Kind, Step[] Children, int? Lin
 
 internal static class Diagram
 {
-    public static object Project(PreviewRequest request)
+    public static object Project(PreviewRequest request, ScriptDirectory? host = null)
     {
+        if (host != null && !request.Name.EndsWith(".elsa", StringComparison.Ordinal)) throw new InvalidDataException("Choose an ElsaScript file.");
         if (request.Name == Workspace.Example)
         {
             var state = new OrderDispatch().Compile();
@@ -26,27 +28,29 @@ internal static class Diagram
             var roots = docs.Select(doc => Activity(((doc["state"] ?? doc)["rootActivity"] ?? doc).AsObject())).ToArray();
             return new { diagram = roots.Length == 1 ? roots[0] : new Step("Definitions", "collection", roots) };
         }
-        var catalog = Contracts.Create();
+        var catalog = host?.Language ?? Contracts.Create();
         var service = new LanguageService(catalog);
         var colors = service.Highlight(request.Source);
-        try { return ProjectScript(request, catalog, colors); }
+        try { return ProjectScript(request, catalog, colors, host); }
         catch (ScriptError e)
         {
             return new { colors, problem = new { message = e.Message, range = LanguageService.Diagnostic(request.Source, e.At) } };
         }
     }
 
-    private static object ProjectScript(PreviewRequest request, Catalog catalog, SpanInfo[] colors)
+    private static object ProjectScript(PreviewRequest request, Catalog catalog, SpanInfo[] colors, ScriptDirectory? host)
     {
         var script = Script.Compile(request.Source, catalog);
         var entry = request.Entry != null && script.Workflows.ContainsKey(request.Entry)
             ? request.Entry : script.Workflows.Keys.First();
         var definition = script.Workflows[entry];
-        _ = new Compiler(script, Contracts.Bind).Build(entry, "preview");
+        if (host == null) _ = new Compiler(script, Contracts.Bind).Build(entry, "preview");
+        else host.Compile(request.Source, entry);
         return new
         {
             entry, entries = script.Workflows.Keys, id = definition.Id, version = definition.Version,
-            inputs = Contracts.Defaults(entry), colors,
+            inputs = host == null ? Contracts.Defaults(entry) : definition.Id == "invoice.delivery"
+                ? new JsonObject { ["invoice"] = new JsonObject { ["id"] = "INV-1042" } } : new JsonObject(), colors,
             diagrams = script.Workflows.Values.Select(d => new { d.Name, line = d.At.Line,
                 tree = Visit(d.Body, request.Source, script) with { Label = d.Name, Line = d.At.Line, Column = d.At.Column } })
         };

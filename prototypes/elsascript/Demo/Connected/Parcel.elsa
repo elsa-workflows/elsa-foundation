@@ -1,0 +1,6 @@
+import { labelParcel } from "Fulfillment"
+
+@id("example.parcel")
+workflow Parcel(): String {
+    return labelParcel("Amsterdam")
+}

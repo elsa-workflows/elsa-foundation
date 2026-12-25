@@ -1,12 +1,16 @@
-# ElsaScript 0.5 · Innovation
+# ElsaScript 0.6 · Innovation
 
 This is a local compiler, Studio and execution experiment for Elsa 4. The prototype is separate from the GA solutions, hosts, CI and public packages. The CLI uses Elsa's Native execution model and semantic version parser. The optional app composes the standard Studio shell with one opt-in feature, a local fixture host and independently packaged extensions.
 
+## Start with the connected editor
+
+[Open a local Elsa host in Studio](Connected.md) to edit, validate, publish, run and inspect a script. The host offers compatible activities from its own registry, with an application policy and optional adapters. Try **Shipping.elsa**, **Parcel.elsa** and **Invoice.elsa**. The language grammar and handwritten parser are unchanged.
+
 ## Try a durable invoice
 
-The new [invoice walkthrough](Hosting.md) starts a separate Elsa 4 host, opens a user task for the local manager, stops the host and lets you decide. If you approve, the registered gateway declines one attempt. A later host recovers Elsa's timer and finishes the delivery. Studio can inspect exported history against the exact published source. Only delivery and the local identity are simulated.
+The standalone [invoice walkthrough](Hosting.md) starts a separate Elsa 4 host, opens a user task for the local manager, stops the host and lets you decide. If you approve, the registered gateway declines one attempt. A later host recovers Elsa's timer and finishes the delivery. Studio can inspect exported history against the exact published source. Only delivery and the local identity are simulated.
 
-The [Parlot comparison](ParlotLab/README.md) runs separately. The language and the extension package contracts remain at 0.4. The authoring and package demos below still use the original fixture host.
+The [Parlot comparison](ParlotLab/README.md) runs separately. The 0.6 feed includes the shared activity adapter. The authoring and package demos below still use the original fixture host.
 
 ## Open Studio
 

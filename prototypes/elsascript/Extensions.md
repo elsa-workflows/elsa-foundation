@@ -1,4 +1,6 @@
-# Extending ElsaScript 0.4
+# Extending ElsaScript
+
+For registry discovery, application policy and execution in the durable host, see [Connected Studio](Connected.md). The examples on this page use the original fixture runner.
 
 These APIs are experimental. Install trusted code in the application that runs and edits workflows. An import selects an export already installed in that application. It never downloads or starts code from the script's directory.
 

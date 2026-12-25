@@ -14,7 +14,7 @@ export function register(api: ElsaStudioModuleApi) {
   api.routes.add({ ...page, component: Workspace });
 }
 
-type Mount = { inspection?: boolean; files: string[]; location: string; writable: boolean;
+type Mount = { hosted?: boolean; inspection?: boolean; files: string[]; location: string; writable: boolean;
   package?: { workflows: { id: string; file: string; entry: string; version: string }[] } };
 type FileState = { name: string; revision: string | null; source: string; writable: boolean };
 type Edit = { start: number; literal: string };
@@ -108,6 +108,7 @@ function Tree({ node, mapping }: { node: Step; mapping: Mapping }) {
 }
 
 function Workspace() {
+  const [history, showHistory] = useState<string>();
   const [mount, setMount] = useState<Mount>();
   const [file, setFile] = useState<FileState>();
   const [text, setText] = useState("");
@@ -171,8 +172,9 @@ function Workspace() {
     const list = await request<Mount>("files");
     if (list.inspection) { setMount(list); return; }
     const selected = name ?? list.files.find(f => f.endsWith(".elsa")) ?? list.files[0];
+    if (!selected) { setMount(list); setFile(undefined); return; }
     const [next, pending] = await Promise.all([
-      request<FileState>("file?name=" + encodeURIComponent(selected)), request<{run?: Run}>("pending")
+      request<FileState>("file?name=" + encodeURIComponent(selected)), list.hosted ? {run: undefined} : request<{run?: Run}>("pending")
     ]);
     setMount(list);
     display(next, list.package?.workflows.find(w => w.file === selected)?.entry);
@@ -229,6 +231,13 @@ function Workspace() {
     if (!file || !preview) return;
     const values = inputs.trim() ? JSON.parse(inputs) : preview.inputs;
     if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("Inputs must be a JSON object.");
+    if (mount?.hosted) {
+      const result = await request<{run: string}>("publish-run", {
+        name: file.name, revision: file.revision, entry: preview.entry, inputs: values
+      });
+      showHistory(result.run);
+      return;
+    }
     try { await execute({name:file.name, revision:file.revision, entry:preview.entry, inputs:values}, setRun); }
     catch (e) { setRun((await request<{run?: Run}>("pending")).run); throw e; }
   }
@@ -241,14 +250,20 @@ function Workspace() {
     display({ name, revision: null, writable: true, source: '@id("' + id + '")\n' + body });
     dialog.current?.close(); setCreating(false);
   }
+  if (mount?.hosted && history !== undefined)
+    return <RunHistory load={() => request("history")} initialRun={history} back={() => showHistory(undefined)}
+      decide={(run, task, approve) => request("task", {run, task, approve})}/>;
   if (mount?.inspection) return <RunHistory load={() => request("history")} />;
   return <section className="es-workspace" aria-label="ElsaScript workspace">
     <StudioShellBreadcrumbs items={[]} current={file?.name ?? "ElsaScript"} />
     <div className="es-bar">
-      <div className="es-title"><h1>ElsaScript</h1><small>{mount?.location}</small></div>
+      <div className="es-title"><h1>ElsaScript</h1><small>{mount?.hosted && "Elsa host · "}{mount?.location}</small></div>
+      <div className="es-row">
+      {mount?.hosted && <Button disabled={busy} onClick={() => showHistory("")}>Runs</Button>}
       {mount?.writable && <Button ref={newButton} disabled={busy} onClick={() => {
         if (mayLeave()) { setError(""); setCreating(true); }
       }}><FilePlus2 size={16}/>New script</Button>}
+      </div>
     </div>
     {creating && <dialog ref={dialog} aria-label="New ElsaScript workflow"
       onCancel={e => { e.preventDefault(); cancelCreate(); }}>
@@ -260,7 +275,7 @@ function Workspace() {
         <h2>New script</h2>
         <label>Workflow ID<input autoFocus name="id" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]*" maxLength={100}
           placeholder="team.release" /></label>
-        <label>Start with<select name="template"><option value="release">Release with parallel checks</option>
+        <label>Start with<select name="template">{!mount?.hosted && <option value="release">Release with parallel checks</option>}
           <option value="greeting">Simple greeting</option></select></label>
         {error && <div role="alert">{error}</div>}
         <div className="es-row"><Button onClick={cancelCreate}>Cancel</Button>
@@ -289,7 +304,7 @@ function Workspace() {
               {preview.entries.map(item => <option key={item}>{item}</option>)}
             </select></label>}
           {isScript && <Button variant="primary" disabled={busy || dirty || !valid || !!run?.task || !!run?.wait || (!!released && !current)}
-            onClick={() => void perform(start)}><Play size={14}/>Run</Button>}
+            onClick={() => void perform(start)}><Play size={14}/>{mount.hosted ? "Publish and run" : "Run"}</Button>}
         </div>
       </div>
       {run && <div className="es-result" role="status">
@@ -343,10 +358,11 @@ function Workspace() {
             onChange={doc => { if (editable && doc.value !== text) { setUndo([]); change(doc.value); } }}
             diagnostics={!isScript && problem ? [{ severity: "error", message: problem.message, startLineNumber: problem.line ?? 1 }] : []} />
           </ScriptLink.Provider>
-          {isScript && <details><summary>Local run inputs</summary>
+          {isScript && <details><summary>{mount.hosted ? "Workflow inputs" : "Local run inputs"}</summary>
             <textarea aria-label="Input JSON" rows={5} value={inputs || JSON.stringify(preview?.inputs ?? {}, null, 2)}
               onChange={e => setInputs(e.target.value)}/>
-            <small>The release parser runs locally. Reviews and platform checks are simulated.</small>
+            <small>{mount.hosted ? "Publish the saved source to this local Elsa host. Runs keep their original source."
+              : "The release parser runs locally. Reviews and platform checks are simulated."}</small>
           </details>}
         </div>
         <div className="es-pane">
@@ -372,6 +388,6 @@ function Workspace() {
           </div> : !problem && <small role="status">Checking source…</small>}
         </div>
       </div>
-    </> : !error && <span role="status">Opening workspace…</span>}
+    </> : !error && <span role="status">{mount ? "No scripts yet. Create a script or add an .elsa file to the folder." : "Opening workspace…"}</span>}
   </section>;
 }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities;
 using ElsaScript.Native;
+using ElsaScript.Activities;
 
 namespace ElsaScript.Hosting;
 
@@ -18,12 +19,12 @@ public sealed record ScriptEvent(string Phase, string Name, Location At, int Seq
 }
 
 internal sealed record Plan(string Source, string Entry, string[] Parameters, Instruction[] Tape,
-    Argument[][] Arguments, FailureOutcome?[] Failures, string[] IterationValues, string[] Imports);
+    Argument[][] Arguments, FailureOutcome?[] Failures, ActivityPin[] Pins, string[] IterationValues, string[] Imports);
 
 [Activity("ElsaScript.Program"), Elsa.Activities.Version("1.0.0"), ActivityOutcome("Done")]
 [ActivityStructure("elsascript.program", "1.0.0", SupportsScopedVariables = true)]
 [ActivityChildSlot("Steps", "steps", "Steps", ActivityChildSlotCardinalities.Many)]
-public sealed class ScriptProgram : CompositeActivity
+public sealed class ScriptProgram(IActivityRegistry registry, ActivityExposure exposure) : CompositeActivity
 {
     [ActivityInput] public JsonElement Arguments { get; set; }
     public override string? IterationOf(JsonElement? state, ChildActivation child) => child.Tag;
@@ -49,12 +50,19 @@ public sealed class ScriptProgram : CompositeActivity
         if (plan.Failures[op.N] is { } failure && child.Outcome == failure.Outcome)
         {
             Record(context, state, plan, "failed", failure.Code + " · " + failure.Message);
-            if (ScriptFrame.Handle(new Sink(context, plan, state), state, new(failure.Code, failure.Message)))
+            if (ScriptFrame.Handle(new Sink(context, plan, state, registry, exposure), state, new(failure.Code, failure.Message)))
                 Resume(context, plan, state);
             return;
         }
+        var value = child.Result is { } result ? JsonNode.Parse(result.GetRawText()) : null;
+        var pin = plan.Pins[op.N];
+        if (pin.Automatic)
+        {
+            var d = Resolve(registry, exposure, pin);
+            value = ActivityCatalog.Project(ActivityCatalog.Describe(d), d, value, child.Outcome, child.Outcomes);
+        }
         Record(context, state, plan, "completed", child.Outcome);
-        state.Stack.Add(child.Result is { } result ? JsonNode.Parse(result.GetRawText()) : null);
+        state.Stack.Add(value);
         Resume(context, plan, state);
     }
 
@@ -66,8 +74,20 @@ public sealed class ScriptProgram : CompositeActivity
         context.PropagateChildFault(child);
     }
 
-    private static void Resume(CompositeContext context, Plan plan, Activation state) =>
-        new ScriptFrame { Instructions = plan.Tape }.Run(new Sink(context, plan, state), state);
+    private static ActivityDescriptor Resolve(IActivityRegistry registry, ActivityExposure policy, ActivityPin pin)
+    {
+        var registration = registry.Find(pin.Type, pin.Version);
+        if (registration == null || registration.Unavailable != null || registration.Descriptor.Version != pin.Version ||
+            ActivityCatalog.Digest(registration.Descriptor) != pin.Contract ||
+            (pin.Automatic && !registration.Descriptor.Presentation.IsDiscoverable) ||
+            (pin.Type is not ("ElsaScript.Delay" or "ElsaScript.Function") && !policy.Allows(registration.Descriptor)))
+            throw new InvalidOperationException($"Missing, denied or incompatible activity {pin.Type} v{pin.Version}.");
+        if (pin.Automatic) _ = ActivityCatalog.Describe(registration.Descriptor, allowWaiting: false);
+        return registration.Descriptor;
+    }
+
+    private void Resume(CompositeContext context, Plan plan, Activation state) =>
+        new ScriptFrame { Instructions = plan.Tape }.Run(new Sink(context, plan, state, registry, exposure), state);
 
     private static void Record(CompositeContext context, Activation state, Plan plan, string phase, string? detail = null)
     {
@@ -76,7 +96,7 @@ public sealed class ScriptProgram : CompositeActivity
         context.Record(JsonSerializer.SerializeToElement(ScriptEvent.Prefix + JsonSerializer.Serialize(step)));
     }
 
-    private sealed class Sink(CompositeContext context, Plan plan, Activation activation) : IFrameSink
+    private sealed class Sink(CompositeContext context, Plan plan, Activation activation, IActivityRegistry registry, ActivityExposure exposure) : IFrameSink
     {
         public void Complete(JsonNode? result)
         {
@@ -89,11 +109,12 @@ public sealed class ScriptProgram : CompositeActivity
 
         public void Schedule(Activation state, Instruction op, string tag, Dictionary<string, JsonNode?> scope)
         {
+            Resolve(registry, exposure, plan.Pins[op.N]);
             var args = scope[Compiler.Local]!.AsObject();
             var variables = new Dictionary<string, JsonElement>();
             foreach (var (i, argument) in plan.Arguments[op.N].Index())
             {
-                var value = args["arg" + argument.Index];
+                var value = argument.Whole ? args : args["arg" + argument.Index];
                 if (argument.Member != null) value = value![argument.Member];
                 variables.Add("arg" + i, JsonSerializer.SerializeToElement(value));
             }
