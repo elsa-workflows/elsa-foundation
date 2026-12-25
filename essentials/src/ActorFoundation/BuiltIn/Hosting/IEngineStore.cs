@@ -25,7 +25,11 @@ public interface IEngineStoreProvider
 /// <param name="ActorType">The actor type that the store serves.</param>
 /// <param name="ScheduleActorType">The actor type of schedules.</param>
 /// <param name="PublisherScope">The tenant whose published Events go to standalone sources, when this host serves them.</param>
-public sealed record EngineStoreHost(string Node, string ActorType, string ScheduleActorType, BoundScope? PublisherScope);
+/// <param name="TenantRequestsPerSecond">
+/// How many starts one tenant may send this host per second, and separately how many messages. All owners of the host share it.
+/// </param>
+public sealed record EngineStoreHost(string Node, string ActorType, string ScheduleActorType, BoundScope? PublisherScope,
+    int TenantRequestsPerSecond);
 
 /// <summary>
 /// One engine store as a host uses it. Call <see cref="InstallAsync"/> before every other operation except <see cref="PrepareAsync"/>.

@@ -16,7 +16,8 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 /// <summary>The engine store this shell selected, with the shell's choices about how starts commit.</summary>
 /// <param name="publisherScope">The tenant whose published Events go to standalone sources, when this host serves them.</param>
-internal sealed class KernelShellStorage(BoundScope? publisherScope)
+/// <param name="tenantRequestsPerSecond">The host's limit on what one tenant starts and sends.</param>
+internal sealed class KernelShellStorage(BoundScope? publisherScope, int tenantRequestsPerSecond)
 {
     private IEngineStore? _store;
     private string? _postgresConnectionString;
@@ -33,9 +34,9 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
     /// feature has registered its <see cref="IEngineStoreProvider"/> (<see cref="SelectRegistered"/>).
     /// </summary>
     internal static KernelShellStorage Create(string? provider, string? sqlitePath, string? postgresConnectionString,
-        BoundScope? publisherScope = null)
+        int tenantRequestsPerSecond, BoundScope? publisherScope = null)
     {
-        var storage = new KernelShellStorage(publisherScope);
+        var storage = new KernelShellStorage(publisherScope, tenantRequestsPerSecond);
         if (Names(provider, SqliteEngineStoreProvider.ProviderName))
         {
             if (string.IsNullOrWhiteSpace(sqlitePath) || !string.IsNullOrWhiteSpace(postgresConnectionString))
@@ -79,7 +80,7 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
     private static bool Names(string? setting, string provider) => string.Equals(setting?.Trim(), provider.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private void Select(IEngineStoreProvider provider) => _store = provider.Create(new($"foundation-kernel-{Environment.ProcessId}-{Guid.NewGuid():N}",
-        WorkflowActor.ActorType, ScheduleActor.ActorType, publisherScope));
+        WorkflowActor.ActorType, ScheduleActor.ActorType, publisherScope, tenantRequestsPerSecond));
 
     /// <summary>A published start commits its executable protection and its birth in one transaction. Decided at start by
     /// <see cref="ResolveAtomicModeAsync"/>: on when the kernel shares the Runtime store's connection, unless set.</summary>

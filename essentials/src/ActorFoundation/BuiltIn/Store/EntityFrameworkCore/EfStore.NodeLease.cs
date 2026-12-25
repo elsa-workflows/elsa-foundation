@@ -212,7 +212,7 @@ public sealed partial class EfStore
         await using var read = create();
         await using var pinned = await BeginPinnedRootOperationAsync(read, cancellationToken);
         var cluster = await MembershipAsync(read, now, window, cancellationToken);
-        await RefreshAdmissionPressureAsync(read, cluster.Nodes, cancellationToken);
+        await RefreshAdmissionPressureAsync(read, cancellationToken);
         return new NodeBeat(owned, now, cluster);
     }
 

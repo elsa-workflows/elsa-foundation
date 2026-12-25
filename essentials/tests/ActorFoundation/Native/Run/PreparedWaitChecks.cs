@@ -68,7 +68,7 @@ internal static class PreparedWaitChecks
             try
             {
                 var path = Path.Combine(folder.FullName, "prepared-waits.db");
-                var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Node, ActorType, Allow);
+                var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Node, ActorType, Allow, RootAdmissionPressure.DefaultTenantRequestsPerSecond);
                 var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = path, Pooling = false, DefaultTimeout = 8

@@ -235,7 +235,7 @@ internal static class SqlitePreparedStartChecks
             return 0;
 
             SqliteEmbeddedFoundation OpenFoundation() => SqliteEmbeddedFoundation.WithRootStartProtection(path,
-                "prepared-start-owner", ActorType, ProtectAsync);
+                "prepared-start-owner", ActorType, ProtectAsync, RootAdmissionPressure.DefaultTenantRequestsPerSecond);
 
             async ValueTask<bool> ProtectAsync(PendingRootStart start, CancellationToken ct)
             {
