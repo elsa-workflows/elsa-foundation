@@ -3,9 +3,11 @@ import { createRoot } from "react-dom/client";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { HumanReviewPage } from "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/HumanReviewPage";
 import type { HumanReviewView, ReceiptStatus } from "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/reviewsApi";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/styles.css";
+import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+
+startAppearance();
 
 // A durable fake backend: state lives in sessionStorage so a page reload behaves like a server that survived.
 const scenario = new URLSearchParams(window.location.search).get("scenario") ?? "default";
@@ -51,7 +53,5 @@ const context = {
 } as unknown as StudioEndpointContext;
 
 createRoot(document.getElementById("root")!).render(
-  <ThemeProvider>
-    <HumanReviewPage context={context} reference={reference} />
-  </ThemeProvider>
+  <HumanReviewPage context={context} reference={reference} />
 );

@@ -1,8 +1,6 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AnonymousAuthProvider, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import { DecisionsPage } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/DecisionsPage";
 import { NamedDashboardsRoute } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/NamedDashboards";
 import { OpenTelemetryPage, register as registerTelemetry } from "../../../extensions/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Client/src/module";
@@ -11,10 +9,11 @@ import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/sr
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/native.css";
 import "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const params = new URLSearchParams(location.search);
 const view = params.get("view") ?? "decisions";
-writeAppearancePreferences({ themeId: "classic", mode: params.get("theme") === "dark" ? "dark" : "light" });
+setAppearanceMode(params.get("theme") === "dark" ? "dark" : "light");
 const api = {
   backend: { baseUrl: location.origin, http: { getJson: async () => ({ items: [{ id: "approval", kind: view === "questions" ? "question" : "dashboard", name: "Purchase approval", description: "Review purchase approvals", updatedAt: "2026-11-18T10:00:00Z", capabilities: { canRead: true, canEdit: true, canShare: true } }] }) } },
   backendSession: { identity: { status: "authenticated", subject: "row-review", roles: [], permissions: ["decisions:read"] }, capabilities: { capabilities: [{ id: "elsa.api.decisions", contractVersion: "1", links: [{ rel: "decisions", href: "decisions" }] }] } },
@@ -33,9 +32,9 @@ if (view === "traces") registerTelemetry({
 
 function Fixture() {
   const [destination, navigate] = useState("");
-  return <AnonymousAuthProvider><ThemeProvider><main style={{ padding: 24 }}>
+  return <AnonymousAuthProvider><main style={{ padding: 24 }}>
     <output aria-label="Opened destination">{destination}</output>
     {view === "traces" ? <OpenTelemetryPage /> : view === "decisions" ? <DecisionsPage api={api} navigate={navigate} /> : <NamedDashboardsRoute api={api} kind={view === "questions" ? "question" : "dashboard"} view="list" navigate={navigate} />}
-  </main></ThemeProvider></AnonymousAuthProvider>;
+  </main></AnonymousAuthProvider>;
 }
 createRoot(document.getElementById("root")!).render(<Fixture />);

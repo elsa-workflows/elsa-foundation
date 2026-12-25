@@ -1,25 +1,12 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
-import "../../ui/src/tokens.css";
-import "../../ui/src/components.css";
-import "../../ui/src/disclosure/disclosure.css";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/workspaceStyles.css";
 import "./fixture.css";
 import { DecisionGridFixture, DecisionPageFixture } from "./decisionGridFixture";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const query = new URLSearchParams(window.location.search);
-const dark = query.get("theme") === "dark";
-document.documentElement.dataset.theme = "meridian";
-document.documentElement.dataset.themeLayout = "classic";
-document.documentElement.dataset.themeMode = dark ? "dark" : "light";
-document.documentElement.dataset.workspaceStyle = "open";
-document.body.style.color = "var(--studio-text)";
-const palette = getTheme("meridian")![dark ? "dark" : "light"];
-for (const token of themeTokenNames) {
-  document.documentElement.style.setProperty(`--${token.replace(/([A-Z])/g, "-$1").toLowerCase()}`, palette[token]);
-}
+setAppearanceMode(query.get("theme") === "dark" ? "dark" : "light");
 
 const root = createRoot(document.getElementById("root")!);
 root.render(["full", "collection"].includes(query.get("page") ?? "") ? <DecisionPageFixture /> : <DecisionGridFixture />);

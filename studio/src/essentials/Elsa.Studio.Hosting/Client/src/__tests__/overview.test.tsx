@@ -5,7 +5,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Diagnostics, getNavigationSection, getStudioNavigation, getTopLevelNavigationItems, isDashboardPath, ShellFrame } from "../app/App";
 import { filterAccessibleNavigation, navigationGroupsStorageKey, type NavigationAccess } from "../app/navigation/placement";
-import { ThemeProvider } from "../app/components/ThemeProvider";
 import { createEndpointContext, createHttpClient, type StudioDashboardWidgetContribution, type ElsaStudioModuleApi, type StudioBackendManagementStatus, type StudioDiagnosticsWidgetContribution, type StudioDiagnosticsWidgetProps, type StudioNavigationContribution } from "../sdk";
 import { withQueryClient } from "./queryTestUtils";
 
@@ -243,7 +242,7 @@ describe("navigation sections", () => {
   it("ships no Extension Builder entry among the built-in navigation items", () => {
     // Extension Builder is an optional module (#535): a default Studio has no nav item for it, and a host without the
     // module infers nothing special for its path.
-    const builtIn = getStudioNavigation([], { includeThemeBuilder: true });
+    const builtIn = getStudioNavigation([]);
 
     expect(builtIn.map(item => item.id)).not.toContain("extension-builder");
     expect(builtIn.map(item => item.path)).not.toContain("/extension-builder");
@@ -296,11 +295,9 @@ describe("navigation sections", () => {
       { id: "tools", label: "Tools", path: "/tools", section: "settings", icon: ({ size }) => <svg data-testid="tools-icon" width={size} /> }
     ];
     const { container, unmount } = await renderComponent(
-      <ThemeProvider>
-        <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Dashboard" backendBaseUrl="https://backend.example/" onNavigate={() => {}}>
-          <div>content</div>
-        </ShellFrame>
-      </ThemeProvider>
+      <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Dashboard" backendBaseUrl="https://backend.example/" onNavigate={() => {}}>
+        <div>content</div>
+      </ShellFrame>
     );
 
     const settings = container.querySelector('nav.nav-section[aria-label="Settings"]');
@@ -330,11 +327,9 @@ describe("navigation sections", () => {
       { id: "executables", label: "Executables", path: "/workflows/executables", parentId: "workflows", placement: "build" }
     ];
     const { container, unmount } = await renderComponent(
-      <ThemeProvider>
-        <ShellFrame navigation={navigation} panels={[]} path="/workflows/definitions" title="Workflows" backendBaseUrl="https://backend.example/" onNavigate={() => {}}>
-          <div>content</div>
-        </ShellFrame>
-      </ThemeProvider>
+      <ShellFrame navigation={navigation} panels={[]} path="/workflows/definitions" title="Workflows" backendBaseUrl="https://backend.example/" onNavigate={() => {}}>
+        <div>content</div>
+      </ShellFrame>
     );
 
     const main = container.querySelector('nav.nav-section[aria-label="Main"]');
@@ -437,11 +432,9 @@ async function renderDiagnosticsWithNavigation(api: ElsaStudioModuleApi, navigat
 
 async function renderDiagnosticsWithShell(api: ElsaStudioModuleApi, navigation: StudioNavigationContribution[], onNavigate: (path: string) => void) {
   return renderComponent(
-    <ThemeProvider>
-      <ShellFrame navigation={navigation} panels={[]} path="/diagnostics" title="Diagnostics" backendBaseUrl="https://backend.example/" onNavigate={onNavigate}>
-        <Diagnostics api={api} navigation={navigation} onNavigate={onNavigate} />
-      </ShellFrame>
-    </ThemeProvider>
+    <ShellFrame navigation={navigation} panels={[]} path="/diagnostics" title="Diagnostics" backendBaseUrl="https://backend.example/" onNavigate={onNavigate}>
+      <Diagnostics api={api} navigation={navigation} onNavigate={onNavigate} />
+    </ShellFrame>
   );
 }
 

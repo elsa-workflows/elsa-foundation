@@ -1,9 +1,8 @@
 import axe from "axe-core";
 import { expect, test } from "@playwright/test";
 
-const themes = ["classic", "meridian", "drift", "schematic", "atelier", "elsa-cloud", "signal", "dusk"];
 const statuses = ["Pending", "Running", "Suspended", "Completed", "Faulted", "Cancelled", "Unknown"];
-const modes = ["light", "dark"] as const;
+const modes = ["light", "dark", "high-contrast"] as const;
 
 type BadgeMeasurement = {
   label: string;
@@ -91,56 +90,17 @@ async function inspectFullPageAxe(page: import("@playwright/test").Page): Promis
 }
 
 for (const mode of modes) {
-  test(`Runs lifecycle status labels meet WCAG AA in ${mode} mode across built-in themes`, async ({ page }) => {
-    await page.addInitScript(() => {
-      const params = new URLSearchParams(window.location.search);
-      localStorage.setItem("elsa-studio-theme", params.get("theme") ?? "classic");
-      localStorage.setItem("elsa-studio-theme-mode", params.get("mode") ?? "light");
-    });
-
-    const report: Array<{ theme: string; badges: BadgeMeasurement[]; axe: AxeViolation[] }> = [];
-    for (const theme of themes) {
-      await page.goto(`/workflow-run-deletion.html?statuses=all&theme=${theme}&mode=${mode}`);
-      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      await expect(page.locator("html")).toHaveAttribute("data-theme-mode", mode);
-
-      for (const status of statuses) {
-        await expect(page.getByRole("table", { name: "Workflow runs" }).getByText(status, { exact: true })).toHaveText(status);
-      }
-
-      const badges = await measureRenderedBadgeContrast(page);
-      const axeViolations = await inspectFullPageAxe(page);
-      report.push({ theme, badges, axe: axeViolations });
-      console.log(JSON.stringify({
-        theme,
-        mode,
-        badgeContrast: badges.map(({ status, contrast }) => ({ status, contrast: Number(contrast.toFixed(3)) })),
-        axeViolations
-      }));
-
-      if (theme === "classic") {
-        const screenshotPath = test.info().outputPath(`runs-status-${mode}.png`);
-        await page.screenshot({ path: screenshotPath, fullPage: true });
-        await test.info().attach(`runs-status-${mode}.png`, {
-          path: screenshotPath,
-          contentType: "image/png"
-        });
-      }
+  test(`Runs lifecycle status labels meet WCAG AA in ${mode} mode`, async ({ page }, info) => {
+    await page.goto(`/workflow-run-deletion.html?statuses=all&theme=${mode}`);
+    await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", mode);
+    for (const status of statuses) {
+      await expect(page.getByRole("table", { name: "Workflow runs" }).getByText(status, { exact: true })).toHaveText(status);
     }
 
-    await test.info().attach(`runs-status-contrast-${mode}.json`, {
-      body: JSON.stringify(report, null, 2),
-      contentType: "application/json"
-    });
-
-    const lowContrastBadges = report.flatMap(({ theme, badges }) =>
-      badges.filter(badge => badge.contrast < 4.5).map(badge => ({ theme, ...badge }))
-    );
-    const fullPageAxeViolations = report.flatMap(({ theme, axe }) => axe.map(violation => ({ theme, ...violation })));
-
-    expect(report.every(({ badges }) => badges.map(badge => badge.label).sort().join(",") === [...statuses].sort().join(",")),
-      "The opt-in Runs fixture must keep every lifecycle status visible in every theme.").toBe(true);
-    expect(lowContrastBadges, "Every rendered status badge must meet the 4.5:1 normal-text threshold.").toEqual([]);
-    expect(fullPageAxeViolations, "Full-page Runs axe must report no violations; status badges remain in scope.").toEqual([]);
+    const badges = await measureRenderedBadgeContrast(page);
+    await page.screenshot({ path: info.outputPath(`runs-status-${mode}.png`), fullPage: true });
+    expect(badges.map(badge => badge.label).sort()).toEqual([...statuses].sort());
+    expect(badges.filter(badge => badge.contrast < 4.5), "Every rendered status badge must meet the 4.5:1 normal-text threshold.").toEqual([]);
+    expect(await inspectFullPageAxe(page), "Full-page Runs axe must report no violations; status badges remain in scope.").toEqual([]);
   });
 }

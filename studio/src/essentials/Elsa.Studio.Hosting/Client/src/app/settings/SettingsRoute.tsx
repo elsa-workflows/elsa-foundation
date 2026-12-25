@@ -7,8 +7,7 @@ import {
   getSettingsSectionGroups,
   resolveSettingsPane,
   settingsAccessDeniedMessage,
-  settingsEmptyMessage,
-  settingsPathFor
+  settingsEmptyMessage
 } from "./settingsSections";
 
 export function SettingsRoute({
@@ -27,9 +26,6 @@ export function SettingsRoute({
   const access = useShellNavigationAccess(enabledFeatures);
   const groups = getSettingsSectionGroups(navigation, access);
   const pane = resolveSettingsPane(path, groups, navigation);
-  const themeBuilder = groups
-    .flatMap(group => group.sections)
-    .find(item => item.id === "theme-builder" || item.path === "/theme-builder");
 
   let content: React.ReactNode;
   if (pane.status === "empty") {
@@ -37,12 +33,7 @@ export function SettingsRoute({
   } else if (pane.status === "forbidden") {
     content = <div className="empty-state" role="status">{settingsAccessDeniedMessage}</div>;
   } else if (pane.section.id === "appearance") {
-    content = (
-      <AppearancePage
-        themeBuilderHref={themeBuilder ? settingsPathFor(themeBuilder) : undefined}
-        onNavigate={onNavigate}
-      />
-    );
+    content = <AppearancePage />;
   } else {
     content = renderSection(pane.section) ?? (
       <div className="empty-state">No Studio route is registered for {pane.section.path}.</div>

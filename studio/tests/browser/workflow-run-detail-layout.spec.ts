@@ -183,7 +183,7 @@ test("Executable Inspector keeps the shared workbench surfaces coherent in dark 
   const workbench = page.locator(".wf-executable-workbench");
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
   await expect(workbench).toBeVisible();
-  await expect(workbench).toHaveCSS("border-radius", "12px");
+  await expect(workbench).toHaveCSS("border-radius", "10px");
   await expect(page.getByRole("region", { name: "Executable canvas", exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("executable-inspector-layout-dark.png"), fullPage: true });
 });

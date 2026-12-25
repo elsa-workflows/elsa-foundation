@@ -87,7 +87,7 @@ export function HttpProgressiveDisclosureFixture() {
   });
 
   return (
-    <main style={{ minHeight: "100vh", padding: 16, background: "var(--studio-app-bg)", color: "var(--studio-text)" }}>
+    <main style={{ minHeight: "100vh", padding: 16, background: "var(--studio-bg)", color: "var(--studio-text)" }}>
       <aside
         className="wf-inspector"
         aria-label="Activity inspector"

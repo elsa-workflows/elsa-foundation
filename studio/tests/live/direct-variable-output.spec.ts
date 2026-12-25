@@ -17,7 +17,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
 
 test("direct graph Variable source survives Studio publication and returns the final nested child value", async ({ page }, info) => {
   test.setTimeout(180_000); page.setDefaultTimeout(15_000);
-  await page.addInitScript(() => { localStorage.setItem("elsa-studio-theme-mode", "light"); localStorage.setItem("elsa-studio-workspace-style", "linen"); });
+  await page.addInitScript(() => { localStorage.setItem("elsa-studio-theme-mode", "light"); });
   await signIn(page); const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
   async function api<T>(path: string, method = "GET", data?: unknown): Promise<T> {
     const r = await page.request.fetch(backend + path, { method, data }); const text = await r.text();

@@ -548,7 +548,7 @@ describe("StudioSparkline", () => {
   it("draws a multi-segment path stroked with the chart token for >= 2 points", () => {
     const host = mount(<StudioSparkline points={[0, 5, 2, 8]} />);
     const path = host.querySelector("path")!;
-    expect(path.getAttribute("stroke")).toBe("var(--chart-1)");
+    expect(path.getAttribute("stroke")).toBe("var(--studio-chart-1)");
     // One move + three line commands.
     expect((path.getAttribute("d")?.match(/L/g) ?? []).length).toBe(3);
   });

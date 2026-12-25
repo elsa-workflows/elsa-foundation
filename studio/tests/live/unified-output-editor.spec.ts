@@ -19,7 +19,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
 
 for (const mode of ["light", "dark"] as const) test(`unified output declaration, source recovery and exact step navigation (${mode})`, async ({ page }, info) => {
   test.setTimeout(180_000); page.setDefaultTimeout(15_000);
-  await page.addInitScript(mode => { localStorage.setItem("elsa-studio-theme-mode", mode); localStorage.setItem("elsa-studio-workspace-style", "linen"); }, mode);
+  await page.addInitScript(mode => { localStorage.setItem("elsa-studio-theme-mode", mode); }, mode);
   await signIn(page);
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
   async function api<T>(path: string, method = "GET", data?: unknown): Promise<T> {
