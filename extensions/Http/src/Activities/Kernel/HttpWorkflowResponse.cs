@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using ActivityContracts::Elsa.Activities;
 using Elsa.Activities.Http.Models;
+using Elsa.Activities.Http.Services;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 
@@ -51,15 +52,10 @@ internal static class HttpWorkflowResponse
             foreach (var (key, values) in instruction.Headers)
                 if (!key.Equals(WorkflowInstanceIdHeader, StringComparison.OrdinalIgnoreCase))
                     headers[key] = values;
-            var mediaType = !string.IsNullOrWhiteSpace(instruction.ContentType) ? instruction.ContentType
-                : instruction.Body is { ValueKind: JsonValueKind.String } ? "text/plain" : "application/json";
-            var body = instruction.Body switch
-            {
-                null or { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => null,
-                { ValueKind: JsonValueKind.String } text when mediaType.StartsWith("text/", StringComparison.OrdinalIgnoreCase) => text.GetString(),
-                { } value => value.GetRawText()
-            };
-            return new(instruction.StatusCode, mediaType, body, headers);
+            var mediaType = string.IsNullOrWhiteSpace(instruction.ContentType)
+                ? HttpResponseInstructionDelivery.InferContentType(instruction.Body)
+                : instruction.ContentType;
+            return new(instruction.StatusCode, mediaType, HttpResponseInstructionDelivery.BodyText(instruction.Body), headers);
         }
     }
 
