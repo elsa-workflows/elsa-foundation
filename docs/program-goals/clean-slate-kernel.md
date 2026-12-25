@@ -175,7 +175,7 @@ once. [Flowchart run instructions](https://github.com/elsa-workflows/elsa-founda
 
 The in-memory Embedded order StateMachine waits for payment, resumes under a replacement owner, and follows
 the approved or declined path in Balanced and Durable. The declined path waits for separate shipment and stock release
-acknowledgements. [StateMachine run instructions](../../essentials/tests/Workflows/Runtime/Statecharts/Run/README.md#order-statemachine-on-the-public-actor-foundation)
+acknowledgements. [StateMachine run instructions](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/essentials/tests/Workflows/Runtime/Statecharts/Run/README.md#order-statemachine-on-the-public-actor-foundation)
 
 A later operator increment can demonstrate inspecting and recovering a parked workflow. Publish demo readiness and
 milestone acceptance separately. Full Flowchart, provider and operator qualification follow the milestones below.

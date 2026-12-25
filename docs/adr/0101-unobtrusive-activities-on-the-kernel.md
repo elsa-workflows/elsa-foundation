@@ -456,9 +456,9 @@ structural protocol (`IRuntimeStructuralActivity` and its companions in `Elsa.Wo
 | `IRecurringEvents`: `SetAsync(key, recurrence, revision)`, `RemoveAsync(key, revision)`; `Recurrence`: `Interval` or `Cron` | Ordinary recurring publication on a registered event key, including waits and published starts. Managed recurring starts use separate controls staged from `TriggerCheck`. |
 | `ITriggerIndex`: `KeyPrefix`, `ActivityTypes`, `Check(candidates, served)`, `ApplyAsync(triggers, generation, cancellationToken)`; `ServedTrigger`: `Definition`, `Workflow`, `ActivityId`, `Type`, `LiteralInputs`, `BoundInputs`, `StartsRun`, `Start` (the resolved start description when served), `ServedStart` (the binding when reached by request); `TriggerCheck`: `Starts` (per trigger that starts a run: its start key, how it is reached: request, recurrence or publish, and the recurrence when it has one), `Refusals` | Lets a module own the indexing and conflicts of its triggers and waits. Waiting triggers reach `Check` with `StartsRun` false. The check is pure given its arguments and fixed host configuration, so it can run inside the slot transaction. `ApplyAsync` is idempotent and ordered by the host's snapshot generation. |
 
-**Left out on purpose.** Composite signals (`ISignalledComposite`) and the input inbox (`InvocationInbox`) stay
-internal surfaces of the engine that only the statechart tests use. StateMachine is cut from release 1; when it
-returns, it needs a contract addition for them, decided then.
+**Left out on purpose.** The engine has no input inbox, and composite signals (`ISignalledComposite`) are an internal
+surface that only tests use. StateMachine is cut from release 1; when it returns, it needs a contract addition for
+both, decided then.
 
 A second package, `Elsa.Activities.Testing`, holds the **conformance kit**: `ActivityConformance.Check<T>(scenario)`
 runs a scripted scenario against an activity class and fails when a rule of section 4 is broken. It makes a new

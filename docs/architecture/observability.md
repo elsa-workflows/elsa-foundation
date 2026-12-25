@@ -508,11 +508,11 @@ public sealed record ParkSelection(string Tenant, string Instance, long Creation
     and the parent's one notice. The owner's card stands as it is.
   - **The ending commit always fits** (proposed, sixth review R6-B1, seventh review R7-B1). A model's terminal state can be larger than
     its running state. Existing prototype behaviour: the live terminate runs the model's `TerminateMetadata` and
-    writes the result (`WorkflowInstance.cs` 183–190), and Native's closes every open invocation inbox
-    (`NativeModel.cs` 171–178, `InvocationLifetime.cs` 29–45), which `RegisterInbox` admits in any number
-    (`InvocationInbox.cs` 162–171). So each model exposes a pure layer 3 hook beside `TerminateMetadata`,
+    writes the result (`WorkflowInstance.cs` 183–190), and Native's closed every open invocation inbox
+    (`NativeModel.cs` 171–178, `InvocationLifetime.cs` 29–45), which `RegisterInbox` admitted in any number
+    (`InvocationInbox.cs` 162–171; deleted with the state machine experiment, so Native's growth is 0 now). So each model exposes a pure layer 3 hook beside `TerminateMetadata`,
     `TerminalGrowth(state)`: an upper bound, in bytes of its own state encoding, on how much its terminate and end
-    paths grow that state. A model with no terminal growth returns 0. Native's counts each open inbox at its
+    paths grow that state. A model with no terminal growth returns 0. Native's counted each open inbox at its
     worst-case closing cost (its `Closed` field and the receipts it finalizes). Executed in this repair
     (`experiments/Review6.Blockers`, #4798): `nt1-growth` measures it with the real `TerminateMetadata` and end-path
     close at 7 bytes per open inbox and a conservative 23 per non-final receipt (the receipt's gross growth before

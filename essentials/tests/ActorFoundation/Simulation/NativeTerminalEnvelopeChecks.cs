@@ -11,7 +11,7 @@ namespace Kernel.Sim;
 
 internal static class NativeTerminalEnvelopeChecks
 {
-    private const int InboxCount = 3_500;
+    private const int ReceiptGrowth = 24_500;
     private const int CreatorBatch = 500;
 
     internal static async Task Run(Action<bool, string> check)
@@ -44,7 +44,7 @@ internal static class NativeTerminalEnvelopeChecks
             .Add(Wf.Workflow("grandchild", TestWf.Delay("wait", 100_000)))
             .Add(Wf.Workflow("candidate", TestWf.Parallel("branches", null, Branches(mode))))
             .Add(Wf.Workflow("parent", TestWf.Dispatch("child", "candidate", wait: true, mode: mode)));
-        var model = new NativeExecutionModel(registry, new() { MaxActivitiesPerTurn = 10_000 });
+        var model = new ReceiptModel(new NativeExecutionModel(registry), run => run.Workflow == "candidate", ReceiptGrowth);
         var actor = new PublicWorkflow([model]);
         var start = await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("parent", mode));
         var parent = start.Actor ?? throw new InvalidOperationException("The Native parent was not admitted.");
@@ -73,7 +73,7 @@ internal static class NativeTerminalEnvelopeChecks
 
         await using (var initial = await Own("original"))
         {
-            await DriveUntil(initial, () => creatorBatches.Count >= 1 && Awaiting("batch-two"), maxPasses: 5_000);
+            await DriveUntil(initial, () => creatorBatches.Count >= 1 && Awaiting("batch-two"));
             await Publish("batch-two");
             await DriveUntil(initial, () => creatorBatches.Count >= 2 && Awaiting("batch-three"));
             await Publish("batch-three");
@@ -89,33 +89,23 @@ internal static class NativeTerminalEnvelopeChecks
         Report(creatorBatches.Select(batch => batch.Length).SequenceEqual([CreatorBatch, CreatorBatch, CreatorBatch]) &&
             detachedHandles.Distinct(StringComparer.Ordinal).Count() == CreatorBatch * 3 &&
             Handles(beforeRestore).Count == 1 && !Handles(beforeRestore).Intersect(detachedHandles).Any() &&
-            initialState.Mode == mode && initialState.Inboxes?.Count == InboxCount &&
-            initialState.Inboxes.Values.All(inbox => inbox.Closed is null),
-            "three authored commits issue 1,500 distinct detached creators and leave 3,500 invocation inboxes open");
+            initialState.Mode == mode && ReceiptModel.IsOpen(initialState),
+            "three authored commits issue 1,500 distinct detached creators and leave the receipt open");
 
         // Import the old checkpoint shape with the real emitted IDs after the first owner fully stops.
         var oldHandles = DurableKeyJson.WriteKeys(Handles(beforeRestore).Concat(detachedHandles));
         store.Instances[candidateId] = beforeRestore with { CustomHandles = oldHandles };
         await using var successor = await Own("successor");
 
-        var receivingFrame = initialState.Frames.Values.Single(frame => frame.Node == "inbox-0").Id;
         if (thenDelete)
-        {
-            var input = new InvocationInput(receivingFrame, "retained", "protect");
-            var admission = await ingress.SendAsync(scope, new Contract.Target.Ref(reference), "retain", InvocationInput.Kind, JsonSerializer.Serialize(input));
-            await DriveUntil(successor, () => Row(candidateId)!.Revision > beforeRestore.Revision);
-            var protectedRead = await reads.GetAsync(scope, reference);
-            Report(admission.Outcome == Contract.AdmissionOutcome.Accepted &&
-                actor.ProtectsDeletion(protectedRead!.Header, Row(candidateId)!.State, now),
-                "a real retained invocation input protects this workflow from deletion");
-        }
+            Report(actor.ProtectsDeletion((await reads.GetAsync(scope, reference))!.Header, Row(candidateId)!.State, now),
+                "the open receipt protects this workflow from deletion");
 
         var beforeGrowth = Row(candidateId)!;
         var state = State(beforeGrowth);
         var frame = state.Frames.Values.Single(candidate => candidate.Node == "padding");
-        // C1 projects the UTF-8 state, metadata, child reserve, maximum public header and Native termination growth.
-        var terminalGrowth = InboxCount * 7 + (thenDelete ? 23 : 0);
-        var atLimit = checked((int)(Envelope - RowBytes(beforeGrowth, PublicHeaderReserve) - terminalGrowth));
+        // C1 projects the UTF-8 state, metadata, child reserve, maximum public header and the model's termination growth.
+        var atLimit = checked((int)(Envelope - RowBytes(beforeGrowth, PublicHeaderReserve) - ReceiptGrowth));
         var padding = atLimit + (boundary switch
         {
             Boundary.WithoutHandleCharge => Bytes(oldHandles),
@@ -131,9 +121,9 @@ internal static class NativeTerminalEnvelopeChecks
             (oversize ? afterGrowth.State == beforeGrowth.State && growthView?.Park is not null &&
                     afterGrowth.Fault?.Contains("too large to store", StringComparison.Ordinal) == true
                 : afterGrowth.Status == InstanceStatus.Running && afterGrowth.CustomHandles == oldHandles &&
-                    RowBytes(afterGrowth, PublicHeaderReserve) + terminalGrowth == Envelope),
+                    RowBytes(afterGrowth, PublicHeaderReserve) + ReceiptGrowth == Envelope),
             oversize ? "the excess parks and preserves the previous checkpoint" : "the authored growth commits at the exact projected envelope");
-        Console.WriteLine($"{name} state bytes {Bytes(afterGrowth.State)}, retained handle bytes {Bytes(oldHandles)}, terminal growth {terminalGrowth}");
+        Console.WriteLine($"{name} state bytes {Bytes(afterGrowth.State)}, retained handle bytes {Bytes(oldHandles)}, terminal growth {ReceiptGrowth}");
 
         if (boundary == Boundary.ExcessByte) return;
 
@@ -188,21 +178,9 @@ internal static class NativeTerminalEnvelopeChecks
             var headerBytes = Bytes(terminalView.Header.TypeData)
                 + terminalView.Header.Labels.Sum(pair => Bytes(pair.Key) + Bytes(pair.Value));
             var size = RowBytes(finished, headerBytes);
-            var priorInboxes = State(afterGrowth).Inboxes!;
-            var endedInboxes = State(finished).Inboxes;
             Console.WriteLine($"{name} terminal envelope bytes {size}");
-            Report(finished.CustomHandles == oldHandles && endedInboxes?.Count == InboxCount &&
-                priorInboxes.Keys.All(key => endedInboxes.GetValueOrDefault(key)?.Closed == "cancelled") && size <= Envelope,
-                "the terminal row keeps all 3,500 inbox identities and predecessor handles, closes the inboxes and fits");
-            if (thenDelete)
-            {
-                var queued = priorInboxes[receivingFrame].Receipts["retained"];
-                var retained = endedInboxes?[receivingFrame].Receipts.GetValueOrDefault("retained");
-                Report(queued is { Status: "Queued", Retention: 3_600_000 } &&
-                    retained == (queued with { Status = "NotProcessed", Outcome = "cancelled", Clock = "workflow:end" }) &&
-                    retained is not null && endedInboxes![receivingFrame].Pending.Count == 0,
-                    "the original invocation receipt retains its identity and window and ends NotProcessed");
-            }
+            Report(finished.CustomHandles == oldHandles && ReceiptModel.IsClosed(State(finished)) && size <= Envelope,
+                "the terminal row keeps the predecessor handles, closes the receipt and fits");
         }
 
         InstanceRow? Row(string id) => store.Instances.GetValueOrDefault(id);
@@ -224,23 +202,22 @@ internal static class NativeTerminalEnvelopeChecks
         }
     }
 
-    private static async Task DriveUntil(IScopeActivation owner, Func<bool> finished, int maxPasses = 48)
+    private static async Task DriveUntil(IScopeActivation owner, Func<bool> finished)
     {
         await owner.WokenAsync(null);
-        for (var pass = 0; pass < maxPasses && !finished(); pass++) await owner.RunAsync();
+        for (var pass = 0; pass < 48 && !finished(); pass++) await owner.RunAsync();
     }
 
     private static NativeState State(InstanceRow row) => JsonSerializer.Deserialize<NativeState>(row.State)!;
     private static IReadOnlyList<string> Handles(InstanceRow row) => row.CustomHandles is { } encoded ? DurableKeyJson.ReadKeys(encoded) : [];
 
-    private static Node[] Branches(string mode) => Enumerable.Range(0, InboxCount)
-        .Select(index => Wf.Node<OpenInbox>($"inbox-{index}", (nameof(OpenInbox.Protected), index == 0)))
-        .Concat([
-            Wf.Node<Padding>("padding"),
-            TestWf.Dispatch("attached", "grandchild", wait: true, mode: mode),
-            TestWf.Sequence("old-creators", Spawn(1, mode), TestWf.Event("await-two", "batch-two"), Spawn(2, mode),
-                TestWf.Event("await-three", "batch-three"), Spawn(3, mode)),
-        ]).ToArray();
+    private static Node[] Branches(string mode) =>
+    [
+        Wf.Node<Padding>("padding"),
+        TestWf.Dispatch("attached", "grandchild", wait: true, mode: mode),
+        TestWf.Sequence("old-creators", Spawn(1, mode), TestWf.Event("await-two", "batch-two"), Spawn(2, mode),
+            TestWf.Event("await-three", "batch-three"), Spawn(3, mode)),
+    ];
 
     private static Node Spawn(int batch, string mode) => Wf.Node<DetachBatch>($"spawns-{batch}", (nameof(DetachBatch.Mode), mode));
 

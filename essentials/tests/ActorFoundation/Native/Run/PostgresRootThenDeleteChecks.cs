@@ -8,6 +8,7 @@ using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 using PublicModel = Kernel.Model.Contracts;
 using PublicActor = Kernel.WorkflowActor.WorkflowActor;
+using static Kernel.Testing.NativeTerminalFixture;
 
 namespace Kernel.Native.Run;
 
@@ -37,9 +38,9 @@ internal static class PostgresRootThenDeleteChecks
             (scope, _) => allowDelete && ReferenceEquals(scope, tenant));
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("wait", Wf.Node<PostgresRootTerminateChecks.InvocationWait>("receive")))
+            .Add(Wf.Workflow("wait", Wf.Node<Idle>("idle")))
             .Add(Wf.Workflow("approve", Wf.Node<PurchaseFlowchart.Approval>("approve")));
-        var actorType = new PublicActor([new SeededReceipt(new NativeExecutionModel(registry), reference => reference == protectedTarget)]);
+        var actorType = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry), run => run.Ref == protectedTarget)]);
 
         var remove = await Start("remove");
         var keep = await Start("keep");
@@ -63,8 +64,8 @@ internal static class PostgresRootThenDeleteChecks
         var selectedKeep = (await reads.GetAsync(tenant, keep, stop))!;
         var selectedLate = (await reads.GetAsync(tenant, endsFirst, stop))!;
         var selectedBeforeFinish = (await reads.GetAsync(tenant, finishesNaturally, stop))!;
-        Check(Json.Read<NativeState>(protectedImage.State!).Inboxes!.Values.Single().Receipts.ContainsKey("retained"),
-            "the actual Native checkpoint has a retained receipt");
+        Check(ReceiptModel.IsOpen(Json.Read<NativeState>(protectedImage.State!)),
+            "the checkpoint has an open receipt");
         Check((await Then("remove", selected)).Outcome == Contract.AdmissionOutcome.Refused,
             "terminate permission alone does not admit ThenDelete");
         allowTerminate = false;
@@ -139,12 +140,10 @@ internal static class PostgresRootThenDeleteChecks
                 "an actor ended before admission keeps its finished status and both fields of the terminal mark");
         }
         var retained = (await cold.ReadFirstRootAsync(tenant.Tenant, keep.Id, stop))!;
-        var inbox = Json.Read<NativeState>(retained.State!).Inboxes!.Values.Single();
         Check(retained.Revision == protectedImage.Revision + 1 && retained.TerminalRevision == retained.Revision &&
-            retained.TerminalAt is not null && inbox is { Closed: "cancelled", Pending.Count: 0 } &&
-            inbox.Receipts["retained"] is { Status: "NotProcessed", Clock: "workflow:end" } &&
+            retained.TerminalAt is not null && ReceiptModel.IsClosed(Json.Read<NativeState>(retained.State!)) &&
             (await cold.ReadJournalOfAsync(0, protectedImage.Actor.Id, 0, stop)).Last() is { Revision: 2 },
-            "real Native receipt protection keeps the cancelled checkpoint and its terminal journal");
+            "the receipt's protection keeps the cancelled checkpoint and its terminal journal");
         Check((await Then("remove", selected)) is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var actor } && actor == remove &&
               (await Then("new-operation", selected)).Outcome == Contract.AdmissionOutcome.Refused,
             "the retired root replays its original admission and refuses a fresh operation");
@@ -249,34 +248,5 @@ internal static class PostgresRootThenDeleteChecks
     {
         if (!pass) throw new InvalidOperationException(description);
         Console.WriteLine($"ok {description}");
-    }
-
-    // Seed an actual Native inbox receipt during fixture setup. The termination and protection hooks are unmodified.
-    internal sealed class SeededReceipt(NativeExecutionModel model, Func<Contract.ActorRef, bool> retain) :
-        PublicModel.IExecutionModel, PublicModel.IModelMetadata
-    {
-        public string Key => model.Key;
-        public Type StateType => model.StateType;
-        public int StateVersion => model.StateVersion;
-        public object CreateState(PublicModel.WorkflowStart start) => model.CreateState(start);
-        public object UpgradeState(string state, int version) => model.UpgradeState(state, version);
-        public async ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken token)
-        {
-            await model.TurnAsync(turn, token);
-            if (retain(turn.Instance.Ref) && turn.State is NativeState { Inboxes.Count: 1 } state)
-            {
-                var (frame, inbox) = state.Inboxes.Single();
-                inbox.Receipts.Add("retained", new("seeded", ++inbox.Next, Retention: inbox.Retention));
-                inbox.Pending.Add(new InvocationInput(frame, "retained", "protect", "queued payload"));
-            }
-        }
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => model.ExecuteJobAsync(job, token);
-        public Contract.RestorePlan RestoreWaits(PublicModel.InstanceInfo instance, object state) => model.RestoreWaits(instance, state);
-        public long TerminalGrowth(PublicModel.InstanceInfo instance, object state) => model.TerminalGrowth(instance, state);
-        public bool HandlesMetadata(Contract.Message message) => model.HandlesMetadata(message);
-        public ValueTask MetadataAsync(PublicModel.ITurn turn, Contract.ActorStatus status, long? endedAt, CancellationToken token) =>
-            model.MetadataAsync(turn, status, endedAt, token);
-        public void TerminateMetadata(object state) => model.TerminateMetadata(state);
-        public bool ProtectsDeletion(object state, long? endedAt, long now) => model.ProtectsDeletion(state, endedAt, now);
     }
 }

@@ -39,8 +39,10 @@ public interface IExecutionModel
 /// <summary>Model-owned terminal metadata and deletion protection.</summary>
 public interface IModelMetadata
 {
-    bool HandlesMetadata(Message message);
-    ValueTask MetadataAsync(ITurn turn, ActorStatus status, long? endedAt, CancellationToken cancellationToken);
+    /// <summary>Whether the model still takes this message after the workflow ended. Most models take none.</summary>
+    bool HandlesMetadata(Message message) => false;
+    ValueTask MetadataAsync(ITurn turn, ActorStatus status, long? endedAt, CancellationToken cancellationToken) =>
+        throw new NotSupportedException($"{GetType().Name} takes messages after the workflow ended but does not handle them.");
     void TerminateMetadata(object state);
     bool ProtectsDeletion(object state, long? endedAt, long now);
 }

@@ -49,27 +49,13 @@ public sealed class NativeModel(WorkflowRegistry registry, NativeOptions? option
     public ValueTask TurnAsync(ITurn turn, CancellationToken cancellationToken) =>
         new Burst(Registry, Options, new LegacyTurn(turn, Options), cancellationToken).RunAsync();
 
-    public bool HandlesMetadata(Message message) => Burst.HandlesMetadata(message.Kind);
-    public ValueTask MetadataAsync(ITurn turn, InstanceStatus status, CancellationToken cancellationToken)
-    {
-        var bridge = new LegacyTurn(turn, Options);
-        return turn.State is NativeState
-            ? new Burst(Registry, Options, bridge, cancellationToken, (Contract.ActorStatus)status).MetadataAsync()
-            : InvocationLifetime.Missing(bridge);
-    }
+    public bool HandlesMetadata(Message message) => false;
+    public ValueTask MetadataAsync(ITurn turn, InstanceStatus status, CancellationToken cancellationToken) => ValueTask.CompletedTask;
     public void TerminateMetadata(object state)
     {
-        if (state is NativeState native)
-        {
-            InvocationLifetime.Terminate(native, WorkflowCommitClock.Terminal, "cancelled", (Options.AdmissionFlaws & AdmissionFlaw.KeepPayload) != 0,
-                (Options.AdmissionFlaws & AdmissionFlaw.RestampCompleted) != 0);
-            LexicalScopes.Terminate(native);
-        }
+        if (state is NativeState native) LexicalScopes.Terminate(native);
     }
-    public bool ProtectsDeletion(object state, long now, ICommitClock clock) => (Options.AdmissionFlaws & AdmissionFlaw.IgnoreRetention) == 0 &&
-        ((Options.AdmissionFlaws & AdmissionFlaw.UnsafeNull) != 0
-            ? InvocationLifetime.Protected((NativeState)state, now, new LegacyReceiptClock(clock))
-            : state is NativeState native && InvocationLifetime.Protected(native, now, new LegacyReceiptClock(clock)));
+    public bool ProtectsDeletion(object state, long now, ICommitClock clock) => false;
 
     /// <summary>A Background leaf, run as a background job: its inputs were materialized in the turn that started it.</summary>
     public async ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken)

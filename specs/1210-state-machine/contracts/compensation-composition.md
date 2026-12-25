@@ -78,8 +78,8 @@ that call. Confirm, Compensate and journal handover do not acquire cross-boundar
 The actual [Compensate](../../../Essentials/src/Activities/Compensation/Activities/Compensate.cs) and
 [Confirm](../../../Essentials/src/Activities/Compensation/Activities/Confirm.cs) use normal ancestor notifications.
 The private kernel Native prototype currently has no compensation implementation or equivalent ancestor port;
-at the stated basis its [StateMachine final path](../../../essentials/tests/Workflows/Runtime/Statecharts/Native/StateMachine.cs)
-completed with default `Done`. The later [private mapping profile](../../../essentials/tests/Workflows/Runtime/Statecharts/Run/README.md#private-final-outcome-transport)
+at the stated basis its [StateMachine final path](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/essentials/tests/Workflows/Runtime/Statecharts/Native/StateMachine.cs)
+completed with default `Done`. The later [private mapping profile](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/essentials/tests/Workflows/Runtime/Statecharts/Run/README.md#private-final-outcome-transport)
 proves named single-outcome transport through ordinary Native completion, not the product declared-outcome
 references/publication contract of OD45 or this composition. B7b alone supplies neither. Reuse the authoritative mechanisms on the selected runtime and qualify the bridge before adoption;
 copying a compensation journal/engine into the spike would not prove that integration.

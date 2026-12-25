@@ -45,7 +45,6 @@ internal interface INativeTurn
     object? Memory { get; set; }
     object? Ambient { get; }
     IReadOnlyList<Contract.Message> Items { get; }
-    IReceiptClock Clock { get; }
     string? TimerWait(Contract.Message message);
     bool TargetsCurrentLife(Contract.Message message);
     string? EventWait(Contract.Message message);
@@ -99,14 +98,4 @@ internal interface INativeTurn
     }
     string EffectKey(string node, string iteration, int attempt);
     void ExternalAttempt(string frame, string node, int attempt, bool mayHaveRun);
-}
-
-internal interface IReceiptClock
-{
-    string Terminal { get; }
-    void Require();
-    string Capture();
-    long? Resolve(string reference);
-    void Release(string reference);
-    bool IsModelReference(string reference);
 }

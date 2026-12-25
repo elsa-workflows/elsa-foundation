@@ -225,8 +225,8 @@ internal static class PostgresRootStateFamilyChecks
                 image.Jobs == row.Jobs && JobRegistry.Read(row.Jobs) is [{ Generation: 0 }],
                 $"{writer} stores {prefix}wire with one issued job at revision {revision}");
             var state = Json.Read<NativeState>(RootSelfContent.Decode(row.Wire));
-            Check(state.Inboxes is null or { Count: 0 } && state.Waits.Values.Single().Kind == "job",
-                $"{writer} waits only on its job and has no inbox to grow at termination");
+            Check(state.Waits.Values.Single().Kind == "job",
+                $"{writer} waits only on its job");
             var header = DurableKeyJson.Read<Header>(row.Header);
             var reserve = Math.Max(0, TerminalHeaderBytes(header.Model, header.Definition) - Encoding.UTF8.GetByteCount(row.Header));
             var with = EfStore.StableContentBytes(prefix, row.State[prefix.Length..], row.Header, row.Wire, row.Jobs, reserve, 0);

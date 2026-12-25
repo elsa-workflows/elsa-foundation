@@ -72,7 +72,7 @@ SafetyWitness.Run();
 OwnershipWitness.Run();
 ReaderWitness.Run();
 ReadWitness.Run();
-Console.WriteLine("10/10 ordinary cross-phase scope schedules passed; StateMachine attachment, incident/retry and product/provider qualification remain separate.");
+Console.WriteLine("10/10 ordinary cross-phase scope schedules passed.");
 
 // The resource belongs to this live composite; separate ordinary phases share its declared values.
 internal sealed class ScopeSession : CompositeActivity

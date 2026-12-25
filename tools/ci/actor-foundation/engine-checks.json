@@ -102,7 +102,6 @@
     "pg-cluster-roots 4",
     "pg-cluster-crash 4",
     "pg-cluster-flowchart 4",
-    "pg-cluster-statechart 4",
     "deadlines",
     "park",
     "variants balanced",
@@ -160,7 +159,6 @@
     "--tenant-pass-check"
   ],
   "scripts": [
-    "run-statechart-preview.sh",
     "run-delay-preview.sh in-batch",
     "run-delay-preview.sh in-batch durable",
     "run-delay-preview.sh in-batch recall",
@@ -174,7 +172,6 @@
     "migrated-worker-pair-replay": "A process that another check starts.",
     "pg-cluster-flowchart-peer": "A process that another check starts.",
     "pg-cluster-peer": "A process that another check starts.",
-    "pg-cluster-statechart-peer": "A process that another check starts.",
     "pg-http-event-owner-process": "A process that another check starts.",
     "pg-http-owner-process": "A process that another check starts.",
     "pg-k12-ownership": "Needs two machines and a person who cuts the network between them.",
