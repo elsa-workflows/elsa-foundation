@@ -5,6 +5,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -28,6 +29,41 @@ public sealed class JobRetryTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_job_that_a_module_registers_runs_again_with_the_same_effect_key(bool detached)
+    {
+        await using var run = await RetriedRun.StartAsync((_, earlier) => earlier < 2 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK,
+            activity: RequestServiceCall.Type, detached: detached);
+
+        Assert.Equal(ActorStatus.Finished, (await run.WaitForEndAsync()).Status);
+
+        await run.Receiver.WaitForAsync(calls => calls.Count(call => call.Branch == "service") == 3);
+        Assert.Single(run.ServiceCalls.Select(call => call.EffectKey).Distinct());
+        Assert.Single(run.Receiver.Calls, call => call.Branch == "downstream");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, 3)]
+    [InlineData(HttpStatusCode.BadRequest, 1)]
+    public async Task The_last_failure_of_a_registered_job_faults_the_workflow(HttpStatusCode answer, int expectedCalls)
+    {
+        await using var run = await RetriedRun.StartAsync((_, _) => answer, activity: RequestServiceCall.Type);
+
+        Assert.Equal(ActorStatus.Faulted, (await run.WaitForEndAsync()).Status);
+        Assert.Equal(expectedCalls, run.ServiceCalls.Length);
+    }
+
+    [Fact]
+    public async Task A_job_that_did_its_work_does_not_run_again_when_its_result_cannot_be_saved()
+    {
+        await using var run = await RetriedRun.StartAsync((_, _) => HttpStatusCode.PartialContent, activity: RequestServiceCall.Type);
+
+        Assert.Equal(ActorStatus.Faulted, (await run.WaitForEndAsync()).Status);
+        Assert.Single(run.ServiceCalls);
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, null, 3)]
     [InlineData(HttpStatusCode.ServiceUnavailable, 2, 2)]
     [InlineData(HttpStatusCode.ServiceUnavailable, 1, 1)]
@@ -46,7 +82,7 @@ public sealed class JobRetryTests
     public async Task A_cancelled_workflow_does_not_run_its_failed_job_again()
     {
         await using var run = await RetriedRun.StartAsync((_, _) => HttpStatusCode.ServiceUnavailable, retryDelay: TimeSpan.FromSeconds(2));
-        await run.Receiver.WaitForAsync(calls => calls.Length == 1);
+        await run.WaitForRetryAsync();
 
         await run.CancelAsync();
 
@@ -81,8 +117,8 @@ public sealed class JobRetryTests
     public void The_host_changes_the_first_delay() => Assert.Equal(TimeSpan.FromSeconds(2),
         Retries(limit: null, new() { FirstDelay = TimeSpan.FromSeconds(1) }).DelayAfterFault(Activity(3, firstDelaySeconds: 10), earlierFaults: 1));
 
-    private static KernelJobRetries Retries(int? limit, JobSettings job) =>
-        new(new(64, 2, limit, new Dictionary<string, JobSettings> { [CallService.Type] = job }), NullLogger<KernelJobRetries>.Instance);
+    private static KernelJobs Retries(int? limit, JobSettings job) =>
+        new(new(64, 2, limit, new Dictionary<string, JobSettings> { [CallService.Type] = job }), [], NullLogger<KernelJobs>.Instance);
 
     private static HostedActivityRef Activity(int maxAttempts, int firstDelaySeconds)
     {
@@ -103,12 +139,12 @@ public sealed class JobRetryTests
         private KernelShellRuntime Shell => _app!.Services.GetRequiredService<KernelShellRuntime>();
 
         internal static async Task<RetriedRun> StartAsync(Func<KernelWorkerClusterTests.Call, int, HttpStatusCode> answer, int? jobAttempts = null,
-            TimeSpan? retryDelay = null)
+            TimeSpan? retryDelay = null, string activity = CallService.Type, bool detached = false)
         {
             var run = new RetriedRun(Directory.CreateTempSubdirectory("elsa-job-retry-"), new(TimeSpan.FromSeconds(60)));
             try
             {
-                await run.StartHostAsync(answer, jobAttempts, retryDelay);
+                await run.StartHostAsync(answer, jobAttempts, retryDelay, activity, detached);
                 return run;
             }
             catch
@@ -118,7 +154,8 @@ public sealed class JobRetryTests
             }
         }
 
-        private async Task StartHostAsync(Func<KernelWorkerClusterTests.Call, int, HttpStatusCode> answer, int? jobAttempts, TimeSpan? retryDelay)
+        private async Task StartHostAsync(Func<KernelWorkerClusterTests.Call, int, HttpStatusCode> answer, int? jobAttempts, TimeSpan? retryDelay,
+            string activity, bool detached)
         {
             var token = deadline.Token;
             var settings = new KernelWorkerClusterNode.Settings("host", $"Data Source={Path.Combine(directory.FullName, "runtime.db")};Pooling=False",
@@ -127,7 +164,7 @@ public sealed class JobRetryTests
             Receiver.Answer = (call, earlier) => call.Branch == "service" ? answer(call, earlier) : HttpStatusCode.OK;
             Receiver.ReleaseAll();
             await KernelWorkerClusterNode.PublishAsync(settings,
-                [KernelWorkerClusterNode.ServiceCall("jobs", Receiver.Address, PersistenceMode.Balanced)], token);
+                [KernelWorkerClusterNode.ServiceCall("jobs", Receiver.Address, PersistenceMode.Balanced, activity, detached)], token);
             _app = KernelWorkerClusterNode.Build(settings);
             await Shell.StartAsync(token);
             await _app.StartAsync(token);
@@ -146,6 +183,16 @@ public sealed class JobRetryTests
                     return (header.Status, run.Run.SubStatus);
                 await Task.Delay(20, deadline.Token);
             }
+        }
+
+        /// <summary>Waits until the failed job waits for its next attempt.</summary>
+        internal async Task WaitForRetryAsync()
+        {
+            await using var connection = new SqliteConnection($"Data Source={Path.Combine(directory.FullName, "kernel.db")};Pooling=False;Mode=ReadOnly");
+            await connection.OpenAsync(deadline.Token);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT EXISTS (SELECT 1 FROM elsa_engine_worker_assignment WHERE FailedAttempts = 1 AND AvailableAt IS NOT NULL)";
+            while (await command.ExecuteScalarAsync(deadline.Token) is not 1L) await Task.Delay(20, deadline.Token);
         }
 
         internal async Task CancelAsync()

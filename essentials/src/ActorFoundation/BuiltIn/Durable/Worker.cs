@@ -2935,7 +2935,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     if (scheduled) _options.BeforeScheduledJobCheck?.Invoke();
                     var value = await Enter().ConfigureAwait(false);
                     // Only the job workers run a job again.
-                    if (value is Kernel.Foundation.Contracts.RetryableJobFailure failure) value = failure.Result;
+                    if (value is Kernel.Foundation.Contracts.RetryableJobFailure failure) value = failure.Error is null ? failure.Result : throw failure.Error;
                     result = unbounded ? Json.Write(value) : JobResultEncoding.Value(value);
                 }
                 catch (JobResultEncoding.LimitExceeded) { error = JobResultEncoding.Error; }

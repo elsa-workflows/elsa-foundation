@@ -15,6 +15,8 @@ public sealed class RegisteredWaitEffectKeyTests
     private const string Parent = "Tests.WaitingIteration";
     private const string Child = "Tests.IterationWait";
     private const string Prefix = "iteration-wait";
+    private static readonly Activities.JobType<string, string> Attached = new("attached");
+    private static readonly Activities.JobType<string, string> Detached = new("detached");
 
     [Theory]
     [InlineData(false, false)]
@@ -94,7 +96,7 @@ public sealed class RegisteredWaitEffectKeyTests
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
             DetachedRegisteredWork = true,
             RunRegisteredLeaf = (call, token) => invoker.RunAsync(services, call, token),
-            RunRegisteredWork = (_, _, _) => ValueTask.FromResult<JsonElement?>(JsonSerializer.SerializeToElement("worked"))
+            RunRegisteredWork = (_, _, _) => ValueTask.FromResult<object?>(JsonSerializer.SerializeToElement("worked"))
         });
     }
 
@@ -140,7 +142,7 @@ public sealed class RegisteredWaitEffectKeyTests
             resumes.Add(context);
             return new(state switch
             {
-                0 => Suspend(1, Activities.Wait.ForWork("attached", null)).With(Activities.Effect.Work("detached", null)),
+                0 => Suspend(1, Activities.Wait.ForJob(Attached, "")).With(Activities.Effect.StartJob(Detached, "")),
                 1 => Suspend(2, Activities.Wait.On(Prefix + ":second")),
                 _ => Complete(payload!)
             });
