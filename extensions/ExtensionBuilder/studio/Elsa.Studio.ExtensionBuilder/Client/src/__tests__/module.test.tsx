@@ -20,9 +20,7 @@ describe("extension builder module", () => {
       label: "Extension Builder",
       path: "/extension-builder",
       order: 50,
-      iconColor: "var(--studio-nav-icon-pink)",
       placement: "admin",
-      section: "settings",
       icon: Hammer
     }]);
     expect(routes).toHaveLength(1);

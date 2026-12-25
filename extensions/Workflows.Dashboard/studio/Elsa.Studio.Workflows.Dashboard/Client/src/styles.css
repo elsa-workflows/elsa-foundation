@@ -204,8 +204,8 @@
 }
 
 .workflow-run-health__table-scroll :is(th, td) { text-align: right; white-space: nowrap; }
-/* A time range may break between its two times, so the counts beside it stay in view on a tablet. */
-.workflow-run-health__table-scroll tbody th[scope="row"] { white-space: normal; }
+/* Column names and the two times of a range may break, so every count stays in view on a tablet. */
+.workflow-run-health__table-scroll :is(thead th, tbody th[scope="row"]) { white-space: normal; }
 .workflow-run-health__table-scroll tbody th[scope="row"] > :is(span, time) { white-space: nowrap; }
 
 .workflow-run-health__table-scroll tr > :first-child {

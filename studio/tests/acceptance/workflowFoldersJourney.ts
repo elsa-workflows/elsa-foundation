@@ -51,7 +51,7 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   await page.mouse.move(0, 0);
   const table = page.getByRole("region", { name: "Workflow definitions table", exact: true });
   await expect(table.getByRole("row", { name: `Open workflow definition ${workflowName}`, exact: true })).toBeVisible();
-  // On a desktop the whole table fits beside the sidebar and the folders. A phone scrolls it sideways.
+  // On a desktop the whole table fits beside the page list and the folders. A phone scrolls it sideways.
   const expectTableFits = async () => {
     if (!phone) await expect.poll(() => table.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   };

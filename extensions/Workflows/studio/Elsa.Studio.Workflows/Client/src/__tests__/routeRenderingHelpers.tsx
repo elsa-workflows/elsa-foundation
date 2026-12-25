@@ -210,7 +210,6 @@ function featureAreaRegistry(navigation: ReturnType<typeof registry>, routes: Re
         activePathPrefix: featureArea.ownedPaths[0],
         order: featureArea.nav.order ?? featureArea.order,
         icon: featureArea.nav.icon,
-        iconColor: featureArea.nav.iconColor,
         ...copyPlacementMetadata(featureArea.nav)
       });
       for (const [index, item] of (featureArea.nav.items ?? []).entries()) {
@@ -225,7 +224,6 @@ function featureAreaRegistry(navigation: ReturnType<typeof registry>, routes: Re
           activePathPrefix: item.path,
           order: item.order ?? (featureArea.order ?? 500) + index + 1,
           icon: item.icon,
-          iconColor: item.iconColor ?? featureArea.nav.iconColor,
           ...copyPlacementMetadata(item)
         });
       }

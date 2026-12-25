@@ -1,116 +1,142 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test.use({ viewport: { width: 1440, height: 1000 } });
+test.use({ viewport: { width: 1440, height: 900 } });
 
-test("opens purpose groups and routes through nested destinations", async ({ page }) => {
+const areas = (page: Page) => page.getByRole("navigation", { name: "Areas", exact: true });
+const pages = (page: Page, area: string) => page.getByRole("navigation", { name: area, exact: true });
+
+test("shows the chosen area's pages, and a page's views inside the page", async ({ page }) => {
   await page.goto("/?mode=nav-placement");
-  for (const name of ["Build", "Operate", "Integrations"]) await expect(page.getByRole("button", { name, exact: true })).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("link", { name: "User tasks", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "More tools" })).toHaveCount(0);
-  const sidebar = page.locator(".sidebar");
-  for (const name of ["Activity definitions", "Templates", "Definitions", "Executables"]) await expect(sidebar.getByRole("link", { name, exact: true })).toBeVisible();
-  for (const name of ["Console", "Cluster settings", "Activity availability"]) await expect(sidebar.getByRole("link", { name, exact: true })).toHaveCount(0);
-  // #4903 keeps Library as a sidebar parent with child links instead of local "Library views".
-  await sidebar.getByRole("link", { name: "Templates", exact: true }).click();
-  await expect(sidebar.getByRole("link", { name: "Templates", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("navigation", { name: "Library views" })).toHaveCount(0);
-  await sidebar.getByRole("link", { name: "Definitions", exact: true }).click();
-  await expect(sidebar.getByRole("link", { name: "Definitions", exact: true })).toHaveAttribute("aria-current", "page");
-  await sidebar.getByRole("link", { name: "Executables", exact: true }).click();
-  await expect(sidebar.getByRole("link", { name: "Executables", exact: true })).toHaveAttribute("aria-current", "page");
-  await sidebar.getByRole("link", { name: "Diagnostics", exact: true }).click();
+  await expect(areas(page).getByRole("link")).toHaveText(["Home", "Build", "Operate", "Library", "Settings"]);
+  await expect(pages(page, "Library").getByRole("link", { name: "Connections", exact: true })).toHaveAttribute("aria-current", "page");
+
+  await areas(page).getByRole("link", { name: "Build", exact: true }).click();
+  await expect(pages(page, "Library")).toHaveCount(0);
+  await expect(pages(page, "Build").getByRole("link", { name: "Definitions", exact: true })).toHaveAttribute("aria-current", "page");
+  await pages(page, "Build").getByRole("link", { name: "Executables", exact: true }).click();
+  await expect(pages(page, "Build").getByRole("link", { name: "Executables", exact: true })).toHaveAttribute("aria-current", "page");
+
+  await areas(page).getByRole("link", { name: "Operate", exact: true }).click();
+  await pages(page, "Operate").getByRole("link", { name: "Diagnostics", exact: true }).click();
+  await expect(pages(page, "Operate").getByRole("link", { name: "Console", exact: true })).toHaveCount(0);
   await page.getByRole("navigation", { name: "Diagnostics views" }).getByRole("link", { name: "Structured logs", exact: true }).click();
-  await expect(sidebar.getByRole("link", { name: "Diagnostics", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(pages(page, "Operate").getByRole("link", { name: "Diagnostics", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
-test("remembers collapse choices and reveals matching destinations through search", async ({ page }) => {
+test("finds a page by name from the keyboard, and returns focus on Escape", async ({ page }) => {
   await page.goto("/?mode=nav-placement");
-  await page.getByRole("button", { name: "Build", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Agents", exact: true })).toBeHidden();
+  const trigger = page.getByRole("button", { name: "Search or jump to a page", exact: true });
+  await trigger.focus();
+  await page.keyboard.press("ControlOrMeta+k");
+  const input = page.getByRole("combobox", { name: "Page", exact: true });
+  await expect(input).toBeFocused();
+  await input.fill("no-such-page");
+  await expect(page.getByRole("dialog").getByRole("status")).toHaveText('No page matches "no-such-page".');
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await input.fill("cluster set");
+  await expect(page.getByRole("option")).toHaveText([/Cluster settings.*Settings › Runtime/]);
+  await input.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(pages(page, "Settings").getByRole("link", { name: "Cluster settings", exact: true })).toHaveAttribute("aria-current", "page");
+});
+
+test("remembers a hidden page list and leaves the width to the page", async ({ page }) => {
+  await page.goto("/?mode=nav-placement");
+  const content = page.locator("main.content");
+  const before = (await content.boundingBox())!.width;
+  await page.getByRole("button", { name: "Hide page list", exact: true }).click();
+  await expect(pages(page, "Library")).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Build", exact: true })).toHaveAttribute("aria-expanded", "false");
-  const search = page.getByRole("searchbox", { name: "Search Studio", exact: true });
-  await search.fill("Templates");
-  await expect(page.locator(".sidebar").getByRole("link", { name: "Templates", exact: true })).toBeVisible();
-  await search.fill("cluster set");
-  await expect(page.locator(".sidebar").getByRole("link", { name: "Cluster settings", exact: true })).toBeVisible();
-  await search.fill("no-such-destination");
-  await expect(page.getByRole("status")).toContainText("No destinations match");
-  await search.press("Escape");
-  await expect(search).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Show page list", exact: true })).toBeVisible();
+  expect((await content.boundingBox())!.width).toBeGreaterThan(before + 150);
 });
 
-test("focused sidebar search draws only the wrapper focus border without an inner input shadow", async ({ page }) => {
-  await page.goto("/?mode=nav-placement&appearance=dark");
-  const search = page.getByRole("searchbox", { name: "Search Studio", exact: true });
-  const wrapper = page.locator("label.sidebar-search");
-  const unfocusedBorder = await wrapper.evaluate(element => getComputedStyle(element).borderTopColor);
-  await search.focus();
-  await wrapper.evaluate(async element => {
-    await Promise.allSettled(element.getAnimations({ subtree: true }).map(animation => animation.finished));
-  });
-  const focused = await search.evaluate(element => {
-    const input = getComputedStyle(element);
-    const container = getComputedStyle(element.closest(".sidebar-search")!);
-    return {
-      inputBorderWidth: input.borderTopWidth,
-      inputOutlineStyle: input.outlineStyle,
-      inputBoxShadow: input.boxShadow,
-      wrapperBorderWidth: container.borderTopWidth,
-      wrapperBorderColor: container.borderTopColor
-    };
-  });
-  expect(focused.inputBorderWidth).toBe("0px");
-  expect(focused.inputOutlineStyle).toBe("none");
-  expect(focused.inputBoxShadow).toBe("none");
-  expect(focused.wrapperBorderWidth).toBe("1px");
-  expect(focused.wrapperBorderColor).not.toBe(unfocusedBorder);
-});
-
-for (const width of [390, 768, 1024]) test(`keeps navigation compact and keyboard reachable at ${width}px`, async ({ page }) => {
+for (const width of [320, 390, 768, 1024]) test(`opens an area's pages over the content at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   await page.goto("/?mode=nav-placement");
-  const before = await page.locator(".sidebar").boundingBox();
-  const trigger = page.getByRole("button", { name: "Build", exact: true });
-  await trigger.click();
-  await trigger.click();
-  await trigger.focus();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Workflows", exact: true })).toBeFocused();
-  const after = await page.locator(".sidebar").boundingBox();
-  expect(Math.abs(after!.height - before!.height)).toBeLessThanOrEqual(1);
-  expect(after!.height).toBeLessThan(110);
-  const overlaps = await page.locator(".sidebar .nav-section a, .sidebar .nav-group-toggle").evaluateAll(nodes => {
-    const bounds = nodes.map(node => ({ label: node.textContent?.trim(), box: node.getBoundingClientRect() })).filter(item => item.box.width > 0 && item.box.height > 0).sort((a, b) => a.box.left - b.box.left);
-    return bounds.slice(1).flatMap((item, index) => item.box.left < bounds[index].box.right - 1 ? [`${bounds[index].label} overlaps ${item.label}`] : []);
-  });
-  expect(overlaps).toEqual([]);
+  const content = (await page.locator("main.content").boundingBox())!;
+  const build = areas(page).getByRole("button", { name: "Build", exact: true });
+  await build.press("Enter");
+  await expect(build).toHaveAttribute("aria-expanded", "true");
+  await expect(pages(page, "Build").getByRole("link", { name: "Workflows", exact: true })).toBeFocused();
+  expect(await page.locator("main.content").boundingBox()).toEqual(content);
+  await page.keyboard.press("Escape");
+  await expect(build).toBeFocused();
+
+  await build.click();
+  await pages(page, "Build").getByRole("link", { name: "Agents", exact: true }).click();
+  await expect(pages(page, "Build")).toHaveCount(0);
+  await expect(build).toHaveAttribute("aria-current", "true");
+  await build.click();
+  await page.locator("main.content").click({ position: { x: content.width - 10, y: 200 } });
+  await expect(pages(page, "Build")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-for (const appearance of ["light", "dark"]) test(`${appearance} keeps group labels and spacing readable`, async ({ page }, info) => {
-  await page.goto(`/?mode=nav-placement&appearance=${appearance}`);
-  const sidebar = page.locator(".sidebar");
-  await expect(page.locator("html")).toHaveAttribute("data-theme-mode", appearance);
-  await page.evaluate(() => document.fonts.ready);
-  await expect(sidebar.getByRole("link", { name: "Connections", exact: true })).toBeVisible();
-  const groups = await sidebar.getByRole("button", { name: "Build", exact: true }).boundingBox();
-  const item = await sidebar.getByRole("link", { name: "Workflows", exact: true }).boundingBox();
-  expect(groups!.height).toBeGreaterThanOrEqual(32);
-  expect(item!.height).toBeGreaterThanOrEqual(36);
-  await page.screenshot({ path: info.outputPath(`${appearance}.png`), animations: "disabled" });
-});
-
-test("a saved desktop rail preference does not lock narrow disclosure controls open", async ({ page }) => {
+test("a phone gives navigation one bar at the bottom and lets the top bar scroll away", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => localStorage.setItem("elsa-studio-sidebar-collapsed", "true"));
   await page.goto("/?mode=nav-placement");
-  const build = page.getByRole("button", { name: "Build", exact: true });
-  await build.click();
-  await expect(build).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("link", { name: "Agents", exact: true })).toBeHidden();
-  await build.press("Enter");
-  await expect(page.getByRole("link", { name: "Agents", exact: true })).toBeVisible();
+  const bar = (await areas(page).boundingBox())!;
+  expect(bar.height).toBeLessThanOrEqual(60);
+  expect(bar.y + bar.height).toBeGreaterThanOrEqual(840);
+  for (const area of await areas(page).locator(".shell-area-button").all()) expect((await area.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.locator(".studio-page").evaluate(element => { element.style.minHeight = "2000px"; });
+  await page.locator("main.content").evaluate(element => { element.scrollTop = 400; });
+  await expect(page.locator(".topbar")).not.toBeInViewport();
+  await expect(areas(page)).toBeInViewport();
 });
 
+test("choosing Home on a phone closes the page list that is open", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?mode=nav-placement");
+  await areas(page).getByRole("button", { name: "Build", exact: true }).click();
+  await expect(pages(page, "Build")).toBeVisible();
+  await areas(page).getByRole("link", { name: "Home", exact: true }).click();
+  await expect(pages(page, "Build")).toHaveCount(0);
+});
 
+test("a settings page longer than a phone opens at its top", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto("/studio-look.html?screen=appearance");
+  await expect(page.getByRole("region", { name: "Appearance", exact: true })).toBeFocused();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await page.locator("main.content").evaluate(element => element.scrollTop)).toBe(0);
+  await expect(page.locator(".topbar")).toBeInViewport({ ratio: 1 });
+});
+
+test("a phone's top bar leads back to the page above", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/studio-shell.html?composition=sequence");
+  const back = page.locator(".topbar").getByRole("link", { name: "Definitions", exact: true });
+  await expect(back).toBeInViewport({ ratio: 1 });
+  expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await back.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
+for (const width of [720, 768, 1025]) {
+  test(`the search field leaves room for the way back at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/studio-shell.html?composition=sequence");
+    const back = page.locator(".topbar").getByRole("link", { name: "Definitions", exact: true });
+    expect(await back.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const search = (await page.getByRole("button", { name: "Search or jump to a page", exact: true }).boundingBox())!;
+    const link = (await back.boundingBox())!;
+    expect(link.x + link.width).toBeLessThanOrEqual(search.x);
+  });
+}
+
+for (const width of [390, 1440]) test(`the skip link moves past the navigation and the top bar at ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 700 });
+  await page.goto("/?mode=nav-placement");
+  await expect(areas(page)).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to content", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(() => {
+    const focused = document.activeElement!;
+    const follows = document.querySelector(".topbar")!.compareDocumentPosition(focused) & Node.DOCUMENT_POSITION_FOLLOWING;
+    return Boolean(follows && focused.closest("main"));
+  })).toBe(true);
+});

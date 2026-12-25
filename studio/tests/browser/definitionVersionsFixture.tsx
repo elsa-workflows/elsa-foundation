@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { AnonymousAuthProvider, type StudioAiContributionApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { WorkflowManagementPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/pages";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import type { WorkflowDefinitionSummary } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
@@ -142,12 +143,12 @@ export function DefinitionVersionsFixture() {
   }) as unknown as StudioAiContributionApi, []);
 
   const navigation = getStudioNavigation([
-    { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "main" },
-    { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "main" },
-    { id: "runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "main" }
+    { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "home" },
+    { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "build" },
+    { id: "runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "operate" }
   ]);
   return <AnonymousAuthProvider>
-    <ShellFrame navigation={navigation} panels={[]} path="/workflows/definitions" title="Workflows" backendBaseUrl="https://backend.example/" enabledFeatures={["Elsa.Studio.Workflows"]} onNavigate={() => undefined}>
+    <ShellFrame navigation={navigation} panels={[]} path="/workflows/definitions" title="Workflows" enabledFeatures={["Elsa.Studio.Workflows"]} onNavigate={() => undefined}>
       <WorkflowManagementPage context={context} ai={ai} propertyEditors={[]} expressionEditors={[]} runInputEditors={[]} workflowDesignerPanels={[]} />
     </ShellFrame>
   </AnonymousAuthProvider>;

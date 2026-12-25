@@ -9,7 +9,8 @@ import {
   type StudioSettingDescriptor
 } from "@elsa-workflows/studio-sdk";
 import { registerBuiltInSettingEditors } from "@elsa-workflows/studio-ui";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { HomePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/HomePage";
 import { createHomeLayoutScope, homeLayoutLocalStoragePrefix, homeLayoutRoute } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/homeLayout";
 import { register as registerWorkflowDashboard } from "../../../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/module";
@@ -29,9 +30,9 @@ const state = params.get("state") ?? "ready";
 const dark = params.get("theme") === "dark";
 const appearance = dark ? "dark" : "light";
 const moduleNavigation: StudioNavigationContribution[] = [
-  { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "main" },
-  { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "main" },
-  { id: "workflows-runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "main" }
+  { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "home" },
+  { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "build" },
+  { id: "workflows-runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "operate" }
 ];
 
 export function HomeDashboardFixture() {
@@ -46,7 +47,7 @@ export function HomeDashboardFixture() {
 
   return (
     <AuthProvider manager={manager}>
-      <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Home" backendBaseUrl="https://backend.example/" enabledFeatures={api.runtime.enabledFeatures} onNavigate={() => undefined}>
+      <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Home" enabledFeatures={api.runtime.enabledFeatures} onNavigate={() => undefined}>
         <HomePage api={api} />
       </ShellFrame>
     </AuthProvider>

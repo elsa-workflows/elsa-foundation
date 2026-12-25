@@ -1,4 +1,5 @@
 import { chromium, expect, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
+import { closeOtherTabs, expectTabCount, openPage, readActiveTab, switchToTab } from "../areaNavigation";
 import { expectedStudioDate, selectStudioTimeZone } from "./studioDateAssertions";
 import type { QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
 import { attachDashboardJson, dashboardBackend, registerDashboardCleanup, observeNativeWeaverBoundary, openQuerySection, previewQuestion, questionAction, questionBuild, questionProperties, questionTab, seedDashboardRuns, signInDashboardReader, tag, type Capture, type Resource, type Result } from "./dashboardJourneySupport";
@@ -307,31 +308,22 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await expect(visibleDateCell).toBeVisible();
       await capture(page, info, "question-records-time-zone-utc");
       await selectStudioTimeZone(page, "Europe/Amsterdam");
-      const dashboardNavigation = page.getByRole("navigation", { name: "Operate", exact: true }).getByRole("link", { name: "Dashboards", exact: true });
-      async function revealDashboardNavigation() {
-        if (!await dashboardNavigation.isVisible()) await page.getByRole("button", { name: "Operate", exact: true }).click();
-        await expect(dashboardNavigation).toBeVisible();
-      }
-      await revealDashboardNavigation();
-      await dashboardNavigation.click();
+      await openPage(page, "Operate", "Dashboards");
       await page.getByRole("dialog", { name: "Discard unsaved changes" }).getByRole("button", { name: "Cancel", exact: true }).click();
       await expectResourceLocation("questions", copied.id); await questionBuild(page); await expect(page.getByRole("combobox", { name: "Query form", exact: true })).toHaveValue("records");
       await capture(page, info, "question-navigation-cancelled");
-      const tabs = page.getByRole("tablist", { name: "Open screens", exact: true });
-      const questionTabId = await tabs.getByRole("tab", { selected: true }).getAttribute("data-tab-id"); expect(questionTabId).toBeTruthy();
-      await revealDashboardNavigation();
-      await dashboardNavigation.click({ modifiers: ["Alt"] }); await expect(page.getByRole("heading", { name: "Dashboards", level: 2, exact: true })).toBeVisible();
-      const dashboardTabId = await tabs.getByRole("tab", { selected: true }).getAttribute("data-tab-id"); expect(dashboardTabId).not.toBe(questionTabId);
-      await tabs.locator(`[data-tab-id="${questionTabId}"]`).click(); await questionBuild(page);
+      const questionTabLabel = await readActiveTab(page);
+      await openPage(page, "Operate", "Dashboards", { modifiers: ["Alt"] }); await expect(page.getByRole("heading", { name: "Dashboards", level: 2, exact: true })).toBeVisible();
+      await expectTabCount(page, 3);
+      await switchToTab(page, questionTabLabel); await questionBuild(page);
       await expect(page.getByRole("combobox", { name: "Query form", exact: true })).toHaveValue("records");
       await expect(page.getByRole("group", { name: "Columns", exact: true }).getByLabel("Run", { exact: true })).toBeChecked();
       await capture(page, info, "question-retained-tab");
-      // Close the clean parked collection so the next ordinary sidebar navigation replaces
+      // Close the clean parked collection so the next ordinary navigation replaces
       // the dirty editor and must ask its guard, rather than switching to an existing tab.
-      await tabs.locator(`[data-tab-id="${dashboardTabId}"]`).press("Delete");
-      await expect(tabs.locator(`[data-tab-id="${dashboardTabId}"]`)).toHaveCount(0);
-      await revealDashboardNavigation();
-      await dashboardNavigation.click();
+      await closeOtherTabs(page);
+      await expectTabCount(page, 1);
+      await openPage(page, "Operate", "Dashboards");
       await page.getByRole("dialog", { name: "Discard unsaved changes" }).getByRole("button", { name: "Discard changes", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Dashboards", level: 2, exact: true })).toBeVisible(); await capture(page, info, "question-navigation-confirmed");
       await page.getByRole("button", { name: "New dashboard", exact: true }).first().click();

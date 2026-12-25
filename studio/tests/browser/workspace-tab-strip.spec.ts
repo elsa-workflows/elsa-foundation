@@ -36,7 +36,6 @@ async function layout(page: Page) {
     const title = tab.querySelector<HTMLElement>(".studio-workspace-tab-title")!;
     const close = tab.querySelector<HTMLElement>(".studio-workspace-tab-close")!;
     const add = document.querySelector<HTMLElement>('[aria-label="New tab"]')!;
-    const allTabs = document.querySelector<HTMLElement>('[aria-label^="All tabs"]')!;
     const button = tab.querySelector<HTMLElement>('[role="tab"]')!;
     const background = [...document.querySelectorAll<HTMLElement>(".studio-workspace-tab")]
       .filter(candidate => candidate.getAttribute("data-active") !== "true")
@@ -57,7 +56,6 @@ async function layout(page: Page) {
       close: box(close),
       add: box(add),
       addVisible: hit(add, "New tab"),
-      allTabsVisible: hit(allTabs, allTabs.getAttribute("aria-label") ?? ""),
       background,
       accessibleName: button.getAttribute("aria-label"),
       tooltip: button.getAttribute("title")
@@ -86,20 +84,19 @@ function activeTabReadable(measured: Awaited<ReturnType<typeof layout>>) {
   expect(measured.tab.right).toBeLessThanOrEqual(measured.add.left + 1);
   expect(measured.close.right).toBeLessThanOrEqual(measured.add.left + 1);
   expect(measured.addVisible).toBe(true);
-  expect(measured.allTabsVisible).toBe(true);
   expect(measured.title.overflow).toBe("ellipsis");
   expect(measured.title.scrollWidth).toBeGreaterThan(measured.title.clientWidth);
   expect(measured.accessibleName).toBe(longTitle);
   expect(measured.tooltip).toBe(longTitle);
 }
 
-for (const width of [320, 360, 390, 768, 1440]) {
+for (const width of [768, 1440]) {
   for (const appearance of ["light", "dark"] as const) {
     test(`the active workspace tab stays readable at ${width}px ${appearance}`, async ({ page }, testInfo) => {
       await open(page, width, appearance);
       const measured = await layout(page);
       activeTabReadable(measured);
-      if (width === 320 || width === 390 || width === 768) await page.screenshot({ path: testInfo.outputPath(`workspace-tab-strip-${width}-${appearance}.png`) });
+      if (width === 768) await page.screenshot({ path: testInfo.outputPath(`workspace-tab-strip-${width}-${appearance}.png`) });
       // A coordinate click exercises the visible target without Playwright scrolling it into view.
       const { left, right, top, bottom } = measured.close;
       await page.mouse.click((left + right) / 2, (top + bottom) / 2);
@@ -110,15 +107,16 @@ for (const width of [320, 360, 390, 768, 1440]) {
 }
 
 for (const width of [320, 390]) {
-  test(`the unsaved changes notice wraps and leaves the workspace tabs usable at ${width}px`, async ({ page }) => {
+  test(`the unsaved changes notice wraps and keeps its button on the screen at ${width}px`, async ({ page }) => {
     await open(page, width, "light", "notice");
-    const measured = await layout(page);
-    activeTabReadable(measured);
-    fullyWithin(await page.getByRole("status").locator("button").evaluate(element => element.getBoundingClientRect().toJSON() as Box), { ...measured.strip, bottom: Infinity });
+    const notice = (await page.getByRole("status").boundingBox())!;
+    const dismiss = (await page.getByRole("button", { name: "Dismiss", exact: true }).boundingBox())!;
+    expect(notice.width).toBeLessThanOrEqual(width);
+    expect(dismiss.x + dismiss.width).toBeLessThanOrEqual(width);
   });
 }
 
-for (const width of [320, 360, 390]) {
+for (const width of [641, 768]) {
   for (const appearance of ["light", "dark"] as const) {
     test(`many workspace tabs stay wide enough to scroll at ${width}px ${appearance}`, async ({ page }) => {
       await open(page, width, appearance, "tabs=many");
@@ -137,10 +135,8 @@ for (const width of [320, 360, 390]) {
       await page.locator(".studio-workspace-tablist").evaluate(element => { element.scrollLeft = 0; });
       const scrolledStart = await layout(page);
       expect(scrolledStart.addVisible).toBe(true);
-      expect(scrolledStart.allTabsVisible).toBe(true);
 
-      await page.getByRole("button", { name: "All tabs (8)" }).click();
-      await page.getByRole("menuitemradio", { name: "Home" }).click();
+      await page.getByRole("tab", { name: "Home, pinned", exact: true }).click();
       await page.waitForFunction(() => {
         const tablist = document.querySelector(".studio-workspace-tablist");
         const tab = document.querySelector<HTMLElement>('.studio-workspace-tab[data-active="true"]');

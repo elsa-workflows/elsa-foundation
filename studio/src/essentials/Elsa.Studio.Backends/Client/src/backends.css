@@ -1,11 +1,9 @@
 .backend-note { margin:0; color:var(--studio-text-muted); }
 .backend-capability { font-family:var(--studio-font-mono); font-size:12px; overflow-wrap:anywhere; }
 .backend-capability small { display:block; color:var(--studio-text-muted); font-family:var(--studio-font-ui); }
-.backend-switcher { position:relative; min-width:0; }
-.backend-switcher-trigger { display:flex; width:100%; align-items:center; gap:9px; text-align:left; padding:10px; }
-.backend-switcher-trigger > span { flex:1; min-width:0; }
-.backend-switcher-trigger strong,.backend-switcher-trigger small { display:block; overflow-wrap:anywhere; }
-.backend-switcher-trigger small { color:var(--studio-text-muted); font-size:11px; }
+.backend-switcher { min-width:0; }
+.backend-switcher-trigger { display:flex; max-width:220px; align-items:center; gap:6px; white-space:nowrap; }
+.backend-switcher-trigger > span { overflow:hidden; text-overflow:ellipsis; }
 .backend-switcher-trigger svg { flex-shrink:0; }
 .backend-switcher-popover { max-width:min(310px,calc(100vw - 40px)); z-index:80; border:1px solid var(--studio-border); background:var(--studio-surface); border-radius:var(--studio-radius); box-shadow:var(--studio-shadow-sm); overflow-x:hidden; overflow-y:auto; }
 .backend-switcher-popover-content { display:flex; flex-direction:column; gap:0; }
@@ -21,6 +19,9 @@
 .backend-switcher-popover-footer { padding:8px 12px; border-top:1px solid var(--studio-border); }
 .backend-switcher-popover-manage { width:100%; text-align:center; }
 .backend-connection-notice { display:grid; gap:8px; margin-bottom:14px; }
-.sidebar-collapsed .backend-switcher-trigger > span,.sidebar-collapsed .backend-switcher-trigger > svg:last-child { display:none; }
-.studio-statusbar .backend-switcher-trigger { width:auto; max-width:320px; padding:3px 8px; }
-.studio-statusbar .backend-switcher-trigger small { display:none; }
+@media(max-width:768px) {
+  .backend-switcher-trigger > :is(span,svg:last-child) { display:none; }
+}
+@media(pointer:coarse) {
+  .backend-switcher-trigger { min-width:44px; min-height:44px; justify-content:center; }
+}

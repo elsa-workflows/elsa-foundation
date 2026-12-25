@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 // reads in full, the action group stays inside the toolbar, the title keeps room to be recognised, and the layout is
 // the one the editor's width calls for: one row from 1040px, the title and status sharing a row above the actions from
 // 660px, and a stack below that. In this fixture the editor is as wide as the window unless a case narrows it, the way
-// Studio's sidebar does.
+// Studio's page list does.
 const widths = [1600, 1280, 1150, 1100, 1040, 1039, 1024, 900, 768, 700, 660, 659, 640, 620, 600, 480, 390, 360];
 const narrowedEditors = [{ window: 1400, editor: 880 }, { window: 1400, editor: 600 }];
 const warning = "Can't paste activities from another workflow yet.";

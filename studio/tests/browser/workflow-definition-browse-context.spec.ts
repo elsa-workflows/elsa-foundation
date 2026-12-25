@@ -119,7 +119,7 @@ test("narrow keyboard users preserve workflow browse context through global sear
   await expect(page.getByRole("button", { name: "Folders", exact: true })).toBeVisible();
 });
 
-test("Recycle bin clears browse scope and remains usable in the collapsed sidebar and mobile drawer", async ({ page }) => {
+test("Recycle bin clears browse scope and remains usable in the collapsed folder list and mobile drawer", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(browseUrl);
   await expect(page.getByText("First page renewal", { exact: true })).toBeVisible();

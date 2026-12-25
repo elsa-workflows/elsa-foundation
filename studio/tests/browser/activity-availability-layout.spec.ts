@@ -124,8 +124,8 @@ for (const width of [320, 360, 390]) {
   }
 }
 
-test("wraps unavailable activities beside open details on a desktop", async ({ page }) => {
-  await open(page, "light", 1100, 900, "&short&installed");
+test("wraps unavailable activities beside open details in a narrow window", async ({ page }) => {
+  await open(page, "light", 970, 900, "&short&installed");
   await page.getByPlaceholder("Filter activities…").fill("Approval");
   await page.getByRole("button", { name: /Send Approval Reminder Email/ }).click();
   await expect(page.getByRole("complementary", { name: "Send Approval Reminder Email details", exact: true })).toBeVisible();
@@ -223,17 +223,12 @@ for (const width of [360, 390]) {
   });
 }
 
-// This fixture's page scrolls inside a fixed height below its header. In Studio's Settings the page takes its content's
-// height and .content scrolls it, so the list box has to fit .content.
-const growLikeSettings = (page: Page) => page.addStyleTag({ content: ".availability-page { height: auto; }" });
-
 for (const [width, height] of [[360, 640], [390, 844], [768, 1024]] as const) {
   test(`keeps a long list in a box the page shows whole, scrolling on its own, at ${width}×${height}`, async ({ page }) => {
     await open(page, "light", width, height);
-    await growLikeSettings(page);
     const list = page.locator(".availability-activity-list");
     await expect.poll(async () => {
-      await list.scrollIntoViewIfNeeded();
+      await list.evaluate(element => element.scrollIntoView({ block: "center" }));
       return list.evaluate(inView);
     }, { message: "The whole list box fits the page's scroll area" }).toBe(true);
     expect(await list.evaluate(element => element.scrollHeight > element.clientHeight), "The long list scrolls inside its box").toBe(true);
@@ -242,7 +237,6 @@ for (const [width, height] of [[360, 640], [390, 844], [768, 1024]] as const) {
 
 test("keeps the selected row in view beside its details' title and reason on a phone", async ({ page }) => {
   await open(page, "light", 360, 640);
-  await growLikeSettings(page);
   const list = page.locator(".availability-activity-list");
   await expect.poll(async () => {
     await list.scrollIntoViewIfNeeded();

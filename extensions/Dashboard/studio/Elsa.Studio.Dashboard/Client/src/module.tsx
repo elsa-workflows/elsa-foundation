@@ -1,5 +1,5 @@
 import React, { lazy, Suspense } from "react";
-import { ChartColumn } from "lucide-react";
+import { ChartColumn, LayoutDashboard } from "lucide-react";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { createDashboardAuthoringController } from "./native/authoring";
 import { registerDashboardWeaver } from "./native/weaverAuthoring";
@@ -11,8 +11,8 @@ export function register(api: ElsaStudioModuleApi) {
   const dashboardAuthoring = createDashboardAuthoringController(api.weaver?.clientId ?? crypto.randomUUID());
   registerDashboardWeaver(api, dashboardAuthoring);
   const requiresBackend = [{ id: "elsa.api.studio-dashboard", contractVersion: "1" }];
-  api.navigation.add({ id: "dashboards", label: "Dashboards", path: "/dashboards", order: 12, placement: "operate", requiresBackend });
-  api.navigation.add({ id: "questions", label: "Questions", path: "/questions", order: 13, placement: "operate", icon: ChartColumn, requiresBackend });
+  api.navigation.add({ id: "dashboards", label: "Dashboards", path: "/dashboards", order: 30, placement: "operate", icon: LayoutDashboard, requiresBackend });
+  api.navigation.add({ id: "questions", label: "Questions", path: "/questions", order: 31, placement: "operate", icon: ChartColumn, requiresBackend });
   for (const kind of ["dashboard", "question"] as const) {
     const collection = `/${kind}s`;
     const views = [["list", collection], ["create", `${collection}/new`], ["detail", `${collection}/:resourceId`]] as const;
