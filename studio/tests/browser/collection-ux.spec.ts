@@ -120,16 +120,18 @@ for (const width of [360, 1280]) for (const theme of ["light", "dark"]) {
 for (const width of [360, 1280]) for (const theme of ["light", "dark"]) {
   test(`Connections no-row states use the shared collection panel at ${width}px ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/collection-ux.html?view=connections&theme=${theme}`);
+    await page.route("**/connections?*", route => route.fulfill({ json: { items: [] } }));
+    await page.route("**/connections/descriptors", route => route.fulfill({ json: { types: [], schemes: [] } }));
+    await page.goto(`/?mode=connections&theme=${theme}`);
     const empty = page.locator(".studio-collection-empty");
     await expect(page.getByRole("heading", { name: "No connections yet", exact: true })).toBeVisible();
     await expect(empty).toBeVisible();
     expect((await empty.boundingBox())!.width).toBeGreaterThan(width - 64);
     expect((await empty.boundingBox())!.height).toBeGreaterThanOrEqual(140);
-    await expect(page.getByRole("button", { name: "New connection", exact: true })).toBeVisible();
-    await page.goto(`/collection-ux.html?view=connections&searched&theme=${theme}`);
-    await expect(page.getByRole("heading", { name: "No matching connections", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Clear search", exact: true })).toBeVisible();
+    await expect(empty.getByRole("button", { name: "New connection", exact: true })).toBeVisible();
+    await page.getByRole("searchbox", { name: "Search connections" }).fill("missing");
+    await expect(page.getByRole("heading", { name: "No connections match your search", exact: true })).toBeVisible();
+    await expect(empty.getByRole("button", { name: "Clear search", exact: true })).toBeVisible();
   });
 }
 

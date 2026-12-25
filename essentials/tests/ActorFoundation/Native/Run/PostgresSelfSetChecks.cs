@@ -16,7 +16,7 @@ internal static class PostgresSelfSetChecks
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         await ProductStore.PrepareAsync(Open, stop, 2);
         var ingress = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await ProductStore.EnableOwnerAsync(store, stop);
+        await store.PrepareOwnerAsync(stop);
         store.BindWorkerNode();
 
         const string tenant = "flow-set";

@@ -1,4 +1,5 @@
 using Kernel.Foundation.Contracts;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
@@ -34,9 +35,9 @@ public sealed partial class EfStore
         var type = DurableKeyJson.Write(actorType);
         var encodedLabel = definitionLabel is { } exact ? DurableKeyJson.Write(exact) : null;
         await using var db = create();
-        if (Engine is not null || !db.UsesRootTerminalSelection || !db.UsesRootParkInspection)
+        if (Engine is not null)
             throw new NotSupportedException("Retention planning requires a qualified terminal and Park projection.");
-        if (db.UsesSqliteRootRuntime)
+        if (db.Database.IsSqlite())
             return await RetentionStatements.For(db).ReadQuoteAsync(db, tenant, type, encodedLabel, before, after, asOf, token);
         if (!postgres) throw new NotSupportedException("Retention planning requires the PostgreSQL or SQLite root actor projection.");
         return await RetentionStatements.For(db).ReadQuoteAsync(db, tenant, type, encodedLabel, before, after, asOf, token);

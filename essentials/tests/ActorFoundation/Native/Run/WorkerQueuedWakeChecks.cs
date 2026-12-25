@@ -180,7 +180,7 @@ internal static partial class WorkerStagedWakeChecks
         internal TaskCompletionSource ReleaseStopRoute { get; } = Gate();
         internal TaskCompletionSource StopRouteReturned { get; } = Gate();
         public bool SupportsWorkerScopeHints => true;
-        public FoundationSelfIssuer WorkerIssuer { get; } = new(value => value, SupportsTimers: true);
+        public FoundationSelfIssuer WorkerIssuer { get; } = new(value => value);
 
         internal bool Owns(int scope) => scope != Volatile.Read(ref _withdrawn);
         internal void Withdraw(int scope) => Volatile.Write(ref _withdrawn, scope);

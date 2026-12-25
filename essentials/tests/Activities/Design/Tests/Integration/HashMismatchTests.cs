@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Reconciliation.Exceptions;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Reconciliation;
@@ -218,6 +219,67 @@ public sealed class HashMismatchTests
             () => InMemoryReconcilerHarness.BuildReconciler(store, Source(Model("same")), (DuplicateHandling)999).Reconcile(CancellationToken.None));
 
         Assert.Single(store.Versions);
+    }
+
+    /// <summary>A graph from a file holds the installed activity versions, and stays the same content after a host upgrade.</summary>
+    [Fact]
+    public async Task AGraphGetsTheInstalledActivityVersions_AndAHostUpgradeIsNoChange()
+    {
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        var graph = Model() with { Descriptor = new { root = new { activityVersionId = "Elsa.WriteLine@4.0.0" } } };
+
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(graph), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.0.1"))).Reconcile(CancellationToken.None);
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(graph), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.1.0"))).Reconcile(CancellationToken.None);
+
+        Assert.Equal("Elsa.WriteLine@4.0.1", Assert.Single(store.Versions).DescriptorPayload.GetProperty("root").GetProperty("activityVersionId").GetString());
+    }
+
+    /// <summary>After a host upgrade, a graph still accepts what an unchanged version may change: its input tier and its build metadata.</summary>
+    [Fact]
+    public async Task AGraphStoredByAnEarlierHost_StillAcceptsATierAndABuildMetadataChange()
+    {
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        var input = Input(isNullable: false);
+        var graph = Model(inputs: [input]) with { Descriptor = new { root = new { activityVersionId = "Elsa.WriteLine@4.0.0" } } };
+        var upgraded = InstalledActivities.Registry(("Elsa.WriteLine", "4.1.0"));
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(graph), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.0.1"))).Reconcile(CancellationToken.None);
+
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(graph with { Version = $"{graph.Version}+build.2" }), activityRegistry: upgraded).Reconcile(CancellationToken.None);
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(graph with { Inputs = [input with { Tier = ActivityInputTiers.Optional }] }), activityRegistry: upgraded).Reconcile(CancellationToken.None);
+
+        Assert.Equal(ActivityInputTiers.Optional, Assert.Single(Assert.Single(store.Versions).Inputs).Tier);
+    }
+
+    /// <summary>The refresh keeps the stored activity versions, so it can't be how a graph comes to require a later one.</summary>
+    [Fact]
+    public async Task AGraphStoredByAnEarlierHost_RefusesALaterActivityVersion()
+    {
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(Graph("4.0.1")), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.0.1"))).Reconcile(CancellationToken.None);
+
+        await Assert.ThrowsAsync<ActivityVersionHashMismatchException>(() =>
+            InMemoryReconcilerHarness.BuildReconciler(store, Source(Graph("4.0.2")), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.1.0"))).Reconcile(CancellationToken.None));
+
+        static ActivityVersionReconciliationModel Graph(string writeLine) =>
+            Model(inputs: []) with { Descriptor = new { root = new { activityVersionId = $"Elsa.WriteLine@{writeLine}" } } };
+    }
+
+    /// <summary>The runtime stores a version id in a 128-character column, so a longer one is refused before anything is stored.</summary>
+    [Theory]
+    [InlineData(122, true)]
+    [InlineData(123, false)]
+    public async Task AVersionIdThatNoRuntimeColumnHolds_IsRefusedByName(int keyLength, bool accepted)
+    {
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        var model = Model() with { ActivityTypeKey = new string('a', keyLength), Version = "1.0.0" };
+        var reconcile = InMemoryReconcilerHarness.BuildReconciler(store, Source(model)).Reconcile(CancellationToken.None);
+
+        if (accepted)
+            await reconcile;
+        else
+            Assert.Contains($"{model.ActivityTypeKey}@1.0.0", (await Assert.ThrowsAsync<InvalidActivityVersionReconciliationEntryException>(() => reconcile)).Message);
+
+        Assert.Equal(accepted ? 1 : 0, store.Versions.Count);
     }
 
     private static IActivityReconciliationSource Source(ActivityVersionReconciliationModel model) =>

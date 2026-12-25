@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Contracts;
+using Elsa.Serialization.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Registered = ActivityContracts::Elsa.Activities;
 
@@ -19,8 +20,6 @@ internal sealed class RegisteredScriptInvocation(IJavaScriptScriptEvaluator eval
     internal static RegisteredScriptInvocation Create(IServiceProvider scope) => Factory.Value(scope, null);
 
     private const string VariableRefusedCode = "javascript.variable.refused";
-    private static readonly JsonSerializerOptions ResultJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-
     [Registered.ActivityInput(Key = "script")]
     [JsonConverter(typeof(RegisteredScriptTextConverter))]
     public string Script { get; set; } = "";
@@ -76,7 +75,7 @@ internal sealed class RegisteredScriptInvocation(IJavaScriptScriptEvaluator eval
 
     private static Registered.ActivityTransition Complete(JsonElement? value, IReadOnlyList<string>? outcomes = null)
     {
-        var result = JsonSerializer.SerializeToElement(new RunJavaScriptResult(value), ResultJson);
+        var result = JsonSerializer.SerializeToElement(new RunJavaScriptResult(value), JsonBaseline.Options);
         return new(Registered.ActivityTransitionKind.Complete, result) { Outcomes = outcomes };
     }
 

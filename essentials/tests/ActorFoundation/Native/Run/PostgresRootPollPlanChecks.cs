@@ -89,9 +89,7 @@ internal static class PostgresRootPollPlanChecks
 
         var store = new EfStore(Open, postgres: true, fenceInBatch: true) { CommitSql = CommitSql.Owned };
         await ProductStore.PrepareAsync(Open, stop, Partitions);
-        await store.EnableRootSelfSendsAsync(stop);
-        await store.EnableRootJobsAsync(stop);
-        await store.EnableRootChildrenAsync(stop);
+        await store.PrepareOwnerAsync(stop);
         store.BindWorkerNode();
         var owned = await store.TakeAsync(Enumerable.Range(0, Partitions).ToArray(), "poll-plan", Defaults.Lease, stop);
         Check(owned.Taken.Count == Partitions, "one owner takes every partition, so its poll is the owned-set form");

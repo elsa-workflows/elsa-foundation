@@ -32,7 +32,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 : await OpenSqliteAsync(Path.Combine(directory!.FullName, "kernel.db"), scope, token);
             await using var database = open();
             var marker = await database.StoreVersions.SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-            Check(marker.Format == StoreFormat.RootFailedDeliveryRecovery, "the installed store has the shipped root format");
+            Check(marker.Format == StoreFormat.Shipped, "the installed store has the shipped root format");
             var cold = new EfStore(open, postgres);
             var runtime = new WorkflowRuntime(ingress, reads);
             var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.Parallel("root", null,
@@ -115,7 +115,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 else
                 {
                     Check(result is { Status: InstanceStatus.Faulted, ParkAt: > 0, TerminalAt: null, TerminalRevision: null } &&
-                        result.State == before.State && result.TypeData == before.TypeData && result.Fault?.Contains("terminal growth exceed", StringComparison.Ordinal) == true &&
+                        result.State == before.State && result.TypeData == before.TypeData && result.Fault?.Contains("too large to store", StringComparison.Ordinal) == true &&
                         (await reads.GetAsync(scope, reference, token)) is { Park: not null, Header.EndedAt: null },
                         "one extra byte opens Park and preserves the previous checkpoint without a terminal stamp");
                 }
@@ -129,9 +129,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             async Task<Worker> OwnAsync(string name, PublicActor actor)
             {
                 var store = new EfStore(open, postgres, inBatch) { CommitSql = CommitSql.Owned };
-                await store.EnableRootSelfSendsAsync(token);
-                await store.EnableRootJobsAsync(token);
-                await store.EnableRootChildrenAsync(token);
+                await store.PrepareOwnerAsync(token);
                 var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, rootJobHandle: store.RootJobHandle,
                     rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
@@ -199,8 +197,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, protectsStarts: false, token);
         var connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString();
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection).Options;
-        var definitions = new SqliteAdmissionDefinitions();
-        KernelDb Open() => KernelDb.ForSqliteRootRuntime(options, definitions);
+        KernelDb Open() => KernelDb.ForRoots(options);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, PublicActor.ActorType,
             (caller, _, kind) => ReferenceEquals(caller, scope) && kind == Contract.Kinds.Terminate, cancellationToken: token);
         return (Open, ingress, SqliteEmbeddedHosting.CreateFoundationReads(path));

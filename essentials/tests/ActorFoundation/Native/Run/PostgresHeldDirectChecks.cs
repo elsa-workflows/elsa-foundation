@@ -204,7 +204,7 @@ internal static class PostgresHeldDirectChecks
     internal static async Task<(DurableHost Host, Worker Worker)> PrepareAsync(EfStore source, string node,
         WorkflowRegistry registry, WorkerOptions options, CancellationToken stop)
     {
-        await ProductStore.EnableOwnerAsync(source, stop);
+        await source.PrepareOwnerAsync(stop);
         var (roots, count) = await source.BindWorkerPartitionAsync(0, stop);
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]);
         var type = new ActorAdapter(source.WorkerHeaders(roots), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,

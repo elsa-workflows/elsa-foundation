@@ -9,6 +9,17 @@ internal static class HttpWorkflowKeys
     internal const string Namespace = "http";
     internal const int MaxReadableKeyBytes = 512;
 
+    private static readonly string[] DefaultMethods = ["GET"];
+
+    /// <summary>The methods an endpoint accepts, in one order and each once; GET when none is authored.</summary>
+    internal static IReadOnlyList<string> Methods(IEnumerable<string>? authored) =>
+        authored?.Select(method => method.Trim().ToUpperInvariant()).Distinct().Order(StringComparer.Ordinal).ToArray() is { Length: > 0 } methods
+            ? methods
+            : DefaultMethods;
+
+    /// <summary>The one key of a start: an endpoint with several methods is still a single start.</summary>
+    internal static string Start(IReadOnlyList<string> methods, string path) => Literal(string.Join(',', methods), path);
+
     internal static string Literal(string method, string path) =>
         Make(method, ':', path.Trim().Trim('/').ToLowerInvariant());
 

@@ -208,7 +208,7 @@ internal static partial class KernelAuthoredEventChecks
             await sqlite.InstallAsync(token);
             var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = path, Pooling = false }.ConnectionString).Options;
-            KernelDb Open() => KernelDb.ForSqliteRootShipped(options);
+            KernelDb Open() => KernelDb.ForRoots(options);
             var bounded = authorizeOperator is not null && deduplicationWindow is { } window
                 ? SqliteEmbeddedHosting.CreateRequests(path, node, model.Type, window, protectRootStart: protectsStarts ? Protect : null)
                 : null;

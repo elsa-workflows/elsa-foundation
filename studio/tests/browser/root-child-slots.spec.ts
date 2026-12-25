@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { ActivityNode } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import type { ActivityNode } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 test("root If slots preserve siblings, nested edits, breadcrumbs and history", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 });

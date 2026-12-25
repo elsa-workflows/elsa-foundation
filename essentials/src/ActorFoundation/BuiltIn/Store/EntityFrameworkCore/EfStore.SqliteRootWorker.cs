@@ -10,23 +10,22 @@ public sealed partial class EfStore
     private void RequireQualifiedRootWriter()
     {
         using var db = create();
-        // A profile whose journal ranges its writer writes has no projection on the EF SaveChanges path.
-        if (Engine is null && postgres && (OwnedCommit || !db.UsesRootSequencedJournal)) return;
-        if (Engine is not null || !(db.UsesSqliteRootRuntime || postgres) || !OwnedCommit)
-            throw new NotSupportedException("Qualified checkpoints require PostgreSQL or the owned SQLite root writer, and the owned writer where it writes the sequenced journal.");
+        if (Engine is null && postgres && OwnedCommit) return;
+        if (Engine is not null || !(db.Database.IsSqlite() || postgres) || !OwnedCommit)
+            throw new NotSupportedException("Qualified checkpoints require PostgreSQL or the owned SQLite root writer.");
     }
 
     internal WorkerRoots BindSqliteWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null)
     {
         using var db = create();
-        if (!db.UsesSqliteRootRuntime || postgres || Engine is not null || !OwnedSetsAvailable)
+        if (!db.Database.IsSqlite() || postgres || Engine is not null || !OwnedSetsAvailable)
             throw new NotSupportedException("A SQLite root node requires the shipped context and owned commits.");
         // Ended roots settle their physical FIFO without a model, including actors that withhold by header alone.
         return InstallWorkerScope(new(null, [], discover: true) { AuthoredWithholds = withholds, SettlesEndedMailbox = true });
     }
 
     // The discovered birth join already limits creators to their exact tenant/reference envelope.
-    private static string SqliteRootPollScope(bool includeParkArrivals, bool recovery, bool authoredCohort)
+    private static string SqliteRootPollScope(bool recovery, bool authoredCohort)
     {
         var withheld = authoredCohort ? $"""
             OR (m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" GLOB 'operator/*' AND {SqliteCohortDecision})
@@ -42,7 +41,7 @@ public sealed partial class EfStore
                     AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant"
                     AND NOT i."Retired" AND (i."FoundationParkAt" IS NULL OR
                         m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Id" GLOB 'operator/*'
-                        {(includeParkArrivals ? """OR (m."InboxScope" IN (/*park-input-scopes*/) AND i."FoundationParkClearing" IS NULL AND m."ReplyTo" IS NULL)""" : "")})
+                        OR (m."InboxScope" IN (/*park-input-scopes*/) AND i."FoundationParkClearing" IS NULL AND m."ReplyTo" IS NULL))
                     {cohort} /*root-child-visible*/)
             AND (m."Id" NOT GLOB 'operator/*' OR ({SqliteSupportedOperator("m.", recovery)}))))
         /*root-child-ledger*/
@@ -72,15 +71,15 @@ public sealed partial class EfStore
     }
 
     internal static Task<bool> SqliteHeldOperatorCapacityReachedAsync(KernelDb db, string actor, int partition, CancellationToken token) =>
-        db.Database.SqlQuery<bool>(WithSqliteOperatorPredicate(db, $"""
+        db.Database.SqlQuery<bool>(WithSqliteOperatorPredicate($"""
             SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {actor} AND "Partition" = {partition}
                 AND "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND NOT "Done" AND "ReplyTo" IS NOT NULL
                 AND (/*supported-operator*/) LIMIT 1 OFFSET {PostgresRootAdmission.HeldReplyLimit - 1}) AS "Value"
             """)).SingleAsync(token);
 
-    private static FormattableString WithSqliteOperatorPredicate(KernelDb db, FormattableString sql) =>
+    private static FormattableString WithSqliteOperatorPredicate(FormattableString sql) =>
         FormattableStringFactory.Create(
-            sql.Format.Replace("/*supported-operator*/", SqliteSupportedOperator("", db.UsesRootParkRecovery), StringComparison.Ordinal), sql.GetArguments());
+            sql.Format.Replace("/*supported-operator*/", SqliteSupportedOperator("", true), StringComparison.Ordinal), sql.GetArguments());
 
     private async Task<IReadOnlyList<InstanceRow>> LoadSqliteWorkerRootsAsync(KernelDb db, WorkerRoots scope,
         IReadOnlyCollection<string> ids, CancellationToken token)
@@ -104,7 +103,7 @@ public sealed partial class EfStore
                 AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant" AND NOT i."Retired"
             ORDER BY request.key
             """)).ToListAsync(token);
-        return MaterializeWorkerRoots(db, scope, rows, actors.Length);
+        return MaterializeWorkerRoots(scope, rows, actors.Length);
     }
 
     // The worker's pending creator read, on a context of its own (RootWorkerStatements).
@@ -119,7 +118,7 @@ public sealed partial class EfStore
     {
         await RequireSqliteOperationalFormatAsync(db, token);
         var row = await ReadSqliteCreatorAsync(db, tenant, reference, fingerprint: null, token);
-        return row is null ? null : DecodeSqliteCreator(row, db.UsesRootChildren);
+        return row is null ? null : DecodeSqliteCreator(row, true);
     }
 
     internal static Message DecodeSqliteCreator(MessageEntity row, bool children)
@@ -154,12 +153,12 @@ public sealed partial class EfStore
         var pending = parked
             ? await ReadSqliteCreatorAsync(db, checkpoint.Tenant, checkpoint.Reference, fingerprint, token)
             : await ConsumeSqliteCreatorAsync(db, checkpoint, fingerprint, token);
-        if (pending is null || !checkpoint.MatchesCreator(DecodeSqliteCreator(pending, db.UsesRootChildren))) return false;
+        if (pending is null || !checkpoint.MatchesCreator(DecodeSqliteCreator(pending, true))) return false;
         if (parked && !await KeepSqliteParkInputsAsync(db, pending.Target, pending.Partition, 0, [pending.Id], ParkKeepReason.Consumed, token))
             return false;
 
-        var ended = !parked && db.RootStateFamily.Ends(checkpoint.Row.Status);
-        var family = RootStatePrefix(db);
+        var ended = !parked && RootState.Ends(checkpoint.Row.Status);
+        var family = RootState.Prefix;
         var revision = checkpoint.JournalRevision;
         FormattableString update = $"""
             UPDATE "Instances" SET "FoundationReference" = {checkpoint.Reference}, "FoundationTenant" = {checkpoint.Tenant},
@@ -199,18 +198,17 @@ public sealed partial class EfStore
 
     internal static async Task<bool> BindSqliteRootTurnAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
     {
-        var timedFault = turn.Status == InstanceStatus.Faulted && db.RootStateFamily.Ends(turn.Status);
+        var timedFault = turn.Status == InstanceStatus.Faulted;
         // A Cancelled end comes from a Terminate, a parent's child input, or the model's own step Cancel on ordinary inputs (#6739).
-        var terminated = db.UsesRootTermination && turn.Status == InstanceStatus.Cancelled &&
-            (turn.OperatorTermination || db.UsesRootChildren && turn.Inputs is [{ FoundationRootChildInput: true }] ||
+        var terminated = turn.Status == InstanceStatus.Cancelled &&
+            (turn.OperatorTermination || turn.Inputs is [{ FoundationRootChildInput: true }] ||
                 turn.Inputs.All(input => input.Operator is null));
         if (turn.Status is not (InstanceStatus.Running or InstanceStatus.Finished) && !timedFault && !terminated ||
             turn.Current.Suspended && !terminated || turn.OperatorSuspension is not null ||
-            !turn.TimedJob && turn.JobCompletion is not null ||
-            (turn.Issue is not null || turn.Recalls is not null) && !db.UsesRootSelfProtocol)
+            !turn.TimedJob && turn.JobCompletion is not null)
             throw new NotSupportedException("The staged SQLite root worker supports ordinary and timed job checkpoints.");
 
-        var family = RootStatePrefix(db);
+        var family = RootState.Prefix;
         var ended = turn.Status != InstanceStatus.Running;
         var terminalHeader = ended ? 0 : RootTerminalHeaderBytes(turn.Current.Model, turn.Current.Definition);
         var reserve = Math.Max(0, terminalHeader - Encoding.UTF8.GetByteCount(turn.Header));
@@ -247,7 +245,7 @@ public sealed partial class EfStore
                 DELETE FROM "Messages" WHERE "InboxScope" = {RootSelfScope}
                     AND "Id" IN (SELECT value FROM json_each({Json.Write(recalls)}))
                     AND "Target" = {actor.Id} AND "Sender" = {actor.Id} AND "Partition" = {home}
-                        AND ("Kind" = {RootSelfWire} OR {db.UsesRootPrivateParkInputs} AND "Kind" = {RootSelfTimerWire})
+                        AND "Kind" IN ({RootSelfWire}, {RootSelfTimerWire})
                         AND "EventMatch" IS NULL AND "KeepUntil" IS NULL AND NOT "Done"
                 """, token);
         if (turn.SettledJobs is { Length: > 0 } jobIds && !await DeleteRootTimedRowsAsync(db, actor, jobIds, token)) return false;
@@ -280,25 +278,24 @@ public sealed partial class EfStore
             key.Scope != InboxKey.FoundationOccurrenceScope && (issue is null || SelfActor(key) != actor.Id))) return false;
         if (expected.Count == 0) return true;
         var home = new InstanceRef(actor.Id).Partition;
-        var includePrivate = issue is not null || db.UsesRootPrivateParkInputs && parked && !suspended;
+        var includePrivate = issue is not null || parked && !suspended;
         FormattableString ready = $"""
             SELECT m.* FROM "Messages" m WHERE "Target" = {actor.Id} AND "Partition" = {home}
                 AND ("InboxScope" = {InboxKey.FoundationOccurrenceScope} OR {includePrivate} AND "InboxScope" = {RootSelfScope})
                 AND "EventMatch" IS NULL AND NOT "Done"
                 AND "Due" <= /*sqlite-root-clock*/ AND (NOT {suspended} OR "Id" GLOB 'operator/*' /*root-child-terminate*/)
-                AND (NOT {parked && db.UsesRootParkArrivals} OR "ReplyTo" IS NULL OR "Id" GLOB 'operator/*')
+                AND (NOT {parked} OR "ReplyTo" IS NULL OR "Id" GLOB 'operator/*')
                 AND ("Id" NOT GLOB 'operator/*' OR (/*supported-operator*/)) /*released-cohort*/ /*root-child-selection*/
             ORDER BY "Seq" LIMIT {expected.Count}
             """;
-        var cohort = db.UsesRootParkRecovery && !parked && !suspended
-            ? $"""AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {RootReleasedCohortFilter(db)})"""
+        var cohort = !parked && !suspended
+            ? $"""AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {RootReleasedCohortFilter()})"""
             : "";
-        var childTerminate = db.UsesRootChildren && suspended ? $"""
+        var childTerminate = suspended ? $"""
             OR EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
                 AND {RootChildTerminatePredicate("m", "i")})
             """ : "";
-        var childSelection = !db.UsesRootChildren ? ""
-            : expected.Any(key => key.Id.StartsWith(ChildCascadePrefix(reference), StringComparison.Ordinal)) ? $"AND {RootChildCascadeRow}"
+        var childSelection = expected.Any(key => key.Id.StartsWith(ChildCascadePrefix(reference), StringComparison.Ordinal)) ? $"AND {RootChildCascadeRow}"
             : parked ? $"""
                 AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition"
                     AND {RootChildParkInputs("m", "i")})
@@ -306,7 +303,7 @@ public sealed partial class EfStore
         var selection = ready.Format.Replace("/*released-cohort*/", cohort, StringComparison.Ordinal)
             .Replace("/*root-child-terminate*/", childTerminate, StringComparison.Ordinal)
             .Replace("/*root-child-selection*/", childSelection, StringComparison.Ordinal);
-        var eligible = WithSqliteOperatorPredicate(db, UseSqliteRootClock(FormattableStringFactory.Create(selection, ready.GetArguments())));
+        var eligible = WithSqliteOperatorPredicate(UseSqliteRootClock(FormattableStringFactory.Create(selection, ready.GetArguments())));
         var rows = await db.Messages.FromSqlInterpolated(eligible).AsNoTracking().ToListAsync(token);
         if (issue is null && rows.Any(row => row.InboxScope == RootSelfScope))
             return false;

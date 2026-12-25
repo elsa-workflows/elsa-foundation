@@ -21,16 +21,16 @@ internal static class PostgresPreviewLifetimeChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL fixture database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => new(options);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WaitingActor.Name, protectsStarts: false);
+        PostgresDirectRequests Requests(string node) => PostgresPreviewHosting.CreateRequests(Open, node, WaitingActor.Name);
         await using var observer = Open();
         if (!await PostgresFixtureDatabase.IsEmptyAsync(observer, token))
             throw new InvalidOperationException("The host lifetime fixture requires an empty PostgreSQL database.");
         var store = new EfStore(Open, postgres: true);
-        await store.CreateAsync(1);
-        await store.InstallPreviewRootSchemaAsync(token);
+        await ProductStore.PrepareAsync(observer, token);
         var scope = EmbeddedTenant.Bind("host-lifetime");
-        var ingress = await store.OpenPreviewRootIngressAsync(WaitingActor.Name, TimeSpan.FromHours(1), token);
-        var reads = await store.OpenPreviewRootReadsAsync(cancellationToken: token);
+        var ingress = new PostgresRootIngress(new(Open, TimeSpan.FromHours(1)), WaitingActor.Name);
+        var reads = await ProductStore.OpenReadsAsync(store, Open, token);
         var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(WaitingActor.Name, "fixture")),
             "start", Contract.Kinds.Start, cancellationToken: token);
         Require(start is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the first root is admitted");
@@ -176,7 +176,7 @@ internal static class PostgresPreviewLifetimeChecks
             var held = new WaitingActor();
             var escalations = 0;
             var service = new PostgresPreviewHostedService(Open, name, held, _ => Interlocked.Increment(ref escalations),
-                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25) });
+                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25) }, requests: Requests(name));
             using var application = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             Task? first = null;
             try
@@ -332,7 +332,7 @@ internal static class PostgresPreviewLifetimeChecks
         void CheckLoopErrorRepeat()
         {
             var log = new RecordingLogger();
-            var service = new PostgresPreviewHostedService(Open, "loop-error-repeat", new WaitingActor(false), Environment.FailFast, logger: log);
+            var service = new PostgresPreviewHostedService(Open, "loop-error-repeat", new WaitingActor(false), Environment.FailFast, logger: log, requests: Requests("loop-error-repeat"));
             var repeated = new InvalidOperationException("injected loop error, rethrown as the same instance");
             service.NodeFault(repeated);
             repeated.Data["SuppressedRepeats"] = 3L;     // as the node sets it on the report after the window
@@ -352,7 +352,7 @@ internal static class PostgresPreviewLifetimeChecks
             var second = new InvalidOperationException("injected second shutdown fault");
             var log = new RecordingLogger();
             var service = new PostgresPreviewHostedService(Open, "aggregate-once", new WaitingActor(false), Environment.FailFast,
-                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25) }, log) { AfterNodeStop = () => throw new AggregateException(first, second) };
+                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25) }, log, requests: Requests("aggregate-once")) { AfterNodeStop = () => throw new AggregateException(first, second) };
             await service.StartAsync(token);
             try { await service.StopAsync(token); }
             catch (Exception) when (!token.IsCancellationRequested) { }
@@ -374,7 +374,7 @@ internal static class PostgresPreviewLifetimeChecks
             var held = new WaitingActor();
             var log = new RecordingLogger();
             var service = new PostgresPreviewHostedService(Open, name, held, _ => { },
-                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25), DisposeDeadline = TimeSpan.FromMilliseconds(500) }, log);
+                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25), DisposeDeadline = TimeSpan.FromMilliseconds(500) }, log, requests: Requests(name));
             using var application = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             Task? first = null;
             try
@@ -405,7 +405,7 @@ internal static class PostgresPreviewLifetimeChecks
             var fault = new InvalidOperationException("injected shutdown fault outside the node");
             var log = new RecordingLogger();
             var service = new PostgresPreviewHostedService(Open, "shutdown-fault", new WaitingActor(false), Environment.FailFast,
-                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25) }, log) { AfterNodeStop = () => throw fault };
+                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25) }, log, requests: Requests("shutdown-fault")) { AfterNodeStop = () => throw fault };
             await service.StartAsync(token);
             Exception? reported = null;
             try { await service.StopAsync(token); }
@@ -421,7 +421,7 @@ internal static class PostgresPreviewLifetimeChecks
         {
             Exception? refused = null;
             try { _ = new PostgresPreviewHostedService(Open, "negative-deadline", new WaitingActor(false), Environment.FailFast,
-                new LoopOptions { DisposeDeadline = TimeSpan.FromSeconds(-5) }); }
+                new LoopOptions { DisposeDeadline = TimeSpan.FromSeconds(-5) }, requests: Requests("negative-deadline")); }
             catch (Exception error) { refused = error; }
             Require(refused is ArgumentOutOfRangeException, $"a negative dispose deadline is refused when the hosted service is made ({refused?.GetType().Name ?? "accepted"})");
         }
@@ -436,7 +436,7 @@ internal static class PostgresPreviewLifetimeChecks
             var held = new WaitingActor();
             var log = new RecordingLogger();
             var service = new PostgresPreviewHostedService(Open, name, held, Environment.FailFast,
-                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25), DisposeDeadline = TimeSpan.FromSeconds(30) }, log);
+                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25), DisposeDeadline = TimeSpan.FromSeconds(30) }, log, requests: Requests(name));
             Exception? reported = null, again = null;
             try
             {
@@ -470,7 +470,7 @@ internal static class PostgresPreviewLifetimeChecks
             var held = new WaitingActor();
             var escalation = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             var service = new PostgresPreviewHostedService(Open, name, held, reason => escalation.TrySetResult(reason),
-                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25), DisposeDeadline = TimeSpan.FromMilliseconds(500) });
+                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25), DisposeDeadline = TimeSpan.FromMilliseconds(500) }, requests: Requests(name));
             using var application = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             Task? stopping = null;
             try
@@ -505,12 +505,18 @@ internal static class PostgresPreviewLifetimeChecks
                 // A preflight that stays blocked keeps the killed stop from finishing: past the grace, the policy runs.
                 var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var service = new PostgresPreviewHostedService(() =>
+                var blocks = false;
+                KernelDb OpenBlocked()
                 {
+                    if (!Volatile.Read(ref blocks)) return Open();
                     entered.TrySetResult();
                     release.Task.GetAwaiter().GetResult();
                     return Open();
-                }, name, new WaitingActor(false), reason => escalation.TrySetResult(reason), loop);
+                }
+                var service = new PostgresPreviewHostedService(OpenBlocked, name, new WaitingActor(false),
+                    reason => escalation.TrySetResult(reason), loop,
+                    requests: PostgresPreviewHosting.CreateRequests(OpenBlocked, name, WaitingActor.Name));
+                Volatile.Write(ref blocks, true);
                 var starting = service.StartAsync(token);
                 try
                 {
@@ -529,7 +535,7 @@ internal static class PostgresPreviewLifetimeChecks
             Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, $"the {name} probe admits an independent root");
             var held = new WaitingActor();
             var log = new RecordingLogger();
-            var prompt = new PostgresPreviewHostedService(Open, name, held, reason => escalation.TrySetResult(reason), loop, log);
+            var prompt = new PostgresPreviewHostedService(Open, name, held, reason => escalation.TrySetResult(reason), loop, log, requests: Requests(name));
             try
             {
                 await prompt.StartAsync(token);
@@ -568,12 +574,18 @@ internal static class PostgresPreviewLifetimeChecks
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var escalation = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             var startupLog = new RecordingLogger();
-            await using var service = new PostgresPreviewHostedService(() =>
+            var blocks = false;
+            KernelDb OpenBlocked()
             {
+                if (!Volatile.Read(ref blocks)) return Open();
                 entered.TrySetResult();
                 release.Task.GetAwaiter().GetResult();
                 return Open();
-            }, "lifetime-startup", new WaitingActor(false), reason => escalation.TrySetResult(reason), logger: startupLog);
+            }
+            await using var service = new PostgresPreviewHostedService(OpenBlocked, "lifetime-startup", new WaitingActor(false),
+                reason => escalation.TrySetResult(reason), logger: startupLog,
+                requests: PostgresPreviewHosting.CreateRequests(OpenBlocked, "lifetime-startup", WaitingActor.Name));
+            Volatile.Write(ref blocks, true);
             var starting = service.StartAsync(token);
             try
             {
@@ -594,11 +606,15 @@ internal static class PostgresPreviewLifetimeChecks
         async Task CheckStartupRetryAsync()
         {
             var attempts = 0;
-            await using var service = new PostgresPreviewHostedService(() =>
+            var fails = false;
+            KernelDb OpenOnRetry()
             {
-                if (Interlocked.Increment(ref attempts) == 1) throw new IOException("Fixture startup failure.");
+                if (fails && Interlocked.Increment(ref attempts) == 1) throw new IOException("Fixture startup failure.");
                 return Open();
-            }, "lifetime-retry", new WaitingActor(false), Environment.FailFast);
+            }
+            await using var service = new PostgresPreviewHostedService(OpenOnRetry, "lifetime-retry", new WaitingActor(false), Environment.FailFast,
+                requests: PostgresPreviewHosting.CreateRequests(OpenOnRetry, "lifetime-retry", WaitingActor.Name));
+            fails = true;
             try
             {
                 await service.StartAsync(token);
@@ -636,7 +652,7 @@ internal static class PostgresPreviewLifetimeChecks
             var builder = Host.CreateEmptyApplicationBuilder(new());
             builder.Logging.ClearProviders();
             builder.Services.AddHostedService(_ => new PostgresPreviewHostedService(Open, node, actor, endProcess ?? Environment.FailFast,
-                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25) }));
+                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(25) }, requests: Requests(node)));
             return builder.Build();
         }
 

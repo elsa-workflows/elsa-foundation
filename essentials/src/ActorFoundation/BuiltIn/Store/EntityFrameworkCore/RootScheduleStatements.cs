@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -8,26 +9,16 @@ namespace Kernel.EntityFramework;
 /// </summary>
 internal abstract class RootScheduleStatements
 {
-    internal sealed record LineageMember(bool SourceReady, string? Tenant, string? RootReference, bool? Retired);
-    internal sealed record OwnerMode(bool SourceReady, int? Singleton, string? ScheduleActor);
-    internal sealed record InventoryRow(bool SourceReady, string? Key, string? Definition, string? Reference, string? ActorType,
-        string? BirthTenant, string? BirthActor, int? BirthPartition, long? BirthCreation, string? BirthCreator);
-    internal sealed record OccurrenceBirth(bool SourceReady, string? Reference, string? Tenant, string? Actor, int? Partition,
-        long? Creation, string? Creator, string? Fingerprint, bool HasLineage, bool Retired);
+    internal sealed record LineageMember(string Tenant, string RootReference, bool Retired);
+    internal sealed record OwnerMode(string? ScheduleActor);
 
     internal static RootScheduleStatements For(KernelDb db) =>
         db.Database.IsNpgsql() ? PostgresRootScheduleStatements.Instance
         : db.Database.IsSqlite() ? SqliteRootScheduleStatements.Instance
         : throw new NotSupportedException("Managed schedules have no statements for this database engine.");
 
-    /// <summary>
-    /// The lineage table as a statement names it to reach the lineage's own rows. PostgreSQL excludes inheritance children, which
-    /// can attach after the catalog check without a conflicting lock on the parent.
-    /// </summary>
-    internal abstract string LineageTable { get; }
-
-    /// <summary>The lineage row of the root reference, if any, with whether the owned commit source is ready.</summary>
-    internal abstract Task<LineageMember> ReadLineageMemberAsync(KernelDb db, string reference, CancellationToken token);
+    /// <summary>The lineage row of the root reference, if any.</summary>
+    internal abstract Task<LineageMember?> ReadLineageMemberAsync(KernelDb db, string reference, CancellationToken token);
 
     /// <summary>Adds the children to the lineage of <paramref name="rootReference"/>. Returns the number of rows inserted.</summary>
     internal abstract Task<int> InsertLineageChildrenAsync(KernelDb db, string tenant, string rootReference, string[] childReferences,
@@ -41,47 +32,26 @@ internal abstract class RootScheduleStatements
         long position, CancellationToken token);
 
     /// <summary>Binds an unbound owner mode to <paramref name="expected"/>. A bound mode is left as it is.</summary>
-    internal abstract Task BindOwnerModeAsync(KernelDb db, string expected, Func<FormattableString, FormattableString>? bindSource,
-        CancellationToken token);
+    internal abstract Task BindOwnerModeAsync(KernelDb db, string expected, CancellationToken token);
 
-    /// <summary>
-    /// The tenant's schedule root for the key with its birth, if any, with whether the schedule source is ready. The single row
-    /// names no key when there is none.
-    /// </summary>
-    internal abstract Task<InventoryRow> FindRootAsync(KernelDb db, string tenant, string key,
-        Func<FormattableString, FormattableString>? bindSource, CancellationToken token);
+    /// <summary>The tenant's schedule root for the key with its birth, if any.</summary>
+    internal abstract Task<StoredScheduleRoot?> FindRootAsync(KernelDb db, string tenant, string key, CancellationToken token);
 
-    /// <summary>
-    /// Up to <paramref name="take"/> of the tenant's schedule roots of the definition after <paramref name="firstKey"/> in key
-    /// order, with their births. Every row carries whether the schedule source is ready; with no root the single row names no key.
-    /// </summary>
-    internal abstract Task<List<InventoryRow>> ListRootsAsync(KernelDb db, string tenant, string definition, string firstKey, int take,
-        Func<FormattableString, FormattableString>? bindSource, CancellationToken token);
+    /// <summary>The last control applied to the tenant's key, if any.</summary>
+    internal abstract Task<ScheduleControlMark?> ReadControlAsync(KernelDb db, string tenant, string key, CancellationToken token);
 
-    /// <summary>The tenant's control watermark for the key, if any, with whether the schedule source is ready.</summary>
-    internal abstract Task<RootScheduleControls.Watermark> ReadControlAsync(KernelDb db, string tenant, string key,
-        Func<FormattableString, FormattableString>? bindSource, CancellationToken token);
+    /// <summary>Writes the first control of the key. Returns 0 when one exists.</summary>
+    internal abstract Task<int> InsertControlAsync(KernelDb db, ScheduleControlMark next, CancellationToken token);
 
-    /// <summary>Writes the first control watermark for the key. Returns 0 when one exists or the source is not ready.</summary>
-    internal abstract Task<int> InsertControlAsync(KernelDb db, string tenant, string actorType, ScheduleControlIntent intent,
-        string fingerprint, string? reference, Func<FormattableString, FormattableString>? bindSource, CancellationToken token);
-
-    /// <summary>
-    /// Moves the control watermark from <paramref name="prior"/> to the intent's later revision. Returns 0 when the watermark has
-    /// changed since <paramref name="prior"/> was read or the source is not ready.
-    /// </summary>
-    internal abstract Task<int> AdvanceControlAsync(KernelDb db, string tenant, string actorType, ScheduleControlIntent intent,
-        string fingerprint, string? reference, RootScheduleControls.Watermark prior, Func<FormattableString, FormattableString>? bindSource,
-        CancellationToken token);
+    /// <summary>Replaces <paramref name="prior"/> with the later <paramref name="next"/>. Returns 0 when the stored control is no longer <paramref name="prior"/>.</summary>
+    internal abstract Task<int> AdvanceControlAsync(KernelDb db, ScheduleControlMark next, ScheduleControlMark prior, CancellationToken token);
 
     /// <summary>
     /// The birth an accepted occurrence names, if any, with whether its lineage receipt exists and, with
     /// <paramref name="confirmRetirement"/>, whether the birth and its descendants are retired.
     /// </summary>
-    internal abstract Task<OccurrenceBirth> ReadOccurrenceBirthAsync(KernelDb db, string reference, bool confirmRetirement,
-        Func<FormattableString, FormattableString>? bindSource, CancellationToken token);
+    internal abstract Task<StoredWorkflowBirth?> ReadOccurrenceBirthAsync(KernelDb db, string reference, bool confirmRetirement, CancellationToken token);
 
-    /// <summary>The store's owner mode row, if any, with whether the schedule source is ready.</summary>
-    internal abstract Task<OwnerMode> ReadOwnerModeAsync(KernelDb db, Func<FormattableString, FormattableString>? bindSource,
-        CancellationToken token);
+    /// <summary>The store's owner mode row, if any.</summary>
+    internal abstract Task<OwnerMode?> ReadOwnerModeAsync(KernelDb db, CancellationToken token);
 }

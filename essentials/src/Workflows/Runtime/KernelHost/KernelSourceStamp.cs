@@ -1,5 +1,4 @@
-using System.Security.Cryptography;
-using System.Text.Json;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.WorkflowActor;
 
@@ -11,6 +10,5 @@ internal static class KernelSourceStamp
         new(source.SourceReferenceId, source.SourceKind, source.SourceId, source.SourceVersion, source.DefinitionVersionId, source.ArtifactVersion,
             served.ActivationId, served.SlotId, served.SlotName, served.Revision, Digest(source), subjectId);
 
-    internal static string Digest(WorkflowExecutableSourceReference source) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(source)));
+    internal static string Digest(WorkflowExecutableSourceReference source) => JsonHashInput.Hash(source);
 }

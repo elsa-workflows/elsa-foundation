@@ -198,6 +198,17 @@ public sealed class InstalledCredentialAndBackgroundTests
     }
 
     [Fact]
+    public void An_old_clr_registration_keeps_nested_collection_types()
+    {
+        using var provider = new ServiceCollection().BuildServiceProvider();
+        var registration = Assert.Single(new LegacyActivitySource([new(typeof(LegacyHeaders))], provider).Activities());
+
+        Assert.NotNull(TypeReferenceFactory.FromClrType(typeof(IDictionary<string, string[]>), TypeAliasConvention.CanonicalAlias).Element);
+        Assert.Equal(TypeReferenceFactory.FromClrType(typeof(IDictionary<string, string[]>), TypeAliasConvention.CanonicalAlias).Element,
+            Assert.Single(registration.Descriptor.Inputs).Element);
+    }
+
+    [Fact]
     public void An_old_clr_registration_without_a_registered_callback_refuses_before_execution()
     {
         using var provider = new ServiceCollection().BuildServiceProvider();
@@ -766,5 +777,15 @@ public sealed class InstalledCredentialAndBackgroundTests
                 _ => ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value)),
             };
         }
+    }
+
+    [Activity("Tests.LegacyHeaders")]
+    public sealed class LegacyHeaders : Activity<ActivityUnit>
+    {
+        [ActivityInput]
+        public IDictionary<string, string[]>? Headers { get; set; }
+
+        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
     }
 }

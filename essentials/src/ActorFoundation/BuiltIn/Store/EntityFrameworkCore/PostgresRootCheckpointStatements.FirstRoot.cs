@@ -11,17 +11,16 @@ internal sealed partial class PostgresRootCheckpointStatements
     /// </summary>
     internal override async Task<bool> BindFirstRootAsync(KernelDb db, EfStore.FirstRootCheckpoint first, CancellationToken cancellationToken)
     {
-        if (db.UsesRootChildren && first.Row is { Status: InstanceStatus.Faulted, Fault: not null })
+        if (first.Row is { Status: InstanceStatus.Faulted, Fault: not null })
             return await BindCreatorParkAsync(db, first, cancellationToken);
         // The existing transaction owns the fence. Return the exact deleted envelope for application-side
         // comparison. A missing bind or changed envelope returns false and rolls back all effects.
-        var family = EfStore.RootStatePrefix(db);
+        var family = RootState.Prefix;
         var fingerprint = CreationProtocol.Fingerprint(first.Creator.Start, first.Creator.Kind, first.Creator.Payload);
-        // A first turn that ends the root marks it terminal: Finished, or a Faulted or Cancelled end of a family that ends it.
-        var finished = first.Row.Status == InstanceStatus.Finished ||
-            first.Row.Status is InstanceStatus.Faulted or InstanceStatus.Cancelled && db.RootStateFamily.Ends(first.Row.Status);
+        // A first turn that ends the root marks it terminal.
+        var finished = RootState.Ends(first.Row.Status);
         // Seek the candidate through the Instances primary key's collation, then verify the exact birth join.
-        var candidates = await db.Messages.FromSqlInterpolated(EfStore.AddRootWire(db, $"""
+        var candidates = await db.Messages.FromSqlInterpolated(EfStore.AddRootWire($"""
             WITH consumed AS (
                 DELETE FROM "Messages" m USING "FoundationRootBirths" b
                 WHERE b."Creator" = m."Id" AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
@@ -50,7 +49,7 @@ internal sealed partial class PostgresRootCheckpointStatements
             """, first.Wire)).AsNoTracking().ToListAsync(cancellationToken);
         if (candidates.Count != 1) return false;
         await EfStore.WriteRootListAsync(db, first.Creator.Target.Id, first.Header, cancellationToken);
-        return first.MatchesCreator(PostgresRootAdmission.DecodeCreator(candidates[0], db.UsesRootChildren)) &&
+        return first.MatchesCreator(PostgresRootAdmission.DecodeCreator(candidates[0], true)) &&
             (first.ChildEffects is null || await first.ChildEffects.BindAsync(db, first.Tenant, cancellationToken));
     }
 }

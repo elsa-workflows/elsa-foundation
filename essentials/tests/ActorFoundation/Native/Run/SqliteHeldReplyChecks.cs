@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Diagnostics;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.ActorFoundation.TestSupport;
@@ -29,8 +30,7 @@ internal static partial class SqliteHostLifetimeChecks
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, HeldReplyKind, replies, token);
             var start = new Contract.Target.Start(new(HeldReplyKind, "held"));
             var actor = new HeldReplyActor();
-            var definitions = new SqliteAdmissionDefinitions();
-            var reader = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false);
+            var reader = new EfStore(() => OpenFoundationDb(path), postgres: false);
             await using var db = OpenFoundationDb(path);
 
             await ExpectFoundationFailureAsync<ArgumentException>(() => SqliteEmbeddedHosting.StartFoundationAsync(path, "other",

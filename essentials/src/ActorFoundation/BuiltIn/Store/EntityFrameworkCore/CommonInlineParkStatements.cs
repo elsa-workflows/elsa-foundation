@@ -10,23 +10,22 @@ namespace Kernel.EntityFramework;
 /// </summary>
 internal abstract class CommonInlineParkStatements : InlineParkStatements
 {
-    internal override Task<int> InsertParkInputsAsync(KernelDb db, string actor, int partition, long at, string inputs,
-        Func<FormattableString, FormattableString>? bindSource, CancellationToken token)
+    internal override Task<int> InsertParkInputsAsync(KernelDb db, string actor, int partition, long at, string inputs, CancellationToken token)
     {
         FormattableString insert = $"""
-            WITH source AS MATERIALIZED (/*prepared-start-source*/), arrivals AS MATERIALIZED (/*inline-rows*/)
+            WITH arrivals AS MATERIALIZED (/*inline-rows*/)
             INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Partition", "Kind", "Payload", "Sender",
                 "Due", "Done", "Seen", "Attempts", "Trial", "JobGeneration", "FoundationKeptBy"/*seq-column*/)
             SELECT arrivals."Id", {RootSelfScope}, {actor}, {partition}, arrivals."Kind", arrivals."Payload", {actor},
                 arrivals."Due", arrivals."Due" <= {at}, 0, 0, 0, 0, CASE WHEN arrivals."Due" <= {at} THEN {(short)ParkKeepReason.Arrived} END/*inline-seq*/
-            FROM arrivals CROSS JOIN source WHERE "SourceReady" ORDER BY arrivals."Position"
+            FROM arrivals ORDER BY arrivals."Position"
             """;
         insert = FormattableStringFactory.Create(insert.Format
             .Replace("/*inline-rows*/", InlineRows.Replace("/*rows*/", "{" + insert.ArgumentCount + "}", StringComparison.Ordinal), StringComparison.Ordinal)
             .Replace("/*inline-seq*/", InlineSeq, StringComparison.Ordinal)
             .Replace("/*seq-column*/", SeqColumn, StringComparison.Ordinal),
             [.. insert.GetArguments(), inputs]);
-        return db.Database.ExecuteSqlInterpolatedAsync(RootPreparedStarts.Bind(db, insert, bindSource), token);
+        return db.Database.ExecuteSqlInterpolatedAsync(insert, token);
     }
 
     internal override Task<MessageEntity[]> ReadParkInputsAsync(KernelDb db, string actor, int partition, long at, string[] ids,

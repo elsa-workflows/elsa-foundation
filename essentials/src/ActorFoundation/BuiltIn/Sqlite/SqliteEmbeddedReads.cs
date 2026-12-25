@@ -7,32 +7,31 @@ namespace Kernel.Foundation.Sqlite;
 
 public static partial class SqliteEmbeddedHosting
 {
-    internal static async ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(string path, StoreFormat? qualificationFormat,
+    internal static async ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(string path,
         Contract.BoundScope scope, Contract.ActorRef child, string issuance, CancellationToken token)
     {
         using var file = AcquireFile(path);
-        KernelDb Open() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions, qualificationFormat);
+        KernelDb Open() => KernelDb.ForRoots(file.Options);
         return await EfStore.ConfirmRootChildBirthAsync(Open, scope, child, issuance, token);
     }
 
-    internal static Contract.IActorReads CreateFoundationReads(string databasePath, int pageSize = 100, StoreFormat? qualificationFormat = null)
+    internal static Contract.IActorReads CreateFoundationReads(string databasePath, int pageSize = 100)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
         ArgumentOutOfRangeException.ThrowIfEqual(pageSize, int.MaxValue);
         using var file = AcquireFile(databasePath);
-        using var db = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions, qualificationFormat);
-        return new SqliteEmbeddedReads(file.Path, pageSize, qualificationFormat);
+        return new SqliteEmbeddedReads(file.Path, pageSize);
     }
 
-    internal static async ValueTask<T> RunRetentionPolicyAsync<T>(string path, StoreFormat? qualificationFormat,
+    internal static async ValueTask<T> RunRetentionPolicyAsync<T>(string path,
         Func<EfStore, Task<T>> operation, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         try
         {
             using var file = AcquireFile(path);
-            KernelDb Open() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions, qualificationFormat);
+            KernelDb Open() => KernelDb.ForRoots(file.Options);
             return await operation(new EfStore(Open, postgres: false, fenceInBatch: true));
         }
         catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
@@ -42,7 +41,7 @@ public static partial class SqliteEmbeddedHosting
         }
     }
 
-    private sealed class SqliteEmbeddedReads(string path, int pageSize, StoreFormat? qualificationFormat)
+    private sealed class SqliteEmbeddedReads(string path, int pageSize)
         : Contract.IActorReads, Contract.IActorTerminalOutputReads, Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
           Contract.IActorRetentionReads, Contract.IActorParkInboxReads, Contract.IActorAssignmentCapture, ICommittedRootStateReads,
           Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
@@ -131,9 +130,9 @@ public static partial class SqliteEmbeddedHosting
             try
             {
                 using var file = AcquireFile(path);
-                KernelDb Open() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions, qualificationFormat);
+                KernelDb Open() => KernelDb.ForRoots(file.Options);
                 await using var db = Open();
-                await EfStore.RequireSqliteRootAdmissionAsync(db, file.AdmissionDefinitions, token);
+                await EfStore.RequireSqliteRootAdmissionAsync(db, token);
                 var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
                 var store = new EfStore(Open, postgres: false, fenceInBatch: true);
                 return await read(new RootReads(store, cursor, pageSize));

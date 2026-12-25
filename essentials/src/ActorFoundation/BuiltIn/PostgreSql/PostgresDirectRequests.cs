@@ -24,7 +24,6 @@ public sealed class PostgresDirectRequests : IReplyTransport
     private readonly EfStore _store;
     private readonly string? _startType;
     private readonly ProtectRootStartAsync? _protectRootStart;
-    private readonly bool _supportsKeys;
     private PostgresReplyRelay? _liveReplies;
 
     internal PostgresDirectRequests(PostgresRootAdmission admission, EfStore store, string node, string? startType = null,
@@ -36,9 +35,8 @@ public sealed class PostgresDirectRequests : IReplyTransport
         _store = store;
         _startType = startType;
         _protectRootStart = protectRootStart;
-        _supportsKeys = admission.SupportsKeyedStarts();
         Node = node;
-        edge = new(new Admission(admission, store, protectRootStart, startType, _supportsKeys), node, startType);
+        edge = new(new Admission(admission, store, protectRootStart, startType), node, startType);
     }
 
     /// <summary>The node whose callers these are: a reply addressed to another node is not this edge's.</summary>
@@ -92,47 +90,20 @@ public sealed class PostgresDirectRequests : IReplyTransport
     internal RootAdmissionPressure? Pressure => admission.Pressure;
     internal OwnerWake? Wake => admission.Wake;
 
-    internal void RequireEventBinding(Func<KernelDb> create)
+    internal void RequireSharedStore(Func<KernelDb> create)
     {
         if (!admission.UsesDatabaseFactory(create))
-            throw new ArgumentException("Event starts and held requests must use the same PostgreSQL store factory.");
+            throw new ArgumentException("Held requests and the Foundation must use the same PostgreSQL store factory.");
+    }
+
+    internal void RequireSharedStore(Func<KernelDb> create, string actorType)
+    {
+        RequireSharedStore(create);
+        if (_startType != actorType)
+            throw new ArgumentException("Held requests and the Foundation must use the same primary actor type.");
     }
 
     internal bool ProtectsRootStarts => _protectRootStart is not null;
-
-    internal void RequirePublicEventBinding(Func<KernelDb> create, string actorType)
-    {
-        using var selected = create();
-        var supportsPublicEvents = admission.SupportsPublicEvents();
-        if (selected.UsesRootPublicEventStarts != supportsPublicEvents ||
-            supportsPublicEvents && (!admission.UsesDatabaseFactory(create) || _startType != actorType ||
-                ProtectsRootStarts && !selected.UsesRootPublicEventHost))
-            throw new ArgumentException("Public Event requests must share the PostgreSQL store factory and actor type.");
-    }
-
-    internal void RequireScheduleBinding(Func<KernelDb> create, string actorType)
-    {
-        if (!admission.UsesDatabaseFactory(create) || _startType != actorType)
-            throw new ArgumentException("Schedule occurrences and held requests must use the same PostgreSQL store factory and primary actor type.");
-    }
-
-    internal void RequireOperatorBinding(Func<KernelDb> create, string actorType)
-    {
-        if (!admission.UsesDatabaseFactory(create) || _startType != actorType)
-            throw new ArgumentException("Selected operators and held requests must use the same PostgreSQL store factory and actor type.");
-    }
-
-    internal void RequireRootStartProtectionBinding(Func<KernelDb> create, string actorType)
-    {
-        if (_protectRootStart is not null && (!admission.UsesDatabaseFactory(create) || _startType != actorType))
-            throw new ArgumentException("Protected held starts must use the same PostgreSQL store factory and primary actor type.");
-    }
-
-    internal void RequireKeyBinding(Func<KernelDb> create, string actorType, bool supportsKeys)
-    {
-        if (supportsKeys != _supportsKeys || supportsKeys && (!admission.UsesDatabaseFactory(create) || _startType != actorType))
-            throw new ArgumentException("Caller-key requests require the same PostgreSQL store factory, profile and actor type.");
-    }
 
     internal ValueTask<bool> ReceiveAsync(string destination, Reply reply, CancellationToken stop) =>
         edge.ReceiveAsync(destination, reply, stop);
@@ -173,12 +144,8 @@ public sealed class PostgresDirectRequests : IReplyTransport
             async ct => (Contract.ActorStatus?)(await _store.ReadFirstRootAsync(scope.Tenant, actor.Id, ct))?.Status, token);
 
     private sealed class Admission(PostgresRootAdmission admission, EfStore store, ProtectRootStartAsync? protectRootStart,
-        string? startType, bool supportsKeys) : IHeldRootAdmission
+        string? startType) : IHeldRootAdmission
     {
-        public bool SupportsEvents { get; } = admission.SupportsLiveEventWaits();
-        public bool SupportsPublicEvents { get; } = admission.SupportsPublicEvents();
-        public bool SupportsKeys { get; } = supportsKeys;
-
         public Task<Contract.Admission?> AdmitKeyAsync(HeldRootRequest request, Contract.Target.Key key, string kind,
             string? payload, CancellationToken token)
         {

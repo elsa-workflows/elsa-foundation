@@ -1,5 +1,6 @@
 using Kernel.Durable;
 using Kernel.EntityFramework;
+using Kernel.Foundation.Hosting;
 using Microsoft.Data.Sqlite;
 using Contract = Kernel.Foundation.Contracts;
 
@@ -7,80 +8,57 @@ namespace Kernel.Foundation.Sqlite;
 
 public sealed partial class SqliteEmbeddedFoundation
 {
+    /// <summary>Binds the trusted control transport to the host's chosen auxiliary schedule actor.</summary>
+    public Contract.IScheduleRootControls BindScheduleControls(string scheduleActorType) => BindSchedules(scheduleActorType, null);
+
     /// <summary>Binds the trusted occurrence relay to this installed file and tenant.</summary>
     public Contract.IScheduleOccurrenceAdmissions BindScheduleOccurrences(Contract.BoundScope tenant, string scheduleActorType)
     {
         ArgumentNullException.ThrowIfNull(tenant);
-        RootScheduleInventory.RequireActorType(scheduleActorType);
-        if (scheduleActorType == actorType)
-            throw new ArgumentException("The workflow type must differ from the schedule actor type.", nameof(scheduleActorType));
-        return new ScheduleOccurrenceAdmissions(InstalledPath, tenant, actorType, scheduleActorType, requests.Value);
+        return BindSchedules(scheduleActorType, requests.Value).BindOccurrences(tenant, actorType);
     }
 
+    // The owner's workers ask this, also while the owner stops, so the read does not keep the reply edge open.
     internal ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, Contract.ActorRef actor, JobSchedule schedule,
         string scheduleActorType, CancellationToken token) =>
-        SqliteEmbeddedHosting.MatchesScheduleAsync(InstalledPath, actorType, requests.Value, job, actor, schedule, scheduleActorType, token);
+        new(BindSchedules(scheduleActorType, requests.Value, holdReplyEdge: false).OwnsJobAsync(job, actor.Id, schedule, token));
 
-    private sealed class ScheduleOccurrenceAdmissions(string databasePath, Contract.BoundScope scope, string workflowType,
-        string scheduleActorType, SqliteEmbeddedHosting.SqliteDirectRequests requests) : Contract.IScheduleOccurrenceAdmissions
+    private RootSchedules BindSchedules(string scheduleActorType, SqliteEmbeddedHosting.SqliteDirectRequests? shared, bool holdReplyEdge = true)
     {
-        public async ValueTask<Contract.Admission> AdmitAsync(Contract.AcceptedScheduleOccurrence occurrence, Contract.StartSpec workflow,
-            CancellationToken cancellationToken = default)
-        {
-            var selected = RootScheduleOccurrence.FromContract(occurrence);
-            var start = RootScheduleOccurrence.WorkflowStart(workflow, workflowType);
-            try
-            {
-                return await WithStoreAsync(admission => admission.AdmitScheduledOccurrenceAsync(scope.Tenant, selected, start, cancellationToken),
-                    cancellationToken);
-            }
-            catch (RootAdmissionRefused refusal) { return refusal.Admission; }
-        }
-
-        public ValueTask<bool> ConfirmRetiredAsync(Contract.AcceptedScheduleOccurrence occurrence, Contract.StartSpec workflow,
-            Contract.ActorRef actor, CancellationToken cancellationToken = default)
-        {
-            var selected = RootScheduleOccurrence.FromContract(occurrence);
-            var start = RootScheduleOccurrence.WorkflowStart(workflow, workflowType);
-            return WithStoreAsync(admission => admission.IsScheduledOccurrenceRetiredAsync(scope.Tenant, selected, start, actor.Id,
-                cancellationToken, requireLineage: true), cancellationToken);
-        }
-
-        private ValueTask<T> WithStoreAsync<T>(Func<SqliteRootAdmission, Task<T>> operation, CancellationToken token) =>
-            SqliteEmbeddedHosting.WithScheduleOccurrenceStoreAsync(databasePath, workflowType, scheduleActorType, requests, operation, token);
+        RootSchedules.RequireActorType(scheduleActorType);
+        if (scheduleActorType == actorType)
+            throw new ArgumentException("The schedule actor type must differ from the workflow type.", nameof(scheduleActorType));
+        var store = new SqliteEmbeddedHosting.ScheduleStore(InstalledPath, actorType, shared, holdReplyEdge);
+        return new(store, scheduleActorType, shared?.Pressure);
     }
 }
 
 public static partial class SqliteEmbeddedHosting
 {
-    internal static async ValueTask<bool> MatchesScheduleAsync(string databasePath, string workflowType,
-        SqliteDirectRequests requests, WorkerJobIdentity job, Contract.ActorRef actor, JobSchedule schedule, string scheduleActorType, CancellationToken token)
+    /// <summary>Schedules in one SQLite file. Each transaction holds the file only while it runs.</summary>
+    internal sealed class ScheduleStore(string databasePath, string workflowType, SqliteDirectRequests? requests, bool holdReplyEdge)
+        : IRootScheduleStore
     {
-        // The snapshot keeps the file alive. It checks the current reply edge without keeping it past owner stop.
-        using var file = AcquireResolvedFile(ResolveFilePath(databasePath), forRuntime: false, requests, token,
-            out _, holdReplyEdge: false)!;
-        requests.RequireBinding(file.Path, workflowType);
-        await using var db = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            qualificationFormat: requests.QualificationFormat, publicEventHost: requests.PublicEventHost);
-        return await EfStore.ReadSqliteRootSnapshotAsync(db, _ =>
-            RootScheduleInventory.MatchesAsync(db, job.Tenant, new(schedule.Definition, schedule.Key), scheduleActorType, actor.Id, job.Actor, job.Partition, token), token);
-    }
+        public Task<T> ReadAsync<T>(Func<IRootScheduleTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
+            RunAsync(work, writing: false, token);
 
-    internal static async ValueTask<T> WithScheduleOccurrenceStoreAsync<T>(string databasePath, string workflowType,
-        string scheduleActorType, SqliteDirectRequests requests, Func<SqliteRootAdmission, Task<T>> operation, CancellationToken cancellationToken)
-    {
-        try
+        public Task<T> WriteAsync<T>(Func<IRootScheduleTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
+            RunAsync(work, writing: true, token);
+
+        private async Task<T> RunAsync<T>(Func<IRootScheduleTransaction, CancellationToken, Task<T>> work, bool writing, CancellationToken token)
         {
-            using var file = AcquireFile(databasePath, requests: requests);
-            requests.RequireBinding(file.Path, workflowType);
-            var admission = new SqliteRootAdmission(() => KernelDb.ForSqliteRootShipped(file.Options, requests.QualificationFormat),
-                requests.DeduplicationWindow, file.AdmissionDefinitions, requests.Pressure, scheduleActorType);
-            return await operation(admission);
-        }
-        catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            throw new TimeoutException("SQLite occurrence access could not acquire its store lock.", error);
+            try
+            {
+                using var file = AcquireResolvedFile(ResolveFilePath(databasePath), forRuntime: false, requests, token, out _, holdReplyEdge)!;
+                requests?.RequireBinding(file.Path, workflowType);
+                var admission = new SqliteRootAdmission(() => KernelDb.ForRoots(file.Options), TimeSpan.Zero);
+                return await admission.InScheduleTransactionAsync(work, writing, token);
+            }
+            catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
+            {
+                token.ThrowIfCancellationRequested();
+                throw new TimeoutException("SQLite schedule access could not acquire its store lock.", error);
+            }
         }
     }
 }

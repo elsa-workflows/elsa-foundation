@@ -6,6 +6,7 @@ using Elsa.Activities.ControlFlow.Loops;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Contracts = ActivityContracts::Elsa.Activities;
 
@@ -114,7 +115,7 @@ public sealed class ForEach : Contracts.CompositeActivity, Contracts.ICompositeP
 
     public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
     {
-        var pass = state?.Deserialize<RegisteredPass>(RegisteredLoop.StateJson);
+        var pass = state?.Deserialize<RegisteredPass>(JsonBaseline.Options);
         if (pass is null || pass.Items is null || pass.Index < 0 || pass.Index >= pass.Items.Length || pass.Body != child.Child ||
             child.Tag != RegisteredLoop.Iteration(pass.Index) || child.Variables.Count != (pass.HidesIndex ? 1 : 2) ||
             !child.Variables.TryGetValue(CurrentItemVariableName, out var item) || !JsonElement.DeepEquals(item, pass.Items[pass.Index]) ||

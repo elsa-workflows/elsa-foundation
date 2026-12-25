@@ -19,7 +19,7 @@ The public feature is inheritable and its configuration methods are virtual. Its
 `ReleaseRuntimeArtifactVerifier` contributes exact artifact codec/version claims through
 `IReleaseArtifactSemanticVerifier`. It validates Runtime identities/hashes and generic inventories, then emits mandatory
 owner inspection sites. Module assemblies contribute `IReleaseOccurrenceInspector` implementations for exact site keys.
-An installed runtime consumer alone does not prove that its descriptor, CLR activity, structure or metadata is a leaf.
+An installed runtime consumer alone does not prove that its descriptor, registered activity, structure or metadata is a leaf.
 Missing inspectors remain unsupported; duplicate claims are rejected by semantic registry composition.
 Artifact and site strategies must coordinate their inventories: each actual edge, resource or prerequisite is reported
 by exactly one strategy. Edge occurrence labels are owner-trusted; the shared verifier checks the source member and
@@ -46,7 +46,7 @@ hide or invent evidence by relabeling its version. Source namespace and owner-te
 
 | Strategy | Contract / layer / default | Supported sites and signature | Replacement guidance and callers |
 |---|---|---|---|
-| `RuntimeCatalogReleaseInspector` | `IReleaseOccurrenceInspector` in Releases.Core; registered by the optional Runtime profile | Public-contract `elsa.activity-contract/1` and provider `elsa.clr-activity/1`; `ValueTask<ReleaseOccurrenceFacts> InspectAsync(ReleaseSemanticSite site, IReleaseContentReader content, CancellationToken cancellationToken = default)` | Compares captured public contracts, exact template/provider association, the existing producer fingerprint recipe, original projection fragments, counts and requirements. Unknown fields/schema/provider profiles refuse; it loads no CLR type and invokes no compiler. The shared semantic verifier and builder dispatch it for captured catalog sites. |
+| `RuntimeCatalogReleaseInspector` | `IReleaseOccurrenceInspector` in Releases.Core; registered by the optional Runtime profile | Public-contract `elsa.activity-contract/1` and provider `elsa.activity-registry/1`; `ValueTask<ReleaseOccurrenceFacts> InspectAsync(ReleaseSemanticSite site, IReleaseContentReader content, CancellationToken cancellationToken = default)` | Compares captured public contracts, exact template/provider association, the existing producer fingerprint recipe, original projection fragments, counts and requirements. Unknown fields/schema/provider profiles refuse; it loads no CLR type and invokes no compiler. The shared semantic verifier and builder dispatch it for captured catalog sites. |
 
 This partial native verification capability grants no root action, source publication authority, import or
 activation. Placement metadata and individual activity-module semantics remain mandatory separate owner sites.
@@ -55,8 +55,8 @@ The production package dependency closure is unchanged; Runtime-only consumers r
 ### Retained placement associations
 
 The built-in placement inspector checks the original workflow-producer origin, exact catalog/template pins,
-placed node and dependency-frame inventories, and child-slot order. It admits the existing six-field placed
-CLR descriptor only with the separately mandatory placement and exact CLR owner sites. It does not resolve
+placed node and dependency-frame inventories, and child-slot order. It admits a placed registered
+descriptor only with the separately mandatory placement and exact registered-activity owner sites. It does not resolve
 CLR types, recompile a template or approve Graph-provider semantics. Unsupported inline template placements
 remain explicit refusals. `IReleaseRuntimeSiteReader.ReadTemplate` and `ReadActivityVersion` expose only
 qualified captured members for those independent owner inspectors; they do not read a live source catalog.

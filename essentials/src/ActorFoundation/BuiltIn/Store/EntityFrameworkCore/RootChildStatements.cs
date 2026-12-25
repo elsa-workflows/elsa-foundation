@@ -6,22 +6,16 @@ namespace Kernel.EntityFramework;
 /// <summary>
 /// The database operations of owned root children for one engine (#6350 step 3): the issuer key read, the child starts and
 /// inputs a parent turn binds, the final notice to a parent, the ended parent's registry close, the paged child cascade, and
-/// the child birth proof with its source snapshot. A member owns one operation's statements, parameters and result reading.
+/// the child birth proof with its read snapshot. A member owns one operation's statements, parameters and result reading.
 /// </summary>
 internal abstract class RootChildStatements
 {
     internal sealed record StoredCascade(long Revision, int Cursor, string Children, string? Jobs);
-    internal sealed record ProofRead(bool SourceReady, int Proof);
 
     internal static RootChildStatements For(KernelDb db) =>
         db.Database.IsNpgsql() ? PostgresRootChildStatements.Instance
         : db.Database.IsSqlite() ? SqliteRootChildStatements.Instance
         : throw new NotSupportedException("Owned root children have no statements for this database engine.");
-
-    /// <summary>
-    /// Reads the root issuer key that child references and handles derive from, after the engine's store format check.
-    /// </summary>
-    internal abstract Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token);
 
     /// <summary>
     /// Records each child birth of <paramref name="envelopes"/> with its creator in the child's inbox, in envelope order.
@@ -73,16 +67,15 @@ internal abstract class RootChildStatements
         CancellationToken token);
 
     /// <summary>
-    /// Runs <paramref name="confirm"/> with the root issuer key in one snapshot of the birth proof's source, passing the source
-    /// binder on engines that pin one.
+    /// Runs <paramref name="confirm"/> with the root issuer key in the read snapshot of the birth proof.
     /// </summary>
-    internal abstract Task<FoundationChildBirthProof> WithBirthProofSourceAsync(KernelDb db,
-        Func<byte[], Func<FormattableString, FormattableString>?, Task<FoundationChildBirthProof>> confirm, CancellationToken token);
+    internal abstract Task<FoundationChildBirthProof> ConfirmBirthAsync(KernelDb db,
+        Func<byte[], Task<FoundationChildBirthProof>> confirm, CancellationToken token);
 
     /// <summary>
     /// Proves the issued child birth: 1 when the child's exact birth retired after its terminal delete, 2 when it can never be
-    /// born under <paramref name="epoch"/>, else 0. <paramref name="bind"/> is the PostgreSQL source pin; SQLite passes none.
+    /// born under <paramref name="epoch"/>, else 0.
     /// </summary>
-    internal abstract Task<ProofRead> ReadBirthProofAsync(KernelDb db, FoundationChildIssuance birth, string tenant, string child, int partition,
-        long epoch, string parent, string creator, Func<FormattableString, FormattableString>? bind, CancellationToken token);
+    internal abstract Task<int> ReadBirthProofAsync(KernelDb db, FoundationChildIssuance birth, string tenant, string child, int partition,
+        long epoch, string parent, string creator, CancellationToken token);
 }

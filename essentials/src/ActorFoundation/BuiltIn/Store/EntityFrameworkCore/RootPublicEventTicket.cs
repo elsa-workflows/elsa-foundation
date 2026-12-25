@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
@@ -86,40 +87,37 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
 
     private static InstanceRef Publisher(int partition) => InstanceRef.In(partition, "publisher");
 
-    internal async Task EnqueueAsync(KernelDb db, Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    internal async Task EnqueueAsync(KernelDb db, CancellationToken token)
     {
         if (DeadLettered) throw BadTicket();
-        var written = await EventDispatchStatements.For(db).EnqueueTicketAsync(db, this, Header(Initial), bind, token);
+        var written = await EventDispatchStatements.For(db).EnqueueTicketAsync(db, this, Header(Initial), token);
         if (written != 1) throw BadTicket();
         db.InboxWrites.Add(Target.Partition);
     }
 
-    internal async Task<bool> DeadLetterAuthoredAsync(KernelDb db, long sequence, int attempts, bool fromPark,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    internal async Task<bool> DeadLetterAuthoredAsync(KernelDb db, long sequence, int attempts, bool fromPark, CancellationToken token)
     {
         if (Author is null || DeadLettered || Target == Publisher(Target.Partition)) throw BadTicket();
         var statements = EventDispatchStatements.For(db);
-        if (!Initial && await statements.DeadLetterDispatchAsync(db, this, bind, token) != 1) return false;
+        if (!Initial && await statements.DeadLetterDispatchAsync(db, this, token) != 1) return false;
 
         var now = await statements.ReadClockAsync(db, token);
         var until = checked(now + (long)AuthoredDeadLetterWindow.TotalMilliseconds);
         // Keep the same ticket and initial body off the actor mailbox so retirement can remove its own residue.
         var written = await statements.DeadLetterTicketAsync(db, this, Publisher(Target.Partition), Header(Initial, Target.Id), until,
-            sequence, attempts, fromPark, bind, token);
+            sequence, attempts, fromPark, token);
         if (written != 1) return false;
-        await RootEventStarts.DiscardStagedMatchesAsync(db, Occurrence, bind, token);
+        await RootEventStarts.DiscardStagedMatchesAsync(db, Occurrence, token);
         return true;
     }
 
     internal enum Change { Reserve, RecordFailure, Materialize, Advance, Settle }
 
-    internal async Task<bool> ChangeAsync(KernelDb db, long sequence, int attempts, long? epoch, Change mutation,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    internal async Task<bool> ChangeAsync(KernelDb db, long sequence, int attempts, long? epoch, Change mutation, CancellationToken token)
     {
         var header = mutation == Change.Materialize ? Header(initial: false) : null;
         var keepUntil = Author is { AcceptedAt: long accepted } author ? checked(accepted + author.KeepFor) : 0;
-        return await EventDispatchStatements.For(db).ChangeTicketAsync(db, this, sequence, attempts, epoch, mutation, header, keepUntil,
-            bind, token) == 1;
+        return await EventDispatchStatements.For(db).ChangeTicketAsync(db, this, sequence, attempts, epoch, mutation, header, keepUntil, token) == 1;
     }
 
     private static StoreFormatException BadTicket() => new("The durable public Event publication ticket has an invalid shape.");

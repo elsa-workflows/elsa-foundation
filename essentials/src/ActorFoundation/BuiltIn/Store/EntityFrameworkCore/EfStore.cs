@@ -116,146 +116,26 @@ public sealed class JournalEntity
 
 public class KernelDb : DbContext
 {
-    // One context type for every profile: a store format and the root capabilities it carries (RootProfiles). EF keys
-    // its model cache by both (KernelModelCacheKeyFactory). Fresh opt-in databases seed their marker in the
-    // same creation transaction as the schema. An existing database keeps its original marker.
-    public KernelDb(DbContextOptions<KernelDb> options) : this(options, StoreFormat.Current, RootCapabilities.None) { }
+    // One context type for two stores. The store a host opens holds tenants' runs. The plain store holds actors without tenants; the
+    // contract checks and simulations use it, on four engines. EF keys its model cache by which one it is (KernelModelCacheKeyFactory).
+    public KernelDb(DbContextOptions<KernelDb> options) : this(options, holdsRoots: false, publicEventHost: null) { }
 
-    private KernelDb(DbContextOptions<KernelDb> options, StoreFormat format, RootCapabilities capabilities,
-        bool sqliteShippedInstall = false, SqliteAdmissionDefinitions? sqliteRuntimeDefinitions = null,
-        RootPublicEventHost? publicEventHost = null) : base(options)
+    private KernelDb(DbContextOptions<KernelDb> options, bool holdsRoots, RootPublicEventHost? publicEventHost) : base(options)
     {
-        RequiredFormat = format;
-        Capabilities = capabilities;
-        SqliteShippedInstall = sqliteShippedInstall;
-        SqliteRuntimeDefinitions = sqliteRuntimeDefinitions;
-        RootStateFamily = RootStateFamily.Of(capabilities);
+        HoldsRoots = holdsRoots;
         PublicEventHost = publicEventHost;
     }
 
-    internal bool SqliteShippedInstall { get; }
-    /// <summary>
-    /// Whether the EF migrations create this store. It then has one version marker, and nothing compares its tables with a copy.
-    /// The private worker stores still install themselves.
-    /// </summary>
-    internal bool UsesMigrations => RequiredFormat == StoreFormat.RootFailedDeliveryRecovery;
+    /// <summary>Opens the store that the EF migrations of the Actor Foundation create.</summary>
+    internal static KernelDb ForRoots(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
+        new(options, holdsRoots: true, publicEventHost);
 
-    internal bool UsesSqliteShippedInstall => SqliteShippedInstall && Database.IsSqlite();
-    internal SqliteAdmissionDefinitions? SqliteRuntimeDefinitions { get; }
-    internal bool UsesSqliteRootRuntime => SqliteRuntimeDefinitions is not null && UsesSqliteShippedInstall;
-    internal StoreFormat RequiredFormat { get; }
-    internal RootCapabilities Capabilities { get; }
-    // The one state family this set writes and reads, with its terminal statuses.
-    internal RootStateFamily RootStateFamily { get; }
-    private bool Has(RootCapabilities capability) => (Capabilities & capability) != 0;
-    internal bool UsesRootSelfProtocol => Has(RootCapabilities.SelfProtocol);
-    internal bool UsesRootTimers => Has(RootCapabilities.Timers);
-    internal bool UsesRootJobProtocol => Has(RootCapabilities.JobProtocol);
-    internal bool UsesRootTimedJobPreview => Has(RootCapabilities.TimedJobPreview);
-    internal bool UsesRootWorkerPickup => UsesMigrations || RequiredFormat == StoreFormat.RootWorkerPickupQualification;
-    internal bool UsesRootWorkerAssignments => UsesRootWorkerPickup || RequiredFormat == StoreFormat.RootWorkerAssignmentsQualification;
-    internal bool UsesRootParkedTimedJobs => UsesRootWorkerAssignments || RequiredFormat == StoreFormat.RootParkedTimedJobsQualification;
-    internal bool UsesRootMultiTimedJobs => UsesRootParkedTimedJobs || RequiredFormat == StoreFormat.RootMultiTimedJobQualification;
-    internal bool UsesRootTimedJobSettlement => Has(RootCapabilities.TimedJobSettlement);
-    internal bool SupportsCorePreview => RequiredFormat == StoreFormat.Current || UsesRootTimedJobPreview;
-    internal bool UsesRootParkOpening => Has(RootCapabilities.ParkOpening);
-    internal bool UsesRootParkInspection => Has(RootCapabilities.ParkInspection);
-    internal bool UsesRootParkArrivals => Has(RootCapabilities.ParkArrivals);
-    internal bool UsesRootParkRecovery => Has(RootCapabilities.ParkRecovery);
-    internal bool UsesFailedDeliveryRecovery => Has(RootCapabilities.FailedDeliveryRecovery);
-    internal bool UsesRootChildren => Has(RootCapabilities.Children);
-    internal bool UsesRootDueBacklog => Has(RootCapabilities.DueBacklog);
-    internal bool UsesRootPrivateParkInputs => UsesRootSelfProtocol && UsesRootParkArrivals && UsesRootComposedParkRecovery;
-    internal bool UsesRootTimerRearm => UsesRootPrivateParkInputs && Has(RootCapabilities.TimerRearm);
-    internal bool UsesRootTerminalOutput => Has(RootCapabilities.TerminalOutput);
-    internal bool UsesRootAssignmentCapture => Has(RootCapabilities.AssignmentCapture);
-    internal bool UsesRetainedRootResponse => Has(RootCapabilities.RetainedRootResponse);
-    internal bool UsesPreparedWaitDelivery => Has(RootCapabilities.PreparedWaitDelivery);
-    internal bool UsesRootSequencedJournal => Has(RootCapabilities.SequencedJournal);
-    internal bool UsesRootLiveEventWaits => Has(RootCapabilities.LiveEventWaits);
-    internal bool UsesRootAuthoredEvents => Has(RootCapabilities.AuthoredEvents);
-    internal bool UsesRootEventStarts => Has(RootCapabilities.EventStarts);
-    internal bool UsesRootEventStartReceipts => Has(RootCapabilities.EventStartReceipts);
-    internal bool UsesRootEventStartScan => Has(RootCapabilities.EventStartScan);
-    internal bool UsesRootPublicEventStarts => Has(RootCapabilities.PublicEventStarts);
-    internal bool UsesRootPublicEventHost => Has(RootCapabilities.PublicEventHost);
+    /// <summary>Whether this is the store of a host, which the EF migrations create, and not the plain store.</summary>
+    internal bool HoldsRoots { get; }
+    internal StoreFormat RequiredFormat => HoldsRoots ? StoreFormat.Shipped : StoreFormat.Plain;
     internal RootPublicEventHost? PublicEventHost { get; }
-    internal bool UsesRootPagedPublicEvents => Has(RootCapabilities.PagedPublicEvents);
-    internal bool UsesProtectedPublicEventStarts => Has(RootCapabilities.ProtectedPublicEventStarts);
-    internal bool UsesAuthoredStandaloneEvents => Has(RootCapabilities.AuthoredStandaloneEvents);
-    internal bool UsesRootKeyedStarts => Has(RootCapabilities.KeyedStarts);
-    internal bool UsesRootRetentionPolicy => Has(RootCapabilities.RetentionPolicy);
-    internal bool UsesRootPlayback => Has(RootCapabilities.Playback);
-    internal bool UsesRootPlaybackDescendants => Has(RootCapabilities.PlaybackDescendants);
-    internal bool UsesRootScheduleInventory => Has(RootCapabilities.ScheduleInventory);
-    internal bool UsesRootScheduleSettlement => Has(RootCapabilities.ScheduleSettlement);
-    internal bool UsesRootScheduleControls => Has(RootCapabilities.ScheduleControls);
-    internal bool UsesRootScheduleLineage => Has(RootCapabilities.ScheduleLineage);
-    internal bool UsesRootPreparedStarts => Has(RootCapabilities.PreparedStarts);
-    internal bool UsesRootDirectTestRuns => Has(RootCapabilities.DirectTestRuns);
-    internal bool UsesRootHeldEphemeralRequestTestRuns => Has(RootCapabilities.HeldEphemeralRequestTestRuns);
-    internal bool UsesRootInlinePromotion => Has(RootCapabilities.InlinePromotion);
-    internal uint? RootCommitMarker { get; set; }
-    // The format generation that this context's latest pinned PostgreSQL operation read with the marker.
-    internal int? SampledFormatGeneration { get; set; }
-    // The marker table whose exclusive PostgreSQL format lock this context took last, by OID.
-    internal long? ExclusiveFormatMarker { get; set; }
-    internal ((uint Marker, uint Namespace, long Table) Physical, byte[] Key)? SharedInlineCommitSource { get; set; }
-    internal bool SeparateRootFormatLock =>
-        UsesRootDueBacklog || UsesRootTerminalOutput || UsesRootChildren;
-    internal bool UsesRootComposedParkRecovery => UsesRootParkRecovery && UsesRootOperatorReplies;
-    // A composed set with Park and Termination (S5a, #4229): an operator command reaches a parked root, passes its withheld
-    // inputs and is refused there with a journalled reason. The shipped root format carries both.
-    internal bool UsesRootParkedOperators => UsesRootParkOpening && UsesRootTermination;
-    // S5b: a Park records its opening revision with Park arrivals and in every parked-operator set, so its Park selection
-    // names the revision and time. The actor list projects that revision where Park selections are sealed.
-    internal bool RecordsRootParkRevision => UsesRootParkArrivals || UsesRootParkedOperators;
-    internal bool ProjectsRootParkRevision => UsesRootParkInspection && (UsesRootParkRecovery || UsesRootParkedOperators);
-
-    /// <summary>The definitions a SQL Server or MySQL engine store will need, without its writer.</summary>
-    internal static KernelDb ForSqlServerMySqlDefinitionsQualification(DbContextOptions<KernelDb> options) =>
-        new(options, StoreFormat.SqlServerMySqlDefinitionsQualification, RootCapabilities.None);
-    internal static KernelDb ForPostgresRootShipped(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
-        new(options, StoreFormat.RootFailedDeliveryRecovery, RootProfiles.Shipped, publicEventHost: publicEventHost);
-    internal static KernelDb ForPostgresParkedTimedJobsQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
-        new(options, StoreFormat.RootParkedTimedJobsQualification, RootProfiles.Shipped, publicEventHost: host);
-    internal static KernelDb ForPostgresWorkerAssignmentsQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
-        new(options, StoreFormat.RootWorkerAssignmentsQualification, RootProfiles.Shipped, publicEventHost: host);
-    internal static KernelDb ForPostgresWorkerPickupQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
-        new(options, StoreFormat.RootWorkerPickupQualification, RootProfiles.Shipped, publicEventHost: host);
-
-    internal static KernelDb ForPostgresRootMultiTimedJobQualification(DbContextOptions<KernelDb> options) =>
-        new(options, StoreFormat.RootMultiTimedJobQualification, RootProfiles.SelfTimedQualification);
-    internal static KernelDb ForSqliteRootMultiTimedJobQualification(DbContextOptions<KernelDb> options, SqliteAdmissionDefinitions definitions) =>
-        new(options, StoreFormat.RootMultiTimedJobQualification, RootProfiles.SelfTimedQualification, sqliteShippedInstall: true,
-            sqliteRuntimeDefinitions: definitions);
-    internal static KernelDb ForSqliteRootShipped(DbContextOptions<KernelDb> options, StoreFormat? qualificationFormat = null,
-        RootPublicEventHost? publicEventHost = null) => ForSqliteRootFormat(options, qualificationFormat, definitions: null, publicEventHost);
-    internal static KernelDb ForSqliteRootRuntime(DbContextOptions<KernelDb> options, SqliteAdmissionDefinitions definitions,
-        StoreFormat? qualificationFormat = null, RootPublicEventHost? publicEventHost = null) =>
-        ForSqliteRootFormat(options, qualificationFormat, definitions, publicEventHost);
-    private static KernelDb ForSqliteRootFormat(DbContextOptions<KernelDb> options, StoreFormat? qualificationFormat,
-        SqliteAdmissionDefinitions? definitions, RootPublicEventHost? publicEventHost)
-    {
-        var format = qualificationFormat ?? StoreFormat.RootFailedDeliveryRecovery;
-        if (format != StoreFormat.RootFailedDeliveryRecovery && format != StoreFormat.RootParkedTimedJobsQualification &&
-            format != StoreFormat.RootWorkerAssignmentsQualification && format != StoreFormat.RootWorkerPickupQualification)
-            throw new ArgumentOutOfRangeException(nameof(qualificationFormat), format, "No SQLite root store has this format.");
-        return new(options, format, RootProfiles.Shipped, sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions,
-            publicEventHost: publicEventHost);
-    }
-
-    internal bool RequiresPinnedRootNamespace => UsesRootRetirement || UsesRootParkOpening;
-    internal bool SupportsRootWorkflowHistory => !(UsesRootTerminalSelection || UsesRootRetirement) || RequiresPinnedRootNamespace;
-    internal bool UsesRootReplyProtocol => Has(RootCapabilities.ReplyProtocol);
-    internal bool UsesRootOperatorProtocol => Has(RootCapabilities.OperatorProtocol);
-    internal bool UsesRootTermination => Has(RootCapabilities.Termination);
-    internal bool UsesRootStableBody => Has(RootCapabilities.StableBody);
-    internal bool UsesRootTerminalSelection => Has(RootCapabilities.TerminalSelection);
-    internal bool UsesRootRetirement => Has(RootCapabilities.Retirement);
-    internal bool UsesRootTerminateThenDelete => Has(RootCapabilities.TerminateThenDelete);
-    internal bool UsesRootRetention => Has(RootCapabilities.Retention);
-    internal bool UsesRootOperatorReplies => Has(RootCapabilities.OperatorReplies);
+    /// <summary>The root issuer's key, read for a commit that shares the transaction of the caller of its starts.</summary>
+    internal byte[]? SharedInlineIssuerKey { get; set; }
 
     internal List<RetiredReply>? RetiredReplies { get; set; }
 
@@ -287,22 +167,13 @@ public class KernelDb : DbContext
             relational.GetType().Name is "SqlServerOptionsExtension" or "MySQLOptionsExtension")
             ((IDbContextOptionsBuilderInfrastructure)optionsBuilder).AddOrUpdateExtension(relational.WithMaxBatchSize(1000));
         MySqlCommandBatchPreparer.Configure(optionsBuilder);
-        optionsBuilder.AddInterceptors(AliasUpdateGuard.Instance, PostgresProvedSources.Invalidator.Instance);
+        optionsBuilder.AddInterceptors(AliasUpdateGuard.Instance);
     }
 
     protected override void OnModelCreating(ModelBuilder model)
     {
-        var sqliteShippedInstall = UsesSqliteShippedInstall;
-        if (UsesRootSelfProtocol && !Database.IsNpgsql() && !sqliteShippedInstall)
-            throw new NotSupportedException("The continuation profile requires PostgreSQL or a qualified SQLite root store.");
-        if (UsesRootJobProtocol && !Database.IsNpgsql() && !sqliteShippedInstall)
-            throw new NotSupportedException("The generated-root job profile requires PostgreSQL.");
-        if (UsesRootReplyProtocol && !Database.IsNpgsql() && !sqliteShippedInstall)
-            throw new NotSupportedException("The generated-root held reply profile requires PostgreSQL.");
-        if (UsesRootParkOpening && !Database.IsNpgsql() && !sqliteShippedInstall)
-            throw new NotSupportedException("The Park opening qualification requires PostgreSQL.");
-        if (UsesRootOperatorProtocol && !Database.IsNpgsql() && !sqliteShippedInstall)
-            throw new NotSupportedException("The operator command profile requires PostgreSQL.");
+        if (HoldsRoots && !Database.IsNpgsql() && !Database.IsSqlite())
+            throw new NotSupportedException("The store of a host needs PostgreSQL or SQLite.");
         model.Entity<StoreVersionEntity>(entity =>
         {
             entity.ToTable(StoreVersionEntity.Table);
@@ -314,16 +185,15 @@ public class KernelDb : DbContext
                 MessageProtocol = RequiredFormat.MessageProtocol,
                 JournalCodec = StoreVersionEntity.JournalCodecVersion
             });
-            if (StoreDefinitionsRevision.Seed(this) is { } definitions) entity.HasData(definitions);
         });
-        if (RootScheduleOwnerMode.Applies(this)) RootScheduleOwnerMode.ConfigureModel(model, sqliteShippedInstall);
+        if (HoldsRoots) RootScheduleOwnerMode.ConfigureModel(model, Database.IsSqlite());
         model.Entity<PartitionEntity>(e =>
         {
             e.ToTable("Partitions");
             e.Property(p => p.Id).ValueGeneratedNever();
             e.Property(p => p.Epoch).IsConcurrencyToken();      // the fence, when it rides in the batch
             e.Property(p => p.Position).IsConcurrencyToken();
-            if (UsesRootDueBacklog) e.Property(p => p.Backlog).HasDefaultValue(0).ValueGeneratedNever();
+            if (HoldsRoots) e.Property(p => p.Backlog).HasDefaultValue(0).ValueGeneratedNever();
         });
         model.Entity<NodeEntity>(e =>
         {
@@ -366,10 +236,10 @@ public class KernelDb : DbContext
             if (Database.ProviderName == "MySql.EntityFrameworkCore") e.Property(m => m.Id).HasMaxLength(255);
             e.Property(m => m.InboxScope).ValueGeneratedNever();
             e.HasIndex(m => new { m.Partition, m.Seq });
-            if (UsesRootDueBacklog)
+            if (HoldsRoots)
                 e.HasIndex(m => new { m.Partition, m.Due }).HasFilter(Database.IsNpgsql() ? "\"Done\" = false" : "\"Done\" = 0");
             // A target's pending rows in Seq order: the PostgreSQL poll reads each picked target's due rows from its earliest.
-            if (UsesRootDueBacklog && Database.IsNpgsql()) e.HasIndex(m => new { m.Partition, m.Target, m.Seq }).HasFilter("\"Done\" = false");
+            if (HoldsRoots && Database.IsNpgsql()) e.HasIndex(m => new { m.Partition, m.Target, m.Seq }).HasFilter("\"Done\" = false");
             e.Property(m => m.EventMatch).IsConcurrencyToken();
             e.Property(m => m.Done).IsConcurrencyToken();       // a consumed row must still be there and not done: the count check
             // seq: an identity column on PostgreSQL. SQLite has one writer, so the store assigns max + 1 under the write lock.
@@ -395,17 +265,26 @@ public class KernelDb : DbContext
             e.HasKey(j => new { j.Partition, j.Position });
             e.HasIndex(j => new { j.Partition, j.Instance });     // a delete removes its instance's rows: E8, as above
         });
-        model.Entity<ProjectionEntity>(e =>
+        if (HoldsRoots)
         {
-            e.ToTable("Projections");
-            e.HasKey(p => p.Partition);
-            e.Property(p => p.Partition).ValueGeneratedNever();
-        });
-        model.Entity<ViewEntity>(e =>
+            // The actor list replaces the view of a plain store.
+            model.Ignore<ProjectionEntity>();
+            model.Ignore<ViewEntity>();
+        }
+        else
         {
-            e.ToTable("Views");
-            e.HasKey(v => v.Instance);
-        });
+            model.Entity<ProjectionEntity>(e =>
+            {
+                e.ToTable("Projections");
+                e.HasKey(p => p.Partition);
+                e.Property(p => p.Partition).ValueGeneratedNever();
+            });
+            model.Entity<ViewEntity>(e =>
+            {
+                e.ToTable("Views");
+                e.HasKey(v => v.Instance);
+            });
+        }
         Engine.Model(Database, model);      // SQL Server and MySQL: Engines.cs
     }
 }
@@ -435,7 +314,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     public bool SupportsJobTrialClear => _ordinaryRoots is null && Engine is null or SqlServerEngine or MySqlEngine;
 
     public bool FenceInBatch => fenceInBatch ?? Engine?.FenceInBatchByDefault(OwnedCommit) ?? true;
-
 
     /// <summary>MUTATION, for the stress test only: the fence statement loses its epoch and position conditions.</summary>
     public bool Unfenced { get; init; }
@@ -504,8 +382,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     {
         var count = partitions ?? (postgres ? Defaults.ServerPartitions : Defaults.SqlitePartitions);
         await using var db = create();
-        if (db.UsesMigrations) throw new NotSupportedException("The EF migrations create this store.");
-        RefuseSqliteShippedRuntime(db);
+        if (db.HoldsRoots) throw new NotSupportedException("The EF migrations create this store.");
         await db.Database.EnsureCreatedAsync();
         await RequireStoreVersionsAsync(db, CancellationToken.None);
         if (enableCommitWindow)
@@ -732,9 +609,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         await using var transaction = await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken));
         if (abort is not null) await db.Database.ExecuteSqlRawAsync("SET " + MySqlSessionAbort.IdleLimit(batch.Lease), cancellationToken);
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
-        var marker = db.Database.IsNpgsql() && (db.UsesRootParkOpening || root is not null && db.UsesRootRetirement)
-            ? await PinRootNamespaceForCommitAsync(db, batch, cancellationToken) : null;
-        (batch, root, var retentionRefusals) = await BindRetentionPoliciesAsync(db, batch, root, marker, cancellationToken);
+        if (db.Database.IsNpgsql() && (db.HoldsRoots || root is not null)) await LockFormatForCommitAsync(db, cancellationToken);
+        (batch, root, var retentionRefusals) = await BindRetentionPoliciesAsync(db, batch, root, cancellationToken);
         var now = 0L;
         if (FenceInBatch)
         {
@@ -896,27 +772,13 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         }
     }
 
-    private async Task<uint?> PinRootNamespaceForCommitAsync(KernelDb db, CommitBatch batch, CancellationToken cancellationToken,
-        bool sharedInline = false)
+    private async Task LockFormatForCommitAsync(KernelDb db, CancellationToken cancellationToken, bool sharedInline = false)
     {
         try
         {
-            var writesJournal = db.UsesRootSequencedJournal && batch.Turns.Any(turn => turn.Journal is not null);
-            if (sharedInline)
-            {
-                var statements = RootAdmissionStatements.For(db);
-                try
-                {
-                    db.SharedInlineCommitSource = await statements.PinSharedInlineSourceAsync(db, writesJournal, cancellationToken);
-                }
-                catch (Exception error) when (statements.IsUnavailableSource(error))
-                {
-                    throw new StoreFormatException("The qualified first-turn PostgreSQL root source is unreadable.", error);
-                }
-            }
-            db.RootCommitMarker = db.SharedInlineCommitSource?.Physical.Marker ??
-                await RootAdmissionStatements.For(db).PinCommitNamespaceAsync(db, writesJournal, cancellationToken);
-            return db.RootCommitMarker;
+            var statements = RootAdmissionStatements.For(db);
+            if (sharedInline) db.SharedInlineIssuerKey = (await statements.LockFormatAndReadIssuerAsync(db, cancellationToken)).Key;
+            else await statements.LockFormatAsync(db, cancellationToken);
         }
         catch (Exception error) when (error is not OperationCanceledException &&
             Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)
@@ -977,26 +839,22 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
 
     // The poll, with {0} partition, {1} epoch, {2} horizon in milliseconds and {3} limit.
     internal string RootInputScopes => $"{InboxKey.FoundationOccurrenceScope}, {RootSelfScope}" +
-        (RootTimedJobSettlementEnabled ? $", {RootTimedJobScope}" : RootJobsEnabled ? $", {RootJobScope}" : "");
+        $", {RootTimedJobScope}";
     private string RootPollFilter(KernelDb db) => _ordinaryRoots is null ? "" :
         RootCohortStatements.For(db).PollFilter(db, this, _ordinaryRoots);
-    internal string PostgresOperatorPollFilter(KernelDb db)
+    internal string PostgresOperatorPollFilter()
     {
-        var filter = db.UsesRootComposedParkRecovery ? WithReleasedCohort(RootClearingOperatorPollFilter)
+        var filter = WithReleasedCohort(RootClearingOperatorPollFilter)
             .Replace("/*held-park-predecessor*/", """
                 AND (target."FoundationParkAt" IS NULL OR prior."ReplyTo" IS NULL OR prior."Id" LIKE 'operator/%')
                 /*root-child-prior*/
                 """, StringComparison.Ordinal)
-            .Replace("/*root-child-prior*/", db.UsesRootChildren
-                ? "AND " + RootChildParkInputs("prior", "target") : "", StringComparison.Ordinal)
-            : db.UsesRootParkRecovery ? RootRecoveryOperatorPollFilter
-            : WithholdsParkInputs(db) ? RootParkedOperatorPollFilter : ClearsParkInPages(db) ? RootClearingOperatorPollFilter
-            : RootOperatorPollFilter;
-        filter = filter.Replace("/*root-child-cascade*/", db.UsesRootChildren ? RootChildPriorityPoll : "", StringComparison.Ordinal);
+            .Replace("/*root-child-prior*/", "AND " + RootChildParkInputs("prior", "target"), StringComparison.Ordinal);
+        filter = filter.Replace("/*root-child-cascade*/", RootChildPriorityPoll, StringComparison.Ordinal);
         // A running actor can withhold even when the physical suspension flag is clear. Offer the first due operator
         // beside earlier ordinary inputs so the owner can choose from its committed header.
         filter = filter.Replace("/*root-self-predecessor*/",
-            db.UsesRootPrivateParkInputs ? $", {RootSelfScope}" : "", StringComparison.Ordinal);
+            $", {RootSelfScope}", StringComparison.Ordinal);
         return _ordinaryRoots?.AuthoredWithholds is null ? filter : filter.Replace("/*authored-withholding*/",
             $"""AND (target."Status" <> {(int)InstanceStatus.Running} OR prior."Id" LIKE 'operator/%')""", StringComparison.Ordinal);
     }
@@ -1029,61 +887,40 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             $"""AND (NOT target."Suspended" OR target."Status" <> {(int)InstanceStatus.Running} OR prior."Id" LIKE 'operator/%')""",
             StringComparison.Ordinal)
         .Replace(" /*supported-operator*/", "", StringComparison.Ordinal);
+    private static readonly string SqliteParkRecoveryPollFilter = SqliteRootPoll();
+    private static readonly string SqliteAuthoredParkRecoveryPollFilter = SqliteRootPoll(authoredCohort: true);
 
-    // SQLite exposes due controls alongside ready ordinary inputs so the actor's withholding rule can decide.
-    // The owned transaction still checks the appropriate FIFO before it consumes the command.
-    private static readonly string SqliteRootPollFilter = SqliteRootPoll(includeParkArrivals: false, recovery: false);
-    private static readonly string SqliteParkArrivalsPollFilter = SqliteRootPoll(includeParkArrivals: true, recovery: false);
-    private static readonly string SqliteParkRecoveryPollFilter = SqliteRootPoll(includeParkArrivals: true, recovery: true);
-    private static readonly string SqliteAuthoredParkRecoveryPollFilter = SqliteRootPoll(includeParkArrivals: true, recovery: true, authoredCohort: true);
-
-    internal string SqlitePollFilter(KernelDb db) => WithParkInputScopes(db,
-        (SamplesAuthoredCohortWithholding(db) ? SqliteAuthoredParkRecoveryPollFilter
-            : db.UsesRootParkRecovery ? SqliteParkRecoveryPollFilter
-            : db.UsesRootParkArrivals ? SqliteParkArrivalsPollFilter : SqliteRootPollFilter)
+    internal string SqlitePollFilter(KernelDb db) => WithParkInputScopes((SamplesAuthoredCohortWithholding(db) ? SqliteAuthoredParkRecoveryPollFilter
+            : SqliteParkRecoveryPollFilter)
         .Replace("/*root-self-scope*/", RootSelfIssuer is not null ? $", {RootSelfScope}" : "", StringComparison.Ordinal)
-        .Replace("/*root-self-predecessor*/", db.UsesRootPrivateParkInputs ? $", {RootSelfScope}" : "", StringComparison.Ordinal)
-        .Replace("/*root-child-cascade*/", db.UsesRootChildren ? RootChildPriorityPoll : "", StringComparison.Ordinal)
-        .Replace("/*root-child-visible*/", db.UsesRootChildren ? $"AND {RootChildParkInputs("m", "i")}" : "", StringComparison.Ordinal)
-        .Replace("/*root-child-ledger*/", db.UsesRootChildren ? RootChildCascadePollFilter : "", StringComparison.Ordinal)
-        .Replace("/*root-child-prior*/", db.UsesRootChildren ? $"AND {RootChildParkInputs("prior", "target")}" : "", StringComparison.Ordinal));
+        .Replace("/*root-self-predecessor*/", $", {RootSelfScope}", StringComparison.Ordinal)
+        .Replace("/*root-child-cascade*/", RootChildPriorityPoll, StringComparison.Ordinal)
+        .Replace("/*root-child-visible*/", $"AND {RootChildParkInputs("m", "i")}", StringComparison.Ordinal)
+        .Replace("/*root-child-ledger*/", RootChildCascadePollFilter, StringComparison.Ordinal)
+        .Replace("/*root-child-prior*/", $"AND {RootChildParkInputs("prior", "target")}", StringComparison.Ordinal));
 
-    private static string SqliteRootPoll(bool includeParkArrivals, bool recovery, bool authoredCohort = false) =>
-        (recovery ? WithReleasedCohort(RootOperatorPollTemplate) : RootOperatorPollTemplate)
+    private static string SqliteRootPoll(bool authoredCohort = false) =>
+        WithReleasedCohort(RootOperatorPollTemplate)
         .Replace("LIKE 'operator/%'", "GLOB 'operator/*'", StringComparison.Ordinal)
-        .Replace("/*earlier-command-input*/", includeParkArrivals
-            ? $"""
+        .Replace("/*earlier-command-input*/", $"""
               AND (target."FoundationParkAt" IS NOT NULL AND target."FoundationParkClearing" IS NULL AND prior."ReplyTo" IS NULL
-                  AND prior."Id" NOT GLOB 'operator/*' OR ({SqliteSupportedOperator("prior.", recovery)}))
+                  AND prior."Id" NOT GLOB 'operator/*' OR ({SqliteSupportedOperator("prior.", true)}))
               /*root-child-prior*/
-              """
-            : "AND " + SqliteSupportedOperator("prior."), StringComparison.Ordinal)
-        .Replace("/*supported-operator*/", "AND " + SqliteSupportedOperator("op.", recovery), StringComparison.Ordinal) +
-        SqliteRootPollScope(includeParkArrivals, recovery, authoredCohort);
-    // A parked root without Park arrivals withholds its ordinary inputs, so only an earlier operator row holds a command back.
-    // A held command admitted before the Park opened passes too: the owner refuses it there and answers its caller.
-    internal static bool WithholdsParkInputs(KernelDb db) => db.UsesRootParkedOperators && !db.UsesRootParkArrivals;
-    private static readonly string RootParkedOperatorPollFilter = RootOperatorPollFilter.Replace("/*withheld-prior*/",
-        """AND (target."FoundationParkAt" IS NULL OR prior."Id" LIKE 'operator/%')""", StringComparison.Ordinal);
-    // S5b-2: while a parked root's Park is being cleared it receives only operator rows (its clearing's controls among them),
-    // so nothing is kept mid-clearing; every other input stays pending in Seq order and, after the end, settles as Ended.
-    // Without Park arrivals a parked root already withholds them. The standalone recovery profile admits only Recover.
-    internal static bool ClearsParkInPages(KernelDb db) => db.UsesRootParkedOperators && db.UsesRootParkArrivals &&
-        (!db.UsesRootParkRecovery || db.UsesRootComposedParkRecovery);
+              """, StringComparison.Ordinal)
+        .Replace("/*supported-operator*/", "AND " + SqliteSupportedOperator("op.", true), StringComparison.Ordinal) +
+        SqliteRootPollScope(true, authoredCohort);
     internal const string RootClearingInputFilter = """AND (i."FoundationParkClearing" IS NULL OR m."InboxScope" = -4 AND m."Id" LIKE 'operator/%')""";
     private static readonly string RootClearingOperatorPollFilter = RootOperatorPollFilter.Replace("/*withheld-prior*/",
         """AND (target."FoundationParkClearing" IS NULL OR prior."Id" LIKE 'operator/%')""", StringComparison.Ordinal);
-    // A released row of the root's current generation goes before every control: an earlier operator row waits for the cohort.
-    private static readonly string RootRecoveryOperatorPollFilter = WithReleasedCohort(RootOperatorPollFilter);
     private static string WithReleasedCohort(string filter) => filter.Replace("/*released-cohort*/",
         """m."FoundationReleasedBy" = target."FoundationParkGeneration" OR """, StringComparison.Ordinal);
     private string PollBirthColumns(KernelDb db) => _ordinaryRoots is { Discover: true }
         ? """, b."Partition" AS "BirthPartition", b."Tenant" AS "BirthTenant", b."Reference" AS "BirthReference", b."Fingerprint" AS "BirthFingerprint" """
             + RootWorkerStatements.For(db).BirthTableOid
         : "";
-    private string PollMessages(KernelDb db) => _ordinaryRoots is { Discover: true }
+    private string PollMessages() => _ordinaryRoots is { Discover: true }
         ? $"""
-           ("Messages" m {(db.UsesRootPagedPublicEvents ? "LEFT " : "")}JOIN "FoundationRootBirths" b ON b."Actor" = m."Target" AND b."Partition" = m."Partition"
+           ("Messages" m LEFT JOIN "FoundationRootBirths" b ON b."Actor" = m."Target" AND b."Partition" = m."Partition"
               AND b."Creation" = 1 AND m."EventMatch" IS NULL
               AND ((m."InboxScope" = 0 AND m."Id" = b."Creator") OR m."InboxScope" IN ({RootInputScopes})))
            """
@@ -1092,7 +929,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     private string PollQualifiedInputs(KernelDb db)
     {
         var rootInputs = RootPollFilter(db);
-        return db.UsesRootPagedPublicEvents && _ordinaryRoots is { Discover: true }
+        return db.HoldsRoots && _ordinaryRoots is { Discover: true }
             ? $"""
                 AND ((m."InboxScope" = {RootPublicEventTicket.Scope} AND m."Kind" = '{Kinds.Publish}' AND m."EventMatch" IS NULL)
                      OR (b."Actor" IS NOT NULL {rootInputs}))
@@ -1103,7 +940,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     // The poll's clock (RootWorkerStatements.PollClock): in whole milliseconds where the store compares it with
     // whole-millisecond times.
     private string PollClock(KernelDb db) =>
-        db.UsesRootOperatorProtocol || RootTimedJobSettlementEnabled || RootSelfIssuer is { SupportsTimers: true }
+        db.HoldsRoots
             ? RootWorkerStatements.For(db).StatementClock
             : RootWorkerStatements.For(db).PollClock;
     private string PollColumns(KernelDb db) => $"""
@@ -1113,14 +950,14 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     // The set poll's transaction asks for generic plans. In plan_cache_mode auto, PostgreSQL planned the poll again on most
     // executions: its generic estimate (about 2,000) is above its custom one (about 900), though pg-root-poll-plan shows
     // both read the same rows and pages. Planning it took 7.5 ms against 0.2 ms of execution (#6485).
-    private bool PostgresSetPoll(KernelDb db) => Engine is null && postgres && db.UsesRootDueBacklog;
+    private bool PostgresSetPoll(KernelDb db) => Engine is null && postgres && db.HoldsRoots;
 
     private string PollSql(KernelDb db) => Engine?.Poll ?? (PostgresSetPoll(db)
-        ? RootWorkerStatements.For(db).SetPoll(PollClock(db), PollMessages(db), PollQualifiedInputs(db), PollColumns(db), PageColumns) :
+        ? RootWorkerStatements.For(db).SetPoll(PollClock(db), PollMessages(), PollQualifiedInputs(db), PollColumns(db), PageColumns) :
         $"""
          SELECT t.now AS "Now", {PollColumns(db)}
          FROM (SELECT {PollClock(db)} AS now) t
-         LEFT JOIN {PollMessages(db)} ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = {False} AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
+         LEFT JOIN {PollMessages()} ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = {False} AND m."Due" <= t.now + {"{2}"} {PollQualifiedInputs(db)}
          ORDER BY m."Seq" LIMIT {"{3}"}
          """);
 
@@ -1138,7 +975,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         return ToPolled(page, new(scope.FixedPartition, found), db);
     }
 
-    private static bool IsRootPublicationPollRow(KernelDb? db, PollRow row) => db?.UsesRootPagedPublicEvents == true &&
+    private static bool IsRootPublicationPollRow(KernelDb? db, PollRow row) => db?.HoldsRoots == true &&
         row.InboxScope is { } scope && RootPublicEventTicket.IsStored(scope, row.Kind);
 
     private Polled ToPolled(IReadOnlyList<PollRow> rows, WorkerRoots? bindings = null, KernelDb? db = null)
@@ -1159,7 +996,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             var key = new InboxKey(r.Id!, r.InboxScope!.Value, r.EventMatch is null ? null : System.Text.Encoding.UTF8.GetString(r.EventMatch));
             if (Engine is null) key = IssuedMailKey.FromTextKey(key);
             else if (r.IssuedWire is { Length: > 0 } wire) key = key with { Id = IssuedMailKey.Decode(wire) };
-            if (PostgresRootAdmission.IsOperatorOccurrence(key) && (db?.UsesRootOperatorProtocol != true || bindings is null))
+            if (PostgresRootAdmission.IsOperatorOccurrence(key) && (db?.HoldsRoots != true || bindings is null))
                 throw new StoreException(Failure.Definite, "PostgreSQL operator inputs require the qualified operator owner.");
             if (bindings is not null)
             {
@@ -1168,13 +1005,13 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                 if (!bindings.Includes(root.Partition) || new InstanceRef(r.Target).Partition != root.Partition) throw RootShape();
                 var entity = new MessageEntity { Id = r.Id!, InboxScope = key.Scope, Target = r.Target, Kind = r.Kind!,
                     JobGeneration = r.JobGeneration!.Value, Start = r.Start, Payload = r.Payload, Sender = r.Sender, Due = r.Due!.Value, ReplyTo = r.ReplyTo, KeepUntil = r.KeepUntil };
-                var message = key.Scope == 0 ? (db?.UsesSqliteRootRuntime == true ? DecodeSqliteCreator(entity, db.UsesRootChildren) : PostgresRootAdmission.DecodeCreator(entity, db?.UsesRootChildren == true))
+                var message = key.Scope == 0 ? (db!.Database.IsSqlite() ? DecodeSqliteCreator(entity, true) : PostgresRootAdmission.DecodeCreator(entity, db?.HoldsRoots == true))
                     with { FoundationRootBinding = (root.Actor, root.Tenant, root.Reference) }
-                    : DecodeRootInput(db!, entity, root.Reference, RootSelfIssuer, RootJobsEnabled, RootTimedJobSettlementEnabled);
+                    : DecodeRootInput(db!, entity, root.Reference, RootSelfIssuer, true, true);
                 if (root != bindings.ForInput(message.InboxKey)) throw RootShape();
                 return new Stored(message, r.Seq!.Value, r.Seen!.Value, r.Attempts!.Value, r.Trial!.Value)
                 {
-                    RootCreator = key.Scope == 0 && db?.UsesRootParkOpening == true &&
+                    RootCreator = key.Scope == 0 && db?.HoldsRoots == true &&
                         r is GeneratedPollRow { BirthTableOid: > 0 and var birthTableOid, Seq: > 0 and var creatorSeq }
                         ? new PostgresCreatorWitness(_creatorWitnessIssuer, root, message, birthTableOid, creatorSeq) : null,
                     // A held start's caller is the root's tenant's, as a held direct input's is.
@@ -1221,12 +1058,12 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     public async ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
     {
         await using var db = create();
-        if (db.UsesSqliteRootRuntime && _ordinaryRoots is { Discover: true } sqliteRoots)
+        if (db.Database.IsSqlite() && _ordinaryRoots is { Discover: true } sqliteRoots)
             return await LoadSqliteWorkerRootsAsync(db, sqliteRoots, ids, cancellationToken);
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
         if (_ordinaryRoots is { } root)
         {
-            if (postgres && root.Discover && db.RequiresPinnedRootNamespace)
+            if (postgres && root.Discover)
                 return await LoadPostgresWorkerRootsAsync(db, root, ids, cancellationToken);
             root = await ResolveWorkerRootsAsync(root, ids, [], cancellationToken);
             var found = new List<InstanceRow>();
@@ -1244,11 +1081,9 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     /// <summary>
     /// Whether the store holds tenants' runs. Their checkpoint writer alone changes such a run: an ordinary turn that updates or
     /// deletes one is a count that does not match, and an ordinary journal entry needs the row write that proves its revision.
-    /// The default format can hold generated roots of the preview installation too; it is a qualification profile and has no such rule.
     /// The SQL Server and MySQL definitions have no tenant column yet.
     /// </summary>
-    internal static bool KeepsTenantRuns(KernelDb db) => db.RequiredFormat != StoreFormat.Current &&
-        db.RequiredFormat != StoreFormat.SqlServerMySqlDefinitionsQualification;
+    internal static bool KeepsTenantRuns(KernelDb db) => db.HoldsRoots;
 
     private static void RequireOrdinaryJournals(KernelDb db, CommitBatch batch, QualifiedRootCheckpoint? root)
     {
@@ -1475,15 +1310,15 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     public async ValueTask<int> SweepAsync(CancellationToken cancellationToken = default)
     {
         await using var db = create();
-        await using var pinned = db.UsesRootParkOpening ? await BeginPinnedRootOperationAsync(db, cancellationToken) : null;
+        await using var pinned = db.HoldsRoots ? await BeginPinnedRootOperationAsync(db, cancellationToken) : null;
         if (pinned is null) await RequireStoreVersionsAsync(db, cancellationToken);
         var dialect = RequireDialect();
         List<string> deletes =
         [
-            Delete("Messages", "KeepUntil", $""" AND "Done" = {dialect.True}""" + (db.UsesRootParkOpening ? """ AND "FoundationKeptBy" IS NULL""" : "")),
+            Delete("Messages", "KeepUntil", $""" AND "Done" = {dialect.True}""" + (db.HoldsRoots ? """ AND "FoundationKeptBy" IS NULL""" : "")),
             Delete("Events", "KeepUntil")
         ];
-        if (db.UsesRootOperatorProtocol)
+        if (db.HoldsRoots)
             deletes.AddRange([Delete("FoundationRootReceipts", "Until"), Delete("FoundationDirectReceipts", "Until"), Delete("FoundationOperatorReceipts", "Until")]);
         var removed = await db.Database.ExecuteSqlRawAsync(Q(string.Join(";\n", deletes)), cancellationToken);
         if (pinned is not null) await pinned.CommitAsync(cancellationToken);

@@ -452,7 +452,7 @@ jobs:
             "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
 
           # Background jobs of the first turn, with one database for the Runtime store and the kernel and with two.
-          KERNEL_EXECUTE_SHARED_POSTGRES="$connection;Database=postgres" \
+          KERNEL_HOST_TEST_POSTGRES="$connection;Database=postgres" \
             dotnet test essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj \
               --configuration Debug --no-restore --filter 'FullyQualifiedName~FirstTurnJobsTests.Jobs_run_on_PostgreSql' \
               --results-directory "$RUNNER_TEMP/worker-pickup" --logger 'trx;LogFileName=jobs.trx'
@@ -719,7 +719,7 @@ jobs:
         uses: ./.github/actions/setup-studio
 
       - name: Unit tests (Workflows, shuffled)
-        working-directory: studio/src/essentials/Elsa.Studio.Workflows/Client
+        working-directory: extensions/Workflows/studio/Elsa.Studio.Workflows/Client
         env:
           SHUFFLE_SEEDS: '1 11 29'
         run: |

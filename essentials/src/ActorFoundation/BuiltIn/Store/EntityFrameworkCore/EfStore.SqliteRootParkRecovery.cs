@@ -14,7 +14,7 @@ public sealed partial class EfStore
                 AND m."Done" AND m."FoundationKeptBy" = {(short)ParkKeepReason.Arrived}
                 """ : $"""
                 AND NOT m."Done" AND m."FoundationKeptBy" IS NULL
-                AND m."InboxScope" IN ({ParkInputScopes(db)})
+                AND m."InboxScope" IN ({ParkInputScopes()})
                 AND m."FoundationReleasedBy" IS NOT NULL AND m."FoundationReleasedBy" = {"{2}"}
                 """;
         var discarded = released is null ? $"""
@@ -72,7 +72,7 @@ public sealed partial class EfStore
     {
         var (root, command) = (turn.Root, turn.Command);
         var facts = command.Operator!.RootParkFacts!;
-        var prior = await db.Database.SqlQuery<SqliteRecoverCheckpoint>(SelectParkJobPins(db, $"""
+        var prior = await db.Database.SqlQuery<SqliteRecoverCheckpoint>(SelectParkJobPins($"""
             SELECT i."FoundationParkAt" AS "At", i."FoundationParkRevision" AS "Revision",
                 i."FoundationParkGeneration" AS "Generation", i."FoundationParkClearing" AS "Clearing", i."NextJobGeneration",
                 /*park-job-result*/ AS "ParkJobResult", /*park-live-job*/ AS "ParkLiveJob"
@@ -101,9 +101,9 @@ public sealed partial class EfStore
         if (turn.Recovered && (facts.Mark != new FoundationParkMark(prior.Revision ?? 0, prior.At ?? 0) ||
             PageLength(arrived.Select(row => row.Facts)) != arrived.Length ||
             arrived.Any(row => row.Scope != InboxKey.FoundationOccurrenceScope &&
-                (!db.UsesRootPrivateParkInputs || row.Scope != RootSelfScope)) ||
+                (row.Scope != RootSelfScope)) ||
             KeptSetDigest(keptFacts) != facts.KeptDigest ||
-            facts.KeepsQueuedCreator != KeepsQueuedRootCreator(db, root.Actor, keptFacts) ||
+            facts.KeepsQueuedCreator != KeepsQueuedRootCreator(root.Actor, keptFacts) ||
             (facts.KeepsInlineRetry, facts.InlineRetry) !=
                 await ReadInlineRetryAsync(db, root.Actor, root.Partition, keptFacts, turn.SelfIssuer, token)))
             return false;
@@ -158,7 +158,7 @@ public sealed partial class EfStore
         if (!await ClearSqliteParkRowsAsync(db, root, kept.Where(row => row.Facts.KeptBy == (short)ParkKeepReason.Consumed &&
                 row.Scope != RootTimedJobScope && (!retry || (row.Id, row.Scope) != (failed!.Id, failed.Scope))).ToArray(), until, token))
             return false;
-        await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters(db, $"""
+        await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters($"""
             UPDATE "Messages" SET "Seen" = 0 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
                 AND "InboxScope" IN (/*park-input-scopes*/) AND "EventMatch" IS NULL AND NOT "Done" AND "Seen" <> 0
             """), token);

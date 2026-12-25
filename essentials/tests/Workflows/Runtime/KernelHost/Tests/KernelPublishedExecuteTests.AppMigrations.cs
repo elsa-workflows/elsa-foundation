@@ -18,18 +18,17 @@ public sealed partial class KernelPublishedExecuteTests
     [InlineData(false)]
     public async Task PostgreSql_replicas_that_migrate_at_once_then_start_at_once_as_a_user_that_may_not_change_the_schema(bool oneDatabase)
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
         var user = $"elsa_app_{Guid.NewGuid():N}";
         var password = Guid.NewGuid().ToString("N");
-        var maintenance = Environment.GetEnvironmentVariable(SharedDatabase)!;
         var directory = Directory.CreateTempSubdirectory("elsa-app-migrations-");
-        await SharedPostgresDatabase.ExecuteAsync(maintenance, $"CREATE ROLE {user} LOGIN PASSWORD '{password}'", token);
+        await PostgresTestDatabase.ExecuteAsync(PostgresTestDatabase.Server, $"CREATE ROLE {user} LOGIN PASSWORD '{password}'", token);
         try
         {
-            await using var engine = await SharedPostgresDatabase.CreateAsync("app_engine", token);
-            await using var runtime = await SharedPostgresDatabase.CreateAsync("app_runtime", token);
+            await using var engine = await PostgresTestDatabase.CreateAsync("app_engine", token);
+            await using var runtime = await PostgresTestDatabase.CreateAsync("app_runtime", token);
             string As(string connection) => new Npgsql.NpgsqlConnectionStringBuilder(connection) { Username = user, Password = password }.ToString();
             WebApplication BuildReplica(Func<string, string> connect) => InProcessShellHost.Build(directory.FullName, "PostgreSql",
                 connect(runtime.ConnectionString),
@@ -75,7 +74,7 @@ public sealed partial class KernelPublishedExecuteTests
         }
         finally
         {
-            await SharedPostgresDatabase.ExecuteAsync(maintenance, $"DROP ROLE {user}", CancellationToken.None);
+            await PostgresTestDatabase.ExecuteAsync(PostgresTestDatabase.Server, $"DROP ROLE {user}", CancellationToken.None);
             directory.Delete(recursive: true);
         }
     }
@@ -86,13 +85,13 @@ public sealed partial class KernelPublishedExecuteTests
     [InlineData(false)]
     public async Task PostgreSql_an_app_keeps_every_Elsa_table_in_the_configured_schema(bool oneConnection)
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
         var directory = Directory.CreateTempSubdirectory("elsa-app-schema-");
         try
         {
-            await using var database = await SharedPostgresDatabase.CreateAsync("app_schema", token);
+            await using var database = await PostgresTestDatabase.CreateAsync("app_schema", token);
             WebApplication BuildApp() => InProcessShellHost.Build(directory.FullName, "PostgreSql", database.ConnectionString,
                 shell => shell.WithFeature<WorkflowsRuntimeKernelInProcessHostingFeature>(feature =>
                 {
@@ -112,7 +111,7 @@ public sealed partial class KernelPublishedExecuteTests
                 await DrainAsync(app, shell, token);
             }
 
-            await SharedPostgresDatabase.ExecuteAsync(database.ConnectionString, """
+            await PostgresTestDatabase.ExecuteAsync(database.ConnectionString, """
                 SELECT 1 FROM "Elsa"."KernelStoreVersions";
                 DO $$ BEGIN
                     IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public') THEN RAISE EXCEPTION 'Elsa has a table in the default schema.'; END IF;

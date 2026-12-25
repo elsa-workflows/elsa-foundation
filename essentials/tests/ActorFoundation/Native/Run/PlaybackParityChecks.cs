@@ -70,10 +70,9 @@ internal static partial class PlaybackChecks
                 throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
             : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, ForeignKeys = true, Pooling = false }.ConnectionString).Options;
-        var definitions = new SqliteAdmissionDefinitions();
         KernelDb Open() => postgres
             ? PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false)
-            : KernelDb.ForSqliteRootRuntime(options, definitions);
+            : KernelDb.ForRoots(options);
         try
         {
             SqliteEmbeddedFoundation? sqliteHost = null;
@@ -137,9 +136,6 @@ internal static partial class PlaybackChecks
                 await RecordDiagnosticRowAsync($"malformed-diagnostic-{index}", malformedDiagnostics[index], 1);
             await owner.StopAsync(token);
             await VerifyDiagnosticPlaybackAsync();
-            if (postgres)
-                await CheckReplacedSourceAsync(options, with => PostgresPreviewHosting.CreateShippedContext(with, actor.Type, protectsStarts: false),
-                    scope.Tenant, probe.Id, new(2, null, "f1", "f1", diagnosticUpper), token);
             Require(await ReadPlaybackAsync(expected) is
                 { Availability: ActorPlaybackAvailability.Unavailable, Reason: "occurrence-observation-unknown", Items.Count: 0 },
                 "a reopened reader still refuses malformed and unsupported observations above the frozen prefix");

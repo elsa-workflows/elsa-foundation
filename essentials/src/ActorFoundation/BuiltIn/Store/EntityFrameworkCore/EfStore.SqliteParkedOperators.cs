@@ -13,7 +13,7 @@ public sealed partial class EfStore
 
     internal static Task<ParkMarkRow?> ReadSqliteParkMarkAsync(KernelDb db, string actor, int partition, CancellationToken token,
         bool endsAttachedChild = false) =>
-        db.Database.SqlQuery<ParkMarkRow>(SelectParkJobPins(db, $"""
+        db.Database.SqlQuery<ParkMarkRow>(SelectParkJobPins($"""
             SELECT i."FoundationParkAt" AS "At", i."FoundationParkRevision" AS "Revision",
                 ((i."Jobs" IS NOT NULL OR i."Children" IS NOT NULL) AND NOT ({endsAttachedChild} AND i."Parent" IS NOT NULL
                     AND (i."Jobs" IS NULL OR /*park-job-result*/ IS NOT NULL OR /*park-live-job*/ IS NOT NULL))
@@ -34,7 +34,7 @@ public sealed partial class EfStore
         // Quote up to one full page and a sentinel using stored lengths. The join opens only the quoted envelopes, including a
         // singleton larger than the byte allowance so it can make progress. Count all retained identities at Open.
         // Materialize scalar lengths before the window runs, so it does not buffer the original envelope columns.
-        var envelopes = db.Database.SqlQuery<SqliteKeptEnvelope>(WithParkInputScopeParameters(db, $"""
+        var envelopes = db.Database.SqlQuery<SqliteKeptEnvelope>(WithParkInputScopeParameters($"""
             WITH total AS (
                 SELECT CASE WHEN {opening} THEN (SELECT count(*) FROM "Messages" m
                     WHERE m."Target" = {actor} AND m."Partition" = {partition} AND m."EventMatch" IS NULL
@@ -72,7 +72,7 @@ public sealed partial class EfStore
         FoundationParkMark mark, string? clearing, long cleared, string digest, int count, bool ends, Message command, CancellationToken token,
         string? children = null, string? jobs = null, bool omitPinnedJob = false)
     {
-        var parentTerminate = db.UsesRootChildren && IsRootChildTerminate(command);
+        var parentTerminate = IsRootChildTerminate(command);
         if (!await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "Instances" i JOIN "FoundationRootBirths" b
                     ON b."Actor" = i."Id" AND b."Partition" = i."Partition"
@@ -94,7 +94,7 @@ public sealed partial class EfStore
         var persisted = parentTerminate ? command with { Operator = null } : command;
         if (KeptSetDigest(facts) != digest || PageLength(facts) != count || ends != (count == facts.Length) ||
             !await SettleSqliteRootInputsAsync(db, root.Reference, new(root.Actor, 1), [command.InboxKey], [persisted],
-                suspended: !db.UsesRootParkArrivals || clearing is not null, token, parked: true))
+                suspended: clearing is not null, token, parked: true))
             return null;
         return kept.GetRange(0, count);
     }
@@ -145,7 +145,7 @@ public sealed partial class EfStore
         if (page is null || !await ClearSqliteParkPageAsync(db, root, page, window, token) ||
             turn.Ends && !await AbandonParkPublicationsAsync(db, root, token)) return false;
         if (turn.Ends && (!await ClearConsumedRootJobAsync(db, root.Actor, root.Partition, job.Value.ConsumedId, token) ||
-            db.UsesRootChildren && !await ClearTerminalRootSelfAsync(db, actor, root.Partition, turn.Expected, turn.SelfIssuer,
+            !await ClearTerminalRootSelfAsync(db, actor, root.Partition, turn.Expected, turn.SelfIssuer,
                 includeImmediate: false, token))) return false;
         var total = checked(turn.Cleared + page.Count + pinned);
         var revision = turn.JournalRevision;
@@ -173,7 +173,7 @@ public sealed partial class EfStore
                 (effects is null || await effects.BindAsync(db, root.Tenant, token));
         }
         if (turn.Clearing is null)
-            await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters(db, $"""
+            await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters($"""
                 UPDATE "Messages" SET "Seen" = 0, "Trial" = 0
                 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" IN (/*park-input-scopes*/)
                     AND "EventMatch" IS NULL AND NOT "Done" AND "Id" NOT GLOB 'operator/*'
@@ -188,8 +188,7 @@ public sealed partial class EfStore
         var command = refusal.Command;
         var mark = command.Operator?.RootParkMark;
         if (!await refusal.MatchesProtectionRefusalsAsync(db, token)) return false;
-        var suspended = !db.UsesRootParkArrivals ||
-            (await ReadSqliteParkMarkAsync(db, root.Actor, root.Partition, token))?.Clearing is not null;
+        var suspended = (await ReadSqliteParkMarkAsync(db, root.Actor, root.Partition, token))?.Clearing is not null;
         if (!await SettleSqliteRootInputsAsync(db, root.Reference, new(root.Actor, 1), [command.InboxKey],
                 [command], suspended, token, parked: true)) return false;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""

@@ -4,6 +4,9 @@ namespace Kernel.Durable;
 
 internal static class FoundationMetadataLimits
 {
+    /// <summary>The most bytes one root message or checkpoint may hold.</summary>
+    internal const int RootContentBytes = 16 * 1024 * 1024 - 24 * 1024;
+
     internal const int MaxTurnSends = 10_000;
     internal const int NameBytes = 1_024;
     internal const int KindBytes = 256;

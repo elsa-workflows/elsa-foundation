@@ -1,7 +1,7 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.KernelHost;
@@ -326,7 +326,7 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
             throw new InvalidDataException("The immutable Event executable selection is unavailable.");
         var published = new WorkflowPublishedStart(source.ReferenceId, source.Kind, source.SourceId, source.SourceVersion,
             source.Executable.DefinitionVersionId, source.Executable.ArtifactVersion, source.ActivationId, value.SlotId,
-            value.SlotName, value.Revision, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(source))), null);
+            value.SlotName, value.Revision, JsonHashInput.Hash(source), null);
         var template = WorkflowActor.Start(NativeExecutionModel.Start(workflow), published) with { Input = null };
         if (value.Entries.Count == 0) return [];
         var (starts, refusal) = KernelActivationCoordinator.CheckTriggerIndexes(

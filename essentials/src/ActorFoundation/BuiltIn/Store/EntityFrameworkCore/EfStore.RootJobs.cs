@@ -11,28 +11,6 @@ public sealed partial class EfStore
     internal const long RootJobScope = -6;
     internal const long RootTimedJobScope = -7;
     internal Func<string, string>? RootJobHandle { get; private set; }
-    internal bool RootJobsEnabled => RootJobHandle is not null;
-    internal bool RootTimedJobSettlementEnabled { get; private set; }
-    private bool RootTimedJobPreviewEnabled { get; set; }
-    private bool RootMultiTimedJobsEnabled { get; set; }
-    private bool RootTimedJobs => RootTimedJobSettlementEnabled;
-
-    internal async Task EnableRootJobsAsync(CancellationToken token)
-    {
-        await using var db = create();
-        if (!db.UsesRootJobProtocol || !(db.Database.IsNpgsql() || db.UsesSqliteRootRuntime))
-            throw new StoreFormatException("Generated-root jobs require a qualified root runtime and job protocol.");
-        var key = await RootLiveJobStatements.For(db).ReadIssuerKeyAsync(db, token);
-        lock (_workerBinding)
-        {
-            if (_ordinaryRoots is not null)
-                throw new InvalidOperationException("The root owner is already bound.");
-            RootTimedJobSettlementEnabled = db.UsesRootTimedJobSettlement;
-            RootTimedJobPreviewEnabled = db.UsesRootTimedJobPreview;
-            RootMultiTimedJobsEnabled = db.UsesRootMultiTimedJobs;
-            RootJobHandle ??= seed => FoundationSelfSend.Handle(key, seed);
-        }
-    }
 
     private static string? JobActor(InboxKey key)
     {
@@ -48,13 +26,6 @@ public sealed partial class EfStore
     internal static string StoredJobId(InboxKey key) =>
         Convert.ToHexString(SHA256.HashData(IssuedMailKey.Encode(key.Id)));
 
-    private static Message EncodeRootJob(Message message, WorkerRoot root, string model)
-    {
-        if (!message.HasIssuedTicket || RootJobTicket.Read(message, root.Actor, model) is null) throw RootShape();
-        return (new Message(StoredJobId(message.InboxKey), message.Target, Kinds.Job, message.Payload, root.Actor)
-            { JobGeneration = message.JobGeneration }).WithInboxScope(RootJobScope).AsKernelTicket();
-    }
-
     internal static Message DecodeRootJob(MessageEntity row, bool timed = false)
     {
         if (row.Kind != Kinds.Job || row.Payload is null || row.EventMatch is not null || row.Start is not null ||
@@ -69,26 +40,19 @@ public sealed partial class EfStore
 
     private Message[] EncodeRootFirstSends(WorkerRoot root, InstanceRow row, TurnCommit turn, bool promotingInline = false)
     {
-        if (RootTimedJobPreviewEnabled) RequireRootTimedIssuance(turn, row);
-        if (RootJobsEnabled)
-        {
-            // A volatile Native run has already used its earlier job generations. Keep that history
-            // even though the first stored checkpoint has no physical predecessor.
-            var generation = promotingInline
-                ? (row.NextJobGeneration ?? throw RootShape()) - turn.Sent.Count(message => message.Kind == Kinds.Job)
-                : 0;
-            if (generation < 0) throw RootShape();
-            ValidateRootJobChange(null, row, [], turn.Sent, turn.FoundationRootJobCompletion, RootTimedJobs, generation);
-        }
+        RequireRootTimedIssuance(turn, row);
+        // A volatile Native run has already used its earlier job generations. Keep that history
+        // even though the first stored checkpoint has no physical predecessor.
+        var generation = promotingInline
+            ? (row.NextJobGeneration ?? throw RootShape()) - turn.Sent.Count(message => message.Kind == Kinds.Job)
+            : 0;
+        if (generation < 0) throw RootShape();
+        ValidateRootJobChange(null, row, [], turn.Sent, turn.FoundationRootJobCompletion, generation);
         return EncodeRootSends(root, row, turn.Sent, promotingInline);
     }
 
     private Message[] EncodeRootSends(WorkerRoot root, InstanceRow row, IReadOnlyList<Message> sends, bool promotingInline = false)
     {
-        if (!RootTimedJobs)
-            return sends.Select((message, index) => RootJobsEnabled && message.Kind == Kinds.Job
-                ? EncodeRootJob(message, root, row.Model)
-                : EncodeSelf(message, index)).ToArray();
         if (RootSelfIssuer is null) return EncodeRootTimedSends(sends);
 
         var timed = EncodeRootTimedSends(sends.Where(RootJobTicket.IsTimedSend).ToArray());
@@ -112,8 +76,7 @@ public sealed partial class EfStore
         {
             var message = sends[index];
             // The deadline envelope uses the generation from its paired ticket.
-            var pairedDeadline = RootTimedJobPreviewEnabled && (RootMultiTimedJobsEnabled || sends.Count == 2) &&
-                message.Kind == Kinds.JobDeadline && index + 1 < sends.Count && sends[index + 1].Kind == Kinds.Job;
+            var pairedDeadline = message.Kind == Kinds.JobDeadline && index + 1 < sends.Count && sends[index + 1].Kind == Kinds.Job;
             encoded[index] = EncodeRootTimedJob(message, pairedDeadline ? sends[index + 1].JobGeneration : message.JobGeneration);
         }
         return encoded;
@@ -124,7 +87,7 @@ public sealed partial class EfStore
             { JobGeneration = generation }).WithInboxScope(RootTimedJobScope).AsKernelTicket();
 
     private void ValidateRootJobChange(RootImage? before, InstanceRow row, Message[] inputs, IReadOnlyList<Message> sends,
-        RootJobCompletion? completion, bool timed = false, long initialGeneration = 0)
+        RootJobCompletion? completion, long initialGeneration = 0)
     {
         var previous = JobRegistry.Read(before?.Jobs);
         var current = JobRegistry.Read(row.Jobs);
@@ -143,13 +106,12 @@ public sealed partial class EfStore
         else if (completion is not null) throw RootShape();
         if (started.Length != 0)
         {
-            if ((!RootMultiTimedJobsEnabled && (started.Length != 1 || previous.Count != 0)) ||
-                row.Status != InstanceStatus.Running) throw RootShape();
+            if (row.Status != InstanceStatus.Running) throw RootShape();
             foreach (var message in started)
             {
                 // A staged job withdrawn before this commit can leave a gap before a surviving ticket.
-                if (message.JobGeneration < generation || !RootMultiTimedJobsEnabled && message.JobGeneration != generation ||
-                    RootJobTicket.Read(message, row.Id, row.Model, timed) is not { } ticket ||
+                if (message.JobGeneration < generation ||
+                    RootJobTicket.Read(message, row.Id, row.Model, true) is not { } ticket ||
                     previous.Any(job => job.Key == ticket.Key)) throw RootShape();
                 previous.Add(new(ticket.Key, message.JobGeneration));
                 generation = checked(message.JobGeneration + 1);

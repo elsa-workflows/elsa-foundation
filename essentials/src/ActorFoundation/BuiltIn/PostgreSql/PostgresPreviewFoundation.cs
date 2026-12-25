@@ -22,19 +22,17 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
     private readonly PostgresDirectRequests? directRequests;
     private readonly PostgresRootIngress ingress;
     private readonly string actorType;
-    private readonly bool takesKeyedRequests;
 
     /// <summary>The held requests of this Foundation, and the transport its owner answers through: null without held replies.</summary>
     public PostgresDirectRequests? Requests => directRequests;
 
     internal PostgresPreviewFoundation(PostgresRootAdmission admission, RootReads reads, string actorType,
         Func<Contract.BoundScope, string, bool>? authorizeOperator = null, PostgresDirectRequests? directRequests = null,
-        Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeExactOperator = null, bool takesKeyedRequests = false)
+        Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeExactOperator = null)
     {
         (this.admission, this.reads, this.authorizeOperator, this.directRequests) = (admission, reads, authorizeOperator, directRequests);
         this.authorizeExactOperator = authorizeExactOperator;
         this.actorType = actorType;
-        this.takesKeyedRequests = takesKeyedRequests;
         ingress = new(admission, actorType,
             (scope, actor) => authorizeExactOperator?.Invoke(scope, actor, Contract.Kinds.Terminate) == true,
             (scope, actor) => authorizeExactOperator?.Invoke(scope, actor, Contract.Kinds.Delete) == true,
@@ -54,11 +52,11 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(kind);
         if ((kind is Contract.Kinds.Suspend or Contract.Kinds.Resume || kind == Contract.Kinds.Terminate && payload is null) &&
-            (target is not Contract.Target.Event || !admission.SupportsPublicEvents()))
+            target is not Contract.Target.Event)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (target is not Contract.Target.Ref exact || payload is not null || !FoundationMetadataLimits.IsOutsideMessageId(id) ||
-                !PostgresRootAdmission.IsIssuedReferenceShape(exact.Actor.Id) ||
+                !FoundationRootCreator.IsGeneratedReference(exact.Actor.Id) ||
                 (authorizeExactOperator?.Invoke(scope, exact.Actor, kind) ?? authorizeOperator?.Invoke(scope, kind)) != true)
                 return new(Contract.AdmissionOutcome.Refused);
             try
@@ -142,8 +140,6 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
     {
         if (directRequests is null || target is not (Contract.Target.Ref or Contract.Target.Start or Contract.Target.Event or Contract.Target.Key))
             throw new NotSupportedException("This preview holds requests only with a reply-capable store and its direct requests.");
-        if (target is Contract.Target.Key && !takesKeyedRequests)
-            throw new NotSupportedException("This PostgreSQL Foundation profile does not hold caller-key requests.");
         // Classify operator commands only when addressed to an exact reference.
         if (target is not Contract.Target.Ref exact || authorizeExactOperator is null || !Contract.Kinds.IsCommand(kind))
             return directRequests.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);

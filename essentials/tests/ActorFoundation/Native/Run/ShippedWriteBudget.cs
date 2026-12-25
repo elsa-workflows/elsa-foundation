@@ -68,11 +68,10 @@ internal static class ShippedWriteBudget
             observerOptions.UseSqlite(connection);
         }
 
-        var definitions = new SqliteAdmissionDefinitions();
         IDisposable? sqliteFile = null;
         DbContextOptions<KernelDb>? hostedOptions = null;
         KernelDb At(DbContextOptions<KernelDb> settings) => postgres ? PostgresPreviewHosting.CreateShippedContext(settings, PublicActor.ActorType, protectsStarts: false)
-            : KernelDb.ForSqliteRootRuntime(settings, definitions);
+            : KernelDb.ForRoots(settings);
         KernelDb Open() => At(hostedOptions ?? options.Options);
         KernelDb Observe() => At(observerOptions.Options);
         var observer = new EfStore(Observe, postgres);
@@ -95,7 +94,7 @@ internal static class ShippedWriteBudget
             else
             {
                 await ProductStore.InstallSqliteAsync(path!, PublicActor.ActorType, protectsStarts: false, token);
-                (sqliteFile, hostedOptions, definitions) = HoldSqliteFile(path!, token);
+                (sqliteFile, hostedOptions) = HoldSqliteFile(path!, token);
                 await using (var hosted = Open()) sqlite!.Path = hosted.Database.GetDbConnection().DataSource;
                 var requests = SqliteEmbeddedHosting.CreateRequests(path!, Node, PublicActor.ActorType);
                 ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path!, PublicActor.ActorType, requests, token);
@@ -104,7 +103,7 @@ internal static class ShippedWriteBudget
             await using (var db = Observe())
             {
                 var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-                Check(marker.Format == StoreFormat.RootFailedDeliveryRecovery && db.UsesRootDueBacklog,
+                Check(marker.Format == StoreFormat.Shipped,
                     "The fixture must run the shipped profile with its pressure capability.");
                 Console.WriteLine($"{(postgres ? "PostgreSQL" : "SQLite")} shipped {marker.Format}, owned SQL, " +
                     $"{(inBatch ? "in-batch" : "checked")} fence, one warm partition.");
@@ -112,9 +111,7 @@ internal static class ShippedWriteBudget
 
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned, AdmissionPressure = pressure };
             Check(store.OwnedCommit && store.FenceInBatch == inBatch && pressure is not null, "The measurement must use the requested owned writer.");
-            await store.EnableRootSelfSendsAsync(token);
-            await store.EnableRootJobsAsync(token);
-            await store.EnableRootChildrenAsync(token);
+            await store.PrepareOwnerAsync(token);
             var items = forEach?.Items();
             var definition = items is null ? Reference.WriteLines(Lines) : Wf.Workflow("for-each-budget",
                 TestWf.ForEach("each", Binding.Literal(new JsonArray([.. items.Select(item => (JsonNode?)item)])),
@@ -190,7 +187,7 @@ internal static class ShippedWriteBudget
                 var completions = journal.Items.Select(StructuralWriteLineCompletion).OfType<string>();
                 Check(journal.Items.All(entry => entry.Revision == 1) &&
                     completions.SequenceEqual(Enumerable.Range(1, Lines).Select(line => $"write-{line}")) &&
-                    journal.Items.Select(PostgresPublicPreview.Decode).Count(entry => entry == "end") == 1,
+                    journal.Items.Select(ProductStore.Decode).Count(entry => entry == "end") == 1,
                     "The public journal must expose ten ordered completions and one end in revision 1.");
                 var page = await sequenced.ReadSequencedJournalAsync(scope, reference, 0, null, 64, token);
                 Check(page is not null && page.UpperSequence == journal.Items.Count && page.Items.Count == journal.Items.Count &&
@@ -330,8 +327,8 @@ internal static class ShippedWriteBudget
             : null;
     }
 
-    // The stepped owner shares the shipped host's file lease, options and verified definitions with its public edge.
-    private static (IDisposable Lease, DbContextOptions<KernelDb> Options, SqliteAdmissionDefinitions Definitions) HoldSqliteFile(string path,
+    // The stepped owner shares the shipped host's file lease, and options with its public edge.
+    private static (IDisposable Lease, DbContextOptions<KernelDb> Options) HoldSqliteFile(string path,
         CancellationToken token)
     {
         const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -340,8 +337,7 @@ internal static class ShippedWriteBudget
         var type = lease.GetType();
         try
         {
-            return (lease, (DbContextOptions<KernelDb>)type.GetProperty("Options", instance)!.GetValue(lease)!,
-                (SqliteAdmissionDefinitions)type.GetProperty("AdmissionDefinitions", instance)!.GetValue(lease)!);
+            return (lease, (DbContextOptions<KernelDb>)type.GetProperty("Options", instance)!.GetValue(lease)!);
         }
         catch
         {

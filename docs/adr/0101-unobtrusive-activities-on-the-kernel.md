@@ -120,6 +120,15 @@ key and version, and the registry resolves that pin by one rule:
 - A registered version older than the pin is refused the same way: the host must deploy the package the
   definition was published against.
 
+*Amended 2026-12-24 (#7181).* A workflow file pins the same way. Every `activityVersionId`, in files, the catalog and
+the API, is `{type key}@{version}` without build metadata, for example `Elsa.WriteLine@4.0.0`; people write these files
+by hand, so this form is fixed from 4.0 on. When a host loads a file, it replaces each pin by the installed version the
+rule above gives, so a file runs on every build that can run its published workflow. A reusable activity keeps the exact
+version its author gave it. Source builds carry their line's version (`4.0.0-dev`), which sorts below every preview and
+release of that line, so files they write load there too. An activity's own `[Version]` is part of this contract: its
+major must not change between releases without keeping the earlier major registered and in the catalog. An id has at
+most 128 characters.
+
 ### 2. One public registration contract
 
 A module or host registers an activity with one call, in its feature's `ConfigureServices`:

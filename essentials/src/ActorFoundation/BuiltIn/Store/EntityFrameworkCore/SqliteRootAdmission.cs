@@ -2,12 +2,12 @@ using Kernel.Foundation.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
-using static Kernel.EntityFramework.RootAdmissionWire;
+using static Kernel.Foundation.Hosting.RootAdmissionWire;
 
 namespace Kernel.EntityFramework;
 
-internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpan deduplicationWindow, SqliteAdmissionDefinitions definitions,
-    RootAdmissionPressure? pressure = null, string? scheduleActorType = null)
+internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpan deduplicationWindow,
+    RootAdmissionPressure? pressure = null)
 {
     private sealed record Issuer(byte[] Key, int Partitions);
     private sealed record StartAdmission(long Now, string? Reference, byte[]? Key, int? Partitions);
@@ -21,8 +21,8 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
 
     private Task<int> VerifyAsync(bool bindOwner, string? auxiliaryActor, CancellationToken token) => WriteAsync(async (db, _, ct) =>
     {
-        if (db.UsesRootPublicEventHost) await RootPublicEventHost.ReadAsync(db, bind: null, ct);
-        if (db.UsesAuthoredStandaloneEvents) await RootAuthoredStandaloneEvents.ReadTenantAsync(db, bind: null, ct);
+        await RootPublicEventHost.ReadAsync(db, ct);
+        await RootAuthoredStandaloneEvents.ReadTenantAsync(db, ct);
         var issuer = await ReadIssuerAsync(db, ct);
         if (!await db.Database.SqlQuery<bool>($"""
             SELECT (count(*) = {issuer.Partitions} AND min("Id") = 0 AND max("Id") = {issuer.Partitions - 1}) AS "Value"
@@ -32,11 +32,8 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         if (bindOwner)
         {
             // Preparation may have used a different connection. Check again under the owner binding write lock.
-            if (db.UsesMigrations) await EfStore.RequireWorkerIndexesAsync(db, ct);
-            if (RootScheduleOwnerMode.Applies(db))
-                await RootScheduleOwnerMode.BindAsync(db, auxiliaryActor, ct);
-            else if (db.UsesRootScheduleControls && auxiliaryActor is null)
-                throw new NotSupportedException("This SQLite root profile requires a schedule owner.");
+            await EfStore.RequireWorkerIndexesAsync(db, ct);
+            await RootScheduleOwnerMode.BindAsync(db, auxiliaryActor, ct);
         }
         return issuer.Partitions;
     }, token);
@@ -75,7 +72,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             if (eventTarget is not null)
             {
                 if (prepared is null) throw new InvalidOperationException("An event start requires a protected preparation.");
-                if (await RootEventStarts.CheckTargetAsync(db, tenant, eventTarget, spec, bind: null, lockRow: true, ct) is { } settled)
+                if (await RootEventStarts.CheckTargetAsync(db, tenant, eventTarget, spec, lockRow: true, ct) is { } settled)
                 {
                     await PreparedStartStatements.For(db).ConsumeAsync(db, prepared, ct);
                     return new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(settled));
@@ -127,7 +124,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
                 """, ct));
             await EnqueueAsync(db, actor.Id, actor.Partition, creator.InboxKey.Id, 0, creator.Kind, header, payload, due,
                 keepUntil: null, replyTo: creator.ReplyTo, token: ct);
-            if (eventTarget is not null) await RootEventStarts.SettleAsync(db, tenant, eventTarget, spec, prepared!, bind: null, ct);
+            if (eventTarget is not null) await RootEventStarts.SettleAsync(db, tenant, eventTarget, spec, prepared!, ct);
             if (prepared is not null) await RequireBeforePreparedDeadlineAsync(db, prepared, ct);
             return new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(reference));
         }, token, attempt);
@@ -145,7 +142,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         return WriteAsync<(string?, PreparedRootStart?, PendingRootStart?)>(async (db, ct) =>
         {
             if (eventTarget is not null &&
-                await RootEventStarts.CheckTargetAsync(db, tenant, eventTarget, spec, bind: null, lockRow: false, ct) is { } settled)
+                await RootEventStarts.CheckTargetAsync(db, tenant, eventTarget, spec, lockRow: false, ct) is { } settled)
                 return (settled, null, null);
             var admission = await ReadStartAdmissionAsync(db, tenant, digest, ct);
             var deadline = reply?.Caller.Deadline ?? RootPreparedStarts.OneWayDeadline(admission.Now);
@@ -176,24 +173,24 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
 
     internal Task<EventRegistrationResult> ApplyEventStartsAsync(string tenant, string slot, long revision,
         IReadOnlyList<EventStartRegistration> registrations, CancellationToken token) =>
-        WriteAsync((db, ct) => RootEventStarts.ApplyAsync(db, tenant, slot, revision, registrations, bind: null, ct), token);
+        WriteAsync((db, ct) => RootEventStarts.ApplyAsync(db, tenant, slot, revision, registrations, ct), token);
 
     internal Task<IReadOnlyList<EventStartTarget>> ListEventStartsAsync(string tenant, string? after, CancellationToken token) =>
-        InAdmissionTransactionAsync((db, ct) => RootEventStarts.ListAsync(db, tenant, after, bind: null, ct), token, readOnly: true);
+        InAdmissionTransactionAsync((db, ct) => RootEventStarts.ListAsync(db, tenant, after, ct), token, readOnly: true);
 
     internal Task<long> ReadEventStartTailAsync(string tenant, CancellationToken token) =>
-        InAdmissionTransactionAsync((db, ct) => RootEventStarts.ReadPendingTailAsync(db, tenant, bind: null, ct), token, readOnly: true);
+        InAdmissionTransactionAsync((db, ct) => RootEventStarts.ReadPendingTailAsync(db, tenant, ct), token, readOnly: true);
 
     internal Task<IReadOnlyList<EventStartScanItem>> ReadEventStartPageAsync(string tenant, long after, long through, int limit,
         CancellationToken token) =>
-        InAdmissionTransactionAsync((db, ct) => RootEventStarts.ReadPendingPageAsync(db, tenant, after, through, limit, bind: null, ct),
+        InAdmissionTransactionAsync((db, ct) => RootEventStarts.ReadPendingPageAsync(db, tenant, after, through, limit, ct),
             token, readOnly: true);
 
     internal Task<(EventStartTarget? Pending, string? Settled)> ReadEventStartAsync(string tenant, string target, CancellationToken token) =>
-        InAdmissionTransactionAsync((db, ct) => RootEventStarts.ReadWorkAsync(db, tenant, target, bind: null, ct), token, readOnly: true);
+        InAdmissionTransactionAsync((db, ct) => RootEventStarts.ReadWorkAsync(db, tenant, target, ct), token, readOnly: true);
 
     internal Task<bool> ConfirmEventStartRegistrationDrainedAsync(string tenant, string slot, long revision, CancellationToken token) =>
-        InAdmissionTransactionAsync((db, ct) => RootEventStarts.ConfirmDrainedAsync(db, tenant, slot, revision, bind: null, ct), token, readOnly: true);
+        InAdmissionTransactionAsync((db, ct) => RootEventStarts.ConfirmDrainedAsync(db, tenant, slot, revision, ct), token, readOnly: true);
 
     internal Task<(bool Expired, string? Existing)> DisarmHeldStartAsync(PreparedRootStart stage, CancellationToken token) =>
         WriteAsync(async (db, ct) =>
@@ -204,7 +201,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         }, token);
 
     internal Task<int> PruneSettledEventStartsAsync(string tenant, CancellationToken token) =>
-        WriteAsync((db, _, ct) => RootEventStarts.PruneSettledAsync(db, tenant, bind: null, ct), token);
+        WriteAsync((db, _, ct) => RootEventStarts.PruneSettledAsync(db, tenant, ct), token);
 
     internal Task<int> PruneHeldStartsAsync(Contract.BoundScope scope, CancellationToken token) =>
         WriteAsync((db, now, ct) => PreparedStartStatements.For(db).PruneAsync(db, scope.Tenant, now, ct), token);
@@ -213,7 +210,6 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         string issuance, string key, CancellationToken token) =>
         InAdmissionTransactionAsync(async (db, ct) =>
         {
-            if (!db.UsesRetainedRootResponse) return null;
             var birth = RootPreparedStarts.Verify(await ReadRootIssuerKeyAsync(db, ct), scope, actor, issuance);
             return birth is null ? null : await EfStore.ReadRetainedRootResponseAsync(db, birth, key, ct);
         }, token, readOnly: true);
@@ -231,7 +227,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             return stage is not null && await PreparedStartStatements.For(db).HasAcceptedBirthAsync(db, stage, ct);
         }, token, readOnly: true);
 
-    internal Task<bool?> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token) =>
+    internal Task<bool> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token) =>
         InAdmissionTransactionAsync((db, ct) => PreparedStartStatements.For(db).HasLiveExecutableAsync(db, scope.Tenant, executable, ct),
             token, readOnly: true);
 
@@ -283,16 +279,10 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
     internal async Task<HeldRootAdmission> PublishRequestAsync(HeldRootRequest request, string key, string? payload,
         CancellationToken token, RootAdmissionPressure.Attempt? reserved)
     {
-        bool publicEvents;
-        using (var profile = create()) publicEvents = profile.UsesRootPublicEventStarts;
-        if (!(publicEvents ? RootEventAdmission.IsValidPublicRequest(request, key, payload) :
-            RootEventAdmission.IsValid(request, key, payload))) return HeldRootAdmission.Refused;
-        var window = publicEvents ? deduplicationWindow : ReceiptWindow(deduplicationWindow, request.KeepFor);
+        if (!RootEventAdmission.IsValidPublicRequest(request, key, payload)) return HeldRootAdmission.Refused;
         try
         {
-            return await WriteAsync((db, now, ct) => db.UsesRootPublicEventStarts
-                ? RootEventAdmission.PublishHeldPublicAsync(db, request, key, payload, now, window, reserved, bind: null, ct)
-                : RootEventAdmission.PublishAsync(db, request, key, payload, now, window, reserved, ct), token, reserved);
+            return await WriteAsync((db, now, ct) => RootEventAdmission.PublishHeldPublicAsync(db, request, key, payload, now, deduplicationWindow, reserved, ct), token, reserved);
         }
         catch (RootEventAdmission.HeldPublicEventExpired) { return HeldRootAdmission.Expired; }
     }
@@ -314,9 +304,9 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             if (target is null)
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch);
 
-            var canReceive = AcceptsDirectInput(db, target, reply is not null);
+            var canReceive = AcceptsDirectInput(target, reply is not null);
             if (canReceive && reply is not null && reply.Caller.Deadline <= now) return null;
-            var liveReceipt = (canReceive || target.Terminal || target.Status is null && db.UsesRootRetirement)
+            var liveReceipt = (canReceive || target.Terminal || target.Status is null)
                 && await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "FoundationDirectReceipts"
                         WHERE "Reference" = {reference.Id} AND "Operation" = {digest} AND "Until" >= {now}) AS "Value"
@@ -344,15 +334,15 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         }, token, attempt);
     }
 
-    private static bool AcceptsDirectInput(KernelDb db, Target target, bool held) =>
+    private static bool AcceptsDirectInput(Target target, bool held) =>
         target.Status == (int)InstanceStatus.Running || !held &&
-        (!target.HasCheckpoint && target.Pending || db.UsesRootParkArrivals && target.Status == (int)InstanceStatus.Faulted && target.Parked);
+        (!target.HasCheckpoint && target.Pending || target.Status == (int)InstanceStatus.Faulted && target.Parked);
 
     internal async ValueTask<long> ReadReplyTimeAsync(CancellationToken token)
     {
         await using var db = create();
         await db.Database.OpenConnectionAsync(token);
-        await EfStore.RequireSqliteRootAdmissionAsync(db, definitions, token);
+        await EfStore.RequireSqliteRootAdmissionAsync(db, token);
         return await ReadClockAsync(db, token);
     }
 
@@ -378,9 +368,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         RootAdmissionPressure.Attempt? attempt = null, bool readOnly = false)
     {
         await using var db = create();
-        if (!db.UsesSqliteShippedInstall) throw new NotSupportedException("Root admission requires the SQLite shipped context.");
-        if (pressure is not null && !db.UsesRootDueBacklog)
-            throw new StoreFormatException("Admission pressure requires the due-backlog store profile.");
+        if (!db.Database.IsSqlite()) throw new NotSupportedException("Root admission requires the SQLite shipped context.");
         await db.Database.OpenConnectionAsync(token);
         token.ThrowIfCancellationRequested();
         // Inventory and busy attempts only read a snapshot. Writers serialize before reading any receipt.
@@ -388,7 +376,7 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
             .BeginTransaction(deferred: readOnly || attempt?.IsBusy == true);
         token.ThrowIfCancellationRequested();
         await using var enlistment = await db.Database.UseTransactionAsync(transaction, token);
-        await EfStore.RequireSqliteRootAdmissionAsync(db, definitions, token);
+        await EfStore.RequireSqliteRootAdmissionAsync(db, token);
         var result = await work(db, token);
         token.ThrowIfCancellationRequested();
         await transaction.CommitAsync(token);
@@ -409,16 +397,14 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
     private static Task<Target?> ReadTargetAsync(KernelDb db, string tenant, string reference, CancellationToken token,
         bool includeRetentionHeader = false)
     {
-        var family = db.RootStateFamily;
         return db.Database.SqlQuery<Target>($"""
             SELECT b."Actor", b."Partition", i."Id" IS NOT NULL AS "HasCheckpoint",
                 CASE WHEN i."Partition" = b."Partition" AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
                     AND NOT i."Retired"
                     THEN i."Status" END AS "Status",
-                (i."Status" = {(int)InstanceStatus.Finished} OR i."Status" = {(int)InstanceStatus.Faulted} AND {db.UsesRootParkOpening}
-                    OR ((i."Status" = {(int)InstanceStatus.Faulted} AND {family.Ends(InstanceStatus.Faulted)})
-                        OR (i."Status" = {(int)InstanceStatus.Cancelled} AND {family.Ends(InstanceStatus.Cancelled)}))
-                        AND instr(i."State", {family.Prefix}) = 1 AND i."FoundationTerminalAt" IS NOT NULL
+                (i."Status" IN ({(int)InstanceStatus.Finished}, {(int)InstanceStatus.Faulted})
+                    OR i."Status" = {(int)InstanceStatus.Cancelled}
+                        AND instr(i."State", {RootState.Prefix}) = 1 AND i."FoundationTerminalAt" IS NOT NULL
                         AND i."FoundationTerminalRevision" = i."Revision") IS TRUE AS "Terminal",
                 EXISTS (SELECT 1 FROM "Messages" m
                     WHERE m."Id" = b."Creator" AND m."Target" = b."Actor" AND m."Partition" = b."Partition"

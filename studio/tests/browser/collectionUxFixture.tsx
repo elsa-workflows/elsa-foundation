@@ -4,16 +4,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, type AuthCapabilities, type AuthProviderManager, type AuthSession, type ElsaStudioModuleApi, type StudioWeaverRegistry, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
-import { WorkflowInstances } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowInstances";
-import { WorkflowExecutables } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/WorkflowExecutables";
+import { WorkflowInstances } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import { WorkflowExecutables } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutables";
 import { AgentsPage } from "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/AgentsPage";
-import { ConnectionList } from "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionList";
 import { NamedDashboardsRoute } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/NamedDashboards";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/workspaceStyles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/styles.css";
-import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
 
 const params = new URLSearchParams(location.search);
 writeAppearancePreferences({ themeId: params.has("linen") ? "linen" : "classic", mode: params.get("theme") === "dark" ? "dark" : "light", navigation: "left" });
@@ -82,7 +80,7 @@ const dashboardApi = {
 function Fixture() {
   const [filter, setFilter] = useState<string | null>(null);
   return <ThemeProvider><QueryClientProvider client={queryClient}><main style={{ padding: 24, minWidth: 0 }}>
-    {params.get("view") === "connections" ? <section className="studio-page"><h2>Connections</h2><ConnectionList items={[]} descriptors={null} loading={false} error={false} searched={params.has("searched")} onRetry={() => undefined} onClear={() => undefined} onCreate={() => undefined} onOpen={() => undefined} /></section> : params.get("view") === "dashboards" || params.get("view") === "questions" ? <AuthProvider manager={dashboardAuthManager}><NamedDashboardsRoute api={dashboardApi} kind={params.get("view") === "questions" ? "question" : "dashboard"} view="list" navigate={path => { history.pushState({}, "", path); }} /></AuthProvider> : params.get("view") === "runs" ? <section className="studio-page wf-page"><WorkflowInstances context={context} navigate={() => undefined} /></section> : params.get("view") === "agents" ? <AgentsPage context={context} navigate={() => undefined} /> :
+    {params.get("view") === "dashboards" || params.get("view") === "questions" ? <AuthProvider manager={dashboardAuthManager}><NamedDashboardsRoute api={dashboardApi} kind={params.get("view") === "questions" ? "question" : "dashboard"} view="list" navigate={path => { history.pushState({}, "", path); }} /></AuthProvider> : params.get("view") === "runs" ? <section className="studio-page wf-page"><WorkflowInstances context={context} navigate={() => undefined} /></section> : params.get("view") === "agents" ? <AgentsPage context={context} navigate={() => undefined} /> :
       <section className="studio-page wf-page"><WorkflowExecutables context={context} ai={ai} runInputEditors={[]} definitionFilter={filter} onDefinitionFilterChange={setFilter} canBrowseDefinitions canManagePublications /></section>}
   </main></QueryClientProvider></ThemeProvider>;
 }

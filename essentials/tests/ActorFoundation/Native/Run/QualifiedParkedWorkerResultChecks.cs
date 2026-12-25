@@ -34,29 +34,17 @@ internal static class QualifiedParkedWorkerResultChecks
                 ?? throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString());
 
-            var definitions = new SqliteAdmissionDefinitions();
             var eventHost = new RootPublicEventHost(Kind, false);
-            var format = StoreFormat.RootWorkerAssignmentsQualification;
-            KernelDb Open() => postgres ? KernelDb.ForPostgresWorkerAssignmentsQualification(options.Options, eventHost)
-                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, format, eventHost);
+            KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
             await using (var db = Open())
             {
-                if (postgres)
-                {
-                    Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
-                    await store.CreateAsync(1);
-                    await store.InstallPreviewRootSchemaAsync(token);
-                }
-                else await ProductStore.InstallSqliteAsync(db, 1, token);
-
-                Check(await db.Database.SqlQueryRaw<int>(
-                        """SELECT "MessageProtocol" AS "Value" FROM "KernelStoreVersions" WHERE "Id" = 1""").SingleAsync(token) == 154,
-                    "the physical store uses private profile 154");
+                if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                await ProductStore.PrepareAsync(db, token);
             }
 
             var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));
-            var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1), definitions);
+            var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1));
             var scope = EmbeddedTenant.Bind(Tenant);
             var initial = new StartSpec(Kind, scenario);
             var target = postgres ? new Contract.ActorRef((await pg.AdmitAsync(Tenant, "start", initial, cancellationToken: token)).Reference)
@@ -259,11 +247,11 @@ internal static class QualifiedParkedWorkerResultChecks
                 }
                 else
                 {
-                    var requests = SqliteEmbeddedHosting.CreateRequests(path!, name, Kind, qualificationFormat: format);
+                    var requests = SqliteEmbeddedHosting.CreateRequests(path!, name, Kind);
                     var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path!, Kind, Authorize, requests, token);
                     var node = await SqliteEmbeddedHosting.StartFoundationAsync(path!, name, actor, Hung, loop, inBatch, token, null,
                         requests, workerResults: binding);
-                    return (node, ingress, SqliteEmbeddedHosting.CreateFoundationReads(path!, qualificationFormat: format));
+                    return (node, ingress, SqliteEmbeddedHosting.CreateFoundationReads(path!));
                 }
             }
 
@@ -418,7 +406,7 @@ internal static class QualifiedParkedWorkerResultChecks
 
         public void OnNext(KeyValuePair<string, object?> entry)
         {
-            if (entry.Value is CommandEventData { Context: KernelDb { UsesRootWorkerAssignments: true } db } command &&
+            if (entry.Value is CommandEventData { Context: KernelDb { HoldsRoots: true } db } command &&
                 command.Command.CommandText.Contains("""UPDATE "FoundationWorkerAssignments" SET "Slot" = NULL""", StringComparison.Ordinal) &&
                 command.Command.CommandText.Contains("ReceiptResult", StringComparison.Ordinal))
                 _transaction = db.Database.CurrentTransaction?.TransactionId;

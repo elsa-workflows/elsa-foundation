@@ -66,12 +66,6 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
     private readonly ConcurrentDictionary<WorkerJobGrant, SweepWake> _running = new();
     private readonly JobQueueWatch _queue = new(tenants, jobsPerHost, queueChanged ?? (_ => { }));
 
-    internal static void RequireStore(bool storesWaitingJobs, bool storesAssignments, JobWorkers? workers, bool takesResults)
-    {
-        if (workers is not null && !storesWaitingJobs) throw new NotSupportedException("This store format does not keep waiting jobs.");
-        if (takesResults && !storesAssignments) throw new NotSupportedException("This store format does not keep job assignments.");
-    }
-
     private string WorkerFor(QueuedWorkerDispatch dispatch) => dispatch.DetachedOrigin is null ? _worker : _carrierWorker;
 
     private static int Positive(int value, string name)

@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
@@ -24,7 +25,7 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(kind);
-        if (target is Contract.Target.Event publish && admission.SupportsPublicEvents())
+        if (target is Contract.Target.Event publish)
             return await admission.PublishPublicEventAsync(scope.Tenant, publish.CorrelationKey, id, payload, options, cancellationToken);
         if (Contract.Kinds.IsCommand(kind))
         {
@@ -72,7 +73,7 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
     }
 
     internal bool Authorizes(Contract.BoundScope scope, Contract.ActorRef actor, string kind) =>
-        PostgresRootAdmission.IsIssuedReferenceShape(actor.Id) && (kind switch
+        FoundationRootCreator.IsGeneratedReference(actor.Id) && (kind switch
         {
             Contract.Kinds.Terminate => authorizeTerminate,
             Contract.Kinds.Delete => authorizeDelete,
@@ -129,7 +130,7 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
         string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
     {
         if (heldOperators is not { } host)
-            throw new NotSupportedException("This generated-root profile has no held operator requests.");
+            throw new NotSupportedException("This ingress has no held operator requests.");
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
@@ -291,86 +292,4 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
         "ParkOutstanding" => "park outstanding",
         _ => "missing"
     };
-}
-
-public sealed partial class EfStore
-{
-    /// <summary>
-    /// Installs the generated-root schema of a PostgreSQL Core Preview format (the ordinary or a Native job preview format,
-    /// or the shipped format) on an initialized PostgreSQL store; the shipped format's workflow history with it.
-    /// Run during setup or with existing owners and callers stopped. Retains issued references and bookmarks.
-    /// </summary>
-    public async Task InstallPreviewRootSchemaAsync(CancellationToken cancellationToken = default)
-    {
-        if (!postgres || Engine is not null)
-            throw new NotSupportedException("Generated-root preview installation requires PostgreSQL.");
-
-        bool history;
-        await using (var db = create())
-        {
-            if (!db.Database.IsNpgsql() || !db.SupportsCorePreview)
-                throw new NotSupportedException("Installation requires a PostgreSQL Core Preview format.");
-            await PostgresRootAdmission.InstallAsync(db, cancellationToken, exclusiveFormat: true);
-            // Workflow history ships inside a format whose roots live in a pinned namespace (retirement or Park).
-            history = db.RequiresPinnedRootNamespace && db.SupportsRootWorkflowHistory;
-        }
-        if (history) await InstallRootWorkflowHistoryAsync(cancellationToken);
-    }
-
-    // The host authenticates the caller and authorizes termination of the supplied exact reference.
-    internal async ValueTask<Contract.IIngress> OpenSelectedRootIngressAsync(string actorType, TimeSpan deduplicationWindow,
-        Func<Contract.BoundScope, Contract.ActorRef, bool> authorizeTerminate, CancellationToken cancellationToken,
-        Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeDelete = null, (Requests Requests, string Node, Func<long> Clock)? heldOperators = null)
-    {
-        ArgumentNullException.ThrowIfNull(authorizeTerminate);
-        PostgresRootAdmission.RequireActorType(actorType);
-        ArgumentOutOfRangeException.ThrowIfLessThan(deduplicationWindow, TimeSpan.Zero);
-        if (!postgres || Engine is not null) throw new NotSupportedException("Selected root ingress requires PostgreSQL.");
-        bool usePressure;
-        await using (var db = create())
-        {
-            if (!db.Database.IsNpgsql() || !db.UsesRootTerminalSelection)
-                throw new NotSupportedException("Selected root ingress requires the PostgreSQL selection profile.");
-            await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
-            if (authorizeDelete is not null && !db.UsesRootRetirement)
-                throw new NotSupportedException("Selected deletion requires the PostgreSQL retirement profile.");
-            if (heldOperators is { } host)
-            {
-                if (!db.UsesRootOperatorReplies) throw new NotSupportedException("Held operators require the PostgreSQL reply profile.");
-                ArgumentNullException.ThrowIfNull(host.Requests);
-                ArgumentNullException.ThrowIfNull(host.Clock);
-                if (string.IsNullOrWhiteSpace(host.Node) || host.Node.Length > 256 || host.Node.Contains('|') ||
-                    host.Node.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(host.Node))
-                    throw new ArgumentException("Expected an issued reply node.", nameof(heldOperators));
-            }
-            usePressure = db.UsesRootDueBacklog;
-        }
-        var pressure = usePressure ? await OpenStandalonePostgresPressureAsync(create, cancellationToken) : null;
-        return new PostgresRootIngress(new(create, deduplicationWindow, lockOrdinaryWrites: true, pressure: pressure), actorType,
-            authorizeTerminate, authorizeDelete, heldOperators);
-    }
-
-    /// <summary>
-    /// Opens durable starts of the configured type and ordinary sends to exact PostgreSQL root references.
-    /// The trusted host supplies each BoundScope and installs the selected generated-root store before opening it.
-    /// </summary>
-    public async ValueTask<Contract.IIngress> OpenPreviewRootIngressAsync(string actorType, TimeSpan deduplicationWindow,
-        CancellationToken cancellationToken = default)
-    {
-        PostgresRootAdmission.RequireActorType(actorType);
-        ArgumentOutOfRangeException.ThrowIfLessThan(deduplicationWindow, TimeSpan.Zero);
-        if (!postgres || Engine is not null)
-            throw new NotSupportedException("Generated-root preview ingress requires PostgreSQL.");
-
-        bool usePressure;
-        await using (var db = create())
-        {
-            if (!db.Database.IsNpgsql() || !db.SupportsCorePreview)
-                throw new NotSupportedException("Ingress requires the ordinary or Native job PostgreSQL Core Preview format.");
-            await PostgresRootAdmission.RequireIngressIssuerAsync(db, cancellationToken);
-            usePressure = db.UsesRootDueBacklog;
-        }
-        var pressure = usePressure ? await OpenStandalonePostgresPressureAsync(create, cancellationToken) : null;
-        return new PostgresRootIngress(new(create, deduplicationWindow, lockOrdinaryWrites: true, pressure: pressure), actorType);
-    }
 }

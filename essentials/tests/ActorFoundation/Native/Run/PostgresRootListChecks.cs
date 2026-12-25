@@ -45,7 +45,7 @@ internal static class PostgresRootListChecks
         }
         var reads = new RootReads(store, await admission.OpenJournalCursorAsync(ct), 2);
         var foundation = new PostgresPreviewFoundation(admission, reads, Actor.ActorType, (scope, _) => scope == blue);
-        var api = await store.OpenPreviewRootReadsAsync(pageSize: 2, cancellationToken: ct);
+        var api = await ProductStore.OpenReadsAsync(store, Open, ct, pageSize: 2);
 
         if (saved is not null)
         {
@@ -129,7 +129,7 @@ internal static class PostgresRootListChecks
         var image = (await store.ReadFirstRootAsync(blue.Tenant, unusual.Id, ct))!;
         var input = (await admission.ReadPendingDirectAsync(blue.Tenant, unusual.Id, ct)).Single();
         var writer = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-        await ProductStore.EnableOwnerAsync(writer, ct);
+        await writer.PrepareOwnerAsync(ct);
         await writer.BindWorkerPartitionAsync(0, ct);
         await writer.HeartbeatAsync("list-metadata", Defaults.Lease, ct);
         var ownerFence = await writer.TakeAsync(0, "list-metadata", Defaults.Lease, cancellationToken: ct)

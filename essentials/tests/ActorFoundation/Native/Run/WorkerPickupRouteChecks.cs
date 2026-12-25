@@ -11,7 +11,6 @@ namespace Kernel.Native.Run;
 internal static partial class WorkerPickupRouteChecks
 {
     private const string Kind = "pickup-route-fixture";
-    private static StoreFormat Format => StoreFormat.RootWorkerPickupQualification;
 
     internal static async Task<int> RunAsync(bool fenceInBatch, bool synchronous = false)
     {
@@ -21,11 +20,12 @@ internal static partial class WorkerPickupRouteChecks
         try
         {
             var path = await SqliteEmbeddedHosting.InstallShippedFileAsync(Path.Combine(folder.FullName, "pickup.db"),
-                token, Format, new RootPublicEventHost(Kind, true));
+                token,
+                new RootPublicEventHost(Kind, true), ProductStore.MigrateSqliteAsync);
             var scope = Elsa.ActorFoundation.TestSupport.ContractScopes.Bind("default");
-            var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, qualificationFormat: Format, protectRootStart: Protect);
+            var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, protectRootStart: Protect);
             var starts = requests.BindProtectedRootStarts(scope);
-            var reads = SqliteEmbeddedHosting.CreateFoundationReads(path, qualificationFormat: Format);
+            var reads = SqliteEmbeddedHosting.CreateFoundationReads(path);
             var actor = new Probe();
             var refusal = new InvalidOperationException("The selected handler is temporarily unavailable.");
             var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
@@ -201,7 +201,7 @@ internal static partial class WorkerPickupRouteChecks
                 Check(actor.Entries == 1 && await LeaseAsync(retired, generation: 0) is { Slot: null, EnteredAt: null },
                     "retirement between discovery and acquisition refuses the old ticket and the sweep continues");
                 Check(previous.TicketPayload != current.TicketPayload, "the two committed ticket bodies are distinct");
-                var refused = await SqliteEmbeddedHosting.RunRetentionPolicyAsync(path, Format,
+                var refused = await SqliteEmbeddedHosting.RunRetentionPolicyAsync(path,
                     store => store.TryGrantDispatchedWorkerJobAsync(current with { TicketPayload = previous.TicketPayload },
                         "route-control", 2, TimeSpan.FromSeconds(3), token), token);
                 Check(refused is null && await LeaseAsync(queued, generation: 0) is { Number: 0, Slot: null, EnteredAt: null } &&

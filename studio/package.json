@@ -16,7 +16,7 @@
     "test:json-hashes": "node --test scripts/tests/jsonHashReferences.test.mjs scripts/tests/jsonHashReceipt.test.mjs",
     "check:json-hashes": "node scripts/check-json-hashes.mjs",
     "lint": "cd .. && eslint --ext .js,.mjs,.cjs,.ts,.tsx --config studio/eslint.config.js studio \"extensions/*/studio/*/Client/**/*.{js,mjs,cjs,ts,tsx}\" && cd studio && pnpm lint:css && pnpm lint:layout",
-    "lint:css": "stylelint --config .stylelintrc.json \"src/essentials/*/Client/src/**/*.css\" \"../extensions/*/studio/*/Client/src/**/*.css\" && stylelint --config .stylelintrc.disclosure.json \"src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/disclosure/**/*.css\"",
+    "lint:css": "stylelint --config .stylelintrc.json \"src/essentials/*/Client/src/**/*.css\" \"../extensions/*/studio/*/Client/src/**/*.css\" && stylelint --config .stylelintrc.disclosure.json \"ui/src/{disclosure,templates}/**/*.css\"",
     "lint:layout": "node scripts/check-module-layout.mjs"
   },
   "devDependencies": {

@@ -16,7 +16,6 @@ public sealed partial class EfStore
     /// </summary>
     internal static async Task PrepareMigratedStoreAsync(KernelDb db, int partitions, CancellationToken token)
     {
-        if (!db.UsesMigrations) throw new NotSupportedException("This store format does not come from the EF migrations.");
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitions);
         await db.Database.OpenConnectionAsync(token);
         try
@@ -29,14 +28,12 @@ public sealed partial class EfStore
             if (db.Database.IsSqlite()) await RequireSqliteInstallConnectionAsync(db, token);
             else await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(48602345, 1)", token);
 
-            await RequireInstalledStoreVersionsAsync(db, FormatLock.None, token);
+            await RequireStoreVersionsAsync(db, token);
             await RequireWorkerIndexesAsync(db, token);
             var create = !await db.Partitions.AnyAsync(token);
             if (create)
             {
                 db.Partitions.AddRange(Enumerable.Range(0, partitions).Select(id => new PartitionEntity { Id = id }));
-                if (db.Database.IsNpgsql())
-                    db.Projections.AddRange(Enumerable.Range(0, partitions).Select(id => new ProjectionEntity { Partition = id }));
                 await db.SaveChangesAsync(token);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO "FoundationRootIssuer" ("Singleton", "Key", "Partitions")

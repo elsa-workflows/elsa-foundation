@@ -1,8 +1,7 @@
 using System.Reflection;
 using Acme.Elsa3MigrationFixture;
 using CShells.Features;
-using Elsa.Activities.Design.Core.Reconciliation;
-using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Activities;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,7 +10,7 @@ namespace Elsa3.Migration.Tests;
 
 /// <summary>
 /// The fixture feature project (spec 1237 T003) registers what the fixture export misses: the custom activity under its
-/// Elsa 3 type name through an activity reconciliation source, the <c>acme.</c> JavaScript host functions and the
+/// Elsa 3 type name, the <c>acme.</c> JavaScript host functions and the
 /// variable type alias.
 /// </summary>
 public sealed class AcmeMigrationFixtureFeatureRegistrationTests
@@ -26,18 +25,15 @@ public sealed class AcmeMigrationFixtureFeatureRegistrationTests
     }
 
     [Fact]
-    public async Task It_catalogs_the_custom_activity_under_its_Elsa_3_type_name_through_a_reconciliation_source()
+    public async Task It_registers_the_custom_activity_under_its_Elsa_3_type_name()
     {
         await using var provider = Build();
         await using var scope = provider.CreateAsyncScope();
 
-        var source = Assert.Single(scope.ServiceProvider.GetServices<IActivityReconciliationSource>());
-        var model = Assert.Single(await source.Read(CancellationToken.None));
+        var descriptor = Assert.Single(scope.ServiceProvider.GetRequiredService<IActivityRegistry>().All).Descriptor;
 
-        Assert.Equal("Acme.NotifyCustomer", model.ActivityTypeKey);
-        Assert.Equal("text", Assert.Single(model.Inputs).ReferenceKey);
-        // Not a CLR activity a build-folder scan would find: the activity exists only while the feature is enabled.
-        Assert.DoesNotContain(typeof(AcmeMigrationFixtureFeature).Assembly.GetTypes(), type => typeof(IActivity).IsAssignableFrom(type));
+        Assert.Equal("Acme.NotifyCustomer", descriptor.Type);
+        Assert.Equal("text", Assert.Single(descriptor.Inputs).Key);
     }
 
     [Fact]

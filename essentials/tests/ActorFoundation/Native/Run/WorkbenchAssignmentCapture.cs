@@ -219,11 +219,11 @@ internal static partial class WorkbenchChecks
                 var connection = Environment.GetEnvironmentVariable("KERNEL_WORKBENCH_ACTOR_POSTGRES")
                     ?? throw new InvalidOperationException("Supply the disposable Workbench Actor database.");
                 options.UseNpgsql(connection);
-                return KernelDb.ForPostgresRootShipped(options.Options);
+                return KernelDb.ForRoots(options.Options);
             }
 
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = sqlite, ForeignKeys = true, Pooling = false }.ToString());
-            return KernelDb.ForSqliteRootRuntime(options.Options, new());
+            return KernelDb.ForRoots(options.Options);
         }
 
             async Task ArmCommitRetryAsync()

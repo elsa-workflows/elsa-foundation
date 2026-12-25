@@ -1196,27 +1196,22 @@ public sealed class ActivityDraftTestRunService(
             conflict: true);
     }
 
-    private static string RequestFingerprint(StartActivityDraftTestRun request)
-    {
-        var canonical = Elsa.Serialization.Core.JsonHashInput.ProjectOpaqueClr(new
+    private static string RequestFingerprint(StartActivityDraftTestRun request) =>
+        Elsa.Serialization.Core.JsonHashInput.Hash(new
         {
             request.DraftId,
             request.ExpectedRevision,
             request.CorrelationId,
             inputs = FingerprintInputs(request.Inputs)
-        }, _ => null);
-        return Elsa.Serialization.Core.JsonHashInput.Hash(canonical);
-    }
+        });
 
-    private static string RequestFingerprint(StartActivityVersionTestRun request)
-    {
-        return Elsa.Serialization.Core.JsonHashInput.Hash(new
+    private static string RequestFingerprint(StartActivityVersionTestRun request) =>
+        Elsa.Serialization.Core.JsonHashInput.Hash(new
         {
             request.VersionId,
             request.CorrelationId,
             inputs = FingerprintInputs(request.Inputs)
         });
-    }
 
     private static IEnumerable<object> FingerprintInputs(IReadOnlyDictionary<string, ActivityDraftTestRunInput>? inputs) =>
         (inputs ?? new Dictionary<string, ActivityDraftTestRunInput>())

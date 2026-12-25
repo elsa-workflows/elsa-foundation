@@ -256,7 +256,7 @@ internal static class KernelHttpWaitChecks
             var ingress = await foundation.OpenIngressWithOperatorsAsync(Authorize, token);
             var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
                 { DataSource = path, Pooling = false }.ConnectionString).Options;
-            KernelDb Open() => KernelDb.ForSqliteRootShipped(options);
+            KernelDb Open() => KernelDb.ForRoots(options);
             return new(owner, ingress, foundation.CreateReads(), foundation.ReadClockAsync, ct => EventCountAsync(Open, ct), () => true);
         }
 
@@ -287,11 +287,9 @@ internal static class KernelHttpWaitChecks
         static async Task<int> EventCountAsync(Func<KernelDb> open, CancellationToken token)
         {
             await using var db = open();
-            return db.UsesRootPublicEventStarts
-                ? await db.Database.SqlQueryRaw<int>("""
+            return await db.Database.SqlQueryRaw<int>("""
                     SELECT CAST(COUNT(*) AS integer) AS "Value" FROM "FoundationPublicEventPublications"
-                    """).SingleAsync(token)
-                : await db.Events.CountAsync(token);
+                    """).SingleAsync(token);
         }
 
         static bool Authorize(Contract.BoundScope scope, Contract.ActorRef _, string kind) =>
@@ -318,7 +316,7 @@ internal static class KernelHttpWaitChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData data,
             InterceptionResult<DbDataReader> result, CancellationToken token = default)
         {
-            if (command.CommandText.Contains("matches AS MATERIALIZED", StringComparison.Ordinal) && Interlocked.Exchange(ref _pause, 0) == 1)
+            if (command.CommandText.Contains("FOR SHARE OF i, s", StringComparison.Ordinal) && Interlocked.Exchange(ref _pause, 0) == 1)
             {
                 EnteringMatch.TrySetResult(((Npgsql.NpgsqlConnection)command.Connection!).ProcessID);
                 await ContinueMatch.Task.WaitAsync(token);

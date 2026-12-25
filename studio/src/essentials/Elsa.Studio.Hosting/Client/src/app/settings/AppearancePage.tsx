@@ -1,7 +1,6 @@
-import { AdvancedSection, StatusChip, StudioPageHeader } from "../ui";
+import { AdvancedSection, StatusChip, StudioButton, StudioPageHeader } from "@elsa-workflows/studio-ui";
 import React from "react";
 import { formatStudioDate, resolveStudioTimeZone } from "../../sdk/timeZone";
-import { StudioButton } from "../ui/forms/Button";
 import { useTheme } from "../components/ThemeProvider";
 import {
   appearanceModePreferences,

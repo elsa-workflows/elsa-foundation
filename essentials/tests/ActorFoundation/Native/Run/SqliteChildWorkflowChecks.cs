@@ -21,8 +21,7 @@ internal static class SqliteChildWorkflowChecks
         var path = Path.Combine(folder.FullName, "kernel.db");
         var connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false };
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).Options;
-        var definitions = new SqliteAdmissionDefinitions();
-        KernelDb Open() => KernelDb.ForSqliteRootRuntime(options, definitions);
+        KernelDb Open() => KernelDb.ForRoots(options);
         var store = new EfStore(Open, postgres: false, fenceInBatch: fenceInBatch);
         var tenant = EmbeddedTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, tenant) : null;
@@ -258,7 +257,7 @@ internal static class SqliteChildWorkflowChecks
             }
             var parentPlans = new ParentReferenceReadChecks.Observation(postgres: false);
             var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
-            var parentProbe = new EfStore(() => KernelDb.ForSqliteRootRuntime(plannedOptions, definitions), postgres: false, fenceInBatch: fenceInBatch);
+            var parentProbe = new EfStore(() => KernelDb.ForRoots(plannedOptions), postgres: false, fenceInBatch: fenceInBatch);
             await ParentReferenceReadChecks.VerifyAsync(postgres: false, db, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
                 endedParent.Id, Check, token);
             await successor.StopAsync(token);

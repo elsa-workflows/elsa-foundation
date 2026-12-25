@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Microsoft.Data.Sqlite;
@@ -45,36 +46,18 @@ public static partial class SqliteEmbeddedHosting
     }
 
     internal static async ValueTask<Contract.Admission> AdmitRetentionDeleteAsync(string databasePath, Contract.BoundScope scope,
-        Contract.ActorRef actor, string selection, TimeSpan deduplicationWindow, CancellationToken token, StoreFormat? format = null)
+        Contract.ActorRef actor, string selection, TimeSpan deduplicationWindow, CancellationToken token)
     {
         try
         {
             using var file = AcquireFile(databasePath);
-            var admission = new SqliteRootAdmission(() => KernelDb.ForSqliteRootShipped(file.Options, format), deduplicationWindow,
-                file.AdmissionDefinitions);
+            var admission = new SqliteRootAdmission(() => KernelDb.ForRoots(file.Options), deduplicationWindow);
             return await admission.RetentionDeleteAsync(scope.Tenant, actor, selection, token);
         }
         catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
         {
             token.ThrowIfCancellationRequested();
             throw new TimeoutException("SQLite retention admission could not acquire its write lock.", error);
-        }
-    }
-
-    internal static async ValueTask<Contract.ScheduleControlResult> ApplyScheduleControlAsync(string path, StoreFormat? format,
-        string tenant, string scheduleActorType, ScheduleControlIntent intent, CancellationToken token)
-    {
-        try
-        {
-            using var file = AcquireFile(path);
-            var admission = new SqliteRootAdmission(() => KernelDb.ForSqliteRootShipped(file.Options, format), TimeSpan.Zero,
-                file.AdmissionDefinitions, scheduleActorType: scheduleActorType);
-            return await admission.ApplyScheduleControlAsync(tenant, intent, token);
-        }
-        catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
-        {
-            token.ThrowIfCancellationRequested();
-            throw new TimeoutException("SQLite schedule control could not acquire its write lock.", error);
         }
     }
 
@@ -90,29 +73,22 @@ public static partial class SqliteEmbeddedHosting
 
         using var file = AcquireFile(databasePath, requests: requests);
         requests?.RequireBinding(file.Path, actorType);
-        var format = requests?.QualificationFormat;
-        var eventHost = requests?.PublicEventHost ?? (format is null ? new(actorType, false) : null);
-        var pressure = requests?.Pressure;
-        bool publicEvents;
-        using (var db = KernelDb.ForSqliteRootShipped(file.Options, format))
-        {
-            publicEvents = db.UsesRootPublicEventStarts;
-            if (db.UsesRootDueBacklog) pressure ??= RootAdmissionPressure.CreateDefault();
-        }
-        var admission = CreateAdmission(file, window, pressure, format, eventHost);
+        var eventHost = requests?.PublicEventHost ?? new(actorType, false);
+        var pressure = requests?.Pressure ?? RootAdmissionPressure.CreateDefault();
+        var admission = CreateAdmission(file, window, pressure, eventHost);
         await admission.VerifyAsync(cancellationToken);
         var path = file.Path;
-        if (pressure is not null && requests?.Pressure is null)
+        if (requests?.Pressure is null)
         {
             await ReadPressureAsync(cancellationToken);
             pressure.RefreshOnDemand(ReadPressureAsync);
         }
-        return new Ingress(path, actorType, window, requests, pressure, eventHost, authorizeOperator, publicEvents);
+        return new Ingress(path, actorType, window, requests, pressure, eventHost, authorizeOperator);
 
         async Task ReadPressureAsync(CancellationToken token)
         {
             using var lease = AcquireFile(path);
-            var store = new EfStore(() => KernelDb.ForSqliteRootRuntime(lease.Options, lease.AdmissionDefinitions, qualificationFormat: format), postgres: false)
+            var store = new EfStore(() => KernelDb.ForRoots(lease.Options), postgres: false)
                 { AdmissionPressure = pressure };
             await store.PrimeAdmissionPressureAsync(token);
         }
@@ -125,12 +101,12 @@ public static partial class SqliteEmbeddedHosting
             throw new ArgumentException("Invalid SQLite root actor type.", nameof(actorType));
     }
 
-    private static SqliteRootAdmission CreateAdmission(FileLease file, TimeSpan window, RootAdmissionPressure? pressure, StoreFormat? format,
+    private static SqliteRootAdmission CreateAdmission(FileLease file, TimeSpan window, RootAdmissionPressure? pressure,
         RootPublicEventHost? publicEventHost = null) =>
-        new(() => KernelDb.ForSqliteRootShipped(file.Options, format, publicEventHost), window, file.AdmissionDefinitions, pressure);
+        new(() => KernelDb.ForRoots(file.Options, publicEventHost), window, pressure);
 
     private sealed class Ingress(string path, string actorType, TimeSpan window, SqliteDirectRequests? requests, RootAdmissionPressure? pressure,
-        RootPublicEventHost? eventHost, Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator, bool publicEvents) : Contract.IIngress
+        RootPublicEventHost? eventHost, Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator) : Contract.IIngress
     {
         public async ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
             string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default)
@@ -152,11 +128,10 @@ public static partial class SqliteEmbeddedHosting
             ArgumentNullException.ThrowIfNull(id);
             ArgumentNullException.ThrowIfNull(kind);
             cancellationToken.ThrowIfCancellationRequested();
-            var format = requests?.QualificationFormat;
-            if (target is Contract.Target.Event publish && publicEvents)
+            if (target is Contract.Target.Event publish)
             {
                 using var writer = AcquireFile(path);
-                var publications = CreateAdmission(writer, window, pressure, format, eventHost);
+                var publications = CreateAdmission(writer, window, pressure, eventHost);
                 return await publications.PublishPublicEventAsync(scope.Tenant, publish.CorrelationKey, id, payload, options, cancellationToken);
             }
             if (Contract.Kinds.IsCommand(kind))
@@ -164,13 +139,13 @@ public static partial class SqliteEmbeddedHosting
                 var (actor, command, refusal) = ReadCommand(scope, target, kind, payload);
                 if (command is null) return new(Contract.AdmissionOutcome.Refused, Reason: refusal);
                 using var write = AcquireFile(path);
-                var operators = CreateAdmission(write, window, pressure, format, eventHost);
+                var operators = CreateAdmission(write, window, pressure, eventHost);
                 return await operators.OperateAsync(scope.Tenant, actor, id, kind, command.Selection!, options?.DueAt, options?.KeepFor,
                     cancellationToken, thenDelete: command.ThenDelete, retryFailedDelivery: command.Mode == Contract.RecoverMode.Retry);
             }
 
             using var file = AcquireFile(path);
-            var admission = CreateAdmission(file, window, pressure, format, eventHost);
+            var admission = CreateAdmission(file, window, pressure, eventHost);
             if (target is Contract.Target.Start start)
             {
                 var spec = start.Spec;
@@ -251,7 +226,7 @@ public static partial class SqliteEmbeddedHosting
             cancellationToken.ThrowIfCancellationRequested();
             RootPublicEventStarts.Validate(actorType, key, wait, spec);
             using var file = AcquireFile(path);
-            var admission = CreateAdmission(file, window, pressure, requests?.QualificationFormat, eventHost);
+            var admission = CreateAdmission(file, window, pressure, eventHost);
             await admission.SetPublicEventStartAsync(scope.Tenant, key, wait, spec, cancellationToken);
         }
     }

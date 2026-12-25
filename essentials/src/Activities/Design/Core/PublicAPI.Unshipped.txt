@@ -2630,3 +2630,42 @@ Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet
 const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.Kind = "elsa.workflow-state" -> string!
 const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.SchemaVersion = "1" -> string!
 static Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.AccessesWorkflowState(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>? facets) -> bool
+Elsa.Activities.Design.Core.Models.CodeActivityProviders
+const Elsa.Activities.Design.Core.Models.CodeActivityProviders.Clr = "elsa.clr-activity" -> string!
+const Elsa.Activities.Design.Core.Models.CodeActivityProviders.Registry = "elsa.activity-registry" -> string!
+static Elsa.Activities.Design.Core.Models.CodeActivityProviders.Contains(string! providerKey) -> bool
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.<Clone>$() -> Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution!
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.ActivityPinResolution(System.Text.Json.JsonElement Json, bool Changed, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!>! Unresolved) -> void
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Changed.get -> bool
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Changed.init -> void
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Deconstruct(out System.Text.Json.JsonElement Json, out bool Changed, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!>! Unresolved) -> void
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Equals(Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? other) -> bool
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Json.get -> System.Text.Json.JsonElement
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Json.init -> void
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Unresolved.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!>!
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Unresolved.init -> void
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.<Clone>$() -> Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.ActivityTypeKey.get -> string!
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.ActivityTypeKey.init -> void
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Deconstruct(out string! ActivityTypeKey, out string! Version, out System.Collections.Generic.IReadOnlyList<string!>! InstalledVersions) -> void
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Equals(Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? other) -> bool
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.InstalledVersions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.InstalledVersions.init -> void
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.UnresolvedActivityPin(string! ActivityTypeKey, string! Version, System.Collections.Generic.IReadOnlyList<string!>! InstalledVersions) -> void
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Version.get -> string!
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Version.init -> void
+override Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.GetHashCode() -> int
+override Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.ToString() -> string!
+override Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.GetHashCode() -> int
+override Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.ToString() -> string!
+static Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.operator !=(Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? left, Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? right) -> bool
+static Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.operator ==(Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? left, Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? right) -> bool
+static Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.operator !=(Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? left, Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? right) -> bool
+static Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.operator ==(Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? left, Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? right) -> bool
+Elsa.Activities.Design.Core.Reconciliation.ActivityPins
+static Elsa.Activities.Design.Core.Reconciliation.ActivityPins.AreMetBy(System.Text.Json.JsonElement json, System.Text.Json.JsonElement stored) -> bool
+static Elsa.Activities.Design.Core.Reconciliation.ActivityPins.MoveToInstalled(System.Text.Json.JsonElement json, Elsa.Activities.IActivityRegistry? registry) -> Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution!

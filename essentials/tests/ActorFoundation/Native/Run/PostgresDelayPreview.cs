@@ -155,7 +155,7 @@ internal static class PostgresDelayPreview
             // has by then consumed the row and written the checkpoint, so the failure must roll all of it back.
             var timer = ready.Messages.Single(m => m.Message.Id == restart.Handle).Message;
             var forged = await store.CommitRootTurnAsync(scope.Tenant, actor.Id, cold, [timer with { Payload = timer.Payload + " " }],
-                owner.Fences.Single(), Defaults.Lease, InstanceStatus.Finished, cold.State, cold.StateVersion, cold.TypeData, cold.Labels, "[\"end\"]", stop);
+                owner.Fences.Single(), InstanceStatus.Finished, cold.State, cold.StateVersion, cold.TypeData, cold.Labels, "[\"end\"]", stop);
             var kept = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
             await using var check = Open();
             var journalRows = await check.Database.SqlQuery<int>($"""SELECT count(*)::integer AS "Value" FROM "Journal" WHERE "Instance" = {cold.Actor.Id}""").SingleAsync(stop);

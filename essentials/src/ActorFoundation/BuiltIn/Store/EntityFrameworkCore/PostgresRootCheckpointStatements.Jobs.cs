@@ -7,7 +7,7 @@ internal sealed partial class PostgresRootCheckpointStatements
     // A job completion takes its original row, independently of the ordinary input FIFO.
     internal static async Task<bool> ConsumeRootJobAsync(KernelDb db, CreationAddress actor, Message original, CancellationToken token)
     {
-        if (!db.UsesRootJobProtocol || !original.HasIssuedTicket) return false;
+        if (!original.HasIssuedTicket) return false;
         var id = EfStore.StoredJobId(original.InboxKey);
         var home = new InstanceRef(actor.Id).Partition;
         var rows = await db.Messages.FromSqlInterpolated($"""

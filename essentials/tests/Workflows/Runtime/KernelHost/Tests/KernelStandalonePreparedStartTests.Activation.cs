@@ -25,12 +25,10 @@ using Elsa.Workflows.Runtime.Scheduling;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Npgsql;
 using Xunit;
 using Elsa.ActorFoundation.Hosting;
 using Contract = Kernel.Foundation.Contracts;
@@ -52,27 +50,16 @@ public sealed partial class KernelStandalonePreparedStartTests
     [SkippableFact]
     public Task PostgreSql_activated_Event_and_recurring_delivery_recover_orphaned_births()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)),
-            "Requires dedicated Foundation and Runtime PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return RunActivationAsync(true);
     }
 
     private static async Task RunActivationAsync(bool postgres)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(70));
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("kernel-standalone-activation");
-        try
-        {
-            var foundation = postgres ? Environment.GetEnvironmentVariable(FoundationDatabase)! : null;
-            var runtime = postgres ? Environment.GetEnvironmentVariable(RuntimeDatabase)!
-                : new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "runtime.db"), Pooling = false }.ToString();
-            if (postgres)
-                Assert.NotEqual(new NpgsqlConnectionStringBuilder(foundation).Database, new NpgsqlConnectionStringBuilder(runtime).Database);
-            await RunActivationAsync(postgres ? "PostgreSql" : "Sqlite",
-                directory is null ? null : Path.Combine(directory.FullName, "foundation.db"), foundation, runtime, deadline.Token);
-        }
-        finally { directory?.Delete(recursive: true); }
+        await using var stores = await KernelTestStores.CreateAsync(postgres, deadline.Token);
+        await RunActivationAsync(stores.Provider,
+            stores.FoundationPath, stores.Foundation, stores.Runtime, deadline.Token);
     }
 
     private static async Task RunActivationAsync(string provider, string? path, string? foundation, string runtime, CancellationToken token)

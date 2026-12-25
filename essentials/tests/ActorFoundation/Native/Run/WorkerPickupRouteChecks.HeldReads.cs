@@ -17,11 +17,12 @@ internal static partial class WorkerPickupRouteChecks
         try
         {
             var path = await SqliteEmbeddedHosting.InstallShippedFileAsync(Path.Combine(folder.FullName, "pickup.db"),
-                token, Format, new RootPublicEventHost(Kind, true));
+                token,
+                new RootPublicEventHost(Kind, true), ProductStore.MigrateSqliteAsync);
             var scope = Elsa.ActorFoundation.TestSupport.ContractScopes.Bind("default");
-            var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, qualificationFormat: Format, protectRootStart: Protect);
+            var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, protectRootStart: Protect);
             var starts = requests.BindProtectedRootStarts(scope);
-            var reads = SqliteEmbeddedHosting.CreateFoundationReads(path, qualificationFormat: Format);
+            var reads = SqliteEmbeddedHosting.CreateFoundationReads(path);
             var actor = new Probe();
             using var first = new HeldRead();
             using var second = new HeldRead();

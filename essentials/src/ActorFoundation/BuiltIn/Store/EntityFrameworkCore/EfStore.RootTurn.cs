@@ -39,8 +39,6 @@ public sealed partial class EfStore
         IReadOnlyList<InboxKey> expected, Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, out Message[] messages)
     {
         messages = [];
-        if (!db.UsesRootOperatorProtocol && rows.Any(row => PostgresRootAdmission.IsOperatorOccurrence(new(row.Id, row.InboxScope))))
-            return false;
         if (issue is null && rows.Any(row => row.InboxScope == RootSelfScope))
             return false;
         messages = rows.Select(row => DecodeRootInput(db, row, reference, issue)).ToArray();
@@ -52,17 +50,17 @@ public sealed partial class EfStore
     // Both a model turn and a terminal no-turn disposition settle the same due FIFO prefix.
     internal static async Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
         Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken cancellationToken,
-        bool includePrivateInputs = true, bool parked = false, long? retentionMarker = null) =>
+        bool includePrivateInputs = true, bool parked = false) =>
         await RootCheckpointStatements.For(db).SettleRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, issue, suspended,
-            cancellationToken, includePrivateInputs, parked, retentionMarker);
+            cancellationToken, includePrivateInputs, parked);
 
     // The PostgreSQL settlement. Its statements are PostgresRootCheckpointStatements members.
     internal static async Task<bool> SettlePostgresRootInputsAsync(KernelDb db, string reference, CreationAddress actor,
         IReadOnlyList<InboxKey> expected, Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended,
-        CancellationToken cancellationToken, bool includePrivateInputs, bool parked, long? retentionMarker)
+        CancellationToken cancellationToken, bool includePrivateInputs, bool parked)
     {
         var home = new InstanceRef(actor.Id).Partition;
-        var rows = await PostgresRootCheckpointStatements.LockSettledInputsAsync(db, reference, actor, home, expected, issue, suspended,
+        var rows = await PostgresRootCheckpointStatements.LockSettledInputsAsync(db, reference, actor, home, expected, suspended,
             includePrivateInputs, parked, cancellationToken);
         if (!MatchesSettledInputs(db, rows, reference, actor, expected, expectedEnvelopes, issue, out var messages)) return false;
 
@@ -74,7 +72,7 @@ public sealed partial class EfStore
             cancellationToken) != notices.Length) return false;
         var ids = expected.Where(k => k.Scope == InboxKey.FoundationOccurrenceScope && !notices.Contains(k.Id)).Select(k => k.Id).ToArray();
         if (ids.Length == 0) return true;
-        var settled = await PostgresRootCheckpointStatements.SettleOccurrencesAsync(db, ids, actor, home, retentionMarker, cancellationToken);
+        var settled = await PostgresRootCheckpointStatements.SettleOccurrencesAsync(db, ids, actor, home, cancellationToken);
         return settled == ids.Length;
     }
 
@@ -84,27 +82,27 @@ public sealed partial class EfStore
             RootJobScope => jobs ? DecodeRootJob(row) : throw RootShape(),
             RootTimedJobScope => timed ? DecodeRootTimedRow(row) : throw RootShape(),
             RootSelfScope => DecodeRootSelf(row, issue),
-            InboxKey.FoundationOccurrenceScope when db.UsesRootChildren && IsStoredRootChildNotice(row.Start) =>
-                DecodeRootChildNotice(row, reference, sqlite: db.UsesSqliteRootRuntime),
-            InboxKey.FoundationOccurrenceScope when db.UsesRootChildren && IsStoredRootChildInput(row.Start) =>
+            InboxKey.FoundationOccurrenceScope when IsStoredRootChildNotice(row.Start) =>
+                DecodeRootChildNotice(row, reference, sqlite: db.Database.IsSqlite()),
+            InboxKey.FoundationOccurrenceScope when IsStoredRootChildInput(row.Start) =>
                 DecodeRootChildInput(row, reference),
-            InboxKey.FoundationOccurrenceScope when db.UsesRootChildren && row.Start == RootChildCascadeWire =>
+            InboxKey.FoundationOccurrenceScope when row.Start == RootChildCascadeWire =>
                 DecodeChildCascadeControl(row, reference),
             _ => PostgresRootAdmission.IsOperatorOccurrence(new(row.Id, row.InboxScope))
-                ? db.UsesSqliteRootRuntime
-                    ? PostgresRootAdmission.DecodeOperator(row, reference, terminations: true, retirements: true,
+                ? db.Database.IsSqlite()
+                    ? PostgresRootAdmission.DecodeOperator(row, reference,
                         terminateThenDelete: true, retentionDeletes: true, operatorReplies: true, parkedTerminate: true,
-                        parkRecovery: db.UsesRootParkRecovery, composedRecovery: db.UsesRootComposedParkRecovery,
-                        failedDeliveryRecovery: db.UsesFailedDeliveryRecovery)
-                    : PostgresRootAdmission.DecodeOperator(db, row, reference)
-                : PostgresRootAdmission.DecodeDirect(row, reference, db.UsesRootReplyProtocol, db.UsesRootLiveEventWaits, db.UsesRootScheduleControls,
-                    authoredEvents: db.UsesRootAuthoredEvents, publicEvents: db.UsesRootPublicEventStarts, keyedStarts: db.UsesRootKeyedStarts)
+                        parkRecovery: true, composedRecovery: true,
+                        failedDeliveryRecovery: true)
+                    : PostgresRootAdmission.DecodeOperator(row, reference)
+                : PostgresRootAdmission.DecodeDirect(row, reference, true, true, true,
+                    authoredEvents: true, publicEvents: true, keyedStarts: true)
         };
 
     internal ValueTask<Committed> CommitRootTurnAsync(string tenant, string reference, RootImage current,
-        IReadOnlyList<Message> inputs, PartitionFence fence, TimeSpan lease, InstanceStatus status, string? state, int stateVersion,
+        IReadOnlyList<Message> inputs, PartitionFence fence, InstanceStatus status, string? state, int stateVersion,
         string typeData, IReadOnlyDictionary<string, string> labels, string? journal, CancellationToken cancellationToken = default) =>
-        CommitPreparedRootAsync(fence, lease, PrepareRootTurn(tenant, reference, current, inputs, fence, status, state, stateVersion, typeData, labels, journal), cancellationToken);
+        CommitPreparedRootAsync(PrepareRootTurn(tenant, reference, current, inputs, fence, status, state, stateVersion, typeData, labels, journal), cancellationToken);
 
     private PreparedRoot PrepareRootTurn(string tenant, string reference, RootImage current,
         IReadOnlyList<Message> inputs, PartitionFence fence, InstanceStatus status, string? state, int stateVersion,
@@ -117,9 +115,8 @@ public sealed partial class EfStore
         if (current is not { Revision: >= 1, Status: InstanceStatus.Running, Actor.Creation: 1 } ||
             new InstanceRef(current.Actor.Id).Partition != fence.Partition ||
             status is not (InstanceStatus.Running or InstanceStatus.Finished) &&
-                !((timedJob || RootTimedJobSettlementEnabled) && status == InstanceStatus.Faulted) &&
-                !(status == InstanceStatus.Cancelled && (operatorTermination || _ordinaryRoots?.EndsCancelled == true ||
-                    _rootChildReference is not null && inputs is [{ FoundationRootChildInput: true }])))
+                !(status == InstanceStatus.Faulted) &&
+                !(status == InstanceStatus.Cancelled))
             throw new ArgumentException("Invalid running root or target disposition.", nameof(current));
         if (status != InstanceStatus.Running && journal is null)
             throw new ArgumentException("A terminal public root requires its journal entry.", nameof(journal));
@@ -130,9 +127,8 @@ public sealed partial class EfStore
             operatorSuspension is null && !operatorTermination && accepted.Any(message => message.Operator is not null) ||
             operatorTermination && accepted is not [{ Kind: Kinds.Terminate, Operator: not null }])
             throw new ArgumentException("The turn requires distinct qualified inputs for its exact actor creation.", nameof(inputs));
-        var stable = RootStableBody;
-        var (stored, header) = EncodeRootContent(current.Model, current.Definition, stable && state is not null ? StableBodyMarker : state, stateVersion, typeData, labels, journal);
-        var wire = stable && state is not null ? RootSelfContent.Encode(state) : null;
+        var (stored, header) = EncodeRootContent(current.Model, current.Definition, state is not null ? StableBodyMarker : null, stateVersion, typeData, labels, journal);
+        var wire = state is not null ? RootSelfContent.Encode(state) : null;
         var image = new InstanceRow(current.Actor.Id, "", "", status, "null", checked(current.Revision + 1), null)
             .WithFoundationState(stored);
         var root = new RootTurnCheckpoint(tenant, reference, current, status, StoredState.Encode(image),
@@ -143,6 +139,6 @@ public sealed partial class EfStore
 
         bool QualifiedInput(Message message) => timedJob || message.InboxKey.Scope == InboxKey.FoundationOccurrenceScope ||
             jobState is not null && accepted.Length == 1 && RootJobTicket.Read(message, current.Actor.Id, current.Model) is not null ||
-            RootSelfIssuer is { } issue && issue.Allows(message.Due) && FoundationSelfSend.IsSelfInput(message, current.Actor.Id, current.Actor.Creation);
+            RootSelfIssuer is { } issue && FoundationSelfSend.IsSelfInput(message, current.Actor.Id, current.Actor.Creation);
     }
 }

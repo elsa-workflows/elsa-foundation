@@ -1,7 +1,6 @@
 using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Activities.Primitives;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Activities.Sequence;
 using Kernel.Foundation.Contracts;
@@ -32,7 +31,6 @@ public sealed class WriteLineBoundInputExecutionTests
         using var fresh = provider.CreateScope();
         var installed = scope.ServiceProvider;
         var registration = Assert.Single(installed.GetRequiredService<IActivityRegistry>().All, candidate => candidate.Descriptor.Type == key);
-        Assert.DoesNotContain(installed.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == type);
         Assert.Contains(registration, installed.GetServices<ActivityRegistration>());
         Assert.NotSame(registration, fresh.ServiceProvider.GetRequiredService<IActivityRegistry>().Find(key, registration.Descriptor.Version));
         Assert.Equal(type, registration.ImplementationType);

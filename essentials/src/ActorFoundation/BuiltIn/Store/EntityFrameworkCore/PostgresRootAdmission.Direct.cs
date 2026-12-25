@@ -1,22 +1,13 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using static Kernel.EntityFramework.RootAdmissionWire;
+using static Kernel.Foundation.Hosting.RootAdmissionWire;
 using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
 namespace Kernel.EntityFramework;
 
 internal sealed partial class PostgresRootAdmission
 {
-    private static Task InstallDirectReceiptsAsync(KernelDb db, CancellationToken cancellationToken) =>
-        db.Database.ExecuteSqlRawAsync("""
-            CREATE TABLE IF NOT EXISTS "FoundationDirectReceipts" (
-                "Reference" text COLLATE "C" NOT NULL REFERENCES "FoundationRootBirths" ("Reference"),
-                "Operation" text COLLATE "C" NOT NULL,
-                "Until" bigint NOT NULL,
-                PRIMARY KEY ("Reference", "Operation"));
-            CREATE INDEX IF NOT EXISTS "IX_FoundationDirectReceipts_Until" ON "FoundationDirectReceipts" ("Until");
-            """, cancellationToken);
-
     internal static bool IsStoredDirect(string? value) => value?.StartsWith(DirectPrefix, StringComparison.Ordinal) == true ||
         IsHeldDirect(value) || IsAuthoredEvent(value) || IsPublicEvent(value) || value?.StartsWith(KeyedDirectPrefix, StringComparison.Ordinal) == true;
 
@@ -30,21 +21,12 @@ internal sealed partial class PostgresRootAdmission
 
     internal enum DirectResult { Accepted, Duplicate, Refused, MissingTarget, Expired }
 
-    internal bool SupportsLiveEventWaits()
-    {
-        using var db = create();
-        return db.UsesRootLiveEventWaits;
-    }
-
     internal async Task<HeldRootAdmission> PublishRequestAsync(HeldRootRequest request, string key, string? payload, CancellationToken token)
     {
-        var publicEvents = SupportsPublicEvents();
-        if (!(publicEvents ? RootEventAdmission.IsValidPublicRequest(request, key, payload) :
-            RootEventAdmission.IsValid(request, key, payload))) return HeldRootAdmission.Refused;
-        var window = publicEvents ? deduplicationWindow : ReceiptWindow(deduplicationWindow, request.KeepFor);
+        if (!RootEventAdmission.IsValidPublicRequest(request, key, payload)) return HeldRootAdmission.Refused;
         for (var retry = 0; ; retry++)
         {
-            try { return await PublishRequestOnceAsync(request, key, payload, window, token); }
+            try { return await PublishRequestOnceAsync(request, key, payload, deduplicationWindow, token); }
             catch (RootEventAdmission.HeldPublicEventExpired) { return HeldRootAdmission.Expired; }
             catch (PostgresException error) when (retry < 2 &&
                 error.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure)
@@ -60,42 +42,14 @@ internal sealed partial class PostgresRootAdmission
     {
         using var attempt = pressure?.Begin(request.Tenant, RootAdmissionKind.Input);
         await using var db = create();
-        RequirePressureProfile(db);
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, token);
-        var pin = await RootAdmissionStatements.For(db).PinAsync(db, loadIssuer: false, token) ??
-            throw new StoreFormatException("Live event requests require the pinned root source.");
-        if (db.UsesRootPublicEventStarts) await RootAdmissionStatements.For(db).LockPublicEventStartSourcesAsync(db, token);
+        await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
         await RootAdmissionStatements.For(db).LockKeysAsync(db, [request.Tenant + "_" + key], token);
         var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
-        var result = db.UsesRootPublicEventStarts
-            ? await RootEventAdmission.PublishHeldPublicAsync(db, request, key, payload, now, window, attempt, Bind, token)
-            : await RootEventAdmission.PublishAsync(db, request, key, payload, now, window, attempt, token, Bind);
+        var result = await RootEventAdmission.PublishHeldPublicAsync(db, request, key, payload, now, window, attempt, token);
         await CommitAsync(db, transaction, token);
         if (result == HeldRootAdmission.Accepted) attempt?.Committed();
         return result;
-
-        FormattableString Bind(FormattableString query) => query.Format.Contains(RootPublicEventStarts.Source, StringComparison.Ordinal)
-            ? RootAdmissionStatements.For(db).BindPublicEventStartSource(db, query, pin)
-            : RootAdmissionStatements.For(db).BindEventSource(query, pin);
-    }
-
-    internal static async Task<Func<FormattableString, FormattableString>> PinAuthoredEventSourceAsync(
-        KernelDb db, uint? marker, CancellationToken token)
-    {
-        if (!db.UsesRootAuthoredEvents || marker is null)
-            throw new StoreFormatException("Authored event publication requires a pinned PostgreSQL store.");
-        EfStore.RefuseSqliteShippedRuntime(db);
-        var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token);
-        if (pin is null || pin.Marker != marker)
-            throw new StoreFormatException("The authored event source changed during the owned commit.");
-        if (db.UsesRootEventStarts) await LockEventStartTablesAsync(db, token);
-        if (db.UsesRootPublicEventStarts) await LockPublicEventStartTablesAsync(db, token);
-        return sql =>
-        {
-            if (sql.Format.Contains(RootEventStarts.Source, StringComparison.Ordinal)) return BindEventStarts(db, sql, pin);
-            if (sql.Format.Contains(RootPublicEventStarts.Source, StringComparison.Ordinal)) return BindPublicEventStarts(db, sql, pin);
-            return WithEventSource(sql, pin);
-        };
     }
 
     /// <returns>True for a new send, false for a duplicate and null for an unavailable exact life or invalid input.</returns>
@@ -124,8 +78,6 @@ internal sealed partial class PostgresRootAdmission
     internal async ValueTask<long> ReadReplyTimeAsync(CancellationToken cancellationToken)
     {
         await using var db = create();
-        if (!db.UsesRootReplyProtocol && !db.UsesRootOperatorReplies)
-            throw new NotSupportedException("This profile does not hold requests.");
         return await RootAdmissionStatements.For(db).ReadClockAsync(db, cancellationToken);
     }
 
@@ -144,17 +96,10 @@ internal sealed partial class PostgresRootAdmission
         var digest = FoundationRootCreator.OperationDigest(id);
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Input);
         await using var db = create();
-        RequirePressureProfile(db);
         var statements = RootAdmissionStatements.For(db);
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
-        if (db.RequiresPinnedRootNamespace)
-            await statements.PinAsync(db, loadIssuer: false, cancellationToken);
-        if (reply is not null)
-        {
-            if (!db.UsesRootReplyProtocol) return await RefuseAsync(DirectResult.Refused);
-            await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
-        }
-        var address = await statements.ReadRootAddressAsync(db, tenant, reference, guarded: lockOrdinaryWrites, cancellationToken);
+        await statements.LockFormatAsync(db, cancellationToken);
+        var address = await statements.ReadRootAddressAsync(db, tenant, reference, cancellationToken);
         if (address is null) return await RefuseAsync(DirectResult.MissingTarget);
         if (attempt?.IsBusy == true)
         {
@@ -164,17 +109,17 @@ internal sealed partial class PostgresRootAdmission
         var status = await AdmissionStatusAsync(db, address, tenant, reference, cancellationToken, requireCheckpoint: reply is not null);
         if (status is null)
         {
-            if (db.UsesRootRetirement && await HasReceiptAsync()) return await DuplicateAsync();
+            if (await HasReceiptAsync()) return await DuplicateAsync();
             return await RefuseAsync(DirectResult.MissingTarget);
         }
         if (!await AcceptsDirectInputAsync(db, address, tenant, reference, status, reply is not null, cancellationToken))
         {
             // A Faulted or Cancelled checkpoint ends only in a family that ends that status, under the family's prefix.
             var terminal = status == InstanceStatus.Finished ||
-                status == InstanceStatus.Faulted && db.UsesRootParkOpening ||
-                status is (InstanceStatus.Faulted or InstanceStatus.Cancelled) && db.RootStateFamily.Ends(status.Value) &&
+                status == InstanceStatus.Faulted ||
+                status is (InstanceStatus.Faulted or InstanceStatus.Cancelled) &&
                 await statements.IsQualifiedTerminalAsync(db, address, tenant, reference, status.Value,
-                    db.RootStateFamily.Prefix, cancellationToken);
+                    RootState.Prefix, cancellationToken);
             if (terminal && await HasReceiptAsync()) return await DuplicateAsync();
             return await RefuseAsync(DirectResult.Refused);
         }
@@ -231,14 +176,11 @@ internal sealed partial class PostgresRootAdmission
     private static async Task<bool> AcceptsDirectInputAsync(KernelDb db, CreationAddress address, string tenant, string reference,
         InstanceStatus? status, bool held, CancellationToken token) =>
         status == InstanceStatus.Running ||
-        db.UsesRootParkArrivals && status == InstanceStatus.Faulted && !held &&
+        status == InstanceStatus.Faulted && !held &&
         await RootAdmissionStatements.For(db).IsParkedAsync(db, address, tenant, reference, token);
 
     private static Task<CreationAddress?> RootAddressAsync(KernelDb db, string tenant, string reference, CancellationToken cancellationToken) =>
-        RootAdmissionStatements.For(db).ReadRootAddressAsync(db, tenant, reference, guarded: false, cancellationToken);
-
-    private static Task<CreationAddress?> GuardedRootAddressAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
-        RootAdmissionStatements.For(db).ReadRootAddressAsync(db, tenant, reference, guarded: true, token);
+        RootAdmissionStatements.For(db).ReadRootAddressAsync(db, tenant, reference, cancellationToken);
 
     // A pending creator admits its first inputs. Re-read the checkpoint when the first commit wins the lock.
     private static async Task<InstanceStatus?> AdmissionStatusAsync(KernelDb db, CreationAddress address, string tenant, string reference,
@@ -257,20 +199,20 @@ internal sealed partial class PostgresRootAdmission
     {
         if (!FoundationRootCreator.IsGeneratedReference(reference)) return [];
         await using var db = create();
-        if (db.UsesRootReplyProtocol) await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
+        await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
         var rows = await RootAdmissionStatements.For(db).ReadPendingDirectAsync(db, tenant, reference, cancellationToken);
-        return rows.Select(row => DecodeDirect(row, reference, db.UsesRootReplyProtocol, db.UsesRootLiveEventWaits, db.UsesRootScheduleControls,
-            db.UsesRootAuthoredEvents, db.UsesRootPublicEventStarts, db.UsesRootKeyedStarts)).ToArray();
+        return rows.Select(row => DecodeDirect(row, reference, true, true, true,
+            true, true, true)).ToArray();
     }
 
     internal static bool MatchesDirectOccurrence(string reference, string operation, string occurrence, bool retentionDelete = false,
         bool keyed = false, string? admittedDigest = null)
     {
-        if (!IsIssuedReferenceShape(reference) || operation is null) return false;
+        if (!FoundationRootCreator.IsGeneratedReference(reference) || operation is null) return false;
         if (retentionDelete
             ? !operation.StartsWith(RetentionOperationPrefix, StringComparison.Ordinal) ||
                 !FoundationRootCreator.IsGeneratedReference(operation[RetentionOperationPrefix.Length..])
-            : keyed ? !operation.StartsWith("key/", StringComparison.Ordinal) || !IsIssuedReferenceShape(operation[4..])
+            : keyed ? !operation.StartsWith("key/", StringComparison.Ordinal) || !FoundationRootCreator.IsGeneratedReference(operation[4..])
                 : !FoundationMetadataLimits.IsOutsideMessageId(operation))
             return false;
         var prefix = $"{reference}/{admittedDigest ?? FoundationRootCreator.OperationDigest(operation)}/";
@@ -305,7 +247,7 @@ internal sealed partial class PostgresRootAdmission
             if (!scheduleControls || held || header.EventWait is not null || header.ExplicitZeroDue ||
                 row is not { Due: 0, KeepUntil: not null, Sender: null, InboxScope: InboxKey.FoundationOccurrenceScope, EventMatch: null })
                 throw new StoreException(Failure.Definite, "Unsupported trusted schedule control envelope.");
-            RootScheduleControls.RequireIntent(control, header.Operation, kind, payload);
+            ScheduleControlIntent.RequireStored(control, header.Operation, kind, payload);
         }
         EventMatch? match = null;
         if (kind == Kinds.Event || header.EventWait is not null || authoredEvent || publicEvent)
@@ -354,32 +296,26 @@ internal sealed partial class PostgresRootAdmission
         return header;
     }
 
-    internal static (string Id, string Kind, long? Due) InspectDirectHeader(KernelDb db, string? wire, string reference,
+    internal static (string Id, string Kind, long? Due) InspectDirectHeader(string? wire, string reference,
         string occurrence, string kind, long due, bool hasReply)
     {
         var held = IsHeldDirect(wire);
-        if (held != hasReply || held && !db.UsesRootReplyProtocol)
+        if (held != hasReply)
             throw new StoreException(Failure.Definite, "Unsupported PostgreSQL public reply route.");
         var authoredEvent = IsAuthoredEvent(wire);
         var publicEvent = IsPublicEvent(wire);
-        if (authoredEvent && !db.UsesRootAuthoredEvents)
-            throw new StoreException(Failure.Definite, "Unsupported authored root event delivery.");
-        if (publicEvent && !db.UsesRootPublicEventStarts)
-            throw new StoreException(Failure.Definite, "Unsupported public root event delivery.");
-        var header = ReadDirectHeader(wire, reference, occurrence, authoredEvent, publicEvent, db.UsesRootKeyedStarts);
+        var header = ReadDirectHeader(wire, reference, occurrence, authoredEvent, publicEvent, true);
         if (IsHeldKeyedDirect(wire) && (due != 0 || header.ExplicitZeroDue))
             throw new StoreException(Failure.Definite, "Unsupported held keyed input envelope.");
-        if (header.ScheduleControl is not null && !db.UsesRootScheduleControls)
-            throw new StoreException(Failure.Definite, "Unsupported trusted schedule control envelope.");
         return (header.Operation, header.EscapedKind ?? kind, due != 0 || header.ExplicitZeroDue ? due : null);
     }
 
-    internal static StoredDirect InspectReplayableDirectHeader(KernelDb db, string wire, string reference,
+    internal static StoredDirect InspectReplayableDirectHeader(string wire, string reference,
         string occurrence, string kind, long due)
     {
-        InspectDirectHeader(db, wire, reference, occurrence, kind, due, hasReply: false);
+        InspectDirectHeader(wire, reference, occurrence, kind, due, hasReply: false);
         var authored = IsAuthoredEvent(wire);
         var published = IsPublicEvent(wire);
-        return ReadDirectHeader(wire, reference, occurrence, authored, published, db.UsesRootKeyedStarts);
+        return ReadDirectHeader(wire, reference, occurrence, authored, published, true);
     }
 }

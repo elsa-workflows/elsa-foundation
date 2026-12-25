@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Collections.Concurrent;
 using System.Data.Common;
 using Elsa.ActorFoundation.TestSupport;
@@ -36,10 +37,9 @@ internal static class RootScheduleLineageChecks
                 }.ConnectionString);
 
             const string workflow = "workflow";
-            var definitions = new SqliteAdmissionDefinitions();
             KernelDb Open() => postgres
                 ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflow, protectsStarts: false)
-                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: new(workflow, ProtectsStarts: false));
+                : KernelDb.ForRoots(options.Options, publicEventHost: new(workflow, ProtectsStarts: false));
             await using var db = Open();
             if (postgres)
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
@@ -199,6 +199,27 @@ internal static class RootScheduleLineageChecks
         Require(retiredReplay is { Outcome: Contract.AdmissionOutcome.Duplicate } && retiredReplay.Actor == nextActor &&
             await db.Messages.CountAsync(token) == messageCount, "the retired birth replays without recreating its inbox");
 
+        if (postgres)
+        {
+            // The owner would find the creator at its next poll. The hint makes it look now.
+            var shared = PostgresPreviewHosting.CreateRequests(open, "scheduled-occurrence-wake", pinned.Model);
+            var signal = new InProcessWakeSignal();
+            List<int> woken = [];
+            signal.Listen(target => woken.Add(target.Partition));
+            (shared.Wake ?? throw new InvalidOperationException("The shared requests carry no wake hint.")).Attach(signal);
+            var hinted = await PostgresPreviewHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model, ScheduleActor.ActorType, shared, token);
+            var due = Wire(occurrence with { ArmGeneration = 4 });
+            var workflow = new Contract.StartSpec(pinned.Model, pinned.Definition, pinned.Input);
+            var accepted = await hinted.AdmitAsync(due, workflow, token);
+            var partition = await db.Database.SqlQuery<int>($"""
+                SELECT "Partition" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {accepted.Actor!.Value.Id}
+                """).SingleAsync(token);
+            Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted && woken.SequenceEqual([partition]),
+                "an accepted occurrence tells its partition's owner once");
+            Require((await hinted.AdmitAsync(due, workflow, token)).Outcome == Contract.AdmissionOutcome.Duplicate && woken.Count == 1,
+                "a repeated occurrence wakes no owner");
+        }
+
         Task<Contract.Admission> AdmitAsync(RootScheduleOccurrence item, StartSpec spec) =>
             relay.AdmitAsync(Wire(item),
                 new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (Contract.History)spec.History), token).AsTask();
@@ -226,9 +247,7 @@ internal static class RootScheduleLineageChecks
         const string node = "schedule-retirement";
         var actor = new LifecycleActor(type, reference);
         var store = new EfStore(open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
-        await store.EnableRootSelfSendsAsync(token);
-        await store.EnableRootJobsAsync(token);
-        await store.EnableRootChildrenAsync(token);
+        await store.PrepareOwnerAsync(token);
         var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
         var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
             rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);

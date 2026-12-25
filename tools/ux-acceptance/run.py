@@ -125,7 +125,7 @@ CAPTURES['native dashboard questions and sharing'] += (
     + ['dashboard-share-dependency-review-end', 'dashboard-copy-dependency-review-end', 'dashboard-copy-question-form',
        'dashboard-long-name', 'dashboard-long-name-share', 'dashboard-long-question-picker', 'dashboard-list-tile', 'dashboard-list-values', 'dashboard-metric-tile', 'dashboard-metric-values', 'dashboard-metric-values-end']
 )
-COPY_SOURCE_PATHS = {'workflow-editor/duplicateActivities.ts', 'workflow-editor/activityReferenceRemapping.ts'}
+COPY_SOURCE_PATHS = {'editor/clipboard/duplicateActivities.ts', 'editor/clipboard/activityReferenceRemapping.ts'}
 COPY_ASSET_PREFIX = '/_content/Elsa.Studio.Workflows/studio/modules/workflows/'
 COPY_JOURNEYS = {'copy activity data pairs', 'copy sequence activity data pairs', 'copy scoped and portable activity data', 'preserve external activity references on copy'}
 CAPTURES.update({
@@ -1098,7 +1098,7 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
             backend_command.append('-p:ElsaStepStateAcceptanceProbe=true')
         command(backend_command, output / 'backend-build.log')
         build_frontend(studio_product, output)
-        workflow_module = studio_product / 'src/essentials/Elsa.Studio.Workflows'
+        workflow_module = studio_product.parent / 'extensions/Workflows/studio/Elsa.Studio.Workflows'
         workflow_assets = fingerprints(workflow_module / 'wwwroot/studio/modules/workflows')
         report['workflowSourceAssets'] = workflow_assets
         copy_assets = {}

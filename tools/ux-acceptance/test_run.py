@@ -90,7 +90,7 @@ class VerdictTests(unittest.TestCase):
                 proof = {'sourceSha': 'head', 'studioSha': 'head', 'composition': 'normal', 'studioOrigin': 'http://owned',
                          'builtAssets': {'InspectorPanel-current.js': 'owner-hash', 'arrow.js': 'aux-hash'},
                          'copyImplementationAssets': {'/_content/Elsa.Studio.Workflows/studio/modules/workflows/InspectorPanel-current.js': {
-                             'sha256': 'owner-hash', 'sources': ['workflow-editor/duplicateActivities.ts', 'workflow-editor/activityReferenceRemapping.ts']}},
+                             'sha256': 'owner-hash', 'sources': ['editor/clipboard/duplicateActivities.ts', 'editor/clipboard/activityReferenceRemapping.ts']}},
                          'servedAssets': [{'url': 'http://owned/_content/Elsa.Studio.Workflows/studio/modules/workflows/InspectorPanel-current.js', 'sha256': 'owner-hash'}],
                          'receipts': [{'operation': op, 'before': {'root': 'before'}, 'after': {'root': 'after'}, 'consumerId': 'copied-consumer'} for op in operations],
                          'runtime': [copy.deepcopy(run) for _ in range(2 if title in {'copy activity data pairs', 'copy sequence activity data pairs'} else 1)],
@@ -637,7 +637,7 @@ class CopyAssetOwnershipTests(unittest.TestCase):
     def test_map_sources_current_content_and_normal_js_parity_are_all_required(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); source, normal, diagnostics = root / 'source', root / 'normal', root / 'diagnostics'
-            source.mkdir(); normal.mkdir(); diagnostics.mkdir(); (source / 'workflow-editor').mkdir()
+            source.mkdir(); normal.mkdir(); diagnostics.mkdir(); (source / 'editor/clipboard').mkdir(parents=True)
             for path in acceptance.COPY_SOURCE_PATHS:
                 (source / path).write_text('reviewed:' + path)
             content = b'current compiled owning chunk'
@@ -807,11 +807,11 @@ class OrchestrationTests(unittest.TestCase):
                 target = source / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes((acceptance.ROOT / relative).read_bytes())
-            workflow_module = source / 'studio/src/essentials/Elsa.Studio.Workflows'
+            workflow_module = source / 'extensions/Workflows/studio/Elsa.Studio.Workflows'
             for relative in acceptance.COPY_SOURCE_PATHS:
                 target = workflow_module / 'Client/src' / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes((acceptance.ROOT / 'studio/src/essentials/Elsa.Studio.Workflows/Client/src' / relative).read_bytes())
+                target.write_bytes((acceptance.ROOT / 'extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src' / relative).read_bytes())
             assets = workflow_module / 'wwwroot/studio/modules/workflows'
             assets.mkdir(parents=True)
             (assets / 'copy-current.js').write_bytes(b'synthetic compiled copy module')

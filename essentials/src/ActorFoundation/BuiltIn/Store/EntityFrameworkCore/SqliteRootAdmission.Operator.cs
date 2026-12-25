@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
-using static Kernel.EntityFramework.RootAdmissionWire;
+using static Kernel.Foundation.Hosting.RootAdmissionWire;
 
 namespace Kernel.EntityFramework;
 
@@ -33,21 +33,20 @@ internal sealed partial class SqliteRootAdmission
         var attempt = reserved ?? localAttempt;
         return await WriteAsync<Contract.Admission>(async (db, now, ct) =>
         {
-            if (recover && !db.UsesRootParkRecovery || retryFailedDelivery && (!recover || !db.UsesFailedDeliveryRecovery)) return new(Contract.AdmissionOutcome.Refused);
+            if (retryFailedDelivery && (!recover)) return new(Contract.AdmissionOutcome.Refused);
             var cursor = await ReadSelectionCursorAsync(db, ct);
             var terminal = deletion ? RootSelection.OpenTerminal(cursor, selection, tenant, reference.Id) : null;
             var park = terminal is null && !retentionDelete ? RootSelection.OpenPark(cursor, selection, tenant, reference.Id) : null;
             if (park is not { Revision: > 0, At: > 0 } && (recover || (deletion ? terminal is not { Revision: > 0 }
                 : !RootSelection.MatchesRunning(cursor, selection, tenant, reference.Id))))
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection);
-            var usesPolicy = retentionDelete && db.UsesRootRetentionPolicy;
-            var target = await ReadTargetAsync(db, tenant, reference.Id, ct, includeRetentionHeader: usesPolicy);
+            var target = await ReadTargetAsync(db, tenant, reference.Id, ct, includeRetentionHeader: retentionDelete);
             if (target is null)
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection);
             if (reply is not null && reply.Caller.Deadline <= now)
                 throw new PostgresRootAdmission.OperatorReplyExpired();
-            var policy = usesPolicy
-                ? await EfStore.ReadRetentionAdmissionPolicyAsync(db, tenant, marker: null, now, ct) : null;
+            var policy = retentionDelete
+                ? await EfStore.ReadRetentionAdmissionPolicyAsync(db, tenant, now, ct) : null;
             var idKey = retentionDelete
                 ? PostgresRootAdmission.RetentionOperationFor(tenant, reference.Id, 1, terminal!, policy?.Policy.Revision) : operation;
             var digest = PostgresRootAdmission.OperatorDigest(idKey, retryFailedDelivery ? park : null);
@@ -89,7 +88,7 @@ internal sealed partial class SqliteRootAdmission
     {
         await using var db = create();
         await db.Database.OpenConnectionAsync(token);
-        await EfStore.RequireSqliteRootAdmissionAsync(db, definitions, token);
+        await EfStore.RequireSqliteRootAdmissionAsync(db, token);
         var result = await db.Database.SqlQuery<int?>($"""
             SELECT i."Status" AS "Value" FROM "Instances" i
                 JOIN "FoundationRootBirths" b ON b."Actor" = i."Id" AND b."Partition" = i."Partition"

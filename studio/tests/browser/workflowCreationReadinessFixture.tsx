@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from "react";
 import type { StudioAiContributionApi } from "@elsa-workflows/studio-sdk";
-import type { ActivityCatalogItem } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
-import type { CreateWorkflowDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/editorTypes";
-import { CreateWorkflowDialog } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/CreateWorkflowDialog";
+import type { ActivityCatalogItem } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { CreateWorkflowDraft } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorTypes";
+import { CreateWorkflowDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/create/CreateWorkflowDialog";
 import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/styles.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
+import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
 
 const scenario = new URLSearchParams(window.location.search).get("scenario") ?? "ready";
 const flowchart = rootActivity("Elsa.Activities.Flowchart.Activities.Flowchart", "Flowchart", "flowchart-v1");

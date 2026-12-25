@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 
@@ -7,7 +8,7 @@ public sealed partial class EfStore
 {
     private async ValueTask<Committed> CommitRootPublicationAsync(CommitBatch batch, long sentAt, CancellationToken token)
     {
-        if (_ordinaryRoots is not { PagesPublicEvents: true } || !OwnedCommit || batch.Fenced is not [var fence])
+        if (_ordinaryRoots is null || !OwnedCommit || batch.Fenced is not [var fence])
             throw PublicationShape();
 
         StoreBatchRules.Validate(batch, ownedSets: OwnedSetsAvailable, supportsFoundationParkResolution: true,
@@ -28,7 +29,6 @@ public sealed partial class EfStore
         string? Target, long? Deadline, bool? Exhausted) : QualifiedRootCheckpoint(0)
     {
         private RootPublicEventTicket? _ticket;
-        private Func<FormattableString, FormattableString>? _bind;
 
         internal static RootPublicationCheckpoint ForTurn(PartitionFence fence, TurnCommit turn)
         {
@@ -51,10 +51,8 @@ public sealed partial class EfStore
             return new(fence, key, sequence, attempts, turn.Instance, deadline, null);
         }
 
-        internal async Task PrepareAsync(KernelDb db, uint? marker, CancellationToken token)
+        internal async Task PrepareAsync(KernelDb db, CancellationToken token)
         {
-            if (!db.UsesRootPagedPublicEvents) throw PublicationShape();
-            _bind = await RootCheckpointStatements.For(db).PinPublicationSourceAsync(db, marker, token);
             var source = await db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == Key.Id &&
                 message.InboxScope == Key.Scope && message.Partition == Fence.Partition && message.Seq == Sequence &&
                 message.Attempts == Attempts && !message.Done, token);
@@ -73,7 +71,7 @@ public sealed partial class EfStore
             if (Exhausted == false)
                 return await ChangeTicketAsync(RootPublicEventTicket.Change.RecordFailure, Fence.Epoch);
             if (Exhausted == true && ticket.Author is not null)
-                return await ticket.DeadLetterAuthoredAsync(db, Sequence, Attempts, fromPark: false, _bind, token);
+                return await ticket.DeadLetterAuthoredAsync(db, Sequence, Attempts, fromPark: false, token);
 
             if (ticket.Initial)
             {
@@ -83,34 +81,31 @@ public sealed partial class EfStore
                 var until = checked(accepted + author.KeepFor);
                 var payload = RootAdmissionWire.DecodePayload(ticket.Payload.Text, ticket.Payload.Escaped);
                 await RootPublicEventPublications.InsertAsync(db, author.Tenant, ticket.QualifiedKey, ticket.EventId,
-                    ticket.Occurrence, ticket.Incarnation, ticket.Occurrence, payload, accepted, receiveThrough: null, until,
-                    sql => RootPublicEventStarts.Bind(sql, _bind), token);
-                await RootPublicEventDispatch.AddAsync(db, ticket.Occurrence, ticket.Id, ticket.Target.Id, Fence.Partition, _bind, token);
+                    ticket.Occurrence, ticket.Incarnation, ticket.Occurrence, payload, accepted, receiveThrough: null, until, token);
+                await RootPublicEventDispatch.AddAsync(db, ticket.Occurrence, ticket.Id, ticket.Target.Id, Fence.Partition, token);
                 if (!await ChangeTicketAsync(RootPublicEventTicket.Change.Materialize, Fence.Epoch)) return false;
                 await RequireWindowAsync();
                 return true;
             }
 
             var item = await RootPublicEventDispatch.ReadPendingAsync(db, ticket.Occurrence, ticket.Id, ticket.Target.Id,
-                Fence.Partition, _bind, token);
+                Fence.Partition, token);
             if (item is null || item.Key != ticket.QualifiedKey || item.EventId != ticket.EventId)
                 throw PublicationShape();
             var outside = ticket.Author is null;
-            var dispatchesProtectedStarts = !outside || db.UsesProtectedPublicEventStarts;
             if (Exhausted == true)
             {
-                if (!await RootPublicEventDispatch.ChangeAsync(db, item, item.Position, Contract.PublicationStatus.DeadLettered, _bind, token) ||
+                if (!await RootPublicEventDispatch.ChangeAsync(db, item, item.Position, Contract.PublicationStatus.DeadLettered, token) ||
                     !await ChangeTicketAsync(RootPublicEventTicket.Change.Settle, epoch: null))
                     return false;
-                if (dispatchesProtectedStarts)
-                    await RootEventStarts.DiscardStagedMatchesAsync(db, ticket.Occurrence, _bind, token);
+                await RootEventStarts.DiscardStagedMatchesAsync(db, ticket.Occurrence, token);
                 return true;
             }
 
             await RequireWindowAsync();
             var (next, complete) = await MatchAsync(item);
             if (!await RootPublicEventDispatch.ChangeAsync(db, item, next,
-                complete ? Contract.PublicationStatus.Matched : Contract.PublicationStatus.Pending, _bind, token) ||
+                complete ? Contract.PublicationStatus.Matched : Contract.PublicationStatus.Pending, token) ||
                 !await ChangeTicketAsync(complete ? RootPublicEventTicket.Change.Settle : RootPublicEventTicket.Change.Advance, Fence.Epoch))
                 return false;
             await RequireWindowAsync();
@@ -121,29 +116,27 @@ public sealed partial class EfStore
                 var position = publication.Position;
                 if (position.StartsComplete)
                 {
-                    if (!dispatchesProtectedStarts) throw PublicationShape();
-                    return (position, await RootEventStarts.DispatchStagedPageAsync(db, publication, outside, _bind, token));
+                    return (position, await RootEventStarts.DispatchStagedPageAsync(db, publication, outside, token));
                 }
                 if (position.LiveComplete)
                 {
-                    var starts = await RootPublicEventStarts.MatchPageAsync(db, publication, _bind, token);
+                    var starts = await RootPublicEventStarts.MatchPageAsync(db, publication, token);
                     return (position with { StartThrough = starts.Through, StartsComplete = starts.Complete },
                         starts.Complete && !await HasProtectedStartsAsync());
                 }
 
                 var live = await RootEventAdmission.MatchLivePageAsync(db, publication.Tenant, publication.Key, publication.EventId,
-                    publication.Occurrence, publication.Payload, publication.KeepUntil, position.LiveThrough, _bind, token);
+                    publication.Occurrence, publication.Payload, publication.KeepUntil, position.LiveThrough, token);
                 var next = position with { LiveThrough = live.Through, LiveComplete = live.Complete };
-                if (!live.Complete || await RootPublicEventStarts.HasMatchesAsync(db, publication.Tenant, publication.Key, _bind, token))
+                if (!live.Complete || await RootPublicEventStarts.HasMatchesAsync(db, publication.Tenant, publication.Key, token))
                     return (next, false);
                 return (next with { StartsComplete = true }, !await HasProtectedStartsAsync());
 
-                async Task<bool> HasProtectedStartsAsync() => dispatchesProtectedStarts &&
-                    await RootEventStarts.HasStagedMatchesAsync(db, publication.Occurrence, _bind, token);
+                async Task<bool> HasProtectedStartsAsync() => await RootEventStarts.HasStagedMatchesAsync(db, publication.Occurrence, token);
             }
 
             Task<bool> ChangeTicketAsync(RootPublicEventTicket.Change change, long? epoch) =>
-                ticket.ChangeAsync(db, Sequence, Attempts, epoch, change, _bind, token);
+                ticket.ChangeAsync(db, Sequence, Attempts, epoch, change, token);
 
             async Task RequireWindowAsync()
             {

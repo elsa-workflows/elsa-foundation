@@ -6,8 +6,6 @@ namespace Kernel.EntityFramework;
 
 internal sealed partial class PostgresRootAdmissionStatements
 {
-    internal override bool IsUnavailableSource(Exception error) => error is PostgresException postgres && IsUnavailableSelectedSchema(postgres);
-
     // NO KEY UPDATE remains compatible with receipt FKs.
     internal override Task<CreationAddress?> LockRootAddressAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
         db.Database.SqlQuery<CreationAddress>($"""
@@ -15,16 +13,14 @@ internal sealed partial class PostgresRootAdmissionStatements
             WHERE "Tenant" = {tenant} AND "Reference" = {reference} FOR NO KEY UPDATE
             """).SingleOrDefaultAsync(token);
 
-    internal override Task<string?> ReadOperatorReceiptAsync(KernelDb db, string tenant, string digest, long? marker, bool liveOnly,
+    internal override Task<string?> ReadOperatorReceiptAsync(KernelDb db, string tenant, string digest, bool liveOnly,
         CancellationToken token) => liveOnly
         ? db.Database.SqlQuery<string>($"""
             SELECT "Reference" AS "Value" FROM "FoundationOperatorReceipts"
             WHERE "Tenant" = {tenant} AND "Operation" = {digest} AND "Until" >= floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-                AND ({marker}::bigint IS NULL OR pg_catalog.to_regclass('"KernelStoreVersions"')::oid::bigint = {marker})
             """).SingleOrDefaultAsync(token)
         : db.Database.SqlQuery<string>($"""
             SELECT "Reference" AS "Value" FROM "FoundationOperatorReceipts" WHERE "Tenant" = {tenant} AND "Operation" = {digest}
-                AND ({marker}::bigint IS NULL OR pg_catalog.to_regclass('"KernelStoreVersions"')::oid::bigint = {marker})
             """).SingleOrDefaultAsync(token);
 
     internal override Task<bool> IsAtHeldReplyLimitAsync(KernelDb db, CreationAddress address, int limit, CancellationToken token) =>
@@ -37,12 +33,11 @@ internal sealed partial class PostgresRootAdmissionStatements
             """).SingleAsync(token);
 
     internal override async Task<long?> ClaimOperatorReceiptAsync(KernelDb db, string tenant, string digest, string reference,
-        long windowMs, long? marker, CancellationToken token)
+        long windowMs, CancellationToken token)
     {
         var receipt = await db.Database.SqlQuery<long>($"""
             INSERT INTO "FoundationOperatorReceipts" AS r ("Tenant","Operation","Reference","Until")
             SELECT {tenant},{digest},{reference},floor(extract(epoch from clock_timestamp()) * 1000)::bigint + {windowMs}
-            WHERE {marker}::bigint IS NULL OR pg_catalog.to_regclass('"KernelStoreVersions"')::oid::bigint = {marker}
             ON CONFLICT ("Tenant","Operation") DO UPDATE SET "Reference" = EXCLUDED."Reference",
                 "Until" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint + {windowMs}
             WHERE r."Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint RETURNING "Until" AS "Value"
@@ -50,24 +45,20 @@ internal sealed partial class PostgresRootAdmissionStatements
         return receipt.Count == 0 ? null : receipt.Single();
     }
 
-    internal override Task<int> EnqueueOperatorAsync(KernelDb db, RootOperatorRow row, long? marker, CancellationToken token) =>
+    internal override Task<int> EnqueueOperatorAsync(KernelDb db, RootOperatorRow row, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "Done", "Seen", "Attempts", "Trial", "ReplyTo")
             SELECT {InboxKey.FoundationOccurrenceScope}, {row.Id}, {row.Partition}, {row.Target}, {row.Kind}, {row.Header}, {row.Due}, {row.KeepUntil}, false, 0, 0, 0, {row.ReplyTo}
-            WHERE {marker}::bigint IS NULL OR pg_catalog.to_regclass('"KernelStoreVersions"')::oid::bigint = {marker}
             """, token);
 
     internal override Task<EfStore.RetentionAdmissionTarget?> LockDeleteSelectionAsync(KernelDb db, CreationAddress address,
-        string tenant, string reference, FoundationTerminalStamp mark, long? marker, CancellationToken token) =>
+        string tenant, string reference, FoundationTerminalStamp mark, bool readHeader, CancellationToken token) =>
         db.Database.SqlQuery<EfStore.RetentionAdmissionTarget>($"""
-            SELECT CASE WHEN {marker}::bigint IS NOT NULL THEN i."FoundationHeader" END AS "Header", i."Status"
+            SELECT CASE WHEN {readHeader} THEN i."FoundationHeader" END AS "Header", i."Status"
             FROM "Instances" i
             WHERE i."Id" = {address.Id} AND i."FoundationTenant" = {tenant} AND i."FoundationReference" = {reference}
                 AND i."Status" <> {(int)InstanceStatus.Running} AND NOT i."Retired"
                 AND i."FoundationTerminalRevision" = {mark.Revision} AND i."FoundationTerminalAt" = {mark.At}
-                AND ({marker}::bigint IS NULL OR EXISTS (SELECT 1 FROM pg_catalog.pg_class v
-                    JOIN pg_catalog.pg_class source ON source.oid = i.tableoid AND source.relnamespace = v.relnamespace
-                    WHERE v.oid::bigint = {marker} AND v.oid = pg_catalog.to_regclass('"KernelStoreVersions"')))
             FOR SHARE OF i
             """).SingleOrDefaultAsync(token);
 

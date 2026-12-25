@@ -17,12 +17,10 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection
 using Kernel.Foundation.Hosting;
 using Kernel.Native;
 using Kernel.WorkflowActor;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
@@ -31,8 +29,6 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed partial class KernelStandalonePreparedStartTests
 {
-    private const string FoundationDatabase = "KERNEL_STANDALONE_FOUNDATION_POSTGRES";
-    private const string RuntimeDatabase = "KERNEL_STANDALONE_RUNTIME_POSTGRES";
     private const string Definition = "private-standalone";
     private const string FinishEvent = "private-standalone-complete-v1";
     private static readonly PersistenceScope Persistence = new(PersistenceScope.DefaultValue);
@@ -44,27 +40,15 @@ public sealed partial class KernelStandalonePreparedStartTests
     [SkippableFact]
     public Task PostgreSql_reconciles_exact_standalone_birth_after_republication_and_restart()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)),
-            "Requires dedicated Foundation and Runtime PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return RunAsync(true);
     }
 
     private static async Task RunAsync(bool postgres)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("kernel-standalone-start");
-        try
-        {
-            var foundationPath = directory is null ? null : Path.Combine(directory.FullName, "foundation.db");
-            var foundation = postgres ? Environment.GetEnvironmentVariable(FoundationDatabase)! : null;
-            var runtime = postgres ? Environment.GetEnvironmentVariable(RuntimeDatabase)!
-                : new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "runtime.db"), Pooling = false }.ToString();
-            if (postgres)
-                Assert.NotEqual(new NpgsqlConnectionStringBuilder(foundation).Database, new NpgsqlConnectionStringBuilder(runtime).Database);
-            await RunAsync(postgres ? "PostgreSql" : "Sqlite", foundationPath, foundation, runtime, deadline.Token);
-        }
-        finally { directory?.Delete(recursive: true); }
+        await using var stores = await KernelTestStores.CreateAsync(postgres, deadline.Token);
+        await RunAsync(stores.Provider, stores.FoundationPath, stores.Foundation, stores.Runtime, deadline.Token);
     }
 
     private static async Task RunAsync(string provider, string? path, string? foundation, string runtime, CancellationToken token)

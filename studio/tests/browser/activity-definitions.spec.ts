@@ -59,7 +59,7 @@ for (const { theme, width, useCatalogDescription } of [
       Object.defineProperty(document, "execCommand", { value: () => false });
     });
     const description = "Sends an outbound HTTP request and captures the response.";
-    const providerKey = "elsa.clr-activity";
+    const providerKey = "elsa.activity-registry";
     const identity = {
       ...authoringDefinition(),
       displayName: "Send Http Request",

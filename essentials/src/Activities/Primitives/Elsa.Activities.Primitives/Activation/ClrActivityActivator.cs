@@ -38,14 +38,14 @@ public sealed class ClrActivityActivator(
         var descriptor = payloadSerializer.Deserialize<ClrActivityDescriptor>(request.Contract.DescriptorPayload);
         if (!typeRegistry.TryGetTypeOrDefault(descriptor.TypeAlias, out var activityType))
             throw new UnknownActivityTypeException(descriptor.TypeAlias);
-        if (!typeof(IActivity).IsAssignableFrom(activityType))
-            throw new InvalidOperationException($"Registered CLR activity type '{activityType.FullName}' does not implement {nameof(IActivity)}.");
+        if (!typeof(Runtime.Core.Contracts.IActivity).IsAssignableFrom(activityType))
+            throw new InvalidOperationException($"Registered CLR activity type '{activityType.FullName}' does not implement {nameof(Runtime.Core.Contracts.IActivity)}.");
 
         var scope = await scopeFactory.CreateAsyncScopeAsync(persistenceAccessContextAccessor.Current.Scope);
-        IActivity? activity = null;
+        Runtime.Core.Contracts.IActivity? activity = null;
         try
         {
-            activity = (IActivity)ActivatorUtilities.CreateInstance(scope.ServiceProvider, activityType);
+            activity = (Runtime.Core.Contracts.IActivity)ActivatorUtilities.CreateInstance(scope.ServiceProvider, activityType);
             return new ActivityActivationLease(activity, scope);
         }
         catch (Exception activationException)

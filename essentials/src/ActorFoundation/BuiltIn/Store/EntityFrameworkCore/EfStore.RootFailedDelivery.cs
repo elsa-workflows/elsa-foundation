@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,7 +12,6 @@ public sealed partial class EfStore
     internal async Task<bool> CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesFailedDeliveryRecovery) return false;
         await using var pin = await BeginPinnedRootOperationAsync(db, token);
         if (await ReadFailedParkDeliveryAsync(db, tenant, reference, mark, token) is not { } failed) return false;
         var (fits, kept) = await ParkCheckpointStatements.For(db).ReadKeptFactsAsync(db, failed.Target, failed.Partition,
@@ -31,7 +31,6 @@ public sealed partial class EfStore
     internal static async Task<FoundationFailedParkDelivery?> ReadFailedParkDeliveryAsync(KernelDb db, string? tenant,
         string? reference, FoundationParkMark mark, CancellationToken token, string? actor = null)
     {
-        if (!db.UsesFailedDeliveryRecovery) return null;
         FormattableString query = $"""
             WITH parked AS (
                 SELECT b."Actor", b."Partition", b."Reference"
@@ -78,7 +77,7 @@ public sealed partial class EfStore
             try
             {
                 var decoded = PostgresRootAdmission.InspectReplayableDirectHeader(
-                    db, header, row.Reference, row.Id, row.Kind, row.Due);
+                    header, row.Reference, row.Id, row.Kind, row.Due);
                 if (decoded.ScheduleControl is not null) return null;
                 external = decoded;
             }
@@ -107,20 +106,6 @@ public sealed partial class EfStore
             """, token) == 1;
     }
 
-    internal const string SkippedParkEventTable = "FoundationParkSkippedEvents";
-
-    internal static string SkippedParkEventColumns(bool sqlite)
-    {
-        var collation = sqlite ? "BINARY" : "\"C\"";
-        return $"""
-            "Reference" text COLLATE {collation} NOT NULL REFERENCES "FoundationRootBirths" ("Reference"),
-            "Key" text COLLATE {collation} NOT NULL,
-            "Wait" text COLLATE {collation} NOT NULL,
-            "Event" text COLLATE {collation} NOT NULL,
-            PRIMARY KEY ("Reference", "Key", "Wait", "Event")
-            """;
-    }
-
     internal static async Task RememberSkippedParkEventAsync(KernelDb db, string reference, FoundationFailedParkDelivery input,
         CancellationToken token)
     {
@@ -135,7 +120,7 @@ public sealed partial class EfStore
     internal static async Task<HashSet<(string Reference, string Wait)>> ReadSkippedParkEventWaitsAsync(KernelDb db,
         string key, string eventId, string[] references, CancellationToken token)
     {
-        if (!db.UsesFailedDeliveryRecovery || references.Length == 0) return [];
+        if (references.Length == 0) return [];
         var digest = FoundationRootCreator.OperationDigest(eventId);
         FormattableString query = db.Database.IsNpgsql() ? (FormattableString)$"""
             SELECT "Reference", "Wait" FROM "FoundationParkSkippedEvents"
@@ -152,7 +137,6 @@ public sealed partial class EfStore
 
     internal static async Task ClearSkippedParkEventsAsync(KernelDb db, string reference, CancellationToken token)
     {
-        if (!db.UsesFailedDeliveryRecovery) return;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM "FoundationParkSkippedEvents" WHERE "Reference" = {reference}
             """, token);

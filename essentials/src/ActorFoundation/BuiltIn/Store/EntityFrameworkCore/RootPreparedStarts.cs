@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -69,11 +68,6 @@ internal sealed class BoundProtectedRootStarts(string actorType,
 
 internal static class RootPreparedStarts
 {
-    internal const string Table = "FoundationPreparedRootStarts";
-    internal const string DeadlineIndex = "IX_FoundationPreparedRootStarts_Deadline";
-    internal const string DeadlineColumns = """("Tenant", "Deadline", "Reference")""";
-
-    internal const string Source = "/*prepared-start-source*/";
     private const string IssuancePrefix = PendingRootStart.IssuancePrefix;
     private const int MaximumIssuanceLength = 2_048;
     internal static long OneWayDeadline(long now) => checked(now + (long)ProtectedStartRules.OneWayBudget.TotalMilliseconds);
@@ -165,58 +159,20 @@ internal static class RootPreparedStarts
         FoundationRootCreator.ReferenceFor(key, stage.Tenant, new(stage.Actor, 1)) == stage.Reference;
 
     internal static async Task<bool> AdmitInlineBirthAsync(KernelDb db, PreparedRootStart stage, string? executable, long now, long until,
-        CancellationToken token, Func<FormattableString, FormattableString>? bindSource, bool requiresPreparation = true)
+        CancellationToken token, bool requiresPreparation = true)
     {
         var statements = PreparedStartStatements.For(db);
-        if (now >= stage.Deadline || requiresPreparation && !await statements.ConsumeAsync(db, stage, token, bindSource)) return false;
+        if (now >= stage.Deadline || requiresPreparation && !await statements.ConsumeAsync(db, stage, token)) return false;
 
         // The receipt references the birth, so the birth comes first. The birth already refuses an operation with a live
         // receipt. Claiming the receipt decides between two starts of one operation that both passed that check.
-        return await statements.InsertInlineBirthAsync(db, stage, executable, now, token, bindSource) &&
-            await statements.ClaimInlineReceiptAsync(db, stage, now, until, token, bindSource);
+        return await statements.InsertInlineBirthAsync(db, stage, executable, now, token) &&
+            await statements.ClaimInlineReceiptAsync(db, stage, now, until, token);
     }
 
-    internal static async Task ExpireAsync(KernelDb db, PreparedRootStart stage, long now, CancellationToken token,
-        Func<FormattableString, FormattableString>? bindSource = null)
+    internal static async Task ExpireAsync(KernelDb db, PreparedRootStart stage, long now, CancellationToken token)
     {
         if (now < stage.Deadline) return;
-        await PreparedStartStatements.For(db).ConsumeAsync(db, stage, token, bindSource);
-    }
-
-    internal static FormattableString Bind(KernelDb db, FormattableString query, Func<FormattableString, FormattableString>? bindSource)
-    {
-        if (!db.UsesRootPreparedStarts || db.Database.CurrentTransaction is null || !db.UsesSqliteShippedInstall && bindSource is null)
-            throw new NotSupportedException("Held root preparation requires a bound provider transaction.");
-
-        // Keep the source selection in the same statement as the query.
-        var format = query.Format.Replace("/*prepared-only*/", PreparedStartStatements.For(db).PreparedOnly, StringComparison.Ordinal);
-        query = FormattableStringFactory.Create(format, query.GetArguments());
-        return bindSource is not null ? bindSource(query) : FormattableStringFactory.Create(
-            format.Replace(Source, """SELECT true AS "SourceReady" """, StringComparison.Ordinal), query.GetArguments());
-    }
-
-    internal static string Columns(bool sqlite, bool inlinePromotion = false)
-    {
-        var text = sqlite ? "TEXT" : """text COLLATE "C" """;
-        var deadline = sqlite ? "INTEGER" : "bigint";
-        var firstRevision = inlinePromotion ? $""", "FirstRevision" {deadline} CHECK ("FirstRevision" > 0)""" : "";
-        return $$"""
-            "Reference" {{text}} NOT NULL PRIMARY KEY CHECK (length("Reference") = 64),
-            "Tenant" {{text}} NOT NULL,
-            "Actor" {{text}} NOT NULL,
-            "Partition" integer NOT NULL REFERENCES "Partitions" ("Id"),
-            "Operation" {{text}} NOT NULL CHECK (length("Operation") = 64),
-            "Fingerprint" {{text}} NOT NULL CHECK (length("Fingerprint") = 67),
-            "Executable" {{text}},
-            "Deadline" {{deadline}} NOT NULL CHECK ("Deadline" > 0){{firstRevision}}
-            """;
-    }
-
-    internal static async Task InstallPostgresAsync(KernelDb db, CancellationToken token)
-    {
-        await db.Database.ExecuteSqlRawAsync($"""
-            CREATE TABLE IF NOT EXISTS "{Table}" ({Columns(sqlite: false, inlinePromotion: db.UsesRootInlinePromotion)}) USING heap;
-            CREATE INDEX IF NOT EXISTS "{DeadlineIndex}" ON "{Table}" {DeadlineColumns};
-            """, token);
+        await PreparedStartStatements.For(db).ConsumeAsync(db, stage, token);
     }
 }

@@ -75,19 +75,19 @@ public sealed class Elsa3NodeConverterTests
         var catalog = RealActivityCatalog.Create();
         Elsa3Activity[] Siblings() =>
         [
-            Activity("read", "Elsa.ReadLine", ("result", Captured("line"))),
-            Activity("write", "Elsa.WriteLine", ("text", Captured("line"))),
+            Activity("send", "Elsa.SendHttpRequest", ("url", Literal("https://example.org")), ("statusCode", Captured("status"))),
+            Activity("publish", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("status"))),
         ];
 
         var whole = await ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Sequence("root", Siblings())));
-        var (prepared, node) = await ConvertChildAsync(catalog, Flowchart("root", Siblings()), "write");
+        var (prepared, node) = await ConvertChildAsync(catalog, Flowchart("root", Siblings()), "publish");
 
         Assert.True(whole.Succeeded, Describe(whole.Diagnostics));
         Assert.True(prepared.Succeeded, Describe(prepared.Diagnostics));
         Assert.True(node!.Succeeded, Describe(node.Diagnostics));
         Assert.Equal(
-            JsonSerializer.Serialize(Input(Node(whole.Value!.State, "write"), "text")),
-            JsonSerializer.Serialize(Input(node.Value!, "text")));
+            JsonSerializer.Serialize(Input(Node(whole.Value!.State, "publish"), "Payload")),
+            JsonSerializer.Serialize(Input(node.Value!, "Payload")));
     }
 
     [Fact]

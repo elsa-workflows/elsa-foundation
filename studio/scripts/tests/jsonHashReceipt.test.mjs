@@ -204,7 +204,7 @@ test("new shipping roots change admission and line-ending-only checkouts keep se
 
 test("HTML entry JavaScript is an executable root without a TypeScript importer", () => fixture(({ root }) => {
   const client = join(root, "studio/src/Example/Client");
-  mkdirSync(join(client, "src"), { recursive: true }); mkdirSync(join(root, "extensions"));
+  mkdirSync(join(client, "src"), { recursive: true }); mkdirSync(join(root, "extensions")); mkdirSync(join(root, "studio/ui/src"), { recursive: true });
   writeFileSync(join(client, "index.html"), '<script type="module" src="./src/entry.js"></script>');
   const entry = join(client, "src/entry.js");
   writeFileSync(entry, 'export const mode = "before";');

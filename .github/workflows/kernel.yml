@@ -396,7 +396,7 @@ jobs:
       # Several host processes share the background jobs of one PostgreSQL database: spread, lost connection, kill, restart (#6993).
       - name: Background jobs in a cluster
         env:
-          KERNEL_EXECUTE_SHARED_POSTGRES: Host=localhost;Port=${{ job.services.postgres.ports[5432] }};Username=postgres;Password=${{ env.PG_PASSWORD }};Database=postgres
+          KERNEL_HOST_TEST_POSTGRES: Host=localhost;Port=${{ job.services.postgres.ports[5432] }};Username=postgres;Password=${{ env.PG_PASSWORD }};Database=postgres
         run: |
           tests=../../essentials/tests/Workflows/Runtime/KernelHost/Tests
           dotnet restore "$tests" --locked-mode
@@ -406,7 +406,6 @@ jobs:
         run: |
           NAT="dotnet ../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
           $NAT smoke
-          $NAT profile-capabilities
           $NAT kernel-http-waits
           $NAT cost sqlite
           $NAT sqlite-host-lifetime checked
@@ -704,7 +703,8 @@ jobs:
           for run in "pg-shipped-format" "shipped-child-workflows postgres in-batch" "shipped-delay-recovery postgres checked" "shipped-delay-recovery postgres in-batch" \
               "kernel-http-waits postgres checked" "kernel-http-waits postgres in-batch" "pg-http-event-owner-loss in-batch" \
               "playback-observations postgres" "playback-writer-parity postgres" "terminal-output-encoding postgres" \
-              "pg-root-worker atomic-admission" "worker-index-startup postgres"; do
+              "pg-root-worker atomic-admission" "root-managed-schedules postgres in-batch" "root-auxiliary-owner postgres in-batch" \
+              "keyed-root postgres in-batch" "worker-index-startup postgres"; do
             db="shipped_$(tr -c 'a-z0-9' '_' <<<"$run")"
             echo "::group::$run"
             docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE ${db:0:60}"

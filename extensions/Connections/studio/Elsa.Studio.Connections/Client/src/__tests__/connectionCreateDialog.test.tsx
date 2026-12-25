@@ -672,7 +672,7 @@ describe("connection credential creation", () => {
     expect(button(host, "New connection").disabled).toBe(true);
 
     endpointBUnavailable = false;
-    clickButton(host, "Retry");
+    clickButton(host, "Try again");
     await waitFor(() => host.textContent?.includes("Endpoint B Connection") === true);
     expect(host.textContent).not.toContain("Endpoint A Connection");
     expect(button(host, "New connection").disabled).toBe(false);

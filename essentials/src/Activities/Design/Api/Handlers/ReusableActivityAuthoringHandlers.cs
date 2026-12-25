@@ -662,7 +662,7 @@ public sealed class ReusableActivityAuthoringService(
             version.SourceDraftId,
             version.SourceVersionId,
             version.Contract.ToView(authoring.ContentAuthority.Kind == ActivityContentAuthorityKind.ProviderSource &&
-                version.Provider.ProviderKey == "elsa.clr-activity"),
+                CodeActivityProviders.Contains(version.Provider.ProviderKey)),
             await ToProviderViewAsync(version.Provider, cancellationToken),
             new(
                 version.TemplateId,

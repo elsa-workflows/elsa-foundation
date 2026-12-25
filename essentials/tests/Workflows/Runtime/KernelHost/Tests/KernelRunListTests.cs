@@ -1794,6 +1794,17 @@ public sealed class KernelRunListTests
     }
 
     [Fact]
+    public async Task A_run_parked_before_its_first_turn_was_stored_dates_from_the_park()
+    {
+        var parked = Run("run-parked", ActorStatus.Faulted, "large@1", "large", startedAt: null) with { Park = new(5_000, null) };
+        using var shell = Shell(new Reads(parked), HostTenant);
+
+        var item = Assert.Single((await ListAsync(shell, new ListWorkflowInstances(null, null, null, 25))).Items);
+
+        Assert.Equal((DateTimeOffset.FromUnixTimeMilliseconds(5_000), (DateTimeOffset?)null), (item.CreatedAt, item.StartedAt));
+    }
+
+    [Fact]
     public void The_feature_needs_the_hosts_kernel_runs_and_refuses_other_runtime_read_implementations()
     {
         var bare = new ServiceCollection();
