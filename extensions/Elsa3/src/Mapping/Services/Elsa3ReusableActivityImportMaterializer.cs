@@ -17,7 +17,7 @@ namespace Elsa3.Mapping.Services;
 
 /// <summary>
 /// Turns a reviewed Elsa 3 collection plan into Elsa 4 Design documents. A reusable workflow becomes graph provider
-/// source only: no workflow is built for it (running an activity directly is #6325).
+/// source; when the import asks for it, also a workflow that runs the activity (<see cref="Elsa3WorkflowOfReusable"/>).
 /// Exact reusable references are rewritten to the deterministic activity-version identities from the plan.
 /// </summary>
 public sealed class Elsa3ReusableActivityImportMaterializer(
@@ -70,8 +70,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     }
 
     /// <summary>The declared input names of the newest version of each workflow a dispatch can start, by definition id.</summary>
-    private static Dictionary<string, IReadOnlyList<string>> DeclaredInputs(IEnumerable<Elsa3WorkflowDefinition> sources) =>
-        DispatchTargets(sources)
+    private static Dictionary<string, IReadOnlyList<string>> DeclaredInputs(
+        IEnumerable<Elsa3WorkflowDefinition> sources, ReusableActivityImportCollection collection) =>
+        sources
+            .Where(source => source.Options?.UsableAsActivity != true || collection.AlsoAsWorkflow.Contains(source.DefinitionId, StringComparer.Ordinal))
             .GroupBy(x => x.DefinitionId, StringComparer.Ordinal)
             .ToDictionary(
                 x => x.Key,
@@ -158,10 +160,6 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         }
     }
 
-    /// <summary>The versions a dispatch can start: every version that is not usable as an activity.</summary>
-    private static IEnumerable<Elsa3WorkflowDefinition> DispatchTargets(IEnumerable<Elsa3WorkflowDefinition> sources) =>
-        sources.Where(source => source.Options?.UsableAsActivity != true);
-
     /// <summary>The category of an imported activity whose Elsa 3 workflow names none.</summary>
     internal const string DefaultCategory = "Elsa 3 reusable workflows";
 
@@ -235,12 +233,12 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         var convertedById = new Dictionary<string, Elsa3ConvertedDefinition>(StringComparer.Ordinal);
 
         // A dispatch pins the target's newest published version, and this import publishes the newest selected version of
-        // each workflow, so that is the one a literal input map must fit (#5808). A reusable has no workflow to dispatch
-        // (#6325), so its versions are never a target.
-        var dispatchTargetInputs = DeclaredInputs(sourceById.Values);
+        // each workflow, so that is the one a literal input map must fit (#5808). A reusable is a target only when the
+        // import also creates a workflow for it.
+        var dispatchTargetInputs = DeclaredInputs(sourceById.Values, collection);
 
         var bulkDispatchTargetInputs = await BulkDispatchTargetInputsAsync(
-            sourceById.Values, dispatchTargetInputs, DeclaredInputs(collection.Definitions), tenantId, cancellationToken);
+            sourceById.Values, dispatchTargetInputs, DeclaredInputs(collection.Definitions, collection), tenantId, cancellationToken);
 
         foreach (var item in reusable.Concat(selection.Where(x => !x.IsReusable).OrderBy(x => x.SourceVersionId, StringComparer.Ordinal)))
         {
@@ -251,7 +249,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
                 continue;
             var replacements = BuildReplacements(item, sourceById, selectedById, convertedById);
             var conversion = await converter.ConvertAsync(
-                new Elsa3ConversionRequest(source, item.IsReusable, replacements, DiagnosticMetadata(item), dispatchTargetInputs, bulkDispatchTargetInputs),
+                ConversionRequest(item, source, replacements, dispatchTargetInputs, bulkDispatchTargetInputs),
                 cancellationToken);
             if (!conversion.Succeeded)
             {
@@ -269,6 +267,11 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
                 if (CategoryNotice(item, source, category) is { } notice)
                     warnings.Add(notice);
                 activities.Add(BuildActivity(item, source, lineage, category, await WithSequenceRootAsync(item, converted, cancellationToken)));
+                if (item.WorkflowDefinitionId is null)
+                    continue;
+                var sequenceVersionId = await SequenceVersionIdAsync(cancellationToken);
+                workflows.Add(BuildWorkflow(item, source, lineage,
+                    Elsa3WorkflowOfReusable.Create(converted, item.ActivityDefinitionVersionId!, steps => Sequence("workflow", sequenceVersionId, steps)), []));
             }
             else
             {
@@ -332,9 +335,9 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             .Concat(involved.Where(x => unorderedIds.Contains(x.SourceVersionId)).OrderBy(x => x.SourceVersionId, StringComparer.Ordinal))
             .Concat(involved.Where(x => !x.IsReusable).OrderBy(x => x.SourceVersionId, StringComparer.Ordinal));
 
-        var dispatchTargetInputs = DeclaredInputs(sourceById.Values);
+        var dispatchTargetInputs = DeclaredInputs(sourceById.Values, collection);
         var bulkDispatchTargetInputs = await BulkDispatchTargetInputsAsync(
-            involved.Select(x => sourceById[x.SourceVersionId]), dispatchTargetInputs, DeclaredInputs(collection.Definitions), tenantId, cancellationToken);
+            involved.Select(x => sourceById[x.SourceVersionId]), dispatchTargetInputs, DeclaredInputs(collection.Definitions, collection), tenantId, cancellationToken);
 
         var convertedById = new Dictionary<string, Elsa3ConvertedDefinition>(StringComparer.Ordinal);
         var diagnostics = new List<Elsa3MigrationDiagnostic>();
@@ -343,7 +346,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             cancellationToken.ThrowIfCancellationRequested();
             var (replacements, declaredOnly) = AnalysisReplacements(item, sourceById, convertedById);
             var conversion = await converter.ConvertAsync(
-                new Elsa3ConversionRequest(sourceById[item.SourceVersionId], item.IsReusable, replacements, DiagnosticMetadata(item), dispatchTargetInputs, bulkDispatchTargetInputs),
+                ConversionRequest(item, sourceById[item.SourceVersionId], replacements, dispatchTargetInputs, bulkDispatchTargetInputs),
                 cancellationToken);
             if (conversion.Succeeded && item.IsReusable)
                 convertedById[item.SourceVersionId] = conversion.Value!;
@@ -415,6 +418,17 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         StringComparer.Ordinal.Equals(diagnostic.Code, Elsa3ActivityDiagnosticCodes.GraphOutcomeUnmapped)
         && diagnostic.Metadata.GetValueOrDefault("ActivityNodeId") is { } nodeId
         && declaredOnly.Contains(nodeId);
+
+    private static Elsa3ConversionRequest ConversionRequest(
+        ReusableActivityImportItem item,
+        Elsa3WorkflowDefinition source,
+        IReadOnlyDictionary<string, Elsa3ActivityExactReplacement> replacements,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> dispatchTargetInputs,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> bulkDispatchTargetInputs) =>
+        new(source, item.IsReusable, replacements, DiagnosticMetadata(item), dispatchTargetInputs, bulkDispatchTargetInputs)
+        {
+            AlsoAsWorkflow = item is { IsReusable: true, WorkflowDefinitionId: not null }
+        };
 
     private static IReadOnlyDictionary<string, string> DiagnosticMetadata(ReusableActivityImportItem item) =>
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -555,18 +569,18 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         {
             Intrinsic = new AuthoredWorkflowIntrinsic(AuthoredWorkflowIntrinsicKind.SetOutput, output.Type)
         }).Append(root).ToArray();
-        var payload = JsonSerializer.SerializeToElement(new { activities = children, variables = Array.Empty<object>() }, options: Elsa3NativeStructureBuilder.PayloadJsonOptions);
-        var sequence = new ActivityNode(
-            ReusableActivityImportIdentity.Create("reusable-body-sequence", item.SourceVersionId),
-            await SequenceVersionIdAsync(cancellationToken),
-            [],
-            [],
-            new ActivityNodeStructure(SequenceStructureKind, StructureSchemaVersion, payload));
+        var sequence = Sequence(ReusableActivityImportIdentity.Create("reusable-body-sequence", item.SourceVersionId), await SequenceVersionIdAsync(cancellationToken), children);
         return converted with
         {
             State = state with { RootActivity = sequence },
             OutcomeMappings = [new Elsa3GraphOutcomeMapping(Elsa3OutcomeKey.Done, Elsa3OutcomeKey.DoneKey)]
         };
+    }
+
+    private static ActivityNode Sequence(string nodeId, string sequenceVersionId, IEnumerable<ActivityNode> children)
+    {
+        var payload = JsonSerializer.SerializeToElement(new { activities = children, variables = Array.Empty<object>() }, options: Elsa3NativeStructureBuilder.PayloadJsonOptions);
+        return new(nodeId, sequenceVersionId, [], [], new ActivityNodeStructure(SequenceStructureKind, StructureSchemaVersion, payload));
     }
 
     /// <summary>The catalog version of Elsa 4's Sequence with the highest valid SemVer.</summary>

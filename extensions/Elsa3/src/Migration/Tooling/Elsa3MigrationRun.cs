@@ -99,7 +99,7 @@ internal static class Elsa3MigrationRun
         await using var scope = composition.Shell.BeginScope();
         var services = scope.ServiceProvider;
         var inputs = selection.Selected.Select(item => new Elsa3InputItem(item.File, item.Definition)).ToArray();
-        var results = await services.GetRequiredService<Elsa3ImportRun>().RunAsync(new Elsa3ImportRunRequest(SourceId, inputs) { AnalyzeBlockedItems = true }, cancellationToken);
+        var results = await services.GetRequiredService<Elsa3ImportRun>().RunAsync(new Elsa3ImportRunRequest(SourceId, inputs) { AnalyzeBlockedItems = true, AlsoAsWorkflow = request.AlsoAsWorkflow }, cancellationToken);
 
         var collected = Collect(selection, results, services.GetService<GraphPublishDiagnosticRecorder>());
         var exported = await MigratedExporter.ExportAsync(services, collected.Candidates, Path.Combine(stagingFolder, OutputSwap.MigratedName), cancellationToken);
@@ -128,7 +128,8 @@ internal static class Elsa3MigrationRun
             facts.PersistenceOverridden)
         {
             ComputedTargets = MissingTargetDetector.ComputedTargets(converted),
-            SourceHttpTimeout = request.SourceHttpTimeout
+            SourceHttpTimeout = request.SourceHttpTimeout,
+            AlsoAsWorkflow = request.AlsoAsWorkflow
         });
     }
 
@@ -330,7 +331,9 @@ internal static class Elsa3MigrationRun
                 if (workflow.SupersededBySourceVersionId is not null)
                 {
                     findings.Add(new(Elsa3MigrationToolingCodes.SupersededVersion, FindingSeverity.Info, FindingStage.Publish, null, null,
-                        "A newer version of this definition was selected instead; this version was imported but not published.", null));
+                        planItem?.IsReusable == true
+                            ? "A newer version of this definition was selected instead; this version's workflow was imported but not published."
+                            : "A newer version of this definition was selected instead; this version was imported but not published.", null));
                 }
                 else if (workflow.Status is WorkflowPublicationStatus.Published or WorkflowPublicationStatus.AlreadyPublished)
                 {
@@ -339,6 +342,7 @@ internal static class Elsa3MigrationRun
                 }
                 else
                 {
+                    published = false;
                     findings.AddRange(failureFindings);
                 }
             }

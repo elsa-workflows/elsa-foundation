@@ -545,6 +545,11 @@ internal static class WorkerAssignmentAdmissionChecks
                 var (job, sibling) = (JobOf(siblings[0]), JobOf(siblings[1]));
                 var result = new JobFinished(JobKey, Json.Write("late value"), null);
 
+                // A pool of their own keeps the jobs of earlier checks out of the counts.
+                var queue = new JobQueue(Tenant, "retry");
+                await UpdateAsync($"""UPDATE "elsa_engine_worker_assignment" SET "Pool" = {queue.Pool} WHERE "Actor" IN ({job.Actor}, {sibling.Actor})""");
+                Check(await CountStartableAsync(jobsPerWorkflow: 2) == 2 && await CountStartableAsync(jobsPerWorkflow: 1) == 1, "a free worker cannot start more jobs of a workflow than its limit");
+
                 // The only slot of the origin.
                 Task<Grant?> AssignAsync(Identity target, int priorAttempt, TimeSpan lease) =>
                     retryStore.TryGrantWorkerJobAsync(target, "retry-worker", 1, lease, token, priorAttempt);
@@ -568,14 +573,19 @@ internal static class WorkerAssignmentAdmissionChecks
                     await workers.StageWorkerCompletionAsync(first, result, token) == Stage.Refused &&
                     await RetryStateAsync(job) is { FailedAttempts: 1, AvailableAt: not null, Slot: null, EnteredAt: null },
                     "a failure counts once however often it is reported, and its attempt can report nothing else");
-                Check((await workers.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.All(queued => queued.Job != job) &&
-                    await AssignAsync(job, 1, TimeSpan.FromSeconds(1)) is null, "no worker gets the job during the delay");
+                Check((await workers.ReadQueuedWorkerJobsAsync(queue, 0, null, 24, token)).Jobs.All(queued => queued.Job != job) &&
+                    await AssignAsync(job, 1, TimeSpan.FromSeconds(1)) is null &&
+                    await CountStartableAsync(jobsPerWorkflow: 2) == 1, "no worker gets the job during the delay");
                 var other = await AssignAsync(sibling, 0, TimeSpan.FromSeconds(30)) ?? throw new InvalidOperationException("The delayed job kept its slot.");
+                Check(await CountStartableAsync(jobsPerWorkflow: 1) == 0, "a workflow without a free slot has no job to start");
                 Check(await workers.TryReleaseWorkerGrantAsync(other, token), "the sibling used the slot during the delay");
+                await UpdateAsync($"""UPDATE "elsa_engine_actor" SET "Suspended" = TRUE WHERE "Id" = {sibling.Actor}""");
+                Check(await CountStartableAsync(jobsPerWorkflow: 2) == 0, "a suspended workflow has no job to start");
+                await UpdateAsync($"""UPDATE "elsa_engine_actor" SET "Suspended" = FALSE WHERE "Id" = {sibling.Actor}""");
 
                 var available = (await RetryStateAsync(job)).AvailableAt!.Value;
                 while (await retryStore.ReadRootTimedJobPublicationTimeAsync(token) < available) await Task.Delay(20, token);
-                Check((await workers.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.Any(queued => queued.Job == job),
+                Check((await workers.ReadQueuedWorkerJobsAsync(queue, 0, null, 24, token)).Jobs.Any(queued => queued.Job == job),
                     "the job waits for a worker again after the delay");
                 var second = await AssignAsync(job, 1, TimeSpan.FromSeconds(1)) ?? throw new InvalidOperationException("Missing second grant.");
                 Check(second.AttemptNumber == 2 && second.Deadline == first.Deadline && await retryStore.TryEnterWorkerJobAsync(second, token) is not null,
@@ -586,6 +596,15 @@ internal static class WorkerAssignmentAdmissionChecks
                     await RetryStateAsync(job) is { FailedAttempts: 1, AvailableAt: null, Slot: null },
                     "a lost worker is no failure, and the job is available at once");
                 await owner.ReleaseAsync(token);
+
+                async Task<int> CountStartableAsync(int jobsPerWorkflow) =>
+                    (await workers.CountWorkerJobsAsync(queue, 1_000, jobsPerWorkflow, token)).Waiting;
+
+                async Task UpdateAsync(FormattableString sql)
+                {
+                    await using var db = Open();
+                    await db.Database.ExecuteSqlAsync(sql, token);
+                }
 
                 static Identity JobOf(AdmissionRow row) => new(Tenant, row.Partition, row.Actor, row.Creation, JobKey, row.Generation);
 

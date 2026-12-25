@@ -4,6 +4,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Kernel.Foundation.Contracts;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -157,35 +158,78 @@ public sealed class JobDispatcherTests
     [SkippableFact]
     public async Task A_scheduler_runs_a_job_on_another_host()
     {
-        PostgresTestDatabase.RequireServer();
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var database = await PostgresTestDatabase.CreateAsync("job_dispatcher", deadline.Token);
-        await using var receiver = await KernelWorkerClusterTests.HeldReceiver.StartAsync(() => TimeSpan.Zero, deadline.Token);
-        receiver.ReleaseAll();
-        var settings = new KernelWorkerClusterNode.Settings("one", database.ConnectionString);
-        await KernelWorkerClusterNode.PublishAsync(settings,
-            [KernelWorkerClusterNode.ServiceCall("jobs", receiver.Address, PersistenceMode.Balanced)], deadline.Token);
-        var scheduler = new Scheduler();
-        await using var one = KernelWorkerClusterNode.Build(settings, scheduler);
-        await using var two = KernelWorkerClusterNode.Build(settings with { Name = "two" }, scheduler);
-        var shells = new[] { one, two }.Select(host => host.Services.GetRequiredService<KernelShellRuntime>()).ToArray();
-        var runner = two.Services.GetRequiredService<IJobRunner>();
-        await shells[0].StartAsync(deadline.Token);
-        await one.StartAsync(deadline.Token);
-        try
+        await using var hosts = await TwoHosts.StartAsync(pools: null);
+        var delivery = await hosts.Scheduler.NextAsync();
+        Assert.Equal("default", delivery.Pool);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => hosts.RunOnTwoAsync(delivery));
+        await hosts.StartTwoAsync();
+
+        await hosts.RunOnTwoAsync(delivery);
+
+        Assert.Equal(["two"], hosts.Receiver.Calls.Select(call => call.Node));
+        Assert.Equal("Elsa.SendHttpRequest", (await hosts.Scheduler.NextAsync()).JobName);
+    }
+
+    [SkippableFact]
+    public async Task A_scheduler_cannot_run_a_job_on_a_host_outside_its_pool()
+    {
+        await using var hosts = await TwoHosts.StartAsync(pools: ["default", "mail"]);
+        var delivery = await hosts.Scheduler.NextAsync();
+        Assert.Equal("mail", delivery.Pool);
+        await hosts.StartTwoAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => hosts.RunOnTwoAsync(delivery));
+        await hosts.RunOnOneAsync(delivery);
+
+        Assert.Equal(["one"], hosts.Receiver.Calls.Select(call => call.Node));
+    }
+
+    /// <summary>Host one offers the call of the service to the scheduler. Host two starts later, and is in the default pool alone.</summary>
+    private sealed class TwoHosts(PostgresTestDatabase database, KernelWorkerClusterTests.HeldReceiver receiver, CancellationTokenSource deadline) : IAsyncDisposable
+    {
+        private readonly List<WebApplication> _hosts = [];
+        internal Scheduler Scheduler { get; } = new();
+        internal KernelWorkerClusterTests.HeldReceiver Receiver => receiver;
+
+        /// <param name="pools">The pools of host one. When it names some, the service has the pool "mail".</param>
+        internal static async Task<TwoHosts> StartAsync(string[]? pools)
         {
-            using var http = new HttpClient { BaseAddress = new(one.Urls.Single()) };
-            await KernelWorkerClusterNode.ExecuteAsync(http, "jobs", deadline.Token);
-            var delivery = await scheduler.NextAsync();
-            await Assert.ThrowsAsync<InvalidOperationException>(() => runner.RunAsync(delivery.Reference, deadline.Token));
-            await shells[1].StartAsync(deadline.Token);
-
-            await runner.RunAsync(delivery.Reference, deadline.Token);
-
-            Assert.Equal(["two"], receiver.Calls.Select(call => call.Node));
-            Assert.Equal("Elsa.SendHttpRequest", (await scheduler.NextAsync()).JobName);
+            PostgresTestDatabase.RequireServer();
+            var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var hosts = new TwoHosts(await PostgresTestDatabase.CreateAsync("job_dispatcher", deadline.Token),
+                await KernelWorkerClusterTests.HeldReceiver.StartAsync(() => TimeSpan.Zero, deadline.Token), deadline);
+            hosts.Receiver.ReleaseAll();
+            await hosts.StartOneAsync(new("one", hosts.Database, Pools: pools, ServicePool: pools is null ? null : "mail"));
+            return hosts;
         }
-        finally { await Task.WhenAll(shells.Select(shell => shell.StopAsync(CancellationToken.None))); }
+
+        private string Database => database.ConnectionString;
+
+        private async Task StartOneAsync(KernelWorkerClusterNode.Settings settings)
+        {
+            await KernelWorkerClusterNode.PublishAsync(settings, [KernelWorkerClusterNode.ServiceCall("jobs", Receiver.Address, PersistenceMode.Balanced)], deadline.Token);
+            _hosts.AddRange([KernelWorkerClusterNode.Build(settings, Scheduler), KernelWorkerClusterNode.Build(settings with { Name = "two", Pools = null }, Scheduler)]);
+            await Shell(0).StartAsync(deadline.Token);
+            await _hosts[0].StartAsync(deadline.Token);
+            using var http = new HttpClient { BaseAddress = new(_hosts[0].Urls.Single()) };
+            await KernelWorkerClusterNode.ExecuteAsync(http, "jobs", deadline.Token);
+        }
+
+        internal Task StartTwoAsync() => Shell(1).StartAsync(deadline.Token);
+        internal Task RunOnOneAsync(JobDelivery delivery) => RunAsync(0, delivery);
+        internal Task RunOnTwoAsync(JobDelivery delivery) => RunAsync(1, delivery);
+
+        private Task RunAsync(int host, JobDelivery delivery) => _hosts[host].Services.GetRequiredService<IJobRunner>().RunAsync(delivery.Reference, deadline.Token);
+        private KernelShellRuntime Shell(int host) => _hosts[host].Services.GetRequiredService<KernelShellRuntime>();
+
+        public async ValueTask DisposeAsync()
+        {
+            await Task.WhenAll(Enumerable.Range(0, _hosts.Count).Select(host => Shell(host).StopAsync(CancellationToken.None)));
+            foreach (var host in _hosts) await host.DisposeAsync();
+            await Receiver.DisposeAsync();
+            await database.DisposeAsync();
+            deadline.Dispose();
+        }
     }
 
     private sealed class HangingScheduler(ManualResetEventSlim hang) : IJobDispatcher

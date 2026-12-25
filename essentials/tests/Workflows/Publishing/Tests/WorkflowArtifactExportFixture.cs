@@ -247,7 +247,6 @@ internal sealed class WorkflowArtifactExportFixture
         new(
             identity: identity,
             rootActivity: rootActivity,
-            resumeTargets: new Dictionary<string, WorkflowExecutableResumeTarget>(),
             createdAt: PublishedAt,
             compatibilityMetadata: new Dictionary<string, string>(),
             inputContract: inputContract,

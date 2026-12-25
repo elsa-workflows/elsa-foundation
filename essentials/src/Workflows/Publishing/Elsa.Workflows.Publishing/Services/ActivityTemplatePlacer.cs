@@ -47,7 +47,6 @@ public sealed record ActivityTemplatePlacementRequest(
 
 public sealed record ActivityTemplatePlacement(
     ExecutableNode Root,
-    IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> ResumeTargets,
     ExecutableLayoutSidecar LayoutSidecar,
     IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.RuntimeRequirement> RuntimeRequirements)
 {
@@ -393,7 +392,6 @@ public sealed class ActivityTemplatePlacer(
         var result = completed ?? throw new InvalidOperationException("Activity template placement produced no root.");
         return new(
             result.Root,
-            result.ResumeTargets,
             new(result.LayoutSegments),
             result.RuntimeRequirements) { ActivityPresentation = result.ActivityPresentation };
     }
@@ -448,7 +446,7 @@ public sealed class ActivityTemplatePlacer(
                 {
                     var leaf = placedNodes[local.ExecutableNodeId];
                     var placement = leaf.Descriptor.Payload;
-                    frame.Children.Add(new PlacementBuild(leaf, new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [],
+                    frame.Children.Add(new PlacementBuild(leaf, [], [],
                         frame.Origin, leaf.AuthoredActivityId, placement.GetProperty("parentOccurrenceId").GetString(),
                         placement.GetProperty("childSlotName").GetString()!, placement.GetProperty("childIndex").GetInt32()));
                 }
@@ -567,21 +565,6 @@ public sealed class ActivityTemplatePlacer(
             placedNodes[current.Node.ExecutableNodeId] = placed;
         }
 
-        var resumeTargets = new Dictionary<string, WorkflowExecutableResumeTarget>(StringComparer.Ordinal);
-        foreach (var target in frame.Template.ResumeTargets.OrderBy(x => x.Key, StringComparer.Ordinal))
-        {
-            var id = GenerateId("resume", frame.Origin, $"resume:{target.Key}", generatedIds);
-            resumeTargets.Add(id, target.Value with
-            {
-                ResumeTargetId = id,
-                ExecutableNodeId = nodeIds[target.Value.ExecutableNodeId],
-                LocalResumeTargetId = target.Value.LocalResumeTargetId ?? target.Value.ResumeTargetId
-            });
-        }
-        foreach (var child in frame.Children)
-            foreach (var target in child.ResumeTargets)
-                resumeTargets.Add(target.Key, target.Value);
-
         var layoutSegments = new List<ExecutableLayoutBoundarySegment>();
         var sourceSegment = frame.SourceReference.LayoutSidecar.BoundarySegments.FirstOrDefault();
         var records = (sourceSegment?.Records ?? [])
@@ -621,7 +604,6 @@ public sealed class ActivityTemplatePlacer(
             .ToArray();
         return new(
             placedNodes[frame.Template.Root.ExecutableNodeId],
-            resumeTargets,
             layoutSegments,
             requirements,
             frame.Origin,
@@ -1149,7 +1131,6 @@ public sealed class ActivityTemplatePlacer(
 
     private sealed record PlacementBuild(
         ExecutableNode Root,
-        IReadOnlyDictionary<string, WorkflowExecutableResumeTarget> ResumeTargets,
         IReadOnlyList<ExecutableLayoutBoundarySegment> LayoutSegments,
         IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.RuntimeRequirement> RuntimeRequirements,
         ActivityInvocationOrigin Origin,

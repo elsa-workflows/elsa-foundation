@@ -441,7 +441,6 @@ public sealed class WorkflowExecutableExportEndpointTests
                     ArtifactVersion: artifactVersion,
                     ArtifactHash: hash),
                 rootActivity: rootActivity,
-                resumeTargets: new Dictionary<string, WorkflowExecutableResumeTarget>(),
                 createdAt: CreatedAt,
                 compatibilityMetadata: new Dictionary<string, string>(),
                 inputContract: inputContract,

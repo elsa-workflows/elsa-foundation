@@ -66,7 +66,6 @@ superseded.
 | [Constitution Readiness](constitution-readiness.md) | Parked |
 | [Modular Hosting Upstream Delivery](modular-hosting-upstream-delivery.md) | Parked |
 | [Runtime Composition & Configuration](feature-composition-readiness.md) | Parked |
-| [First-party REST API Consolidation](first-party-rest-api-consolidation.md) | Parked |
 | [Workspace Split Readiness](workspace-split-readiness.md) | Parked |
 | [Diagnostics Observability Readiness](diagnostics-observability-readiness.md) | Parked |
 

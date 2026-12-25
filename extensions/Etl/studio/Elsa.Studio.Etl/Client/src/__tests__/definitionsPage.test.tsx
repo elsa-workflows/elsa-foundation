@@ -405,7 +405,7 @@ function mount(context: StudioEndpointContext, dialogs = createDialogs(), profil
     root,
     render(nextContext: StudioEndpointContext, nextProfile = profile, active = true) {
       visible = active;
-      const tab = { id: "etl", active, location: "/etl/definitions", isActive: () => visible, markPendingWork() {}, setTitle() {} };
+      const tab = { id: "etl", active, location: "/etl/definitions", isActive: () => visible, holdWork: () => () => {}, setTitle() {} };
       flushSync(() => root.render(<Activity mode={active ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={tab}><EtlDefinitionsPage context={nextContext} dialogs={dialogs} notifications={notifications} navigate={navigate} profile={nextProfile} /></StudioWorkspaceTabProvider></Activity>));
     },
     cleanup() {

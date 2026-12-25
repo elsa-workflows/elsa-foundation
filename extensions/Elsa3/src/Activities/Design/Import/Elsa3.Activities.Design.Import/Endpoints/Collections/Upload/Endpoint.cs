@@ -24,6 +24,8 @@ public sealed class Endpoint(IReusableActivityImportOperationService service) : 
     {
         var request = HttpContext.Request;
         var scope = ReusableActivityImportHttp.Scope(HttpContext.User);
+        // Repeated per reusable workflow that also imports as a workflow of the same id.
+        string[] alsoAsWorkflow = request.Query["alsoAsWorkflow"].OfType<string>().ToArray();
         ReusableActivityImportUploadResult result;
         // The host's typed headers can use a different copy of the header types than a feed-loaded feature.
         if (MediaTypeHeaderValue.TryParse(request.ContentType, out var type)
@@ -32,10 +34,10 @@ public sealed class Endpoint(IReusableActivityImportOperationService service) : 
             if (service is not IReusableActivityExportFileUpload upload)
                 throw new RawCollectionOnlyException();
             var boundary = HeaderUtilities.RemoveQuotes(type.Boundary).Value ?? "";
-            result = await upload.UploadExportFilesAsync(request.Body, boundary, request.ContentLength, scope, cancellationToken);
+            result = await upload.UploadExportFilesAsync(request.Body, boundary, request.ContentLength, scope, alsoAsWorkflow, cancellationToken);
         }
         else
-            result = await service.UploadAsync(request.Body, request.ContentLength, scope, cancellationToken);
+            result = await service.UploadAsync(request.Body, request.ContentLength, scope, alsoAsWorkflow, cancellationToken);
 
         HttpContext.Response.Headers.Location = $"/migration/elsa3/reusable-activities/collections/{Uri.EscapeDataString(result.CollectionHandle)}/analysis";
         return result;

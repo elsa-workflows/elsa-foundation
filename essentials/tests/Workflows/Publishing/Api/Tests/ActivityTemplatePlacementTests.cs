@@ -486,38 +486,6 @@ public sealed partial class ActivityTemplatePlacementTests
     }
 
     [Fact]
-    public async Task Repeated_resumable_placements_keep_local_target_identity_but_namespace_canonical_ids()
-    {
-        var root = Node("wait");
-        var template = new ExecutableActivityTemplate(
-            "template-wait", "hash-wait", root,
-            new Dictionary<string, WorkflowExecutableResumeTarget>
-            {
-                ["resume-target:delivery"] = new("resume-target:delivery", root.ExecutableNodeId, "OnDelivery", new Dictionary<string, string>())
-            },
-            [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
-        var publication = Publication("definition-wait", "version-wait", "type.wait", template);
-        var reference = Reference(publication, ExecutableLayoutSidecar.Empty);
-        var placer = CreatePlacer(
-            new PublicationStore([publication]), new TemplateReader([template]), new SourceReader([reference]), new Sha256ActivityPlacementHasher());
-        ActivityTemplatePlacementRequest Request(string authoredNode) => new(
-            publication, template, reference,
-            new([
-                new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow"),
-                new(ActivityInvocationOriginSegmentKind.AuthoredNode, authoredNode),
-                new(ActivityInvocationOriginSegmentKind.TemplateBoundary, publication.DefinitionVersionId)
-            ]),
-            publication.ActivityTypeKey, new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>());
-
-        var first = Assert.Single((await placer.PlaceAsync(Request("first"))).ResumeTargets.Values);
-        var second = Assert.Single((await placer.PlaceAsync(Request("second"))).ResumeTargets.Values);
-
-        Assert.NotEqual(first.ResumeTargetId, second.ResumeTargetId);
-        Assert.Equal("resume-target:delivery", first.LocalResumeTargetId);
-        Assert.Equal(first.LocalResumeTargetId, second.LocalResumeTargetId);
-    }
-
-    [Fact]
     public async Task Unrelated_sibling_changes_do_not_renumber_an_existing_subtree()
     {
         var beforeFixture = Fixture.Create();
@@ -569,7 +537,7 @@ public sealed partial class ActivityTemplatePlacementTests
                 : [new ExecutableActivityTemplateDependency($"definition-{index + 1}", $"version-{index + 1}", "1.0.0", $"template-{index + 1}", $"hash-{index + 1}", $"occurrence-{index + 1}", ActivityInvocationOrigin.Empty)];
             var template = new ExecutableActivityTemplate(
                 $"template-{index}", $"hash-{index}", Node($"local-{index}"),
-                new Dictionary<string, WorkflowExecutableResumeTarget>(), child, [], [], "fingerprint",
+                child, [], [], "fingerprint",
                 new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
             var publication = Publication($"definition-{index}", $"version-{index}", $"type-{index}", template);
             templates.Add(template);
@@ -939,7 +907,7 @@ public sealed partial class ActivityTemplatePlacementTests
             if (includeUnrelatedRoot)
                 dependencies.Add(new("definition-unrelated", "version-unrelated", "1.0.0", "template-unrelated", "hash-unrelated", "unrelated", ActivityInvocationOrigin.Empty, null, "activity-graph", 1));
             var topTemplate = new ExecutableActivityTemplate(
-                "template-top", "hash-top", graphRoot, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+                "template-top", "hash-top", graphRoot,
                 dependencies, [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
 
             var publications = new[]
@@ -974,7 +942,7 @@ public sealed partial class ActivityTemplatePlacementTests
         string hash,
         ExecutableNode root,
         IReadOnlyCollection<ExecutableActivityTemplateDependency>? directDependencies = null) => new(
-        id, hash, root, new Dictionary<string, WorkflowExecutableResumeTarget>(), directDependencies ?? [], [], [], "fingerprint",
+        id, hash, root, directDependencies ?? [], [], [], "fingerprint",
         new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
 
     private static Elsa.Workflows.Runtime.Core.Models.ActivityContract RuntimeContractWithCondition(string conditionTypeAlias = "Boolean") => new(

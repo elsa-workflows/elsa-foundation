@@ -28,7 +28,7 @@ def wire(value):
 def generate():
     scope = dict(tenantId='tenant-a', userId='user-a', tenantScope='tenant:tenant-a')
     collection = dict(collection=dict(handle='handle <é>', accessScope=scope, createdAt='2026-01-15T09:30:00+00:00',
-        expiresAt='2026-01-15T10:30:00+00:00', contentLength=helper.Number('1'), collection=dict(collectionId='source <é>', definitions=[])))
+        expiresAt='2026-01-15T10:30:00+00:00', contentLength=helper.Number('1'), collection=dict(collectionId='source <é>', definitions=[], alsoAsWorkflow=['enrich'])))
     receipt = dict(receipt=dict(receiptId=identity('receipt', scope['tenantScope'], scope['userId'], 'key'), collectionHandle='handle <é>',
         planId='plan', idempotencyKey='key', selectionFingerprint='sha256:selection', accessScope=scope, status=helper.Number('0'),
         completedAt='2026-01-15T09:30:00+00:00', sources=[]))

@@ -128,7 +128,6 @@ public sealed class RuntimeRequirementPreflightTests
         return new(
             new(artifactId, "definition-1", "version-1", "1.0.0", "sha256:test"),
             root,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             Now,
             new Dictionary<string, string>(),
             IncidentStrategyBuiltIns.FaultReference,
@@ -164,7 +163,6 @@ public sealed class RuntimeRequirementPreflightTests
             templateId,
             "sha256:template",
             root,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             [],
             [],
             [new("sample.available", "1")],

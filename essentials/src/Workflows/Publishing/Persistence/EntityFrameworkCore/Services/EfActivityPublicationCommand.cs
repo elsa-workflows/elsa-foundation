@@ -229,8 +229,7 @@ public sealed class EfActivityPublicationCommand : ICommitActivityPublicationCom
             throw new ArgumentException("Publication, template, and Source Reference identities do not align.", nameof(commit));
         if (publication.DirectDependencyCount != design.DirectDependencies.Count ||
             template.DirectDependencies.Count != design.DirectDependencies.Count ||
-            publication.ClosedTemplateCount != template.ClosedTemplates.Count ||
-            publication.ResumeTargetCount != template.ResumeTargets.Count)
+            publication.ClosedTemplateCount != template.ClosedTemplates.Count)
             throw new ArgumentException("Publication dependency summary does not match authoritative material.", nameof(commit));
         if (design.DirectDependencies.Select(x => x.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != design.DirectDependencies.Count)
             throw new ArgumentException("Direct dependency occurrence ids must be unique.", nameof(commit));

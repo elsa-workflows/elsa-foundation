@@ -121,7 +121,7 @@ public sealed class EfReusableActivityImportBehaviorTests : IAsyncLifetime
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-            await service.UploadAsync(Json(Workflow("b", "b-v1", 1, true, Leaf("root"))), null, Scope, cancellation.Token));
+            await service.UploadAsync(Json(Workflow("b", "b-v1", 1, true, Leaf("root"))), null, Scope, cancellationToken: cancellation.Token));
         // The expired read deleted the first upload, and the cancelled upload stored nothing.
         Assert.Equal(0, (await Db.CountAsync()).Collections);
     }

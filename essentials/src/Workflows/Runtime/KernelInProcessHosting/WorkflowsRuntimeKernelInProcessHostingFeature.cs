@@ -16,6 +16,7 @@ using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.KernelHost;
+using Kernel.Durable;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
@@ -100,6 +101,12 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         Category = "Performance", DefaultValue = "2")]
     public int JobsPerWorkflow { get; set; } = 2;
 
+    /// <summary>Unset: the default pool alone, which every job without a pool under <see cref="Jobs"/> is in.</summary>
+    [ManifestSetting(DisplayName = "Job pools",
+        Description = "The worker pools that this host is in. It runs the background jobs of these pools and no others. Unset puts it in the pool 'default', where every job goes that has no Pool under Jobs.",
+        Category = "Runtime")]
+    public string[]? JobPools { get; set; }
+
     /// <summary>Unset: the module that declares a job decides. One turns retries off.</summary>
     [ManifestSetting(DisplayName = "Job attempts",
         Description = "How often any background job runs at most when it reports a failure that is safe to retry. Unset leaves the number to each job; 1 turns retries off.",
@@ -108,7 +115,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
 
     /// <summary>The settings of single jobs, by the name of the job. A background activity's job has the name of its activity type.</summary>
     [ManifestSetting(DisplayName = "Jobs",
-        Description = "Settings of single background jobs, by job name or activity type: MaxAttempts and FirstDelay. They cannot turn retries on for a job whose module leaves them off.",
+        Description = "Settings of single background jobs, by job name or activity type: MaxAttempts, FirstDelay and Pool. They cannot turn retries on for a job whose module leaves them off.",
         Category = "Runtime")]
     public IDictionary<string, JobSettings>? Jobs { get; set; }
 
@@ -253,7 +260,12 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             throw new InvalidOperationException("Set JobsPerHost and JobsPerWorkflow to 1 or more.");
         if (JobAttempts < 1 || Jobs?.Values.Any(job => job.MaxAttempts < 1 || job.FirstDelay < TimeSpan.Zero) == true)
             throw new InvalidOperationException("Set JobAttempts, and MaxAttempts under Jobs, to 1 or more, and FirstDelay to zero or longer.");
-        var jobs = new KernelJobSettings(JobsPerHost, JobsPerWorkflow, JobAttempts, new Dictionary<string, JobSettings>(Jobs ?? new Dictionary<string, JobSettings>(), StringComparer.OrdinalIgnoreCase));
+        var pools = JobPools ?? [JobPool.Default];
+        if (pools.Length == 0 || !pools.Concat(Jobs?.Values.Select(job => job.Pool).OfType<string>() ?? []).All(JobPool.IsName))
+            throw new InvalidOperationException("Name at least one pool in JobPools, or leave it out. A pool name there, and in Pool under Jobs, " +
+                "has 1 to 64 letters, digits, dashes and underscores.");
+        var jobs = new KernelJobSettings(JobsPerHost, JobsPerWorkflow, JobAttempts, new Dictionary<string, JobSettings>(Jobs ?? new Dictionary<string, JobSettings>(), StringComparer.OrdinalIgnoreCase),
+            [.. pools.Select(pool => pool.ToLowerInvariant()).Distinct()]);
         services.AddSingleton(jobs);
         services.AddSingleton<KernelJobs>();
         services.AddSingleton(storage);

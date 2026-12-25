@@ -141,13 +141,15 @@ internal sealed class NativeTurn : Models.ITurn
         return new Contract.ActorRef($"child-{Children.Count}");
     }
 
-    public void StartJob(string key, object? arguments = null, TimeSpan? timeout = null)
+    public void StartJob(string key, object? arguments = null, TimeSpan? timeout = null, string? pool = null)
     {
         Jobs.Add((key, arguments is null ? null : JsonSerializer.Serialize(arguments, arguments.GetType())));
         JobTimeouts.Add(key, timeout);
+        JobPools.Add(key, pool);
     }
 
     public Dictionary<string, TimeSpan?> JobTimeouts { get; } = [];
+    public Dictionary<string, string?> JobPools { get; } = [];
 
     /// <summary>The jobs this turn started: each one's key and its arguments as the foundation stores them.</summary>
     public List<(string Key, string? Arguments)> Jobs { get; } = [];

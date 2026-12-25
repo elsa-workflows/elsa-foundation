@@ -68,6 +68,9 @@ public sealed record InputDefinition(
             : _defaultValue;
         init => _defaultValue = value;
     }
+
+    /// <summary>Whether the input takes a secret: it is marked as sensitive or as a credential, or it is typed into a password box.</summary>
+    public bool HidesValue() => IsSensitive == true || IsCredential == true || PasswordBox.IsHintedBy(UiHint);
 }
 
 /// <summary>

@@ -57,5 +57,5 @@ public sealed record ActivityAuthoringCatalogInput(
     /// Whether the designer masks the input's value: it is sensitive, a credential, or hinted as a password. A masked
     /// value is never shown, logged or disclosed.
     /// </summary>
-    public bool IsMasked => IsSensitive || IsCredential || string.Equals(UiHint, "password", StringComparison.OrdinalIgnoreCase);
+    public bool IsMasked => IsSensitive || IsCredential || PasswordBox.IsHintedBy(UiHint);
 }

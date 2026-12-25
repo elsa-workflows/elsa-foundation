@@ -1543,7 +1543,7 @@ public sealed class KernelCoordinatorTests
         var different = Orders("orders@1", "replacement");
         var replacement = MapPrototype(new WorkflowExecutable(
             published.Identity with { ArtifactHash = "sha256:replacement" }, different.RootActivity,
-            different.ResumeTargets, different.CreatedAt, different.CompatibilityMetadata, different.IncidentStrategy));
+            different.CreatedAt, different.CompatibilityMetadata, different.IncidentStrategy));
         Assert.Equal(original.Id, replacement.Id);
         Assert.NotNull(original.ExecutableSelection);
         Assert.NotEqual(original.ExecutableSelection, replacement.ExecutableSelection);

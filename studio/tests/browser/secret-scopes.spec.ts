@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { isFieldUnobscured } from "../visibleContent";
 
 const fixtureValue = "fixture-secret-value-must-not-return";
 const fixtureScope = " Org.Team-A/Case ";
@@ -500,4 +501,24 @@ test("secret mutation attempts are visible while pending and remain counted afte
   await expect(edit).toBeVisible();
   await expect(page.getByTestId("unexpected-secret-reads")).toHaveText("0");
   await expect(page.locator("body")).not.toContainText(fixtureValue);
+});
+
+test("shows the whole description above the save bar when Tab reaches it, and doesn't move it on a click", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 330 });
+  const { dialog } = await openEditSecret(page);
+  const description = dialog.getByLabel("Description", { exact: true });
+  await dialog.focus();
+  await expect.poll(async () => {
+    await page.keyboard.press("Tab");
+    return description.evaluate(element => element === document.activeElement);
+  }).toBe(true);
+  await expect.poll(() => description.evaluate(isFieldUnobscured)).toBe(true);
+
+  await description.evaluate(element => { element.blur(); scrollBy({ top: element.getBoundingClientRect().bottom - innerHeight + 20, behavior: "instant" }); });
+  const position = async () => (await description.boundingBox())!;
+  const before = await position();
+  await page.mouse.click(before.x + 20, before.y + 10);
+  await expect(description).toBeFocused();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect((await position()).y).toBe(before.y);
 });

@@ -7,14 +7,16 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class DetachedJobTests
 {
     [Fact]
-    public async Task It_does_not_expire_in_the_queue()
+    public async Task It_waits_in_its_pool_without_expiring()
     {
-        var model = new DetachedRegisteredWork((_, _, _) => throw new InvalidOperationException("The job is still in the queue."), (_, _) => { });
+        var model = new DetachedRegisteredWork((_, _, _) => throw new InvalidOperationException("The job is still in the queue."), _ => "mail", (_, _) => { });
 
         var turn = await StartAsync(model, TimeSpan.FromMinutes(5));
 
         Assert.True(turn.JobTimeouts[DetachedRegisteredWork.JobKey] > TimeSpan.FromDays(3650));
         var restored = Assert.Single(model.RestoreWaits(turn.Instance, turn.State).Jobs);
+        Assert.Equal("mail", turn.JobPools[DetachedRegisteredWork.JobKey]);
+        Assert.Equal("mail", restored.Pool);
         Assert.True(restored.Deadline - turn.Now > TimeSpan.FromDays(3650).TotalMilliseconds);
     }
 
@@ -28,7 +30,7 @@ public sealed class DetachedJobTests
             using var registration = token.Register(told.SetResult);
             await Task.Delay(Timeout.Infinite, CancellationToken.None);
             return null;
-        }, (request, timeout) => reported.Add($"{request.RunId}: {timeout.Message}"));
+        }, _ => null, (request, timeout) => reported.Add($"{request.RunId}: {timeout.Message}"));
         var turn = await StartAsync(model, TimeSpan.FromMilliseconds(20));
         var (key, arguments) = Assert.Single(turn.Jobs);
 

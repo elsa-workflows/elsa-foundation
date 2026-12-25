@@ -47,9 +47,12 @@ internal static class KernelWorkerClusterNode
     /// <param name="Database">Where the Runtime store is.</param>
     /// <param name="HostCapacity">The jobs this host runs at once.</param>
     /// <param name="ServiceRetryDelay">What the host sets as the first retry delay of <see cref="CallService"/>.</param>
+    /// <param name="Pools">The worker pools this host is in.</param>
+    /// <param name="ServicePool">The pool that the host sets for the jobs of <see cref="CallService"/> and <see cref="RequestServiceCall"/>.</param>
     /// <param name="KernelDatabase">Where the kernel is, when it does not share the Runtime store's database. A path for SQLite.</param>
     internal sealed record Settings(string Name, string Database, int HostCapacity = 2, int? Owners = null,
-        string Provider = "PostgreSql", string? KernelDatabase = null, int? JobAttempts = null, TimeSpan? ServiceRetryDelay = null);
+        string Provider = "PostgreSql", string? KernelDatabase = null, int? JobAttempts = null, TimeSpan? ServiceRetryDelay = null,
+        string[]? Pools = null, string? ServicePool = null);
 
     internal static async Task<int> RunAsync(string settings)
     {
@@ -111,7 +114,12 @@ internal static class KernelWorkerClusterNode
             PostgresConnectionString = settings.Provider == "Sqlite" ? null : settings.KernelDatabase,
             JobsPerHost = settings.HostCapacity,
             JobAttempts = settings.JobAttempts,
-            Jobs = settings.ServiceRetryDelay is { } delay ? new Dictionary<string, JobSettings> { [CallService.Type] = new() { FirstDelay = delay } } : null,
+            JobPools = settings.Pools,
+            Jobs = new Dictionary<string, JobSettings>
+            {
+                [CallService.Type] = new() { FirstDelay = settings.ServiceRetryDelay, Pool = settings.ServicePool },
+                [ServiceCallHandler.Job.Name] = new() { Pool = settings.ServicePool }
+            },
             AtomicFirstTurnOwners = settings.Owners
         };
         hosting.ConfigureServices(services);
@@ -200,9 +208,19 @@ internal static class KernelWorkerClusterNode
 
     /// <summary>Parallel requests, then one request after the join. The receiver sees <c>/job/{id}/{branch}</c>.</summary>
     internal static WorkflowExecutable ParallelJobs(string id, string receiver, PersistenceMode mode, params string[] branches) =>
-        Jobs(id, receiver, mode, call => Node("parallel", "Elsa.Parallel",
-            structure: Structure("elsa.parallel.structure", new { branches = branches.Select(branch => new { name = branch, activity = branch }).ToArray() }),
-            slots: branches.Select(branch => Slot($"Parallel.Branch[{branch}]", call(branch))).ToArray()));
+        Jobs(id, receiver, mode, call => Parallel([.. branches.Select(call)]));
+
+    /// <summary>Parallel requests by <see cref="CallService"/> and by Send HTTP Request, then one request after the join.</summary>
+    internal static WorkflowExecutable ParallelPools(string id, string receiver, string[] serviceBranches, string[] otherBranches) =>
+        Jobs(id, receiver, PersistenceMode.Balanced, call => Parallel(
+        [
+            .. serviceBranches.Select(branch => Node(branch, CallService.Type, [Literal("url", $"{receiver}/job/{id}/{branch}", "String")])),
+            .. otherBranches.Select(call)
+        ]));
+
+    private static ExecutableNode Parallel(ExecutableNode[] branches) => Node("parallel", "Elsa.Parallel",
+        structure: Structure("elsa.parallel.structure", new { branches = branches.Select(branch => new { name = branch.ExecutableNodeId, activity = branch.ExecutableNodeId }).ToArray() }),
+        slots: branches.Select(branch => Slot($"Parallel.Branch[{branch.ExecutableNodeId}]", branch)).ToArray());
 
     /// <summary>The same requests, one after the other.</summary>
     internal static WorkflowExecutable SequentialJobs(string id, string receiver, PersistenceMode mode, params string[] branches) =>
@@ -218,7 +236,7 @@ internal static class KernelWorkerClusterNode
     {
         ExecutableNode Call(string branch) => SendHttp(branch, [Literal("Url", $"{receiver}/job/{id}/{branch}", "Uri"), Literal("Timeout", "00:00:45", "TimeSpan")]);
         var workflow = ExecutableOf(id, id, Sequence("sequence", work(Call), Call("downstream")));
-        return new(workflow.Identity, workflow.RootActivity, workflow.ResumeTargets, workflow.CreatedAt, workflow.CompatibilityMetadata,
+        return new(workflow.Identity, workflow.RootActivity, workflow.CreatedAt, workflow.CompatibilityMetadata,
             workflow.InputContract, workflow.Dependencies, workflow.RuntimeRequirements, workflow.StorageDriverRequirements,
             workflow.IncidentStrategy, persistenceMode: mode);
     }
