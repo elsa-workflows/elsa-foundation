@@ -121,6 +121,10 @@ export function StudioEditorPage({
     options: primaryAction.options?.map(item => "type" in item ? item : { ...item, onSelect: showIssues })
   } : primaryAction;
 
+  const hasTools = Boolean(history || secondaryAction);
+  // First in its row, so that no other button moves when it comes and goes.
+  const saveButton = save?.state === "unsaved" && save.onSave ? <StudioButton onClick={save.onSave}>Save</StudioButton> : null;
+
   return <StudioPage ref={pageRef} tabIndex={-1} onFocus={onFocus} className="studio-editor-page studio-authoring-workspace" aria-labelledby={titleId}>
     {breadcrumbs}
     <header className="studio-editor-header">
@@ -130,7 +134,8 @@ export function StudioEditorPage({
         {live ? <span>{live}</span> : null}
         {save ? <SaveStatus save={save} /> : null}
       </div>
-      {history || secondaryAction ? <div className="studio-editor-tools">
+      {hasTools ? <div className="studio-editor-tools">
+        {saveButton}
         {history ? <>
           <StudioIconButton aria-label="Undo" aria-disabled={!history.canUndo} onClick={() => { if (history.canUndo) history.onUndo(); }}><Undo2 size={16} aria-hidden="true" /></StudioIconButton>
           <StudioIconButton aria-label="Redo" aria-disabled={!history.canRedo} onClick={() => { if (history.canRedo) history.onRedo(); }}><Redo2 size={16} aria-hidden="true" /></StudioIconButton>
@@ -138,7 +143,7 @@ export function StudioEditorPage({
         {secondaryAction ? <ActionButton action={secondaryAction} variant="default" /> : null}
       </div> : null}
       <div className="studio-page-actions">
-        {save?.state === "unsaved" && save.onSave ? <StudioButton onClick={save.onSave}>Save</StudioButton> : null}
+        {hasTools ? null : saveButton}
         {publishing ? <ActionButton action={publishing} variant="primary" /> : null}
         {menu.length ? <OverflowMenu items={menu} ariaLabel={`More ${subject} actions`} /> : null}
       </div>
