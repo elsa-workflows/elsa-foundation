@@ -35,7 +35,9 @@
   overflow: hidden;
 }
 
+/* Placed by hand, because a maximized dock covers the cells of both. */
 .main-frame {
+  grid-area: 1 / 2;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -44,6 +46,7 @@
 }
 
 .shell-navigation {
+  grid-area: 1 / 1;
   position: relative;
   z-index: 3;
   display: flex;
