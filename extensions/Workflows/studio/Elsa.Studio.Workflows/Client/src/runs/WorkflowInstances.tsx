@@ -20,6 +20,7 @@ import "./activities/activityInspection.css";
 import "./activities/activityExecutionBrowser.css";
 // Primary view wrappers must be laid out before their lazy history content loads.
 import "./history/runHistory.css";
+import "./operations/runOperationStatus.css";
 import { RuntimeCapturedValue } from "./activities/RuntimeValueEvidence";
 import { latestActivityExecution } from "./activities/runtimeActivityOrder";
 import { useScopedCanvasActivities } from "./activities/scopedExecutionEvidence";
@@ -30,7 +31,7 @@ import { KeepFocusWhenRemoved } from "../shared/KeepFocusWhenRemoved";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ReactFlow, Background, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
 import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Info, ListTree, Loader2, Maximize2, Minimize2, PanelLeftClose, Play, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
-import type { StudioActivityInputDescriptor, StudioWeaverRegistry, StudioBackendSession, StudioEndpointContext, StudioExpressionEditorContribution, StudioWorkflowRunRelatedLinkContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
+import type { StudioActivityInputDescriptor, StudioWeaverRegistry, StudioEndpointContext, StudioExpressionEditorContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
 import { listActivities } from "../activity-definitions/activityDesignApi";
 import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError } from "../shared/capabilities";
 import { isCancellableWorkflowStatus } from "./operations/runCancellationApi";
@@ -65,10 +66,6 @@ import { nodeTypes, edgeTypes } from "../canvas/graph";
 import { ScopeBreadcrumb } from "../canvas/ScopeBreadcrumb";
 import { ReadOnlyWorkflowSequence } from "../canvas/ReadOnlyWorkflowSequence";
 import { decorateExecutionMotion, useConfirmedExecutionMotion } from "./activities/executionMotion";
-import { CompensationScopeDesigner, type CompensationOperatorControls } from "../compensation/CompensationScopeDesigner";
-import { compensationStepsSlotId } from "../compensation/compensationScope";
-import { deriveCompensationRuntime, type CompensationJournalSource, type CompensationScopeRuntime } from "../compensation/compensationRuntime";
-import { useCompensationJournals, useOperatorActions, type CompensationJournals, type OperatorActionsApi } from "./operations/useOperatorActions";
 import { RunParkRecovery } from "./operations/RunParkRecovery";
 import { useRunCancellation } from "./operations/useRunCancellation";
 import { RunParkEvidence } from "./operations/RunParkEvidence";
@@ -109,14 +106,11 @@ import { AnchoredPopover, StudioRefreshControl, StudioResultState, StudioDialog,
 import { StudioLink } from "../shared/StudioLink";
 import "../shared/cleanListTables.css";
 import { RetainFlowViewport } from "../canvas/RetainFlowViewport";
-import { VariableLifecyclePanel } from "../variables/VariableLifecycleViews";
-import { supportsVariableLifecycleInspection, type VariableWriteFilter } from "../variables/variableLifecycleApi";
-import { LostUpdateBadge } from "../variables/VariableLifecycleEvidence";
 import { RunValueList } from "./RunValueList";
 import { ActivityPlaybackControls } from "./playback/ActivityPlaybackControls";
 import { useActivityPlayback } from "./playback/useActivityPlayback";
 import { ActivityPlaybackIdentityError, type PlaybackOccurrence } from "./playback/activityPlaybackApi";
-import { getWorkflowHistoryEvent, getWorkflowHistoryBookmark } from "./history/runtimeHistoryApi";
+import { getWorkflowHistoryEvent } from "./history/runtimeHistoryApi";
 import type { PlaybackOperation, PlaybackTarget, PreparedPlaybackSelection } from "./playback/activityPlaybackModel";
 import type { PreparedHistoryEvent } from "./history/HistoryInspection";
 import { RunActivitiesTimeline } from "./history/RunActivitiesTimeline";
@@ -128,10 +122,7 @@ function hasExplicitHistoryIntent(location: RunTimelineLocation): boolean {
   return Boolean(
     location.selection
     || location.filters.activityExecutionId
-    || location.filters.category
-    || location.filters.name
     || location.filters.search
-    || location.filters.detail !== "lifecycle"
   );
 }
 
@@ -158,14 +149,12 @@ interface WorkflowInstanceWorkbenchData extends WorkflowInstanceInspectionData {
 const maxIncidentActivityLookups = 50;
 const incidentActivityLookupBatchSize = 8;
 
-export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressionEditors = [], backendSession, runRelatedLinks = [], incidentRootCauseProviders = [], workflowExecutionId, initialActivityExecutionId = null, initialInspectorTab = "timeline", initialReturnTo = null, initialHistoryLocation, initialHistorySearch, initialHistoryNavigation = 0, navigate, onRunTitleChange }: {
+export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressionEditors = [], incidentRootCauseProviders = [], workflowExecutionId, initialActivityExecutionId = null, initialInspectorTab = "timeline", initialReturnTo = null, initialHistoryLocation, initialHistorySearch, initialHistoryNavigation = 0, navigate, onRunTitleChange }: {
   context: StudioEndpointContext;
   ai: StudioWeaverRegistry;
   /** The Workflows module's Weaver state: the run page contributes the exact Run it shows and the selected activity execution (spec 1193 FR-029). */
   weaver?: WorkflowWeaverController;
   expressionEditors?: StudioExpressionEditorContribution[];
-  backendSession?: StudioBackendSession;
-  runRelatedLinks?: StudioWorkflowRunRelatedLinkContribution[];
   incidentRootCauseProviders?: StudioIncidentRootCauseProviderContribution[];
   workflowExecutionId: string;
   initialActivityExecutionId?: string | null;
@@ -194,7 +183,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   const appliedHistoryIntent = useRef<{ context: string; location: string; navigation: number } | null>(null);
   const initialHistoryKey = JSON.stringify(parsedInitialHistory);
   const timelineReturn = useRef<{ context: string; historyEventId: string; activityExecutionId: string } | null>(null);
-  const historyBack = useRef<Array<{ location: RunTimelineLocation; evidenceId: string | null; focus: HTMLElement | null }>>([]);
   const [historyOwnerMessage, setHistoryOwnerMessage] = useState("");
   const [focusHistoryInspector, setFocusHistoryInspector] = useState(true);
   const [activeInspectorTab, setActiveInspectorTab] = useState<InstanceInspectorTab>(initialInspectorTab);
@@ -250,7 +238,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     setHistoryLocation(parsedInitialHistory);
     setTimelineMode(hasExplicitHistoryIntent(parsedInitialHistory) ? "events" : "activities");
     setOverviewOpen(false);
-    historyBack.current = []; setHistoryOwnerMessage(""); setFocusHistoryInspector(true);
+    setHistoryOwnerMessage(""); setFocusHistoryInspector(true);
     appliedInitialInspectorTab.current = null; // A new exact target must open even after Issues/Details.
   }, [browserContext, initialHistoryKey, initialHistoryNavigation, parsedInitialHistory]);
   useEffect(() => {
@@ -374,9 +362,8 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     ? { workflowExecutionId: currentData.details.instance.workflowExecutionId, activityExecutionId: selectedActivity?.activityExecutionId ?? null }
     : null;
   useWorkflowInspectionContext({ controller: weaver, clientId: ai.clientId, kind: "run", identity: inspectedRun });
-  const journals = useCompensationJournals(context, workflowExecutionId);
 
-  // Spec 260: re-reads the run's details and incidents while an operator action is applied, without resetting the view.
+  // Re-reads the run's details and incidents while a recovery is applied, without resetting the view.
   const refreshRun = useCallback(async () => {
     if (!workflowExecutionId) return null;
     try {
@@ -404,30 +391,11 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   }, [browserContext, context, data?.details.instance.artifactId, observationIsCurrent, refreshObservation, workflowExecutionId]);
 
   const rootActivity = data?.definitionVersion?.state.rootActivity ?? null;
-  const labelOfNode = useCallback((nodeId: string | undefined) => {
-    if (!nodeId || !data?.definitionVersion?.state.rootActivity) return undefined;
-    const node = findActivityNode(data.definitionVersion.state.rootActivity, nodeId);
-    if (!node) return undefined;
-    return resolveActivityLabel(
-      data.definitionVersion.activityPresentation?.find(record => record.nodeId === node.nodeId),
-      data.activityCatalog.find(item => item.activityVersionId === node.activityVersionId),
-      node.activityVersionId);
-  }, [data]);
   const [runRefreshVersion, setRunRefreshVersion] = useState(0);
   const cancellation = useRunCancellation(context);
   const currentRunId = useRef(workflowExecutionId);
   currentRunId.current = workflowExecutionId;
   const runHeader = useRef<HTMLDivElement>(null);
-  const operator = useOperatorActions({
-    context,
-    workflowExecutionId,
-    details: observation.canInteract ? data?.details ?? null : null,
-    root: rootActivity,
-    activities: associationActivities,
-    journals,
-    labelOf: labelOfNode,
-    refreshRun
-  });
   const unattributedChildDefinition = hasUnattributedChildDefinition(data?.details.instance);
   const selectedDefinitionId = unattributedChildDefinition ? undefined : data?.details.instance.definitionId;
   const definitionAccess = useDefinitionReviewAccess(
@@ -461,14 +429,12 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       && window.location.pathname.replace(/\/$/, "") === `/workflows/instances/${encodeURIComponent(workflowExecutionId)}`) writeRunHistoryLocation(historyLocation);
   }, [data?.details.instance.workflowExecutionId, historyLocation, state, workflowExecutionId]);
 
-  const resetJournals = journals.reset;
   const load = useCallback(async (details: WorkflowInstanceDetails, preserveCanvas = false) => {
     const generation = ++loadGeneration.current;
     failedMetadataContext.current = null;
     scopeRequest.current?.abort();
     setScopeNavigation(current => current.context === browserContext && current.loading
       ? { context: browserContext, loading: false, error: "Execution scope resolution was interrupted by refresh. Retry the scope." } : current);
-    resetJournals();
     latestIncidentActivityLookupById.current.clear();
     incidentNavigationRequest.current += 1;
     setIncidentAssociationMessage(null);
@@ -594,7 +560,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       setError(formatWorkflowRunLoadError(e, workflowExecutionId));
       setState("failed");
     }
-  }, [browserContext, context, initialActivityExecutionId, observationIsCurrent, resetJournals, workflowExecutionId]);
+  }, [browserContext, context, initialActivityExecutionId, observationIsCurrent, workflowExecutionId]);
 
   useEffect(() => {
     return () => {
@@ -1136,25 +1102,10 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   const browserAncestorId = resolveExecutionScopeAncestorId(
     currentExecutionScopes, rootActivity, data?.executableGraph, data?.activityCatalog, browserGraphNodeId, browserExactId
   );
-  function selectHistoryTarget(selection: RunHistorySelection, focusInspector = true) {
-    setFocusHistoryInspector(focusInspector);
-    beginEvidenceNavigation();
-    if (selection) setTimelineMode("events");
-    if (selection?.kind !== historyLocation.selection?.kind || selection?.id !== historyLocation.selection?.id)
-      historyBack.current.push({ location: historyLocation, evidenceId: selectedEvidenceId, focus: document.activeElement instanceof HTMLElement ? document.activeElement : null });
-    setHistoryLocation(value => ({ ...value, selection }));
-    setHistoryOwnerMessage(""); setActiveInspectorTab("activity"); openInspector();
-  }
   function backFromHistory() {
     timelineReturn.current = null;
     beginEvidenceNavigation(true);
-    const previous = historyBack.current.pop();
-    if (previous && previous.evidenceId !== selectedEvidenceId) {
-      if (previous.evidenceId) selectActivityExecution(previous.evidenceId);
-      else setSelectedEvidenceId(null);
-    }
-    setHistoryLocation(previous?.location ?? { ...historyLocation, selection: null });
-    if (previous?.focus) requestAnimationFrame(() => { if (previous.focus?.isConnected && !previous.focus.closest("[hidden]")) previous.focus.focus(); });
+    setHistoryLocation(previous => ({ ...previous, selection: null }));
     setHistoryOwnerMessage(""); setActiveInspectorTab("activity");
   }
   function focusHistoryExecution(activityExecutionId: string) {
@@ -1165,7 +1116,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   }
   async function showHistoryActivity(activityExecutionId: string, keepTarget?: RunHistorySelection) {
     const selection = currentHistoryLocation.current.selection;
-    const returnTarget = selection?.kind === "event" ? { context: browserContext, historyEventId: selection.id, activityExecutionId } : null;
+    const returnTarget = selection ? { context: browserContext, historyEventId: selection.id, activityExecutionId } : null;
     const known = associationActivities.find(item => item.activityExecutionId === activityExecutionId);
     if (known) {
       selectActivityExecution(activityExecutionId);
@@ -1210,7 +1161,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       timelineReturn.current = null;
       setPreparedHistoryEvent({ contextIdentity: identity, workflowExecutionId, historyEventId: event.historyEventId, value });
       setFocusHistoryInspector(false);
-      setHistoryLocation(previous => ({ ...previous, selection: { kind: "event", id: event.historyEventId } }));
+      setHistoryLocation(previous => ({ ...previous, selection: { id: event.historyEventId } }));
       if (value.event.activityExecutionId) {
         const known = associationActivities.find(item => item.activityExecutionId === value.event.activityExecutionId);
         const nodeId = known
@@ -1234,7 +1185,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       }
     } finally { if (current()) setHistoryTargetPending(false); }
   }
-  const labelForHistoryEvent = (event: RuntimeHistoryEvent) => {
+  const labelForHistoryEvent = (event: Pick<RuntimeHistoryEvent, "activityExecutionId" | "executableNodeId">) => {
     const execution = associationActivities.find(item => item.activityExecutionId === event.activityExecutionId);
     if (execution) return labelForExecution(execution);
     if (event.executableNodeId && data?.executableGraph) {
@@ -1306,7 +1257,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       if (!current()) return;
       if (retainInspection) {
         const selection = currentHistoryLocation.current.selection;
-        if (selection?.kind === "event" && selection.id === eventId)
+        if (selection?.id === eventId)
           setPreparedHistoryEvent({ contextIdentity: runtimeValueContextId(context), workflowExecutionId, historyEventId: eventId, value });
         return;
       }
@@ -1322,13 +1273,13 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       setBoundaryCanvas(scope?.layout ? { context: browserContext, layout: scope.layout } : null);
       setExecutionScopes({ context: browserContext, items: scope?.scopes ?? [] });
       setPreparedScope(execution && prepared ? { context: browserContext, scopeId: scope?.scopes.at(-1)?.execution.activityExecutionId, nodeId: execution.executableNodeId, prepared } : null);
-      if (!target.preserveSelection || currentHistoryLocation.current.selection?.kind === "event" && currentHistoryLocation.current.selection.id === eventId)
+      if (!target.preserveSelection || currentHistoryLocation.current.selection?.id === eventId)
         setPreparedHistoryEvent({ contextIdentity: runtimeValueContextId(context), workflowExecutionId, historyEventId: eventId, value });
       setSelectedEvidenceId(entry.activityExecutionId);
       setFocusHistoryInspector(false); setHistoryOwnerMessage("");
       const inspectActivity = Boolean(target.inspectActivity) || (timelineModeRef.current === "activities" && !target.historyEventId);
       if (!target.preserveInspector) setActiveInspectorTab("activity");
-      if (!target.preserveSelection) setHistoryLocation(previous => ({ ...previous, selection: inspectActivity && execution ? null : { kind: "event", id: eventId } }));
+      if (!target.preserveSelection) setHistoryLocation(previous => ({ ...previous, selection: inspectActivity && execution ? null : { id: eventId } }));
       setScopeNavigation({ context: browserContext, loading: false, error: "" });
       const nodeId = execution && scope ? findExecutableGraphNodeId(data?.executableGraph, execution) ?? execution.authoredActivityId : null;
       if (!target.skipCanvasFocus) requestCanvasFocus(nodeId, false);
@@ -1344,13 +1295,9 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     initialSelectionKey: JSON.stringify([initialHistoryKey, initialHistoryNavigation]),
     resolveInitialSelection: initialPlaybackSelection ? async signal => {
       try {
-        if (initialPlaybackSelection.kind === "event") {
-          const value = await getWorkflowHistoryEvent(context, workflowExecutionId, initialPlaybackSelection.id, signal);
-          return value.event.activityExecutionId ? { activityExecutionId: value.event.activityExecutionId, historyEventId: value.event.historyEventId }
-            : { note: "The recorded inspection has no activity owner. Playback opens at the first available activity; that inspection is unchanged." };
-        }
-        const id = (await getWorkflowHistoryBookmark(context, workflowExecutionId, initialPlaybackSelection.id, signal)).bookmark.bookmark.identity.activityExecutionId;
-        return id ? { activityExecutionId: id } : { note: "The recorded inspection has no activity owner. Playback opens at the first available activity; that inspection is unchanged." };
+        const value = await getWorkflowHistoryEvent(context, workflowExecutionId, initialPlaybackSelection.id, signal);
+        return value.event.activityExecutionId ? { activityExecutionId: value.event.activityExecutionId, historyEventId: value.event.historyEventId }
+          : { note: "The recorded inspection has no activity owner. Playback opens at the first available activity; that inspection is unchanged." };
       } catch (error) {
         if (typeof error === "object" && error !== null && "status" in error && error.status === 404)
           return { note: "The existing recorded inspection has no available activity anchor. Playback opens at the first available activity; that inspection is unchanged." };
@@ -1364,8 +1311,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       setPreparedHistoryEvent(undefined); setPreparedScope(null); setSelectedEvidenceId(null); requestCanvasFocus(null);
       setHistoryLocation(previous => previous.selection ? { ...previous, selection: null } : previous);
     } });
-  const labelForPlayback = (entry: PlaybackOccurrence) => labelForHistoryEvent({ activityExecutionId: entry.activityExecutionId,
-    executableNodeId: entry.executableNodeId } as RuntimeHistoryEvent) ?? "Recorded activity execution";
+  const labelForPlayback = (entry: PlaybackOccurrence) => labelForHistoryEvent(entry) ?? "Recorded activity execution";
   const pauseForWorkbenchInteraction = (target: EventTarget | null) => {
     if (target instanceof Element && target.closest(".wf-instance-inspector, .wf-run-diagram-view")) playback.pause();
   };
@@ -1396,13 +1342,11 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     confirmedExecution={prepared?.execution ?? knownConfirmedExecution}
     onUnavailable={() => setPreparedScope(current => current?.prepared === prepared ? null : current)}
     renderDetails={(execution, navigation, children) => <WorkflowActivityExecutionDetails context={context} activity={execution}
-      historyRefreshKey={historyResourceRefreshKey} onSelectHistory={selectHistoryTarget} onFocusHistory={focusHistoryExecution}
-      onOpenIncident={openIncidentInIssues} navigate={navigate}
-      backendSession={backendSession} runRelatedLinks={runRelatedLinks}
+      historyRefreshKey={historyResourceRefreshKey} onFocusHistory={focusHistoryExecution}
       refreshKey={evidenceRevision}
       activityCatalog={data.activityCatalog} executableNodeFacts={findExecutableNodeFacts(data.executableGraph, execution)}
       expressionEditors={expressionEditors} focusInputKey={focusInputKey} onSelectEvidence={selectActivityExecution}
-      executionNavigation={navigation} childExecutions={children} prepared={prepared} nodeLabelOf={labelOfNode} />}
+      executionNavigation={navigation} childExecutions={children} prepared={prepared} />}
   /></Suspense> : undefined;
 
   useEffect(() => {
@@ -1594,7 +1538,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
             }] : [])
           ]} /></> : null}
         </div>
-        {operator.status}
         {cancellation.feedback?.workflowExecutionId === workflowExecutionId
           ? <div className="wf-operator-status" data-tone={cancellation.feedback.tone}>
             <span role={cancellation.feedback.tone === "error" ? "alert" : "status"}>{cancellation.feedback.text}</span>
@@ -1604,7 +1547,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
           inspect={canManageRun && currentData?.details.instance.status === "Faulted"}
           refreshVersion={runRefreshVersion} refreshRun={refreshRun} />
       </div>
-      {operator.dialog}
       {observation.canInteract && currentData?.details.instance.status === "Faulted"
         ? <RunParkEvidence key={`${workflowExecutionId}:${runRefreshVersion}`} context={context} workflowExecutionId={workflowExecutionId} />
         : null}
@@ -1715,14 +1657,9 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
                 <div className="wf-history-overview-popover">
                   <Suspense fallback={<p className="wf-instance-note" role="status">Loading run overview…</p>}>
                     <RunHistorySummary
-                      context={context}
                       instance={currentData.details.instance}
                       name={unattributedChildDefinition ? runDisplayName ?? "Child run" : currentData.definitionName ?? currentData.definitionVersion?.definition.name ?? currentData.details.instance.definitionId}
                       activities={currentData.details.activities}
-                      labelForActivity={labelForExecution}
-                      activitiesLimited={!!currentData.details.activityNextContinuationToken}
-                      enabled={overviewOpen}
-                      onBookmark={id => { setOverviewOpen(false); selectHistoryTarget({ kind: "bookmark", id }); }}
                     />
                   </Suspense>
                 </div>
@@ -1747,17 +1684,16 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
               />
             </>) : (
               <Suspense fallback={<p role="status">Loading run history workspace…</p>}>
-                {!timelineDocked ? <RunHistorySummary context={context} instance={currentData.details.instance}
+                {!timelineDocked ? <RunHistorySummary instance={currentData.details.instance}
                   name={unattributedChildDefinition ? runDisplayName ?? "Child run" : currentData.definitionName ?? currentData.definitionVersion?.definition.name ?? currentData.details.instance.definitionId}
-                  activities={currentData.details.activities} labelForActivity={labelForExecution} activitiesLimited={!!currentData.details.activityNextContinuationToken} enabled={runHistoryEnabled && timelineMode === "events"}
-                  onBookmark={id => selectHistoryTarget({ kind: "bookmark", id })} /> : null}
+                  activities={currentData.details.activities} /> : null}
                 <RunHistoryTimeline context={context} workflowExecutionId={workflowExecutionId} filters={historyLocation.filters}
                   embedded
                   activities={associationActivities} labelForActivity={labelForExecution}
                   onFiltersChange={filters => { beginEvidenceNavigation(true); setHistoryLocation(value => ({ ...value, filters })); }}
                   onManualNavigation={() => playback.pause()}
                   selectedActivityExecutionId={selectedActivity?.activityExecutionId} selectedActivityLabel={selectedActivity ? labelForExecution(selectedActivity) : undefined}
-                  selectedEventId={historyLocation.selection?.kind === "event" ? historyLocation.selection.id : null}
+                  selectedEventId={historyLocation.selection?.id ?? null}
                   selectedEvent={preparedHistoryEvent?.contextIdentity === runtimeValueContextId(context) && preparedHistoryEvent.workflowExecutionId === workflowExecutionId
                     ? preparedHistoryEvent.value.event : undefined}
                   onSelectEvent={openHistoryEvent} labelForEvent={labelForHistoryEvent} onCommittedAdvance={refreshObservation}
@@ -1809,13 +1745,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
             frames={frames}
             onNavigateToScope={navigateToScope}
             inactive={mode === "medium" && mediumDrawerOpen}
-            journals={journals}
-            operator={{
-              canAct: operator.canAct,
-              workflowExecutionId: currentData.details.instance.workflowExecutionId,
-              pending: operator.pending,
-              onAction: operator.open
-            }}
           />
           </div>
           {mediumDrawerOpen && historyLocation.view === "diagram" ? (
@@ -1840,16 +1769,16 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
             summary={currentData.details.instance}
             activityContent={<>{historyTargetPending ? <p className="wf-instance-note" role="status">Loading requested recorded event… Showing the previous confirmed inspection.</p> : null}{historyOwnerMessage ? <p className="wf-instance-note" role="status">{historyOwnerMessage}</p> : null}<div hidden={!!historyLocation.selection}>{browserActivityContent ?? <p className="wf-instance-note">Select an activity from the list or diagram to inspect its inputs, outputs, outcomes, and incidents.</p>}</div>{historyLocation.selection ? <>
               <Suspense fallback={<p className="wf-instance-note" role="status">Loading recorded history details…</p>}><HistoryInspection context={context}
-                workflowExecutionId={workflowExecutionId} selection={historyLocation.selection} preparedEvent={preparedHistoryEvent} focusOnSelection={focusHistoryInspector} refreshKey={historyResourceRefreshKey} onSelect={selectHistoryTarget} onBack={backFromHistory}
+                workflowExecutionId={workflowExecutionId} selection={historyLocation.selection} preparedEvent={preparedHistoryEvent} focusOnSelection={focusHistoryInspector} refreshKey={historyResourceRefreshKey} onBack={backFromHistory}
                 onEventUnavailable={target => {
                   if (target.contextIdentity === runtimeValueContextId(context) && target.workflowExecutionId === workflowExecutionId
-                    && currentHistoryLocation.current.selection?.kind === "event" && currentHistoryLocation.current.selection.id === target.historyEventId) {
+                    && currentHistoryLocation.current.selection?.id === target.historyEventId) {
                     setPreparedHistoryEvent(previous => previous?.contextIdentity === target.contextIdentity && previous.workflowExecutionId === target.workflowExecutionId
                       && previous.historyEventId === target.historyEventId ? undefined : previous);
                     if (playback.cursor) playback.invalidate("The selected recorded observation is unavailable. Refresh playback to revalidate access and recording.");
                   }
                 }}
-                onActivity={id => { void showHistoryActivity(id); }} onFocusTimeline={focusHistoryExecution} onIncident={openIncidentInIssues} navigate={navigate} /></Suspense></> : null}</>}
+                onActivity={id => { void showHistoryActivity(id); }} onFocusTimeline={focusHistoryExecution} /></Suspense></> : null}</>}
             details={currentData.details}
             associationActivities={associationActivities}
             associationLookupIncomplete={currentData.incidentAssociationLookupIncomplete}
@@ -1868,15 +1797,13 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
             onLoadMoreIncidentAssociations={loadMoreIncidentAssociations}
             focusInputKey={focusInputKey}
             onSelectActivityExecution={selectActivityExecution}
-            renderIncidentActions={operator.renderIncidentActions}
-            guidanceForIncident={operator.guidanceForIncident}
             onOpenDefinition={unattributedChildDefinition ? undefined : openDefinitionDesigner}
             definitionAccess={definitionAccess}
             activityCatalog={currentData.activityCatalog}
             executableGraph={currentData.executableGraph}
             definitionName={unattributedChildDefinition ? null : currentData.definitionName ?? currentData.definitionVersion?.definition.name}
             expressionEditors={expressionEditors}
-            backendSession={backendSession} runRelatedLinks={runRelatedLinks} incidentRootCauseProviders={incidentRootCauseProviders}
+            incidentRootCauseProviders={incidentRootCauseProviders}
             graphNodeIds={currentData.definitionVersion ? collectWorkflowGraphNodeIds(currentData.definitionVersion, currentData.activityCatalog) : undefined}
             rootNodeId={currentData.definitionVersion?.state.rootActivity?.nodeId}
             collapsed={historyLocation.view === "timeline" ? false : inspectorCollapsed}
@@ -2118,9 +2045,7 @@ function WorkflowInstanceCanvas({
   visible = true,
   frames,
   onNavigateToScope,
-  inactive = false,
-  journals,
-  operator
+  inactive = false
 }: {
   observationIdentity: string;
   observationStatus: ExecutionObservationStatus;
@@ -2154,8 +2079,6 @@ function WorkflowInstanceCanvas({
   frames: ScopeFrame[];
   onNavigateToScope(frames: ScopeFrame[]): void;
   inactive?: boolean;
-  journals?: CompensationJournals;
-  operator?: CompensationOperatorControls;
 }) {
 
   const scopeKey = getInstanceScopeKey(frames);
@@ -2163,10 +2086,9 @@ function WorkflowInstanceCanvas({
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const focusModeRef = useRef(focusMode);
   focusModeRef.current = focusMode;
-  const journalOf = journals?.get;
   const unscopedCanvas = useMemo(
-    () => buildInstanceCanvas(definitionVersion, activityCatalog, details, selectedEvidenceId, frames, onNavigateToScope, onOpenIncident, [], executableGraph, journalOf),
-    [activityCatalog, definitionVersion, details, executableGraph, frames, journalOf, onNavigateToScope, onOpenIncident, selectedEvidenceId]);
+    () => buildInstanceCanvas(definitionVersion, activityCatalog, details, selectedEvidenceId, frames, onNavigateToScope, onOpenIncident, [], executableGraph),
+    [activityCatalog, definitionVersion, details, executableGraph, frames, onNavigateToScope, onOpenIncident, selectedEvidenceId]);
   const scoped = useScopedCanvasActivities(context, details.instance.workflowExecutionId, executionScope?.activityExecutionId,
     boundaryLayout ? boundaryLayout.nodes.map(node => node.executableNodeId) : unscopedCanvas.nodes.map(node => executableGraph?.factsByNodeId.get(nodeRuntimeId(node))?.executableNodeId ?? nodeRuntimeId(node)), refreshKey,
     associationActivities.find(item => item.activityExecutionId === selectedEvidenceId), true);
@@ -2193,7 +2115,7 @@ function WorkflowInstanceCanvas({
     return id ? scopedIds.has(id) : false;
   }) : details.incidents;
   const canvas = buildInstanceCanvas(definitionVersion, activityCatalog, { ...details, incidents: shownIncidents }, selectedEvidenceId,
-    frames, onNavigateToScope, onOpenIncident, shownActivities, executableGraph, journalOf);
+    frames, onNavigateToScope, onOpenIncident, shownActivities, executableGraph);
   const motion = useConfirmedExecutionMotion({ identity: JSON.stringify([observationIdentity, scopeKey, executionScope?.activityExecutionId, selectedEvidenceId]),
     observationStatus, enabled: !inactive && !scopeLoading && !scoped.failed && !boundaryLayout,
     observationRevision: refreshKey, confirmedRevision: scoped.confirmedRevision,
@@ -2201,14 +2123,6 @@ function WorkflowInstanceCanvas({
     mode: canvas.mode === "sequence" ? "sequence" : (definitionVersion?.state.rootActivity ? resolveScope(definitionVersion.state.rootActivity, frames, activityCatalog)?.slot.mode : undefined),
     nodes: canvas.nodes, edges: canvas.edges, observations: scoped.observations });
   const animatedCanvas = decorateExecutionMotion(canvas.nodes, canvas.edges, motion);
-  // Spec 260: a live scope's rows come from its journal; read it once the shown occurrence is known.
-  const shownScopeExecutionId = canvas.mode === "compensation" ? canvas.compensation?.runtime.scopeActivityExecutionId : undefined;
-  const shownScopeStatus = shownScopeExecutionId ? associationActivities.find(activity => activity.activityExecutionId === shownScopeExecutionId)?.status : undefined;
-  const requestJournal = journals?.request;
-  const journalGeneration = journals?.generation;
-  useEffect(() => {
-    if (shownScopeExecutionId && requestJournal) requestJournal(shownScopeExecutionId, shownScopeStatus);
-  }, [journalGeneration, requestJournal, shownScopeExecutionId, shownScopeStatus]);
   const focusCanvasNodeId = focusNodeId
     ? canvas.nodes.find(node => nodeRuntimeId(node) === focusNodeId)?.id ?? null
     : null;
@@ -2280,21 +2194,7 @@ function WorkflowInstanceCanvas({
             const execution = shownActivities.find(item => item.executableNodeId === nodeId);
             if (execution) onSelectExecutionSummary(execution);
             else onSelectActivity(nodeId);
-          }} /></Suspense> : definitionVersion && canvas.mode === "compensation" && canvas.compensation ? (
-          <CompensationScopeDesigner
-            key={scopeKey}
-            owner={canvas.compensation.owner}
-            nodes={animatedCanvas.nodes}
-            selectedNodeId={null}
-            readOnly
-            runtime={canvas.compensation.runtime}
-            onSelect={nodeId => nodeId && onSelectActivity(nodeId)}
-            onSelectExecution={onSelectEvidence}
-            onOpenIncident={incidentId => onOpenIncident(incidentId)}
-            onOpenSlot={canvas.compensation.openSlot}
-            operator={operator}
-          />
-        ) : definitionVersion && canvas.mode === "sequence" ? (
+          }} /></Suspense> : definitionVersion && canvas.mode === "sequence" ? (
           <ReadOnlyWorkflowSequence
             key={scopeKey}
             nodes={animatedCanvas.nodes}
@@ -2395,13 +2295,11 @@ export function buildInstanceCanvas(
   onNavigateToScope: (frames: ScopeFrame[]) => void,
   onOpenIncident: (incidentId: string, nodeId?: string | null) => void = () => undefined,
   associationActivities: ActivityExecutionStateSummary[] = details.activities,
-  executableGraph: ExecutableActivityGraph | null = null,
-  journalOf?: (scopeActivityExecutionId: string | undefined) => CompensationJournalSource | undefined
+  executableGraph: ExecutableActivityGraph | null = null
 ): {
   nodes: Node<WorkflowNodeData>[];
   edges: Edge<WorkflowEdgeData>[];
-  mode: "sequence" | "graph" | "compensation";
-  compensation?: { owner: ActivityNode; runtime: CompensationScopeRuntime; openSlot(ownerNodeId: string, ownerLabel: string, slot: ChildSlot): void };
+  mode: "sequence" | "graph";
 } {
   const root = definitionVersion?.state.rootActivity;
   if (!definitionVersion || !root) return { nodes: [], edges: [], mode: "graph" };
@@ -2451,30 +2349,6 @@ export function buildInstanceCanvas(
     applyRuntimeOverlays(readonlyNodes, associationActivities, Array.isArray(details.incidents) ? details.incidents : [], selectedEvidenceId, activityCatalog, executableGraph),
     baseCanvas.edges.map(edge => ({ ...edge, deletable: false }))
   );
-  if (support !== "unsupported" && scope?.slot.id === compensationStepsSlotId) {
-    const incidents = Array.isArray(details.incidents) ? details.incidents : [];
-    const options = { complete: !details.activityNextContinuationToken, selectedActivityExecutionId: selectedEvidenceId, root };
-    const derived = deriveCompensationRuntime(scopeOwner, associationActivities, incidents, options);
-    const journal = journalOf?.(derived.scopeActivityExecutionId);
-    // The scope's name as the canvas shows it, for the operator actions' labels.
-    const scopeLabel = resolveActivityLabel(
-      definitionVersion.activityPresentation?.find(record => record.nodeId === scopeOwner.nodeId),
-      scopeOwnerCatalogItem,
-      scopeOwner.activityVersionId);
-    return {
-      ...canvas,
-      mode: "compensation",
-      compensation: {
-        owner: scopeOwner,
-        runtime: { ...(journal ? deriveCompensationRuntime(scopeOwner, associationActivities, incidents, { ...options, journal }) : derived), scopeLabel },
-        openSlot: (ownerNodeId, ownerLabel, slot) => {
-          const plan = planSlotNavigation(frames, scopeOwner, ownerNodeId, slot, slotCrumbLabel(ownerLabel, slot), activityCatalog);
-          if (plan) onNavigateToScope(plan.frames);
-        }
-      }
-    };
-  }
-
   return {
     ...canvas,
     mode: support !== "unsupported" && scope?.slot.mode === "sequence" && scope.slot.cardinality === "many"
@@ -2544,8 +2418,6 @@ function WorkflowInstanceInspector({
   onLoadMoreIncidentAssociations,
   focusInputKey,
   onSelectActivityExecution,
-  renderIncidentActions,
-  guidanceForIncident,
   onOpenDefinition,
   definitionAccess,
   graphNodeIds,
@@ -2554,8 +2426,6 @@ function WorkflowInstanceInspector({
   executableGraph,
   definitionName,
   expressionEditors = [],
-  backendSession,
-  runRelatedLinks = [],
   incidentRootCauseProviders = [],
   collapsed = false,
   expanded = true,
@@ -2588,8 +2458,6 @@ function WorkflowInstanceInspector({
   onLoadMoreIncidentAssociations(): Promise<void>;
   focusInputKey: string | null;
   onSelectActivityExecution(activityExecutionId: string, inspectorTab?: InstanceInspectorTab): void;
-  renderIncidentActions?: OperatorActionsApi["renderIncidentActions"];
-  guidanceForIncident?: OperatorActionsApi["guidanceForIncident"];
   onOpenDefinition?(definitionId: string): void;
   definitionAccess?: DefinitionAccessObservation;
   graphNodeIds?: Set<string>;
@@ -2598,8 +2466,6 @@ function WorkflowInstanceInspector({
   executableGraph?: ExecutableActivityGraph | null;
   definitionName?: string | null;
   expressionEditors?: StudioExpressionEditorContribution[];
-  backendSession?: StudioBackendSession;
-  runRelatedLinks?: StudioWorkflowRunRelatedLinkContribution[];
   incidentRootCauseProviders?: StudioIncidentRootCauseProviderContribution[];
   collapsed?: boolean;
   expanded?: boolean;
@@ -2613,21 +2479,6 @@ function WorkflowInstanceInspector({
 }) {
   useStudioTimeZone();
   const inspectorRef = useRef<HTMLElement>(null);
-  // Spec 1229 FR-017: the variable lifecycle reads, on hosts that advertise them.
-  // null while the host's capabilities are being read.
-  const [lifecycleSupported, setLifecycleSupported] = useState<boolean | null>(null);
-  const [lifecycleFilter, setLifecycleFilter] = useState<{ filter: VariableWriteFilter; version: number }>({ filter: {}, version: 0 });
-
-  // The badge's filter applies once: another run starts unfiltered.
-  const inspectedRun = summary?.workflowExecutionId;
-  useEffect(() => { setLifecycleFilter(current => ({ filter: {}, version: current.version + 1 })); }, [inspectedRun]);
-
-  useEffect(() => {
-    let current = true;
-    supportsVariableLifecycleInspection(context).then(supported => { if (current) setLifecycleSupported(supported); }, () => { if (current) setLifecycleSupported(false); });
-    return () => { current = false; };
-  }, [context]);
-
   useEffect(() => {
     if (!responsiveOpen) return;
     const inspector = inspectorRef.current;
@@ -2649,23 +2500,14 @@ function WorkflowInstanceInspector({
   };
   // Spec 1266: the run's current variable values, on a host that reads them.
   const currentVariables = Array.isArray(details?.variables) ? details.variables : null;
-  const variablesShown = lifecycleSupported !== false || currentVariables !== null;
   const tabs = [
     { id: "activity", title: "Activity" },
     { id: "issues", title: incidentCount > 0 ? `Issues (${incidentCount})` : "Issues" },
-    ...(variablesShown ? [{ id: "variables", title: "Variables" }] : []),
+    ...(currentVariables ? [{ id: "variables", title: "Variables" }] : []),
     { id: "details", title: "Details" }
   ];
-  const lostUpdateWarningCount = details?.lostUpdateWarningCount ?? 0;
-  // A host without the variable lifecycle reads, whose run details carry no current values, has no Variables tab: a
-  // request for it shows Activity.
-  const shownTab: InstanceInspectorTab = activeTab === "variables" && !variablesShown ? "activity" : activeTab;
-  // T026: the run's lost-update count opens the write history filtered to lost updates.
-  const openLostUpdates = () => {
-    setLifecycleFilter(current => ({ filter: { outcome: "lostUpdateWarning" }, version: current.version + 1 }));
-    onActiveTabChange("variables");
-  };
-
+  // Run details without current values have no Variables tab: a request for it shows Activity.
+  const shownTab: InstanceInspectorTab = activeTab === "variables" && !currentVariables ? "activity" : activeTab;
   return (
     <aside
       ref={inspectorRef}
@@ -2683,11 +2525,7 @@ function WorkflowInstanceInspector({
       }}
     >
       <div className="wf-panel-title wf-instance-panel-title">
-        <PanelTabList label="Run details tabs" tabs={tabs} activeTabId={shownTab} onSelect={tabId => {
-          // Opening Variables from its tab shows the whole history; only the badge opens it filtered.
-          if (tabId === "variables" && shownTab !== "variables") setLifecycleFilter(current => ({ filter: {}, version: current.version + 1 }));
-          onActiveTabChange(tabId as InstanceInspectorTab);
-        }} />
+        <PanelTabList label="Run details tabs" tabs={tabs} activeTabId={shownTab} onSelect={tabId => onActiveTabChange(tabId as InstanceInspectorTab)} />
         {!historyWorkspace ? <span className="wf-panel-actions">
           {layoutMode !== "desktop" ? (
             <StudioButton
@@ -2730,14 +2568,6 @@ function WorkflowInstanceInspector({
           {state === "failed" ? <StudioResultState tone="danger" icon={<AlertCircle size={18} aria-hidden />} title="Something went wrong" description={error || "Please try again, or check that the Elsa server is reachable."} /> : null}
           {state === "ready" && details ? (
             <div className="wf-instance-tab-content">
-              {lostUpdateWarningCount > 0 ? (
-                <div className="wf-instance-lost-updates">
-                  <LostUpdateBadge
-                    count={lostUpdateWarningCount}
-                    label={lostUpdateWarningCount === 1 ? "1 lost update in this run" : `${lostUpdateWarningCount} lost updates in this run`}
-                    onSelect={lifecycleSupported === true ? openLostUpdates : undefined} />
-                </div>
-              ) : null}
               {shownTab === "activity" || shownTab === "timeline" ? (activityContent ??
                 <WorkflowActivityExecutionDetails
                   context={context}
@@ -2745,22 +2575,11 @@ function WorkflowInstanceInspector({
                   activityCatalog={activityCatalog}
                   executableNodeFacts={findExecutableNodeFacts(executableGraph, selectedActivity)}
                   expressionEditors={expressionEditors}
-                  backendSession={backendSession} runRelatedLinks={runRelatedLinks}
                   focusInputKey={focusInputKey}
                   onSelectEvidence={openActivityEvidence}
                 />
               ) : shownTab === "variables" ? (
-                <>
-                  {currentVariables ? <RunValueList title="Current values" label="Current variable values" empty="This workflow declares no variables." values={currentVariables} /> : null}
-                  {lifecycleSupported === null && !currentVariables ? <div className="wf-empty">Loading variables...</div> : null}
-                  {lifecycleSupported === true ? (
-                    <VariableLifecyclePanel
-                      key={`${summary.workflowExecutionId}:${lifecycleFilter.version}`}
-                      context={context}
-                      workflowExecutionId={summary.workflowExecutionId}
-                      initialFilter={lifecycleFilter.filter} />
-                  ) : null}
-                </>
+                <RunValueList title="Current values" label="Current variable values" empty="This workflow declares no variables." values={currentVariables ?? []} />
               ) : shownTab === "issues" ? (
                 <>
                   <WorkflowIncidentList
@@ -2778,11 +2597,9 @@ function WorkflowInstanceInspector({
                     onShowAffectedActivity={onShowAffectedActivity}
                     onViewInput={onViewInput}
                     onLoadMoreIncidentAssociations={onLoadMoreIncidentAssociations}
-                    renderIncidentActions={renderIncidentActions}
                     context={context}
                     summary={summary}
                     incidentRootCauseProviders={incidentRootCauseProviders}
-                    guidanceForIncident={guidanceForIncident}
                     onOpenDefinition={onOpenDefinition}
                     definitionAccess={definitionAccess}
                   />
@@ -3013,9 +2830,7 @@ export function WorkflowIncidentList({
   onShowAffectedActivity,
   onViewInput,
   onLoadMoreIncidentAssociations,
-  renderIncidentActions,
   incidentRootCauseProviders = [],
-  guidanceForIncident,
   onOpenDefinition,
   definitionAccess
 }: {
@@ -3035,10 +2850,7 @@ export function WorkflowIncidentList({
   onShowAffectedActivity?(incident: IncidentStateSummary): void;
   onViewInput?(incident: IncidentStateSummary): void;
   onLoadMoreIncidentAssociations?(): Promise<void>;
-  /** Spec 260: the operator actions of a waiting incident, shown in its details dialog. */
-  renderIncidentActions?: OperatorActionsApi["renderIncidentActions"];
   incidentRootCauseProviders?: StudioIncidentRootCauseProviderContribution[];
-  guidanceForIncident?: OperatorActionsApi["guidanceForIncident"];
   onOpenDefinition?(definitionId: string): void;
   definitionAccess?: DefinitionAccessObservation;
 }) {
@@ -3049,15 +2861,6 @@ export function WorkflowIncidentList({
   const incidentEvidenceAvailable = Array.isArray(incidents);
   const incidentRows = incidents ?? [];
   const incidentDetails = incidentRows.find(incident => incident.incidentId === incidentDetailsId) ?? null;
-  const incidentGuidance = incidentDetails
-    ? guidanceForIncident?.(incidentDetails) ?? {
-        actionAvailability: "unknown" as const,
-        canAct: false,
-        pendingIncidentId: null,
-        requesterCancelled: false,
-        retryReviewEligibility: { status: "unknown", reason: "source-not-loaded" }
-      }
-    : undefined;
   const permissionDeniedCount = unavailableActivityFailures.filter(failure => failure.reason === "permission-denied").length;
   const identityMismatchCount = unavailableActivityFailures.filter(failure => failure.reason === "identity-mismatch").length;
 
@@ -3163,16 +2966,10 @@ export function WorkflowIncidentList({
           incident={incidentDetails}
           context={context}
           summary={summary}
-          guidance={incidentGuidance}
           onOpenDefinition={onOpenDefinition}
           definitionAccess={definitionAccess}
           incidentRootCauseProviders={incidentRootCauseProviders}
           onClose={() => setIncidentDetailsId(null)}
-          actions={renderIncidentActions?.(
-            incidentDetails,
-            incidentActivityLabel(incidentDetails, activities, activityCatalog, executableGraph),
-            () => setIncidentDetailsId(null),
-            () => document.querySelector<HTMLElement>(`.wf-instance-incident[data-incident-id="${CSS.escape(incidentDetails.incidentId)}"] .wf-incident-open-details`)?.focus())}
         />
       ) : null}
     </section>
@@ -3278,28 +3075,13 @@ function IncidentTechnicalContent({ incident }: { incident: IncidentStateSummary
   );
 }
 
-// The label the incident list shows for an incident's activity, for the operator dialog's target line.
-function incidentActivityLabel(
-  incident: IncidentStateSummary,
-  activities: ActivityExecutionStateSummary[],
-  activityCatalog: ActivityCatalogItem[],
-  executableGraph: ExecutableActivityGraph | null | undefined
-) {
-  const association = resolveIncidentActivityAssociation(incident, activities, executableGraph);
-  const activityFacts = findExecutableNodeFacts(executableGraph, association?.activityExecution) ??
-    (association?.nodeId ? executableGraph?.factsByNodeId.get(association.nodeId) : undefined);
-  return getIncidentActivityLabel(association?.activityExecution ?? activityFacts, activityCatalog, activityFacts?.presentation) ?? incident.failureType;
-}
-
-function IncidentDetailsDialog({ incident, context, summary, guidance, onOpenDefinition, definitionAccess, onClose, actions, incidentRootCauseProviders = [] }: {
+function IncidentDetailsDialog({ incident, context, summary, onOpenDefinition, definitionAccess, onClose, incidentRootCauseProviders = [] }: {
   incident: IncidentStateSummary;
   context?: StudioEndpointContext;
   summary?: WorkflowInstanceSummary | null;
-  guidance?: ReturnType<OperatorActionsApi["guidanceForIncident"]>;
   onOpenDefinition?(definitionId: string): void;
   definitionAccess?: DefinitionAccessObservation;
   onClose(): void;
-  actions?: ReactNode;
   incidentRootCauseProviders?: StudioIncidentRootCauseProviderContribution[];
 }) {
   useStudioTimeZone();
@@ -3321,8 +3103,7 @@ function IncidentDetailsDialog({ incident, context, summary, guidance, onOpenDef
           />
           {copyStatus ? <p className="wf-copy-status" role="status">{copyStatus}</p> : null}
         </div>
-        {actions}
-        {guidance ? <IncidentNextStep context={context} summary={summary} incident={incident} guidance={guidance} onOpenDefinition={onOpenDefinition} definitionAccess={definitionAccess} /> : null}
+        <IncidentNextStep context={context} summary={summary} incident={incident} onOpenDefinition={onOpenDefinition} definitionAccess={definitionAccess} />
         <IncidentTechnicalContent incident={incident} />
       </div>
     </StudioDialog>

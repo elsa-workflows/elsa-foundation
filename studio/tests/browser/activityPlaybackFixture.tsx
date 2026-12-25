@@ -24,13 +24,12 @@ window.__activityPlaybackFixture = controls;
 
 function pageAt(position: number): PlaybackPage {
   const start = Math.floor(position / 50) * 50;
-  const unavailable = scenario === "gap" || scenario === "unavailable" || scenario === "disabled" || scenario === "uncaptured" || scenario === "unknown-coverage" || scenario === "unknown-reason";
-  return { state: unavailable ? "unavailable" : scenario === "partial" ? "partial" : "available", reason: scenario === "partial" ? "retained-prefix-purged" : scenario === "unknown-reason" ? "__proto__" : scenario === "gap" ? "history-gap-unlocated" : unavailable ? "occurrence-recording-unavailable" : null,
+  const unavailable = scenario === "unavailable" || scenario === "unknown-reason";
+  return { state: unavailable ? "unavailable" : "partial", reason: scenario === "partial" ? "retained-prefix-purged" : scenario === "unknown-reason" ? "__proto__" : unavailable ? "occurrence-recording-unavailable" : "capture-not-from-start",
     sequenceToken: unavailable ? null : "fixture-frozen-window", upperSequence: "210", retainedAfterSequence: scenario === "partial" ? "5" : "0",
     totalCount: unavailable || scenario === "unknown" ? null : String(count), selectedPosition: unavailable || !count ? null : String(position),
     readAt: "2026-11-14T06:00:00Z", hasNewerHistory: false,
-    coverage: { state: scenario === "unknown-coverage" ? "__proto__" : (scenario === "gap" || scenario === "partial") ? "partial" : scenario === "disabled" || scenario === "uncaptured" ? scenario : "captured", supportedKinds: ["ActivityCompleted"], capturedFromStart: true, hasGaps: scenario === "gap",
-      firstSequence: scenario === "partial" ? "6" : "1", lastSequence: "210", settledSequence: "210", purgedThroughSequence: scenario === "partial" ? "5" : "0" },
+    coverage: { state: "partial", lastSequence: "210", purgedThroughSequence: scenario === "partial" ? "5" : "0" },
     items: unavailable ? [] : Array.from({ length: Math.max(0, Math.min(50, count - start)) }, (_, offset) => {
       const ordinal = start + offset;
       return { workflowExecutionId: "fixture-run", activityExecutionId: `fixture-execution-${ordinal}`, executableNodeId: `repeated-${ordinal % 3}`,

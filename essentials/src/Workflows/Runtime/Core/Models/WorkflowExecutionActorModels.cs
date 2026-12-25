@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Constants;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 
-/// <summary>Immutable provider-neutral partition identity transported with an execution command.</summary>
+/// <summary>The storage partition a run belongs to.</summary>
 public sealed record WorkflowExecutionPartition
 {
     public const string DefaultValue = "default";
@@ -19,52 +19,6 @@ public sealed record WorkflowExecutionPartition
     }
 
     public string Value { get; }
-}
-
-public sealed class WorkflowExecutionCommandEnvelope
-{
-    public WorkflowExecutionCommandEnvelope(
-        string envelopeId,
-        string workflowExecutionId,
-        WorkflowExecutionCommand command,
-        string idempotencyKey,
-        WorkflowExecutionCommandDeliveryMode deliveryMode,
-        DateTimeOffset enqueuedAt,
-        long? sequence = null,
-        IReadOnlyDictionary<string, string>? metadata = null,
-        WorkflowExecutionPartition? partition = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(envelopeId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(workflowExecutionId);
-        ArgumentNullException.ThrowIfNull(command);
-        ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
-
-        if (sequence < 0)
-            throw new ArgumentOutOfRangeException(nameof(sequence), "Command delivery sequence cannot be negative.");
-
-        if (!string.Equals(workflowExecutionId, command.WorkflowExecutionId, StringComparison.Ordinal))
-            throw new ArgumentException("Envelope workflow execution ID must match the command workflow execution ID.", nameof(workflowExecutionId));
-
-        EnvelopeId = envelopeId;
-        Command = command;
-        WorkflowExecutionId = workflowExecutionId;
-        IdempotencyKey = idempotencyKey;
-        DeliveryMode = deliveryMode;
-        Sequence = sequence;
-        EnqueuedAt = enqueuedAt;
-        Metadata = RuntimeModelMetadata.Snapshot(metadata);
-        Partition = partition ?? new WorkflowExecutionPartition(WorkflowExecutionPartition.DefaultValue);
-    }
-
-    public string EnvelopeId { get; }
-    public WorkflowExecutionCommand Command { get; }
-    public string WorkflowExecutionId { get; }
-    public string IdempotencyKey { get; }
-    public WorkflowExecutionCommandDeliveryMode DeliveryMode { get; }
-    public long? Sequence { get; }
-    public DateTimeOffset EnqueuedAt { get; }
-    public IReadOnlyDictionary<string, string> Metadata { get; }
-    public WorkflowExecutionPartition Partition { get; }
 }
 
 public sealed class WorkflowExecutionCommandDispatchResult
@@ -197,12 +151,6 @@ public enum WorkflowExecutionActorCapabilities
     LeaseFencing = 1 << 2,
     DurableTimers = 1 << 3,
     Passivation = 1 << 4
-}
-
-public enum WorkflowExecutionCommandDeliveryMode
-{
-    AtMostOnce,
-    AtLeastOnce
 }
 
 public enum WorkflowExecutionCommandDispatchStatus

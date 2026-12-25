@@ -35,37 +35,6 @@ internal sealed class RuntimeProblemsAttribute(string operation) : Attribute, IE
         builder.WithMetadata(new RuntimeProblemShapeMetadata(operation, NotFoundArms, ExecutableArms, ArgumentDetail));
 }
 
-/// <summary>The alteration problem family (fixed code/message/status tuples as plain JSON).</summary>
-internal sealed class AlterationProblemShapeMetadata(string operation, string argumentCode, string argumentMessage, bool entityNotFoundArm, bool submit)
-{
-    public string Operation { get; } = operation;
-    public string ArgumentCode { get; } = argumentCode;
-    public string ArgumentMessage { get; } = argumentMessage;
-
-    /// <summary>Maps <c>EntityNotFoundException</c> to a bare 404; the cancel ladder had no such arm.</summary>
-    public bool EntityNotFoundArm { get; } = entityNotFoundArm;
-
-    /// <summary>The submission ladder: admission backpressure, idempotency conflict, and 422 arms.</summary>
-    public bool Submit { get; } = submit;
-}
-
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-internal sealed class AlterationProblemsAttribute(string operation, string argumentCode, string argumentMessage) : Attribute, IEndpointConventionAttribute
-{
-    public bool EntityNotFoundArm { get; set; }
-
-    public void Apply(IEndpointConventionBuilder builder) =>
-        builder.WithMetadata(new AlterationProblemShapeMetadata(operation, argumentCode, argumentMessage, EntityNotFoundArm, submit: false));
-}
-
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-internal sealed class AlterationSubmitProblemsAttribute : Attribute, IEndpointConventionAttribute
-{
-    public void Apply(IEndpointConventionBuilder builder) =>
-        builder.WithMetadata(new AlterationProblemShapeMetadata(
-            "submitting runtime alteration plan", "InvalidIdempotencyKey", "The alteration request is invalid.", entityNotFoundArm: false, submit: true));
-}
-
 /// <summary>The activity-inspection problem family (bare problem+json with trace id and error codes).</summary>
 internal sealed class ActivityInspectionProblemShapeMetadata(string operation, bool history = false)
 {

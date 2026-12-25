@@ -8,8 +8,8 @@ evidence APIs. The seed (owner_resources.seed_faulted_run) publishes and execute
   "canary absent" check vacuous, so the case selects the test-only host seam QualificationRunCapture first: it captures
   sensitive activity inputs as full payloads, and the driver requires the run API to report the canary input captured before
   it checks that Weaver withholds it;
-- a Run that is still in progress: an Event that does not start the workflow. The runtime keeps the Run Running and suspends
-  the Event's activity execution on its bookmark (Suspended, BookmarkWaiting), the waiting signal the seed settles on.
+- a Run that is still in progress: an Event that does not start the workflow. The runtime keeps the Run Running with the
+  Event's activity execution Running, the waiting signal the seed settles on.
 
 Native controls, each a fresh session and turn:
 - explain-fault: the run page's workflows.run reference (the faulted Run, the Fault's activity execution selected) is admitted
@@ -20,7 +20,7 @@ Native controls, each a fresh session and turn:
 - explain-activity: the Write Line's activity execution selected: its captured sensitive input is disclosed only as withheld,
   never as a value, and listed as withheld; its state view is withheld too (the activity has a sensitive input);
 - in-progress: the waiting Run is attributed to its read time (readAt, inProgress, the attribution sentence) and its
-  selected execution's bookmarks are the run API's;
+  selected execution is the run API's;
 - not-permitted: an actor with runtime read and structure inspection but no value inspection reads incident messages as the
   run API's redaction, listed as not permitted, and no value;
 - controls-refused: a build-mode, full-auto turn asking to retry, cancel and delete with only the Run in context: the engine
@@ -178,7 +178,7 @@ def require_run_context(item, attachment, run, selected=None):
 
 def require_run_result(data, run, *, selected=None, payloads=None, permitted=True):
     """The tool's read equals the run API's: instance, incidents, activity executions and the selected execution's
-    incidents, bookmarks and value evidence, each value disclosed as its evidence determines."""
+    incidents and value evidence, each value disclosed as its evidence determines."""
     instance = run["instance"]["instance"]
     check(isinstance(data, dict) and data.get("readOnly") is True and data.get("workflowExecutionId") == instance["workflowExecutionId"]
           and isinstance(data.get("instance"), dict)
@@ -210,10 +210,8 @@ def require_run_result(data, run, *, selected=None, payloads=None, permitted=Tru
     detail, chosen = selected["detail"], data.get("selectedActivity") or {}
     check(chosen.get("activityExecutionId") == detail["activityExecutionId"] and (chosen.get("summary") or {}).get("status") == detail["status"],
           "The read selection is not the run API's activity execution")
-    check(sorted(row.get("incidentId") for row in chosen.get("incidents") or []) == sorted(row.get("incidentId") for row in detail.get("incidents") or [])
-          and sorted(row.get("bookmarkId") for row in chosen.get("bookmarks") or [])
-          == sorted((row.get("identity") or {}).get("bookmarkId") for row in detail.get("bookmarks") or []),
-          "The selected execution's incidents or bookmarks differ from the run API's")
+    check(sorted(row.get("incidentId") for row in chosen.get("incidents") or []) == sorted(row.get("incidentId") for row in detail.get("incidents") or []),
+          "The selected execution's incidents differ from the run API's")
     values = {row.get("evidenceId"): row for row in chosen.get("values") or []}
     evidence = {row["evidenceId"]: row for row in detail.get("valueSnapshots") or []}
     check(chosen.get("valuesTruncated") is False and sorted(values) == sorted(evidence), "The read value evidence differs from the run API's")
