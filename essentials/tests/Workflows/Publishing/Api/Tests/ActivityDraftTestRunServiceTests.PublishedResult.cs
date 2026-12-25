@@ -137,7 +137,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.Equal(1, kernel.DispatchCount);
     }
 
-    private sealed class PublishedTestRuntime(Exception? dispatchFailure = null) : ITestRunDispatcher, IWorkflowDirectTestRunDispatcher,
+    private sealed class PublishedTestRuntime(Exception? dispatchFailure = null) : ITestRunDispatcher,
         IPublishedActivityTestRunReader
     {
         public PublishedActivityTestRunEvidence? Evidence { get; set; }

@@ -400,19 +400,16 @@ public sealed partial class ActivityDraftTestRunServiceTests
                 new RuntimeOutputCaptureCompiler()),
             new WorkflowExecutableHasher(),
             artifacts,
-            publishedRuntime is null ? dispatcher : new RejectIfDispatched(),
+            dispatcher,
             WorkflowTestScopeStoreFactory.CreateInMemory(),
             new FixedPartitionAccessor(),
             receipts,
             new DefaultActivityDraftTestRunCancellationPolicy(),
-            null!,
             clock,
             rootWrites,
-            workflowExecutions: new UnobservedTestRunStore(),
-            versionPublications: publications,
-            publishedResults: publishedRuntime,
-            inputValidator: publishedRuntime is null ? null : new WorkflowExecutableInputValidator(TestWellKnownTypeRegistry.Create()),
-            directTestRuns: publishedRuntime,
+            publications,
+            publishedRuntime ?? new PublishedTestRuntime(),
+            new WorkflowExecutableInputValidator(TestWellKnownTypeRegistry.Create()),
             globalClrMaterials: shellCatalog);
         return new(service, draft, new(draft.Id, draft.Revision, "placement-fails"), receipts, dispatcher, templates, sourceReferences, artifacts, clock,
             rootTemplate, draftStore, publishedVersion);
@@ -694,20 +691,20 @@ public sealed partial class ActivityDraftTestRunServiceTests
         public WorkflowExecutionPartition Current { get; } = new(WorkflowExecutionPartition.DefaultValue);
     }
 
-    private interface ITestRunDispatcher : IWorkflowStartDispatcher
+    private interface ITestRunDispatcher : IWorkflowDirectTestRunDispatcher
     {
         bool WasCalled { get; }
         int DispatchCount { get; }
         WorkflowExecutionStartDispatchRequest? LastRequest { get; }
     }
 
-    private sealed class RejectIfDispatched : ITestRunDispatcher
+    private sealed class RejectIfDispatched : TestRunDispatcherStub, ITestRunDispatcher
     {
         public bool WasCalled { get; private set; }
         public int DispatchCount { get; private set; }
         public WorkflowExecutionStartDispatchRequest? LastRequest => null;
 
-        public ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(
+        public override ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(
             WorkflowExecutionStartDispatchRequest request,
             WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.Published,
             WorkflowExecutionCommandDispatchOptions? dispatchOptions = null,
@@ -719,13 +716,13 @@ public sealed partial class ActivityDraftTestRunServiceTests
         }
     }
 
-    private sealed class CapturingAcceptedDispatcher(IWorkflowExecutableStore executables, DateTimeOffset now) : ITestRunDispatcher
+    private sealed class CapturingAcceptedDispatcher(IWorkflowExecutableStore executables, DateTimeOffset now) : TestRunDispatcherStub, ITestRunDispatcher
     {
         public bool WasCalled => DispatchCount > 0;
         public int DispatchCount { get; private set; }
         public WorkflowExecutionStartDispatchRequest? LastRequest { get; private set; }
 
-        public async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(
+        public override async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(
             WorkflowExecutionStartDispatchRequest request,
             WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.Published,
             WorkflowExecutionCommandDispatchOptions? dispatchOptions = null,
@@ -733,7 +730,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         {
             DispatchCount++;
             LastRequest = request;
-            var executionId = request.WorkflowExecutionId ?? throw new InvalidOperationException("The test run execution ID is required.");
+            var executionId = request.TestScope!.ScopeId;
             var executable = await executables.FindAsync(request.ArtifactId, cancellationToken)
                              ?? throw new InvalidOperationException("The persisted Test Run wrapper was not found.");
             return new WorkflowExecutionStartDispatchResult(

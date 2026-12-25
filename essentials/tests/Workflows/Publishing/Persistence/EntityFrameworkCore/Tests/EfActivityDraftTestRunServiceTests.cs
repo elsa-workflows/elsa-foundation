@@ -15,6 +15,7 @@ using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Publishing.Services;
+using Elsa.Workflows.Publishing.Api.Tests.Support;
 using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -42,7 +43,13 @@ public sealed class EfActivityDraftTestRunServiceTests : IAsyncLifetime
     private SqliteTestDatabase publishing = null!, design = null!, runtime = null!;
     private readonly TestClock clock = new();
     private readonly StartActivityDraftTestRun request = new("draft-1", 4, "source-handoff");
-    private static readonly ExecutableActivityTemplate Template = ActivityPublicationTestMaterial.Commit().ExecutableTemplate;
+    private static readonly ExecutableActivityTemplate Template = new(
+        "activity-template-graph", "sha256:" + new string('a', 64),
+        new("boundary", "boundary", "test.graph", "1",
+            new(WellKnownRuntimeActivityConsumers.GraphActivity, "1", ActivityPublicationTestMaterial.Json("{}")),
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>()),
+        new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [], "provider-fingerprint", new Dictionary<string, string>(),
+        DateTimeOffset.UnixEpoch);
 
     public async Task InitializeAsync()
     {
@@ -184,9 +191,10 @@ public sealed class EfActivityDraftTestRunServiceTests : IAsyncLifetime
                     new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(SerializationServices.TypeRegistry()),
                     new RuntimeOutputCaptureCompiler()),
                 new Elsa.Workflows.Publishing.Services.WorkflowExecutableHasher(), Artifacts, Dispatcher,
-                WorkflowTestScopeStoreFactory.CreateInMemory(), new Partition(), Receipts, new UnobservedTestRunStore(),
-                null!, new DefaultActivityDraftTestRunCancellationPolicy(), null!, null!, clock,
-                new WorkflowExecutableRootWriteLeaseManager(Artifacts, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), clock));
+                WorkflowTestScopeStoreFactory.CreateInMemory(), new Partition(), Receipts, new DefaultActivityDraftTestRunCancellationPolicy(), clock,
+                new WorkflowExecutableRootWriteLeaseManager(Artifacts, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), clock),
+                (IActivityDefinitionVersionPublicationStore)definitions, new NoEvidence(),
+                new WorkflowExecutableInputValidator(SerializationServices.TypeRegistry()));
         }
         public RuntimeDbContext Runtime { get; }
         public EfWorkflowExecutableStore Artifacts { get; }
@@ -205,10 +213,15 @@ public sealed class EfActivityDraftTestRunServiceTests : IAsyncLifetime
     }
     private sealed class Authorization : IActivityPublishingAuthorizationContext { public string? TenantId => null; public bool CanAccessTenant(string? tenantId) => tenantId is null; }
     private sealed class Partition : IWorkflowExecutionPartitionAccessor { public WorkflowExecutionPartition Current => new(WorkflowExecutionPartition.DefaultValue); }
-    private sealed class RecordingDispatcher : IWorkflowStartDispatcher
+    private sealed class NoEvidence : IPublishedActivityTestRunReader
+    {
+        public ValueTask<PublishedActivityTestRunEvidence?> ReadAsync(WorkflowTestScopeRecord scope, ActivityTestRunSource source,
+            CancellationToken cancellationToken = default) => ValueTask.FromResult<PublishedActivityTestRunEvidence?>(null);
+    }
+    private sealed class RecordingDispatcher : TestRunDispatcherStub
     {
         public int Calls { get; private set; }
-        public ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request, WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.Published,
+        public override ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request, WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.Published,
             WorkflowExecutionCommandDispatchOptions? dispatchOptions = null, CancellationToken cancellationToken = default)
         { Calls++; throw new InvalidOperationException("Recording dispatcher acknowledgement unavailable; no workflow executes."); }
     }
