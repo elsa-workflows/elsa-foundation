@@ -1,7 +1,8 @@
 {
-  "plugins": ["./stylelint/no-raw-color-literal.mjs"],
+  "plugins": ["./stylelint/no-raw-color-literal.mjs", "./stylelint/studio-tokens.mjs"],
   "rules": {
-    "elsa/no-raw-color-literal": [true, { "ignoreSelectors": ["/console-stream-ansi/"] }]
+    "elsa/no-raw-color-literal": [true, { "ignoreSelectors": ["/console-stream-ansi/"] }],
+    "elsa/studio-tokens": true
   },
   "ignoreFiles": ["**/node_modules/**", "**/dist/**", "**/wwwroot/**", "**/Elsa.Studio.Hosting/Client/**"]
 }

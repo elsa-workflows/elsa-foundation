@@ -16,6 +16,8 @@ internal sealed class EventStartRegistrationEntity
 {
     [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
     [MaxLength(KeyLength.Name)] public string Slot { get; set; } = "";
+    /// <summary>The registration's place among those of its slot, which are always written together. A node can have several.</summary>
+    public int Ordinal { get; set; }
     [MaxLength(KeyLength.Name)] public string Node { get; set; } = "";
     [MaxLength(KeyLength.EventKey)] public string Key { get; set; } = "";
     public string Authority { get; set; } = "";

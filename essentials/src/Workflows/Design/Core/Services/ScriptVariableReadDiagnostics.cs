@@ -4,17 +4,13 @@ namespace Elsa.Workflows.Design.Core.Services;
 
 /// <summary>
 /// The stable diagnostic codes of script variable reads (spec 1222, data model "Diagnostics"). <c>VF-READ-001</c>, a
-/// computed name that matches nothing at run time, is recorded on the input snapshot's computed read. No code is
-/// reserved for a possibly protected or transient candidate: an authored variable declaration can be neither today, so a
+/// computed name that matches nothing at run time, is recorded on the input snapshot's computed read. A
 /// computed read is checked for the variable it actually reads, at run time.
 /// </summary>
 public static class ScriptVariableReadDiagnostics
 {
     /// <summary>A literal name resolves to no visible declaration (FR-012, FR-023): publication is refused.</summary>
     public const string UnresolvedLiteralRead = "VF-READ-002";
-
-    /// <summary>A literal name resolves to a transient variable (FR-017): publication is refused.</summary>
-    public const string TransientLiteralRead = "VF-READ-003";
 
     /// <summary>A script reads variables by a computed or opaque name; the message lists its candidates (FR-009).</summary>
     public const string ComputedReadReported = "VF-READ-004";
@@ -31,9 +27,6 @@ public static class ScriptVariableReadDiagnostics
     /// <summary>A script body writes, by a literal name, a variable no visible scope declares (spec 1231 FR-020): publication is refused.</summary>
     public const string UndeclaredLiteralWrite = "VF-WRITE-002";
 
-    /// <summary>A script body writes a transient variable by a literal name (spec 1231 FR-020): publication is refused.</summary>
-    public const string TransientLiteralWrite = "VF-WRITE-003";
-
     /// <summary>A script body assigns, or assigns into, a loop item or index by a literal name (spec 1231 FR-020): publication is refused.</summary>
     public const string ReadOnlyLiteralWrite = "VF-WRITE-004";
 
@@ -49,7 +42,6 @@ public static class ScriptVariableReadDiagnostics
         code switch
         {
             UndeclaredLiteralWrite => "but no variable with that name is visible from the node. A script never creates a variable: declare it on the workflow or an enclosing container, or correct the name.",
-            TransientLiteralWrite => "which is transient: a script cannot write it. Make the variable durable or write it from a C# activity.",
             ReadOnlyLiteralWrite => "which is a loop item or index and is read-only. Copy it into a declared variable and change that.",
             _ => "which is refused."
         };

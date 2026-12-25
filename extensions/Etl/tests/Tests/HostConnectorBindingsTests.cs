@@ -1,7 +1,6 @@
 using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Runtime;
-using Elsa.Etl.Runtime.Bindings;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Etl.Tests;

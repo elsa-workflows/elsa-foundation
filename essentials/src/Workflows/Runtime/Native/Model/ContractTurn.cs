@@ -28,6 +28,7 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     public long Now => turn.Now;
     public long StepTime => stepClock is null ? Now : Now + (long)stepClock.GetElapsedTime(_startedAt).TotalMilliseconds;
     public NativeState State => (NativeState)turn.State;
+    public object? Memory { get => turn.Memory; set => turn.Memory = value; }
     public object? Ambient => turn.Ambient;
     public IReadOnlyList<Contract.Message> Items => turn.Inbox;
     public IReceiptClock Clock { get; } = new ModelReceiptClock(turn.Now, endedAt);
@@ -119,6 +120,7 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     }
     public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) => turn.SetStatus(status, subStatus, output);
     public void SetChildNoticeMetadata(string metadata) => turn.SetChildNoticeMetadata(metadata);
+    public void RecordOutput(JsonNode output) => turn.RecordOutput(output);
     public void SetLabel(string name, string? value) => turn.SetLabel(name, value);
     public bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) =>
         turn.TrySetCorrelationAndInstanceName(correlationId, instanceName);

@@ -75,7 +75,7 @@ internal sealed partial class PublishedNativeFixture
         await using var module = new ServiceCollection().AddActivity<WriteLine>().BuildServiceProvider();
         var row = Assert.Single(await new ClrActivityReconciliationSource(
             Options.Create(new ClrReconciliationOptions()), module.GetRequiredService<IActivityRegistry>()).Read(CancellationToken.None));
-        var output = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
+        var output = new RuntimeOutputCaptureCompiler();
         var nodes = new ExecutableNodeCompiler(Service<IActivityStructureService>(), types, new RuntimeInputBindingCompiler(types), output);
         var publications = Service<IActivityDefinitionVersionPublicationStore>();
         var command = new EfSourceActivityPublicationCommand(new EfExecutableActivityTemplateStore(Runtime, new Accessor(), new Cursor()), References, publications, new Accessor());
@@ -170,7 +170,7 @@ internal sealed partial class PublishedNativeFixture
         var compiler = new ActivityTemplateCompiler(new ActivityTemplateProviderCompilerRegistry([provider]), new ActivityTemplateDependencyDiscovererRegistry([provider]),
             stores, stores, templates, new AcceptAllActivityTemplateAdmissionPolicy(), TimeProvider.System, [provider], Service<IActivityDataSelectionAnalyzer>(), structures);
         var inputs = new RuntimeInputBindingCompiler(types);
-        var outputs = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
+        var outputs = new RuntimeOutputCaptureCompiler();
         var command = new EfSourceActivityPublicationCommand(templates, References, stores, access);
         return await new SourceOwnedActivityVersionPublisher(command, stores, new ExecutableNodeCompiler(structures, types, inputs, outputs), TimeProvider.System,
                 NullLogger<SourceOwnedActivityVersionPublisher>.Instance, [provider], compiler, new AcceptingValidator(), readiness: new AlwaysReady())

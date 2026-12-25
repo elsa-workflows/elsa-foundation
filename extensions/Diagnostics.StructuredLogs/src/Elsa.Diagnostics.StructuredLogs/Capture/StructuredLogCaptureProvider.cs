@@ -1,5 +1,6 @@
-using Elsa.Diagnostics.StructuredLogs.Core.Contracts;
-using Elsa.Diagnostics.StructuredLogs.Core.Options;
+using Elsa.Diagnostics.StructuredLogs.Core;
+using Elsa.Diagnostics.StructuredLogs.Core.Sources;
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;

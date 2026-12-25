@@ -137,7 +137,7 @@
   overflow-wrap: anywhere;
 }
 
-html:not([data-workspace-style]) .wf-page--executable-inspector > .wf-executable-workbench {
+.wf-page--executable-inspector > .wf-executable-workbench {
   margin: 0 20px 16px;
   border: 1px solid var(--studio-edge-subtle);
   border-radius: var(--studio-radius-lg);
@@ -177,7 +177,7 @@ html:not([data-workspace-style]) .wf-page--executable-inspector > .wf-executable
     display: none;
   }
 
-  html:not([data-workspace-style]) .wf-page--executable-inspector > .wf-executable-workbench {
+  .wf-page--executable-inspector > .wf-executable-workbench {
     margin: 0 6px 6px;
   }
 }

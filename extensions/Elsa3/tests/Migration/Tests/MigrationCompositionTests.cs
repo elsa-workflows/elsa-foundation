@@ -322,7 +322,7 @@ public sealed class MigrationCompositionTests
     /// <summary>The Tasks feature's internal start options, read by name: the CLI sets <c>StartupTasksOnly</c> (T009a).</summary>
     private static bool StartupTasksOnly(IServiceProvider services)
     {
-        var optionsType = Type.GetType("Elsa.Tasks.Options.TaskStartOptions, Elsa.Tasks", throwOnError: true)!;
+        var optionsType = Type.GetType("Elsa.Tasks.TaskStartOptions, Elsa.Tasks", throwOnError: true)!;
         var options = services.GetRequiredService(typeof(IOptions<>).MakeGenericType(optionsType));
         var value = options.GetType().GetProperty(nameof(IOptions<object>.Value))!.GetValue(options)!;
         return (bool)optionsType.GetProperty("StartupTasksOnly")!.GetValue(value)!;

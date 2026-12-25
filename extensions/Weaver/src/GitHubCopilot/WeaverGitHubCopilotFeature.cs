@@ -1,6 +1,4 @@
 using CShells.Features;
-using Elsa.Weaver.GitHubCopilot.Extensions;
-using Elsa.Weaver.GitHubCopilot.Options;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.Extensions.DependencyInjection;
 

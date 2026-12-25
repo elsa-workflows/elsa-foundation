@@ -13,7 +13,7 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md)
 
 ## Phase 2: kernel host
 
-- [x] T006 Remove the four refusals from `NativeActivityShapes`; state the correlated-publish limit (FR-001, FR-008)
+- [x] T006 Remove the four refusals from `NativeActivityShapes` (FR-001)
 
 ## Phase 3: tests and wrap-up
 

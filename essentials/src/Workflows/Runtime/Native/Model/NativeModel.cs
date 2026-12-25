@@ -139,6 +139,8 @@ public class NativeExecutionOptions
     public INativeScripts? Scripts { get; init; }
     /// <summary>The host's evaluator for host expressions (JavaScript, Liquid); without it such a binding faults its activation.</summary>
     public INativeExpressions? Expressions { get; init; }
+    /// <summary>The host's storage drivers; a workflow that names one does not run without it.</summary>
+    public INativeValueStorage? ValueStorage { get; init; }
     // The host guarantees that its input bindings may repeat as a whole before a successful snapshot.
     internal bool RepeatableRegisteredInputs { get; init; }
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
@@ -319,6 +321,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             await RunTurnAsync();
             await DeliverCancellationNoticesAsync();
+            PruneVariableVersions();
+            await KeepStoredValuesAsync();
         }
         catch
         {
@@ -327,7 +331,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             catch (Exception) { /* the turn already failed */ }
             throw;
         }
-        PruneVariableVersions();
         await CloseExpressionsAsync();
     }
 
@@ -345,6 +348,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             _incompatibleCheckpoint = true;
             mismatchEnded = EndOnSavedStateMismatch(mismatched);
         }
+        else await RestoreStoredValuesAsync();
         foreach (var message in turn.Items)
             if (HandlesMetadata(message.Kind)) turn.Hold(message);
             else if (!mismatchEnded) Accept(message);
@@ -354,9 +358,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             if (turn.Items.Any(message => HandlesMetadata(message.Kind))) turn.SendToSelf(NativeKinds.Continue);
             return;
         }
-        if (_retryAccepted) turn.SendToSelf(NativeKinds.Continue);
+        FaultNotStartedOver();
+        if (_retryAccepted) ContinueBurst();
         else { await DrainAsync(); if (!_checkpointRequested) DrainInputs(); }
-        if (_checkpointRequested) turn.SendToSelf(NativeKinds.Continue);
+        if (_checkpointRequested) ContinueBurst();
         FinishSignals();
         if (turn.Items.Any(message => HandlesMetadata(message.Kind))) turn.SendToSelf(NativeKinds.Continue);
     }
@@ -491,7 +496,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             // Durable: a boundary after every activity. Balanced and Ephemeral: one turn until all waits or ends (capped).
             if ((Durable && _executed > 0) || options.SelfSends && _executed >= options.MaxActivitiesPerTurn)
             {
-                turn.SendToSelf(NativeKinds.Continue);
+                ContinueBurst();
                 return;
             }
             if (!options.SelfSends && BurstLimit() is { } limit)
@@ -506,7 +511,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 // Not replay-safe: commit the attempt first, run it in the next turn. After a crash the row says it may have run.
                 work.Attempt = 1;
                 turn.RecordFrameScheduled(work.Frame, work.Attempt);
-                turn.SendToSelf(NativeKinds.Continue);
+                ContinueBurst();
                 return;
             }
             if (Has(NativeFlaw.InFlightInMemory) && Durable) work.Gone = true;     // MUTATION: dequeued in memory only; the commit still carries it
@@ -1244,7 +1249,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 turn.SendToSelf(NativeKinds.LocalKey, new LocalKeyPublished(published.Key, published.Payload));
                 break;
             case PublishKeyEffect published:
-                turn.Publish(published.Key, published.Payload?.ToJsonString(), options.EventWindow);
+                foreach (var (key, payload) in published.Publications()) turn.Publish(key, payload, options.EventWindow);
                 break;
             case DispatchEffect d:
             {
@@ -1367,6 +1372,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 };
                 // A selection of several outcomes, or none, is reported whole beside the first.
                 if (outcomes is not null) tested["outcomes"] = new JsonArray([.. outcomes.Select(name => (JsonNode?)JsonValue.Create(name))]);
+                if (_wf.Root.ResultStorage is { Count: > 0 } stored && tested["outputs"] is JsonObject outputs)
+                {
+                    var recorded = tested.DeepClone();
+                    recorded["outputs"] = stored.ContainsKey("") ? new JsonObject() : Recordable(outputs, stored);
+                    turn.RecordOutput(recorded);
+                }
                 End(Contract.ActorStatus.Finished, null, tested);
             }
             else
@@ -1581,7 +1592,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             End(Contract.ActorStatus.Faulted, fault.Code, Values.From(fault));
             return;
         }
-        End(Contract.ActorStatus.Finished, null, _s.Variables.GetValueOrDefault("output"));
+        var output = _s.Variables.GetValueOrDefault("output");
+        if (_wf.OutputStorage.Count != 0 && output is JsonObject outputs) turn.RecordOutput(Recordable(outputs, _wf.OutputStorage));
+        // A copy, because the values the state does not keep leave its own output before the state is saved.
+        End(Contract.ActorStatus.Finished, null, _keepsStoredValues ? output?.DeepClone() : output);
     }
 
     private void End(Contract.ActorStatus status, string? subStatus, JsonNode? output)

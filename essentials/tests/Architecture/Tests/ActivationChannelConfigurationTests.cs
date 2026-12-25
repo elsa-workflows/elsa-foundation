@@ -1,4 +1,3 @@
-using System.Reflection;
 using CShells.Features;
 using CShells.Features.Validation;
 using Elsa.Workflows.Runtime.ActivationChannels;

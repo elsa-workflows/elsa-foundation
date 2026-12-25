@@ -280,9 +280,9 @@ internal sealed class PostgresStartTargetStatements : CommonStartTargetStatement
 
     internal override Task<int> InsertRegistrationsAsync(KernelDb db, string tenant, string slot, string envelope, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "elsa_engine_event_start_registration" ("Tenant", "Slot", "Node", "Key", "Authority")
-            SELECT {tenant}, {slot}, row."Node", row."Key", row."Authority"
-            FROM jsonb_to_recordset({envelope}::jsonb) row("Node" text, "Key" text, "Authority" text)
+            INSERT INTO "elsa_engine_event_start_registration" ("Tenant", "Slot", "Ordinal", "Node", "Key", "Authority")
+            SELECT {tenant}, {slot}, row."Ordinal", row."Node", row."Key", row."Authority"
+            FROM jsonb_to_recordset({envelope}::jsonb) row("Ordinal" integer, "Node" text, "Key" text, "Authority" text)
             """, token);
 }
 
@@ -320,8 +320,8 @@ internal sealed class SqliteStartTargetStatements : CommonStartTargetStatements
 
     internal override Task<int> InsertRegistrationsAsync(KernelDb db, string tenant, string slot, string envelope, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "elsa_engine_event_start_registration" ("Tenant", "Slot", "Node", "Key", "Authority")
-            SELECT {tenant}, {slot}, json_extract(row.value, '$.Node'), json_extract(row.value, '$.Key'), json_extract(row.value, '$.Authority')
+            INSERT INTO "elsa_engine_event_start_registration" ("Tenant", "Slot", "Ordinal", "Node", "Key", "Authority")
+            SELECT {tenant}, {slot}, json_extract(row.value, '$.Ordinal'), json_extract(row.value, '$.Node'), json_extract(row.value, '$.Key'), json_extract(row.value, '$.Authority')
             FROM json_each({envelope}) row
             """, token);
 }

@@ -1,5 +1,6 @@
-using Elsa.Diagnostics.StructuredLogs.Core.Contracts;
-using Elsa.Diagnostics.StructuredLogs.Core.Models;
+using Elsa.Diagnostics.StructuredLogs.Core;
+using Elsa.Diagnostics.StructuredLogs.Core.Live;
+using Elsa.Diagnostics.StructuredLogs.Core.Storage;
 
 namespace Elsa.Diagnostics.StructuredLogs.Storage;
 

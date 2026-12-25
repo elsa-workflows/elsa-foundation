@@ -1,7 +1,7 @@
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Core.Services;
-using Elsa.Weaver.Services;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Contributions;
+using Elsa.Weaver.Core.Tools;
+using Elsa.Weaver.Tools;
 
 namespace Elsa.Weaver.Tests;
 

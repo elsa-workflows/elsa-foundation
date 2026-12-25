@@ -1,5 +1,6 @@
 extern alias PublicationValues;
 
+using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -126,6 +127,7 @@ public static partial class NativeExecutableMapper
         ArgumentNullException.ThrowIfNull(capabilities);
         try
         {
+            RequireStorageDrivers(executable, capabilities);
             if (activityRegistry is not null && InstalledActivityTestRefusal(executable, activityRegistry) is { } unavailable)
                 return RefusedInstalledActivityTest(executable, definition, unavailable);
 
@@ -142,6 +144,10 @@ public static partial class NativeExecutableMapper
                     ExecutableSelection = JsonSerializer.Serialize(executable.Identity),
                     UndefinedAsNull = executable.ValuePolicies.UndefinedAsNull,
                     VariableLabels = mapping.VariableLabels(),
+                    VariableStorage = mapping.VariableStorage(),
+                    StoredInputs = mapping.StoredInputs(),
+                    OutputStorage = (executable.OutputStorageDrivers ?? ReadOnlyDictionary<string, string>.Empty)
+                        .ToDictionary(output => output.Key, output => Mapping.StorageOf(output.Value)!, StringComparer.Ordinal),
                     Recording = executable.ValueRecording is { } recording ? new(recording.RetentionDays) : null,
                     DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
                     IncidentStrategy = IncidentStrategyOf(executable, executable.RootActivity.ExecutableNodeId),
@@ -171,6 +177,16 @@ public static partial class NativeExecutableMapper
         {
             throw refused.Named(name);
         }
+    }
+
+    private static void RequireStorageDrivers(WorkflowExecutable executable, KernelHostCapabilities capabilities)
+    {
+        var missing = executable.StorageDriverRequirements.Select(requirement => requirement.DriverKey).FirstOrDefault(driver =>
+            driver is not (WellKnownRuntimeDurableValueStorageDrivers.Json or WellKnownRuntimeDurableValueStorageDrivers.Memory) &&
+            !capabilities.StorageDrivers.Contains(driver));
+        if (missing is not null)
+            throw NativeMappingRefusedException.Registration(executable.RootActivity.ExecutableNodeId,
+                $"This host has no storage driver '{missing}', which the workflow stores values with. Register one under that key, or republish the workflow with another.");
     }
 
     private static Dictionary<string, Registration> ResolveRegistrations(WorkflowExecutable executable,
@@ -336,7 +352,8 @@ public static partial class NativeExecutableMapper
     /// A GraphActivity's body sees only its boundary's inputs and variables. Inside it, a request read names a boundary
     /// input by its reference key (the Native input's name), and a workflow-scope variable read names a boundary variable.
     /// </summary>
-    private sealed record GraphScope(string Node, IReadOnlySet<string> Inputs, IReadOnlyDictionary<string, string> Variables);
+    private sealed record GraphScope(string Node, IReadOnlySet<string> Inputs, IReadOnlyDictionary<string, string> Variables,
+        IReadOnlyDictionary<string, Native.NativeValueStorage?> VariableStorage);
 
     private sealed partial class Mapping(WorkflowExecutable executable, KernelHostCapabilities capabilities,
         IReadOnlyDictionary<string, Registration>? registrations, KernelActivityRegistry? kernelRegistry,
@@ -411,6 +428,52 @@ public static partial class NativeExecutableMapper
                 variables[name] = InitialValue(declaration, root, Scope.Workflow);
             }
             return variables;
+        }
+
+        public IReadOnlyDictionary<string, Native.NativeValueStorage> VariableStorage() => executable.WorkflowVariables
+            .Select(declaration => (Name: NativeName(declaration.Name), Storage: StorageOf(declaration.StorageDriverKey)))
+            .Where(variable => variable.Storage is not null)
+            .ToDictionary(variable => variable.Name, variable => variable.Storage!, StringComparer.Ordinal);
+
+        public IReadOnlyDictionary<string, Native.NativeStoredInput> StoredInputs() => (executable.InputContract?.Inputs ?? [])
+            .Where(input => input.StorageDriverKey is not null)
+            .ToDictionary(input => input.Name, input => new Native.NativeStoredInput(StorageOf(input.StorageDriverKey)!,
+                input.DefaultValue is { } value ? JsonSerializer.SerializeToNode(value) : null), StringComparer.Ordinal);
+
+        /// <summary>Where a member with this storage driver key keeps its value; null where the run's own state does.</summary>
+        internal static Native.NativeValueStorage? StorageOf(string? driverKey) => driverKey switch
+        {
+            null or WellKnownRuntimeDurableValueStorageDrivers.Json => null,
+            WellKnownRuntimeDurableValueStorageDrivers.Memory => Native.NativeValueStorage.Memory,
+            _ => Native.NativeValueStorage.In(driverKey)
+        };
+
+        /// <summary>
+        /// Keeps the part of a node's result at <paramref name="path"/>, or with "" all of it, where the variable or output it
+        /// becomes keeps its value, so that the state holds no second copy. Of two parts where one holds the other, the outer
+        /// one is kept, and memory-only wins.
+        /// </summary>
+        private static void KeepResult(Native.Node node, string path, Native.NativeValueStorage? storage)
+        {
+            if (storage is null) return;
+            var kept = node.ResultStorage;
+            if (kept.Keys.FirstOrDefault(other => Holds(other, path)) is { } outer)
+            {
+                kept[outer] = Stricter(kept[outer], storage);
+                return;
+            }
+            foreach (var inner in kept.Keys.Where(other => Holds(path, other)).ToArray())
+            {
+                storage = Stricter(storage, kept[inner]);
+                kept.Remove(inner);
+            }
+            kept[path] = storage;
+
+            bool Holds(string outer, string inner) =>
+                outer == "" || outer == inner || node.Graph is null && inner.StartsWith(outer + ".", StringComparison.Ordinal);
+
+            static Native.NativeValueStorage Stricter(Native.NativeValueStorage one, Native.NativeValueStorage other) =>
+                other == Native.NativeValueStorage.Memory ? other : one;
         }
 
         private JsonNode? InitialValue(RuntimeVariableDeclaration declaration, string node, Scope scope)
@@ -870,7 +933,7 @@ public static partial class NativeExecutableMapper
                         "The composite's variable requires a protection policy this host cannot keep. Use an inline variable in this composite.");
                 var name = ContainerName(node.Id, declaration.VariableKey);
                 var material = JsonSerializer.SerializeToNode(declaration, JsonBaseline.Options)!;
-                variables.Add(name, new(material, InitialValue(declaration, node.Id, scope)));
+                variables.Add(name, new(material, InitialValue(declaration, node.Id, scope), StorageOf(declaration.StorageDriverKey)));
                 _mappedContainerLabels.Add(name, declaration.Name);
             }
             node.CompositeVariables = variables;
@@ -925,21 +988,27 @@ public static partial class NativeExecutableMapper
             node.Graph = new Native.GraphBoundary
             {
                 Inputs = [.. inputs.Select((input, index) => new Native.GraphInput(input.ReferenceKey, required.Contains(input.ReferenceKey),
-                    input.Default is { } fallback && (!node.Inputs.ContainsKey(input.ReferenceKey) || IsDirectGraphBinding(fallback.Syntax))
+                    // A supplied input needs its default only where a memory-only value starts over.
+                    input.Default is { } fallback && (!node.Inputs.ContainsKey(input.ReferenceKey) || IsDirectGraphBinding(fallback.Syntax) ||
+                        StorageOf(input.StorageDriverKey) == Native.NativeValueStorage.Memory)
                         ? GraphExpression(id, input.ReferenceKey, fallback, variableNames,
-                        outputs: false, input.Type, inputs.Take(index)) : null))],
+                        outputs: false, input.Type, inputs.Take(index)) : null, StorageOf(input.StorageDriverKey)))],
                 Variables = [.. variables.Select(variable => new Native.GraphVariable(variable.Name,
-                    variable.InitialValue is { } initial ? GraphExpression(id, variable.Name, initial, variableNames, outputs: false) : null))],
+                    variable.InitialValue is { } initial ? GraphExpression(id, variable.Name, initial, variableNames, outputs: false) : null,
+                    StorageOf(variable.StorageDriverKey)))],
                 Outputs = [.. (descriptor.Outputs ?? []).Select(output => new Native.GraphOutput(output.ReferenceKey,
                     mappings.TryGetValue(output.ReferenceKey, out var mapping) ? GraphExpression(id, output.ReferenceKey, mapping, variableNames,
                         outputs: true, output.Type, inputs) : null,
-                    requiredOutputs.Contains(output.ReferenceKey)))],
+                    requiredOutputs.Contains(output.ReferenceKey), StorageOf(output.StorageDriverKey)))],
                 OutcomeMappings = (descriptor.OutcomeMappings ?? []).ToDictionary(m => m.SourceOutcomeName, m => m.BoundaryOutcomeName, StringComparer.Ordinal),
                 CompleteOutcomes = (descriptor.CompleteOutcomes ?? []).ToDictionary(m => m.ReferenceKey, m => m.BoundaryOutcomeName, StringComparer.Ordinal),
             };
 
+            foreach (var output in node.Graph.Outputs) KeepResult(node, output.Name, output.Storage);
+
             // The body sees nothing outside its boundary, the loops around the GraphActivity included.
-            var body = new Scope(new GraphScope(id, inputKeys, variableNames), []);
+            var body = new Scope(new GraphScope(id, inputKeys, variableNames,
+                node.Graph.Variables.ToDictionary(variable => variable.Name, variable => variable.Storage, StringComparer.Ordinal)), []);
             node.Children.Add(MapNode(children.Take(entry), body));
         }
 
@@ -1071,10 +1140,6 @@ public static partial class NativeExecutableMapper
                 key.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(key.GetString()))
                 throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Name,
                     "This Set Output has no pinned output reference. Publish the reusable activity and workflow again.");
-            if (!descriptor.TryGetProperty("storageDriverKey", out var driver) ||
-                driver.ValueKind != JsonValueKind.String || !driver.ValueEquals(WellKnownRuntimeDurableValueStorageDrivers.Json))
-                throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
-                    $"This Set Output requires the '{WellKnownRuntimeDurableValueStorageDrivers.Json}' storage driver. Change the reusable output's storage driver.");
 
             var value = source.InputBindings[WorkflowIntrinsicInputKeys.Value];
             if (NeedsMoreThanWithholding(value.EffectivePolicy) || value.Literal is { } literal && NeedsMoreThanWithholding(literal.Policy))
@@ -1154,7 +1219,11 @@ public static partial class NativeExecutableMapper
                     throw NativeMappingRefusedException.Binding(id, capture.OutputName,
                         $"The output is captured into variable '{target}', which is neither a workflow variable nor a variable of the reusable activity this node is in. Capture it into a workflow variable.");
                 }
-                node.Captures[variable] = ResultPath(id, capture.OutputName, null, id, capture.OutputName).Path;
+                var path = ResultPath(id, capture.OutputName, null, id, capture.OutputName).Path;
+                node.Captures[variable] = path;
+                if (scope.Graph is null && executable.WorkflowVariables.FirstOrDefault(declaration => NativeName(declaration.Name) == variable) is { } captured)
+                    KeepResult(node, path, StorageOf(captured.StorageDriverKey));
+                else KeepResult(node, path, scope.Graph?.VariableStorage[variable]);
                 // The last capture into a variable is the one that writes it, and its plan the one that applies.
                 if (conversion is not null) node.CaptureConversions[variable] = conversion;
                 else node.CaptureConversions.Remove(variable);
@@ -1677,9 +1746,9 @@ public static partial class NativeExecutableMapper
         IReadOnlyList<string>? RequiredOutputReferenceKeys,
         IReadOnlyList<GraphOutcomeMappingPayload>? OutcomeMappings,
         IReadOnlyList<GraphCompleteOutcomePayload>? CompleteOutcomes);
-    private sealed record GraphInputPayload(string ReferenceKey, GraphExpressionPayload? Default, JsonElement Type, string? Name);
-    private sealed record GraphVariablePayload(string ReferenceKey, string Name, GraphExpressionPayload? InitialValue);
-    private sealed record GraphOutputPayload(string ReferenceKey, JsonElement Type);
+    private sealed record GraphInputPayload(string ReferenceKey, string? StorageDriverKey, GraphExpressionPayload? Default, JsonElement Type, string? Name);
+    private sealed record GraphVariablePayload(string ReferenceKey, string Name, string? StorageDriverKey, GraphExpressionPayload? InitialValue);
+    private sealed record GraphOutputPayload(string ReferenceKey, string? StorageDriverKey, JsonElement Type);
     private sealed record GraphOutputMappingPayload(string OutputReferenceKey, GraphExpressionPayload Source);
     private sealed record GraphOutcomeMappingPayload(string SourceOutcomeName, string BoundaryOutcomeName);
     private sealed record GraphCompleteOutcomePayload(string ReferenceKey, string BoundaryOutcomeName);

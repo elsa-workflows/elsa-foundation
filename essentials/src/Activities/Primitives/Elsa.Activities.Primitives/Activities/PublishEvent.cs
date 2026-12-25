@@ -13,8 +13,8 @@ namespace Elsa.Activities.Primitives.Activities;
 /// </summary>
 /// <remarks>
 /// The event is an effect of the step, so the kernel commits it with the step and delivers it after that commit. A
-/// nonblank <see cref="CorrelationId"/> narrows the send to waits that kept the same value (#1001) and starts no
-/// workflow, because starts listen on the event name alone (spec 1259). A null or blank value is a broadcast.
+/// nonblank <see cref="CorrelationId"/> narrows the send to waits that kept the same value (#1001) and becomes the
+/// correlation id of every workflow the event starts (spec 1259). A null or blank value is a broadcast.
 /// </remarks>
 [RefusesSecretBinding(nameof(EventName), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(CorrelationId), SecretBindingRefusalReason.PersistedByActivity)]
@@ -33,7 +33,7 @@ public sealed class PublishEvent : Activity<ActivityUnit>
 
     /// <summary>
     /// An optional correlation id that scopes matching Event wait resumes; null or blank preserves broadcast delivery.
-    /// A correlated publish starts no workflow (spec 1259).
+    /// A workflow the event starts gets it as its own correlation id.
     /// </summary>
     [ActivityInput(Key = nameof(CorrelationId))]
     public string? CorrelationId { get; set; }
@@ -53,8 +53,12 @@ public sealed class PublishEvent : Activity<ActivityUnit>
     protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         var correlation = EventTriggerIndex.NormalizeCorrelation(CorrelationId);
-        var key = correlation is null ? EventTriggerIndex.Key(EventName) : EventTriggerIndex.Key(EventName, correlation);
+        var name = EventTriggerIndex.Key(EventName);
         return ValueTask.FromResult(Complete(ActivityUnit.Value)
-            .With(new Effect.Publication(key, Payload) { LocalOnly = IsLocalEvent }));
+            .With(new Effect.Publication(correlation is null ? name : EventTriggerIndex.Key(EventName, correlation), Payload)
+            {
+                LocalOnly = IsLocalEvent,
+                Starts = correlation is null || IsLocalEvent ? null : new(name, correlation)
+            }));
     }
 }

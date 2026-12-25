@@ -283,6 +283,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                     Children: true, SelfSends: true, RequestWaits: true)
                 {
                     RequestEndpoints = ServesRequestEndpoints(sp),
+                    StorageDrivers = sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>().DriverKeys.ToHashSet(StringComparer.Ordinal),
                     SupportsExpressionLanguage = sp.GetRequiredService<PortableNativeExpressions>().SupportsLanguage
                 },
                 publicationScope: persistenceScope, requestIndexes: sp.GetKeyedServices<Elsa.Activities.ITriggerIndex>(
@@ -314,7 +315,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             return new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(), sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant, jobs,
-            sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
+            sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, valueRecording);
         });
         if (storage.ServesStandaloneSources)
             services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability, KernelStandaloneEventAvailability>();

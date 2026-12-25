@@ -1,8 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Serialization.Core;
-using Elsa.Studio.Dashboard.Core.Models;
-using Elsa.Weaver.Core.Contracts;
+using Elsa.Weaver.Core.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -56,7 +55,7 @@ public sealed class DashboardWeaverTemporalBoundaryTests
         } };
         var attachment = DashboardWeaverProtocol.ClientAttachment(DashboardWeaverHost.Draft(question));
         var wire = JsonSerializer.Serialize(attachment, DashboardWeaverProtocol.Json);
-        var received = JsonSerializer.Deserialize<Elsa.Weaver.Core.Models.WeaverContextAttachment>(wire, DashboardWeaverProtocol.Json)!;
+        var received = JsonSerializer.Deserialize<Elsa.Weaver.Core.Context.WeaverContextAttachment>(wire, DashboardWeaverProtocol.Json)!;
         var actual = DashboardWeaverProtocol.ReadDraft(received).Definition!;
         Assert.Equal(from.Offset, actual.Query.Time!.From!.Value.Offset);
         Assert.Equal(from.UtcTicks, actual.Query.Time.From.Value.UtcTicks);

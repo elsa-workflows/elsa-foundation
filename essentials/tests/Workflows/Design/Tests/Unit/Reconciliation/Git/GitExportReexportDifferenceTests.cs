@@ -2,7 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Serialization.Testing;
-using Elsa.Workflows.Design.Reconciliation.Git.Services;
+using Elsa.Workflows.Design.Reconciliation.Git.Export;
 using Xunit;
 
 namespace Elsa.Workflows.Design.Tests.Unit.Reconciliation.Git;

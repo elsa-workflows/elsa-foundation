@@ -14,7 +14,7 @@ public sealed record ValueRecordingLimits(int TurnBytes, int RunBytes, int Reten
 /// <summary>An input, output or variable that a run can record.</summary>
 /// <param name="Key">The key its declaration gives it.</param>
 /// <param name="Source">Where the engine finds the value: an input's name on the node, or an output's path in the result.</param>
-/// <param name="Withheld">Whether the value is recorded without its payload, because it is a secret, is marked sensitive or was computed from one that is.</param>
+/// <param name="Withheld">Whether the value is recorded without its payload, because it is a secret, is marked sensitive, was computed from one that is, or is kept outside the database.</param>
 public sealed record RecordableValue(string Key, string Source, bool Withheld);
 
 public sealed record RecordableStep(IReadOnlyList<RecordableValue> Inputs, IReadOnlyList<RecordableValue> Outputs);
@@ -22,9 +22,10 @@ public sealed record RecordableStep(IReadOnlyList<RecordableValue> Inputs, IRead
 /// <summary>Every value a run of one published workflow can record.</summary>
 /// <param name="Steps">The steps by node id.</param>
 /// <param name="Variables">The workflow variables by the name the engine keeps them under.</param>
-/// <param name="WithheldRunInputs">The names of the run's own inputs that are withheld from every step that reads them.</param>
+/// <param name="SensitiveVariables">Those of the variables that are marked sensitive or that a protected value flows through.</param>
+/// <param name="SensitiveInputs">The same for the run's own inputs, by name.</param>
 public sealed record RecordableValues(IReadOnlyDictionary<string, RecordableStep> Steps, IReadOnlyDictionary<string, RecordableValue> Variables,
-    IReadOnlySet<string> WithheldRunInputs);
+    IReadOnlySet<string> SensitiveVariables, IReadOnlySet<string> SensitiveInputs);
 
 /// <summary>The choice a published workflow makes to record its values.</summary>
 /// <param name="RetentionDays">How long the values are kept, or null for the host's period.</param>

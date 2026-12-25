@@ -1,4 +1,3 @@
-using JsonValueConversion = Elsa.Serialization.Core.JsonConversionContract;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
@@ -6,7 +5,9 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Services.Values;
 
-/// <summary>Runtime-owned registry for stable durable-value storage-driver keys.</summary>
+/// <summary>
+/// The storage drivers registered on this host, and the memory-only storage that the runtime provides without a driver.
+/// </summary>
 public sealed class RuntimeDurableValueStorageDriverRegistry : IRuntimeDurableValueStorageDriverRegistry
 {
     private readonly IReadOnlyDictionary<string, IRuntimeDurableValueStorageDriver> _drivers;
@@ -19,11 +20,14 @@ public sealed class RuntimeDurableValueStorageDriverRegistry : IRuntimeDurableVa
         {
             ArgumentNullException.ThrowIfNull(driver);
             ArgumentException.ThrowIfNullOrWhiteSpace(driver.DriverKey);
+            if (IsMemory(driver.DriverKey))
+                throw new InvalidOperationException($"Durable-value storage driver key '{driver.DriverKey}' belongs to the runtime. Register the driver under another key.");
             if (!snapshot.TryAdd(driver.DriverKey, driver))
                 throw new InvalidOperationException($"Durable-value storage driver '{driver.DriverKey}' is registered more than once.");
         }
 
         _drivers = snapshot;
+        DriverKeys = snapshot.Keys.Append(WellKnownRuntimeDurableValueStorageDrivers.Memory).Order(StringComparer.Ordinal).ToArray();
     }
 
     public IRuntimeDurableValueStorageDriver GetRequired(string driverKey)
@@ -37,52 +41,25 @@ public sealed class RuntimeDurableValueStorageDriverRegistry : IRuntimeDurableVa
     public bool Contains(string driverKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(driverKey);
-        return _drivers.ContainsKey(driverKey);
+        return IsMemory(driverKey) || _drivers.ContainsKey(driverKey);
     }
 
-    public IReadOnlyCollection<string> DriverKeys => _drivers.Keys.Order(StringComparer.Ordinal).ToArray();
+    public bool Stores(string driverKey, string typeAlias) =>
+        IsMemory(driverKey) || _drivers.TryGetValue(driverKey, out var driver) && driver.Stores(typeAlias);
+
+    public IReadOnlyCollection<string> DriverKeys { get; }
+
+    private static bool IsMemory(string driverKey) => StringComparer.Ordinal.Equals(driverKey, WellKnownRuntimeDurableValueStorageDrivers.Memory);
 }
 
-/// <summary>Built-in JSON codec that stores the encoded value inline.</summary>
+/// <summary>The driver behind <c>elsa.json</c>: the value is its own encoding, so the run's state holds it.</summary>
 public sealed class JsonRuntimeDurableValueStorageDriver : IRuntimeDurableValueStorageDriver
 {
-
     public string DriverKey => WellKnownRuntimeDurableValueStorageDrivers.Json;
 
-    public ValueTask<RuntimeDurableValueEncoding> EncodeAsync(
-        object? value,
-        RuntimeValueTypeDescriptor type,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-        cancellationToken.ThrowIfCancellationRequested();
+    public ValueTask<JsonElement> EncodeAsync(JsonElement value, RuntimeStoredValueContext context, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(value);
 
-        try
-        {
-            var encoded = value is JsonElement element
-                ? element.Clone()
-                : JsonValueConversion.SerializeToElement(value, value?.GetType() ?? typeof(object));
-            return ValueTask.FromResult(new RuntimeDurableValueEncoding(DurableValueStorage.Inline, encoded, null));
-        }
-        catch (Exception exception) when (exception is JsonException or NotSupportedException)
-        {
-            throw new InvalidOperationException(
-                $"Value of runtime type '{value?.GetType().FullName ?? "null"}' cannot be encoded by durable-value storage driver '{DriverKey}'.",
-                exception);
-        }
-    }
-
-    public ValueTask<object?> DecodeAsync(
-        DurableValueState state,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!StringComparer.Ordinal.Equals(state.Type.Id, DriverKey))
-            throw new InvalidOperationException($"Durable value '{state.DurableValueId}' is not encoded for storage driver '{DriverKey}'.");
-        if (state.Storage != DurableValueStorage.Inline || state.InlineValue is not { } inlineValue)
-            throw new InvalidOperationException($"Durable value '{state.DurableValueId}' is not valid inline JSON state.");
-
-        return ValueTask.FromResult<object?>(inlineValue.Clone());
-    }
+    public ValueTask<JsonElement> DecodeAsync(JsonElement encoding, RuntimeStoredValueContext context, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(encoding);
 }

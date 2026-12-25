@@ -42,7 +42,6 @@ using Elsa.Expressions.Api;
 using Elsa.Foundation.DataProtection;
 using Elsa.Foundation.Hosting;
 using Elsa.ExtensionBuilder.Api;
-using Elsa.ExtensionBuilder.Api.Extensions;
 using Elsa.Foundation.Identity;
 using Elsa.Foundation.Identity.Api;
 using Elsa.Foundation.Identity.AspNetCoreIdentity;

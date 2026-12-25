@@ -1,4 +1,3 @@
-using Elsa.Api.AspNetCore;
 using Elsa.Architecture.Tests.Support;
 using MinimalEndpoints;
 using Xunit;

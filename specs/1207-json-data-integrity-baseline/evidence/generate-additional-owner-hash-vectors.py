@@ -56,9 +56,9 @@ def generate():
             [{"text": "json-editor"}, {"rawJson": raw}], dict(hint="json-editor", specifications=data), "sha256-")
         add("atomic-command/" + name, ef, "Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommand", "Fingerprint",
             [{"text": raw}], data, uppercase=True)
-        add("weaver-typed/" + name, "Elsa.Weaver", "Elsa.Weaver.Services.WeaverInvocationIntegrity", "Digest",
+        add("weaver-typed/" + name, "Elsa.Weaver", "Elsa.Weaver.Tools.WeaverInvocationIntegrity", "Digest",
             [{"typedJson": '{"typeId":"form-é","schemaVersion":"1","data":' + raw + '}'}],
-            dict(typeId="form-é", schemaVersion="1", data=data), genericType="Elsa.Weaver.Core.Models.WeaverPayload", genericAssembly="Elsa.Weaver.Core")
+            dict(typeId="form-é", schemaVersion="1", data=data), genericType="Elsa.Weaver.Core.WeaverPayload", genericAssembly="Elsa.Weaver.Core")
         inputs = '[{"nodeId":"node-B","data":' + raw + '},{"nodeId":"node-A","data":null}]'
         frame = b""
         for node, value in [("node-A", None), ("node-B", data)]:
@@ -176,8 +176,8 @@ def generate():
         ("authoring-schema", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.AuthoringSchemaExporter", "ComputeFingerprint", "sha256:", "rawJson", {}),
         ("authoring-json", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.WorkflowAuthoringRevision", "JsonDigest", "", "rawJson", {}),
         ("draft-state", "Elsa.Workflows.Design.Persistence.Core", "Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDraftStateHash", "Compute", "", "text", {}),
-        ("git-file", "Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson", "HashFile", "", "text", {}),
-        ("git-compact", "Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson", "Sha256Hex", "", "text", {}),
+        ("git-file", "Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson", "HashFile", "", "text", {}),
+        ("git-compact", "Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson", "Sha256Hex", "", "text", {}),
         ("archive-json", "Elsa.Workflows.Publishing.Releases.Persistence.EntityFrameworkCore", "Elsa.Workflows.Publishing.Releases.Persistence.EntityFrameworkCore.EfReleaseArchiveStore`1", "JsonDigest", "", "utf8",
          dict(declaringType="Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqliteDbContext", declaringAssembly="Elsa.Decisions.Persistence.EntityFrameworkCore")),
     ]

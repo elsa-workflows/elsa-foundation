@@ -400,6 +400,10 @@ READ COMMITTED through a transaction-level advisory lock. Measured reason: the p
 were 12 to 14 % of PostgreSQL CPU per mixed workflow on the dedicated VM. Plan and evidence:
 [#6350](https://github.com/elsa-workflows/elsa-foundation/issues/6350).
 
+## Owner decision on variable storage (22 December)
+
+4.0 supplies two storages, the workflow instance and memory only, and hosts register their own drivers. A memory-only value lasts for one burst: the work from a start or resume until the workflow waits. No checkpoint, history or snapshot holds it, and the next burst starts from the declared default. The storage governs the variable itself; a value passed to another operation follows that operation's rules. This replaces the refusal of custom drivers in the GA scope of 25 November. [Owner decision on #3052](https://github.com/elsa-workflows/elsa-foundation/issues/3052#issuecomment-7946106641); [using the storages](../migration/elsa3-storage-drivers.md)
+
 ## Process
 
 | Date | Rule | Source |

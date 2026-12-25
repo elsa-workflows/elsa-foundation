@@ -73,13 +73,13 @@ internal static partial class Compiled
         new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata,
             new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, inputs),
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
-            model.WorkflowVariables, model.ValuePolicies, model.ValueRecording);
+            model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, model.ValueRecording);
 
     /// <summary>The same executable, published with the choice to record its values.</summary>
     public static WorkflowExecutable WithValueRecording(WorkflowExecutable model, int? retentionDays = null) =>
         new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
-            model.WorkflowVariables, model.ValuePolicies, new ValueRecordingPolicy(retentionDays));
+            model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, new ValueRecordingPolicy(retentionDays));
 
     public static Kernel.Native.Workflow MapPrototype(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null) =>
         TestSupport.PrototypeExecutableMapper.Map(executable, capabilities);
@@ -92,6 +92,10 @@ internal static partial class Compiled
 
     public static RuntimeVariableDeclaration Variable(string key, string name, object? initial = null, string alias = "Object") =>
         new(key, name, new ValueTypeDescriptor(alias), Durable, initial is null ? null : Literal(name, initial, alias));
+
+    /// <summary>A variable whose value the storage driver under <paramref name="driver"/> keeps.</summary>
+    public static RuntimeVariableDeclaration StoredVariable(string driver, string key, string name, object? initial = null, string alias = "Object") =>
+        new(key, name, new ValueTypeDescriptor(alias), Durable, initial is null ? null : Literal(name, initial, alias)) { StorageDriverKey = driver };
 
     /// <summary>The version of a built-in activity that declares none of its own: that of the build under test.</summary>
     public static readonly string BuiltInVersion =

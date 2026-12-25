@@ -10,5 +10,5 @@ namespace Elsa.Workflows.Publishing.Services;
 public sealed class RuntimeActivityContractStorageDriverProvider(
     IRuntimeDurableValueStorageDriverRegistry storageDrivers) : IActivityContractStorageDriverProvider
 {
-    public IReadOnlyCollection<string> DriverKeys => storageDrivers.DriverKeys;
+    public IEnumerable<string> GetDriverKeys(string typeAlias) => storageDrivers.DriverKeys.Where(key => storageDrivers.Stores(key, typeAlias));
 }

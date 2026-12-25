@@ -1,6 +1,7 @@
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Services;
+using Elsa.Weaver.Audit;
+using Elsa.Weaver.Core.Audit;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Proposals;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

@@ -218,7 +218,7 @@ public sealed class RoleOwnedInputBindingContractTests
     }
 
     [Fact]
-    public void Compiler_PreservesAuthoredInputStorageAndSensitivityPolicy()
+    public void Compiler_PreservesAuthoredInputSensitivity()
     {
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
         var input = new InputDefinition(
@@ -234,14 +234,12 @@ public sealed class RoleOwnedInputBindingContractTests
             ArgumentValue.FromClr("secret", "Literal"),
             AutoEvaluate: null,
             EvaluatorType: null,
-            StorageDriverType: "encrypted-payloads",
+            StorageDriverType: null,
             IsSensitive: true);
 
         var binding = compiler.Compile("node-write", input, state);
 
-        Assert.Equal(DurableValueStorage.External, binding.EffectivePolicy.Storage);
         Assert.True(binding.EffectivePolicy.IsSensitive);
-        Assert.Equal("encrypted-payloads", binding.EffectivePolicy.Metadata["storageProfile"]);
         Assert.Equal(binding.EffectivePolicy, binding.Literal!.Policy);
     }
 

@@ -184,13 +184,6 @@
   box-shadow: inset 0 0 0 2px var(--studio-focus);
 }
 
-html[data-theme-material] .wf-instance-detail-workbench > .wf-side-resize-handle {
-  border-color: var(--studio-material-edge);
-  background: var(--studio-material-canvas-bg);
-  background-size: var(--studio-material-canvas-bg-size);
-  box-shadow: none;
-}
-
 .wf-instance-detail-workbench.inspector-maximized {
   grid-template-columns: minmax(0, 1fr);
 }

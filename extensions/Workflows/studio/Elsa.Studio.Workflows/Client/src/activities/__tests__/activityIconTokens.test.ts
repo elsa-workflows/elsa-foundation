@@ -17,10 +17,6 @@ describe("activity icon host override", () => {
     expect(token("--wf-activity-composite")).toBe("var(--studio-wf-activity-composite, var(--studio-accent))");
     expect(token("--wf-activity-runtime")).toBe("var(--studio-wf-activity-runtime, var(--studio-warning))");
     expect(token("--wf-activity-trigger")).toBe("var(--studio-wf-activity-trigger, var(--studio-warning))");
-    expect(token("--wf-icon-tone-terminal")).toBe("var(--wf-activity-terminal)");
-    expect(token("--wf-icon-tone-composite")).toBe("var(--wf-activity-composite)");
-    expect(token("--wf-icon-tone-runtime")).toBe("var(--wf-activity-runtime)");
-    expect(token("--wf-icon-tone-trigger")).toBe("var(--wf-activity-trigger)");
   });
 
   it("colours data-tone palette and node rules through those host-overridable aliases", () => {
@@ -30,9 +26,7 @@ describe("activity icon host override", () => {
     expect(graphStyles).toMatch(/\.wf-node\[data-tone="trigger"\] \.wf-node-icon[\s\S]*?color:\s*var\(--wf-activity-trigger\)/);
   });
 
-  it("soft-fills node and palette icons outside material themes and gives node actions a token-backed focus ring", () => {
-    expect(nodePresentationStyles).toMatch(/html:not\(\[data-theme-material\]\) \.wf-node\[data-tone\] \.wf-node-icon[\s\S]*?border:\s*0[;\s]*[\s\S]*?background:\s*color-mix\(in srgb, currentColor/);
-    expect(nodePresentationStyles).toMatch(/html:not\(\[data-theme-material\]\) \.wf-activity-icon\[data-tone\][\s\S]*?border-color:\s*transparent[;\s]*[\s\S]*?background:\s*color-mix\(in srgb, currentColor/);
+  it("gives node actions a token-backed focus ring", () => {
     expect(nodePresentationStyles).toMatch(/\.wf-node-context-action:focus-visible[\s\S]*?outline:\s*2px solid var\(--studio-focus\)/);
   });
 });

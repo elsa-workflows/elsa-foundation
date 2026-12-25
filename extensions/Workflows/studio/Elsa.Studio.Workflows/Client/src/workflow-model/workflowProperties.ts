@@ -306,6 +306,7 @@ export function createOutput(options: { name: string; alias?: string }): Workflo
     displayName: options.name,
     description: "",
     category: "",
+    storageDriverType: null,
   };
 }
 

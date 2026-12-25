@@ -432,7 +432,7 @@ internal sealed class ReconcilerColdStartRace(PublishingNativeProvider provider,
     internal static ExecutableNodeCompiler CreateNodeCompiler()
     {
         var types = SerializationServices.TypeRegistry();
-        var outputs = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
+        var outputs = new RuntimeOutputCaptureCompiler();
         return new ExecutableNodeCompiler(new DefaultActivityStructureService([]), types, new RuntimeInputBindingCompiler(types), outputs);
     }
 

@@ -1,6 +1,6 @@
-using Elsa.Diagnostics.OpenTelemetry.Core.Contracts;
-using Elsa.Diagnostics.OpenTelemetry.Core.Models;
-using Elsa.Diagnostics.OpenTelemetry.Core.Options;
+using Elsa.Diagnostics.OpenTelemetry.Core;
+using Elsa.Diagnostics.OpenTelemetry.Core.Ingestion;
+using Elsa.Diagnostics.OpenTelemetry.Core.Query;
 using Elsa.Diagnostics.OpenTelemetry.Ingestion.HttpProtobuf;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;

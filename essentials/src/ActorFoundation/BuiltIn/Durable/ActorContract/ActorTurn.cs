@@ -31,6 +31,7 @@ internal sealed partial class ActorAdapter
         private Durable.FoundationHeaderChange? _header;
         private Contract.ActorStatus _status;
         private object? _output;
+        private object? _recordedOutput;
         private string? _childNoticeMetadata;
         private RetainedRootResponse? _retainedResponse;
         private bool _emitted;
@@ -54,6 +55,7 @@ internal sealed partial class ActorAdapter
             Ambient = ambient;
             _row = input.Row ?? NewRow(input.Actor, input.Spec!, input.Taken[input.From].Message);
             State = _row.FoundationNullState ? null : _row.State;
+            Memory = input.Memory;
             _status = header.Status;
             _children = Durable.ChildRegistry.Read(_row.Children);
             var inbox = new List<Contract.Message>();
@@ -73,6 +75,7 @@ internal sealed partial class ActorAdapter
         public long Now { get; }
         public IReadOnlyList<Contract.Message> Inbox { get; }
         public string? State { get; set; }
+        public object? Memory { get; set; }
         public object? Ambient { get; }
 
         void Contract.IRetainedRootResponseTurn.RetainFirstResponse(string key, string? payload)
@@ -255,6 +258,8 @@ internal sealed partial class ActorAdapter
             _childNoticeMetadata = noticeMetadata;
         }
 
+        public void RecordOutput(object output) => _recordedOutput = output;
+
         internal void EnsureTerminated()
         {
             if (_row.Status == Durable.InstanceStatus.Running && _status != Contract.ActorStatus.Cancelled)
@@ -286,6 +291,7 @@ internal sealed partial class ActorAdapter
             var wasRunning = _row.Status == Durable.InstanceStatus.Running;
             var ended = wasRunning && _status != Contract.ActorStatus.Running;
             var outcome = _turn.Outcome((Durable.InstanceStatus)_status);
+            outcome.Memory = new(Memory);
             outcome.FoundationRecordedValues = _recordedValues;
             outcome.FoundationRetainedResponse = _retainedResponse;
             var cascades = outcome.Consumed.Any(delivery => delivery.Message.Kind == Contract.Kinds.Terminate) ||
@@ -315,7 +321,7 @@ internal sealed partial class ActorAdapter
                         _output is null ? null : Durable.Json.Write(_output), final: true, noticeMetadata: _childNoticeMetadata));
                 outcome.Unsubscribe = true;
                 if (_terminalOutputLimit > 0 && _status == Contract.ActorStatus.Finished && _output is JsonObject outputs)
-                    outcome.FoundationTerminalOutput = TerminalOutputEncoding.Capture(outputs, _terminalOutputLimit);
+                    outcome.FoundationTerminalOutput = TerminalOutputEncoding.Capture(outputs, _terminalOutputLimit, _recordedOutput as JsonObject);
             }
             if (_input.Row is null) _entries.Insert(0, "start");
             if (ended) _entries.Add("end");
