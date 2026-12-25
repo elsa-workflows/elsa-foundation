@@ -1362,6 +1362,23 @@ describe("Activity Definitions experience", () => {
     await rendered.unmount();
   });
 
+  it.each([["visual-graph", true], ["elsa.activity-registry", false]])("offers a download of a version provided by %s: %s", async (providerKey, offered) => {
+    const withExport = capabilities();
+    withExport.capabilities[0].links.push({ rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true });
+    const loaded = lifecycleGetJson(definition(), [version({ providerKey })]);
+    const getJson = vi.fn(async (url: string) => {
+      if (url === "/capabilities") return withExport;
+      if (url === "/design/activities/versions/version-1") return versionDetail({ provider: { providerKey, schemaVersion: "1", manifestFingerprint: "fingerprint" } });
+      return loaded(url);
+    });
+    const rendered = renderPage(getJson, undefined,
+      "/workflows/activity-definitions?definition=definition-1&section=versions&version=version-1");
+    await waitFor(() => expect(rendered.container.querySelector('[aria-label="Selected exact version"]')).not.toBeNull());
+    if (offered) await waitForText(rendered.container, "Download for another host");
+    else expect(rendered.container.textContent).not.toContain("Download for another host");
+    await rendered.unmount();
+  });
+
   it("does not offer CLR forks when only another provider advertises the same schema number", async () => {
     const source = definition({ contentAuthority: { kind: "ProviderSource", authorityKey: "elsa.activity-registry" } }, [{ action: "fork-definition", allowed: true }]);
     source.lifecycle.recommendation = { ...source.lifecycle.recommendation!, providerKey: "elsa.activity-registry" };

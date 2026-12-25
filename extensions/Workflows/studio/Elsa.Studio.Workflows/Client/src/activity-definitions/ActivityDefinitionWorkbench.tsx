@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { StudioActivityDefinitionImplementationEditorContribution, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioTabs, tabElementIds, StudioLoadingStatus, StudioResultState, StudioShellBreadcrumbs, StudioPageHeader, StudioButton } from "@elsa-workflows/studio-ui";
 import {
+  codeActivityProviderKey,
   isActivityDefinitionEnumValue,
   type ActivityDefinitionDraftManagementView,
   type ActivityDefinitionManagementView,
@@ -415,7 +416,7 @@ function SelectedVersion({ context, item, compact, standalone = false, actionLab
     isActionAllowed(item.actions, action.availability) &&
     (action.action !== "recommend" || !item.isRecommended)
   );
-  const downloadable = item.providerKey !== "elsa.clr-activity" && !isActivityDefinitionEnumValue(item.version.lifecycle, "Revoked");
+  const downloadable = item.providerKey !== codeActivityProviderKey && !isActivityDefinitionEnumValue(item.version.lifecycle, "Revoked");
   const actions = actionAllowed || available.length || downloadable ? <div className="ad-header-actions">{actionAllowed ? <button type="button" onClick={onCreate}>{actionLabel}</button> : null}{available.map(action => <button key={action.action} type="button" className={action.action === "revoke" ? "ad-danger-action" : ""} onClick={() => onManage(action.action)}>{action.label}</button>)}{downloadable ? <ActivityVersionDownload key={item.version.versionId} context={context} versionId={item.version.versionId} /> : null}</div> : null;
   return <section className="ad-version-detail" aria-label="Selected exact version">
     {standalone ? <header className="ad-version-detail-heading"><strong>Version {compact ? displayActivityDefinitionVersion(item.version.version) : item.version.version}{item.isRecommended ? " · Recommended" : ""}</strong><span>{item.version.lifecycle} · {formatDate(item.version.publishedAt)}</span></header> : null}
