@@ -412,10 +412,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("nvarchar(256)")
                         .UseCollation("Latin1_General_100_BIN2");
 
-                    b.Property<string>("Node")
-                        .HasMaxLength(256)
-                        .HasColumnType("nvarchar(256)")
-                        .UseCollation("Latin1_General_100_BIN2");
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("int");
 
                     b.Property<string>("Authority")
                         .IsRequired()
@@ -428,15 +426,15 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("nvarchar(321)")
                         .UseCollation("Latin1_General_100_BIN2");
 
-                    b.HasKey("Tenant", "Slot", "Node");
+                    b.Property<string>("Node")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)")
+                        .UseCollation("Latin1_General_100_BIN2");
 
-                    b.HasKey("Tenant", "Slot", "Node").HasAnnotation("SqlServer:Clustered", false);
+                    b.HasKey("Tenant", "Slot", "Ordinal");
 
                     b.HasIndex(new[] { "Tenant", "Key", "Slot" }, "IX_elsa_engine_event_start_registration_Match");
-
-                    b.HasIndex(new[] { "Tenant", "Slot" }, "IX_elsa_engine_event_start_registration_Tenant_Slot");
-
-                    b.HasIndex(new[] { "Tenant", "Slot" }, "IX_elsa_engine_event_start_registration_Tenant_Slot").HasAnnotation("SqlServer:Clustered", true);
 
                     b.ToTable("elsa_engine_event_start_registration", (string)null);
                 });

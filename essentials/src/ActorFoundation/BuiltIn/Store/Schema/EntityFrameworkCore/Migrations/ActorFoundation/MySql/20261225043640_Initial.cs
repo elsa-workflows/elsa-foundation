@@ -297,13 +297,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 {
                     Tenant = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false, collation: "utf8mb4_0900_bin"),
                     Slot = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false, collation: "utf8mb4_0900_bin"),
+                    Ordinal = table.Column<int>(type: "int", nullable: false),
                     Node = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false, collation: "utf8mb4_0900_bin"),
                     Key = table.Column<string>(type: "varchar(321)", maxLength: 321, nullable: false, collation: "utf8mb4_0900_bin"),
                     Authority = table.Column<string>(type: "longtext", nullable: false, collation: "utf8mb4_0900_bin")
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_elsa_engine_event_start_registration", x => new { x.Tenant, x.Slot, x.Node });
+                    table.PrimaryKey("PK_elsa_engine_event_start_registration", x => new { x.Tenant, x.Slot, x.Ordinal });
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
 

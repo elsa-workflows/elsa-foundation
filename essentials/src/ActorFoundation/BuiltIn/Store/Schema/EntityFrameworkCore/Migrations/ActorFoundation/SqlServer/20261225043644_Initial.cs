@@ -282,14 +282,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 {
                     Tenant = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
                     Slot = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Ordinal = table.Column<int>(type: "int", nullable: false),
                     Node = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false, collation: "Latin1_General_100_BIN2"),
                     Key = table.Column<string>(type: "nvarchar(321)", maxLength: 321, nullable: false, collation: "Latin1_General_100_BIN2"),
                     Authority = table.Column<string>(type: "nvarchar(max)", nullable: false, collation: "Latin1_General_100_BIN2")
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_elsa_engine_event_start_registration", x => new { x.Tenant, x.Slot, x.Node })
-                        .Annotation("SqlServer:Clustered", false);
+                    table.PrimaryKey("PK_elsa_engine_event_start_registration", x => new { x.Tenant, x.Slot, x.Ordinal });
                 });
 
             migrationBuilder.CreateTable(
@@ -1040,12 +1040,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 name: "IX_elsa_engine_event_start_registration_Match",
                 table: "elsa_engine_event_start_registration",
                 columns: new[] { "Tenant", "Key", "Slot" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_elsa_engine_event_start_registration_Tenant_Slot",
-                table: "elsa_engine_event_start_registration",
-                columns: new[] { "Tenant", "Slot" })
-                .Annotation("SqlServer:Clustered", true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_event_start_target_Pending",
