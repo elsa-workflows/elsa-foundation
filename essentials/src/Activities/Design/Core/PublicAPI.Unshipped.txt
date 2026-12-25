@@ -31,7 +31,7 @@ Elsa.Activities.Design.Core.Contracts.IActivityContractMember.Description.get ->
 Elsa.Activities.Design.Core.Contracts.IActivityContractMember.Name.get -> string!
 Elsa.Activities.Design.Core.Contracts.IActivityContractMember.ReferenceKey.get -> string!
 Elsa.Activities.Design.Core.Contracts.IActivityContractStorageDriverProvider
-Elsa.Activities.Design.Core.Contracts.IActivityContractStorageDriverProvider.DriverKeys.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Activities.Design.Core.Contracts.IActivityContractStorageDriverProvider.GetDriverKeys(string! typeAlias) -> System.Collections.Generic.IEnumerable<string!>!
 Elsa.Activities.Design.Core.Contracts.IActivityContractValueMember
 Elsa.Activities.Design.Core.Contracts.IActivityContractValueMember.Category.get -> string?
 Elsa.Activities.Design.Core.Contracts.IActivityContractValueMember.DisplayName.get -> string?
@@ -2616,7 +2616,6 @@ const Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.AccessesUndec
 const Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.Kind = "elsa.variable-access" -> string!
 const Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.SchemaVersion = "1" -> string!
 static Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.AccessesUndeclaredVariables(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>? facets) -> bool
-
 Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.JsonPointerPattern.get -> string?
 Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.JsonPointerPattern.init -> void
 Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet

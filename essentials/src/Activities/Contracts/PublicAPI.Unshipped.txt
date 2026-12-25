@@ -511,6 +511,15 @@ Elsa.Activities.Effect.DetachedRun.Request.get -> Elsa.Activities.RunRequest!
 Elsa.Activities.Effect.DetachedRun.Request.init -> void
 Elsa.Activities.Effect.Effect(Elsa.Activities.Effect! original) -> void
 Elsa.Activities.Effect.Publication
+Elsa.Activities.Effect.Publication.CorrelatedStart
+Elsa.Activities.Effect.Publication.CorrelatedStart.<Clone>$() -> Elsa.Activities.Effect.Publication.CorrelatedStart!
+Elsa.Activities.Effect.Publication.CorrelatedStart.CorrelatedStart(string! Key, string! CorrelationId) -> void
+Elsa.Activities.Effect.Publication.CorrelatedStart.CorrelationId.get -> string!
+Elsa.Activities.Effect.Publication.CorrelatedStart.CorrelationId.init -> void
+Elsa.Activities.Effect.Publication.CorrelatedStart.Deconstruct(out string! Key, out string! CorrelationId) -> void
+Elsa.Activities.Effect.Publication.CorrelatedStart.Equals(Elsa.Activities.Effect.Publication.CorrelatedStart? other) -> bool
+Elsa.Activities.Effect.Publication.CorrelatedStart.Key.get -> string!
+Elsa.Activities.Effect.Publication.CorrelatedStart.Key.init -> void
 Elsa.Activities.Effect.Publication.Deconstruct(out string! Key, out System.Text.Json.JsonElement? Payload) -> void
 Elsa.Activities.Effect.Publication.Equals(Elsa.Activities.Effect.Publication? other) -> bool
 Elsa.Activities.Effect.Publication.Key.get -> string!
@@ -519,6 +528,7 @@ Elsa.Activities.Effect.Publication.LocalOnly.get -> bool
 Elsa.Activities.Effect.Publication.Payload.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Effect.Publication.Payload.init -> void
 Elsa.Activities.Effect.Publication.Publication(string! Key, System.Text.Json.JsonElement? Payload) -> void
+Elsa.Activities.Effect.Publication.Starts.get -> Elsa.Activities.Effect.Publication.CorrelatedStart?
 Elsa.Activities.Effect.Response
 Elsa.Activities.Effect.Response.Deconstruct(out System.Text.Json.JsonElement? Item) -> void
 Elsa.Activities.Effect.Response.Equals(Elsa.Activities.Effect.Response? other) -> bool
@@ -918,6 +928,9 @@ override Elsa.Activities.Effect.DetachedRun.ToString() -> string!
 override Elsa.Activities.Effect.Equals(object? obj) -> bool
 override Elsa.Activities.Effect.GetHashCode() -> int
 override Elsa.Activities.Effect.Publication.<Clone>$() -> Elsa.Activities.Effect.Publication!
+override Elsa.Activities.Effect.Publication.CorrelatedStart.Equals(object? obj) -> bool
+override Elsa.Activities.Effect.Publication.CorrelatedStart.GetHashCode() -> int
+override Elsa.Activities.Effect.Publication.CorrelatedStart.ToString() -> string!
 override Elsa.Activities.Effect.Publication.Equals(object? obj) -> bool
 override Elsa.Activities.Effect.Publication.GetHashCode() -> int
 override Elsa.Activities.Effect.Publication.ToString() -> string!
@@ -1146,7 +1159,6 @@ virtual Elsa.Activities.Wait.PrintMembers(System.Text.StringBuilder! builder) ->
 Elsa.Activities.Effect.DetachedRun.RunIdResultMember.get -> string?
 Elsa.Activities.Effect.DetachedRun.RunIdResultMember.init -> void
 static Elsa.Activities.Effect.StartRun(Elsa.Activities.RunRequest! request, string? runIdResultMember) -> Elsa.Activities.Effect!
-
 Elsa.Activities.EventReplyStatus.Accepted = 6 -> Elsa.Activities.EventReplyStatus
 Elsa.Activities.RequestOptions.StartWithoutReply.get -> bool
 Elsa.Activities.RequestOptions.StartWithoutReply.init -> void
@@ -1362,6 +1374,8 @@ Elsa.Activities.ActivityRegistration.ActivityRegistration(System.Type! implement
 Elsa.Activities.ReplacesActivityTypeAttribute
 Elsa.Activities.ReplacesActivityTypeAttribute.ReplacesActivityTypeAttribute(string! typeName) -> void
 Elsa.Activities.ReplacesActivityTypeAttribute.TypeName.get -> string!
+static Elsa.Activities.Effect.Publication.CorrelatedStart.operator !=(Elsa.Activities.Effect.Publication.CorrelatedStart? left, Elsa.Activities.Effect.Publication.CorrelatedStart? right) -> bool
+static Elsa.Activities.Effect.Publication.CorrelatedStart.operator ==(Elsa.Activities.Effect.Publication.CorrelatedStart? left, Elsa.Activities.Effect.Publication.CorrelatedStart? right) -> bool
 static Elsa.Activities.VersionAttribute.Of(System.Type! activity) -> string!
 Elsa.Activities.CompositeActivity<TResult>
 Elsa.Activities.CompositeActivity<TResult>.CompositeActivity() -> void
