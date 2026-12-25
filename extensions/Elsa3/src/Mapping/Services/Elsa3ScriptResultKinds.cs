@@ -29,7 +29,9 @@ internal enum Elsa3ScriptResultKind
     ExactFractionLiteral,
     Null,
     Object,
-    Array
+    Array,
+    /// <summary>The source shows that the kind can differ: results of several kinds, or a variable or input with no particular type.</summary>
+    Any
 }
 
 /// <summary>
@@ -40,7 +42,11 @@ internal enum Elsa3ScriptResultKind
 /// </summary>
 internal static class Elsa3ScriptResultKinds
 {
-    public static Elsa3ScriptResultKind Infer(string source)
+    /// <param name="source">The script.</param>
+    /// <param name="readKind">
+    /// The kind of a value the script reads from a surface (<c>variables.total</c>, <c>args.total</c>), by surface and name.
+    /// </param>
+    public static Elsa3ScriptResultKind Infer(string source, Func<string, string, Elsa3ScriptResultKind>? readKind = null)
     {
         Script script;
         try
@@ -56,11 +62,7 @@ internal static class Elsa3ScriptResultKinds
         CollectReturns(script.Body, results);
         if (script.Body.LastOrDefault() is ExpressionStatement { Expression: var completion })
             results.Add(completion);
-        if (results.Count == 0)
-            return Elsa3ScriptResultKind.Unknown;
-
-        var kinds = results.Select(result => result is null ? Elsa3ScriptResultKind.Unknown : Of(result)).Distinct().ToArray();
-        return kinds.Length == 1 ? kinds[0] : Join(kinds);
+        return OfResults(results, readKind);
     }
 
     /// <summary>Whether a result of <paramref name="kind"/> converts into <paramref name="target"/> to the value Elsa 3 gave.</summary>
@@ -181,7 +183,20 @@ internal static class Elsa3ScriptResultKinds
         }
     }
 
-    private static Elsa3ScriptResultKind Of(Expression expression) => expression switch
+    private static Elsa3ScriptResultKind OfResults(IReadOnlyCollection<Expression?> results, Func<string, string, Elsa3ScriptResultKind>? readKind) =>
+        results.Count == 0
+            ? Elsa3ScriptResultKind.Unknown
+            : Join(results.Select(result => result is null ? Elsa3ScriptResultKind.Unknown : Of(result, readKind)).ToArray());
+
+    // The converter wraps an expression with statements in a function it calls at once.
+    private static Elsa3ScriptResultKind OfFunctionBody(FunctionBody body, Func<string, string, Elsa3ScriptResultKind>? readKind)
+    {
+        var results = new List<Expression?>();
+        CollectReturns(body.Body, results);
+        return OfResults(results, readKind);
+    }
+
+    private static Elsa3ScriptResultKind Of(Expression expression, Func<string, string, Elsa3ScriptResultKind>? readKind) => expression switch
     {
         Literal { Kind: TokenKind.BooleanLiteral } => Elsa3ScriptResultKind.Boolean,
         Literal { Kind: TokenKind.StringLiteral } => Elsa3ScriptResultKind.String,
@@ -190,32 +205,41 @@ internal static class Elsa3ScriptResultKinds
         TemplateLiteral => Elsa3ScriptResultKind.String,
         ObjectExpression => Elsa3ScriptResultKind.Object,
         ArrayExpression => Elsa3ScriptResultKind.Array,
-        ParenthesizedExpression parenthesized => Of(parenthesized.Expression),
-        SequenceExpression sequence => Of(sequence.Expressions[^1]),
+        ParenthesizedExpression parenthesized => Of(parenthesized.Expression, readKind),
+        SequenceExpression sequence => Of(sequence.Expressions[^1], readKind),
         NonUpdateUnaryExpression unary => unary.Operator switch
         {
             Operator.LogicalNot => Elsa3ScriptResultKind.Boolean,
             Operator.TypeOf => Elsa3ScriptResultKind.String,
-            Operator.UnaryNegation or Operator.UnaryPlus => Of(unary.Argument) is var operand &&
+            Operator.UnaryNegation or Operator.UnaryPlus => Of(unary.Argument, readKind) is var operand &&
                                                              operand is Elsa3ScriptResultKind.Integer or Elsa3ScriptResultKind.ExactIntegerLiteral or Elsa3ScriptResultKind.ExactFractionLiteral
                 ? operand
                 : Elsa3ScriptResultKind.Number,
             _ => Elsa3ScriptResultKind.Unknown
         },
         LogicalExpression logical => logical.Operator is Operator.LogicalAnd or Operator.LogicalOr or Operator.NullishCoalescing
-            ? Join([Of(logical.Left), Of(logical.Right)])
+            ? Join([Of(logical.Left, readKind), Of(logical.Right, readKind)])
             : Elsa3ScriptResultKind.Unknown,
-        BinaryExpression binary => Binary(binary),
-        ConditionalExpression conditional => Join([Of(conditional.Consequent), Of(conditional.Alternate)]),
+        BinaryExpression binary => Binary(binary, readKind),
+        ConditionalExpression conditional => Join([Of(conditional.Consequent, readKind), Of(conditional.Alternate, readKind)]),
+        CallExpression { Callee: ParenthesizedExpression { Expression: FunctionExpression { Async: false, Generator: false, Body: var body } } } => OfFunctionBody(body, readKind),
+        CallExpression { Callee: FunctionExpression { Async: false, Generator: false, Body: var body } } => OfFunctionBody(body, readKind),
         CallExpression { Callee: Identifier { Name: "Boolean" } } => Elsa3ScriptResultKind.Boolean,
         CallExpression { Callee: Identifier { Name: "String" } } => Elsa3ScriptResultKind.String,
         CallExpression { Callee: Identifier { Name: "Number" or "parseFloat" } } => Elsa3ScriptResultKind.Number,
         CallExpression { Callee: Identifier { Name: "parseInt" } } => Elsa3ScriptResultKind.Integer,
         CallExpression { Callee: MemberExpression { Object: Identifier { Name: "Math" }, Property: Identifier { Name: "round" or "floor" or "ceil" or "trunc" } } } => Elsa3ScriptResultKind.Integer,
+        MemberExpression { Object: Identifier { Name: var surface }, Property: var property, Computed: var computed } when readKind is not null =>
+            (computed, property) switch
+            {
+                (false, Identifier { Name: var name }) => readKind(surface, name),
+                (true, StringLiteral { Value: var name }) => readKind(surface, name),
+                _ => Elsa3ScriptResultKind.Unknown
+            },
         _ => Elsa3ScriptResultKind.Unknown
     };
 
-    private static Elsa3ScriptResultKind Binary(BinaryExpression binary)
+    private static Elsa3ScriptResultKind Binary(BinaryExpression binary, Func<string, string, Elsa3ScriptResultKind>? readKind)
     {
         // Arithmetic on literals is folded, so its value is classified like a literal (1e8 * 1e8 is past 2^53 - 1).
         if (TryFold(binary, out var folded))
@@ -227,8 +251,8 @@ internal static class Elsa3ScriptResultKinds
                 or Operator.InstanceOf or Operator.In:
                 return Elsa3ScriptResultKind.Boolean;
             case Operator.Addition:
-                var left = binary.Left is Expression l ? Of(l) : Elsa3ScriptResultKind.Unknown;
-                var right = Of(binary.Right);
+                var left = binary.Left is Expression l ? Of(l, readKind) : Elsa3ScriptResultKind.Unknown;
+                var right = Of(binary.Right, readKind);
                 if (left == Elsa3ScriptResultKind.String || right == Elsa3ScriptResultKind.String)
                     return Elsa3ScriptResultKind.String;
                 // A sum is computed: an integer only from two integers, otherwise a number (never an exact literal).
@@ -236,8 +260,8 @@ internal static class Elsa3ScriptResultKinds
                     return Elsa3ScriptResultKind.Unknown;
                 return IsInteger(left) && IsInteger(right) ? Elsa3ScriptResultKind.Integer : Elsa3ScriptResultKind.Number;
             case Operator.Subtraction or Operator.Multiplication or Operator.Remainder or Operator.Exponentiation:
-                var a = binary.Left is Expression x ? Of(x) : Elsa3ScriptResultKind.Unknown;
-                var b = Of(binary.Right);
+                var a = binary.Left is Expression x ? Of(x, readKind) : Elsa3ScriptResultKind.Unknown;
+                var b = Of(binary.Right, readKind);
                 return IsInteger(a) && IsInteger(b) && binary.Operator != Operator.Exponentiation
                     ? Elsa3ScriptResultKind.Integer
                     : Elsa3ScriptResultKind.Number;
@@ -315,7 +339,21 @@ internal static class Elsa3ScriptResultKinds
         };
     }
 
-    // Two kinds that agree are that kind; an integer and a number are a number; anything else is unknown.
+    /// <summary>The kind a script reads from a variable or input that declares this Elsa 3 type.</summary>
+    public static Elsa3ScriptResultKind OfDeclared(string simpleName) => ScalarTarget(simpleName) switch
+    {
+        Elsa3ScalarTarget.Boolean => Elsa3ScriptResultKind.Boolean,
+        Elsa3ScalarTarget.String => Elsa3ScriptResultKind.String,
+        // At most 10 digits, so a decimal input keeps it exactly.
+        Elsa3ScalarTarget.Integer when simpleName is not ("Int64" or "long" or "UInt64") => Elsa3ScriptResultKind.ExactIntegerLiteral,
+        Elsa3ScalarTarget.Integer => Elsa3ScriptResultKind.Integer,
+        Elsa3ScalarTarget.Number => Elsa3ScriptResultKind.Number,
+        Elsa3ScalarTarget.Decimal => Elsa3ScriptResultKind.ExactFractionLiteral,
+        _ => Elsa3ScriptResultKind.Unknown
+    };
+
+    // Two kinds that agree are that kind; an integer and a number are a number; other kinds that differ are any kind, unless
+    // one of them is not shown or null.
     private static Elsa3ScriptResultKind Join(IReadOnlyCollection<Elsa3ScriptResultKind> kinds)
     {
         var distinct = kinds.Distinct().ToArray();
@@ -323,7 +361,12 @@ internal static class Elsa3ScriptResultKinds
             return distinct[0];
         if (distinct.All(IsInteger))
             return Elsa3ScriptResultKind.Integer;
-        return distinct.All(IsNumber) ? Elsa3ScriptResultKind.Number : Elsa3ScriptResultKind.Unknown;
+        if (distinct.All(IsNumber))
+            return Elsa3ScriptResultKind.Number;
+        return distinct.Contains(Elsa3ScriptResultKind.Any) ||
+               !distinct.Any(kind => kind is Elsa3ScriptResultKind.Unknown or Elsa3ScriptResultKind.Null)
+            ? Elsa3ScriptResultKind.Any
+            : Elsa3ScriptResultKind.Unknown;
     }
 }
 

@@ -8,7 +8,8 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 
 /// <summary>
 /// #5697: the converter refuses a For loop's captured value read into a text input and says to convert it with a
-/// JavaScript expression such as <c>String(…)</c>. A workflow that follows that guidance imports, publishes and runs.
+/// JavaScript expression such as <c>String(…)</c>. A workflow that follows that guidance imports, publishes and runs, and so
+/// does a script that returns the number itself: the converter adds the conversion.
 /// </summary>
 public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
 {

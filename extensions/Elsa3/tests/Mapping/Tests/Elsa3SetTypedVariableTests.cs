@@ -63,7 +63,7 @@ public sealed class Elsa3SetTypedVariableTests
         var definition = await ConvertAsync(type, $"return {script};");
 
         var failure = await Assert.ThrowsAnyAsync<Exception>(async () => await PortableJavaScript.EvaluateAsync(definition));
-        Assert.Contains($"The value for variable 'AcmeTotal' cannot be stored as {type}.", failure.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"The value for variable 'AcmeTotal' cannot be converted to {type}.", failure.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]

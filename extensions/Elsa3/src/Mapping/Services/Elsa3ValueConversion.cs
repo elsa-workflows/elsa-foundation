@@ -4,11 +4,11 @@ using Elsa.Primitives.Models;
 namespace Elsa3.Mapping.Services;
 
 /// <summary>
-/// What Elsa 3 did with a script's result when a Set Variable stored it in a typed variable (<c>Variable.Set</c>), written
-/// as JavaScript around the script, because Elsa 4 stores the result as it is. The rules are those of spec 1228 research
+/// What Elsa 3 did with a script's result when a typed variable stored it (<c>Variable.Set</c>) or a typed input took it,
+/// written as JavaScript around the script, because Elsa 4 uses the result as it is. The rules are those of spec 1228 research
 /// R-5. A result Elsa 3 could not convert, or converts to a value a script cannot give exactly, fails the activity.
 /// </summary>
-internal static class Elsa3StoredValueConversion
+internal static class Elsa3ValueConversion
 {
     /// <summary>The largest integer a script holds exactly, 2^53 − 1.</summary>
     private const long MaxExactInteger = 9007199254740991;
@@ -17,24 +17,32 @@ internal static class Elsa3StoredValueConversion
     private const string NumberText = @"/^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i";
 
     /// <summary>
-    /// The converted script <paramref name="expression"/> with the conversion to <paramref name="variableType"/>, or null
+    /// The converted script <paramref name="expression"/> with the conversion to <paramref name="type"/>, or null
     /// when there is none for that type. A script whose Elsa 3 source shows the right kind needs no conversion.
     /// </summary>
-    public static string? Apply(string elsa3Source, string expression, TypeReference variableType, string variableName)
+    public static string? Apply(string elsa3Source, string expression, TypeReference type, string target)
     {
-        if (variableType.CollectionKind != CollectionKind.Single ||
-            Conversion(variableType.Alias) is not { } conversion ||
-            Elsa3ScriptResultKinds.ScalarTarget(variableType.Alias) is not { } target)
+        if (type.CollectionKind != CollectionKind.Single ||
+            Elsa3ScriptResultKinds.ScalarTarget(type.Alias) is not { } scalar)
             return null;
         // A computed integer can be outside the variable's range, where Elsa 3 failed.
         var kind = Elsa3ScriptResultKinds.Infer(elsa3Source);
-        if (Elsa3ScriptResultKinds.Fits(kind, target) && kind != Elsa3ScriptResultKind.Integer)
+        if (Elsa3ScriptResultKinds.Fits(kind, scalar) && kind != Elsa3ScriptResultKind.Integer)
             return expression;
 
-        var message = JsonSerializer.Serialize($"The value for variable '{variableName}' cannot be stored as {variableType.Alias}.");
+        return Convert(expression, type, target);
+    }
+
+    /// <summary>The converted script <paramref name="expression"/> with the conversion, or null when there is none for that type.</summary>
+    public static string? Convert(string expression, TypeReference type, string target)
+    {
+        if (type.CollectionKind != CollectionKind.Single || Conversion(type.Alias) is not { } conversion)
+            return null;
+
+        var message = JsonSerializer.Serialize($"The value for {target} cannot be converted to {type.Alias}.");
         return $$"""
             (function (value) {
-              // Elsa 3 converted the value to the variable's type, {{variableType.Alias}}.
+              // Elsa 3 converted the value to {{type.Alias}}.
               if (value === null || value === undefined) return null;
               const fail = () => { throw new TypeError({{message}}); };
               {{conversion}}
