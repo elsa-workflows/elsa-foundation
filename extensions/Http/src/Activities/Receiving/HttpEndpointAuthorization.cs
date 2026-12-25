@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -36,10 +35,6 @@ internal sealed class HttpEndpointAuthorization(
         var result = await evaluator.AuthorizeAsync(policy, authentication, context, context);
         if (result.Succeeded) return true;
 
-        // Most callers are programs. The cookie sign-in of ASP.NET Core redirects them to a page, unless the endpoint of the request opts out.
-        // Set here, because a request for a Test Run or a standalone trigger can have no endpoint.
-        context.SetEndpoint(new Endpoint(requestDelegate: null, new EndpointMetadataCollection(
-            [.. context.GetEndpoint()?.Metadata ?? [], new NoCookieRedirect()]), displayName: "Protected workflow endpoint"));
         await context.RequestServices.GetRequiredService<IAuthorizationMiddlewareResultHandler>()
             .HandleAsync(_ => Task.CompletedTask, context, policy, result);
         return false;
@@ -65,6 +60,4 @@ internal sealed class HttpEndpointAuthorization(
         // A policy can permit anonymous callers, for example with an assertion. A protected endpoint never does.
         return (new AuthorizationPolicyBuilder(named).RequireAuthenticatedUser().Build(), null);
     }
-
-    private sealed class NoCookieRedirect : IDisableCookieRedirectMetadata;
 }

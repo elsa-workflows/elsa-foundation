@@ -40,7 +40,7 @@ public static partial class ExternalAuthenticationApi
         void Map(string method, string suffix, string operation, Type response, Func<HttpContext, Task> handler, string permission, Type? request = null)
         {
             var endpoint = api.MapUnboundOperation(method, ManagementPath + suffix, "ExternalConnections" + operation, response, 200, null,
-                context => Run(context, handler, 65536), name: "ExternalConnections" + operation, containFailures: false).DisableCookieRedirect();
+                context => Run(context, handler, 65536), name: "ExternalConnections" + operation, containFailures: false);
             if (operation is "Users" or "Roles") endpoint.RequireAllPermissions(permission, DefaultIdentityPermissionKeys.IdentityProvidersManage);
             else endpoint.RequirePermission(permission);
             if (request is not null) endpoint.WithMetadata(new AcceptsMetadata(["application/json"], request, false));

@@ -62,6 +62,7 @@ public static class FoundationIdentityApi
         api.MapUnboundOperation("GET", Route("challenge/{provider}"), "Challenge",
                 null, StatusCodes.Status200OK, null, HandleChallengeAsync,
                 name: "FoundationIdentityChallenge", documentAuthResponses: false, containFailures: false)
+            .AllowCookieRedirect()
             .AllowPublic(PublicCategory, PublicReason);
 
         api.MapUnboundOperation("POST", Route("logout/{provider}"), "Logout",

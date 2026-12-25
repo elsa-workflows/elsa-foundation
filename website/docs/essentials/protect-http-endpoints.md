@@ -38,7 +38,7 @@ curl -X POST https://elsa.example.com/workflows/http/orders \
 
 A refused request starts nothing, resumes nothing, and its body is not read.
 
-A browser that signs in with a cookie gets the same answers and no redirect to a page. The exception is a host of your own that challenges callers with an external sign-in, such as OpenID Connect: that sends a caller who is not signed in to the identity provider.
+A browser that is signed in to Elsa gets the same answers, never a redirect to a page. If your host adds a sign-in of its own, such as a cookie scheme or OpenID Connect, that sign-in decides whether it redirects.
 
 Send the token in the `Authorization` header. Elsa leaves that header out of the request that the workflow receives and the run history shows. It does not do that for a token in the query string.
 

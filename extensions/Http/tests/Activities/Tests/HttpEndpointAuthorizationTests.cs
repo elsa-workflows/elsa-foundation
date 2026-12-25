@@ -4,7 +4,6 @@ using Elsa.Activities.Http.Receiving;
 using Elsa.Activities.Http.Routing;
 using Elsa.Api.AspNetCore;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -46,20 +45,6 @@ public sealed class HttpEndpointAuthorizationTests
             Assert.Equal(status == 202 ? 1 : 0, edge.Events.Keys.Count);
             Assert.Equal(status == 202, body.WasRead);
         }
-    }
-
-    [Theory]
-    [InlineData(null, 401)]
-    [InlineData("guest", 403)]
-    [InlineData("clerk", 202)]
-    public async Task A_browser_with_a_sign_in_cookie_gets_an_answer_and_not_a_redirect(string? role, int status)
-    {
-        var edge = new Edge();
-        await edge.ServeAsync(starts: true, authorize: true, CookieClerksPolicy);
-
-        var response = await edge.PostAsync(role: null, cookie: role is null ? null : await edge.SignInAsync(role));
-
-        Assert.Equal(status, response.StatusCode);
     }
 
     [Fact]
@@ -144,16 +129,7 @@ public sealed class HttpEndpointAuthorizationTests
             await Index.ApplyAsync([starts ? endpoint with { Start = check.Starts["endpoint"], ServedStart = "served" } : endpoint], 1);
         }
 
-        /// <summary>Signs in and returns the cookie that the browser sends from then on.</summary>
-        internal async Task<string> SignInAsync(string role)
-        {
-            await using var scope = _services.CreateAsyncScope();
-            var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
-            await context.SignInAsync(CookieScheme, Caller(role, CookieScheme));
-            return context.Response.Headers.SetCookie.ToString().Split(';')[0];
-        }
-
-        internal async Task<HttpResponse> PostAsync(string? role, Stream? body = null, string? cookie = null)
+        internal async Task<HttpResponse> PostAsync(string? role, Stream? body = null)
         {
             await using var scope = _services.CreateAsyncScope();
             var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
@@ -165,7 +141,6 @@ public sealed class HttpEndpointAuthorizationTests
             context.Request.Body = body ?? new MemoryStream();
             context.Response.Body = new MemoryStream();
             if (role is not null) context.Request.Headers[RoleHeader] = role;
-            if (cookie is not null) context.Request.Headers.Cookie = cookie;
             await _pipeline(context);
             return context.Response;
         }
