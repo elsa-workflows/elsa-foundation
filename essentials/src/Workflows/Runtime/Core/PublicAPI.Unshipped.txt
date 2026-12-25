@@ -6522,7 +6522,7 @@ override Elsa.Workflows.Runtime.Core.Models.JobDelivery.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.JobDelivery.ToString() -> string!
 static Elsa.Workflows.Runtime.Core.Models.JobDelivery.operator !=(Elsa.Workflows.Runtime.Core.Models.JobDelivery? left, Elsa.Workflows.Runtime.Core.Models.JobDelivery? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.JobDelivery.operator ==(Elsa.Workflows.Runtime.Core.Models.JobDelivery? left, Elsa.Workflows.Runtime.Core.Models.JobDelivery? right) -> bool
-const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.KernelActiveRun = "elsa.kernel.start.active-run" -> string!
+const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.ActiveRunId = "elsa.kernel.start.active-run" -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.Description.get -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.Alias.get -> string!

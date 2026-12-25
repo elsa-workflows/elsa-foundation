@@ -22,7 +22,7 @@ In a workflow definition:
 }
 ```
 
-In a workflow written in C#, set it in `Build`:
+In a [workflow written in C#](https://github.com/elsa-workflows/elsa-foundation/blob/main/extensions/Hosting/src/Elsa.Hosting/README.md), set it in `Build`:
 
 ```csharp
 protected override void Build(IWorkflowBuilder<OrderRequest> workflow)
@@ -102,9 +102,9 @@ Register it on every host:
 services.AddSingleton<IWorkflowActivationStrategy, CustomerStrategy>();
 ```
 
-In an app that embeds Elsa, call `AddActivationStrategy<CustomerStrategy>()` in `AddElsa` instead. A workflow in C# sets the alias: `workflow.ActivationStrategy = "Acme.Customer";`.
+In an app that embeds Elsa, call `AddActivationStrategy<CustomerStrategy>()` in `AddElsa` instead. Without it, the app does not start. A workflow in C# sets the alias: `workflow.ActivationStrategy = "Acme.Customer";`.
 
-A host without it does not serve the workflows that use it, and logs which ones. A Timer or Cron that is already set keeps its strategy, whichever host runs it.
+A server without the strategy does not serve the workflows that use it, and logs which ones. A Timer or Cron that is already set keeps its strategy, whichever host runs it.
 
 Workflows store the alias. Do not rename it while runs are active, or those runs no longer block new ones.
 

@@ -75,7 +75,7 @@ workflow.Return(total.Value);
 workflow.ActivationStrategy = ActivationStrategyBuiltIns.Singleton;
 ```
 
-A second start is refused while a run is active. `CorrelatedSingleton` and `Correlation` allow one active run per correlation id, which you pass to `RunAsync`. For a strategy of your own, set its alias here and add its class with `AddActivationStrategy<T>()`. The [guide](https://github.com/elsa-workflows/elsa-foundation/blob/main/website/docs/essentials/activation-strategies.md) has all the rules.
+A second start is refused while a run is active. `CorrelatedSingleton` allows one active run of the workflow per correlation id, and `Correlation` one across all workflows that use it. Pass the correlation id to `RunAsync`. For a strategy of your own, set its alias here and add its class with `AddActivationStrategy<T>()`. The [guide](https://github.com/elsa-workflows/elsa-foundation/blob/main/website/docs/essentials/activation-strategies.md) has all the rules.
 
 ## Run it
 

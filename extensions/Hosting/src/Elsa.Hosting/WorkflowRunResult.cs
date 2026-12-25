@@ -6,7 +6,7 @@ public record WorkflowRunResult
     /// <summary>The run's id in Elsa. When nothing was started, the id of the run that is active.</summary>
     public required string RunId { get; init; }
 
-    /// <summary>Whether it ended, and how.</summary>
+    /// <summary>Whether a run started, and how it ended.</summary>
     public required WorkflowRunStatus Status { get; init; }
 
     /// <summary>Why it faulted.</summary>
@@ -20,7 +20,7 @@ public sealed record WorkflowRunResult<TResult> : WorkflowRunResult
     public TResult? Output { get; init; }
 }
 
-/// <summary>Whether a run ended, and how.</summary>
+/// <summary>Whether a run started, and how it ended.</summary>
 public enum WorkflowRunStatus
 {
     /// <summary>It ran to its end.</summary>

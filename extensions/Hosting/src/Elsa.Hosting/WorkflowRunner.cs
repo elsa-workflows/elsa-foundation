@@ -54,7 +54,7 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
                 var start = await DispatchAsync(services, workflow, inputs, correlationId, cancellationToken);
                 if (start.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Accepted)
                     return (start.WorkflowExecutionId, true);
-                if (start.CommandDispatch.Metadata.TryGetValue(RuntimeMetadataKeys.KernelActiveRun, out var activeRunId))
+                if (start.CommandDispatch.Metadata.TryGetValue(RuntimeMetadataKeys.ActiveRunId, out var activeRunId))
                     return (activeRunId, false);
                 if (start.CommandDispatch.Reason != nameof(RefusalReason.TargetMismatch) || attempt == MaxAttempts)
                     throw new InvalidOperationException($"Workflow '{workflow}' was not started: {start.CommandDispatch.Reason}.");

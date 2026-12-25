@@ -54,7 +54,8 @@ public sealed class ElsaBuilder
     }
 
     /// <summary>
-    /// Adds an activation strategy of your own. A workflow chooses it by its alias. It can take the app's own services in its constructor.
+    /// Adds an activation strategy of your own. A workflow chooses it by its alias. One instance serves all starts,
+    /// so it can take singleton services of the app in its constructor.
     /// </summary>
     public ElsaBuilder AddActivationStrategy<TStrategy>() where TStrategy : class, IWorkflowActivationStrategy
     {

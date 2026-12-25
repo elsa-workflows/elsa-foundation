@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Elsa.Persistence.EntityFramework;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -75,17 +76,23 @@ public sealed class AddElsaTests : IDisposable
     [Fact]
     public async Task A_workflow_can_use_an_activation_strategy_of_the_app()
     {
-        var missing = await Assert.ThrowsAnyAsync<Exception>(() => StartAsync(elsa => elsa.AddWorkflow<OnePerCustomerWorkflow>()));
-        Assert.Contains($"'{OnePerCustomer.Name}'", missing.ToString(), StringComparison.Ordinal);
-
         await using var app = await StartAsync(elsa => elsa.AddActivationStrategy<OnePerCustomer>().AddWorkflow<OnePerCustomerWorkflow>());
 
         Assert.Equal(WorkflowRunStatus.Suspended, await StartForAsync("ada-1"));
         Assert.Equal(WorkflowRunStatus.AlreadyRunning, await StartForAsync("ada-2"));
         Assert.Equal(WorkflowRunStatus.Suspended, await StartForAsync("grace-1"));
+        await Assert.ThrowsAsync<WorkflowExecutableStartRejectedException>(() => StartForAsync(null));
 
-        async Task<WorkflowRunStatus> StartForAsync(string correlationId) =>
+        async Task<WorkflowRunStatus> StartForAsync(string? correlationId) =>
             (await app.Runner.RunAsync<OnePerCustomerWorkflow, OrderRequest>(new("A-1", 1), correlationId, Token)).Status;
+    }
+
+    [Fact]
+    public async Task An_app_without_the_activation_strategy_of_a_workflow_does_not_start()
+    {
+        var refusal = await Assert.ThrowsAnyAsync<Exception>(() => StartAsync(elsa => elsa.AddWorkflow<OnePerCustomerWorkflow>()));
+
+        Assert.Contains($"'{OnePerCustomer.Name}'", refusal.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
