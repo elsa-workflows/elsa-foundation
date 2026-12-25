@@ -61,6 +61,12 @@ export function input(container: ParentNode, label: string) {
     .find(candidate => candidate.getAttribute("aria-label") === label) ?? null;
 }
 
+/** The control that a visible label names. */
+export function field<T extends HTMLElement = HTMLInputElement>(container: ParentNode, label: string) {
+  const id = Array.from(container.querySelectorAll("label")).find(candidate => candidate.textContent === label)?.htmlFor;
+  return id ? document.getElementById(id) as T | null : null;
+}
+
 export function row(container: ParentNode, name: string) {
   return Array.from(container.querySelectorAll<HTMLElement>(".wf-grid-row[role='row']"))
     .find(candidate => candidate.textContent?.includes(name)) ?? null;

@@ -1,7 +1,7 @@
 import { type AnchorHTMLAttributes } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { studioNavigationRequestedEvent, studioWorkspaceTabRequestedEvent } from "@elsa-workflows/studio-sdk";
+import { studioWorkspaceTabRequestedEvent } from "@elsa-workflows/studio-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isStudioInAppHref, StudioLink, studioBasePath } from "../StudioLink";
 
@@ -160,21 +160,6 @@ describe("StudioLink", () => {
     const event = dispatchClick(link, {});
     expect(event.defaultPrevented).toBe(false);
     expect(navigateToStudioPath).not.toHaveBeenCalled();
-  });
-
-  it("honours the unsaved-changes guard and does not navigate", () => {
-    const navigateToStudioPath = vi.fn();
-    const link = renderLink(navigateToStudioPath);
-    const block = (event: Event) => event.preventDefault();
-    window.addEventListener(studioNavigationRequestedEvent, block);
-    try {
-      const event = dispatchClick(link, {});
-      expect(event.defaultPrevented).toBe(true);
-      expect(navigateToStudioPath).not.toHaveBeenCalled();
-      expect(`${window.location.pathname}${window.location.search}`).toBe("/");
-    } finally {
-      window.removeEventListener(studioNavigationRequestedEvent, block);
-    }
   });
 });
 

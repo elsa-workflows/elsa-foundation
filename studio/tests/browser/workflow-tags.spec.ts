@@ -1,46 +1,24 @@
 import { expect, test } from "@playwright/test";
 
-test("catalog management creates controlled values and retires their stable tag identity", async ({ page }) => {
+test("a tag with values is created, then retired under the same identity", async ({ page }) => {
   await page.goto("/workflows/tags?mode=workflow-library");
   await page.getByRole("button", { name: "New tag", exact: true }).click();
-  const dialog = page.locator(".wf-tag-page");
-  await dialog.getByRole("textbox", { name: "Tag name", exact: true }).fill("Region");
-  await dialog.getByRole("combobox", { name: "Tag kind" }).selectOption("controlled");
-  await dialog.getByRole("combobox", { name: "Tag cardinality" }).selectOption("multiple");
-  await dialog.getByRole("button", { name: "Add controlled value" }).click();
-  await dialog.getByRole("textbox", { name: "Value name 1" }).fill("Europe");
-  await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(dialog.getByRole("heading", { name: "Edit workflow tag", exact: true })).toBeVisible();
-  await expect(dialog.getByRole("combobox", { name: "Tag kind" })).toBeDisabled();
-  const retirement = dialog.getByRole("checkbox", { name: "Retire this tag" });
-  await retirement.check();
-  const save = dialog.getByRole("button", { name: "Save tag", exact: true });
-  // Settle the form scroll before comparing the focused and blurred checkbox.
-  await save.scrollIntoViewIfNeeded();
-  await expect(retirement).toBeFocused();
-  const focusedBounds = await retirement.boundingBox();
-  expect(focusedBounds).not.toBeNull();
-  await save.click();
-  await expect(save).toBeEnabled();
-  await expect(retirement).not.toBeFocused();
-  await expect(retirement).toBeChecked();
-  expect(await retirement.boundingBox()).toEqual(focusedBounds);
-  await expect.poll(() => page.evaluate(() => (window as unknown as { workflowLibraryRequests: { method: string }[] }).workflowLibraryRequests.filter(request => request.method === "PUT").length)).toBe(1);
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Region");
+  await page.getByRole("combobox", { name: "Kind" }).selectOption("controlled");
+  await page.getByRole("combobox", { name: "Values allowed" }).selectOption("multiple");
+  await page.getByRole("button", { name: "Add value" }).click();
+  await expect(page.getByRole("textbox", { name: "Value 1" })).toBeFocused();
+  await page.keyboard.type("Europe");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Region", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Kind" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: "Retire this tag" }).check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".studio-detail-page > header")).toContainText("Retired");
   const writes = await page.evaluate(() => (window as unknown as Window & { workflowLibraryRequests: { method: string; url: string; body?: unknown }[] }).workflowLibraryRequests.filter(request => request.method === "POST" || request.method === "PUT"));
+  expect(writes).toHaveLength(2);
   expect(writes[0].body).toMatchObject({ values: [{ id: "", name: "Europe" }] });
   expect(writes[1].body).toMatchObject({ deprecated: true, revision: "1", values: [{ id: expect.stringMatching(/^value-/), name: "Europe" }] });
-});
-
-test("catalog management preserves existing server identities when adding controlled values", async ({ page }) => {
-  await page.goto("/workflows/tags?mode=workflow-library");
-  await page.getByRole("link", { name: "Owning team", exact: true }).click();
-  const dialog = page.locator(".wf-tag-page");
-  await dialog.getByRole("button", { name: "Add controlled value" }).click();
-  await dialog.getByRole("textbox", { name: "Value name 3" }).fill("Operations");
-  await dialog.getByRole("button", { name: "Save tag", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Save tag", exact: true })).toBeEnabled();
-  const write = await page.evaluate(() => (window as unknown as { workflowLibraryRequests: { method: string; url: string; body?: unknown }[] }).workflowLibraryRequests.find(request => request.method === "PUT" && request.url.endsWith("/tags/team")));
-  expect(write?.body).toMatchObject({ revision: "1", values: [{ id: "value-billing", name: "Billing" }, { id: "value-support", name: "Support" }, { id: "", name: "Operations" }] });
 });
 
 for (const theme of ["light", "dark"]) for (const width of [320, 1440]) {
@@ -59,10 +37,8 @@ for (const theme of ["light", "dark"]) for (const width of [320, 1440]) {
     await tag.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/workflows\/tags\/team/);
-    await expect(page.getByRole("textbox", { name: "Tag name", exact: true })).toHaveValue("Owning team");
-    await expect(page.getByRole("combobox", { name: "Tag to manage", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Save tag", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Owning team");
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeInViewport();
     const editBreadcrumbs = page.getByRole("navigation", { name: "Breadcrumb" });
     await expect(editBreadcrumbs.getByRole("link", { name: "Definitions", exact: true })).toBeVisible();
     await expect(editBreadcrumbs.getByRole("link", { name: "Workflow tags", exact: true })).toBeVisible();

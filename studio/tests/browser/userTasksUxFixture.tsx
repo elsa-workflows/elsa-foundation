@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { StudioHttpError, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { reviewStudioNavigation, StudioHttpError, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { TasksPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TasksPage";
 import { TaskDetailPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TaskDetailPage";
 import { BasicTaskForm } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TaskForm";
@@ -54,7 +54,8 @@ const api = {
 const fixturePath = location.pathname;
 function Fixture() {
   const [taskId, setTaskId] = useState(params.get("task"));
-  const navigate = (path: string) => {
+  const navigate = async (path: string) => {
+    if (!await reviewStudioNavigation(location.pathname, path)) return;
     const destination = new URL(path, location.origin);
     const matched = destination.pathname.match(/\/user-tasks\/([^/]+)$/);
     const id = matched ? decodeURIComponent(matched[1]) : null;

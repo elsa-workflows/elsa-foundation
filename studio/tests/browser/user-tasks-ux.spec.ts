@@ -24,7 +24,7 @@ for (const width of [360, 1440]) for (const theme of ["light", "dark"]) {
     await expect(link).toBeVisible();
     await link.press("Enter");
     const detail = page.getByRole("region", { name: /^Review purchase request/ });
-    await expect(detail.getByRole("heading", { name: /^Review purchase request/ })).toBeFocused();
+    await expect(detail).toBeFocused();
     expect(new URL(page.url()).searchParams.get("backend")).toBe("legacy");
     await detail.getByRole("textbox", { name: "Note" }).fill("Reviewed with keyboard");
     await expect(detail.getByRole("button", { name: "Approve", exact: true })).toBeEnabled();
@@ -89,7 +89,7 @@ for (const width of [360, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/user-tasks-ux.html?task=purchase");
     const detail = page.getByRole("region", { name: /^Review purchase request/ });
-    const response = detail.getByRole("region", { name: "Task response", exact: true });
+    const response = detail.getByRole("region", { name: "Your response", exact: true });
     const note = response.getByRole("textbox", { name: "Note" });
     await note.fill("Keep this response while inspecting history");
     await page.screenshot({ path: info.outputPath("task-workspace.png"), fullPage: true });
@@ -143,7 +143,7 @@ test("reassignment stays permission-gated and reports errors before closing on s
 test("completed task responses remain framed and read-only without response actions", async ({ page }) => {
   await page.goto("/user-tasks-ux.html?completed&task=purchase");
   const detail = page.getByRole("region", { name: /^Review purchase request/ });
-  const response = detail.getByRole("region", { name: "Task response", exact: true });
+  const response = detail.getByRole("region", { name: "Your response", exact: true });
   await expect(response.getByRole("textbox", { name: "Note" })).toHaveValue("Saved response");
   await expect(response.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
   await expect(detail.getByRole("button", { name: "History", exact: true })).toBeVisible();
