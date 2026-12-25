@@ -128,6 +128,20 @@ public sealed class AgentProviderTests
     }
 
     [Fact]
+    public async Task An_input_typed_into_a_password_box_is_compiled_as_sensitive()
+    {
+        await using var services = Services(new MetadataFactory());
+        var request = Request();
+        request = request with { Contract = request.Contract with { Inputs = [.. request.Contract.Inputs, new("token", "Token", new("String"), false, true, null, "elsa.json", UiHint: "password")] } };
+
+        var compiled = await services.GetRequiredService<IActivityTemplateProviderCompiler>().CompileAsync(request);
+
+        var inputs = compiled.ExecutableRoot!.ActivityContract!.Inputs;
+        Assert.True(inputs["token"].Policy.IsSensitive);
+        Assert.False(inputs["brief-key"].Policy.IsSensitive);
+    }
+
+    [Fact]
     public async Task Guarded_agent_validation_explains_each_missing_setting_without_echoing_values()
     {
         await using var services = Services(new MetadataFactory());

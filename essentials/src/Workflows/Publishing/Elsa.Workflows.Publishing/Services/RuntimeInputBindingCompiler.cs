@@ -148,7 +148,7 @@ public sealed class RuntimeInputBindingCompiler(
     private void ReportConversion(JsonConversionDiagnostic diagnostic, InputDefinition? input)
     {
         var warning = ExecutionWarning.FromJsonConversion(diagnostic.Code, diagnostic.Path, diagnostic.TargetType, diagnostic.Converter, $"nodes.{ConversionNodeId}.inputs.{input?.ReferenceKey ?? "default"}");
-        ConversionWarnings?.Report(input?.IsSensitive == true ? warning.ProtectedForm! : warning);
+        ConversionWarnings?.Report(input?.HidesValue() == true ? warning.ProtectedForm! : warning);
     }
 
     IReadOnlyDictionary<string, RuntimeInputBinding> IActivityTemplateInputBindingCompiler.CompileGraphInputs(
@@ -456,11 +456,8 @@ public sealed class RuntimeInputBindingCompiler(
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(state);
 
-        return CompileAuthored(
-            nodeId,
-            ToInputDefinition(contract),
-            state,
-            ActivityValuePolicy.Default);
+        var input = ToInputDefinition(contract);
+        return CompileAuthored(nodeId, input, state, DeclaredPolicy(input));
     }
 
     /// <summary>Compiles a published boundary input that has no authored state or declared default.</summary>
@@ -473,11 +470,11 @@ public sealed class RuntimeInputBindingCompiler(
 
         var input = ToInputDefinition(contract);
         if (!UsesReusableExpressionDefault(boundary, contract))
-            return CompileUnbound(nodeId, input, ActivityValuePolicy.Default);
+            return CompileUnbound(nodeId, input, DeclaredPolicy(input));
 
         ValidateDeclaration(input);
         var type = ToValueTypeDescriptor(input);
-        var policy = ValuePolicyCombiner.ToProtectionPolicy(ActivityValuePolicy.Default);
+        var policy = ValuePolicyCombiner.ToProtectionPolicy(DeclaredPolicy(input));
         return new RuntimeInputBinding(contract.ReferenceKey, type, policy, RuntimeInputBindingSource.Literal,
             literal: ValueEnvelope.Absent(type, policy), metadata: BuildInputMetadata(input));
     }
