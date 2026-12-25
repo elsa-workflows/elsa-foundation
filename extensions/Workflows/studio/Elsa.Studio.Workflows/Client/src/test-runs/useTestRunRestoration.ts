@@ -4,6 +4,7 @@ import { getWorkflowTestRun } from "../publishing/publishingApi";
 import type { WorkflowDraft } from "../workflow-model/workflowTypes";
 import { getDraftSignature, isRejectedTestRun } from "../editor/editorHelpers";
 import type { WorkflowTestRunState } from "../editor/editorTypes";
+import type { BrowserStorageScope } from "../shared/browserStorageScope";
 import { useHasExpired } from "../shared/useHasExpired";
 
 interface Receipt {
@@ -16,8 +17,8 @@ interface Receipt {
   expiresAt: string | null;
 }
 
-function receiptKey(context: StudioEndpointContext, definitionId: string) {
-  return `elsa.editor.test-run:${JSON.stringify([context.baseUrl, definitionId])}`;
+function receiptKey(context: StudioEndpointContext, scope: BrowserStorageScope | undefined, definitionId: string) {
+  return `elsa.editor.test-run:${JSON.stringify([context.baseUrl, scope?.tenantId, scope?.subject, definitionId])}`;
 }
 
 function readReceipt(key: string): Receipt | null {
@@ -39,15 +40,16 @@ async function snapshotDigest(signature: string) {
   return hashJsonTextAsync(signature);
 }
 
-/** Tab-scoped references only. Reattachment requires a fresh authorized read and the exact loaded draft. */
-export function useTestRunRestoration({ context, definitionId, draft, testRun, onRestore }: {
+/** References only, kept per browser tab and signed-in user. Reattachment requires a fresh authorized read and the exact loaded draft. */
+export function useTestRunRestoration({ context, storageScope, definitionId, draft, testRun, onRestore }: {
   context: StudioEndpointContext;
+  storageScope?: BrowserStorageScope;
   definitionId: string;
   draft: WorkflowDraft | null;
   testRun: WorkflowTestRunState | null;
   onRestore(value: WorkflowTestRunState): void;
 }) {
-  const key = receiptKey(context, definitionId);
+  const key = receiptKey(context, storageScope, definitionId);
   const [candidate, setCandidate] = useState(() => ({ key, receipt: readReceipt(key) }));
   const [state, setState] = useState({ key, pending: false, message: "" });
   const generation = useRef(0);

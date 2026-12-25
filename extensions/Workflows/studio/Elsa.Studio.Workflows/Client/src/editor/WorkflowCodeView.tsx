@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import { jsonLanguageAdapter, StudioCodeEditor, type StudioCodeDiagnostic } from "@elsa-workflows/studio-code-editor";
+import { useStudioUnsavedChanges } from "@elsa-workflows/studio-sdk";
+import { getDialogs } from "../shared/dialogs";
 import { serializeDraftToJson } from "../workflow-model/workflowSerialization";
 import type { WorkflowDraft } from "../workflow-model/workflowTypes";
 
@@ -22,6 +24,7 @@ export function WorkflowCodeView({ draft, onApply, inspectionSnapshot }: {
   }, [serialized]);
 
   const dirty = text !== baseline;
+  useStudioUnsavedChanges({ dirty, dialogs: getDialogs(), subject: "JSON" });
   const readOnly = Boolean(inspectionSnapshot);
   const displayedText = inspectionSnapshot ? serializeDraftToJson(inspectionSnapshot) : text;
   const diagnostics: StudioCodeDiagnostic[] = error ? [{ severity: "error", message: error }] : [];

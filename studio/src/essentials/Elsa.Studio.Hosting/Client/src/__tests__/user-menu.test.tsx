@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UserMenu } from "../app/components/UserMenu";
+import { DialogHost } from "../app/feedback/DialogHost";
 import { ShellFrame } from "../app/shell/ShellFrame";
 import { StudioAuthBoundary } from "../app/auth/studioAuth";
 import type { AuthProviderManager, AuthSession } from "../sdk";
@@ -56,6 +57,7 @@ describe("shell user menu", () => {
         <ShellFrame accountAction={<UserMenu />} navigation={[]} panels={[]} path="/" title="Home" onNavigate={() => {}}>
           <div>content</div>
         </ShellFrame>
+        <DialogHost />
       </StudioAuthBoundary>
     ));
   }
@@ -130,5 +132,58 @@ describe("shell user menu", () => {
     expect(signOutItem()!.hasAttribute("data-disabled")).toBe(false);
     expect(manager.login).not.toHaveBeenCalled();
     expect(trigger()).not.toBeNull();
+  });
+
+  describe("with unsaved changes on a screen", () => {
+    const holdPage = (event: Event) => event.preventDefault();
+    beforeEach(() => window.addEventListener("beforeunload", holdPage));
+    afterEach(() => window.removeEventListener("beforeunload", holdPage));
+
+    const question = () => document.querySelector<HTMLElement>('[role="dialog"]');
+    const answer = (label: string) => act(() => [...question()!.querySelectorAll("button")].find(button => button.textContent === label)!.click());
+
+    it("asks before signing out, and stays signed in when the user keeps editing", async () => {
+      await renderShell(manager);
+      await openMenu();
+
+      await act(() => signOutItem()!.click());
+
+      expect(question()!.textContent).toContain("Discard unsaved changes?");
+      expect(document.querySelector('[role="menu"]')).toBeNull();
+      expect(manager.logout).not.toHaveBeenCalled();
+
+      await answer("Keep editing");
+
+      expect(question()).toBeNull();
+      expect(manager.logout).not.toHaveBeenCalled();
+      expect(container.textContent).toContain("content");
+      expect(document.activeElement).toBe(trigger());
+    });
+
+    it("signs out when the user discards the changes", async () => {
+      await renderShell(manager);
+      await openMenu();
+      await act(() => signOutItem()!.click());
+
+      await answer("Discard changes");
+
+      expect(manager.logout).toHaveBeenCalledTimes(1);
+      expect(manager.login).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports a sign-out that fails after the user discarded the changes", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      manager.logout = vi.fn(async () => {
+        throw new Error("Sign-out failed with 500.");
+      });
+      await renderShell(manager);
+      await openMenu();
+      await act(() => signOutItem()!.click());
+
+      await answer("Discard changes");
+
+      expect(document.querySelector('[role="alert"]')!.textContent).toBe("Sign-out failed. Try again.");
+      expect(container.textContent).toContain("content");
+    });
   });
 });

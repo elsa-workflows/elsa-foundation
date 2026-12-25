@@ -1,9 +1,7 @@
 import { createHttpClient, type StudioHttpClient, type StudioRequestInit } from "../../sdk";
-import { authSessionEndedEvent, type AuthProviderManager } from "../types";
+import type { AuthProviderManager } from "../types";
 
 export interface AuthenticatedHttpClientOptions {
-  /** Independent backend sessions must not announce their failures as loss of the stable Studio-host session. */
-  notifySessionLoss?: boolean;
   /** Default headers applied to every request before per-request RequestInit.headers are merged. */
   defaultHeaders?: HeadersInit;
   /** Alias for defaultHeaders retained for callers that pass fetch-like client options. */
@@ -56,7 +54,7 @@ function createAuthenticatedFetch(
       return firstResponse;
     }
 
-    const refreshed = await refreshOnce(requestUrl, auth, options.notifySessionLoss !== false);
+    const refreshed = await refreshOnce(requestUrl, auth);
     requestInit?.signal?.throwIfAborted();
     if (!refreshed) {
       return new Response("Authentication required.", { status: 401 });
@@ -77,20 +75,13 @@ function withoutRetryOption(init?: RequestInit): RequestInit | undefined {
   return copy;
 }
 
-async function refreshOnce(
-  requestUrl: string,
-  auth: Pick<AuthProviderManager, "refresh">,
-  announceSessionLoss = false
-) {
+async function refreshOnce(requestUrl: string, auth: Pick<AuthProviderManager, "refresh">) {
   const key = new URL(requestUrl).origin;
   const refreshesByOrigin = refreshInFlight.get(auth) ?? new Map<string, Promise<boolean>>();
   refreshInFlight.set(auth, refreshesByOrigin);
   const existing = refreshesByOrigin.get(key);
   if (existing) {
-    const refreshed = await existing;
-    if (!refreshed && announceSessionLoss && typeof window !== "undefined")
-      window.dispatchEvent(new Event(authSessionEndedEvent));
-    return refreshed;
+    return existing;
   }
 
   const refresh = auth.refresh()
@@ -103,16 +94,13 @@ async function refreshOnce(
       }
     });
   refreshesByOrigin.set(key, refresh);
-  const refreshed = await refresh;
-  if (!refreshed && announceSessionLoss && typeof window !== "undefined")
-    window.dispatchEvent(new Event(authSessionEndedEvent));
-  return refreshed;
+  return refresh;
 }
 
 async function withBearerToken(
   requestUrl: string,
   auth: Pick<AuthProviderManager, "getAccessToken" | "refresh">,
-  options: Pick<AuthenticatedHttpClientOptions, "refreshOnUnauthorized" | "requireAuthorization" | "notifySessionLoss">,
+  options: Pick<AuthenticatedHttpClientOptions, "refreshOnUnauthorized">,
   init?: RequestInit,
   refreshIfMissing = true
 ): Promise<{ init: RequestInit; hasAuthorization: boolean }> {
@@ -120,7 +108,7 @@ async function withBearerToken(
   removeBlankAuthorization(headers);
   let token = await auth.getAccessToken();
   if (!token && !hasNonEmptyAuthorization(headers) && refreshIfMissing && options.refreshOnUnauthorized !== false) {
-    await refreshOnce(requestUrl, auth, options.requireAuthorization === true && options.notifySessionLoss !== false);
+    await refreshOnce(requestUrl, auth);
     token = await auth.getAccessToken();
   }
   if (token) {
