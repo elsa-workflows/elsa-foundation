@@ -27,7 +27,7 @@ export function BackendCreateDialog({ connections, notifications, onClose }: {
     setSaving(true);
     setError(null);
     try {
-      await connections.save({ id: `personal-${backendConnectionNonce()}`, source: "personal", ...values });
+      await connections.create({ id: `personal-${backendConnectionNonce()}`, source: "personal", ...values });
       notifications?.notify({ level: "success", title: `Backend “${values.name.trim()}” created.` });
       endProtection();
       onClose();

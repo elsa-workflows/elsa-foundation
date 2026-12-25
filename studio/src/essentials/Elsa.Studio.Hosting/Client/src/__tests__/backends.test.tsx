@@ -184,15 +184,28 @@ describe("personal backends of a signed-in user",()=>{
     await connections.reloadProfiles();
     http.getJson = vi.fn().mockResolvedValue({revision:"2",value:{profiles:[stored(mine("other-tab"))]}});
     http.putJson = vi.fn().mockResolvedValue({revision:"3"});
-    await connections.save(mine("this-tab"));
+    await connections.create(mine("this-tab"));
     expect(http.putJson).toHaveBeenCalledWith("/_elsa/studio/backends/profiles",
       {schemaVersion:1,value:{profiles:[stored(mine("other-tab")),stored(mine("this-tab"))]}},expect.objectContaining({headers:{"If-Match":'"2"'}}));
     expect(connections.getSnapshot().profiles.map(profile=>profile.id)).toEqual(["a","b","other-tab","this-tab"]);
   });
+  it("keeps what another tab changed on the same backend, and doesn't bring a deleted one back",async()=>{
+    const {connections} = controller();
+    const http = connections.hostContext.http;
+    http.getJson = vi.fn().mockResolvedValueOnce({revision:"1",value:{profiles:[stored(mine("shared"))]}})
+      .mockResolvedValueOnce({revision:"2",value:{profiles:[{...stored(mine("shared")),environment:"Production"}]}})
+      .mockResolvedValue({revision:"4",value:{profiles:[]}});
+    http.putJson = vi.fn().mockResolvedValue({revision:"3"});
+    await connections.reloadProfiles();
+    await connections.change("shared",{name:"Renamed"});
+    expect(connections.getSnapshot().profiles.at(-1)).toMatchObject({name:"Renamed",environment:"Production"});
+    await expect(connections.change("shared",{name:"Again"})).rejects.toThrow("It was deleted somewhere else.");
+    expect(http.putJson).toHaveBeenCalledTimes(1);
+  });
   it.each([[403,"You don't have permission"],[409,"at the same moment"],[500,"The Studio server answered with an error."]])("says why a change failed with %i, without the server's words",async(status,reason)=>{
     const {connections} = controller();
     connections.hostContext.http.putJson = vi.fn().mockRejectedValue(new StudioHttpError(status,"System.NullReferenceException"));
-    await expect(connections.save(mine("new"))).rejects.toThrow(reason);
+    await expect(connections.create(mine("new"))).rejects.toThrow(reason);
     expect(connections.getSnapshot().profiles).toHaveLength(2);
   });
 });

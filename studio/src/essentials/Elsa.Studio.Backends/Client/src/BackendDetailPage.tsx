@@ -46,7 +46,8 @@ export function BackendDetailPage({ connections, profile, navigate, notification
   const saved: BackendValues = { name: profile.name, baseUrl: profile.baseUrl, environment: profile.environment, authenticationProfile: profile.authenticationProfile ?? "" };
   const [edits, setEdits] = useState<Partial<BackendValues>>({});
   const values = { ...saved, ...edits };
-  const dirty = (Object.keys(edits) as (keyof BackendValues)[]).some(key => edits[key] !== saved[key]);
+  const changes = Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== saved[key as keyof BackendValues])) as Partial<BackendValues>;
+  const dirty = Object.keys(changes).length > 0;
   const [busy, setBusy] = useState<"save" | "test" | "delete" | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [showInvalid, setShowInvalid] = useState(false);
@@ -64,7 +65,7 @@ export function BackendDetailPage({ connections, profile, navigate, notification
     setBusy("save");
     setSaveError(null);
     try {
-      await connections.save({ id: profile.id, source: "personal", ...values });
+      await connections.change(profile.id, changes);
       discard();
       setTestedCapabilities(null);
       notifications?.notify({ level: "success", title: "Backend saved." });

@@ -61,7 +61,7 @@ function profileStoreError(error: unknown): string {
   if (error instanceof StudioHttpError) {
     if (error.status === 401) return "Sign in to Studio again.";
     if (error.status === 403) return "You don't have permission to keep your own backends.";
-    if (error.status === 409) return "They changed somewhere else at the same moment. Try again.";
+    if (error.status === 409) return "Your backends changed somewhere else at the same moment. Try again.";
     return "The Studio server answered with an error. Try again.";
   }
   if (error instanceof TypeError) return "The Studio server did not answer. Check your connection and try again.";
@@ -300,12 +300,16 @@ export class BackendConnections {
     this.personal = personal;
     this.update({profiles:[...this.configured,...personal],profileError:null});
   }
-  async save(profile:StudioBackendProfile) {
-    const existing = this.snapshot.profiles.find(item => item.id === profile.id);
-    if (existing?.source === "configuration") throw new Error("This backend is managed in Studio configuration.");
-    if (existing && existing.id === this.snapshot.active?.profile.id && canonicalBackendUrl(profile.baseUrl) !== existing.baseUrl)
-      throw new Error("Connect to another backend before you change this address.");
-    await this.changeProfiles(personal => [...personal.filter(item => item.id !== profile.id),profile]);
+  async create(profile:StudioBackendProfile) {
+    await this.changeProfiles(personal => [...personal,profile]);
+  }
+  /** Takes only what the user changed, so that it can't undo what another browser tab changed on the same backend. */
+  async change(id:string,changes:Partial<StudioBackendProfile>) {
+    if (changes.baseUrl !== undefined && id === this.snapshot.active?.profile.id) throw new Error("Connect to another backend before you change this address.");
+    await this.changeProfiles(personal => {
+      if (!personal.some(item => item.id === id)) throw new Error("It was deleted somewhere else.");
+      return personal.map(item => item.id === id ? {...item,...changes} : item);
+    });
   }
   async remove(id:string) {
     if (this.snapshot.active?.profile.id === id) throw new Error("Connect to another backend first.");
