@@ -376,17 +376,19 @@ internal static class CascadePageChecks
                 "another operation on the replacement key meets the new creation's start");
             if (!loseAfter.HasValue)
             {
-                probe.CancelOnStart = true;
+                probe.StartsLeafOnStart = true;
                 var beforeInstance = measurements.AtInstance;
                 var beforeMarker = measurements.AtMarker;
+                await Step(worker, address);
+                await edge.SendAsync(scope, new Contract.Target.Ref(accepted.Actor!.Value), "stop-replacement", "stop");
                 for (var pass = 0; pass < 5; pass++) await Step(worker, address);
                 var replacementCreation = checked(row.Creation + 1);
                 check(store.Instances[address] is { Status: InstanceStatus.Cancelled, Retired: false } successor &&
                     successor.Creation == replacementCreation &&
                     Stops().Count(message => message.Sender == address && message.SenderCreation == replacementCreation) == 1,
-                    "a successor can start and terminate an attached child in its birth turn over a retired predecessor");
+                    "a successor can start an attached child in its birth turn and terminate it over a retired predecessor");
                 check(measurements.AtInstance == beforeInstance + 1 && measurements.AtMarker == beforeMarker,
-                    "PC-1 the successor birth counts one instance page while its retired predecessor contributes zero");
+                    "PC-1 the successor's cancel counts one instance page while its retired predecessor contributes zero");
             }
         }
 
@@ -577,7 +579,7 @@ internal static class CascadePageChecks
     {
         public string Type => "cascade-pages";
         public int Pulses { get; private set; }
-        public bool CancelOnStart { get; set; }
+        public bool StartsLeafOnStart { get; set; }
         public bool Protect { get; init; }
         public bool HonourTerminate { get; init; }
         internal int JobEntries { get; private set; }
@@ -597,11 +599,8 @@ internal static class CascadePageChecks
                 turn.Send(new(turn.State!), Contract.Kinds.Terminate);
                 turn.End(Contract.ActorStatus.Cancelled);
             }
-            if (CancelOnStart && turn.Header.TypeData == "root" && turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start))
-            {
+            if (StartsLeafOnStart && turn.Header.TypeData == "root" && turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start))
                 turn.Start(new(Type, "leaf"));
-                turn.End(Contract.ActorStatus.Cancelled);
-            }
             if (turn.Inbox.Any(message => message.Kind == "finish")) turn.End(Contract.ActorStatus.Finished);
             if (turn.Inbox.Any(message => message.Kind == "stop")) turn.End(Contract.ActorStatus.Cancelled);
             if (turn.Inbox.Any(message => message.Kind == "ping")) Pulses++;

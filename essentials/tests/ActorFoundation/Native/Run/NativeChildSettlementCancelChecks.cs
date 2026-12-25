@@ -12,6 +12,7 @@ namespace Kernel.Native.Run;
 /// #6923: a step's Cancel in the turn that consumes a child's final notice. That turn closes the settled child's registry
 /// entry, so the run's cascade names the children that remain, or none. The run ends Cancelled, the cascade terminates the
 /// remaining children, the settled child stays Finished and nothing after the Cancel runs, before and after a cold restart.
+/// A child that the cancelling turn itself starts and waits for never starts and leaves no record. One it does not wait for runs.
 /// </summary>
 internal static class NativeChildSettlementCancelChecks
 {
@@ -20,12 +21,18 @@ internal static class NativeChildSettlementCancelChecks
     private const string Residual = "settle-cancel-residual";
     private const string AllSettled = "settle-cancel-all-settled";
     private const string Timed = "settle-cancel-timed";
+    private const string Detached = "settle-cancel-detached";
+    private const string StartsFirst = "settle-cancel-starts-first";
+    private const string StartsLater = "settle-cancel-starts-later";
+    private const string SettlesAndStarts = "settle-cancel-settles-and-starts";
+    private const string JobResult = "settle-cancel-job-result";
+    private const string StartsGate = "settle-cancel-starts-go";
     private const string ReleaseA = "settle-cancel-release-a";
     private const string ReleaseB = "settle-cancel-release-b";
     private const string Refusal = "The PostgreSQL root owner cannot persist this batch without dropping effects.";
     private static int _signals;
     private static readonly string[] Markers =
-        ["settle-cancel-residual-after", "settle-cancel-residual-downstream", "settle-cancel-all-after", "settle-cancel-timed-after"];
+        ["settle-cancel-residual-after", "settle-cancel-residual-downstream", "settle-cancel-all-after", "settle-cancel-timed-after", "settle-cancel-starts-after", "settle-cancel-job-result-after"];
 
     internal static void AddTo(WorkflowRegistry registry) => registry
         .Add(Wf.Workflow(ChildA, TestWf.Sequence("child", Wait("wait", ReleaseA), Wf.SetOutput("return", "value", "a"))))
@@ -42,10 +49,31 @@ internal static class NativeChildSettlementCancelChecks
             TestWf.Sequence("cancelling", TestWf.Dispatch("dispatch-b", ChildB, wait: true),
                 Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), Wf.Node<Marker>(Markers[3])),
             TestWf.AsBackground(new Node("job", typeof(NativeLeafCancelChecks.HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) }),
-            TestWf.Delay("timer", 600_000))));
+            TestWf.Delay("timer", 600_000))))
+        .Add(Wf.Workflow(Detached, Wf.SetOutput("return", "value", "detached")))
+        .Add(Wf.Workflow(StartsFirst, TestWf.Sequence("steps", StartAndCancel(), Wf.Node<Marker>(Markers[4]))))
+        .Add(Wf.Workflow(StartsLater, TestWf.Parallel("outer", null,
+            TestWf.Dispatch("dispatch-b", ChildB, wait: true),
+            TestWf.Sequence("steps", Wait("go-wait", StartsGate), StartAndCancel(), Wf.Node<Marker>(Markers[4])))))
+        .Add(Wf.Workflow(SettlesAndStarts, TestWf.Sequence("steps", TestWf.Dispatch("dispatch-b", ChildB, wait: true),
+            StartAndCancel(), Wf.Node<Marker>(Markers[4]))))
+        .Add(Wf.Workflow(JobResult, TestWf.Parallel("branches", null,
+            TestWf.Dispatch("dispatch-b", ChildB, wait: true),
+            TestWf.AsBackground(new Node("held", typeof(NativeLeafCancelChecks.HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) }),
+            TestWf.Sequence("cancelling", TestWf.AsBackground(new Node("job", typeof(ReleasedJob)) { JobTimeout = TimeSpan.FromMinutes(5) }),
+                Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), Wf.Node<Marker>(Markers[5])))));
+
+    // One turn starts a child it waits for and one it does not, then cancels the run.
+    private static Node StartAndCancel() => TestWf.Parallel("branches", null,
+        TestWf.Dispatch("dispatch-a", ChildA, wait: true), TestWf.Dispatch("dispatch-detached", Detached, wait: false),
+        Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"));
 
     /// <summary>What the first owner committed, for the fresh owner to find unchanged.</summary>
-    internal sealed record Started(Run Residual, Run AllSettled, Run Timed);
+    internal sealed record Started(Run Residual, Run AllSettled, Run Timed, Run StartsFirst, Run StartsLater, Run SettlesAndStarts,
+        Run JobResult)
+    {
+        internal Run[] Runs => [Residual, AllSettled, Timed, StartsFirst, StartsLater, SettlesAndStarts, JobResult];
+    }
 
     internal sealed record Run(Contract.ActorRef Parent, long Revision, (Contract.ActorRef Child, Contract.ActorStatus Status, long Revision)[] Children);
 
@@ -81,10 +109,41 @@ internal static class NativeChildSettlementCancelChecks
             "a step that cancels as a child settles, beside a running timed job and a pending timer", token);
         await RequireChildAsync(reads, scope, timed, timedChild, Contract.ActorStatus.Finished, "the timed run's child stays Finished", token);
 
+        // The cancelling turn starts a child, as the run's first turn and beside a child an earlier turn started.
+        var startsFirst = await StartRunAsync(runtime, scope, StartsFirst, token);
+        await RequireCancelledAsync(open, scope, reads, startsFirst, "a step that cancels in the first turn, which also starts a child", token);
+        await RequireStartedAsync(open, scope, startsFirst, children: 0, detached: 1, token);
+
+        var startsLater = await StartRunAsync(runtime, scope, StartsLater, token);
+        var earlier = (await ChildrenAsync(open, scope, reads, startsLater, 1, token))[ChildB];
+        while (await SubscriptionsAsync(open, scope, startsLater, token) != 1) await Task.Delay(25, token);
+        await ResumeAsync(ingress, scope, startsLater, StartsGate, token);
+        await RequireCancelledAsync(open, scope, reads, startsLater, "a step that cancels in a later turn, which also starts a child", token);
+        await RequireChildAsync(reads, scope, startsLater, earlier, Contract.ActorStatus.Cancelled, "the cascade's Terminate ends the child an earlier turn started", token);
+        await RequireStartedAsync(open, scope, startsLater, children: 1, detached: 2, token);
+
+        // The turn that takes a child's final notice starts the next one.
+        var settlesAndStarts = await StartRunAsync(runtime, scope, SettlesAndStarts, token);
+        var settled = (await ChildrenAsync(open, scope, reads, settlesAndStarts, 1, token))[ChildB];
+        await ResumeAsync(ingress, scope, settled, ReleaseB, token);
+        await RequireCancelledAsync(open, scope, reads, settlesAndStarts, "a step that cancels as one child settles and another starts", token);
+        await RequireStartedAsync(open, scope, settlesAndStarts, children: 1, detached: 3, token);
+
+        // The cancelling turn takes a timed job's result, while a child and another timed job still run.
+        var jobResult = await StartRunAsync(runtime, scope, JobResult, token);
+        var beside = (await ChildrenAsync(open, scope, reads, jobResult, 1, token))[ChildB];
+        ReleasedJob.Release.SetResult();
+        await RequireCancelledAsync(open, scope, reads, jobResult, "a step that cancels on a job's result, beside a running child and job", token);
+        await RequireChildAsync(reads, scope, jobResult, beside, Contract.ActorStatus.Cancelled, "the cascade's Terminate ends the child beside the job", token);
+
         RequireNoMarker();
         return new(await SnapshotAsync(open, scope, reads, residual, [a, b], token),
             await SnapshotAsync(open, scope, reads, allSettled, [only], token),
-            await SnapshotAsync(open, scope, reads, timed, [timedChild], token));
+            await SnapshotAsync(open, scope, reads, timed, [timedChild], token),
+            await SnapshotAsync(open, scope, reads, startsFirst, [], token),
+            await SnapshotAsync(open, scope, reads, startsLater, [earlier], token),
+            await SnapshotAsync(open, scope, reads, settlesAndStarts, [settled], token),
+            await SnapshotAsync(open, scope, reads, jobResult, [beside], token));
     }
 
     /// <summary>On a fresh owner: every run and child is as the first owner left it, and a late signal changes nothing.</summary>
@@ -103,14 +162,37 @@ internal static class NativeChildSettlementCancelChecks
 
         async Task RequireUnchangedAsync(string when)
         {
-            foreach (var run in new[] { started.Residual, started.AllSettled, started.Timed })
+            foreach (var run in started.Runs)
             {
                 var now = await SnapshotAsync(open, scope, reads, run.Parent, [.. run.Children.Select(child => child.Child)], token);
                 if (now.Revision != run.Revision || !now.Children.SequenceEqual(run.Children))
                     throw new InvalidOperationException($"A run cancelled as its child settled changed {when}.");
             }
+            await RequireStartedAsync(open, scope, started.StartsFirst.Parent, children: 0, detached: 3, token);
+            await RequireStartedAsync(open, scope, started.StartsLater.Parent, children: 1, detached: 3, token);
+            await RequireStartedAsync(open, scope, started.SettlesAndStarts.Parent, children: 1, detached: 3, token);
             RequireNoMarker();
         }
+    }
+
+    /// <summary>The children stored under the run, and the detached runs that finished so far.</summary>
+    private static async Task RequireStartedAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.ActorRef run, int children,
+        int detached, CancellationToken token)
+    {
+        await using var db = open();
+        var stored = await db.Database.SqlQuery<int>($"""
+            SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_actor" child
+            JOIN "elsa_engine_actor" parent ON child."Parent" = parent."Id" AND child."Tenant" = parent."Tenant"
+            WHERE parent."Reference" = {run.Id} AND parent."Tenant" = {scope.Tenant}
+            """).SingleAsync(token);
+        if (stored != children)
+            throw new InvalidOperationException($"Expected {children} children under the cancelled run, found {stored}.");
+        var finished = (int)InstanceStatus.Finished;
+        while (await db.Database.SqlQuery<int>($"""
+            SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_actor"
+            WHERE "Tenant" = {scope.Tenant} AND "Parent" IS NULL AND "Status" = {finished} AND "Header" LIKE {"%" + Detached + "%"}
+            """).SingleAsync(token) != detached) await Task.Delay(25, token);
+        Console.WriteLine("ok a child the cancelling turn starts and waits for leaves no record, and one it does not wait for runs");
     }
 
     /// <summary>The run and its children: Cancelled with no Park, wait, pending input, registry or open cascade.</summary>
@@ -259,6 +341,17 @@ internal static class NativeChildSettlementCancelChecks
         return await db.Database.SqlQuery<long>($"""
             SELECT "Revision" AS "Value" FROM "elsa_engine_actor" WHERE "Reference" = {run.Id} AND "Tenant" = {scope.Tenant}
             """).SingleAsync(token);
+    }
+
+    public sealed class ReleasedJob : Activity<string>
+    {
+        internal static readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        {
+            await Release.Task.WaitAsync(context.CancellationToken);
+            return Complete("released");
+        }
     }
 
     private static Node Wait(string id, string name) => Wf.Node<Event>(id, ("EventName", name), ("CanStartWorkflow", false));

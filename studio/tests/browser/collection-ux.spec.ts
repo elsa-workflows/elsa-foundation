@@ -96,53 +96,24 @@ for (const width of [320, 1440, 2552]) for (const theme of ["light", "dark"]) {
     await page.goto(`/collection-ux.html?theme=${theme}`);
     const table = page.getByRole("table", { name: "Executables", exact: true });
     await expect(table.getByText("Hello World", { exact: true })).toBeVisible();
-    const toolbar = page.locator(".studio-collection-toolbar");
+    const toolbar = page.locator(".studio-collection-toolbar").first();
     const bounds = (await table.boundingBox())!;
     expect(bounds.y - (await toolbar.boundingBox())!.y - (await toolbar.boundingBox())!.height).toBeGreaterThanOrEqual(12);
     expect(bounds.height).toBeLessThan(300);
     await page.screenshot({ path: testInfo.outputPath("executables.png"), fullPage: true });
     await page.goto(`/collection-ux.html?view=runs&theme=${theme}`);
-    await expect(page.getByRole("heading", { name: "No workflow runs yet", exact: true })).toBeVisible();
-    await expect(page.locator(".studio-collection-empty")).toBeVisible();
-    const runFilters = page.getByRole("form", { name: "Workflow run filters" });
-    const more = runFilters.getByText("More filters", { exact: true });
-    const primary = runFilters.locator(".studio-collection-toolbar");
-    expect((await more.boundingBox())!.y - (await primary.boundingBox())!.y - (await primary.boundingBox())!.height).toBeGreaterThanOrEqual(8);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(page.getByRole("heading", { name: "No runs yet", exact: true })).toBeVisible();
+    const disclosure = page.getByRole("button", { name: /More filters/ });
+    expect((await disclosure.boundingBox())!.y - (await toolbar.boundingBox())!.y - (await toolbar.boundingBox())!.height).toBeGreaterThanOrEqual(8);
     await page.screenshot({ path: testInfo.outputPath("runs-empty.png"), fullPage: true });
-    const disclosure = runFilters.getByRole("button", { name: /More filters/ });
-    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
     await disclosure.click();
-    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
-    const advancedFilters = runFilters.locator(".wf-run-advanced-panel");
-    await expect(advancedFilters).toBeVisible();
-    const fieldWidths: number[] = [];
-    for (const [name, fieldCount] of [["Run attributes", 2], ["Workflow identifiers", 3], ["Date range", 2]] as const) {
-      const group = advancedFilters.getByRole("group", { name });
-      const fields = group.locator(".wf-run-filter-field");
-      await expect(fields).toHaveCount(fieldCount);
-      const positions = await fields.evaluateAll(elements => elements.map(element => {
-        const { x, y, width: fieldWidth } = element.getBoundingClientRect();
-        return { x: Math.round(x), y: Math.round(y), width: Math.round(fieldWidth) };
-      }));
-      expect(new Set(positions.map(position => position.y)).size).toBe(width <= 320 ? fieldCount : 1);
-      expect(new Set(positions.map(position => position.x)).size).toBe(width <= 320 ? 1 : fieldCount);
-      expect(Math.max(...positions.map(position => position.width)) - Math.min(...positions.map(position => position.width))).toBeLessThanOrEqual(1);
-      fieldWidths.push(...positions.map(position => position.width));
-    }
-    expect(Math.max(...fieldWidths) - Math.min(...fieldWidths)).toBeLessThanOrEqual(1);
-    for (const label of ["Workflow run execution id", "Workflow run executable", "Workflow run correlation", "Workflow run from", "Workflow run to"]) {
-      const control = advancedFilters.getByLabel(label);
+    for (const label of ["From", "To", "Run ID", "Correlation ID", "Executable ID"]) {
+      const control = page.getByLabel(label, { exact: true });
       await expect(control).toBeVisible();
       expect(await control.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     }
-    await expect(advancedFilters.getByRole("button", { name: "Apply filters", exact: true })).toBeVisible();
-    expect(await advancedFilters.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("runs-filters-expanded.png"), fullPage: true });
-    await disclosure.click();
-    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    await expect(advancedFilters).toBeHidden();
     await page.goto(`/collection-ux.html?view=agents&theme=${theme}`);
     await expect(page.getByRole("heading", { name: "No agents yet", exact: true })).toBeVisible();
     await expect(page.locator(".studio-collection-empty")).toBeVisible();
@@ -176,7 +147,7 @@ test("connection empty state creates and returns to populated list without anoth
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByRole("row", { name: /Example/ })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("searchbox", { name: "Search connections", exact: true })).toBeFocused();
+  await expect(page.getByRole("group", { name: "Connections", exact: true })).toBeFocused();
 
   const row = page.getByRole("row", { name: /Example/ });
   const service = row.getByRole("cell", { name: "HTTP", exact: true });

@@ -322,7 +322,10 @@ public sealed class TurnOutcome(string instance)
     internal bool ConvertsHeldJobResult(Delivery item) => item.IsWorkerJobCompletion && !item.Message.FoundationJobResult &&
         !Cancelled.Contains(item.Message.InboxKey);
 
-    internal bool Durable => Window is not null || Replied.Exists(r => r.Rpc) || !InMemory && (Row is not null || Journal is not null || Cancelled.Count > 0 || Consumed.Exists(i => i.Durable) || Sent.Exists(m => !Volatile.Contains(m.InboxKey)));
+    /// <summary>The cancelled messages that may have a row. The turn knows the others were only ever in memory, and the worker forgets them.</summary>
+    internal IEnumerable<InboxKey> CancelledRows => Cancelled.Where(key => !Volatile.Contains(key));
+
+    internal bool Durable => Window is not null || Replied.Exists(r => r.Rpc) || !InMemory && (Row is not null || Journal is not null || CancelledRows.Any() || Consumed.Exists(i => i.Durable) || Sent.Exists(m => !Volatile.Contains(m.InboxKey)));
 }
 
 /// <summary>What a turn leaves in this process for the actor's next turn. It is never written.</summary>
@@ -553,6 +556,13 @@ public sealed class DurableTurn
         return child;
     }
 
+    /// <summary>Withdraws a child this turn started: its start and every message to it were never sent.</summary>
+    internal void WithdrawChild(CreationAddress child)
+    {
+        foreach (var message in _sent.Where(message => message.Target.Id == child.Id)) _fresh.Remove(message.InboxKey);
+        _sent.RemoveAll(message => message.Target.Id == child.Id);
+    }
+
     public void Recall(string message)
     {
         if (!message.StartsWith(Origin + "#", StringComparison.Ordinal)) throw new InvalidOperationException($"Message '{message}' was not sent by {Id}.");
@@ -564,6 +574,7 @@ public sealed class DurableTurn
             : custom ? InboxKey.Custom(Origin, message) : InboxKey.Issued(message);
         if (Inbox.Any(m => m.InboxKey == key) || _cancelled.Contains(key)) return;     // given to this turn: consumed with it
         _cancelled.Add(key);        // its row goes with this commit, as a cancelled job's ticket does
+        if (_input.VolatileMessage(key) is not null) _volatile.Add(key);        // an unwritten actor's message never had one
         Services.Cancelling(key);
     }
 
@@ -797,7 +808,7 @@ public sealed class DurableTurn
     {
         Consumed = _input.Taken.Where(i => !_held.Contains(i.Message.InboxKey)).ToList(),
         Held = _input.Taken.Where(i => _held.Contains(i.Message.InboxKey)).ToList(),
-        Cancelled = _cancelled, Spec = _input.Spec, Status = status, Revision = Revision, Emitted = _emitted, Replied = _replied, Window = _window,
+        Cancelled = _cancelled, Volatile = _volatile, Spec = _input.Spec, Status = status, Revision = Revision, Emitted = _emitted, Replied = _replied, Window = _window,
     };
 
     /// <summary>The turn's end is its commit, and the only one: the row, the journal, and everything it sent.</summary>
@@ -833,7 +844,6 @@ public sealed class DurableTurn
         unit.Journal = journal;
         unit.Sent = _sent;
         unit.Fresh = _fresh;
-        unit.Volatile = _volatile;
         unit.Subscribed = _subscribed;
         unit.Unsubscribed = _unsubscribed;
         return unit;

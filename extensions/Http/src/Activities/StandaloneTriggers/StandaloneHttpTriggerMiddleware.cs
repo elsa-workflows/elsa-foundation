@@ -58,7 +58,7 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
             { await ProblemAsync(context, 401, "SourceUnauthorized", "Sign in to invoke this HTTP trigger."); return; }
             owner = standalone[0];
             sourceContext.Bind(owner);
-            var prepared = deliveryStore?.RequiresEmptyHttpWaitCohort == true;
+            var prepared = deliveryStore is not null;
             var waits = prepared
                 ? Array.Empty<BookmarkStateObservation>()
                 : await ObserveWaitsAsync(owner.Scope, hash, context.RequestAborted);
@@ -99,11 +99,11 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
             // The already authorized request reads its own exact physical source; the public acknowledgement carries no authority.
             var acceptedItem = await deliveryStore.FindDeliveryAsync(owner.Scope, acceptedSourceId, context.RequestAborted) ??
                 throw new TriggerOperationException("unavailable", "The accepted HTTP source is unavailable.");
-            var source = acceptedItem.StandaloneIngress ?? throw new TriggerOperationException("unavailable", "The accepted HTTP source is unavailable.");
-            if (source.AdmissionId != accepted.AdmissionId || source.TriggerId != owner.OwnerId || source.TenantId != owner.Scope.TenantId ||
+            var source = acceptedItem.StandaloneIngress;
+            if (source.OutboxItemId != accepted.AdmissionId || source.TriggerId != owner.OwnerId || source.TenantId != owner.Scope.TenantId ||
                 source.SourceFamily != StandaloneHttpTriggerSource.Descriptor.SourceFamily)
                 throw new InvalidDataException("The accepted HTTP source differs from its authorized registered request.");
-            var delivery = acceptedItem.SubscriptionDelivery ?? throw new TriggerOperationException("unavailable", "The accepted HTTP recipients are unavailable.");
+            var delivery = acceptedItem.SubscriptionDelivery;
             if (delivery.Recipients.Count == 0) throw new TriggerOperationException("unavailable", "No HTTP recipient was accepted.");
             var capturedHttp = source.CanonicalPayload.GetProperty("trigger").GetProperty("configuration").GetProperty("http");
             var mode = capturedHttp.GetProperty("mode").GetString();
@@ -217,7 +217,7 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
                         return;
                     }
                     // Prompt the ordinary bounded processor; recovery and peer workers retain ownership afterwards.
-                    await processor.ProcessAsync(new(1, intentKind: RuntimeStandaloneIngressSource.StandaloneTriggerDeliveryKind), deadline.Token);
+                    await processor.ProcessAsync(1, deadline.Token);
                 }
                 var retained = operation.ServiceProvider.GetService<IRuntimeStandaloneHttpResponseReader>();
                 if (retained is not null)

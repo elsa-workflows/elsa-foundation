@@ -40,14 +40,13 @@ public sealed class RuntimeSubscriptionRecipient
 {
     [JsonConstructor]
     public RuntimeSubscriptionRecipient(string recipientId, string subscriptionId, long subscriptionRevision, long grantRevision,
-        string logicalDefinitionId, string modelKey, string slotId, long slotRevision, string activationId,
+        string logicalDefinitionId, string slotId, long slotRevision, string activationId,
         WorkflowExecutableIdentity material, WorkflowExecutableSourceProvenance sourceProvenance,
         string inputContractFingerprint, long mappingRevision, int mappingVersion,
         IReadOnlyDictionary<string, JsonElement> inputs, WorkflowExecutionAuthoritySnapshot authority,
-        string? tenantId, WorkflowExecutionPartition partition, RuntimeSubscriptionStartIdentity startIdentity,
-        RuntimeExecutionProtocol? modelProtocol = null, string? modelProfile = null, string? materialIncarnation = null)
+        string? tenantId, WorkflowExecutionPartition partition, RuntimeSubscriptionStartIdentity startIdentity)
     {
-        foreach (var text in new[] { recipientId, subscriptionId, logicalDefinitionId, modelKey, slotId, activationId })
+        foreach (var text in new[] { recipientId, subscriptionId, logicalDefinitionId, slotId, activationId })
             RuntimeDeliveryFingerprint.Text(text, nameof(text));
         if (subscriptionRevision <= 0) throw new ArgumentOutOfRangeException(nameof(subscriptionRevision));
         if (grantRevision <= 0) throw new ArgumentOutOfRangeException(nameof(grantRevision));
@@ -66,10 +65,6 @@ public sealed class RuntimeSubscriptionRecipient
         ArgumentNullException.ThrowIfNull(partition); ArgumentNullException.ThrowIfNull(startIdentity);
         if (startIdentity.SubscriptionId != subscriptionId) throw new ArgumentException("Start identity must name this subscription.", nameof(startIdentity));
         if (tenantId is not null) RuntimeDeliveryFingerprint.Text(tenantId, nameof(tenantId));
-        if ((modelProtocol is null) != (modelProfile is null) || (modelProtocol is null) != (materialIncarnation is null))
-            throw new ArgumentException("A model capture requires its protocol, profile and material incarnation together.", nameof(modelProtocol));
-        if (modelProfile is not null) RuntimeDeliveryFingerprint.Text(modelProfile, nameof(modelProfile));
-        if (materialIncarnation is not null) RuntimeDeliveryFingerprint.Text(materialIncarnation, nameof(materialIncarnation));
         var snapshot = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (var pair in inputs)
         {
@@ -78,12 +73,11 @@ public sealed class RuntimeSubscriptionRecipient
             if (!snapshot.TryAdd(pair.Key, pair.Value.Clone())) throw new ArgumentException("Captured workflow input names must be unique.", nameof(inputs));
         }
         RecipientId = recipientId; SubscriptionId = subscriptionId; SubscriptionRevision = subscriptionRevision;
-        GrantRevision = grantRevision; LogicalDefinitionId = logicalDefinitionId; ModelKey = modelKey; SlotId = slotId;
+        GrantRevision = grantRevision; LogicalDefinitionId = logicalDefinitionId; SlotId = slotId;
         SlotRevision = slotRevision; ActivationId = activationId; Material = material; SourceProvenance = sourceProvenance;
         InputContractFingerprint = inputContractFingerprint; MappingRevision = mappingRevision; MappingVersion = mappingVersion;
         Inputs = new ReadOnlyDictionary<string, JsonElement>(snapshot); Authority = authority; TenantId = tenantId;
-        Partition = partition; StartIdentity = startIdentity; ModelProtocol = modelProtocol; ModelProfile = modelProfile;
-        MaterialIncarnation = materialIncarnation;
+        Partition = partition; StartIdentity = startIdentity;
         _ = Fingerprint;
     }
 
@@ -92,7 +86,6 @@ public sealed class RuntimeSubscriptionRecipient
     public long SubscriptionRevision { get; }
     public long GrantRevision { get; }
     public string LogicalDefinitionId { get; }
-    public string ModelKey { get; }
     public string SlotId { get; }
     public long SlotRevision { get; }
     public string ActivationId { get; }
@@ -106,9 +99,6 @@ public sealed class RuntimeSubscriptionRecipient
     public string? TenantId { get; }
     public WorkflowExecutionPartition Partition { get; }
     public RuntimeSubscriptionStartIdentity StartIdentity { get; }
-    public RuntimeExecutionProtocol? ModelProtocol { get; }
-    public string? ModelProfile { get; }
-    public string? MaterialIncarnation { get; }
     [JsonIgnore] public string Fingerprint => RuntimeDeliveryFingerprint.Compute("elsa.runtime.subscription-recipient.v1", this);
     public bool IsEquivalentTo(RuntimeSubscriptionRecipient? other) => other is not null && Fingerprint == other.Fingerprint;
 }

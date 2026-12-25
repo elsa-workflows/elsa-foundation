@@ -150,15 +150,11 @@ for (const theme of ["light", "dark"]) {
     await expect(page).not.toHaveURL(initial);
   });
 
-  test(`run rows isolate identifier popovers in ${theme}`, async ({ page }, info) => {
+  test(`run rows open their run in ${theme}`, async ({ page }, info) => {
     await page.addInitScript(theme => localStorage.setItem("elsa-studio-theme-mode", theme), theme);
     await page.goto("/studio-look.html?screen=runs");
-    const row = page.locator(".wf-instance-grid > .wf-grid-row").first();
-    await feedback(page, row, row.locator(".wf-run-inspect"), info);
-    await row.getByRole("button", { name: /^Identifiers for / }).click();
-    await page.locator(".wf-definition-identifiers-popover").click({ position: { x: 2, y: 2 } });
-    await expect(page.locator(".wf-instance-grid")).toBeVisible();
-    await page.keyboard.press("Escape");
+    const row = page.getByRole("table", { name: "Runs", exact: true }).locator("[data-studio-row-interactive]").first();
+    await feedback(page, row, row.locator(".studio-row-link"), info);
     await row.press("Space");
     await expect(page.locator("html")).toHaveAttribute("data-row-destination", /\/workflows\/instances\/run_/);
   });

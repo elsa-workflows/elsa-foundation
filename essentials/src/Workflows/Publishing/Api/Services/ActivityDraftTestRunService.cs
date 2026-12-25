@@ -19,7 +19,6 @@ using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Diagnostics;
 using Elsa.Workflows.Runtime.Core.Configuration;
-using WorkflowExecutableRootWriteLeaseManager = Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableRootWriteLeaseManager;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Workflows.Publishing.Api.Services;
@@ -46,7 +45,7 @@ public interface IActivityDraftTestRunService
 /// content-addressed stores; expiring Source References govern executable lifetime while a longer-lived receipt
 /// preserves idempotency and safe status facts.
 /// </summary>
-public sealed class ActivityDraftTestRunService(
+internal sealed class ActivityDraftTestRunService(
     IActivityDefinitionStore definitions,
     IActivityDefinitionDraftStore drafts,
     IActivityDefinitionLayoutStore layouts,
@@ -57,76 +56,23 @@ public sealed class ActivityDraftTestRunService(
     ActivityTemplatePlacer placer,
     WorkflowExecutableHasher hasher,
     IWorkflowExecutableStore workflowExecutables,
-    IWorkflowStartDispatcher startDispatcher,
+    IWorkflowDirectTestRunDispatcher dispatcher,
     IWorkflowTestScopeStore testScopeStore,
     IWorkflowExecutionPartitionAccessor partitionAccessor,
     IActivityDraftTestRunStore testRuns,
     IActivityDraftTestRunCancellationPolicy cancellationPolicy,
-    IRuntimeExecutionIdGenerator runtimeIds,
     TimeProvider timeProvider,
     IWorkflowExecutableRootWriteLeaseManager rootWrites,
-    IWorkflowExecutionStateStore? workflowExecutions = null,
-    IActivityExecutionStateStore? activityExecutions = null,
-    IWorkflowExecutionActorProvider? actorProvider = null,
-    IActivityDefinitionVersionPublicationStore? versionPublications = null,
-    IPublishedActivityTestRunReader? publishedResults = null,
-    IWorkflowExecutableInputValidator? inputValidator = null,
-    IWorkflowDirectTestRunDispatcher? directTestRuns = null,
+    IActivityDefinitionVersionPublicationStore versionPublications,
+    IPublishedActivityTestRunReader publishedResults,
+    IWorkflowExecutableInputValidator inputValidator,
     IGlobalClrActivityMaterialReader? globalClrMaterials = null) : IActivityDraftTestRunService
 {
-    // Preserve the original CLR constructor. Direct callers retain the built-in lease defaults;
-    // DI uses the additive constructor and the host's selected coordinator/options.
-    public ActivityDraftTestRunService(IActivityDefinitionStore definitions, IActivityDefinitionDraftStore drafts,
-        IActivityDefinitionLayoutStore layouts, IActivityTemplateCompiler compiler, IActivityPublishingAuthorizationContext authorization,
-        IExecutableActivityTemplateStore activityTemplates, IWorkflowExecutableSourceReferenceStore sourceReferences,
-        ActivityTemplatePlacer placer, WorkflowExecutableHasher hasher, IWorkflowExecutableStore workflowExecutables,
-        IWorkflowStartDispatcher startDispatcher, IWorkflowTestScopeStore testScopeStore,
-        IWorkflowExecutionPartitionAccessor partitionAccessor, IActivityDraftTestRunStore testRuns,
-        IWorkflowExecutionStateStore workflowExecutions, IActivityExecutionStateStore activityExecutions,
-        IActivityDraftTestRunCancellationPolicy cancellationPolicy, IWorkflowExecutionActorProvider actorProvider,
-        IRuntimeExecutionIdGenerator runtimeIds, TimeProvider timeProvider)
-        : this(definitions, drafts, layouts, compiler, authorization, activityTemplates, sourceReferences, placer,
-            hasher, workflowExecutables, startDispatcher, testScopeStore, partitionAccessor, testRuns, cancellationPolicy, runtimeIds, timeProvider,
-            new WorkflowExecutableRootWriteLeaseManager(workflowExecutables,
-                Options.Create(new WorkflowExecutableGarbageCollectionOptions()), timeProvider),
-            workflowExecutions, activityExecutions, actorProvider) { }
-
-    public ActivityDraftTestRunService(IActivityDefinitionStore definitions, IActivityDefinitionDraftStore drafts,
-        IActivityDefinitionLayoutStore layouts, IActivityTemplateCompiler compiler, IActivityPublishingAuthorizationContext authorization,
-        IExecutableActivityTemplateStore activityTemplates, IWorkflowExecutableSourceReferenceStore sourceReferences,
-        ActivityTemplatePlacer placer, WorkflowExecutableHasher hasher, IWorkflowExecutableStore workflowExecutables,
-        IWorkflowStartDispatcher startDispatcher, IWorkflowTestScopeStore testScopeStore,
-        IWorkflowExecutionPartitionAccessor partitionAccessor, IActivityDraftTestRunStore testRuns,
-        IWorkflowExecutionStateStore workflowExecutions, IActivityExecutionStateStore activityExecutions,
-        IActivityDraftTestRunCancellationPolicy cancellationPolicy, IWorkflowExecutionActorProvider actorProvider,
-        IRuntimeExecutionIdGenerator runtimeIds, TimeProvider timeProvider,
-        IWorkflowExecutableRootWriteLeaseManager rootWrites)
-        : this(definitions, drafts, layouts, compiler, authorization, activityTemplates, sourceReferences, placer,
-            hasher, workflowExecutables, startDispatcher, testScopeStore, partitionAccessor, testRuns, cancellationPolicy, runtimeIds, timeProvider,
-            rootWrites, workflowExecutions, activityExecutions, actorProvider) { }
-
-    public ActivityDraftTestRunService(IActivityDefinitionStore definitions, IActivityDefinitionDraftStore drafts,
-        IActivityDefinitionLayoutStore layouts, IActivityTemplateCompiler compiler, IActivityPublishingAuthorizationContext authorization,
-        IExecutableActivityTemplateStore activityTemplates, IWorkflowExecutableSourceReferenceStore sourceReferences,
-        ActivityTemplatePlacer placer, WorkflowExecutableHasher hasher, IWorkflowExecutableStore workflowExecutables,
-        IWorkflowStartDispatcher startDispatcher, IWorkflowTestScopeStore testScopeStore,
-        IWorkflowExecutionPartitionAccessor partitionAccessor, IActivityDraftTestRunStore testRuns,
-        IWorkflowExecutionStateStore workflowExecutions, IActivityExecutionStateStore activityExecutions,
-        IActivityDraftTestRunCancellationPolicy cancellationPolicy, IWorkflowExecutionActorProvider actorProvider,
-        IRuntimeExecutionIdGenerator runtimeIds, TimeProvider timeProvider,
-        IWorkflowExecutableRootWriteLeaseManager rootWrites,
-        IActivityDefinitionVersionPublicationStore? versionPublications)
-        : this(definitions, drafts, layouts, compiler, authorization, activityTemplates, sourceReferences, placer,
-            hasher, workflowExecutables, startDispatcher, testScopeStore, partitionAccessor, testRuns, cancellationPolicy, runtimeIds, timeProvider,
-            rootWrites, workflowExecutions, activityExecutions, actorProvider, versionPublications) { }
-
     public static readonly TimeSpan DefaultRetention = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan DefaultReceiptRetention = TimeSpan.FromDays(7);
     private static readonly IReadOnlyDictionary<string, RuntimeOutputCapture> NoOutputCaptures =
         new Dictionary<string, RuntimeOutputCapture>(StringComparer.Ordinal);
     private const string ActivityVersionReceiptPrefix = "activity-version:";
-    private IWorkflowDirectTestRunDispatcher? DirectActivityRuns =>
-        publishedResults is null ? null : directTestRuns;
 
     /// <inheritdoc />
     public async Task<ActivityDraftTestRunView> StartAsync(
@@ -298,8 +244,7 @@ public sealed class ActivityDraftTestRunService(
                 exception.Diagnostics,
                 cancellationToken);
         }
-        var direct = DirectActivityRuns is not null;
-        if (direct && ValidateSuppliedValues(draft.State.Contract, request.Inputs, suppliedInputs,
+        if (ValidateSuppliedValues(draft.State.Contract, request.Inputs, suppliedInputs,
                 new("ActivityDefinitionDraft", draft.Id, definition.Id)) is { Count: > 0 } invalidValues)
             return await RejectValidationAsync(receipt, "activity.test-run.input-invalid",
                 invalidValues[0].Message, invalidValues, cancellationToken);
@@ -341,9 +286,9 @@ public sealed class ActivityDraftTestRunService(
                 cancellationToken);
         }
 
-        if (direct && placement.Root.DescriptorType != WellKnownRuntimeActivityConsumers.GraphActivity)
+        if (placement.Root.DescriptorType != WellKnownRuntimeActivityConsumers.GraphActivity)
             return await RejectValidationAsync(receipt, "activity.test-run.draft-not-runnable",
-                "Only a graph activity can start a direct activity Test Run.", [], cancellationToken);
+                "Only a graph activity can start an activity Test Run.", [], cancellationToken);
 
         var artifactHash = hasher.ComputeHash(placement.Root);
         var artifactId = hasher.CreateArtifactId("artifact-", artifactHash);
@@ -361,20 +306,20 @@ public sealed class ActivityDraftTestRunService(
             },
             IncidentStrategyBuiltIns.FaultReference);
         var wrapperReference = new WorkflowExecutableSourceReference(
-            direct ? testRunId : $"activity-test-source-ref-{StableHash(testRunId)}",
+            testRunId,
             artifactId,
             IPublishedActivityTestRunReader.DraftSourceKind,
             draft.Id,
             draft.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            direct ? definition.Id : wrapperDefinitionId,
-            direct ? candidateVersionId : wrapperVersionId,
+            definition.Id,
+            candidateVersionId,
             "draft",
-            direct ? receipt.RequestedAt : now,
+            receipt.RequestedAt,
             null,
             WorkflowExecutableReferenceScope.TestRun,
             expiresAt,
             LayoutSidecar: placement.LayoutSidecar,
-            TenantId: direct ? receipt.TenantId : null,
+            TenantId: receipt.TenantId,
             ActivityPresentation: placement.ActivityPresentation);
         return await PersistAndDispatchAsync(receipt, executable, wrapperReference, request.CorrelationId, cancellationToken);
     }
@@ -384,8 +329,6 @@ public sealed class ActivityDraftTestRunService(
         CancellationToken cancellationToken = default)
     {
         ValidateRequestIdentity(request.IdempotencyKey, request.CorrelationId);
-        if (versionPublications is null)
-            throw Reject("activity.test-run.version-unavailable", "Published Activity Definition Test Runs are not available on this Runtime.");
 
         var operationScope = ActivityDraftTestRunIdentity.CreateOperationScope(authorization.TenantId);
         var resourceId = ActivityVersionReceiptId(request.VersionId);
@@ -484,15 +427,14 @@ public sealed class ActivityDraftTestRunService(
             return await RejectValidationAsync(receipt, exception.ErrorCode, exception.Message, exception.Diagnostics, cancellationToken);
         }
 
-        var direct = DirectActivityRuns is not null;
-        if (direct && ValidateSuppliedValues(version.Contract, request.Inputs, suppliedInputs,
+        if (ValidateSuppliedValues(version.Contract, request.Inputs, suppliedInputs,
                 new("ActivityDefinitionVersion", version.DefinitionVersionId, definition.Id, version.DefinitionVersionId)) is { Count: > 0 } invalidValues)
             return await RejectValidationAsync(receipt, "activity.test-run.input-invalid",
                 invalidValues[0].Message, invalidValues, cancellationToken);
 
         var origin = new ActivityInvocationOrigin([
             new(ActivityInvocationOriginSegmentKind.WorkflowRoot,
-                direct ? $"published-activity-test:{definition.Id}" : $"activity-test-wrapper:{definition.Id}"),
+                $"published-activity-test:{definition.Id}"),
             new(ActivityInvocationOriginSegmentKind.AuthoredNode, "activity-under-test"),
             new(ActivityInvocationOriginSegmentKind.TemplateBoundary, version.DefinitionVersionId)
         ]);
@@ -535,7 +477,7 @@ public sealed class ActivityDraftTestRunService(
             },
             IncidentStrategyBuiltIns.FaultReference);
         var wrapperReference = new WorkflowExecutableSourceReference(
-            direct ? testRunId : $"activity-test-source-ref-{StableHash(testRunId)}",
+            testRunId,
             artifactId,
             IPublishedActivityTestRunReader.SourceKind,
             version.DefinitionVersionId,
@@ -543,12 +485,12 @@ public sealed class ActivityDraftTestRunService(
             definition.Id,
             version.DefinitionVersionId,
             version.Version,
-            direct ? receipt.RequestedAt : now,
+            receipt.RequestedAt,
             null,
             WorkflowExecutableReferenceScope.TestRun,
             receipt.SourceReferenceExpiresAt,
             LayoutSidecar: placement.LayoutSidecar,
-            TenantId: direct ? receipt.TenantId : null,
+            TenantId: receipt.TenantId,
             ActivityPresentation: placement.ActivityPresentation);
         return await PersistAndDispatchAsync(receipt, executable, wrapperReference, request.CorrelationId, cancellationToken);
     }
@@ -560,11 +502,11 @@ public sealed class ActivityDraftTestRunService(
         IReadOnlyDictionary<string, RuntimeInputBinding> suppliedInputs,
         ActivityDiagnosticSubject subject)
     {
-        if (inputValidator is not { } validator || inputs is not { Count: > 0 })
+        if (inputs is not { Count: > 0 })
             return [];
         var inputContract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion,
             contract.Inputs.Select(x => new WorkflowDeclaredInput(x.ReferenceKey, x.Type, isRequired: false)).ToArray());
-        return validator.ValidateKnownInputs(inputContract, inputs
+        return inputValidator.ValidateKnownInputs(inputContract, inputs
                 .Where(x => suppliedInputs.ContainsKey(x.Key))
                 .Select(x => new KeyValuePair<string, JsonElement>(x.Key, x.Value.Value!.Value)))
             .Findings.Select(finding => new ActivityDiagnostic(
@@ -637,47 +579,18 @@ public sealed class ActivityDraftTestRunService(
         string? correlationId,
         CancellationToken cancellationToken)
     {
-        if (DirectActivityRuns is not null)
-        {
-            if (receipt.ReceiptExpiresAt <= timeProvider.GetUtcNow())
-                throw Reject("activity.test-run.not-found", "The requested activity Test Run was not found.");
-            if (receipt.Status == ActivityDraftTestRunReceiptStatus.Preparing)
-                return null;
+        if (receipt.ReceiptExpiresAt <= timeProvider.GetUtcNow())
+            throw Reject("activity.test-run.not-found", "The requested activity Test Run was not found.");
+        if (receipt.Status == ActivityDraftTestRunReceiptStatus.Preparing)
+            return null;
 
-            var projection = await ProjectAsync(receipt, cancellationToken);
-            return projection.WorkflowExecutionId is null && receipt.SourceReferenceId == receipt.TestRunId &&
-                   receipt.SourceReferenceExpiresAt > timeProvider.GetUtcNow() &&
-                   receipt.Status is ActivityDraftTestRunReceiptStatus.Dispatching
-                       or ActivityDraftTestRunReceiptStatus.DispatchAmbiguous or ActivityDraftTestRunReceiptStatus.DispatchDeferred
-                ? await DispatchPersistedAsync(receipt, correlationId, cancellationToken)
-                : projection;
-        }
-
-        if (receipt.Status is not ActivityDraftTestRunReceiptStatus.Preparing
-            and not ActivityDraftTestRunReceiptStatus.Dispatching
-            and not ActivityDraftTestRunReceiptStatus.DispatchAmbiguous)
-            return await ProjectAsync(receipt, cancellationToken);
-
-        var execution = workflowExecutions is null ? null : await workflowExecutions.FindAsync(receipt.WorkflowExecutionId, cancellationToken);
-        if (execution is not null)
-        {
-            receipt = await UpdateAsync(
-                receipt,
-                x => x with
-                {
-                    Status = ActivityDraftTestRunReceiptStatus.DispatchAccepted,
-                    CommandDispatchStatus = WorkflowExecutionCommandDispatchStatus.Accepted.ToString(),
-                    Failure = null
-                },
-                cancellationToken);
-            return await ProjectAsync(receipt, cancellationToken);
-        }
-
-        if (receipt.Status is ActivityDraftTestRunReceiptStatus.Dispatching
-            or ActivityDraftTestRunReceiptStatus.DispatchAmbiguous)
-            return await DispatchPersistedAsync(receipt, correlationId, cancellationToken);
-
-        return null;
+        var projection = await ProjectAsync(receipt, cancellationToken);
+        return projection.WorkflowExecutionId is null && receipt.SourceReferenceId == receipt.TestRunId &&
+               receipt.SourceReferenceExpiresAt > timeProvider.GetUtcNow() &&
+               receipt.Status is ActivityDraftTestRunReceiptStatus.Dispatching
+                   or ActivityDraftTestRunReceiptStatus.DispatchAmbiguous or ActivityDraftTestRunReceiptStatus.DispatchDeferred
+            ? await DispatchPersistedAsync(receipt, correlationId, cancellationToken)
+            : projection;
     }
 
     private async Task<ActivityDraftTestRunView> DispatchPersistedAsync(
@@ -707,7 +620,6 @@ public sealed class ActivityDraftTestRunService(
             ["runtime.sourceReferenceId"] = receipt.SourceReferenceId
         };
         var sourceVersionId = ReadActivityVersionReceiptId(receipt.DraftId);
-        var direct = DirectActivityRuns;
         if (sourceVersionId is null)
         {
             metadata["activity.draftId"] = receipt.DraftId;
@@ -726,20 +638,19 @@ public sealed class ActivityDraftTestRunService(
             receipt.SourceReferenceExpiresAt,
             receipt.TenantId,
             partition);
-        if (direct is not null && (receipt.SourceReferenceId != receipt.TestRunId ||
-                                   testScope.IsExpired(timeProvider.GetUtcNow())))
+        if (receipt.SourceReferenceId != receipt.TestRunId || testScope.IsExpired(timeProvider.GetUtcNow()))
             return await ProjectAsync(receipt, cancellationToken);
 
-        await testScopeStore.CreateAsync(testScope, direct is null ? timeProvider.GetUtcNow() : receipt.RequestedAt, cancellationToken);
+        await testScopeStore.CreateAsync(testScope, receipt.RequestedAt, cancellationToken);
 
         try
         {
-            var dispatch = await (direct ?? startDispatcher).DispatchAsync(
+            var dispatch = await dispatcher.DispatchAsync(
                 new WorkflowExecutionStartDispatchRequest(
                     artifactId: receipt.ArtifactId,
                     requestedBy: "activity-designer-test-run",
-                    workflowExecutionId: direct is null ? receipt.WorkflowExecutionId : null,
-                    idempotencyKey: direct is null ? $"activity-test-run:{receipt.TestRunId}:start" : null,
+                    workflowExecutionId: null,
+                    idempotencyKey: null,
                     metadata: metadata,
                     variables: null,
                     inputs: null,
@@ -753,13 +664,10 @@ public sealed class ActivityDraftTestRunService(
                     tenantId: receipt.TenantId,
                     partition: partition,
                     authority: null,
-                    startAuthority: null,
                     dispatchNestingDepth: 0,
                     testScope: testScope),
                 WorkflowExecutableReferenceScope.TestRun,
                 cancellationToken: cancellationToken);
-            if (direct is null && dispatch.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Rejected)
-                await CloseTestScopeAsync(testScope.ScopeId, cancellationToken);
             receipt = await UpdateDispatchAsync(
                 receipt,
                 x => x with
@@ -774,21 +682,18 @@ public sealed class ActivityDraftTestRunService(
         }
         catch (WorkflowExecutableStartRejectedException exception)
         {
-            if (direct is null) await CloseTestScopeAsync(testScope.ScopeId, cancellationToken);
             receipt = await RuntimeRejectAsync(
                 receipt,
                 $"runtime.start.{exception.ReasonCode}",
-                direct is null ? "Runtime rejected the Test Run start request." : exception.Message,
+                exception.Message,
                 cancellationToken);
         }
         catch (WorkflowExecutableReferenceRejectedException exception)
         {
-            if (direct is null) await CloseTestScopeAsync(testScope.ScopeId, cancellationToken);
             receipt = await RuntimeRejectAsync(receipt, $"runtime.reference.{exception.Reason}", "Runtime rejected the Test Run Source Reference.", cancellationToken);
         }
         catch (WorkflowExecutableNotFoundException)
         {
-            if (direct is null) await CloseTestScopeAsync(testScope.ScopeId, cancellationToken);
             receipt = await RuntimeRejectAsync(receipt, "runtime.artifact.not-found", "Runtime could not resolve the Test Run artifact.", cancellationToken);
         }
         catch (OperationCanceledException)
@@ -811,16 +716,6 @@ public sealed class ActivityDraftTestRunService(
 
         return await GetAsync(receipt.TestRunId, cancellationToken);
     }
-
-    private ValueTask<WorkflowTestScopeCloseResult> CloseTestScopeAsync(
-        string scopeId,
-        CancellationToken cancellationToken) =>
-        testScopeStore.CloseAsync(
-            new WorkflowTestScopeCloseRequest(
-                scopeId,
-                WorkflowTestScopeCloseReason.ExplicitTeardown,
-                timeProvider.GetUtcNow()),
-            cancellationToken);
 
     public async Task<ActivityDraftTestRunView> GetAsync(
         string testRunId,
@@ -868,84 +763,15 @@ public sealed class ActivityDraftTestRunService(
         var receipt = await testRuns.FindAsync(testRunId, cancellationToken)
                       ?? throw Reject("activity.test-run.not-found", "The requested activity Test Run was not found.");
         EnsureReceiptAuthorized(receipt);
-        if (DirectActivityRuns is { } direct)
-            return await CancelDirectActivityRunAsync(receipt, direct, cancellationToken);
-        var execution = workflowExecutions is null ? null : await workflowExecutions.FindAsync(receipt.WorkflowExecutionId, cancellationToken);
-        var decision = await cancellationPolicy.EvaluateAsync(receipt, execution, cancellationToken);
-        if (!decision.IsAllowed)
-        {
-            receipt = await UpdateAsync(
-                receipt,
-                x => x with { CancellationStatus = ActivityDraftTestRunCancellationStatus.Unavailable },
-                cancellationToken);
-            return await ProjectAsync(receipt, cancellationToken);
-        }
+        var view = await ProjectAsync(receipt, cancellationToken);
+        if (!view.Cancellation.Available || view.WorkflowExecutionId is not { } executionId ||
+            await testScopeStore.FindAsync(receipt.TestRunId, cancellationToken) is not { } scope)
+            return view;
 
-        receipt = await UpdateAsync(
-            receipt,
-            x => x with { CancellationStatus = ActivityDraftTestRunCancellationStatus.Requested },
-            cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        var metadata = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["runtime.testRunId"] = receipt.TestRunId,
-            ["runtime.cancellationSource"] = ReadActivityVersionReceiptId(receipt.DraftId) is null
-                ? "activity-draft-test-run"
-                : "activity-version-test-run"
-        };
-        var command = new WorkflowExecutionCommand(
-            runtimeIds.NewWorkflowExecutionCommandId(),
-            receipt.WorkflowExecutionId,
-            WorkflowExecutionCommandKind.Cancel,
-            now,
-            null,
-            metadata);
-        var envelope = new WorkflowExecutionCommandEnvelope(
-            runtimeIds.NewWorkflowExecutionCommandEnvelopeId(),
-            receipt.WorkflowExecutionId,
-            command,
-            $"activity-test-run:{receipt.TestRunId}:cancel",
-            WorkflowExecutionCommandDeliveryMode.AtLeastOnce,
-            now,
-            metadata: metadata,
-            partition: execution?.Partition);
-        try
-        {
-            var actor = await actorProvider!.GetAgentAsync(new(
-                receipt.WorkflowExecutionId,
-                WorkflowExecutionActorActivationReason.ControlPlaneCommand,
-                now,
-                "activity-designer-test-run",
-                WorkflowExecutionActorCapabilities.None,
-                metadata,
-                execution?.Partition), cancellationToken);
-            var dispatch = await actor.EnqueueAsync(envelope, cancellationToken);
-            receipt = await UpdateAsync(
-                receipt,
-                x => x with
-                {
-                    CancellationStatus = dispatch.Status is WorkflowExecutionCommandDispatchStatus.Accepted
-                        or WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted
-                        or WorkflowExecutionCommandDispatchStatus.Duplicate
-                            ? ActivityDraftTestRunCancellationStatus.Cancelling
-                            : dispatch.Status == WorkflowExecutionCommandDispatchStatus.Deferred
-                                ? ActivityDraftTestRunCancellationStatus.Requested
-                                : ActivityDraftTestRunCancellationStatus.Unavailable
-                },
-                cancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch
-        {
-            receipt = await UpdateAsync(
-                receipt,
-                x => x with { CancellationStatus = ActivityDraftTestRunCancellationStatus.Requested },
-                CancellationToken.None);
-        }
-        return await ProjectAsync(receipt, cancellationToken);
+        await testScopeStore.CloseAsync(
+            new(receipt.TestRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow()), cancellationToken);
+        await dispatcher.RequestStopAsync(scope.Scope, executionId, cancellationToken);
+        return await GetAsync(receipt.TestRunId, cancellationToken);
     }
 
     private async Task<ActivityDraftTestRunView> RejectValidationAsync(
@@ -983,24 +809,9 @@ public sealed class ActivityDraftTestRunService(
 
     private Task<ActivityDraftTestRunReceipt> UpdateDispatchAsync(ActivityDraftTestRunReceipt receipt,
         Func<ActivityDraftTestRunReceipt, ActivityDraftTestRunReceipt> update, CancellationToken cancellationToken) =>
-        DirectActivityRuns is not null
-            ? UpdateConditionallyAsync(receipt, x => x.Status is ActivityDraftTestRunReceiptStatus.Dispatching
-                or ActivityDraftTestRunReceiptStatus.DispatchAmbiguous or ActivityDraftTestRunReceiptStatus.DispatchDeferred,
-                update, cancellationToken)
-            : UpdateAsync(receipt, update, cancellationToken);
-
-    private async Task<ActivityDraftTestRunView> CancelDirectActivityRunAsync(ActivityDraftTestRunReceipt receipt,
-        IWorkflowDirectTestRunDispatcher direct, CancellationToken token)
-    {
-        var view = await ProjectAsync(receipt, token);
-        if (!view.Cancellation.Available || view.WorkflowExecutionId is not { } executionId ||
-            await testScopeStore.FindAsync(receipt.TestRunId, token) is not { } scope)
-            return view;
-
-        await CloseTestScopeAsync(scope.Scope.ScopeId, token);
-        await direct.RequestStopAsync(scope.Scope, executionId, token);
-        return await GetAsync(receipt.TestRunId, token);
-    }
+        UpdateConditionallyAsync(receipt, x => x.Status is ActivityDraftTestRunReceiptStatus.Dispatching
+            or ActivityDraftTestRunReceiptStatus.DispatchAmbiguous or ActivityDraftTestRunReceiptStatus.DispatchDeferred,
+            update, cancellationToken);
 
     private async Task<ActivityDraftTestRunView> ProjectAsync(
         ActivityDraftTestRunReceipt receipt,
@@ -1008,8 +819,7 @@ public sealed class ActivityDraftTestRunService(
     {
         var now = timeProvider.GetUtcNow();
         var versionId = ReadActivityVersionReceiptId(receipt.DraftId);
-        var direct = DirectActivityRuns;
-        if (direct is not null && receipt.ReceiptExpiresAt <= now)
+        if (receipt.ReceiptExpiresAt <= now)
             throw Reject("activity.test-run.not-found", "The requested activity Test Run was not found.");
 
         var sourceReference = receipt.SourceReferenceId is null
@@ -1017,58 +827,43 @@ public sealed class ActivityDraftTestRunService(
             : await sourceReferences.FindAsync(receipt.SourceReferenceId, cancellationToken);
         PublishedActivityTestRunEvidence? evidence = null;
         WorkflowTestScopeRecord? scope = null;
-        if (direct is not null && receipt.SourceReferenceId == receipt.TestRunId && receipt.ArtifactId is { } artifactId)
+        if (receipt.SourceReferenceId == receipt.TestRunId && receipt.ArtifactId is { } artifactId)
         {
             scope = await testScopeStore.FindAsync(receipt.TestRunId, cancellationToken);
             if (scope is not null)
-                evidence = await publishedResults!.ReadAsync(scope, EvidenceSource(receipt, artifactId, versionId), cancellationToken);
+                evidence = await publishedResults.ReadAsync(scope, EvidenceSource(receipt, artifactId, versionId), cancellationToken);
         }
 
-        var execution = direct is null && workflowExecutions is not null
-            ? await workflowExecutions.FindAsync(receipt.WorkflowExecutionId, cancellationToken) : evidence?.Execution;
-        var outerActivityExecutionId = evidence?.OuterActivityExecutionId;
-        if (direct is null && execution is not null && activityExecutions is not null)
+        var execution = evidence?.Execution;
+        string resultStatus;
+        if (evidence is { Execution.Status: WorkflowExecutionStatus.Completed, Outputs: not null, Outcome: not null })
         {
-            outerActivityExecutionId = (await activityExecutions.ListAllAsync(receipt.WorkflowExecutionId, cancellationToken))
-                .Where(x => x.ParentActivityExecutionId is null)
-                .OrderBy(x => x.ExecutionSequence)
-                .ThenBy(x => x.Execution.ActivityExecutionId, StringComparer.Ordinal)
-                .Select(x => x.Execution.ActivityExecutionId)
-                .FirstOrDefault();
+            resultStatus = "Available";
+            receipt = await UpdateConditionallyAsync(receipt,
+                x => !x.PublishedResultObserved,
+                x => x with
+                {
+                    PublishedResultObserved = true,
+                    Status = ActivityDraftTestRunReceiptStatus.DispatchAccepted,
+                    CommandDispatchStatus = WorkflowExecutionCommandDispatchStatus.Accepted.ToString(),
+                    Failure = null
+                }, cancellationToken);
         }
-
-        string? resultStatus = null;
-        if (direct is not null)
-        {
-            if (evidence is { Execution.Status: WorkflowExecutionStatus.Completed, Outputs: not null, Outcome: not null })
-            {
-                resultStatus = "Available";
-                receipt = await UpdateConditionallyAsync(receipt,
-                    x => !x.PublishedResultObserved,
-                    x => x with
-                    {
-                        PublishedResultObserved = true,
-                        Status = ActivityDraftTestRunReceiptStatus.DispatchAccepted,
-                        CommandDispatchStatus = WorkflowExecutionCommandDispatchStatus.Accepted.ToString(),
-                        Failure = null
-                    }, cancellationToken);
-            }
-            else if (execution?.Status is WorkflowExecutionStatus.Faulted or WorkflowExecutionStatus.Cancelled ||
-                     execution is null && receipt.Status is ActivityDraftTestRunReceiptStatus.ValidationRejected
-                         or ActivityDraftTestRunReceiptStatus.DispatchRejected)
-                resultStatus = "Failed";
-            else if (receipt.PublishedResultObserved &&
-                     scope is not null && await direct.WasCommittedRootRetiredAsync(scope, cancellationToken))
-                resultStatus = "Expired";
-            else if (execution?.Status is WorkflowExecutionStatus.Pending or WorkflowExecutionStatus.Running or WorkflowExecutionStatus.Suspended ||
-                     execution is null && receipt.SourceReferenceExpiresAt > now &&
-                     (receipt.SourceReferenceId is null || receipt.SourceReferenceId == receipt.TestRunId) &&
-                     scope is not { State: not WorkflowTestScopeState.Open } &&
-                     !receipt.PublishedResultObserved)
-                resultStatus = "Pending";
-            else
-                resultStatus = "Unavailable";
-        }
+        else if (execution?.Status is WorkflowExecutionStatus.Faulted or WorkflowExecutionStatus.Cancelled ||
+                 execution is null && receipt.Status is ActivityDraftTestRunReceiptStatus.ValidationRejected
+                     or ActivityDraftTestRunReceiptStatus.DispatchRejected)
+            resultStatus = "Failed";
+        else if (receipt.PublishedResultObserved &&
+                 scope is not null && await dispatcher.WasCommittedRootRetiredAsync(scope, cancellationToken))
+            resultStatus = "Expired";
+        else if (execution?.Status is WorkflowExecutionStatus.Pending or WorkflowExecutionStatus.Running or WorkflowExecutionStatus.Suspended ||
+                 execution is null && receipt.SourceReferenceExpiresAt > now &&
+                 (receipt.SourceReferenceId is null || receipt.SourceReferenceId == receipt.TestRunId) &&
+                 scope is not { State: not WorkflowTestScopeState.Open } &&
+                 !receipt.PublishedResultObserved)
+            resultStatus = "Pending";
+        else
+            resultStatus = "Unavailable";
 
         var cancellation = await cancellationPolicy.EvaluateAsync(receipt, execution, cancellationToken);
         var terminal = execution?.Status.IsTerminal() == true;
@@ -1082,7 +877,7 @@ public sealed class ActivityDraftTestRunService(
                     : ActivityDraftTestRunCancellationStatus.Available;
         var status = execution?.Status.ToString() ?? (receipt.PublishedResultObserved
             ? WorkflowExecutionStatus.Completed.ToString() : receipt.Status.ToString());
-        var failure = direct is not null && execution is not null ? null : receipt.Failure;
+        var failure = execution is not null ? null : receipt.Failure;
 
         return new(
             receipt.TestRunId,
@@ -1090,8 +885,8 @@ public sealed class ActivityDraftTestRunService(
             receipt.DraftRevision,
             receipt.ArtifactId,
             receipt.SourceReferenceId,
-            direct is null && workflowExecutions is not null ? receipt.WorkflowExecutionId : execution?.WorkflowExecutionId,
-            outerActivityExecutionId,
+            execution?.WorkflowExecutionId,
+            evidence?.OuterActivityExecutionId,
             status,
             receipt.CommandDispatchStatus,
             failure?.Message,

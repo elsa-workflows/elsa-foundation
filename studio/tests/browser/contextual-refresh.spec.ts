@@ -54,6 +54,6 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
 
 test("empty Runs can still be refreshed", async ({ page }) => {
   await page.goto("/collection-ux.html?view=runs");
-  await expect(page.getByRole("heading", { name: "No workflow runs yet", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Refresh workflow runs", exact: true })).toBeEnabled();
+  await expect(page.getByRole("heading", { name: "No runs yet", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh runs", exact: true })).toBeEnabled();
 });

@@ -48,11 +48,7 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
     {
         services.AddRetainedRuntimeHttpServices();
         RuntimeHttpInspectionServices.AddExecutableInspectionServices(services);
-        RuntimeHttpInspectionServices.AddRunInspectionServices(services, provider => new WorkflowRunInspection(
-            provider.GetRequiredService<IWorkflowInstanceDetailsService>(),
-            provider.GetRequiredService<IActivityExecutionInspectionService>(),
-            timeProvider: provider.GetRequiredService<TimeProvider>(),
-            executables: provider.GetRequiredService<IWorkflowExecutableInspection>()));
+        RuntimeHttpInspectionServices.AddRunInspectionServices(services);
         services.AddDataProtection();
         services.TryAddScoped<IPublishedActivityTestRunReader, KernelPublishedActivityTestRunReader>();
     }
@@ -104,15 +100,15 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
         services.AddScoped<KernelRecordedValues>();
         services.AddScoped<IActivityExecutionValuePayloadReader>(provider => provider.GetRequiredService<KernelRecordedValues>());
         services.AddApiCapabilitySource<KernelParkInspectionCapabilitySource>();
-        ReplaceService(typeof(IWorkflowInstanceListService), typeof(KernelWorkflowInstanceListService));
-        ReplaceService(typeof(IWorkflowInstanceDetailsService), typeof(KernelWorkflowInstanceDetailsService));
-        ReplaceService(typeof(IActivityExecutionBrowseSource), typeof(KernelActivityExecutionBrowseSource));
-        ReplaceService(typeof(IActivityExecutionInspectionService), typeof(KernelActivityExecutionInspectionService));
-        ReplaceService(typeof(IRuntimeHistoryReader), typeof(KernelRuntimeHistoryReader));
-        ReplaceService(typeof(IRuntimeHistoryOccurrencePageReader), typeof(KernelPlaybackPageReader));
+        AddKernelService(typeof(IWorkflowInstanceListService), typeof(KernelWorkflowInstanceListService));
+        AddKernelService(typeof(IWorkflowInstanceDetailsService), typeof(KernelWorkflowInstanceDetailsService));
+        AddKernelService(typeof(IActivityExecutionBrowseSource), typeof(KernelActivityExecutionBrowseSource));
+        AddKernelService(typeof(IActivityExecutionInspectionService), typeof(KernelActivityExecutionInspectionService));
+        AddKernelService(typeof(IRuntimeHistoryReader), typeof(KernelRuntimeHistoryReader));
+        AddKernelService(typeof(IRuntimeHistoryOccurrencePageReader), typeof(KernelPlaybackPageReader));
         if (services.Any(descriptor => descriptor.ServiceType == typeof(KernelOperatorIngress) && !descriptor.IsKeyedService))
         {
-            ReplaceService(typeof(IWorkflowInstanceDeletionService), typeof(KernelWorkflowInstanceDeletionService));
+            AddKernelService(typeof(IWorkflowInstanceDeletionService), typeof(KernelWorkflowInstanceDeletionService));
             services.TryAddSingleton<SelectedRunDeletionAvailable>();
             services.TryAddScoped<KernelParkRecovery>();
             services.TryAddScoped<KernelRecoveryIterationPaths>();
@@ -120,19 +116,15 @@ public sealed class WorkflowsRuntimeKernelRetainedApiFeature : IWebShellFeature,
             services.TryAddScoped<KernelRunCancellation>();
             services.AddApiCapabilitySource<KernelRunCancellationCapabilitySource>();
         }
-        ReplaceService(typeof(IWorkflowExecutableRetentionReader),
+        AddKernelService(typeof(IWorkflowExecutableRetentionReader),
             typeof(KernelWorkflowExecutableRetentionReader));
 
-        void ReplaceService(Type service, Type kernelImplementation)
+        void AddKernelService(Type service, Type kernelImplementation)
         {
-            foreach (var descriptor in services.Where(descriptor => descriptor.ServiceType == service && !descriptor.IsKeyedService).ToArray())
-            {
-                if (!RuntimeHttpInspectionServices.OwnsStoredReader(descriptor))
-                    throw new InvalidOperationException(
-                        $"The {FeatureName} feature replaces the shell's {service.Name} with the kernel's, and this shell registers another for it. " +
-                        $"One implementation serves per shell: remove that registration, or leave the {FeatureName} feature out of the shell.");
-                services.Remove(descriptor);
-            }
+            if (services.Any(descriptor => descriptor.ServiceType == service && !descriptor.IsKeyedService))
+                throw new InvalidOperationException(
+                    $"The {FeatureName} feature serves the shell's {service.Name} from the kernel, and this shell registers another. " +
+                    $"One implementation serves per shell: remove that registration, or leave the {FeatureName} feature out of the shell.");
             services.AddScoped(service, kernelImplementation);
         }
     }

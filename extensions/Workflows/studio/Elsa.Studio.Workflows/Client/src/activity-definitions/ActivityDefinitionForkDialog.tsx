@@ -53,7 +53,8 @@ export function ActivityDefinitionForkDialog({
     [activityEditors, capabilitiesQuery.data, recommendation.providerKey, recommendation.providerSchemaVersion]
   );
   const [category, setCategory] = useState(definition.definition.category);
-  const [displayName, setDisplayName] = useState(definition.definition.displayName);
+  // The type key comes from the name, and the source already has the key its own name gives.
+  const [displayName, setDisplayName] = useState(`${definition.definition.displayName.slice(0, 195)} copy`);
   const [description, setDescription] = useState(definition.definition.description ?? "");
   const [target, setTarget] = useState("");
   const [preview, setPreview] = useState<ActivityDefinitionForkPreview | null>(null);
@@ -266,6 +267,8 @@ function forkError(error: unknown, fallback: string) {
   if (error instanceof StudioHttpError) {
     const payload = error.payload as { errorCode?: string } | null;
     switch (payload?.errorCode) {
+      case "activity.definition.key-conflict":
+        return "Another activity already has the type key this name gives. Choose another display name.";
       case "activity.fork.preview-idempotency-conflict":
         return "The preview inputs changed after this operation identity was reserved. Review the current request again.";
       case "activity.fork.preview-expired":

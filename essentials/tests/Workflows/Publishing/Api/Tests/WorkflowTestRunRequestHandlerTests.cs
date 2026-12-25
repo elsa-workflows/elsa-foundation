@@ -3,6 +3,7 @@ using Elsa.Foundation.Identity;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Primitives.Exceptions;
+using Elsa.Workflows.Publishing.Api.Tests.Support;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Elsa.Workflows.Publishing.Api.Handlers;
@@ -33,7 +34,6 @@ using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.KernelHosting;
-using Elsa.Workflows.Runtime.Persistence.TestScopes;
 using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -50,7 +50,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     private readonly IActivityStructureService _activityStructureService = ActivityStructureService();
     private readonly InMemoryWorkflowExecutableStore _executableStore = new();
     private readonly InMemoryWorkflowExecutableSourceReferenceStore _sourceReferenceStore = new();
-    private readonly IWorkflowTestScopeStore _testScopeStore = WorkflowTestScopeStoreFactory.CreateInMemory();
+    private readonly IWorkflowTestScopeStore _testScopeStore = new InMemoryWorkflowTestScopeStore();
     private readonly InMemoryWorkflowTestRunStore _testRunStore;
 
     public WorkflowTestRunRequestHandlerTests() =>
@@ -155,44 +155,17 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     }
 
     [Fact]
-    public async Task ExpiredLegacyTestRunCanStillBeInspectedAndStoppedWhileItsPresentationIsAvailable()
-    {
-        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var canceller = new CapturingTestRunRootCanceller();
-        var handler = DraftSnapshotHandler(timeProvider: clock, rootCanceller: canceller);
-        var run = await handler.StartDraftAsync(new("definition-1", "snapshot-legacy-expiry", DraftState()), CancellationToken.None);
-        Assert.Equal("DispatchAccepted", run.Status);
-        var executionId = Assert.IsType<string>(run.WorkflowExecutionId);
-        Assert.NotEqual(run.TestRunId, run.Metadata["runtime.sourceReferenceId"]);
-        clock.Advance(StartWorkflowTestRunRequestHandler.DefaultRetention.Add(TimeSpan.FromSeconds(1)));
-
-        Assert.NotNull(await handler.GetAsync(run.TestRunId, CancellationToken.None));
-        Assert.Equal("StopRequested", (await handler.StopAsync(run.TestRunId, CancellationToken.None))?.Status);
-        var scope = Assert.IsType<WorkflowTestScopeRecord>(await _testScopeStore.FindAsync(run.TestRunId));
-        Assert.Equal(WorkflowTestScopeState.Closing, scope.State);
-        Assert.Equal((run.TestRunId, executionId, scope.Scope.Partition), Assert.Single(canceller.Requests));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DraftTriggerTestRunPreparesExternalActionAndStopCleansItsDriverResource(bool expiredOnPrivateHost)
+    public async Task DraftTriggerTestRunPreparesExternalActionAndStopCleansItsDriverResource()
     {
         var driver = new ExternalTestRunDriver();
-        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
         await using var runtime = CreateTestRunRuntime(driver);
-        using var services = expiredOnPrivateHost ? new ServiceCollection()
-            .AddSingleton<IWorkflowDirectTestRunDispatcher>(new UnadmittedTestRunDispatcher(_executableStore, WorkflowExecutionCommandDispatchStatus.Rejected))
-            .BuildServiceProvider() : null;
         var extractor = new SingleBindingTriggerExtractor();
         var handler = DraftSnapshotHandler(
             triggerBindingExtractor: extractor,
             triggerDrivers: [driver],
             testRunTargetStore: runtime.Targets,
             testRunTargetDispatcher: runtime.Dispatcher,
-            testRunTargetCleaner: runtime.Cleaner,
-            ambientServices: services,
-            timeProvider: clock);
+            testRunTargetCleaner: runtime.Cleaner);
         var options = await handler.GetDraftOptionsAsync(DraftOptionsRequest(), CancellationToken.None);
         var option = Assert.Single(options.Options);
         Assert.True(option.IsAvailable);
@@ -216,9 +189,6 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         Assert.NotNull(target.WorkflowExecutionId);
         Assert.NotNull(target.IdempotencyKey);
 
-        Assert.NotEqual(prepared.TestRunId, prepared.Metadata["runtime.sourceReferenceId"]);
-        if (expiredOnPrivateHost)
-            clock.Advance(StartWorkflowTestRunRequestHandler.DefaultRetention.Add(TimeSpan.FromSeconds(1)));
         var refreshed = await handler.GetAsync(prepared.TestRunId, CancellationToken.None);
         Assert.Equal("Prepared", refreshed?.Status);
 
@@ -383,11 +353,8 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     [InlineData(WorkflowExecutionCommandDispatchStatus.Rejected)]
     public async Task DirectTestRunWithoutAdmissionDoesNotExposeTheScopeAsAnActor(WorkflowExecutionCommandDispatchStatus status)
     {
-        using var services = new ServiceCollection()
-            .AddSingleton<IWorkflowDirectTestRunDispatcher>(new UnadmittedTestRunDispatcher(_executableStore, status))
-            .BuildServiceProvider();
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
-        var handler = DraftSnapshotHandler(ambientServices: services, timeProvider: clock);
+        var handler = DraftSnapshotHandler(new UnadmittedTestRunDispatcher(_executableStore, status), timeProvider: clock);
         var run = await handler.StartDraftAsync(new("definition-1", "snapshot-unadmitted", DraftState()), CancellationToken.None);
 
         Assert.Equal(status.ToString(), run.CommandDispatchStatus);
@@ -412,10 +379,8 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var refused = observation == WorkflowDirectTestRunObservation.Refused;
         var dispatch = refused ? WorkflowExecutionCommandDispatchStatus.Rejected : WorkflowExecutionCommandDispatchStatus.Deferred;
-        using var services = new ServiceCollection()
-            .AddSingleton<IWorkflowDirectTestRunDispatcher>(new UnadmittedTestRunDispatcher(_executableStore, dispatch, observation, reason ?? "Fixture"))
-            .BuildServiceProvider();
-        var handler = DraftSnapshotHandler(ambientServices: services, timeProvider: clock);
+        var dispatcher = new UnadmittedTestRunDispatcher(_executableStore, dispatch, observation, reason ?? "Fixture");
+        var handler = DraftSnapshotHandler(dispatcher, timeProvider: clock);
         var initial = await handler.StartDraftAsync(new("definition-1", "snapshot-isolated-result", DraftState()), token);
         Assert.Equal(refused ? "DispatchRejected" : "DispatchDeferred", initial.Status);
         if (observation == WorkflowDirectTestRunObservation.Disarmed)
@@ -427,7 +392,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
 
         var emptyPresentation = CreateTestRunStore(_testScopeStore);
         Assert.Null(await emptyPresentation.FindAsync(initial.TestRunId, token));
-        var afterRestart = DraftSnapshotHandler(ambientServices: services, timeProvider: clock, presentationStore: emptyPresentation);
+        var afterRestart = DraftSnapshotHandler(dispatcher, timeProvider: clock, presentationStore: emptyPresentation);
         var recovered = await afterRestart.GetAsync(initial.TestRunId, token);
         Assert.NotNull(recovered);
         Assert.Equal((expected, command, reason), (recovered.Status, recovered.CommandDispatchStatus, recovered.Reason));
@@ -1101,7 +1066,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     private static InMemoryWorkflowTestRunStore CreateTestRunStore(IWorkflowTestScopeStore? scopeStore = null)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IWorkflowTestScopeStore>(scopeStore ?? WorkflowTestScopeStoreFactory.CreateInMemory());
+        services.AddSingleton<IWorkflowTestScopeStore>(scopeStore ?? new InMemoryWorkflowTestScopeStore());
         var provider = services.BuildServiceProvider();
         return new InMemoryWorkflowTestRunStore(provider.GetRequiredService<IServiceScopeFactory>());
     }
@@ -1137,7 +1102,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
 
     private StartWorkflowTestRunRequestHandler Handler(
         WorkflowDefinitionVersion workflowVersion,
-        IWorkflowStartDispatcher? dispatcher = null,
+        IWorkflowDirectTestRunDispatcher? dispatcher = null,
         IReadOnlyCollection<ActivityDefinitionVersion>? activityVersions = null,
         IExpressionDraftSemanticValidator? expressionValidator = null,
         IPersistenceAccessContextAccessor? accessContextAccessor = null,
@@ -1158,9 +1123,9 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             dispatcher ?? Dispatcher(),
             TestRootWriteLeases.Create(_executableStore),
             TimeProvider.System,
-            versionStore,
-            new WorkflowExecutableAuthoredInputsSidecar(new ActivityTreeProjector(_activityStructureService)),
-        inputValidator: new WorkflowExecutableInputValidator(TestWellKnownTypeRegistry.Create()),
+            workflowVersionStore: versionStore,
+            authoredInputsSidecar: new WorkflowExecutableAuthoredInputsSidecar(new ActivityTreeProjector(_activityStructureService)),
+            inputValidator: new WorkflowExecutableInputValidator(TestWellKnownTypeRegistry.Create()),
             testScopeStore: _testScopeStore,
             expressionValidator: expressionValidator ?? StubExpressionValidator.Valid,
             accessContextAccessor: accessContextAccessor,
@@ -1168,7 +1133,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     }
 
     private StartWorkflowTestRunRequestHandler DraftSnapshotHandler(
-        IWorkflowStartDispatcher? dispatcher = null,
+        IWorkflowDirectTestRunDispatcher? dispatcher = null,
         IExpressionDraftSemanticValidator? expressionValidator = null,
         IWorkflowTriggerBindingExtractor? triggerBindingExtractor = null,
         IEnumerable<ITestRunTriggerDriver>? triggerDrivers = null,
@@ -1183,7 +1148,6 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         IServiceProvider? ambientServices = null,
         IActivityStructureService? activityStructures = null,
         TimeProvider? timeProvider = null,
-        ITestRunRootCanceller? rootCanceller = null,
         InMemoryWorkflowTestRunStore? presentationStore = null)
     {
         return new(
@@ -1213,8 +1177,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             accessContextAccessor: accessContextAccessor,
             partitionAccessor: partitionAccessor,
             ambientServices: ambientServices,
-            activityStructures: activityStructures ?? _activityStructureService,
-            rootCanceller: rootCanceller);
+            activityStructures: activityStructures ?? _activityStructureService);
     }
 
     private static IWorkflowExecutableCompiler ObserveCompiler(IWorkflowExecutableCompiler compiler, Action<WorkflowExecutableCompileRequest>? observer) =>
@@ -1342,13 +1305,13 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             Validate(contract, inputs);
     }
 
-    private IWorkflowStartDispatcher Dispatcher(TimeProvider? time = null) =>
+    private CapturedTestRunStart Dispatcher(TimeProvider? time = null) =>
         new CapturedTestRunStart(_executableStore, _sourceReferenceStore, time ?? TimeProvider.System);
 
     private sealed class CapturedTestRunStart(IWorkflowExecutableStore executables,
-        IWorkflowExecutableSourceReferenceStore references, TimeProvider time) : IWorkflowStartDispatcher
+        IWorkflowExecutableSourceReferenceStore references, TimeProvider time) : TestRunDispatcherStub
     {
-        public async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(
+        public override async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(
             WorkflowExecutionStartDispatchRequest request,
             WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.Published,
             WorkflowExecutionCommandDispatchOptions? dispatchOptions = null,
@@ -1445,11 +1408,11 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         public Task<bool> ExistsAsync(string definitionId, string semVerSortKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private sealed class CapturingStartDispatcher(IWorkflowStartDispatcher inner) : IWorkflowStartDispatcher
+    private sealed class CapturingStartDispatcher(IWorkflowDirectTestRunDispatcher inner) : TestRunDispatcherStub
     {
         public List<WorkflowExecutionStartDispatchRequest> Requests { get; } = [];
 
-        public ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(
+        public override ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(
             WorkflowExecutionStartDispatchRequest request,
             WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.Published,
             WorkflowExecutionCommandDispatchOptions? dispatchOptions = null,
@@ -1462,11 +1425,9 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
 
     private sealed class UnadmittedTestRunDispatcher(IWorkflowExecutableStore executables, WorkflowExecutionCommandDispatchStatus status,
         WorkflowDirectTestRunObservation observation = WorkflowDirectTestRunObservation.Prepared, string reason = "Fixture")
-        : IWorkflowDirectTestRunDispatcher
+        : TestRunDispatcherStub
     {
-        public bool SupportsTrigger(string driverId) => false;
-
-        public async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request,
+        public override async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request,
             WorkflowExecutableReferenceScope requiredScope, WorkflowExecutionCommandDispatchOptions? dispatchOptions,
             CancellationToken cancellationToken)
         {
@@ -1477,27 +1438,9 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
                 new(id, id, "actor-foundation", WorkflowExecutionActorStatus.Active, WorkflowExecutionActorCapabilities.None, recordedAt));
         }
 
-        public ValueTask<WorkflowDirectTestRunObservation?> ObserveAsync(WorkflowTestScopeRecord scope,
+        public override ValueTask<WorkflowDirectTestRunObservation?> ObserveAsync(WorkflowTestScopeRecord scope,
             WorkflowExecutableSourceReference source, CancellationToken cancellationToken) =>
             ValueTask.FromResult<WorkflowDirectTestRunObservation?>(observation);
-
-        public ValueTask RequestStopAsync(WorkflowTestScope scope, string workflowExecutionId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public ValueTask<bool> IsStoppedAsync(WorkflowTestScope scope, string workflowExecutionId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class CapturingTestRunRootCanceller : ITestRunRootCanceller
-    {
-        public List<(string TestRunId, string ExecutionId, WorkflowExecutionPartition Partition)> Requests { get; } = [];
-
-        public ValueTask<WorkflowExecutionCommandDispatchResult?> RequestCancelAsync(string testRunId, string workflowExecutionId,
-            WorkflowExecutionPartition partition, CancellationToken cancellationToken)
-        {
-            Requests.Add((testRunId, workflowExecutionId, partition));
-            return ValueTask.FromResult<WorkflowExecutionCommandDispatchResult?>(null);
-        }
     }
 
     private sealed class TestRunRuntime : IAsyncDisposable

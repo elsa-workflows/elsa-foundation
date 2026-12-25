@@ -135,7 +135,6 @@ export function RecipientEvidence({ recipient, backendId, definitionName }: { re
             </>
           ) : "Not observed"}
         </dd>
-        {execution?.cleanupStatus ? <><dt>Model cleanup</dt><dd>{execution.cleanupStatus}</dd></> : null}
         <dt>Attempts</dt>
         <dd>{recipient.attemptCount ?? "Not recorded"}</dd>
         {recipient.nextRetryAt ? <><dt>Next retry</dt><dd>{recipient.nextRetryAt}</dd></> : null}
@@ -220,8 +219,8 @@ export function DeliveryDetails({ api, client, deliveryId, navigate }: { api: El
               <dd>{result.value.admissionPolicy ? label(result.value.admissionPolicy) : "Not applicable"}</dd>
               <dt>Accepted trigger revision</dt>
               <dd>{result.value.acceptedTriggerRevision ?? (result.value.acceptedCount > 0 ? "Not recorded" : "Not accepted")}</dd>
-              <dt>Accepted at</dt>
-              <dd>{result.value.acceptedAt || (result.value.acceptedCount > 0 ? "Not recorded" : "Not accepted")}</dd>
+              <dt>Recorded at</dt>
+              <dd>{result.value.recordedAt || "Not recorded"}</dd>
               <dt>HTTP transport</dt>
               <dd>
                 {result.value.transport ? (

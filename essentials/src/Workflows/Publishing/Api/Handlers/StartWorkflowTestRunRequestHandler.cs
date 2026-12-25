@@ -58,19 +58,19 @@ public interface IWorkflowTestRunStarter
 /// identical draft resolves to the SAME artifact id as the published version (the equivalence signal), which is why
 /// the artifact prefix is unified with publish.
 /// </summary>
-public sealed class StartWorkflowTestRunRequestHandler(
+internal sealed class StartWorkflowTestRunRequestHandler(
     IWorkflowExecutableCompiler compiler,
     IWorkflowExecutableStore executableStore,
     IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
     IWorkflowDefinitionVersionLayoutStore layoutStore,
     IWorkflowTestRunStore testRunStore,
-    IWorkflowStartDispatcher startDispatcher,
+    IWorkflowDirectTestRunDispatcher dispatcher,
     IWorkflowExecutableRootWriteLeaseManager rootWriteLeaseManager,
     TimeProvider timeProvider,
+    IWorkflowTestScopeStore testScopeStore,
     IWorkflowDefinitionVersionStore? workflowVersionStore = null,
     WorkflowExecutableAuthoredInputsSidecar? authoredInputsSidecar = null,
     WorkflowExecutablePlacementSidecarContext? placementSidecars = null,
-    IWorkflowTestScopeStore? testScopeStore = null,
     IWorkflowExecutionPartitionAccessor? partitionAccessor = null,
     IPersistenceAccessContextAccessor? accessContextAccessor = null,
     IExpressionDraftSemanticValidator? expressionValidator = null,
@@ -83,8 +83,6 @@ public sealed class StartWorkflowTestRunRequestHandler(
     ITestRunTargetCleaner? testRunTargetCleaner = null,
     IRuntimeExecutionIdGenerator? executionIdGenerator = null,
     IServiceProvider? ambientServices = null,
-    ITestRunRootCanceller? rootCanceller = null,
-    IWorkflowExecutionStateStore? executionStateStore = null,
     IActivityStructureService? activityStructures = null)
     : IWorkflowTestRunStarter
 {
@@ -95,58 +93,11 @@ public sealed class StartWorkflowTestRunRequestHandler(
     // behaviorally identical to a published version resolves to the SAME artifact id — the free equivalence signal.
     private const string ArtifactPrefix = "artifact-";
     private const string DraftArtifactVersion = "draft";
-    private readonly IReadOnlyCollection<ITestRunTriggerDriver> _triggerDrivers = (triggerDrivers ?? []).ToArray();
+    private readonly IReadOnlyCollection<ITestRunTriggerDriver> _triggerDrivers =
+        (triggerDrivers ?? []).Where(driver => dispatcher.SupportsTrigger(driver.DriverId)).ToArray();
     private IWorkflowTriggerBindingExtractor? TestRunTriggerExtractor =>
         (ambientServices as IKeyedServiceProvider)?.GetKeyedService<IWorkflowTriggerBindingExtractor>(IWorkflowDirectTestRunDispatcher.TriggerBindingKey) ??
         triggerBindingExtractor;
-
-    /// <summary>
-    /// Preserves the original direct-construction surface with one shared process-local scope provider.
-    /// Host composition resolves the primary constructor and its configured replacement provider.
-    /// </summary>
-    public StartWorkflowTestRunRequestHandler(
-        IWorkflowExecutableCompiler compiler,
-        IWorkflowExecutableStore executableStore,
-        IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
-        IWorkflowDefinitionVersionLayoutStore layoutStore,
-        IWorkflowTestRunStore testRunStore,
-        IWorkflowStartDispatcher startDispatcher,
-        IWorkflowExecutableRootWriteLeaseManager rootWriteLeaseManager)
-        : this(
-            compiler,
-            executableStore,
-            sourceReferenceStore,
-            layoutStore,
-            testRunStore,
-            startDispatcher,
-            rootWriteLeaseManager,
-            TimeProvider.System,
-            testScopeStore: TestRunCompatibilityScope.Store)
-    {
-    }
-
-    /// <summary>Preserves the injectable-time direct-construction surface with process-local scope state.</summary>
-    public StartWorkflowTestRunRequestHandler(
-        IWorkflowExecutableCompiler compiler,
-        IWorkflowExecutableStore executableStore,
-        IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
-        IWorkflowDefinitionVersionLayoutStore layoutStore,
-        IWorkflowTestRunStore testRunStore,
-        IWorkflowStartDispatcher startDispatcher,
-        IWorkflowExecutableRootWriteLeaseManager rootWriteLeaseManager,
-        TimeProvider timeProvider)
-        : this(
-            compiler,
-            executableStore,
-            sourceReferenceStore,
-            layoutStore,
-            testRunStore,
-            startDispatcher,
-            rootWriteLeaseManager,
-            timeProvider,
-            testScopeStore: TestRunCompatibilityScope.Store)
-    {
-    }
 
     public Task<WorkflowTestRunView> StartAsync(StartWorkflowTestRun request, CancellationToken cancellationToken) =>
         Handle(request, cancellationToken);
@@ -179,7 +130,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
             PublishedAt: null,
             expiresAt,
             ArtifactPrefix,
-            TestRunCompatibilityMetadata("test-run-options"),
+            TestRunMetadata("test-run-options"),
             TenantId: accessContextAccessor?.Current.Scope?.Value)
         {
             Source = new WorkflowExecutableCompileSource(
@@ -284,32 +235,16 @@ public sealed class StartWorkflowTestRunRequestHandler(
             return null;
 
         var testRun = await testRunStore.FindAsync(testRunId, cancellationToken);
-        var isolated = SelectsIsolatedSource(testRun, scopeRecord);
-        if (isolated && scopeRecord!.Scope.IsExpired(timeProvider.GetUtcNow())) return null;
-        var direct = isolated ? ambientServices?.GetService<IWorkflowDirectTestRunDispatcher>() : null;
-        if (testRun is null || direct is not null &&
-            testRun.Status is not (WorkflowTestRunStatus.Rejected or WorkflowTestRunStatus.DispatchRejected) &&
-            (scopeRecord!.State != WorkflowTestScopeState.Open || scopeRecord.InlineStart is not null && scopeRecord.IsolatedActor is null ||
-             testRun.WorkflowExecutionId != scopeRecord.IsolatedActor?.ActorReference))
+        if (testRun is { Status: WorkflowTestRunStatus.Rejected })
+            return WorkflowTestRunView.From(testRun);
+        if (scopeRecord is null || scopeRecord.Scope.IsExpired(timeProvider.GetUtcNow())) return null;
+        if (testRun is { Status: WorkflowTestRunStatus.DispatchRejected })
+            return WorkflowTestRunView.From(testRun);
+        if (testRun is null || scopeRecord.State != WorkflowTestScopeState.Open ||
+            scopeRecord.InlineStart is not null && scopeRecord.IsolatedActor is null ||
+            testRun.WorkflowExecutionId != scopeRecord.IsolatedActor?.ActorReference)
             return await RecoverDirectRunAsync(scopeRecord, testRun, cancellationToken) is { } recovered
                 ? WorkflowTestRunView.From(recovered.Run, recovered.Command) : null;
-
-        if (testRun.Status == WorkflowTestRunStatus.StopRequested && testRun.WorkflowExecutionId is { } stoppingExecutionId)
-        {
-            var settled = direct is not null
-                ? await direct.IsStoppedAsync(scopeRecord!.Scope, stoppingExecutionId, cancellationToken)
-                : executionStateStore is not null &&
-                    (await executionStateStore.FindAsync(stoppingExecutionId, cancellationToken))?.Status == WorkflowExecutionStatus.Cancelled;
-            if (settled)
-            {
-                var stopped = testRun with { Status = WorkflowTestRunStatus.Stopped, Reason = null };
-                if (scopeRecord?.State == WorkflowTestScopeState.Open)
-                    await testRunStore.SaveAsync(stopped, cancellationToken);
-                return WorkflowTestRunView.From(stopped);
-            }
-
-            return WorkflowTestRunView.From(testRun);
-        }
 
         var target = testRunTargetStore is null
             ? null
@@ -320,13 +255,12 @@ public sealed class StartWorkflowTestRunRequestHandler(
         var command = result.Dispatch.CommandDispatch;
         var refreshed = testRun with
         {
-            WorkflowExecutionId = TestRunActorId(result.Dispatch, direct is not null),
+            WorkflowExecutionId = TestRunActorId(result.Dispatch),
             Status = MapStatus(result.Dispatch),
             Reason = command.Reason,
             DriverAction = null
         };
-        if (scopeRecord?.State == WorkflowTestScopeState.Open)
-            await testRunStore.SaveAsync(refreshed, cancellationToken);
+        await testRunStore.SaveAsync(refreshed, cancellationToken);
         return WorkflowTestRunView.From(refreshed, command.Status);
     }
 
@@ -340,62 +274,25 @@ public sealed class StartWorkflowTestRunRequestHandler(
         var testRun = await testRunStore.FindAsync(testRunId, cancellationToken);
         testRun ??= (await RecoverDirectRunAsync(scopeRecord, null, cancellationToken))?.Run;
         if (testRun is null) return null;
-        var isolated = SelectsIsolatedSource(testRun, scopeRecord);
-        if (isolated && scopeRecord!.Scope.IsExpired(timeProvider.GetUtcNow())) return null;
-        var direct = isolated ? ambientServices?.GetService<IWorkflowDirectTestRunDispatcher>() : null;
+        if (testRun.Status == WorkflowTestRunStatus.Rejected) return WorkflowTestRunView.From(testRun);
+        if (scopeRecord is null || scopeRecord.Scope.IsExpired(timeProvider.GetUtcNow())) return null;
 
-        var targetBeforeStop = testRunTargetStore is null
-            ? null
-            : await testRunTargetStore.FindAsync(testRunId, cancellationToken);
-
-        var observedAt = timeProvider.GetUtcNow();
-        await (testScopeStore ?? TestRunCompatibilityScope.Store).CloseAsync(
-            new WorkflowTestScopeCloseRequest(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, observedAt),
+        await testScopeStore.CloseAsync(
+            new WorkflowTestScopeCloseRequest(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow()),
             cancellationToken);
         await StopTargetAfterScopeCloseAsync(testRunId, cancellationToken);
 
-        if (direct is not null)
+        var closed = await FindCurrentTestScopeAsync(testRunId, cancellationToken);
+        if (closed?.IsolatedActor is { } actor)
         {
-            var closed = await FindCurrentTestScopeAsync(testRunId, cancellationToken);
-            // The Runtime fence records the provider's preparation. The preallocated legacy id cannot select a root.
-            if (closed?.IsolatedActor is { } actor)
+            try { await dispatcher.RequestStopAsync(closed.Scope, actor.ActorReference, cancellationToken); }
+            catch (TimeoutException) when (!cancellationToken.IsCancellationRequested)
             {
-                try { await direct.RequestStopAsync(closed.Scope, actor.ActorReference, cancellationToken); }
-                catch (TimeoutException) when (!cancellationToken.IsCancellationRequested)
-                {
-                    // The scope remains closed. A later Stop can settle the same outstanding preparation or actor.
-                }
+                // The scope remains closed. A later Stop can settle the same outstanding preparation or actor.
             }
-            var recovered = await RecoverDirectRunAsync(closed, testRun, cancellationToken);
-            return recovered is { } result ? WorkflowTestRunView.From(result.Run) : null;
         }
-
-        var workflowExecutionId = targetBeforeStop?.DispatchResult?.Dispatch.WorkflowExecutionId ??
-                                  (targetBeforeStop?.State == TestRunTargetState.Dispatching ? targetBeforeStop.WorkflowExecutionId : null) ??
-                                  testRun.WorkflowExecutionId;
-        if (workflowExecutionId is not null && scopeRecord is not null && rootCanceller is not null)
-            await rootCanceller.RequestCancelAsync(testRunId, workflowExecutionId, scopeRecord.Scope.Partition, cancellationToken);
-
-        var executionState = workflowExecutionId is null || executionStateStore is null
-            ? null
-            : await executionStateStore.FindAsync(workflowExecutionId, cancellationToken);
-        var rootWasCancelled = executionState?.Status == WorkflowExecutionStatus.Cancelled;
-        var noRootWasStarted = workflowExecutionId is null ||
-                               targetBeforeStop is { State: TestRunTargetState.Prepared, DispatchResult: null } && executionState is null;
-
-        var stopped = testRun with
-        {
-            WorkflowExecutionId = workflowExecutionId,
-            Status = rootWasCancelled || noRootWasStarted
-                ? WorkflowTestRunStatus.Stopped
-                : WorkflowTestRunStatus.StopRequested,
-            Reason = rootWasCancelled || noRootWasStarted
-                ? "Workflow test run was stopped."
-                : "Workflow test-run scope was closed and root cancellation was requested.",
-            DriverAction = null
-        };
-        await testRunStore.SaveAsync(stopped, cancellationToken);
-        return WorkflowTestRunView.From(stopped);
+        return await RecoverDirectRunAsync(closed, testRun, cancellationToken) is { } recovered
+            ? WorkflowTestRunView.From(recovered.Run) : null;
     }
 
     public async Task<WorkflowTestRunView> Handle(StartWorkflowTestRun request, CancellationToken cancellationToken)
@@ -435,7 +332,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
                 PublishedAt: null,
                 expiresAt,
                 ArtifactPrefix,
-                TestRunCompatibilityMetadata(testRunId),
+                TestRunMetadata(testRunId),
                 TenantId: accessContextAccessor?.Current.Scope?.Value),
             testRunId,
             fallbackDefinitionId: request.VersionId,
@@ -504,7 +401,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
                 PublishedAt: null,
                 expiresAt,
                 ArtifactPrefix,
-                TestRunCompatibilityMetadata(testRunId),
+                TestRunMetadata(testRunId),
                 TenantId: accessContextAccessor?.Current.Scope?.Value)
             {
                 Source = new WorkflowExecutableCompileSource(
@@ -569,7 +466,6 @@ public sealed class StartWorkflowTestRunRequestHandler(
         WorkflowExecutable executable,
         WorkflowExecutableSourceReference reference,
         WorkflowTestScope testScope,
-        IWorkflowTestScopeStore runtimeScopeStore,
         ResolvedTestRunTrigger selectedTrigger,
         IReadOnlyDictionary<string, JsonElement> inputs,
         IReadOnlyDictionary<string, object?> variables,
@@ -598,7 +494,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
         }
         catch (OperationCanceledException)
         {
-            await CloseTestScopeAsync(runtimeScopeStore, testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow());
+            await CloseTestScopeAsync(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow());
             await driver.StopAsync(
                 new TestRunTriggerStopContext(trigger, testScope, testRunId, selectedTrigger.ModeId, null),
                 CancellationToken.None);
@@ -607,7 +503,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
         catch (Exception exception)
         {
             logger?.LogWarning(exception, "Test-run trigger driver {DriverId} could not prepare test run {TestRunId}.", driver.DriverId, testRunId);
-            await CloseTestScopeAsync(runtimeScopeStore, testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow());
+            await CloseTestScopeAsync(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow());
             await driver.StopAsync(
                 new TestRunTriggerStopContext(trigger, testScope, testRunId, selectedTrigger.ModeId, null),
                 CancellationToken.None);
@@ -647,7 +543,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
         }
         catch
         {
-            await CloseTestScopeAsync(runtimeScopeStore, testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow());
+            await CloseTestScopeAsync(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow());
             await driver.StopAsync(
                 new TestRunTriggerStopContext(trigger, testScope, testRunId, selectedTrigger.ModeId, preparation.DriverState),
                 CancellationToken.None);
@@ -677,7 +573,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
             }
             catch
             {
-                await CloseTestScopeAsync(runtimeScopeStore, testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow());
+                await CloseTestScopeAsync(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow());
                 throw;
             }
             return WorkflowTestRunView.From(prepared);
@@ -694,20 +590,20 @@ public sealed class StartWorkflowTestRunRequestHandler(
         }
         catch
         {
-            await CloseTestScopeAsync(runtimeScopeStore, testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow());
+            await CloseTestScopeAsync(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow());
             throw;
         }
 
         var status = MapStatus(dispatch.Dispatch);
         if (status == WorkflowTestRunStatus.DispatchRejected)
-            await CloseTestScopeAsync(runtimeScopeStore, testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow());
+            await CloseTestScopeAsync(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow());
 
         var testRun = new WorkflowTestRun(
             TestRunId: testRunId,
             DefinitionId: executable.Identity.DefinitionId,
             DefinitionVersionId: executable.Identity.DefinitionVersionId,
             ArtifactId: executable.Identity.ArtifactId,
-            WorkflowExecutionId: TestRunActorId(dispatch.Dispatch, reference.SourceReferenceId == testScope.ScopeId),
+            WorkflowExecutionId: TestRunActorId(dispatch.Dispatch),
             Status: status,
             RequestedBy: RequestedBy,
             RequestedAt: now,
@@ -820,12 +716,8 @@ public sealed class StartWorkflowTestRunRequestHandler(
         await executableStore.SaveAsync(executable, cancellationToken);
 
         // Append the expiring TestRun Source Reference the dispatch gates on. Scope/expiry are reference facts now.
-        var directTestRunDispatcher = ambientServices?.GetService<IWorkflowDirectTestRunDispatcher>();
-        var useKernel = directTestRunDispatcher is not null &&
-            (triggerResolution.Trigger is null || directTestRunDispatcher.SupportsTrigger(triggerResolution.Trigger.Driver.DriverId));
-        var directScopeId = useKernel ? testRunId : null;
         var reference = await BuildTestRunReferenceAsync(executable, compileRequest.Source, now, expiresAt, draftLayout,
-            directScopeId, cancellationToken);
+            testRunId, cancellationToken);
         await rootWriteLeaseManager.ExecuteAsync(
             executable.Identity,
             $"test-run:{testRunId}",
@@ -843,15 +735,13 @@ public sealed class StartWorkflowTestRunRequestHandler(
         var partition = partitionAccessor?.Current ??
                         new WorkflowExecutionPartition(WorkflowExecutionPartition.DefaultValue);
         var testScope = new WorkflowTestScope(testRunId, expiresAt, tenantId, partition);
-        var runtimeScopeStore = testScopeStore ?? TestRunCompatibilityScope.Store;
-        await runtimeScopeStore.CreateAsync(testScope, now, cancellationToken);
+        await testScopeStore.CreateAsync(testScope, now, cancellationToken);
 
         if (triggerResolution.Trigger is { } selectedTrigger)
             return await StartSelectedTriggerAsync(
                 executable,
                 reference,
                 testScope,
-                runtimeScopeStore,
                 selectedTrigger,
                 normalizedInputs,
                 variables,
@@ -876,7 +766,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
         WorkflowExecutionStartDispatchResult dispatch;
         try
         {
-            dispatch = await (directTestRunDispatcher ?? startDispatcher).DispatchAsync(
+            dispatch = await dispatcher.DispatchAsync(
                 new WorkflowExecutionStartDispatchRequest(
                     artifactId: executable.Identity.ArtifactId,
                     requestedBy: RequestedBy,
@@ -895,7 +785,6 @@ public sealed class StartWorkflowTestRunRequestHandler(
                     tenantId: tenantId,
                     partition: partition,
                     authority: authority,
-                    startAuthority: null,
                     dispatchNestingDepth: 0,
                     testScope: testScope),
                 WorkflowExecutableReferenceScope.TestRun,
@@ -904,7 +793,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
         }
         catch
         {
-            await runtimeScopeStore.CloseAsync(
+            await testScopeStore.CloseAsync(
                 new WorkflowTestScopeCloseRequest(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow()),
                 CancellationToken.None);
             throw;
@@ -912,7 +801,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
 
         var status = MapStatus(dispatch);
         if (status == WorkflowTestRunStatus.DispatchRejected)
-            await runtimeScopeStore.CloseAsync(
+            await testScopeStore.CloseAsync(
                 new WorkflowTestScopeCloseRequest(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, timeProvider.GetUtcNow()),
                 cancellationToken);
         var metadata = ExpressionValidationMetadata(expressionValidation, unavailableValidationAcknowledged);
@@ -923,7 +812,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
             DefinitionId: executable.Identity.DefinitionId,
             DefinitionVersionId: executable.Identity.DefinitionVersionId,
             ArtifactId: executable.Identity.ArtifactId,
-            WorkflowExecutionId: TestRunActorId(dispatch, directTestRunDispatcher is not null),
+            WorkflowExecutionId: TestRunActorId(dispatch),
             Status: status,
             RequestedBy: RequestedBy,
             RequestedAt: now,
@@ -1143,12 +1032,11 @@ public sealed class StartWorkflowTestRunRequestHandler(
     }
 
     private async ValueTask CloseTestScopeAsync(
-        IWorkflowTestScopeStore runtimeScopeStore,
         string testRunId,
         WorkflowTestScopeCloseReason reason,
         DateTimeOffset observedAt)
     {
-        await runtimeScopeStore.CloseAsync(
+        await testScopeStore.CloseAsync(
             new WorkflowTestScopeCloseRequest(testRunId, reason, observedAt),
             CancellationToken.None);
         await StopTargetAfterScopeCloseAsync(testRunId, CancellationToken.None);
@@ -1167,7 +1055,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
 
     private async Task<WorkflowTestScopeRecord?> FindCurrentTestScopeAsync(string testRunId, CancellationToken cancellationToken)
     {
-        var scope = await (testScopeStore ?? TestRunCompatibilityScope.Store).FindAsync(testRunId, cancellationToken);
+        var scope = await testScopeStore.FindAsync(testRunId, cancellationToken);
         if (scope is null)
             return null;
 
@@ -1182,19 +1070,14 @@ public sealed class StartWorkflowTestRunRequestHandler(
         return scope;
     }
 
-    // Only isolated starts use the exact scope ID as their source reference ID. The presentation stores the selected source.
-    private static bool SelectsIsolatedSource(WorkflowTestRun? run, WorkflowTestScopeRecord? scope) =>
-        run is not null && scope is not null && run.TestRunId == scope.Scope.ScopeId &&
-        run.Metadata.GetValueOrDefault("runtime.sourceReferenceId") == scope.Scope.ScopeId;
-
     private async Task<(WorkflowTestRun Run, WorkflowExecutionCommandDispatchStatus? Command)?> RecoverDirectRunAsync(
         WorkflowTestScopeRecord? scope, WorkflowTestRun? presentation, CancellationToken cancellationToken)
     {
-        if (scope is null || ambientServices?.GetService<IWorkflowDirectTestRunDispatcher>() is not { } direct ||
+        if (scope is null ||
             scope.Scope.IsExpired(timeProvider.GetUtcNow()) ||
             await sourceReferenceStore.FindAsync(scope.Scope.ScopeId, cancellationToken) is not { } source ||
             !source.IsLive(timeProvider.GetUtcNow()) ||
-            await direct.ObserveAsync(scope, source, cancellationToken) is not { } observation)
+            await dispatcher.ObserveAsync(scope, source, cancellationToken) is not { } observation)
             return null;
 
         var started = observation is WorkflowDirectTestRunObservation.Started or WorkflowDirectTestRunObservation.Ended;
@@ -1250,7 +1133,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
         DateTimeOffset now,
         DateTimeOffset expiresAt,
         IReadOnlyCollection<WorkflowExecutableLayoutRecord>? draftLayout,
-        string? directScopeId,
+        string sourceReferenceId,
         CancellationToken cancellationToken)
     {
         var identity = executable.Identity;
@@ -1266,7 +1149,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
             : layout?.ActivityPresentation ?? [];
 
         return new WorkflowExecutableSourceReference(
-            SourceReferenceId: directScopeId ?? ShortIdentityGenerator.Generate(now),
+            SourceReferenceId: sourceReferenceId,
             ArtifactId: identity.ArtifactId,
             SourceKind: source?.SourceKind ?? WorkflowExecutableSourceKinds.WorkflowDefinitionVersion,
             SourceId: source?.SourceId ?? identity.DefinitionVersionId,
@@ -1322,9 +1205,9 @@ public sealed class StartWorkflowTestRunRequestHandler(
 
     private static readonly IReadOnlyDictionary<string, object?> EmptyInputs = new Dictionary<string, object?>(StringComparer.Ordinal);
 
-    private static string? TestRunActorId(WorkflowExecutionStartDispatchResult dispatch, bool usesDirectDispatcher) =>
+    private static string? TestRunActorId(WorkflowExecutionStartDispatchResult dispatch) =>
         dispatch.TestRunCompletedWithoutRecord ? null :
-        !usesDirectDispatcher || dispatch.CommandDispatch.Status is WorkflowExecutionCommandDispatchStatus.Accepted or
+        dispatch.CommandDispatch.Status is WorkflowExecutionCommandDispatchStatus.Accepted or
             WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted or WorkflowExecutionCommandDispatchStatus.Duplicate
             ? dispatch.WorkflowExecutionId : null;
 
@@ -1342,7 +1225,7 @@ public sealed class StartWorkflowTestRunRequestHandler(
             _ => throw new ArgumentOutOfRangeException(nameof(dispatch), dispatch.CommandDispatch.Status, "Unknown workflow execution command dispatch status.")
         };
 
-    private static IReadOnlyDictionary<string, string> TestRunCompatibilityMetadata(string testRunId) =>
+    private static IReadOnlyDictionary<string, string> TestRunMetadata(string testRunId) =>
         new Dictionary<string, string>
         {
             ["runtime.scope"] = "test-run",

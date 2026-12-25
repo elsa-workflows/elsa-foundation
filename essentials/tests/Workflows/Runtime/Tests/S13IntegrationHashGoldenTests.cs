@@ -19,7 +19,7 @@ public sealed class S13IntegrationHashGoldenTests
 
     [Theory]
     [MemberData(nameof(Vectors))]
-    public void Actual_checkpoint_contract_node_and_full_artifact_consumers_match_independent_pins(JsonElement vector)
+    public void Contract_node_and_full_artifact_consumers_match_independent_pins(JsonElement vector)
     {
         var family = vector.GetProperty("family").GetString();
         if (family == "capability")
@@ -36,7 +36,7 @@ public sealed class S13IntegrationHashGoldenTests
             Pin("sha256:" + vector.GetProperty("nodeSha256").GetString(), hasher.ComputeHash(node));
             Pin("sha256:" + vector.GetProperty("sha256").GetString(), hasher.ComputeHash(node, new(1, []), []));
         }
-        else if (family == "flag")
+        else
         {
             var metadata = new Dictionary<string, string>();
             if (vector.GetProperty("value").GetString() is { } flag) metadata[vector.GetProperty("key").GetString()!] = flag;
@@ -45,35 +45,6 @@ public sealed class S13IntegrationHashGoldenTests
             var hasher = new WorkflowExecutableHasher();
             Pin("sha256:" + vector.GetProperty("nodeSha256").GetString(), hasher.ComputeHash(node));
             Pin("sha256:" + vector.GetProperty("sha256").GetString(), hasher.ComputeHash(node, new(1, []), []));
-        }
-        else if (family == "activity-metadata")
-        {
-            var metadata = new Dictionary<string, string> { ["identity\ud800"] = "value\ud801" };
-            if (vector.GetProperty("payload").GetString() is { } raw) metadata[vector.GetProperty("key").GetString()!] = raw;
-            var state = new ActivityExecutionState(new("activity", "workflow", "node", "authored", "test.activity", "1"),
-                ActivityExecutionStatus.Completed, null, 1, DateTimeOffset.UnixEpoch, null, null, null, null, null, null,
-                ActivitySchedulingProvenance.Empty, null, [], [], 0, 0, metadata);
-            // The vector's "revision" pin belonged to the old core's alteration concurrency capture, which main removed with
-            // that core. The checkpoint commit fingerprint is the consumer that remains.
-            var commit = new RuntimeCheckpointCommit("commit", new("checkpoint", "test", "workflow", DateTimeOffset.UnixEpoch, [], new Dictionary<string, string>()),
-                new(null, null, [new("activity", RuntimeStateChangeOperation.Upsert, state, new Dictionary<string, string>())], [], [], [], []), [], new Dictionary<string, string>());
-            Pin(vector.GetProperty("sha256").GetString(), RuntimeCheckpointCommitFingerprint.Compute(commit));
-        }
-        else
-        {
-            var name = vector.GetProperty("name").GetString()!;
-            var raw = vector.GetProperty("payload").GetString();
-            var value = new DurableValueState("durable", "workflow", "output:Value", new("Any", "Single", null),
-                name == "none" ? DurableValueLifecycle.None : DurableValueLifecycle.Instance,
-                name == "none" ? DurableValueStorage.None : name == "external" ? DurableValueStorage.External : DurableValueStorage.Inline,
-                raw is null ? null : Json(raw),
-                name == "external" ? new("store", "locator", new Dictionary<string, string> { ["region"] = "west" }) : null,
-                null, DateTimeOffset.UnixEpoch, name.StartsWith("opaque-", StringComparison.Ordinal)
-                    ? new Dictionary<string, string> { ["tenant\ud800"] = name == "opaque-a" ? "value\ud800" : "value\ud801" } : new Dictionary<string, string>());
-            var commit = new RuntimeCheckpointCommit("commit", new("checkpoint", "test", "workflow", DateTimeOffset.UnixEpoch, [], new Dictionary<string, string>()),
-                new(null, null, [], [], [new("durable", RuntimeStateChangeOperation.Upsert, value, new Dictionary<string, string>())], [], []),
-                [], new Dictionary<string, string>());
-            Pin(vector.GetProperty("sha256").GetString(), RuntimeCheckpointCommitFingerprint.Compute(commit));
         }
     }
 

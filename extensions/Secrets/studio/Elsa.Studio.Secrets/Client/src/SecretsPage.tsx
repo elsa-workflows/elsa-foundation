@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { KeyRound } from "lucide-react";
 import { StudioHttpError, isStudioWorkspaceTabClick, openStudioWorkspaceTab, useStudioRouteLocation, useStudioWorkspaceTab, type StudioDialogApi, type StudioNotificationApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioAlert, StudioButton, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
@@ -119,13 +118,9 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
   const applyRevoke = (name: string) => setLoaded(previous => ({
     ...previous, items: previous.items.map(item => item.name === name ? { ...item, status: "revoked" } : item)
   }));
-  const applyDelete = (name: string) => {
-    flushSync(() => setLoaded(previous => ({
-      ...previous, totalCount: previous.totalCount - 1, items: previous.items.filter(item => item.name !== name)
-    })));
-    // The focused menu went away with its row.
-    if (document.activeElement === document.body) searchInput.current?.focus();
-  };
+  const applyDelete = (name: string) => setLoaded(previous => ({
+    ...previous, totalCount: previous.totalCount - 1, items: previous.items.filter(item => item.name !== name)
+  }));
 
   async function saveRotation(name: string, request: RotateSecretRequest) {
     const isCurrent = captureOperation();

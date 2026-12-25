@@ -1,4 +1,3 @@
-using Elsa.Activities.Primitives.Activities;
 using Elsa.Activities.Primitives;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Extensions;
@@ -12,7 +11,7 @@ namespace Elsa.Activities.Runtime.Tests;
 public sealed class PublishStimulusRegistrationTests
 {
     [Fact]
-    public void Repeated_feature_registration_resolves_one_workflow_capability_without_classic_delivery_or_external_ingress()
+    public void Repeated_feature_registration_resolves_one_workflow_capability_without_external_ingress()
     {
         var services = new ServiceCollection(); var feature = new ActivitiesPrimitivesFeature();
         feature.ConfigureServices(services); feature.ConfigureServices(services);
@@ -20,9 +19,7 @@ public sealed class PublishStimulusRegistrationTests
         var capability = Assert.Single(scope.ServiceProvider.GetServices<StandaloneTriggerSourceCapability>());
         Assert.Equal("Elsa.Event.Broadcast", capability.Descriptor.SourceFamily);
         Assert.Equal("event", capability.Descriptor.TypeKey);
-        Assert.Equal(PublishStimulusConstants.PublishStimulusIntentKind, capability.WorkflowIntentKind);
         Assert.True(capability.SupportsResourceAuthorization);
-        Assert.Empty(scope.ServiceProvider.GetServices<RuntimePostCommitIntentHandlerContribution>());
         Assert.Empty(scope.ServiceProvider.GetServices<StandaloneTriggerSourceDescriptor>());
         Assert.DoesNotContain(services, descriptor => descriptor.ServiceType.IsGenericType &&
             (descriptor.ServiceType.GetGenericTypeDefinition() == typeof(IStandaloneTriggerIngress<>) ||

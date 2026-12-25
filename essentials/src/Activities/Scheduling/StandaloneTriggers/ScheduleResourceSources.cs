@@ -111,7 +111,7 @@ internal sealed class ScheduleResourceSource(ScheduleSourceContext context, ISta
             var sourceId = RuntimeStandaloneIngressSource.BuildOutboxItemId(scope, owner.TenantId, owner.TriggerId, owner.SourceFamily, signal.SourceKey);
             var item = await delivery.FindDeliveryAsync(new(scope, owner.TenantId), sourceId, cancellationToken) ??
                 throw Failure(scope, owner.TriggerId, new InvalidDataException("The actual accepted schedule source is unavailable."));
-            if (item.StandaloneIngress?.AdmissionId != result.AdmissionId || item.StandaloneIngress.TriggerId != owner.TriggerId ||
+            if (item.OutboxItemId != result.AdmissionId || item.StandaloneIngress.TriggerId != owner.TriggerId ||
                 item.StandaloneIngress.SourceFamily != owner.SourceFamily || item.StandaloneIngress.TenantId != owner.TenantId)
                 throw Failure(scope, owner.TriggerId, new InvalidDataException("The accepted schedule acknowledgement differs from its actual authorized occurrence source."));
             return new(item, result.Replayed);

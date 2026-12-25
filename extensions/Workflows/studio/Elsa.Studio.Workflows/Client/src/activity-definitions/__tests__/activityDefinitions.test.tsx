@@ -1362,6 +1362,23 @@ describe("Activity Definitions experience", () => {
     await rendered.unmount();
   });
 
+  it.each([["visual-graph", true], ["elsa.activity-registry", false]])("offers a download of a version provided by %s: %s", async (providerKey, offered) => {
+    const withExport = capabilities();
+    withExport.capabilities[0].links.push({ rel: "activity-version-export", href: "design/activities/versions/{versionId}/export", templated: true });
+    const loaded = lifecycleGetJson(definition(), [version({ providerKey })]);
+    const getJson = vi.fn(async (url: string) => {
+      if (url === "/capabilities") return withExport;
+      if (url === "/design/activities/versions/version-1") return versionDetail({ provider: { providerKey, schemaVersion: "1", manifestFingerprint: "fingerprint" } });
+      return loaded(url);
+    });
+    const rendered = renderPage(getJson, undefined,
+      "/workflows/activity-definitions?definition=definition-1&section=versions&version=version-1");
+    await waitFor(() => expect(rendered.container.querySelector('[aria-label="Selected exact version"]')).not.toBeNull());
+    if (offered) await waitForText(rendered.container, "Download for another host");
+    else expect(rendered.container.textContent).not.toContain("Download for another host");
+    await rendered.unmount();
+  });
+
   it("does not offer CLR forks when only another provider advertises the same schema number", async () => {
     const source = definition({ contentAuthority: { kind: "ProviderSource", authorityKey: "elsa.activity-registry" } }, [{ action: "fork-definition", allowed: true }]);
     source.lifecycle.recommendation = { ...source.lifecycle.recommendation!, providerKey: "elsa.activity-registry" };
@@ -1422,6 +1439,26 @@ describe("Activity Definitions experience", () => {
     click(await enabledButton(rendered.container, "Create fork preview"));
     await waitForText(rendered.container, "fork preview could not be established");
     expect(postJson).not.toHaveBeenCalled();
+    await rendered.unmount();
+  });
+
+  it("suggests a name of its own for a fork and says when its type key is taken", async () => {
+    const source = definition({ contentAuthority: { kind: "ProviderSource", authorityKey: "contoso.catalog", sourceId: "invoice-source" } }, [{ action: "fork-definition", allowed: true }]);
+    const postJson = vi.fn(async () => { throw new StudioHttpError(409, "Conflict", null, { errorCode: "activity.definition.key-conflict" }); });
+    const getJson = vi.fn(async (url: string) => {
+      if (url === "/capabilities") return capabilities(true, true);
+      if (url === "/design/activities/definitions/definition-1") return source;
+      if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    const rendered = renderPage(getJson, undefined, "/workflows/activity-definitions?definition=definition-1&section=overview", postJson, [graphContribution()]);
+    await waitForText(rendered.container, "Fork recommended version");
+    click(buttonByText(rendered.container, "Fork recommended version"));
+
+    click(await enabledButton(rendered.container, "Create fork preview"));
+
+    await waitForText(rendered.container, "Another activity already has the type key this name gives. Choose another display name.");
+    expect(postJson.mock.calls[0]).toEqual(expect.arrayContaining([expect.objectContaining({ displayName: "Invoice evaluator copy" })]));
     await rendered.unmount();
   });
 
@@ -1486,7 +1523,7 @@ describe("Activity Definitions experience", () => {
     expect(postJson.mock.calls[0][1]).toMatchObject({
       sourceVersionId: "version-1",
       category: "Finance",
-      displayName: "Invoice evaluator",
+      displayName: "Invoice evaluator copy",
       targetProviderKey: "visual-graph",
       targetProviderSchemaVersion: "1"
     });

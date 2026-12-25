@@ -1,11 +1,12 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { openRunEvents } from "./executionDetails";
+import { runRow } from "../acceptance/runRow";
 
 for (const width of [320, 900, 1440]) {
   test(`run history keeps the shared control height and keyboard behavior (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/golden-runs.html?workbench-shell=1");
-    await page.getByRole("button", { name: "Inspect workflow run run-01 · Billing workflow", exact: true }).click();
+    await runRow(page, "run-01").getByRole("link").click();
     const timeline = await openRunEvents(page);
     await timeline.getByRole("button", { name: "Filter events", exact: true }).click();
     const filterDialog = page.getByRole("dialog", { name: "Filter events", exact: true });

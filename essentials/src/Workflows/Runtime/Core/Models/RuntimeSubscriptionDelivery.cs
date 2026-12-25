@@ -6,71 +6,55 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 
 public enum RuntimeRecipientPhase { Pending, DispatchCommitted, TargetAccepted, CancelledBeforeDispatch }
 public enum RuntimeRecipientRecoveryState { None, RetryWaiting, BlockedPolicy, BlockedCapability, FailedFinal, TargetPoisoned }
-public enum RuntimeTargetAcceptanceKind { SchedulerCommand, InitialCheckpoint, ModelInput, PreparedActorBirth }
 
-/// <summary>Immutable responsibility to enqueue one exact command, independent of the source handler's lease.</summary>
+/// <summary>Immutable responsibility to start one exact recipient, independent of the source handler's lease.</summary>
 public sealed class RuntimeDispatchSeal
 {
-    public const int CurrentVersion = 1;
-    internal const int PreparedStartQualificationVersion = 2;
-    internal const string PreparedStartQualificationProtocol = "elsa.runtime.foundation-prepared-start";
     [JsonConstructor]
-    public RuntimeDispatchSeal(int version, string sourceOutboxItemId, string sourceFingerprint, string selectionFingerprint,
-        string recipientId, RuntimeSubscriptionStartIdentity startIdentity, DateTimeOffset committedAt,
-        string commandProtocol, int commandProtocolVersion, JsonElement command)
+    public RuntimeDispatchSeal(string sourceOutboxItemId, string sourceFingerprint, string selectionFingerprint,
+        string recipientId, string recipientFingerprint, RuntimeSubscriptionStartIdentity startIdentity, DateTimeOffset committedAt)
     {
-        var prepared = version == PreparedStartQualificationVersion && commandProtocol == PreparedStartQualificationProtocol && commandProtocolVersion == 1;
-        if (!prepared && (version != CurrentVersion || commandProtocol == PreparedStartQualificationProtocol))
-            throw new NotSupportedException($"Dispatch seal version '{version}' is unsupported for its command protocol.");
         RuntimeDeliveryFingerprint.Text(sourceOutboxItemId, nameof(sourceOutboxItemId));
         RuntimeDeliveryFingerprint.Hash(sourceFingerprint, nameof(sourceFingerprint));
         RuntimeDeliveryFingerprint.Hash(selectionFingerprint, nameof(selectionFingerprint));
-        RuntimeDeliveryFingerprint.Text(recipientId, nameof(recipientId)); RuntimeDeliveryFingerprint.Text(commandProtocol, nameof(commandProtocol));
+        RuntimeDeliveryFingerprint.Text(recipientId, nameof(recipientId));
+        RuntimeDeliveryFingerprint.Hash(recipientFingerprint, nameof(recipientFingerprint));
         ArgumentNullException.ThrowIfNull(startIdentity);
         if (startIdentity.SourceOutboxItemId != sourceOutboxItemId) throw new ArgumentException("Seal and start identity must name one source.", nameof(startIdentity));
         if (committedAt == default || committedAt == DateTimeOffset.MaxValue) throw new ArgumentOutOfRangeException(nameof(committedAt));
-        if (commandProtocolVersion <= 0) throw new ArgumentOutOfRangeException(nameof(commandProtocolVersion));
-        if (command.ValueKind != JsonValueKind.Object) throw new ArgumentException("A sealed command must be a defined object.", nameof(command));
-        Version = version; SourceOutboxItemId = sourceOutboxItemId; SourceFingerprint = sourceFingerprint;
-        SelectionFingerprint = selectionFingerprint; RecipientId = recipientId; StartIdentity = startIdentity;
-        CommittedAt = committedAt; CommandProtocol = commandProtocol; CommandProtocolVersion = commandProtocolVersion; Command = command.Clone();
-        _ = Fingerprint;
+        SourceOutboxItemId = sourceOutboxItemId; SourceFingerprint = sourceFingerprint; SelectionFingerprint = selectionFingerprint;
+        RecipientId = recipientId; RecipientFingerprint = recipientFingerprint; StartIdentity = startIdentity; CommittedAt = committedAt;
     }
-    public int Version { get; }
     public string SourceOutboxItemId { get; }
     public string SourceFingerprint { get; }
     public string SelectionFingerprint { get; }
     public string RecipientId { get; }
+    public string RecipientFingerprint { get; }
     public RuntimeSubscriptionStartIdentity StartIdentity { get; }
     public DateTimeOffset CommittedAt { get; }
-    public string CommandProtocol { get; }
-    public int CommandProtocolVersion { get; }
-    public JsonElement Command { get; }
     [JsonIgnore] public string Fingerprint => RuntimeDeliveryFingerprint.Compute("elsa.runtime.dispatch-seal.v1", this);
     public bool IsEquivalentTo(RuntimeDispatchSeal? other) => other is not null && Fingerprint == other.Fingerprint;
 }
 
-/// <summary>Data describing physical target evidence; the owning provider must verify that evidence.</summary>
+/// <summary>The actor whose birth proves that a recipient started; the owning provider must verify that evidence.</summary>
 public sealed class RuntimeTargetAcceptanceReceipt
 {
     [JsonConstructor]
     public RuntimeTargetAcceptanceReceipt(string recipientId, string sealFingerprint, RuntimeSubscriptionStartIdentity startIdentity,
-        WorkflowExecutableIdentity material, RuntimeTargetAcceptanceKind kind, string evidenceId, DateTimeOffset observedAt)
+        WorkflowExecutableIdentity material, string actorReference, DateTimeOffset observedAt)
     {
         RuntimeDeliveryFingerprint.Text(recipientId, nameof(recipientId)); RuntimeDeliveryFingerprint.Hash(sealFingerprint, nameof(sealFingerprint));
         ArgumentNullException.ThrowIfNull(startIdentity); ArgumentNullException.ThrowIfNull(material);
-        RuntimeDeliveryFingerprint.Text(evidenceId, nameof(evidenceId));
-        if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
+        RuntimeDeliveryFingerprint.Text(actorReference, nameof(actorReference));
         if (observedAt == default || observedAt == DateTimeOffset.MaxValue) throw new ArgumentOutOfRangeException(nameof(observedAt));
         RecipientId = recipientId; SealFingerprint = sealFingerprint; StartIdentity = startIdentity;
-        Material = material; Kind = kind; EvidenceId = evidenceId; ObservedAt = observedAt;
+        Material = material; ActorReference = actorReference; ObservedAt = observedAt;
     }
     public string RecipientId { get; }
     public string SealFingerprint { get; }
     public RuntimeSubscriptionStartIdentity StartIdentity { get; }
     public WorkflowExecutableIdentity Material { get; }
-    public RuntimeTargetAcceptanceKind Kind { get; }
-    public string EvidenceId { get; }
+    public string ActorReference { get; }
     public DateTimeOffset ObservedAt { get; }
     public bool IsEquivalentTo(RuntimeTargetAcceptanceReceipt? other) => other is not null &&
         RuntimeDeliveryFingerprint.Compute("elsa.runtime.target-receipt.v1", this) == RuntimeDeliveryFingerprint.Compute("elsa.runtime.target-receipt.v1", other);
@@ -150,7 +134,7 @@ public sealed class RuntimeSubscriptionDelivery
     public RuntimeSubscriptionDelivery(int version, string sourceOutboxItemId, string sourceFingerprint, PersistenceScope scope,
         IReadOnlyList<RuntimeSubscriptionRecipient> recipients, IReadOnlyList<RuntimeSubscriptionRefusal> refusals,
         IReadOnlyList<RuntimeRecipientProgress> progress, string? selectionFingerprint = null,
-        IReadOnlyList<RuntimeSubscriptionResourceCapture>? resourceCaptures = null, RuntimeIngressWaitDelivery? waitDelivery = null)
+        RuntimeIngressWaitCandidate? waitCandidate = null)
     {
         if (version != CurrentVersion) throw new NotSupportedException($"Subscription delivery version '{version}' is unsupported.");
         RuntimeDeliveryFingerprint.Text(sourceOutboxItemId, nameof(sourceOutboxItemId)); RuntimeDeliveryFingerprint.Hash(sourceFingerprint, nameof(sourceFingerprint));
@@ -170,26 +154,12 @@ public sealed class RuntimeSubscriptionDelivery
             throw new ArgumentException("Progress must contain exactly the accepted recipients.", nameof(progress));
         Version = version; SourceOutboxItemId = sourceOutboxItemId; SourceFingerprint = sourceFingerprint; Scope = scope;
         Recipients = Array.AsReadOnly(accepted); Refusals = Array.AsReadOnly(refused); Progress = Array.AsReadOnly(states);
-        if (resourceCaptures is not null)
-        {
-            if (resourceCaptures.Any(resource => resource is null))
-                throw new ArgumentException("Resource captures cannot contain null entries.", nameof(resourceCaptures));
-            var resources = resourceCaptures.OrderBy(resource => resource.TriggerId, StringComparer.Ordinal).ToArray();
-            if (resources.Select(resource => resource.TriggerId).Distinct(StringComparer.Ordinal).Count() != resources.Length ||
-                resources.SelectMany(resource => resource.SubscriptionIds).Distinct(StringComparer.Ordinal).Count() != resources.Sum(resource => resource.SubscriptionIds.Count) ||
-                !resources.SelectMany(resource => resource.SubscriptionIds).ToHashSet(StringComparer.Ordinal).SetEquals(
-                    accepted.Select(recipient => recipient.SubscriptionId).Concat(refused.Select(refusal => refusal.SubscriptionId))))
-                throw new ArgumentException("Resource captures must attribute every evaluated association exactly once.", nameof(resourceCaptures));
-            ResourceCaptures = Array.AsReadOnly(resources);
-        }
-        if (waitDelivery is not null && (waitDelivery.SourceOutboxItemId != sourceOutboxItemId || waitDelivery.SourceFingerprint != sourceFingerprint || waitDelivery.Scope != scope))
-            throw new ArgumentException("The ordinary wait cohort must belong to this exact accepted source.", nameof(waitDelivery));
-        WaitDelivery = waitDelivery;
-        SelectionFingerprint = WaitDelivery is not null
-            ? RuntimeDeliveryFingerprint.Compute("elsa.runtime.subscription-selection.v1", new { version, sourceOutboxItemId, sourceFingerprint, scope, recipients = Recipients, refusals = Refusals, resourceCaptures = ResourceCaptures, waitSelectionFingerprint = WaitDelivery.SelectionFingerprint })
-            : ResourceCaptures is null
-            ? RuntimeDeliveryFingerprint.Compute("elsa.runtime.subscription-selection.v1", new { version, sourceOutboxItemId, sourceFingerprint, scope, recipients = Recipients, refusals = Refusals })
-            : RuntimeDeliveryFingerprint.Compute("elsa.runtime.subscription-selection.v1", new { version, sourceOutboxItemId, sourceFingerprint, scope, recipients = Recipients, refusals = Refusals, resourceCaptures = ResourceCaptures });
+        // A workflow that waits for the request gets it apart from this delivery, so none may have been registered here.
+        if (waitCandidate is not null && !waitCandidate.HasNoObservedWaits)
+            throw new ArgumentException("A delivery that starts workflows cannot also resume waiting ones.", nameof(waitCandidate));
+        WaitCandidate = waitCandidate;
+        SelectionFingerprint = RuntimeDeliveryFingerprint.Compute("elsa.runtime.subscription-selection.v1",
+            new { version, sourceOutboxItemId, sourceFingerprint, scope, recipients = Recipients, refusals = Refusals, waitCandidate });
         if (selectionFingerprint is not null && selectionFingerprint != SelectionFingerprint)
             throw new ArgumentException("The saved selection fingerprint differs from its complete immutable selection.", nameof(selectionFingerprint));
         foreach (var state in states)
@@ -198,15 +168,13 @@ public sealed class RuntimeSubscriptionDelivery
             if (state.Seal is { } seal && (seal.SourceOutboxItemId != sourceOutboxItemId || seal.SourceFingerprint != sourceFingerprint ||
                 seal.SelectionFingerprint != SelectionFingerprint || !seal.StartIdentity.IsEquivalentTo(recipient.StartIdentity)))
                 throw new ArgumentException("A dispatch seal must belong to this exact accepted selection.", nameof(progress));
-            var prepared = state.Seal?.Version == RuntimeDispatchSeal.PreparedStartQualificationVersion;
             if (state.PreparedStartAttempt is { } attempt &&
-                (!prepared || attempt.Identity.Tenant != (recipient.TenantId ?? PersistenceScope.DefaultValue)))
+                (state.Seal is null || attempt.Identity.Tenant != (recipient.TenantId ?? PersistenceScope.DefaultValue)))
                 throw new ArgumentException("A prepared start attempt differs from the accepted recipient.", nameof(progress));
             if (state.Receipt is not { } receipt) continue;
             if (receipt.Material != recipient.Material)
                 throw new ArgumentException("A target receipt must preserve the exact accepted material.", nameof(progress));
-            if (prepared != (receipt.Kind == RuntimeTargetAcceptanceKind.PreparedActorBirth) ||
-                prepared && (state.PreparedStartAttempt is not { Disarmed: false } birth || receipt.EvidenceId != birth.Identity.ActorReference))
+            if (state.PreparedStartAttempt is not { Disarmed: false } birth || receipt.ActorReference != birth.Identity.ActorReference)
                 throw new ArgumentException("A prepared start receipt must name its exact accepted attempt.", nameof(progress));
         }
     }
@@ -219,19 +187,16 @@ public sealed class RuntimeSubscriptionDelivery
     public IReadOnlyList<RuntimeRecipientProgress> Progress { get; }
     public string SelectionFingerprint { get; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<RuntimeSubscriptionResourceCapture>? ResourceCaptures { get; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public RuntimeIngressWaitDelivery? WaitDelivery { get; }
+    public RuntimeIngressWaitCandidate? WaitCandidate { get; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RuntimeIngressControlFacts? ControlFacts { get; init; }
-    [JsonIgnore] public bool IsSettled => Progress.All(item => item.Phase is RuntimeRecipientPhase.TargetAccepted or RuntimeRecipientPhase.CancelledBeforeDispatch) &&
-        (WaitDelivery?.IsSettled ?? true);
+    [JsonIgnore] public bool IsSettled => Progress.All(item => item.Phase is RuntimeRecipientPhase.TargetAccepted or RuntimeRecipientPhase.CancelledBeforeDispatch);
 
     public RuntimeSubscriptionDelivery WithControlFacts(RuntimeIngressControlFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
         if (ControlFacts is not null) facts.EnsurePreserves(ControlFacts);
-        return new(Version, SourceOutboxItemId, SourceFingerprint, Scope, Recipients, Refusals, Progress, SelectionFingerprint, ResourceCaptures, WaitDelivery)
+        return new(Version, SourceOutboxItemId, SourceFingerprint, Scope, Recipients, Refusals, Progress, SelectionFingerprint, WaitCandidate)
             { ControlFacts = facts };
     }
 
@@ -250,18 +215,8 @@ public sealed class RuntimeSubscriptionDelivery
             (current.Receipt is not null || replacement.PreparedStartAttempt is not { } next || !next.Follows(current.PreparedStartAttempt)))
             throw new InvalidOperationException("Prepared start progress must advance from its exact prior attempt.");
         return new(Version, SourceOutboxItemId, SourceFingerprint, Scope, Recipients, Refusals,
-            Progress.Select(item => item.RecipientId == replacement.RecipientId ? replacement : item).ToArray(), SelectionFingerprint, ResourceCaptures, WaitDelivery)
+            Progress.Select(item => item.RecipientId == replacement.RecipientId ? replacement : item).ToArray(), SelectionFingerprint, WaitCandidate)
             { ControlFacts = ControlFacts };
-    }
-
-    public RuntimeSubscriptionDelivery WithWaitDelivery(RuntimeIngressWaitDelivery replacement)
-    {
-        ArgumentNullException.ThrowIfNull(replacement);
-        if (WaitDelivery is null || WaitDelivery.SelectionFingerprint != replacement.SelectionFingerprint)
-            throw new InvalidOperationException("The complete accepted wait selection cannot be installed or replaced through progress updates.");
-        foreach (var progress in replacement.Progress) _ = WaitDelivery.WithProgress(progress);
-        return new(Version, SourceOutboxItemId, SourceFingerprint, Scope, Recipients, Refusals, Progress,
-            SelectionFingerprint, ResourceCaptures, replacement) { ControlFacts = ControlFacts };
     }
 
     public bool IsEquivalentTo(RuntimeSubscriptionDelivery? other) => other is not null &&

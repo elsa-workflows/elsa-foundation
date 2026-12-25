@@ -149,7 +149,7 @@ internal static class KernelWorkerClusterNode
             parentWorkflowExecutionId: null, correlationId: null, tenantId: Scope.Value, partition: test.Partition,
             authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                 new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),
-            startAuthority: null, dispatchNestingDepth: 0, testScope: test);
+            dispatchNestingDepth: 0, testScope: test);
         var result = await services.GetRequiredService<IWorkflowDirectTestRunDispatcher>()
             .DispatchAsync(start, WorkflowExecutableReferenceScope.TestRun, cancellationToken: token);
         return new(result.WorkflowExecutionId, result.CommandDispatch.Status.ToString(), result.CommandDispatch.Reason);

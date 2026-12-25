@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Kernel.Foundation.Hosting;
 using System.Data.Common;
 using Elsa.ActorFoundation.Hosting;
@@ -168,7 +169,8 @@ internal static partial class SqliteHostLifetimeChecks
     {
         public TaskCompletionSource ClockSampled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public List<string> Plan { get; } = [];
+        // The owner still polls through this observer while a check reads the plan.
+        public ConcurrentQueue<string> Plan { get; } = [];
         public int PlanReads { get; private set; }
 
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
@@ -196,7 +198,7 @@ internal static partial class SqliteHostLifetimeChecks
                 explain.Parameters.Add(copy);
             }
             await using var plan = await explain.ExecuteReaderAsync(cancellationToken);
-            while (await plan.ReadAsync(cancellationToken)) Plan.Add(plan.GetString(3));
+            while (await plan.ReadAsync(cancellationToken)) Plan.Enqueue(plan.GetString(3));
             return result;
         }
     }

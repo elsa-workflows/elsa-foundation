@@ -73,9 +73,11 @@ public sealed partial class EfStore
             var survivors = JobRegistry.Write(jobs);
             if (turn.FoundationCascade is { } cascade)
             {
-                if (row.Status is not (InstanceStatus.Finished or InstanceStatus.Faulted) ||
-                    cascade is not { Entries.Children.IsEmpty: true, Entries.Jobs.IsEmpty: false, Input: null } ||
-                    !jobs.SequenceEqual(cascade.Entries.Jobs) || row.Jobs is not null || wires.Length != 0 ||
+                // An end settles the jobs that remain. A step's Cancel also ends the children that remain, a set the caller has
+                // checked against the stored registry.
+                var settles = row.Status == InstanceStatus.Cancelled ||
+                    row.Status is InstanceStatus.Finished or InstanceStatus.Faulted && cascade.Entries is { Children.IsEmpty: true, Jobs.IsEmpty: false };
+                if (!settles || cascade.Input is not null || !jobs.SequenceEqual(cascade.Entries.Jobs) || row.Jobs is not null || wires.Length != 0 ||
                     row.NextJobGeneration != current.NextJobGeneration) throw RootShape();
             }
             else if (turn.Sent.Count != 0)

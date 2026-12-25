@@ -57,12 +57,12 @@ export interface RecipientView {
   admission: "Accepted" | "Refused" | "NotAcceptedDueToPolicy";
   dispatch: "NotDispatched" | "DispatchCommitted" | "AdmissionUnknown" | "Queued" | "Started" | "Failed" | "Cancelled";
   plannedExecutionIdentity?: string;
-  executionReference?: { id: string; kind: string; status?: string; observedAt?: string; inspectionPath?: string; cleanupStatus?: string };
+  executionReference?: { id: string; kind: string; status?: string; observedAt?: string; inspectionPath?: string };
   findings: Finding[]; actions: ActionAvailability[]; nextRetryAt?: string; attemptCount?: number;
 }
 export interface DeliveryView {
   id: string; revision: Revision; triggerId: string; triggerName?: string; triggerRevision: Revision; acceptedTriggerRevision?: Revision; sourceOccurrenceId?: string;
   admission: "Refused" | "Accepted" | "PartiallyAccepted"; admissionPolicy?: AdmissionPolicy; acceptedCount: number; refusedCount: number;
-  recordedAt?: string; acceptedAt?: string; recipients: RecipientView[]; findings: Finding[];
+  recordedAt?: string; recipients: RecipientView[]; findings: Finding[];
   transport?: { state: "NotApplicable" | "AwaitingResponse" | "WriteCompleted" | "ClientDisconnected" | "TimedOut" | "WriteFailed" | "ReceiptUnknown"; statusCode?: number; observedAt?: string };
 }

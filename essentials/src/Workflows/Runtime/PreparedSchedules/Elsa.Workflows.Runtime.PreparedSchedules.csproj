@@ -15,4 +15,9 @@
     <ProjectReference Include="../../../Tasks/Schedules/Elsa.Tasks.Schedules.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Scheduling.Tests" />
+  </ItemGroup>
+
 </Project>

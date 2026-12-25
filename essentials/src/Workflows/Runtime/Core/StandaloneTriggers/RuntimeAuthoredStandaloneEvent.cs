@@ -10,7 +10,6 @@ public sealed record RuntimeAuthoredStandaloneEvent(TriggerScope Scope, Workflow
     WorkflowExecutionAuthoritySnapshot Authority)
 {
     internal const string BroadcastFamily = "Elsa.Event.Broadcast";
-    internal const string BroadcastIntent = "Elsa.Activities.Primitives.PublishStimulus";
 }
 
 /// <summary>Host-only ingress for committed actor Events. Completion means Runtime durably accepted the exact standalone cohort.</summary>

@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
 import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
-import { WorkflowInstances } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import { WorkflowRuns } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowRuns";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
@@ -20,14 +21,12 @@ function Fixture() {
   if (isAppearanceMode(theme)) setAppearanceMode(theme);
   const [opened, setOpened] = useState("");
   const context = useMemo(() => {
-    const cleanList = new URLSearchParams(window.location.search).has("clean-list");
     const statuses = new URLSearchParams(window.location.search).get("statuses") === "all"
       ? ["Pending", "Running", "Suspended", "Completed", "Faulted", "Cancelled", "Unknown"]
       : undefined;
     let runs = statuses?.map(status => `status-${status.toLowerCase()}`) ?? ["quote-completed", "quote-active", "quote-retry"];
     const statusByRunId = new Map((statuses ?? []).map(status => [`status-${status.toLowerCase()}`, status] as const));
     let failedOnce = false;
-    const deleteEnabled = new URLSearchParams(window.location.search).get("delete") !== "disabled";
     const delayDeletion = new URLSearchParams(window.location.search).get("delete") === "delayed";
     return {
       baseUrl: "run-deletion-fixture",
@@ -35,17 +34,16 @@ function Fixture() {
         getJson: async (path: string) => {
           if (path === "/capabilities") return { capabilities: [{ id: "elsa.api.runtime", contractVersion: "1", links: [
             { rel: "workflow-instances-page", href: "runtime/workflows/instances/page" },
-            ...(deleteEnabled ? [{ rel: "workflow-instance-delete", href: "runtime/workflows/instances/{workflowExecutionId}", templated: true }] : [])
-          ] }, ...(cleanList ? [{ id: "elsa.api.workflow-design", contractVersion: "1", links: [{ rel: "workflow-definitions", href: "design/workflows/definitions" }] }] : [])] };
-          if (path.startsWith("/design/workflows/definitions")) return { items: [{ id: "quote-definition", name: "Unified workspace qualification — interaction" }] };
+            { rel: "workflow-instance-delete", href: "runtime/workflows/instances/{workflowExecutionId}", templated: true }
+          ] }] };
           if (path.startsWith("/runtime/workflows/instances/page")) return {
             items: runs.map((id, index) => ({
               workflowExecutionId: id, artifactId: "customer-quote", definitionId: "quote-definition", definitionVersionId: "quote-v3",
-              status: cleanList && index === 0 ? "Faulted" : statusByRunId.get(id) ?? (id === "quote-active" ? "Running" : "Completed"), subStatus: null, runKind: "PublishedRun",
+              status: statusByRunId.get(id) ?? (id === "quote-active" ? "Running" : "Completed"), subStatus: null, runKind: "PublishedRun",
               createdAt: "2026-10-18T10:00:00Z", startedAt: "2026-10-18T10:00:00Z",
               completedAt: id === "quote-active" || statusByRunId.get(id) === "Running" ? null : "2026-10-18T10:00:02Z", elapsedMilliseconds: 2000,
-              activityCount: 4, incidentCount: !statuses && index === 2 ? 1 : 0, activeIncidentCount: cleanList && index === 0 ? 2 : 0, blockingIncidentCount: cleanList && index === 0 ? 1 : 0
-            })), hasNext: false, nextCursor: null, count: runs.length
+              activityCount: 4, incidentCount: !statuses && index === 2 ? 1 : 0, activeIncidentCount: 0, blockingIncidentCount: 0
+            })), nextCursor: null
           };
           throw new Error(`Unexpected fixture read ${path}`);
         },
@@ -60,12 +58,12 @@ function Fixture() {
       }
     } as unknown as StudioEndpointContext;
   }, []);
-  return <><main className="wf-editor" style={{ padding: "1rem" }}>
-    <h1>Runs</h1><WorkflowInstances context={context} navigate={path => {
+  return <><main style={{ padding: "1rem" }}>
+    <h1>Elsa Studio</h1><WorkflowRuns context={context} navigate={path => {
       if (/\/instances\/[^?]+$/.test(path)) setOpened(path);
       else window.history.replaceState({}, "", path);
     }} />
     {opened ? <output>Opened {opened}</output> : null}
   </main><DialogHost /></>;
 }
-createRoot(document.getElementById("root")!).render(<Fixture />);
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><Fixture /></QueryClientProvider>);

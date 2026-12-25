@@ -1,4 +1,3 @@
-using JsonValueConversion = Elsa.Serialization.Core.JsonConversionContract;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -6,10 +5,6 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 
 public sealed class WorkflowExecutionStartDispatchRequest
 {
-    /// <summary>In-process native child history responsibility; never serialized and never start authority.</summary>
-    [JsonIgnore]
-    public PostCommitDeliveryContext? ChildHistorySource { get; init; }
-
     public WorkflowExecutionStartDispatchRequest(
         string artifactId,
         string requestedBy,
@@ -23,137 +18,12 @@ public sealed class WorkflowExecutionStartDispatchRequest
         WorkflowRunKind runKind = WorkflowRunKind.Unknown,
         WorkflowExecutableSourceSelection? sourceSelection = null,
         WorkflowExecutableProvenanceRequirement provenanceRequirement = WorkflowExecutableProvenanceRequirement.AllowReferenceLessLegacy,
-        IReadOnlyDictionary<string, string>? triggerMetadata = null)
-        : this(
-            artifactId,
-            requestedBy,
-            workflowExecutionId,
-            idempotencyKey,
-            metadata,
-            variables,
-            inputs,
-            stimulusInput,
-            triggerNodeId,
-            runKind,
-            sourceSelection,
-            provenanceRequirement,
-            null,
-            null,
-            null,
-            null,
-            null,
-            triggerMetadata)
-    {
-    }
-
-    public WorkflowExecutionStartDispatchRequest(
-        string artifactId,
-        string requestedBy,
-        string? workflowExecutionId,
-        string? idempotencyKey,
-        IReadOnlyDictionary<string, string>? metadata,
-        IReadOnlyDictionary<string, object?>? variables,
-        IReadOnlyDictionary<string, object?>? inputs,
-        JsonElement? stimulusInput,
-        string? triggerNodeId,
-        WorkflowRunKind runKind,
-        WorkflowExecutableSourceSelection? sourceSelection,
-        WorkflowExecutableProvenanceRequirement provenanceRequirement,
-        string? parentWorkflowExecutionId,
-        string? correlationId,
-        string? tenantId,
-        WorkflowExecutionPartition? partition,
-        WorkflowExecutionAuthoritySnapshot? authority,
-        IReadOnlyDictionary<string, string>? triggerMetadata = null)
-        : this(
-            artifactId,
-            requestedBy,
-            workflowExecutionId,
-            idempotencyKey,
-            metadata,
-            variables,
-            inputs,
-            stimulusInput,
-            triggerNodeId,
-            runKind,
-            sourceSelection,
-            provenanceRequirement,
-            parentWorkflowExecutionId,
-            correlationId,
-            tenantId,
-            partition,
-            authority,
-            null,
-            triggerMetadata)
-    {
-    }
-
-    public WorkflowExecutionStartDispatchRequest(
-        string artifactId,
-        string requestedBy,
-        string? workflowExecutionId,
-        string? idempotencyKey,
-        IReadOnlyDictionary<string, string>? metadata,
-        IReadOnlyDictionary<string, object?>? variables,
-        IReadOnlyDictionary<string, object?>? inputs,
-        JsonElement? stimulusInput,
-        string? triggerNodeId,
-        WorkflowRunKind runKind,
-        WorkflowExecutableSourceSelection? sourceSelection,
-        WorkflowExecutableProvenanceRequirement provenanceRequirement,
-        string? parentWorkflowExecutionId,
-        string? correlationId,
-        string? tenantId,
-        WorkflowExecutionPartition? partition,
-        WorkflowExecutionAuthoritySnapshot? authority,
-        WorkflowExecutableStartAuthority? startAuthority,
-        IReadOnlyDictionary<string, string>? triggerMetadata = null)
-        : this(
-            artifactId,
-            requestedBy,
-            workflowExecutionId,
-            idempotencyKey,
-            metadata,
-            variables,
-            inputs,
-            stimulusInput,
-            triggerNodeId,
-            runKind,
-            sourceSelection,
-            provenanceRequirement,
-            parentWorkflowExecutionId,
-            correlationId,
-            tenantId,
-            partition,
-            authority,
-            startAuthority,
-            dispatchNestingDepth: 0,
-            testScope: null,
-            triggerMetadata: triggerMetadata)
-    {
-    }
-
-    [JsonConstructor]
-    public WorkflowExecutionStartDispatchRequest(
-        string artifactId,
-        string requestedBy,
-        string? workflowExecutionId,
-        string? idempotencyKey,
-        IReadOnlyDictionary<string, string>? metadata,
-        IReadOnlyDictionary<string, object?>? variables,
-        IReadOnlyDictionary<string, object?>? inputs,
-        JsonElement? stimulusInput,
-        string? triggerNodeId,
-        WorkflowRunKind runKind,
-        WorkflowExecutableSourceSelection? sourceSelection,
-        WorkflowExecutableProvenanceRequirement provenanceRequirement,
-        string? parentWorkflowExecutionId,
-        string? correlationId,
-        string? tenantId,
-        WorkflowExecutionPartition? partition,
-        WorkflowExecutionAuthoritySnapshot? authority,
-        WorkflowExecutableStartAuthority? startAuthority,
-        int dispatchNestingDepth,
+        string? parentWorkflowExecutionId = null,
+        string? correlationId = null,
+        string? tenantId = null,
+        WorkflowExecutionPartition? partition = null,
+        WorkflowExecutionAuthoritySnapshot? authority = null,
+        int dispatchNestingDepth = 0,
         WorkflowTestScope? testScope = null,
         IReadOnlyDictionary<string, string>? triggerMetadata = null)
     {
@@ -171,7 +41,6 @@ public sealed class WorkflowExecutionStartDispatchRequest
         ValidateOptional(parentWorkflowExecutionId, nameof(parentWorkflowExecutionId));
         ValidateOptional(correlationId, nameof(correlationId));
         ValidateOptional(tenantId, nameof(tenantId));
-        ValidateStartAuthority(startAuthority, sourceSelection, provenanceRequirement);
         ValidateDispatchNestingDepth(dispatchNestingDepth);
         ValidateTestScope(runKind, parentWorkflowExecutionId, tenantId, partition, testScope);
 
@@ -197,7 +66,6 @@ public sealed class WorkflowExecutionStartDispatchRequest
         TenantId = tenantId;
         Partition = partition;
         Authority = authority;
-        StartAuthority = startAuthority;
         DispatchNestingDepth = dispatchNestingDepth;
         TestScope = testScope;
     }
@@ -275,15 +143,6 @@ public sealed class WorkflowExecutionStartDispatchRequest
     /// <summary>Typed runtime-owned authority and root-initiator attribution.</summary>
     public WorkflowExecutionAuthoritySnapshot Authority { get; }
 
-    /// <summary>
-    /// Optional typed authority for selecting an executable. Null preserves the legacy live-reference or
-    /// reference-less compatibility paths represented by <see cref="SourceSelection"/> and
-    /// <see cref="ProvenanceRequirement"/>. Internal dispatch may instead carry exact retained-dependency
-    /// provenance; public execution endpoints must not accept that authority from callers.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public WorkflowExecutableStartAuthority? StartAuthority { get; }
-
     /// <summary>Cross-workflow dispatch depth. Root and legacy requests default to zero.</summary>
     public int DispatchNestingDepth { get; }
 
@@ -292,27 +151,6 @@ public sealed class WorkflowExecutionStartDispatchRequest
 
     private static IReadOnlyDictionary<string, object?> SnapshotValues(IReadOnlyDictionary<string, object?>? values) =>
         (values ?? new Dictionary<string, object?>()).ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal);
-
-    private static void ValidateStartAuthority(
-        WorkflowExecutableStartAuthority? startAuthority,
-        WorkflowExecutableSourceSelection? sourceSelection,
-        WorkflowExecutableProvenanceRequirement provenanceRequirement)
-    {
-        if (startAuthority is null)
-            return;
-
-        if (startAuthority.Kind is WorkflowExecutableStartAuthorityKind.RetainedDependency or WorkflowExecutableStartAuthorityKind.StimulusDelivery or
-            WorkflowExecutableStartAuthorityKind.ModelWork or WorkflowExecutableStartAuthorityKind.StandaloneTrigger or
-            WorkflowExecutableStartAuthorityKind.CommittedDispatch)
-        {
-            if (sourceSelection is not null || provenanceRequirement != WorkflowExecutableProvenanceRequirement.AllowReferenceLessLegacy)
-                throw new ArgumentException("Saved authority cannot be combined with live-source selection or requirements.", nameof(startAuthority));
-            return;
-        }
-
-        if (sourceSelection is null || provenanceRequirement != WorkflowExecutableProvenanceRequirement.RequireLiveReference)
-            throw new ArgumentException("Explicit live-reference authority requires a live source selection and provenance requirement.", nameof(startAuthority));
-    }
 
     private static void ValidateOptional(string? value, string parameterName)
     {
@@ -357,140 +195,8 @@ public enum WorkflowExecutableProvenanceRequirement
 /// <summary>Identifies the authoritative route by which an executable may be selected for a new start.</summary>
 public enum WorkflowExecutableStartAuthorityKind
 {
-    LiveReference = 0,
-    RetainedDependency = 1,
-    StimulusDelivery = 2,
-    ModelWork = 3,
-    StandaloneTrigger = 4,
-
-    /// <summary>
-    /// A child start authorized by the committed dispatch record of a <c>DispatchWorkflow</c> whose target was resolved
-    /// when the step ran (spec 1255 FR-007, ADR 0043 run-time dispatch amendment). The record names the exact child
-    /// executable and the publication it was chosen from; the start needs no live publication.
-    /// </summary>
-    CommittedDispatch = 5
-}
-
-/// <summary>
-/// Typed executable-selection authority. A live-reference start continues to use the existing validated source
-/// selection fields. A retained-dependency start is authorized only by the exact immutable parent artifact edge
-/// identified by <see cref="RetainedDependency"/>.
-/// Stimulus-delivery provenance identifies a captured binding on an exact claimed source; it requires physical
-/// provider validation and separate reference/retention admission, and never borrows dependency authority.
-/// </summary>
-public sealed class WorkflowExecutableStartAuthority
-{
-    public WorkflowExecutableStartAuthority(
-        WorkflowExecutableStartAuthorityKind kind,
-        WorkflowExecutableRetainedDependencyAuthority? retainedDependency = null)
-        : this(kind, retainedDependency, null) { }
-
-    public WorkflowExecutableStartAuthority(WorkflowExecutableStartAuthorityKind kind,
-        WorkflowExecutableRetainedDependencyAuthority? retainedDependency,
-        WorkflowExecutableStimulusDeliveryAuthority? stimulusDelivery)
-        : this(kind, retainedDependency, stimulusDelivery, null) { }
-
-    public WorkflowExecutableStartAuthority(WorkflowExecutableStartAuthorityKind kind,
-        WorkflowExecutableRetainedDependencyAuthority? retainedDependency,
-        WorkflowExecutableStimulusDeliveryAuthority? stimulusDelivery,
-        RuntimeModelNativeWorkOrigin? modelWork)
-        : this(kind, retainedDependency, stimulusDelivery, modelWork, null) { }
-
-    [JsonConstructor]
-    public WorkflowExecutableStartAuthority(WorkflowExecutableStartAuthorityKind kind,
-        WorkflowExecutableRetainedDependencyAuthority? retainedDependency,
-        WorkflowExecutableStimulusDeliveryAuthority? stimulusDelivery,
-        RuntimeModelNativeWorkOrigin? modelWork, RuntimeIngressCommandOrigin? standaloneTrigger)
-    {
-        if ((kind == WorkflowExecutableStartAuthorityKind.StandaloneTrigger) != (standaloneTrigger is not null) ||
-            standaloneTrigger is not null && (retainedDependency is not null || stimulusDelivery is not null || modelWork is not null))
-            throw new ArgumentException("Standalone-trigger authority requires only its physical committed recipient origin.", nameof(standaloneTrigger));
-        if ((kind == WorkflowExecutableStartAuthorityKind.ModelWork) != (modelWork is not null) ||
-            modelWork is not null && (retainedDependency is not null || stimulusDelivery is not null))
-            throw new ArgumentException("Model-work authority requires only its exact committed model invocation.", nameof(modelWork));
-        if (kind == WorkflowExecutableStartAuthorityKind.LiveReference && (retainedDependency is not null || stimulusDelivery is not null))
-            throw new ArgumentException("Live-reference authority cannot carry saved provenance.");
-        if (kind == WorkflowExecutableStartAuthorityKind.CommittedDispatch && (retainedDependency is not null || stimulusDelivery is not null))
-            throw new ArgumentException("Committed-dispatch authority carries no provenance of its own; the dispatch record is its evidence.");
-        if (kind == WorkflowExecutableStartAuthorityKind.RetainedDependency && (retainedDependency is null || stimulusDelivery is not null))
-            throw new ArgumentException("Retained-dependency start authority requires exact parent provenance.", nameof(retainedDependency));
-        if (kind == WorkflowExecutableStartAuthorityKind.StimulusDelivery && (stimulusDelivery is null || retainedDependency is not null))
-            throw new ArgumentException("Stimulus-delivery authority requires only its exact saved source provenance.", nameof(stimulusDelivery));
-        if (!Enum.IsDefined(kind))
-            throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown executable start authority kind.");
-
-        Kind = kind;
-        RetainedDependency = retainedDependency;
-        StimulusDelivery = stimulusDelivery;
-        ModelWork = modelWork;
-        StandaloneTrigger = standaloneTrigger;
-    }
-
-    public WorkflowExecutableStartAuthorityKind Kind { get; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public WorkflowExecutableRetainedDependencyAuthority? RetainedDependency { get; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public WorkflowExecutableStimulusDeliveryAuthority? StimulusDelivery { get; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public RuntimeModelNativeWorkOrigin? ModelWork { get; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public RuntimeIngressCommandOrigin? StandaloneTrigger { get; }
-
-    public static WorkflowExecutableStartAuthority FromStandaloneTrigger(RuntimeIngressCommandOrigin origin) =>
-        new(WorkflowExecutableStartAuthorityKind.StandaloneTrigger, null, null, null, origin);
-
-    public static WorkflowExecutableStartAuthority FromModelWork(RuntimeModelNativeWorkOrigin origin) =>
-        new(WorkflowExecutableStartAuthorityKind.ModelWork, null, null, origin);
-
-    public static WorkflowExecutableStartAuthority LiveReference { get; } = new(WorkflowExecutableStartAuthorityKind.LiveReference);
-
-    /// <summary>
-    /// Authority of the committed dispatch record that names the child being started. It carries nothing: the start
-    /// dispatcher finds the record by the request's parent and child execution ids and checks it names this exact start.
-    /// </summary>
-    public static WorkflowExecutableStartAuthority CommittedDispatch { get; } = new(WorkflowExecutableStartAuthorityKind.CommittedDispatch);
-
-    public static WorkflowExecutableStartAuthority FromRetainedDependency(
-        string parentArtifactId,
-        string parentArtifactHash,
-        string dispatchNodeId) =>
-        new(
-            WorkflowExecutableStartAuthorityKind.RetainedDependency,
-            new WorkflowExecutableRetainedDependencyAuthority(parentArtifactId, parentArtifactHash, dispatchNodeId));
-
-    public static WorkflowExecutableStartAuthority FromStimulusDelivery(PostCommitDeliveryContext source, string triggerBindingId)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        return new(WorkflowExecutableStartAuthorityKind.StimulusDelivery, null,
-            new(source.SourceOutboxItemId, source.IntentFingerprint, source.Scope, source.Claim.OwnerId,
-                source.Claim.FencingToken, triggerBindingId));
-    }
-}
-
-/// <summary>
-/// Immutable provenance for a child start authorized by one exact dispatch edge on a retained parent artifact.
-/// The requested child must match the artifact ID and full hash bound to this dispatch node on the loaded parent.
-/// </summary>
-public sealed class WorkflowExecutableRetainedDependencyAuthority
-{
-    [JsonConstructor]
-    public WorkflowExecutableRetainedDependencyAuthority(
-        string parentArtifactId,
-        string parentArtifactHash,
-        string dispatchNodeId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(parentArtifactId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(parentArtifactHash);
-        ArgumentException.ThrowIfNullOrWhiteSpace(dispatchNodeId);
-
-        ParentArtifactId = parentArtifactId;
-        ParentArtifactHash = parentArtifactHash;
-        DispatchNodeId = dispatchNodeId;
-    }
-
-    public string ParentArtifactId { get; }
-    public string ParentArtifactHash { get; }
-    public string DispatchNodeId { get; }
+    LiveReference,
+    StandaloneTrigger
 }
 
 /// <summary>
@@ -524,289 +230,6 @@ public sealed record WorkflowExecutableSourceSelection
     public string? SourceReferenceId { get; }
     public string? ActivationId { get; }
     public string? SlotId { get; }
-}
-
-public sealed class WorkflowExecutionStartCommandPayload
-{
-    /// <summary>Known diagnostic origin from the verified native start source; never executable admission authority.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public RuntimeHistoryCausation? HistoryCausation { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public RuntimeHistoryCapturePolicy? HistoryCapturePolicy { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? HistoryCaptureEnabledAtAdmission { get; init; }
-
-    public WorkflowExecutionStartCommandPayload(
-        WorkflowExecutableIdentity pinnedExecutable,
-        string requestedArtifactId,
-        IReadOnlyDictionary<string, JsonElement>? variables = null,
-        IReadOnlyDictionary<string, JsonElement>? inputs = null,
-        JsonElement? stimulusInput = null,
-        string? triggerNodeId = null,
-        WorkflowRunKind runKind = WorkflowRunKind.Unknown,
-        WorkflowExecutableSourceProvenance? pinnedSource = null,
-        IReadOnlyDictionary<string, string>? triggerMetadata = null)
-        : this(
-            pinnedExecutable,
-            requestedArtifactId,
-            variables,
-            inputs,
-            stimulusInput,
-            triggerNodeId,
-            runKind,
-            pinnedSource,
-            null,
-            null,
-            null,
-            null,
-            null,
-            triggerMetadata)
-    {
-    }
-
-    public WorkflowExecutionStartCommandPayload(
-        WorkflowExecutableIdentity pinnedExecutable,
-        string requestedArtifactId,
-        IReadOnlyDictionary<string, JsonElement>? variables,
-        IReadOnlyDictionary<string, JsonElement>? inputs,
-        JsonElement? stimulusInput,
-        string? triggerNodeId,
-        WorkflowRunKind runKind,
-        WorkflowExecutableSourceProvenance? pinnedSource,
-        string? parentWorkflowExecutionId,
-        string? correlationId,
-        string? tenantId,
-        WorkflowExecutionPartition? partition,
-        WorkflowExecutionAuthoritySnapshot? authority,
-        IReadOnlyDictionary<string, string>? triggerMetadata = null)
-        : this(
-            pinnedExecutable,
-            requestedArtifactId,
-            variables,
-            inputs,
-            stimulusInput,
-            triggerNodeId,
-            runKind,
-            pinnedSource,
-            parentWorkflowExecutionId,
-            correlationId,
-            tenantId,
-            partition,
-            authority,
-            null,
-            triggerMetadata)
-    {
-    }
-
-    public WorkflowExecutionStartCommandPayload(
-        WorkflowExecutableIdentity pinnedExecutable,
-        string requestedArtifactId,
-        IReadOnlyDictionary<string, JsonElement>? variables,
-        IReadOnlyDictionary<string, JsonElement>? inputs,
-        JsonElement? stimulusInput,
-        string? triggerNodeId,
-        WorkflowRunKind runKind,
-        WorkflowExecutableSourceProvenance? pinnedSource,
-        string? parentWorkflowExecutionId,
-        string? correlationId,
-        string? tenantId,
-        WorkflowExecutionPartition? partition,
-        WorkflowExecutionAuthoritySnapshot? authority,
-        WorkflowExecutableStartAuthority? startAuthority,
-        IReadOnlyDictionary<string, string>? triggerMetadata = null)
-        : this(
-            pinnedExecutable,
-            requestedArtifactId,
-            variables,
-            inputs,
-            stimulusInput,
-            triggerNodeId,
-            runKind,
-            pinnedSource,
-            parentWorkflowExecutionId,
-            correlationId,
-            tenantId,
-            partition,
-            authority,
-            startAuthority,
-            dispatchNestingDepth: 0,
-            testScope: null,
-            triggerMetadata: triggerMetadata)
-    {
-    }
-
-    [JsonConstructor]
-    public WorkflowExecutionStartCommandPayload(
-        WorkflowExecutableIdentity pinnedExecutable,
-        string requestedArtifactId,
-        IReadOnlyDictionary<string, JsonElement>? variables,
-        IReadOnlyDictionary<string, JsonElement>? inputs,
-        JsonElement? stimulusInput,
-        string? triggerNodeId,
-        WorkflowRunKind runKind,
-        WorkflowExecutableSourceProvenance? pinnedSource,
-        string? parentWorkflowExecutionId,
-        string? correlationId,
-        string? tenantId,
-        WorkflowExecutionPartition? partition,
-        WorkflowExecutionAuthoritySnapshot? authority,
-        WorkflowExecutableStartAuthority? startAuthority,
-        int dispatchNestingDepth,
-        WorkflowTestScope? testScope = null,
-        IReadOnlyDictionary<string, string>? triggerMetadata = null)
-    {
-        ArgumentNullException.ThrowIfNull(pinnedExecutable);
-        ArgumentException.ThrowIfNullOrWhiteSpace(requestedArtifactId);
-        ValidateOptional(parentWorkflowExecutionId, nameof(parentWorkflowExecutionId));
-        ValidateOptional(correlationId, nameof(correlationId));
-        ValidateOptional(tenantId, nameof(tenantId));
-        ValidateStartAuthority(startAuthority, pinnedSource);
-        if (dispatchNestingDepth < 0)
-            throw new ArgumentOutOfRangeException(nameof(dispatchNestingDepth), dispatchNestingDepth, "Dispatch nesting depth cannot be negative.");
-        if (testScope is not null)
-        {
-            if (runKind != WorkflowRunKind.TestRun)
-                throw new ArgumentException("A workflow test scope requires TestRun run kind.", nameof(testScope));
-            if (!StringComparer.Ordinal.Equals(tenantId, testScope.TenantId))
-                throw new ArgumentException("The workflow test scope tenant must match the command tenant.", nameof(testScope));
-            if (partition is not null && !Equals(partition, testScope.Partition))
-                throw new ArgumentException("The workflow test scope partition must match the command partition.", nameof(testScope));
-        }
-
-        PinnedExecutable = pinnedExecutable;
-        RequestedArtifactId = requestedArtifactId;
-        Variables = SnapshotElements(variables);
-        Inputs = SnapshotElements(inputs);
-        StimulusInput = stimulusInput?.Clone();
-        TriggerNodeId = triggerNodeId;
-        TriggerMetadata = RuntimeModelMetadata.Snapshot(triggerMetadata);
-        RunKind = runKind;
-        PinnedSource = pinnedSource;
-        ParentWorkflowExecutionId = parentWorkflowExecutionId;
-        CorrelationId = correlationId;
-        TenantId = tenantId;
-        Partition = partition;
-        Authority = authority;
-        StartAuthority = startAuthority;
-        DispatchNestingDepth = dispatchNestingDepth;
-        TestScope = testScope;
-    }
-
-    public WorkflowExecutableIdentity PinnedExecutable { get; }
-    public string RequestedArtifactId { get; }
-
-    /// <summary>
-    /// Initial workflow variable values (name → JSON-encoded value) carried from start dispatch so the
-    /// workflow-started checkpoint can seed them as durable runtime state.
-    /// </summary>
-    public IReadOnlyDictionary<string, JsonElement> Variables { get; }
-
-    /// <summary>
-    /// Workflow input values (name → JSON-encoded value) carried from start dispatch so the workflow-started
-    /// checkpoint can seed them as durable runtime state.
-    /// </summary>
-    public IReadOnlyDictionary<string, JsonElement> Inputs { get; }
-
-    /// <summary>Accepted workflow-input conversion warnings, carried durably to the root invocation.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<Elsa.Expressions.Core.Models.ExecutionWarning>? InputWarnings { get; init; }
-
-
-    /// <summary>
-    /// The stimulus payload carried from start dispatch so the workflow-started checkpoint can
-    /// seed it on its reserved durable channel, separate from <see cref="Inputs"/>. Null for non-stimulus starts.
-    /// </summary>
-    public JsonElement? StimulusInput { get; }
-
-    /// <summary>
-    /// The trigger-node identity carried from start dispatch so the workflow-started checkpoint can
-    /// seed it on its reserved durable channel, separate from <see cref="Inputs"/>. Null for direct (non-trigger)
-    /// starts.
-    /// </summary>
-    public string? TriggerNodeId { get; }
-
-    /// <summary>
-    /// The matched trigger binding's metadata map carried from start dispatch so the
-    /// workflow-started checkpoint can seed it on its reserved durable channel, separate from <see cref="Inputs"/>.
-    /// Empty for direct starts and metadata-less bindings.
-    /// </summary>
-    public IReadOnlyDictionary<string, string> TriggerMetadata { get; }
-
-    /// <summary>
-    /// The run classification captured at dispatch. Missing values in legacy serialized commands use
-    /// <see cref="WorkflowRunKind.Unknown"/>.
-    /// </summary>
-    public WorkflowRunKind RunKind { get; }
-
-    /// <summary>
-    /// Server-validated source attribution selected at dispatch. Null for legacy commands and direct execution
-    /// of seeded artifacts that have no source references.
-    /// </summary>
-    public WorkflowExecutableSourceProvenance? PinnedSource { get; }
-    public string? ParentWorkflowExecutionId { get; }
-    public string? CorrelationId { get; }
-    public string? TenantId { get; }
-    public WorkflowExecutionPartition? Partition { get; }
-    public WorkflowExecutionAuthoritySnapshot? Authority { get; }
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public RuntimeStimulusDeliveryOrigin? StimulusDeliveryOrigin { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public WorkflowExecutableStartAuthority? StartAuthority { get; }
-
-    /// <summary>Durable cross-workflow dispatch depth. Missing legacy values default to zero.</summary>
-    public int DispatchNestingDepth { get; }
-
-    /// <summary>Authoritative finite test-run scope. Null for non-test and legacy commands.</summary>
-    public WorkflowTestScope? TestScope { get; }
-
-    public static IReadOnlyDictionary<string, JsonElement> ToJsonValues(IReadOnlyDictionary<string, object?> values) =>
-        values.ToDictionary(
-            item => item.Key,
-            item => item.Value is JsonElement json ? json.Clone() : JsonValueConversion.SerializeToElement(item.Value, item.Value?.GetType() ?? typeof(object)),
-            StringComparer.Ordinal);
-
-    private static IReadOnlyDictionary<string, JsonElement> SnapshotElements(IReadOnlyDictionary<string, JsonElement>? values) =>
-        (values ?? new Dictionary<string, JsonElement>()).ToDictionary(item => item.Key, item => item.Value.Clone(), StringComparer.Ordinal);
-
-    private static void ValidateStartAuthority(
-        WorkflowExecutableStartAuthority? startAuthority,
-        WorkflowExecutableSourceProvenance? pinnedSource)
-    {
-        if (startAuthority is null)
-            return;
-
-        if (startAuthority.Kind == WorkflowExecutableStartAuthorityKind.CommittedDispatch)
-        {
-            // The publication the step chose is kept as the child's provenance; it need not be live any more.
-            if (pinnedSource is null)
-                throw new ArgumentException("Committed-dispatch authority requires the source provenance its dispatch record captured.", nameof(startAuthority));
-            return;
-        }
-
-        if (startAuthority.Kind is WorkflowExecutableStartAuthorityKind.RetainedDependency or WorkflowExecutableStartAuthorityKind.ModelWork)
-        {
-            if (pinnedSource is not null)
-                throw new ArgumentException("Retained-dependency authority cannot carry historical child source provenance.", nameof(startAuthority));
-            return;
-        }
-
-        // Saved stimulus provenance was checked before command admission; the cohort explicitly captured either
-        // its selected source or a legitimate reference-less legacy null. It never borrows dependency authority.
-        if (startAuthority.Kind is WorkflowExecutableStartAuthorityKind.StimulusDelivery or WorkflowExecutableStartAuthorityKind.StandaloneTrigger)
-            return;
-
-        if (pinnedSource is null)
-            throw new ArgumentException("Explicit live-reference authority requires validated source provenance.", nameof(startAuthority));
-    }
-
-    private static void ValidateOptional(string? value, string parameterName)
-    {
-        if (value is not null && string.IsNullOrWhiteSpace(value))
-            throw new ArgumentException("Optional workflow start context values cannot be blank.", parameterName);
-    }
 }
 
 public sealed class WorkflowExecutionStartDispatchResult

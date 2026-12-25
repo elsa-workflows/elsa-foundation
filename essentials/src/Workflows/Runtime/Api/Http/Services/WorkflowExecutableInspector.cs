@@ -18,12 +18,6 @@ public sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
     private readonly IWorkflowExecutableRetentionReader _retention;
     private readonly TimeProvider _timeProvider;
 
-    public WorkflowExecutableInspector(IWorkflowExecutableStore executableStore, IWorkflowExecutableSourceReferenceStore referenceStore,
-        IWorkflowExecutionStateStore executionStore, TimeProvider? timeProvider = null)
-        : this(executableStore, referenceStore, new LegacyWorkflowExecutableRetentionReader(executionStore), timeProvider)
-    {
-    }
-
     internal WorkflowExecutableInspector(IWorkflowExecutableStore executableStore, IWorkflowExecutableSourceReferenceStore referenceStore,
         IWorkflowExecutableRetentionReader retention, TimeProvider? timeProvider)
     {

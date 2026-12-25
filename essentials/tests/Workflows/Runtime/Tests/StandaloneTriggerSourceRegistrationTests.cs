@@ -57,25 +57,6 @@ public sealed class StandaloneTriggerSourceRegistrationTests
         Assert.Same(first, scope.ServiceProvider.GetRequiredService<IStandaloneTriggerIngress<FirstSource>>());
     }
 
-    [Fact]
-    public void Source_executor_registration_preserves_protocol_and_refuses_owner_or_source_kind_conflicts()
-    {
-        var services = new ServiceCollection();
-        services.AddRuntimeDeliverySourceExecutor<Executor>("Test.Source", RuntimePostCommitRetryPolicy.None);
-        services.AddRuntimeDeliverySourceExecutor<Executor>("Test.Source", RuntimePostCommitRetryPolicy.None);
-        using var provider = services.BuildServiceProvider();
-        var contribution = Assert.Single(provider.GetServices<RuntimePostCommitIntentHandlerContribution>());
-        Assert.Equal(RuntimeDeliverySourceKind.StandaloneIngress, contribution.SourceKind);
-        Assert.Equal(RuntimeSubscriptionDelivery.CurrentVersion, contribution.SubscriptionDeliveryProtocolVersion);
-        Assert.True(contribution.RequiresDurableSource);
-        Assert.Null(contribution.StimulusDeliveryProtocolVersion);
-        Assert.NotNull(provider.GetRequiredService<Executor>());
-        Assert.Throws<InvalidOperationException>(() => services.AddRuntimeDeliverySourceExecutor<OtherExecutor>("Test.Source", RuntimePostCommitRetryPolicy.None));
-        Assert.Throws<InvalidOperationException>(() => services.AddRuntimePostCommitIntentHandler<LegacyHandler>("Test.Source"));
-        Assert.Throws<ArgumentException>(() => new RuntimePostCommitIntentHandlerContribution("Test.Source", typeof(Executor), RuntimePostCommitRetryPolicy.None,
-            true, null, RuntimeDeliverySourceKind.StandaloneIngress, RuntimeSubscriptionDelivery.CurrentVersion + 1));
-    }
-
     private sealed class FirstSource;
     private sealed class SecondSource;
     private sealed class Context<TSource>(bool authorizes) : IStandaloneTriggerSourceContext<TSource> where TSource : class
@@ -93,10 +74,4 @@ public sealed class StandaloneTriggerSourceRegistrationTests
         internal StandaloneTriggerSourceDescriptor Descriptor => descriptor;
         public ValueTask<StandaloneTriggerIngressResult> AdmitAsync(StandaloneTriggerSignal signal, CancellationToken cancellationToken = default) => throw new InvalidOperationException("Registration must not admit work.");
     }
-    private sealed class Executor : IRuntimeDeliverySourceExecutor
-    { public ValueTask HandleAsync(RuntimeDeliverySourceContext source, CancellationToken cancellationToken = default) => throw new InvalidOperationException("Registration must not execute."); }
-    private sealed class OtherExecutor : IRuntimeDeliverySourceExecutor
-    { public ValueTask HandleAsync(RuntimeDeliverySourceContext source, CancellationToken cancellationToken = default) => throw new InvalidOperationException("Registration must not execute."); }
-    private sealed class LegacyHandler : IRuntimePostCommitIntentHandler
-    { public ValueTask HandleAsync(RuntimePostCommitIntent intent, CancellationToken cancellationToken = default) => throw new InvalidOperationException("Registration must not execute."); }
 }

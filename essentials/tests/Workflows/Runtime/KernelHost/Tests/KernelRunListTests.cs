@@ -350,12 +350,10 @@ public sealed class KernelRunListTests
     }
 
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(false, false, true)]
-    public async Task Retained_http_reads_use_only_actor_execution(
-        bool publishingPermissions, bool lateExecute, bool separateLegacyReaders)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Retained_http_reads_use_only_actor_execution(bool publishingPermissions, bool lateExecute)
     {
         const string scheme = "KernelExecuteFixture";
         var reads = new Reads(Views[0]);
@@ -374,15 +372,6 @@ public sealed class KernelRunListTests
         builder.Services.AddSingleton<IWorkflowExecutableSourceReferenceStore, InMemoryWorkflowExecutableSourceReferenceStore>();
         builder.Services.AddSingleton(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)));
         builder.Services.AddSingleton<IRuntimeDurableValueStorageDriverRegistry>(new RuntimeDurableValueStorageDriverRegistry([]));
-        if (separateLegacyReaders)
-        {
-            var actorId = Views[0].Header.Ref.Id;
-            var historicalRuns = new LegacyInspectionSpy(actorId);
-            await historicalRuns.SaveAsync(Legacy(actorId, Tenant, WorkflowRunKind.TestRun));
-            await historicalRuns.SaveAsync(Legacy("legacy-test", Tenant, WorkflowRunKind.TestRun));
-            builder.Services.AddSingleton<IWorkflowExecutionStateStore>(historicalRuns);
-            builder.Services.AddSingleton<IActivityExecutionStateStore>(historicalRuns);
-        }
         var feature = new WorkflowsRuntimeKernelRetainedApiFeature();
         feature.ConfigureServices(builder.Services);
         feature.PostConfigureServices(builder.Services);
@@ -393,15 +382,10 @@ public sealed class KernelRunListTests
         app.UseAuthentication();
         app.UseAuthorization();
         feature.MapEndpoints(app, app.Environment);
-        if (separateLegacyReaders)
-            app.MapGet("/fixture/run-inspection/{id}", static (string id, IWorkflowRunInspection inspection, CancellationToken token) =>
-                inspection.GetAsync(new(id, ActivityExecutionId: "legacy-activity"), token));
+        app.MapGet("/fixture/run-inspection/{id}", static (string id, IWorkflowRunInspection inspection, CancellationToken token) =>
+            inspection.GetAsync(new(id, ActivityExecutionId: "missing-activity"), token));
         await app.StartAsync();
         await using var scope = app.Services.CreateAsyncScope();
-        Assert.Null(scope.ServiceProvider.GetService<IWorkflowExecutionActorProvider>());
-        Assert.Null(scope.ServiceProvider.GetService<ActivityExecutionBrowseSource>());
-        if (!separateLegacyReaders)
-            Assert.Null(scope.ServiceProvider.GetService<IWorkflowExecutionStateStore>());
         Assert.Single(scope.ServiceProvider.GetServices<IWorkflowRunInspection>());
         var permissions = scope.ServiceProvider.GetRequiredService<IPermissionCatalog>();
         Assert.NotNull(permissions.Find(WorkflowRuntimePermissions.WorkflowRuntimeRead));
@@ -434,22 +418,19 @@ public sealed class KernelRunListTests
         var instance = (await detail.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("instance");
         Assert.Equal(JsonValueKind.Null, instance.GetProperty("activityCount").ValueKind);
         Assert.Equal(JsonValueKind.Null, instance.GetProperty("incidentCount").ValueKind);
-        if (separateLegacyReaders)
-        {
-            client.DefaultRequestHeaders.Add("X-Fixture-Inspect-Values", "yes");
-            var inspected = await client.GetFromJsonAsync<WorkflowRunInspectionDetails>(
-                "/fixture/run-inspection/" + Views[0].Header.Ref.Id);
-            Assert.NotNull(inspected);
-            Assert.Equal(Views[0].Header.Ref.Id, inspected.Instance.WorkflowExecutionId);
-            Assert.True(inspected.CanInspectValues);
-            Assert.False(inspected.CanResolveValues);
-            Assert.Equal(new WorkflowRunInspectionSelection("legacy-activity", null, null), inspected.Selection);
-        }
-        using var legacyTest = await client.GetAsync("/runtime/workflows/instances/legacy-test");
-        Assert.Equal(HttpStatusCode.NotFound, legacyTest.StatusCode);
-        using var legacyBrowse = await client.GetAsync("/runtime/workflows/instances/legacy-test/activity-executions");
-        Assert.Equal(HttpStatusCode.NotFound, legacyBrowse.StatusCode);
-        using var history = await client.GetAsync("/runtime/workflows/instances/legacy-test/history/occurrences");
+        client.DefaultRequestHeaders.Add("X-Fixture-Inspect-Values", "yes");
+        var inspected = await client.GetFromJsonAsync<WorkflowRunInspectionDetails>(
+            "/fixture/run-inspection/" + Views[0].Header.Ref.Id);
+        Assert.NotNull(inspected);
+        Assert.Equal(Views[0].Header.Ref.Id, inspected.Instance.WorkflowExecutionId);
+        Assert.True(inspected.CanInspectValues);
+        Assert.False(inspected.CanResolveValues);
+        Assert.Equal(new WorkflowRunInspectionSelection("missing-activity", null, null), inspected.Selection);
+        using var missingRun = await client.GetAsync("/runtime/workflows/instances/missing-run");
+        Assert.Equal(HttpStatusCode.NotFound, missingRun.StatusCode);
+        using var missingBrowse = await client.GetAsync("/runtime/workflows/instances/missing-run/activity-executions");
+        Assert.Equal(HttpStatusCode.NotFound, missingBrowse.StatusCode);
+        using var history = await client.GetAsync("/runtime/workflows/instances/missing-run/history/occurrences");
         Assert.Equal(HttpStatusCode.NotFound, history.StatusCode);
         using var legacy = await client.GetAsync("/runtime/workflows/diagnostics/settings");
         Assert.Equal(HttpStatusCode.NotFound, legacy.StatusCode);
@@ -459,47 +440,6 @@ public sealed class KernelRunListTests
             Assert.Equal("fixture-run", (await start.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>())?.WorkflowExecutionId);
         using var inputs = await client.GetAsync("/runtime/workflows/executables/missing/source-references/missing/input-sources");
         Assert.Equal(publishingPermissions ? HttpStatusCode.Forbidden : HttpStatusCode.NotFound, inputs.StatusCode);
-    }
-
-    private sealed class LegacyInspectionSpy(string actorId) : IWorkflowExecutionStateStore, IActivityExecutionStateStore
-    {
-        private readonly Dictionary<string, WorkflowExecutionState> _runs = new(StringComparer.Ordinal);
-
-        public ValueTask<WorkflowExecutionState> SaveAsync(WorkflowExecutionState state, CancellationToken cancellationToken = default)
-        {
-            _runs.Add(state.WorkflowExecutionId, state);
-            return ValueTask.FromResult(state);
-        }
-
-        public ValueTask<WorkflowExecutionState?> FindAsync(string workflowExecutionId, CancellationToken cancellationToken = default) =>
-            workflowExecutionId == actorId
-                ? throw new InvalidOperationException("The retained API read legacy state for the Actor run.")
-                : ValueTask.FromResult(_runs.GetValueOrDefault(workflowExecutionId));
-
-        public ValueTask<ActivityExecutionState?> FindAsync(string workflowExecutionId, string activityExecutionId,
-            CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("The retained API read legacy activity state.");
-
-        public ValueTask<IReadOnlyCollection<WorkflowExecutionState>> ListAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public ValueTask<WorkflowExecutionStatePage> QueryPageAsync(WorkflowExecutionStatePageQuery query,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public ValueTask<IReadOnlyCollection<string>> ListPinnedExecutableArtifactIdsAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public ValueTask<bool> DeleteAsync(string workflowExecutionId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public ValueTask<ActivityExecutionState> SaveAsync(ActivityExecutionState state, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public ValueTask<RuntimeStorePage<ActivityExecutionState>> ListPageAsync(ActivityExecutionStatePageQuery query,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public ValueTask<RuntimeStorePage<ActivityExecutionState>> ListByParentPageAsync(ActivityExecutionStateParentPageQuery query,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class FixtureStartService : IWorkflowExecutionStartService
@@ -540,7 +480,6 @@ public sealed class KernelRunListTests
         Assert.DoesNotContain("WorkflowsRuntimeTriggers", features);
         Assert.IsType<KernelActivationCoordinator>(runtime.GetRequiredService<IWorkflowActivationCoordinator>());
         Assert.Single(runtime.GetServices<IWorkflowRunInspection>());
-        Assert.Null(runtime.GetService<IWorkflowExecutionActorProvider>());
         Assert.Null(runtime.GetService<IWorkflowExecutionStateStore>());
     }
 
@@ -1615,11 +1554,6 @@ public sealed class KernelRunListTests
             Assert.Equal(1_000L, child.Execution.CompletedAt!.Value.ToUnixTimeMilliseconds());
         });
     }
-
-    private static WorkflowExecutionState Legacy(string id, string tenant, WorkflowRunKind kind) =>
-        new(id, new WorkflowExecutableIdentity("artifact", "definition", "version", "1", "hash"),
-            WorkflowExecutionStatus.Completed, null, DateTimeOffset.UnixEpoch, null, null, null, null, null, tenant,
-            new Dictionary<string, string>()) { RunKind = kind };
 
     [Fact]
     public async Task The_list_shows_the_kernels_runs_with_their_status_times_and_workflow()

@@ -6,12 +6,9 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 namespace Elsa.Workflows.Runtime.Services.Triggers;
 
 internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resources, IRuntimeIngressDeliveryStore delivery,
-    TriggerTargetResolver targets, ITriggerInputMapper mapper, IEnumerable<IStandaloneTriggerRuntimeTarget> runtimeTargets, TimeProvider clock,
-    IWorkflowExecutableStartPolicy startPolicy, IRuntimePostCommitOutboxProcessor processor, IRuntimePostCommitIntentDispatcher dispatcher,
-    PreparedStandaloneAdmission? preparedAdmission = null, IRuntimePreparedStandaloneRecipient? prepared = null)
+    TriggerTargetResolver targets, ITriggerInputMapper mapper, TimeProvider clock,
+    IWorkflowExecutableStartPolicy startPolicy, IRuntimePreparedStandaloneRecipient? recipients = null)
 {
-    private readonly IReadOnlyDictionary<string, IStandaloneTriggerRuntimeTarget> runtimeTargets = runtimeTargets.ToDictionary(x => x.ModelKey, StringComparer.Ordinal);
-
     internal async ValueTask<RuntimeIngressAdmissionReceipt> AdmitAsync(StandaloneTriggerSourceDescriptor producer,
         StandaloneTriggerInvocationContext context, StandaloneTriggerSignal signal, CancellationToken ct, TriggerAggregate? authorizedResource = null)
     {
@@ -26,8 +23,8 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
         StandaloneTriggerInvocationContext context, StandaloneTriggerSignal signal, TriggerAggregate resource, DateTimeOffset committedAt,
         CancellationToken ct)
     {
-        if (preparedAdmission is null || producer.TypeKey != "event" || context.WaitCandidate is not null || context.Reservation is not null || context.ScheduleClaim is not null)
-            throw new NotSupportedException("An authored Event requires the prepared standalone Event profile.");
+        if (producer.TypeKey != "event" || context.WaitCandidate is not null || context.Reservation is not null || context.ScheduleClaim is not null)
+            throw new NotSupportedException("An authored Event is matched by name only; it has no route, wait or schedule.");
         return PrepareAsync(producer, context, signal, Describe(producer, context, signal), resource, committedAt, ct);
     }
 
@@ -51,11 +48,7 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
         TriggerAggregate? authorizedResource, DateTimeOffset? authoredAt, CancellationToken ct)
     {
         var (sourceId, requestFingerprint, submittedIntent) = submission;
-        if (preparedAdmission is not null && prepared is null)
-            throw new NotSupportedException("Prepared standalone admission requires the selected Foundation handoff.");
-        if (!TriggerSourcePipeline.Supports(processor, dispatcher, RuntimeDeliverySourceKind.StandaloneIngress,
-                RuntimeStandaloneIngressSource.StandaloneTriggerDeliveryKind))
-            throw new NotSupportedException("The selected Runtime processing pipeline cannot drain standalone trigger work.");
+        if (recipients is null) throw new NotSupportedException("This host has no engine to start the triggered workflows.");
         var aggregate = authorizedResource ?? await resources.FindAsync(context.Scope, signal.TriggerId, ct)
             ?? throw new TriggerOperationException("trigger-not-found", "The trigger is unavailable in this scope.");
         var trigger = aggregate.Trigger;
@@ -83,13 +76,11 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
             trigger = new { trigger.Id, trigger.Name, trigger.TypeKey, trigger.SchemaVersion, trigger.Revision,
                 trigger.ConfigurationRevision, trigger.AssociationRevision, trigger.Configuration }
         }, new JsonSerializerOptions(Elsa.Serialization.Core.JsonBaseline.Options));
-        if (preparedAdmission is not null) envelope = PreparedStandaloneAdmission.Capture(envelope);
-        var source = new RuntimeStandaloneIngressSource(1, sourceId, sourceId, now, context.Scope.Persistence,
+        var source = new RuntimeStandaloneIngressSource(1, now, context.Scope.Persistence,
             context.Scope.TenantId, context.Partition, trigger.Id, trigger.Revision, trigger.AssociationRevision,
             producer.SourceFamily, signal.SourceKey, requestFingerprint, signal.PayloadSchema, envelope, policy, context.Actor);
-        if (preparedAdmission is not null && context.WaitCandidate is { } wait &&
-            (prepared?.SelectsDetachedWaits(source) != true || !PreparedStandaloneWaitCohort.HasEmptyWaitObservation(wait)))
-            throw new NotSupportedException("Prepared standalone admission requires an empty ordinary wait cohort for this source.");
+        if (context.WaitCandidate is { } wait && (!recipients.SelectsDetachedWaits(source) || !wait.HasNoObservedWaits))
+            throw new NotSupportedException("This source cannot resume waiting workflows together with the ones it starts.");
         var accepted = new List<RuntimeSubscriptionRecipient>();
         var refused = new List<RuntimeSubscriptionRefusal>();
         var observations = new List<RuntimeIngressTargetObservation>();
@@ -103,9 +94,7 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
                     ["grantId"] = subscription.Grant.Id, ["sourceFamily"] = producer.SourceFamily });
             string? reason = subscription.Grant is not { Status: TriggerGrantStatus.Granted } grant || grant.SourceTypeKey != trigger.TypeKey
                 ? "target-grant-revoked" : !target.Available ? target.Findings[0].Code : null;
-            if (reason is null && (preparedAdmission is not null
-                    ? target.Native is null || target.Material?.Model is not null
-                    : !runtimeTargets.TryGetValue(target.Model!.ModelKey, out var adapter) || !adapter.Supports(target.Native, target.Material?.Model)))
+            if (reason is null && (target.Native is null || target.Material?.Model is not null))
                 reason = "target-runtime-unavailable";
             if (reason is null && response is not null && !target.Model!.SupportsWorkflowOwnedHttpResponse)
                 reason = response.UnsupportedTarget;
@@ -114,7 +103,7 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
             WorkflowExecutableInputValidation? inputs = null;
             if (reason is null)
             {
-                inputs = await mapper.MapAsync(target.InputContract!, subscription.Mappings, envelope, target.Native is null ? TriggerInputSemantics.ModelOwned : TriggerInputSemantics.Native, ct);
+                inputs = await mapper.MapAsync(target.InputContract!, subscription.Mappings, envelope, TriggerInputSemantics.Native, ct);
                 if (!inputs.IsValid) reason = inputs.Findings.First().ReasonCode;
             }
             if (reason is null)
@@ -127,13 +116,11 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
             { refused.Add(new(subscription.Id, subscription.Revision, inputs is { IsValid: false } ? "Input" : "Admission", reason)); continue; }
             var identity = new RuntimeSubscriptionStartIdentity(1, context.Scope.Persistence, sourceId, subscription.Id);
             var recipient = new RuntimeSubscriptionRecipient(identity.Digest, subscription.Id, subscription.Revision, subscription.Grant!.Revision,
-                subscription.DefinitionId, target.Model!.ModelKey, target.Slot!.SlotId, target.Slot.Revision,
+                subscription.DefinitionId, target.Slot!.SlotId, target.Slot.Revision,
                 target.Slot.ActiveActivationId!, target.Identity, WorkflowExecutableSourceProvenance.From(target.Source!),
                 RuntimeIngressAdmission.ComputeInputContractFingerprint(target.InputContract!), subscription.MappingRevision, 1,
-                inputs!.NormalizedInputs, authority!, context.Scope.TenantId, context.Partition, identity,
-                target.Material?.Model?.Protocol, target.Material?.Model?.Profile,
-                target.Material?.Model is null ? null : target.Material.IncarnationId);
-            if (preparedAdmission is not null && prepared?.CanAdmit(source, recipient) != true)
+                inputs!.NormalizedInputs, authority!, context.Scope.TenantId, context.Partition, identity);
+            if (!recipients.CanAdmit(source, recipient))
             {
                 refused.Add(new(subscription.Id, subscription.Revision, "Admission", "target-runtime-unavailable"));
                 continue;
@@ -144,11 +131,11 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
             throw new StandaloneTriggerAdmissionRefusedException(accepted.Count == 0 ? "no-eligible-subscribers" : "all-subscribers-required", refused,
                 accepted.Select(recipient => recipient.SubscriptionId).ToArray());
         var selection = new RuntimeSubscriptionDelivery(1, sourceId, source.Fingerprint, context.Scope.Persistence,
-            accepted, refused, accepted.Select(x => new RuntimeRecipientProgress(x.RecipientId, RuntimeRecipientPhase.Pending)).ToArray());
-        var candidate = RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, selection,
-            RuntimePostCommitRetryPolicy.UntilAcknowledged(TimeSpan.FromSeconds(5)));
+            accepted, refused, accepted.Select(x => new RuntimeRecipientProgress(x.RecipientId, RuntimeRecipientPhase.Pending)).ToArray(),
+            waitCandidate: context.WaitCandidate);
+        var candidate = RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, selection);
         return new(context.Scope, trigger.Revision, candidate, observations)
-            { Reservation = context.Reservation, ScheduleClaim = context.ScheduleClaim, WaitCandidate = context.WaitCandidate };
+            { Reservation = context.Reservation, ScheduleClaim = context.ScheduleClaim };
     }
 
     private sealed record Submission(string Id, string Fingerprint, JsonElement Intent);

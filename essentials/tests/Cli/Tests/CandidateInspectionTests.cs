@@ -302,7 +302,7 @@ public sealed class CandidateInspectionTests
         var ambient = new Dictionary<string, string>
         {
             ["ConnectionStrings__DeclaredConnection"] = $"Data Source={ambientConnection}",
-            ["CShells__Shells__default__Features__RuntimeFaultStackTrace"] = "false"
+            ["CShells__Shells__default__Features__ModularityApi"] = "false"
         };
         var arguments = fixture.InspectionArguments("json", hostDirectory: fixture.WorkbenchHostDirectory,
             environmentInputPath: environmentPath);
@@ -586,7 +586,7 @@ public sealed class CandidateInspectionTests
         using var fixture = new CandidateInspectionFixture();
         await PrepareWorkbenchAcceptedAsync(fixture);
         var environmentPath = fixture.WriteEnvironmentInput(
-            ("CShells__Shells__default__Features__RuntimeFaultStackTrace", "false"));
+            ("CShells__Shells__default__Features__ModularityApi", "false"));
         var originalAcceptedPath = fixture.InputPath("accepted.json");
         var originalAcceptedBytes = File.ReadAllBytes(originalAcceptedPath);
         var authoredBeforeEdit = File.ReadAllBytes(fixture.InputPath("authored.json"));
@@ -605,7 +605,7 @@ public sealed class CandidateInspectionTests
         fixture.AssertInputsUnchanged();
 
         var authored = JsonNode.Parse(File.ReadAllText(fixture.InputPath("authored.json")))!.AsObject();
-        authored["remove"]!.AsArray().Add(CandidateInspectionFixture.WorkbenchRuntimeFaultStackTraceFeatureId);
+        authored["remove"]!.AsArray().Add(CandidateInspectionFixture.WorkbenchModularityApiFeatureId);
         File.WriteAllText(fixture.InputPath("authored.json"), authored.ToJsonString());
         Assert.False(authoredBeforeEdit.AsSpan().SequenceEqual(File.ReadAllBytes(fixture.InputPath("authored.json"))));
         var recoveredAcceptedPath = fixture.InputPath("accepted-recovered.json");
@@ -613,7 +613,7 @@ public sealed class CandidateInspectionTests
         Assert.Equal(ToolExitCode.Success, accepted.ExitCode);
         Assert.True(File.Exists(recoveredAcceptedPath));
         Assert.Equal(originalAcceptedBytes, File.ReadAllBytes(originalAcceptedPath));
-        Assert.DoesNotContain(CandidateInspectionFixture.WorkbenchRuntimeFaultStackTraceFeatureId,
+        Assert.DoesNotContain(CandidateInspectionFixture.WorkbenchModularityApiFeatureId,
             AcceptedFeatureIds(fixture, recoveredAcceptedPath));
         fixture.TrackAcceptedInput(recoveredAcceptedPath);
 
@@ -621,12 +621,12 @@ public sealed class CandidateInspectionTests
             "json", hostDirectory: fixture.WorkbenchHostDirectory, environmentInputPath: environmentPath,
             compositionPath: recoveredAcceptedPath));
         Assert.Equal(ToolExitCode.Success, recovered.ExitCode);
-        AssertWorkbenchResolution(recovered.Output, externalInputs: "supplied-intended", expectRuntimeFault: false);
+        AssertWorkbenchResolution(recovered.Output, externalInputs: "supplied-intended", expectModularityApi: false);
         Assert.DoesNotContain(CandidateInspectionFixture.PrivateEnvironmentCanary, recovered.Text, StringComparison.Ordinal);
         Assert.False(Directory.Exists(fixture.CandidateOutputDirectory));
 
         var requiredEdgeEnvironmentPath = fixture.WriteEnvironmentInput("required-edge-environment.json",
-            ("CShells__Shells__default__Features__RuntimeFaultStackTrace", "false"),
+            ("CShells__Shells__default__Features__ModularityApi", "false"),
             ("CShells__Shells__default__Features__DiagnosticsStructuredLogs", "false"));
         var requiredEdgeEnvironmentBytes = File.ReadAllBytes(requiredEdgeEnvironmentPath);
         var authoredForRequiredEdge = JsonNode.Parse(File.ReadAllText(fixture.InputPath("authored.json")))!.AsObject();
@@ -735,7 +735,6 @@ public sealed class CandidateInspectionTests
                 CandidateInspectionFixture.WorkbenchUserTaskArchiveFeatureId,
                 CandidateInspectionFixture.WorkbenchRuntimeArtifactsFeatureId,
                 CandidateInspectionFixture.WorkbenchTasksFeatureId,
-                CandidateInspectionFixture.WorkbenchRuntimeFaultStackTraceFeatureId,
                 CandidateInspectionFixture.StructuredLogsFeatureId,
                 CandidateInspectionFixture.StructuredLogsEfFeatureId
             }.Order(StringComparer.Ordinal),
@@ -749,7 +748,7 @@ public sealed class CandidateInspectionTests
                 "--output", fixture.InputPath(outputName)]);
 
     private static void AssertWorkbenchResolution(string output, string externalInputs,
-        string source = "captured-workbench-json-explicit-environment-v1", bool expectRuntimeFault = true,
+        string source = "captured-workbench-json-explicit-environment-v1", bool expectModularityApi = true,
         string expectedResource = CandidateInspectionFixture.PublicEnvironmentResource,
         string expectedConnection = CandidateInspectionFixture.PublicEnvironmentConnection)
     {
@@ -765,13 +764,12 @@ public sealed class CandidateInspectionTests
         Assert.Equal("unobserved", resolution.GetProperty("activation").GetString());
         var selection = resolution.GetProperty("selection");
         var effective = Strings(selection.GetProperty("effectiveFeatureIds"));
-        Assert.Contains(CandidateInspectionFixture.WorkbenchModularityApiFeatureId, effective);
         Assert.Contains(CandidateInspectionFixture.WorkbenchUserTasksRuntimeFeatureId, effective);
         Assert.Contains(CandidateInspectionFixture.WorkbenchUserTaskArchiveFeatureId, effective);
-        if (expectRuntimeFault)
-            Assert.Contains(CandidateInspectionFixture.WorkbenchRuntimeFaultStackTraceFeatureId, effective);
+        if (expectModularityApi)
+            Assert.Contains(CandidateInspectionFixture.WorkbenchModularityApiFeatureId, effective);
         else
-            Assert.DoesNotContain(CandidateInspectionFixture.WorkbenchRuntimeFaultStackTraceFeatureId, effective);
+            Assert.DoesNotContain(CandidateInspectionFixture.WorkbenchModularityApiFeatureId, effective);
         Assert.Contains(CandidateInspectionFixture.StructuredLogsFeatureId, effective);
         Assert.Contains(CandidateInspectionFixture.StructuredLogsEfFeatureId, effective);
         var participants = resolution.GetProperty("participants").EnumerateArray().ToArray();

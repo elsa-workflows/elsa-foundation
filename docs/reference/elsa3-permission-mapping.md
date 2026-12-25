@@ -12,7 +12,7 @@ Elsa 4 uses Elsa 3.9's shape. A permission is `{resource}:{verb}`:
 
 - `:` separates the resource from the verb. A permission has exactly one.
 - `/` separates a parent resource from a child resource, as in `workflows/runtime` and `workflows/runtime/javascript`.
-- `-` joins words inside one resource segment or one verb, as in `execution-evidence` and `inspect-values`.
+- `-` joins words inside one resource segment or one verb, as in `activity-executions` and `inspect-values`.
 - Resource segments and verbs are lowercase. Elsa 4 compares permissions case-insensitively, after Unicode NFC
   normalization, so `IDENTITY/USERS:READ` and `identity/users:read` are the same permission.
 
@@ -65,7 +65,6 @@ authorizes requests whether the grant reaches any registered permission.
 | Workflow runtime | `workflows/runtime:read`, `workflows/runtime:execute`, `workflows/runtime:manage`, `workflows/activity-executions:inspect`, `workflows/activity-executions:inspect-values`, `workflows/activity-executions:resolve-value-payloads` | `Elsa.Workflows.Runtime.Api` |
 | Runtime JavaScript | `workflows/runtime/javascript:execute` | `Elsa.Workflows.Runtime.JavaScript` |
 | Workflow dashboard | `workflows/dashboard:read` | `Elsa.Workflows.Dashboard` |
-| Execution evidence | `workflows/execution-evidence:read`, `workflows/execution-evidence:delete`, `workflows/execution-evidence:manage` | `Elsa.Workflows.ExecutionEvidence` |
 | Activity design | `activities/design:read`, `activities/design:manage`, `activities/design:author`, `activities/design/provider-payload:read` | `Elsa.Activities.Design.Api` |
 | BPMN interchange | `bpmn-interchange:read`, `bpmn-interchange:manage` | `Elsa.Activities.Bpmn.Interchange` |
 | Expressions | `expressions:read`, `expressions/javascript:render` | `Elsa.Expressions.Api`, `Elsa.Expressions.JavaScript.Rendering` |
@@ -75,9 +74,6 @@ authorizes requests whether the grant reaches any registered permission.
 | Studio preferences | `studio/preferences:read`, `studio/preferences:write`, `studio/preferences/defaults:manage` | `Elsa.Studio.Preferences.Api` |
 | Platform | `attention:read`, `api-capabilities:read`, `module-management:read`, `module-management:manage` | `Elsa.Attention.Api`, `Elsa.Api.Capabilities`, `Elsa.Modularity.Api` |
 | Extensions | `elsa3-import:read`, `elsa3-import:manage`, `extension-builder:read`, `extension-builder:manage`, `weaver:use`, `weaver/proposals:manage`, `weaver/audit:read` | `Elsa3.Activities.Design.Import`, `Elsa.ExtensionBuilder.Api`, `Elsa.Weaver.Api` |
-
-The execution evidence delete endpoint accepts `workflows/execution-evidence:delete` or
-`workflows/execution-evidence:manage`.
 
 Connections has no read or use permission of its own. Listing connections, their types and their metadata, never a
 secret value, requires `workflows/design:read` or `connections:manage`. Binding a connection in a workflow draft requires
@@ -239,7 +235,6 @@ specs. Each old name is reported by the startup warning if a stored role still h
 | `workflows.runtime.javascript.execute` | `workflows/runtime/javascript:execute` |
 | `workflows.activity-executions.inspect`, `.inspect-values`, `.resolve-value-payloads` | `workflows/activity-executions:inspect`, `:inspect-values`, `:resolve-value-payloads` |
 | `workflows.dashboard.read` | `workflows/dashboard:read` |
-| `execution-evidence.read`, `.delete`, `.manage` | `workflows/execution-evidence:read`, `:delete`, `:manage` |
 | `activity-design.read`, `activity-design.manage` | `activities/design:read`, `activities/design:manage` |
 | `activities.design.author` | `activities/design:author` |
 | `activities.design.provider-payload.read` | `activities/design/provider-payload:read` |

@@ -216,7 +216,16 @@ public sealed partial class InMemoryRecurringTriggerScheduleStore(TimeProvider? 
 
     public ValueTask<IReadOnlyCollection<RecurringTriggerOccurrenceClaim>> ClaimDueAsync(
         RecurringTriggerOccurrenceClaimRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) => ClaimDueAsync(request, static _ => true, cancellationToken);
+
+    public ValueTask<IReadOnlyCollection<RecurringTriggerOccurrenceClaim>> ClaimDueResourceOccurrencesAsync(
+        RecurringTriggerOccurrenceClaimRequest request,
+        CancellationToken cancellationToken = default) => ClaimDueAsync(request, static schedule => schedule.Resource is not null, cancellationToken);
+
+    private ValueTask<IReadOnlyCollection<RecurringTriggerOccurrenceClaim>> ClaimDueAsync(
+        RecurringTriggerOccurrenceClaimRequest request,
+        Func<RecurringTriggerSchedule, bool> selects,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
@@ -224,7 +233,7 @@ public sealed partial class InMemoryRecurringTriggerScheduleStore(TimeProvider? 
         lock (_syncRoot)
         {
             var claimable = _schedules.Values
-                .Where(schedule => schedule.IsActive && schedule.NextOccurrence <= request.Now && IsVisible(schedule.ScheduleId, request.Now))
+                .Where(schedule => schedule.IsActive && selects(schedule) && schedule.NextOccurrence <= request.Now && IsVisible(schedule.ScheduleId, request.Now))
                 .OrderBy(schedule => schedule.NextOccurrence)
                 .ThenBy(schedule => schedule.ScheduleId, StringComparer.Ordinal)
                 .Take(request.Limit)

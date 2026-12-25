@@ -1,5 +1,4 @@
 using Elsa.Events.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
@@ -11,19 +10,6 @@ public sealed record TriggerTargetModelDescriptor(string ModelKey, string? Proto
 public interface ITriggerTargetModelSource
 {
     IEnumerable<TriggerTargetModelDescriptor> GetModels();
-}
-
-/// <summary>Runtime delivery adapter, composed independently of authoring target discovery.</summary>
-public interface IStandaloneTriggerRuntimeTarget
-{
-    string ModelKey { get; }
-    bool Supports(WorkflowExecutable? nativeWorkflow, RuntimeModelMaterial? model);
-    ValueTask<RuntimeDispatchSeal> PrepareDispatchAsync(RuntimePostCommitOutboxItem source,
-        RuntimeSubscriptionRecipient recipient, CancellationToken cancellationToken = default);
-    ValueTask<RuntimeTargetAcceptanceReceipt?> ReconcileAsync(RuntimePostCommitOutboxItem source,
-        RuntimeSubscriptionRecipient recipient, RuntimeDispatchSeal seal, CancellationToken cancellationToken = default);
-    ValueTask DispatchAsync(RuntimePostCommitOutboxItem source, RuntimeSubscriptionRecipient recipient,
-        RuntimeDispatchSeal seal, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Sequential target metadata fan-in; one aggregator owns contribution collection.</summary>

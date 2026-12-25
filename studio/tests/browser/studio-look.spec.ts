@@ -15,7 +15,7 @@ async function openScreen(page: Page, screen: string, width = 1440) {
   if (screen === "appearance") await expect(page.getByRole("radiogroup", { name: "Mode", exact: true })).toBeVisible();
   if (screen === "list") await expect(page.getByRole("table", { name: "Workflow definitions", exact: true })).toBeVisible();
   if (screen === "runs") await expect(page.getByRole("table").first()).toBeVisible();
-  if (screen === "templates") await expect(page.getByRole("heading", { name: "Workflow templates", exact: true, level: 2 })).toBeVisible();
+  if (screen === "templates") await expect(page.getByRole("heading", { name: "Workflow templates", level: 2, exact: true })).toBeVisible();
   if (screen === "logs") {
     await page.getByRole("row", { name: /Select Information structured log/ }).first().click();
     await expect(page.getByRole("complementary", { name: "Structured log details", exact: true })).toContainText("Request received");

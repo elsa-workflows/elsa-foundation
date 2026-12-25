@@ -19,6 +19,42 @@
   font-size: var(--studio-body-size);
 }
 
+/* The field labels stand on the top border of their fields. */
+.studio-advanced-section .studio-collection-toolbar {
+  margin-block-start: var(--studio-space-2);
+}
+
+.studio-collection-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--studio-space-2);
+}
+
+.studio-collection-selectable {
+  display: flex;
+  align-items: center;
+  gap: var(--studio-space-2);
+}
+
+.studio-collection-select {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--studio-accent);
+}
+
+.studio-collection-results tr[aria-selected="true"] {
+  background: var(--studio-row-selected);
+  box-shadow: inset 3px 0 0 var(--studio-selection-mark);
+}
+
+th > .studio-collection-select {
+  margin-inline-end: var(--studio-space-2);
+  vertical-align: middle;
+}
+
 .studio-collection-results :is(th, td)[data-kind="number"] {
   text-align: end;
   font-variant-numeric: tabular-nums;

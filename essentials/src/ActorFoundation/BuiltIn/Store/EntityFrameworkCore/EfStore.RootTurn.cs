@@ -92,9 +92,9 @@ public sealed partial class EfStore
         RequireQualifiedRootWriter();
         if (current is not { Revision: >= 1, Status: InstanceStatus.Running, Actor.Creation: 1 } ||
             new InstanceRef(current.Actor.Id).Partition != fence.Partition ||
-            status is not (InstanceStatus.Running or InstanceStatus.Finished) &&
-                !(status == InstanceStatus.Faulted) &&
-                !(status == InstanceStatus.Cancelled))
+            // An operator's command has one outcome: a Terminate ends the root Cancelled, a Suspend or Resume leaves it Running.
+            operatorTermination && status != InstanceStatus.Cancelled ||
+            operatorSuspension is not null && status != InstanceStatus.Running)
             throw new ArgumentException("Invalid running root or target disposition.", nameof(current));
         if (status != InstanceStatus.Running && journal is null)
             throw new ArgumentException("A terminal public root requires its journal entry.", nameof(journal));

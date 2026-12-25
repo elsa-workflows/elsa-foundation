@@ -4,7 +4,6 @@ These hash recipes freeze at Elsa 4's first stable release. Regeneration is evid
 not permission to change identity without an explicit migration decision.
 """
 from pathlib import Path
-import base64
 import hashlib
 import importlib.util
 import json
@@ -12,10 +11,6 @@ import json
 spec = importlib.util.spec_from_file_location('canonical_fixture', Path(__file__).with_name('generate-variable-hash-vectors.py'))
 helper = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(helper)
-
-
-def opaque(text):
-    return base64.b64encode(text.encode('utf-16-le', errors='surrogatepass')).decode()
 
 
 def pin(value):
@@ -73,70 +68,6 @@ def generate():
                             nodes=[node], inputContract=dict(version=1, inputs=[]), dependencies=[])
             vectors.append(dict(family='flag', key=key, value=text, nodeFrame=node_frame,
                                 nodeSha256=hashlib.sha256(node_frame.encode()).hexdigest(), **pin(behavior)))
-
-    cases = [('spelling-a', '{ "total":1.0,"name":"Ren\\u00e9" }'),
-             ('spelling-b', '{"name":"René","total":1e0}'),
-             ('empty', '{}'), ('present-null', '{"x":null}'),
-             ('array-forward', '{"x":[1,2]}'), ('array-reverse', '{"x":[2,1]}'),
-             ('large-a', '{"x":9007199254740993}'), ('large-b', '{"x":9007199254740992}'),
-             ('inline-null', 'null'), ('none', None), ('external', None),
-             ('opaque-a', 'null'), ('opaque-b', 'null')]
-    for name, raw in cases:
-        external = name == 'external'
-        metadata = {opaque('tenant\ud800'): opaque('value\ud800' if name == 'opaque-a' else 'value\ud801')} if name.startswith('opaque-') else {}
-        value = dict(durableValueId=opaque('durable'), workflowExecutionId=opaque('workflow'), valueId=opaque('output:Value'),
-                     type=dict(kind=opaque('Any'), id=opaque('Single'), schema=None),
-                     lifecycle='None' if name == 'none' else 'Instance',
-                     storage='None' if name == 'none' else 'External' if external else 'Inline',
-                     inlineValue=None if raw is None else helper.load_json(raw),
-                     externalReference=dict(storageProfile=opaque('store'), locator=opaque('locator'), metadata={opaque('region'): opaque('west')}) if external else None,
-                     sourceActivityExecutionId=None, capturedAt='1970-01-01T00:00:00+00:00', metadata=metadata)
-        changes = dict(workflowExecution=None, scheduler=None, activityExecutions=[], activityExecutionInspections=[], bookmarks=[],
-                       durableValues=[dict(stateId=opaque('durable'), operation='Upsert', state=value, metadata={})],
-                       incidents=[], operational=[], workflowDispatches=[], workflowDispatchCancellations=[], activityScopeCleanups=[],
-                       consumedSchedulerWorkItems=[], alterationJobTerminalChange=None,
-                       backgroundActivityWork=dict(admissions=[], acceptances=[], cancellations=[]), postCommitOutbox=[])
-        commit = dict(commitId=opaque('commit'), checkpoint=dict(checkpointId=opaque('checkpoint'), name=opaque('test'),
-                      workflowExecutionId=opaque('workflow'), occurredAt='1970-01-01T00:00:00+00:00', activityExecutionIds=[], metadata={}),
-                      stateChanges=changes, postCommitIntents=[], metadata={})
-        vectors.append(dict(family='durable-checkpoint', name=name, payload=raw, **pin(commit)))
-
-    cases = [
-        ('effects-a', 'workflowStateEffects', '[ "outputs", "instanceName" ]'),
-        ('effects-b', 'workflowStateEffects', '["outputs","instanceName"]'),
-        ('effects-order', 'workflowStateEffects', '["instanceName","outputs"]'),
-        ('effects-null', 'workflowStateEffects', 'null'),
-        ('effects-missing', 'workflowStateEffects', None),
-        ('receipts-a', 'workflowStateEffectReceipts', '[{"AttemptId":"Ren\\u00e9","Transition":"Completion","future":9007199254740993}]'),
-        ('receipts-b', 'workflowStateEffectReceipts', '[ { "future":9007199254740993,"Transition":"Completion","AttemptId":"René"} ]'),
-        ('receipts-number', 'workflowStateEffectReceipts', '[{"AttemptId":"René","Transition":"Completion","future":9007199254740992}]'),
-        ('receipts-null', 'workflowStateEffectReceipts', '[{"AttemptId":null}]'),
-        ('receipts-missing', 'workflowStateEffectReceipts', '[{}]'),
-        ('ordinary-a', 'ordinary', '{}'), ('ordinary-b', 'ordinary', '{ }')]
-    for name, key, raw in cases:
-        metadata = {opaque('identity\ud800'): opaque('value\ud801')}
-        if raw is not None:
-            metadata[opaque(key)] = opaque(raw) if key == 'ordinary' else helper.load_json(raw)
-        state = dict(execution={key: opaque(value) for key, value in dict(activityExecutionId='activity', workflowExecutionId='workflow',
-                     executableNodeId='node', authoredActivityId='authored', activityType='test.activity', activityTypeVersion='1').items()},
-                     status='Completed', subStatus=None, executionSequence=1, scheduledAt='1970-01-01T00:00:00+00:00', startedAt=None,
-                     completedAt=None, schedulingActivityExecutionId=None, parentActivityExecutionId=None, branchId=None, iterationId=None,
-                     provenance=dict(parentActivityExecutionId=None, schedulingActivityExecutionId=None, schedulingWorkflowExecutionId=None,
-                                     branchId=None, iterationId=None, executionPathId=None, executionScopeId=None, schedulingCause=None, metadata={}, attempt=None),
-                     callStackDepth=None, bookmarkIds=[], incidentIds=[], faultCount=0, aggregateFaultCount=0, metadata=metadata,
-                     documentVersion=3, contractIdentity=None, inputSnapshot=None, attempts=None, privateState=None, completion=None, fault=None,
-                     triggerRegistrations=None, triggerDeliveries=None, valueFlowCompatibility=None, executionScopeId=None, attempt=None,
-                     supersededByActivityExecutionId=None, supersededAt=None, invocationId=opaque('activity'), enclosingExecutionScopeId=None,
-                     variableFrame=None, iterationVariableFrame=None, iterationFrameRequest=None)
-        changes = dict(workflowExecution=None, scheduler=None,
-                       activityExecutions=[dict(stateId=opaque('activity'), operation='Upsert', state=state, metadata={})],
-                       activityExecutionInspections=[], bookmarks=[], durableValues=[], incidents=[], operational=[], workflowDispatches=[],
-                       workflowDispatchCancellations=[], activityScopeCleanups=[], consumedSchedulerWorkItems=[], alterationJobTerminalChange=None,
-                       backgroundActivityWork=dict(admissions=[], acceptances=[], cancellations=[]), postCommitOutbox=[])
-        commit = dict(commitId=opaque('commit'), checkpoint=dict(checkpointId=opaque('checkpoint'), name=opaque('test'),
-                      workflowExecutionId=opaque('workflow'), occurredAt='1970-01-01T00:00:00+00:00', activityExecutionIds=[], metadata={}),
-                      stateChanges=changes, postCommitIntents=[], metadata={})
-        vectors.append(dict(family='activity-metadata', name=name, key=key, payload=raw, revision=pin(state), **pin(commit)))
 
     def template_root(metadata, payload=None, child=None, contract=None):
         parent = child is not None

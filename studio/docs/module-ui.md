@@ -176,9 +176,10 @@ another way passes the same props.
 | `kind: "status"` on a column | The state of the item. It stays beside the name on a phone. |
 | `kind: "number"` on a column | Amounts, aligned right. |
 | `priority: "low"` on a column | Details that may disappear when the list is narrow. Show them after opening the item. |
-| `filters` | Exact choices such as a type or status. Let the server apply them, so that they cover every item and not only the loaded ones. |
+| `filters` | Exact choices such as a type or status, as `options`. Use `input` for a value the user types, such as an ID or a date, and `control` for a picker of your own. Mark filters that few users need `advanced` to put them under More filters. Let the server apply them, so that they cover every item and not only the loaded ones. |
 | `views` | Two to five named parts of the list, such as "Mine" and "All". Start with the first one, and keep the search and filters when the view changes. |
-| `rowActions` | The actions on one item, such as `{ id: "delete", label: "Delete", destructive: true, onSelect: remove }`. |
+| `rowActions` | The actions on one item, such as `{ id: "delete", label: "Delete", destructive: true, onSelect: remove }`. The page keeps the keyboard focus in the list when an action removes the row. |
+| `selection` | Acting on several items at once, such as deleting them. `actions` are the buttons shown while items are selected. Clear the selection when the search, filters or view change, so that nobody acts on items they no longer see. |
 | `paging` | A list that the server returns in parts: the total if the server tells it and, while there is more, `onLoadMore`. Append the next items to `items`, and load as many parts again on a refresh. |
 | `truncated` | The server returned only the first items and has no next part. |
 | `notice` | Feedback on the last action on an item, above the list. The page scrolls to it when it appears, so name the item and leave `notice` out while there is none. Clear it when the next action starts, or a second failure stays out of view. |
