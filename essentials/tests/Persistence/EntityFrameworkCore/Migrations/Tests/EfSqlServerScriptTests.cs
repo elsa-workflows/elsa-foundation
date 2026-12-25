@@ -39,7 +39,7 @@ public sealed class EfSqlServerScriptTests
     {
         var generated = $"{History}GO\n\nBEGIN TRANSACTION;\nfirst;\nCOMMIT;\nGO\n\n";
 
-        Assert.Equal(Rewrite(generated), EfSqlServerScript.Rewrite("Module", Windows(generated), Windows(History)));
+        Assert.Equal(Rewrite(generated), EfSqlServerScript.Rewrite("Module", Windows(generated), Windows(History), precondition: null));
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class EfSqlServerScriptTests
         Assert.Contains("'Module'", refusal.Message, StringComparison.Ordinal);
     }
 
-    private static string Rewrite(string script) => EfSqlServerScript.Rewrite("Module", script, History);
+    private static string Rewrite(string script) => EfSqlServerScript.Rewrite("Module", script, History, precondition: null);
 
     private static string Windows(string text) => text.Replace("\n", "\r\n", StringComparison.Ordinal);
 }

@@ -1,17 +1,16 @@
 using System.Collections.Concurrent;
-using System.Data.Common;
 using System.Diagnostics;
+using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.Tooling;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
-using Testcontainers.PostgreSql;
 using Xunit;
 
 namespace Elsa.ActorFoundation.Store.Schema.Tests;
@@ -20,18 +19,16 @@ namespace Elsa.ActorFoundation.Store.Schema.Tests;
 /// <c>dotnet elsa persistence</c> on the engine's store (#6906). The command migrates without the engine's own start, so it has to
 /// refuse a store of another Elsa preview by itself, before it changes anything.
 /// </summary>
-public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers servers) : IClassFixture<PersistenceCommandTests.Servers>
+[Collection(nameof(TestServers))]
+public sealed class PersistenceCommandTests(TestServers servers)
 {
     private const string Module = ActorFoundationEfModule.ModuleName;
-    private const string OtherInitial = "20000101000000_Initial";
-    private static readonly string History = ActorFoundationEfModule.HistoryTableName;
 
-    private const string NoHistory = "no history", OtherHistory = "other history", OtherVersion = "other version", NoVersion = "no version",
-        NewerVersion = "newer migration and version";
+    public static IEnumerable<object[]> Providers => TestServers.Providers.Select(provider => new object[] { provider });
 
     public static IEnumerable<object[]> IncompatibleStores =>
-        from provider in new[] { "Sqlite", "PostgreSql" }
-        from difference in new[] { NoHistory, OtherHistory, OtherVersion, NoVersion, NewerVersion }
+        from provider in TestServers.Providers
+        from difference in StoreDamage.All
         select new object[] { provider, difference };
 
     [SkippableTheory]
@@ -84,8 +81,7 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
     }
 
     [SkippableTheory]
-    [InlineData("Sqlite")]
-    [InlineData("PostgreSql")]
+    [MemberData(nameof(Providers))]
     public async Task Apply_creates_a_new_store_and_accepts_it_again(string provider)
     {
         var database = await servers.CreateAsync(provider);
@@ -93,7 +89,7 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
 
         var first = await RunAsync("apply", database);
         // The log sees the statements that create tables, so an empty one elsewhere means that none ran.
-        Assert.Contains(commands.Changes, statement => statement.Contains($"CREATE TABLE {(provider == "PostgreSql" ? "elsa_engine_store_version" : "\"elsa_engine_store_version\"")}", StringComparison.Ordinal));
+        Assert.Contains(commands.Changes, statement => Regex.IsMatch(statement, @"CREATE TABLE \W?elsa_engine_store_version"));
         var created = await database.DescribeAsync();
         var second = await RunAsync("apply", database);
 
@@ -106,16 +102,37 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
         Assert.Equal(EfToolingExitCode.Success, (await RunAsync("validate", database)).ExitCode);
     }
 
+    /// <summary>MySQL shows others a migration that is half applied: the version marker comes before the migration's history row.</summary>
     [SkippableTheory]
-    [InlineData("Sqlite")]
-    [InlineData("PostgreSql")]
+    [MemberData(nameof(Providers))]
+    public async Task A_host_that_starts_while_another_one_migrates_waits_for_it(string provider)
+    {
+        var database = await servers.CreateAsync(provider);
+        Task<(int ExitCode, JsonElement Response)>? second = null;
+        using var commands = new CommandLog(database.Name, statement =>
+        {
+            if (second is not null || !statement.Contains("INDEX", StringComparison.Ordinal) || !statement.StartsWith("CREATE", StringComparison.Ordinal)) return;
+            second = Task.Run(() => RunAsync("apply", database));
+            // Holds the migration here long enough for the other host to look at the store.
+            Thread.Sleep(TimeSpan.FromSeconds(2));
+        });
+
+        var first = await RunAsync("apply", database);
+
+        Assert.Equal(EfToolingExitCode.Success, first.ExitCode);
+        var (exitCode, response) = await second!;
+        Assert.True(exitCode == EfToolingExitCode.Success, response.GetRawText());
+    }
+
+    [SkippableTheory]
+    [MemberData(nameof(Providers))]
     public async Task Apply_ignores_the_migration_history_of_another_module(string provider)
     {
         var database = await servers.CreateAsync(provider);
         var other = EfMigrationsHistory.TableName("SomeoneElse");
         await database.ExecuteAsync($"""
             CREATE TABLE "{other}" ("MigrationId" varchar(150) NOT NULL PRIMARY KEY, "ProductVersion" varchar(32) NOT NULL);
-            INSERT INTO "{other}" VALUES ('{OtherInitial}', '10.0.0');
+            INSERT INTO "{other}" VALUES ('{StoreDamage.OtherInitial}', '10.0.0');
             CREATE TABLE "Orders" ("Id" integer NOT NULL PRIMARY KEY);
             """);
 
@@ -123,13 +140,12 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
 
         Assert.Equal(EfToolingExitCode.Success, exitCode);
         Assert.Single(Applied(response));
-        Assert.Equal([OtherInitial], await database.RowsAsync($"""SELECT "MigrationId" FROM "{other}" """));
+        Assert.Equal([StoreDamage.OtherInitial], await database.RowsAsync($"""SELECT "MigrationId" FROM "{other}" """));
         Assert.Contains("Orders", await database.DescribeAsync());
     }
 
     [SkippableTheory]
-    [InlineData("Sqlite")]
-    [InlineData("PostgreSql")]
+    [MemberData(nameof(Providers))]
     public async Task Validate_still_reports_the_pending_migration_of_an_empty_database(string provider)
     {
         var database = await servers.CreateAsync(provider);
@@ -145,16 +161,15 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
 
     /// <summary>The engine has one migration today. Two of the test's own stand in for a build that adds one.</summary>
     [SkippableTheory]
-    [InlineData("Sqlite")]
-    [InlineData("PostgreSql")]
+    [MemberData(nameof(Providers))]
     public async Task A_later_migration_of_the_same_history_is_applied(string provider)
     {
         var database = await servers.CreateAsync(provider);
         await database.ExecuteAsync($"""
             CREATE TABLE "elsa_engine_store_version" ("Id" integer NOT NULL PRIMARY KEY, "StoreSchema" integer NOT NULL, "MessageProtocol" integer NOT NULL, "JournalCodec" integer NOT NULL);
             INSERT INTO "elsa_engine_store_version" VALUES (1, {ActorFoundationEfModule.StoreSchema}, {ActorFoundationEfModule.MessageProtocol}, {ActorFoundationEfModule.JournalCodec});
-            CREATE TABLE "{History}" ("MigrationId" varchar(150) NOT NULL PRIMARY KEY, "ProductVersion" varchar(32) NOT NULL);
-            INSERT INTO "{History}" VALUES ('{TestMigrations.Initial}', '10.0.0');
+            CREATE TABLE "{ActorFoundationEfModule.HistoryTableName}" ("MigrationId" varchar(150) NOT NULL PRIMARY KEY, "ProductVersion" varchar(32) NOT NULL);
+            INSERT INTO "{ActorFoundationEfModule.HistoryTableName}" VALUES ('{TestMigrations.Initial}', '10.0.0');
             """);
         await using var context = TestMigrations.Open(provider, database.ConnectionString);
 
@@ -165,12 +180,11 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
     }
 
     [SkippableTheory]
-    [InlineData("Sqlite")]
-    [InlineData("PostgreSql")]
+    [MemberData(nameof(Providers))]
     public async Task Cancelling_during_the_check_cancels_the_command(string provider)
     {
         var database = await servers.CreateAsync(provider);
-        await CreateIncompatibleAsync(database, OtherVersion);
+        await CreateIncompatibleAsync(database, StoreDamage.OtherVersion);
         using var cancellation = new CancellationTokenSource();
         using var commands = new CommandLog(database.Name, statement =>
         {
@@ -185,19 +199,33 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
 
     /// <summary>A rolling upgrade: the first new host has migrated, and hosts of this build start again beside it.</summary>
     [SkippableTheory]
-    [InlineData("Sqlite")]
-    [InlineData("PostgreSql")]
+    [MemberData(nameof(Providers))]
     public async Task A_newer_migration_that_keeps_the_version_is_accepted(string provider)
     {
         var database = await servers.CreateAsync(provider);
         Assert.Equal(EfToolingExitCode.Success, (await RunAsync("apply", database)).ExitCode);
-        await database.ExecuteAsync(NewerMigration);
+        await database.ExecuteAsync(StoreDamage.NewerMigration);
 
         Assert.Equal(EfToolingExitCode.Success, (await RunAsync("validate", database)).ExitCode);
         var (exitCode, response) = await RunAsync("apply", database);
 
         Assert.Equal(EfToolingExitCode.Success, exitCode);
         Assert.Empty(Applied(response));
+    }
+
+    [SkippableTheory]
+    [InlineData("apply")]
+    [InlineData("validate")]
+    public async Task SQL_Server_without_read_committed_snapshot_is_refused_with_the_command_that_turns_it_on(string command)
+    {
+        var database = await servers.CreateAsync("SqlServer");
+        await database.ExecuteAsync($"ALTER DATABASE [{database.Name}] SET READ_COMMITTED_SNAPSHOT OFF");
+
+        var (exitCode, response) = await RunAsync(command, database);
+
+        Assert.NotEqual(EfToolingExitCode.Success, exitCode);
+        Assert.Contains($"ALTER DATABASE [{database.Name}] SET READ_COMMITTED_SNAPSHOT ON;", response.GetRawText(), StringComparison.Ordinal);
+        Assert.Empty(await database.DescribeAsync());
     }
 
     /// <summary>PostgreSQL creates tables in the first schema of the search path, and finds existing ones in any of them.</summary>
@@ -219,7 +247,7 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
     {
         const string schema = "Engine";
         var database = await servers.CreateAsync("PostgreSql");
-        await CreateIncompatibleAsync(database, OtherVersion);
+        await CreateIncompatibleAsync(database, StoreDamage.OtherVersion);
         var before = await database.DescribeAsync();
 
         Assert.Equal(EfToolingExitCode.NegativeResult, (await RunAsync("validate", database, schema: schema)).ExitCode);
@@ -233,43 +261,31 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
 
     [SkippableTheory]
     [InlineData(null, EfToolingExitCode.Success)]
-    [InlineData(OtherVersion, EfToolingExitCode.NegativeResult)]
+    [InlineData(StoreDamage.OtherVersion, EfToolingExitCode.NegativeResult)]
     public async Task Validate_judges_the_store_that_a_later_schema_holds(string? difference, int expected)
     {
         var database = await servers.CreateAsync("PostgreSql");
         Assert.Equal(EfToolingExitCode.Success, (await RunAsync("apply", database)).ExitCode);
-        await database.ExecuteAsync("CREATE SCHEMA engine;" + (difference is null ? "" : Change(difference)));
+        await database.ExecuteAsync("CREATE SCHEMA engine;" + (difference is null ? "" : StoreDamage.Sql(difference)));
 
         Assert.Equal(expected, (await RunAsync("validate", InEngineSchema(database))).ExitCode);
     }
 
-    private static Database InEngineSchema(Database database) =>
+    private static TestDatabase InEngineSchema(TestDatabase database) =>
         database with { ConnectionString = new NpgsqlConnectionStringBuilder(database.ConnectionString) { SearchPath = "engine,public" }.ConnectionString };
 
     /// <summary>A store of this build with one difference that another build, or damage, would leave.</summary>
-    private static async Task CreateIncompatibleAsync(Database database, string difference)
+    private static async Task CreateIncompatibleAsync(TestDatabase database, string difference)
     {
         Assert.Equal(EfToolingExitCode.Success, (await RunAsync("apply", database)).ExitCode);
-        await database.ExecuteAsync(Change(difference));
+        await database.ExecuteAsync(StoreDamage.Sql(difference));
     }
-
-    private static readonly string NewerMigration = $"""INSERT INTO "{History}" VALUES ('20990101000000_Newer', '10.0.0');""";
-
-    private static string Change(string difference) => difference switch
-    {
-        NoHistory => $"""DROP TABLE "{History}" """,
-        OtherHistory => $"""UPDATE "{History}" SET "MigrationId" = '{OtherInitial}'""",
-        OtherVersion => """UPDATE "elsa_engine_store_version" SET "MessageProtocol" = "MessageProtocol" - 1""",
-        NoVersion => """DELETE FROM "elsa_engine_store_version" """,
-        NewerVersion => NewerMigration + """UPDATE "elsa_engine_store_version" SET "MessageProtocol" = "MessageProtocol" + 1""",
-        _ => throw new ArgumentOutOfRangeException(nameof(difference), difference, null)
-    };
 
     private static string[] Applied(JsonElement response) =>
         [.. response.GetProperty("apply").GetProperty("modules").EnumerateArray().Single().GetProperty("applied").EnumerateArray().Select(id => id.GetString()!)];
 
     /// <summary>Runs the command as the CLI's worker does: a request in, a response and its exit code out.</summary>
-    private static async Task<(int ExitCode, JsonElement Response)> RunAsync(string command, Database database, CancellationToken token = default,
+    private static async Task<(int ExitCode, JsonElement Response)> RunAsync(string command, TestDatabase database, CancellationToken token = default,
         string? schema = null)
     {
         using var request = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(new
@@ -328,91 +344,30 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
             foreach (var subscription in subscriptions) subscription.Dispose();
         }
     }
+}
 
-    /// <param name="Name">Unique. Its connections report it as their database, or within their data source on SQLite.</param>
-    public sealed record Database(string Provider, string ConnectionString, string Name, string? Secret)
+/// <summary>What another build of Elsa, or damage, would leave in a store. The SQL runs on every database.</summary>
+internal static class StoreDamage
+{
+    public const string OtherInitial = "20000101000000_Initial";
+    public const string NoHistory = "no history", OtherHistory = "other history", OtherVersion = "other version", NoVersion = "no version",
+        NewerVersion = "newer migration and version";
+
+    public static readonly string[] All = [NoHistory, OtherHistory, OtherVersion, NoVersion, NewerVersion];
+
+    private static readonly string History = ActorFoundationEfModule.HistoryTableName;
+
+    public static readonly string NewerMigration = $"""INSERT INTO "{History}" VALUES ('20990101000000_Newer', '10.0.0');""";
+
+    public static string Sql(string difference) => difference switch
     {
-        private bool IsSqlite => Provider == "Sqlite";
-
-        /// <summary>The tables and the engine's migration history.</summary>
-        public async Task<string[]> DescribeAsync()
-        {
-            var tables = await RowsAsync(IsSqlite ? "SELECT name FROM sqlite_schema WHERE type = 'table'" : "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public'");
-            var history = tables.Contains(History) ? await RowsAsync($"""SELECT "MigrationId" FROM "{History}" """) : [];
-            return [.. tables.Concat(history).Order(StringComparer.Ordinal)];
-        }
-
-        public async Task ExecuteAsync(string sql)
-        {
-            await using var connection = await OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            await command.ExecuteNonQueryAsync();
-        }
-
-        public async Task<string[]> RowsAsync(string sql)
-        {
-            await using var connection = await OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            await using var reader = await command.ExecuteReaderAsync();
-            var rows = new List<string>();
-            while (await reader.ReadAsync()) rows.Add(reader.GetString(0));
-            return [.. rows];
-        }
-
-        private async Task<DbConnection> OpenAsync()
-        {
-            DbConnection connection = IsSqlite ? new SqliteConnection(ConnectionString) : new NpgsqlConnection(ConnectionString);
-            await connection.OpenAsync();
-            return connection;
-        }
-    }
-
-    /// <summary>A new database for each test, on one PostgreSQL server that starts with the first test that needs it.</summary>
-    public sealed class Servers : IAsyncLifetime
-    {
-        private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("elsa-persistence-command-");
-        private PostgreSqlContainer? container;
-
-        public Task InitializeAsync() => Task.CompletedTask;
-
-        public async Task DisposeAsync()
-        {
-            folder.Delete(recursive: true);
-            if (container is not null) await container.DisposeAsync();
-        }
-
-        public async Task<Database> CreateAsync(string provider)
-        {
-            var name = "store_" + Guid.NewGuid().ToString("N");
-            if (provider == "Sqlite")
-            {
-                var path = Path.Combine(folder.FullName, name + ".db");
-                return new(provider, $"Data Source={path};Pooling=False", name, Secret: null);
-            }
-
-            var server = new NpgsqlConnectionStringBuilder((container ??= await StartAsync()).GetConnectionString()) { Pooling = false };
-            var secret = server.Password!;
-            await new Database(provider, server.ConnectionString, server.Database!, secret).ExecuteAsync($"CREATE DATABASE {name}");
-            server.Database = name;
-            return new(provider, server.ConnectionString, name, secret);
-        }
-
-        private static async Task<PostgreSqlContainer> StartAsync()
-        {
-            try
-            {
-                var started = new PostgreSqlBuilder("postgres:17-alpine").WithPassword(Guid.NewGuid().ToString("N")).Build();
-                await started.StartAsync();
-                return started;
-            }
-            catch (Exception exception) when (Environment.GetEnvironmentVariable("ELSA_ACTOR_FOUNDATION_REQUIRE_POSTGRES") is not ("1" or "true"))
-            {
-                throw new SkipException($"PostgreSQL unavailable: {exception.Message}");
-            }
-        }
-    }
+        NoHistory => $"""DROP TABLE "{History}" """,
+        OtherHistory => $"""UPDATE "{History}" SET "MigrationId" = '{OtherInitial}'""",
+        OtherVersion => """UPDATE "elsa_engine_store_version" SET "MessageProtocol" = "MessageProtocol" - 1""",
+        NoVersion => """DELETE FROM "elsa_engine_store_version" """,
+        NewerVersion => NewerMigration + """UPDATE "elsa_engine_store_version" SET "MessageProtocol" = "MessageProtocol" + 1""",
+        _ => throw new ArgumentOutOfRangeException(nameof(difference), difference, null)
+    };
 }
 
 /// <summary>A first migration that a store already has, and a later one that it does not.</summary>
@@ -420,14 +375,19 @@ internal static class TestMigrations
 {
     public const string Initial = "20260101000000_Initial", Later = "20260101000001_Later";
 
-    public static ActorFoundationDbContext Open(string provider, string connectionString) => provider == "Sqlite"
-        ? new ActorFoundationSqliteDbContext(Bind<ActorFoundationSqliteDbContext>(provider, connectionString))
-        : new ActorFoundationPostgreSqlDbContext(Bind<ActorFoundationPostgreSqlDbContext>(provider, connectionString));
+    public static ActorFoundationDbContext Open(string provider, string connectionString, Assembly? migrations = null) => provider switch
+    {
+        "Sqlite" => new ActorFoundationSqliteDbContext(Bind<ActorFoundationSqliteDbContext>(provider, connectionString, migrations)),
+        "PostgreSql" => new ActorFoundationPostgreSqlDbContext(Bind<ActorFoundationPostgreSqlDbContext>(provider, connectionString, migrations)),
+        "SqlServer" => new ActorFoundationSqlServerDbContext(Bind<ActorFoundationSqlServerDbContext>(provider, connectionString, migrations)),
+        _ => new ActorFoundationMySqlDbContext(Bind<ActorFoundationMySqlDbContext>(provider, connectionString, migrations))
+    };
 
-    private static DbContextOptions<TContext> Bind<TContext>(string provider, string connectionString) where TContext : DbContext
+    private static DbContextOptions<TContext> Bind<TContext>(string provider, string connectionString, Assembly? migrations) where TContext : DbContext
     {
         var builder = new DbContextOptionsBuilder<TContext>();
-        EfRelationalProviderBinding.UseMigrationsFrom(builder, provider, connectionString, ActorFoundationEfModule.HistoryTableName, typeof(TestMigrations).Assembly);
+        EfRelationalProviderBinding.UseMigrationsFrom(builder, provider, connectionString, ActorFoundationEfModule.HistoryTableName,
+            migrations ?? typeof(TestMigrations).Assembly);
         return builder.Options;
     }
 }
@@ -459,3 +419,15 @@ public sealed class PostgreSqlTestInitialMigration : TestInitialMigration;
 
 [DbContext(typeof(ActorFoundationPostgreSqlDbContext)), Migration(TestMigrations.Later)]
 public sealed class PostgreSqlTestLaterMigration : TestLaterMigration;
+
+[DbContext(typeof(ActorFoundationSqlServerDbContext)), Migration(TestMigrations.Initial)]
+public sealed class SqlServerTestInitialMigration : TestInitialMigration;
+
+[DbContext(typeof(ActorFoundationSqlServerDbContext)), Migration(TestMigrations.Later)]
+public sealed class SqlServerTestLaterMigration : TestLaterMigration;
+
+[DbContext(typeof(ActorFoundationMySqlDbContext)), Migration(TestMigrations.Initial)]
+public sealed class MySqlTestInitialMigration : TestInitialMigration;
+
+[DbContext(typeof(ActorFoundationMySqlDbContext)), Migration(TestMigrations.Later)]
+public sealed class MySqlTestLaterMigration : TestLaterMigration;
