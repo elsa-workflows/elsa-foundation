@@ -7,7 +7,7 @@ This guide covers incident and activity evidence in the Workflows module's run h
 The **Needs attention** view of the Runs page answers one question: which runs are waiting for a person. The server decides this, and it lists two kinds of runs:
 
 - runs that faulted;
-- runs that are still running, with a failed activity that somebody can retry. These carry **Retry needed** beside their status.
+- runs that are still running, with a failed activity that somebody can retry. These carry **Retry needed** beside their status. The run's page has a button at the top that retries all of them; the run ends only once each is retried, or when somebody cancels it.
 
 A run that completed despite an incident is finished, so the view leaves it out. Its incidents stay visible in the run's details.
 
@@ -25,9 +25,7 @@ Runtime summaries are paged. Studio loads a bounded batch of exact activity asso
 
 ## Choosing a next step
 
-Incident details show a short **Next step** before the technical message, metadata, and stack trace. The guidance keeps the selected incident tied to the current run and distinguishes active blocking, active non-blocking, and historical incidents. When the exact compensation journal reports an automatic retry and its due time, Studio tells the operator to wait rather than offer a duplicate retry. Missing, partial, or unavailable evidence does not prove that a retry or handler is absent.
-
-The existing run actions remain the only recovery controls. Their server-advertised capability, run-management check, target, confirmation, and pending-action handling continue to govern whether they appear. A followed action for another incident is called out as belonging to that incident; a known canceled requester is not offered as actionable.
+Incident details show a short **Next step** before the technical message, metadata, and stack trace. The guidance keeps the selected incident tied to the current run and distinguishes active blocking, active non-blocking, and historical incidents. For an activity that waits for a retry, it points to the button at the top of the run.
 
 The dialog may show **Review workflow definition** after a read of the exact definition ID pinned by the open run succeeds and the returned definition ID matches. This confirms that the definition can be inspected; it does not establish permission to edit or publish. A failed, denied, unsupported, or mismatched read stays unconfirmed without assigning a cause. The run continues to use its pinned executable; definition edits affect future executions. The exact definition ID remains copyable when its route is unavailable.
 

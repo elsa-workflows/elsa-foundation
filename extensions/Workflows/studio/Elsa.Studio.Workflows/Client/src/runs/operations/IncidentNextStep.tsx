@@ -108,7 +108,7 @@ export function IncidentNextStep({
   } else if (runHasEnded && summary) {
     nextStep = `This run has ended (${summary.status}). Review its recorded outcome; do not start another action from this incident.`;
   } else if (waitsForRetry) {
-    nextStep = "The activity failed and waits for a retry. Fix the cause, then choose Retry at the top of this run.";
+    nextStep = "The activity failed and waits for a retry. Fix the cause, then retry it at the top of this run.";
   } else if (!incident.isBlocking) {
     nextStep = "This incident is active but does not block the run. Review its exact activity data or recorded inputs before changing the workflow.";
   } else {

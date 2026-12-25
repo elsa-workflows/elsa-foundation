@@ -14,7 +14,8 @@ interface ActivityRetriesOptions {
   context: StudioEndpointContext;
   workflowExecutionId: string;
   details: WorkflowInstanceDetails | null;
-  canManage: boolean;
+  /** False while the page has lost its connection. */
+  canInteract: boolean;
   refreshVersion: number;
   refreshRun: () => Promise<unknown>;
 }
@@ -27,15 +28,19 @@ interface ActivityRetriesApi {
 }
 
 /** A run can go on while failed activities wait for a retry. It ends only once all of them are retried, so one button retries them all. */
-export function useActivityRetries({ context, workflowExecutionId, details, canManage, refreshVersion, refreshRun }: ActivityRetriesOptions): ActivityRetriesApi {
+export function useActivityRetries({ context, workflowExecutionId, details, canInteract, refreshVersion, refreshRun }: ActivityRetriesOptions): ActivityRetriesApi {
   const [waiting, setWaiting] = useState<WaitingRetries | null>(null);
   const [pending, setPending] = useState(false);
   const [retried, setRetried] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [unread, setUnread] = useState(false);
   const attempt = useRef<object | null>(null);
   const button = useRef<HTMLSpanElement | null>(null);
   const message = useRef<HTMLSpanElement | null>(null);
-  const waits = details?.instance.status === "Running" && details.instance.needsAttention === true;
+  const running = details?.instance.status === "Running";
+  const waits = running && details.instance.needsAttention === true;
+  const canManage = details?.instance.canManage !== false;
+  const canRetry = waits && canManage && canInteract;
   const incidents = details?.incidents?.map(incident => incident.incidentId).join();
 
   useEffect(() => {
@@ -46,37 +51,44 @@ export function useActivityRetries({ context, workflowExecutionId, details, canM
 
   useEffect(() => {
     setRetried(false);
-    setError(null);
+    setFailure(null);
   }, [context, workflowExecutionId, refreshVersion]);
 
   useEffect(() => {
-    if (!waits || !canManage || pending) return;
+    if (!canRetry || pending) return;
     const read = new AbortController();
     void (async () => {
       const path = await resolveWorkflowParkRecovery(context, workflowExecutionId);
       const recovery = path && await readWorkflowParkRecovery(context, path, read.signal);
       if (read.signal.aborted) return;
+      setUnread(false);
       setWaiting(path && recovery && recovery.status === "NotParked" ? { path, items: recovery.activityRetries ?? [] } : null);
     })().catch(() => {
       if (read.signal.aborted) return;
       setWaiting(null);
-      setError("The failed activities could not be loaded. Refresh the run to try again.");
+      setUnread(true);
     });
     return () => read.abort();
-  }, [context, workflowExecutionId, waits, canManage, pending, refreshVersion, incidents]);
+  }, [context, workflowExecutionId, canRetry, pending, refreshVersion, incidents]);
 
-  const items = waits && canManage && waiting ? waiting.items : [];
+  const items = canRetry && waiting ? waiting.items : [];
 
   async function retry({ path, items }: WaitingRetries) {
     if (attempt.current) return;
     const current = attempt.current = {};
     setPending(true);
-    setError(null);
-    let failure: string | null = null;
-    try {
-      for (const item of items) await requestActivityRetry(context, path, item.token);
-    } catch (reason) {
-      failure = describeFailure(reason);
+    setFailure(null);
+    let started = 0;
+    let reason: string | null = null;
+    for (const item of items) {
+      try {
+        await requestActivityRetry(context, path, item.token);
+        started++;
+      } catch (error) {
+        reason = describeFailure(error);
+        // Somebody else retried this one. The others can still go.
+        if (!(error instanceof StudioHttpError && error.status === 409)) break;
+      }
     }
     await refreshRun();
     if (attempt.current !== current) return;
@@ -84,13 +96,14 @@ export function useActivityRetries({ context, workflowExecutionId, details, canM
     // The button goes away with the retries.
     if (button.current?.contains(document.activeElement)) message.current?.focus();
     setWaiting(null);
-    setError(failure);
-    setRetried(!failure);
+    setFailure(reason && (started > 0 ? `${started} of ${items.length} retries started. ${reason}` : reason));
+    setRetried(!reason);
     setPending(false);
   }
 
+  const error = failure ?? (canRetry && unread ? "The failed activities could not be loaded. Refresh the run to try again." : null);
   const text = error ?? (pending ? "Retrying." : items.length > 0 ? describeWaiting(items.length, retried)
-    : retried ? "Retry started."
+    : retried && running ? "Retry started."
     : waits && !canManage ? "A failed activity waits for a retry by somebody who can manage this run." : null);
 
   return {
@@ -113,7 +126,7 @@ function describeWaiting(count: number, retried: boolean) {
 function describeFailure(reason: unknown) {
   if (reason instanceof StudioHttpError) {
     if ([401, 403, 404].includes(reason.status)) return "You can't retry activities of this run.";
-    if (reason.status === 409) return "The run changed before the retry. Check its current state.";
+    if (reason.status === 409) return "A failed activity was already retried or stopped waiting. Check the run's current state.";
     if (reason.retryAfterSeconds)
       return `The server is busy. Try again in ${reason.retryAfterSeconds} ${reason.retryAfterSeconds === 1 ? "second" : "seconds"}.`;
   }

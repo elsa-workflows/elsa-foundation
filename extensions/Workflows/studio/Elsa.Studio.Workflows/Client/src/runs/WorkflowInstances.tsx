@@ -1367,7 +1367,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   // An older host omitted the evaluated summary hint. Its action endpoint remains the authority.
   const canManageRun = observation.canInteract && !!currentData && currentData.details.instance.canManage !== false;
   const activityRetries = useActivityRetries({
-    context, workflowExecutionId, details: currentData?.details ?? null, canManage: canManageRun, refreshVersion: runRefreshVersion, refreshRun
+    context, workflowExecutionId, details: currentData?.details ?? null, canInteract: observation.canInteract, refreshVersion: runRefreshVersion, refreshRun
   });
   const cancellableRun = currentDataForCancellation(currentData, canManageRun && cancellation.supported);
   const cancelRun = async () => {

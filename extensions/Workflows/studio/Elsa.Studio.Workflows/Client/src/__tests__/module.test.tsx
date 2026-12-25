@@ -3096,8 +3096,33 @@ describe("workflows module", () => {
       });
       await vi.waitFor(() => expect(retryButton(container)).not.toBeNull());
       retryButton(container)!.click();
-      await vi.waitFor(() => expect(text(container)).toBe("The run changed before the retry. Check its current state."));
+      await vi.waitFor(() => expect(text(container)).toBe("A failed activity was already retried or stopped waiting. Check the run's current state."));
       await vi.waitFor(() => expect(retryButton(container)?.textContent).toBe("Retry"));
+      await unmount();
+    });
+
+    it("retries the others when somebody else already retried one", async () => {
+      let waiting = ["first", "second", "third"];
+      const { container, unmount } = await openRun((method, body) => {
+        if (method === "GET") return response({ status: "NotParked", activityRetries: waiting.map(token => ({ incidentId: `incident-${token}`, token })) });
+        waiting = waiting.filter(token => token !== body!.token);
+        return body!.token === "first" ? response({ status: "StaleActivityRetrySelection" }, 409) : response(null, 202);
+      });
+      await vi.waitFor(() => expect(retryButton(container)?.textContent).toBe("Retry all 3"));
+      retryButton(container)!.click();
+      await vi.waitFor(() => expect(text(container)).toMatch(/^2 of 3 retries started\. A failed activity was already retried/));
+      expect(waiting).toEqual([]);
+      await unmount();
+    });
+
+    it("takes the button away while the connection is lost, without blaming permissions", async () => {
+      const { container, unmount } = await openRun(() => response({ status: "NotParked", activityRetries: [{ incidentId: "incident-1", token: "first" }] }));
+      await vi.waitFor(() => expect(retryButton(container)).not.toBeNull());
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      window.dispatchEvent(new Event("offline"));
+      await vi.waitFor(() => expect(retryButton(container)).toBeNull());
+      expect(container.textContent).not.toContain("somebody who can manage this run");
+      vi.restoreAllMocks();
       await unmount();
     });
 

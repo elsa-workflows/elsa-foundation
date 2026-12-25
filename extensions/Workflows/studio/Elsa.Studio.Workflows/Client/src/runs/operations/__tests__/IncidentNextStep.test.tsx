@@ -136,7 +136,7 @@ describe("incident next-step state guidance", () => {
     const currentIncident = incident({ isBlocking: false });
     render(undefined, summary(), currentIncident);
     flushSync(() => active!.root.render(<IncidentNextStep summary={summary()} incident={currentIncident} waitsForRetry />));
-    expect(active!.container.textContent).toContain("choose Retry at the top of this run");
+    expect(active!.container.textContent).toContain("then retry it at the top of this run");
   });
 
   it.each([
