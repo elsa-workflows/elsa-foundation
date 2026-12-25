@@ -29,7 +29,7 @@ public sealed class HttpResponseInstructionDelivery(
 
     /// <summary>
     /// Writes the first committed instruction in dispatch order. Returns false when none of the dispatched
-    /// workflow instances reached <see cref="Activities.WriteHttpResponse"/> during the inline drain.
+    /// workflow instances reached <see cref="WriteHttpResponse"/> during the inline drain.
     /// </summary>
     public async ValueTask<bool> TryDeliverAsync(
         HttpResponse response,

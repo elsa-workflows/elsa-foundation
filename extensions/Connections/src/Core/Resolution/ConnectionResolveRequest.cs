@@ -10,7 +10,7 @@ public sealed class ConnectionResolveRequest
     /// <summary>
     /// When true, a connection in <see cref="ConnectionStatuses.NeedsAuthorization"/> is returned
     /// so authorization can complete. Callers that need credentials still resolve without this flag
-    /// and receive <see cref="Exceptions.ConnectionUnavailableException"/>.
+    /// and receive <see cref="ConnectionUnavailableException"/>.
     /// </summary>
     public bool AllowNeedsAuthorization { get; init; }
 
