@@ -82,6 +82,8 @@ export interface StudioCollectionPageProps<T> {
   truncated?: boolean;
   /** For a list the server returns in parts. Leave out `totalCount` when the server doesn't tell it, and `onLoadMore` when every item is loaded. */
   paging?: { totalCount?: number; loadingMore?: boolean; onLoadMore?(): void };
+  /** Something beside the items could not be loaded, such as the tags to filter by. The list still works. */
+  incomplete?: { message: string; onRetry(): void };
   /** Feedback about the last action on an item, such as a failed test. Leave it out while there is none: the page scrolls to it when it appears. */
   notice?: React.ReactNode;
 }
@@ -95,7 +97,7 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
  * loading, empty, no-match and error states, and the phone layout.
  */
 export function StudioCollectionPage<T>({
-  title, description, resource, items, getKey, columns, loading, error, onRefresh, create, search, filters = [], views, aside, onOpen, rowActions, selection, empty, truncated, paging, notice
+  title, description, resource, items, getKey, columns, loading, error, onRefresh, create, search, filters = [], views, aside, onOpen, rowActions, selection, empty, truncated, paging, incomplete, notice
 }: StudioCollectionPageProps<T>) {
   const titleId = useId();
   const pageRef = useFocusOnOpen();
@@ -149,6 +151,9 @@ export function StudioCollectionPage<T>({
       {selection.actions(chosen)}
       <StudioButton variant="ghost" onClick={() => selection.onChange(new Set())}>Clear selection</StudioButton>
     </div> : null}
+    {incomplete ? <StudioAlert tone="danger"><div className="studio-page-alert">
+      <span>{incomplete.message}</span><StudioButton onClick={incomplete.onRetry}>Try again</StudioButton>
+    </div></StudioAlert> : null}
     {notice ? <div ref={noticeRef}>{notice}</div> : null}
     {error && hasItems ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
     <div className="studio-collection-body" data-aside={aside ? "" : undefined}>

@@ -121,7 +121,7 @@ export function WorkflowTemplatesPage(props: Props) {
       resource={{ singular: "template", plural: "templates" }} items={filteredTemplates} getKey={template => template.id}
       loading={library.isFetching} error={loadError} onRefresh={async () => { await library.refetch(); }}
       create={{ onCreate: () => begin("template"), disabled: !loaded }}
-      search={{ value: search, onChange: setSearch, inputRef: searchInput }}
+      search={{ value: search, onChange: next => { setSearch(next); setError(""); }, inputRef: searchInput }}
       onOpen={template => open(template.id)}
       rowActions={{ getLabel: template => template.name, getItems: template => {
         const reason = templateAvailabilityReason(template, catalog);

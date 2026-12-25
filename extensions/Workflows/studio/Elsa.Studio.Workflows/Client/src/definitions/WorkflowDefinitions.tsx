@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star, Workflow } from "lucide-react";
 import { qualifyStudioBackendPath, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioWeaverRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
-import { CopyableIdentifier, StatusChip, StudioAlert, StudioButton, StudioCheckboxField, StudioCollectionPage, StudioField, StudioTimestamp, type OverflowMenuItem, type StudioCollectionPageColumn, type StudioCollectionPageFilter } from "@elsa-workflows/studio-ui";
+import { CopyableIdentifier, StatusChip, StudioButton, StudioCheckboxField, StudioCollectionPage, StudioField, StudioTimestamp, type OverflowMenuItem, type StudioCollectionPageColumn, type StudioCollectionPageFilter } from "@elsa-workflows/studio-ui";
 import { capabilityIds, hasCapabilityLink } from "../shared/capabilities";
 import { dispatchAiAction, findAiAction } from "../shared/editorListHelpers";
 import { getNotifications, notifySuccess } from "../shared/notifications";
@@ -56,7 +56,7 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [run, setRun] = useState<{ id: number; definition: WorkflowDefinitionSummary } | null>(null);
 
-  const follow = (next: WorkflowDefinitionBrowseLocation) => { setRequested(next); setSelected(noKeys); };
+  const follow = (next: WorkflowDefinitionBrowseLocation) => { setRequested(next); setSelected(noKeys); actions.clearNotice(); };
   useEffect(() => {
     const update = () => follow(parseWorkflowDefinitionBrowseLocation(window.location.search));
     // The address can have changed while another workspace tab was in front.
@@ -149,10 +149,10 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
   ];
 
   const unavailable = [tagCatalog, savedViews].filter(item => item.isError);
-  const organizationNotice = unavailable.length > 0 ? <StudioAlert tone="danger"><div className="studio-page-alert">
-    <span>{unavailable.length > 1 ? "Tags, permissions and saved views" : tagCatalog.isError ? "Tags and permissions" : "Saved views"} could not be loaded.</span>
-    <StudioButton onClick={() => { for (const item of unavailable) void item.refetch(); }}>Try again</StudioButton>
-  </div></StudioAlert> : undefined;
+  const incomplete = unavailable.length > 0 ? {
+    message: `${unavailable.length > 1 ? "Tags, permissions and saved views" : tagCatalog.isError ? "Tags and permissions" : "Saved views"} could not be loaded.`,
+    onRetry: () => { for (const item of unavailable) void item.refetch(); }
+  } : undefined;
 
   const closeDialog = () => setDialog(null);
   const moved = (target: string | null) => {
@@ -169,7 +169,7 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
   return <>
     <StudioCollectionPage title="Workflow definitions" description="The workflows you design. Open one to edit it."
       resource={{ singular: "workflow", plural: "workflows" }} getKey={definition => definition.id}
-      {...list} paging={{ ...list.paging, totalCount }} notice={actions.notice ?? organizationNotice}
+      {...list} paging={{ ...list.paging, totalCount }} incomplete={incomplete} notice={actions.notice}
       create={inRecycleBin ? undefined : { onCreate: openCreate }}
       search={{ value: location.search, onChange: search => change({ search }) }}
       views={{

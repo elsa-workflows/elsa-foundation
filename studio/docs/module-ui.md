@@ -187,7 +187,8 @@ that loads its data in another way passes the same props.
 | `selection` | Acting on several items at once, such as deleting them. `actions` gets the selected items and returns the buttons for them. Clear the selection when the search, filters or view change, so that nobody acts on items they no longer see. |
 | `paging` | A list that the server returns in parts: the total if the server tells it and, while there is more, `onLoadMore`. Append the next items to `items`, and load as many parts again on a refresh. |
 | `truncated` | The server returned only the first items and has no next part. |
-| `notice` | Feedback on the last action on an item, above the list. The page scrolls to it when it appears, so name the item and leave `notice` out while there is none. Clear it when the next action starts, or a second failure stays out of view. |
+| `incomplete` | Something beside the items could not be loaded, such as the tags to filter by or what the user may do. The list still works. Don't use `notice` for this: a failed action would replace the message without scrolling to it. |
+| `notice` | Feedback on the last action on an item, above the list. The page scrolls to it when it appears, so name the item and leave `notice` out while there is none. Clear it when the next action starts, or a second failure stays out of view, and when the search, filters or view change. |
 | `create.disabled` | Creating is allowed, but can't start yet. |
 | `search.inputRef` | Moving the focus to the search, for example after a dialog closes. |
 

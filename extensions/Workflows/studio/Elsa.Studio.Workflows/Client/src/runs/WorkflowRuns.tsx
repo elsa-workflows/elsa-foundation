@@ -38,7 +38,7 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
   const cancellation = useRunCancellation(context);
 
   useEffect(() => {
-    const update = () => { setLocation(readRunListLocation(window.location.search)); setSelected(new Set()); };
+    const update = () => { setLocation(readRunListLocation(window.location.search)); setSelected(new Set()); clearFeedback(); };
     window.addEventListener("popstate", update);
     return () => window.removeEventListener("popstate", update);
   }, []);
@@ -47,6 +47,7 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
     const next = { ...readRunListLocation(window.location.search), ...change };
     setLocation(next);
     setSelected(new Set());
+    clearFeedback();
     replaceRunListLocation(next);
   };
 

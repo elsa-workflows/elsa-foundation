@@ -25,6 +25,7 @@ import { templateToastJourney } from "./templateToastJourney";
 import { executableActivityBindingsJourney, executableDesignerJourney } from "./executableDesignerJourney";
 import { workflowFoldersJourney } from "./workflowFoldersJourney";
 import { runCancellationJourney } from "./runCancellationJourney";
+import { runsNeedingAttentionJourney } from "./runsNeedingAttentionJourney";
 import { activityPlaybackJourney } from "./activityPlaybackJourney";
 import { writeFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
@@ -110,6 +111,7 @@ const ownedCleanups = new WeakMap<Page, Array<() => Promise<void>>>();
 const designerDefinitions = new WeakMap<Page, string[]>();
 
 test("cancel waiting runs from the run header and the Runs list", async ({ page }, info) => runCancellationJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
+test("runs that need attention", async ({ page }, info) => runsNeedingAttentionJourney(page, info, capture, cleanup => ownedCleanups.get(page)!.push(cleanup)));
 
 test("recorded activity playback", async ({ page }, info) => activityPlaybackJourney(page, info, capture, id => designerDefinitions.get(page)!.push(id)));
 

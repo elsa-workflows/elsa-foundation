@@ -162,6 +162,18 @@ it("tells when tags or saved views could not be loaded, and loads them again", a
   await vi.waitFor(() => expect(host.textContent).not.toContain("could not be loaded"));
 });
 
+it("scrolls to a failed action also while the tags could not be loaded", async () => {
+  answers = { "/tags": async () => { throw new Error("Down."); } };
+  putJson.mockRejectedValue(new Error("It is locked."));
+  await open();
+  await vi.waitFor(() => expect(host.textContent).toContain("Tags and permissions could not be loaded."));
+  vi.mocked(Element.prototype.scrollIntoView).mockClear();
+  await choose("Order intake", "Add to favorites");
+  await vi.waitFor(() => expect(host.textContent).toContain("It is locked."));
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  expect(host.textContent).toContain("Tags and permissions could not be loaded.");
+});
+
 it("applies a saved view, and says when the list no longer matches it", async () => {
   await open();
   const picker = await vi.waitFor(() => { const found = field("Saved view"); expect(found.textContent).toContain("Recent invoices"); return found; });
@@ -181,6 +193,8 @@ it("deletes the chosen workflows, and keeps the ones that the server refuses wit
   expect(host.textContent).toContain("Order intake: It is in use.");
   expect(row("Invoice evaluator")).toBeUndefined();
   expect(row("Order intake")!.querySelector<HTMLInputElement>("input[type=checkbox]")!.checked).toBe(true);
+  click(tab("Recycle bin"));
+  expect(host.textContent).not.toContain("could not be deleted");
 });
 
 it("moves and tags no more workflows at once than the server accepts", async () => {

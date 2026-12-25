@@ -146,6 +146,9 @@ describe("Runs", () => {
     expect(row("first")).toBeUndefined();
     expect(checkbox("second")!.checked).toBe(true);
     expect(checkbox("third")!.checked).toBe(false);
+
+    button("Needs attention").click();
+    await vi.waitFor(() => expect(host.textContent).not.toContain("could not be deleted"));
   });
 
   it("drops the selection when the list changes", async () => {
