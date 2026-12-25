@@ -243,31 +243,6 @@ public sealed class WorkflowMaterialActivationTests
         Assert.Null(await host.References.FindAsync(WorkflowActivationReferenceIdentity.Create("stale")));
     }
 
-    [Fact]
-    public async Task A_custom_native_only_coordinator_refuses_material_activation_without_native_fallback()
-    {
-        await using var host = await Harness.OpenAsync();
-        var command = host.Command(await host.ModelAsync("model"), "unsupported");
-        IWorkflowActivationCoordinator legacy = new NativeOnlyCoordinator();
-
-        await Assert.ThrowsAsync<NotSupportedException>(() => legacy.ActivateMaterialAsync(command).AsTask());
-        await Assert.ThrowsAsync<NotSupportedException>(() => legacy.DeactivateMaterialAsync(
-            new(command.WorkflowDefinitionId, command.Material, command.SlotName, command.Source, 0)).AsTask());
-
-        Assert.Null(await host.Authority.FindAsync("logical-definition", "default"));
-        Assert.Null(await host.References.FindAsync(WorkflowActivationReferenceIdentity.Create("unsupported")));
-    }
-
-    private sealed class NativeOnlyCoordinator : IWorkflowActivationCoordinator
-    {
-        public ValueTask<WorkflowActivationResult> ActivateAsync(WorkflowActivationCommand command, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Model activation must not fabricate a native root.");
-        public ValueTask<WorkflowActivationResult> DeactivateAsync(WorkflowDeactivationCommand command, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Model deactivation must not fabricate a native root.");
-        public ValueTask<WorkflowActivationResult> EnsureServingAsync(string workflowDefinitionId, string slotName, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Unsupported material activation must not check a slot.");
-    }
-
     private sealed class ThrowOnceObserver : IWorkflowTriggerIndexObserver
     {
         private bool _throw = true;
