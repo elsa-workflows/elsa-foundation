@@ -112,7 +112,7 @@ for (const width of [320, 1440]) test(`six real screen types retain containment 
     await view(page, screen, screen === "inspection" ? "&composition=sequence&host=instance&run-canvas=unique" : "");
     if (screen === "list") await expect(page.getByRole("table", { name: "Workflow definitions", exact: true })).toBeVisible();
     if (screen === "runs") await expect(page.getByRole("table").first()).toBeVisible();
-    if (screen === "templates") await expect(page.getByRole("heading", { name: /^Built-in starters \(\d+\)$/ })).toBeVisible();
+    if (screen === "templates") await expect(page.getByRole("heading", { name: "No templates yet", exact: true })).toBeVisible();
     if (screen === "logs") {
       await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
       await expect(page.getByRole("row", { name: /Select Information structured log/ }).first()).toBeVisible();

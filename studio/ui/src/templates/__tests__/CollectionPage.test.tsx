@@ -70,6 +70,13 @@ describe("StudioCollectionPage", () => {
     expect(document.activeElement).toBe(host.querySelectorAll("tbody tr")[2]);
   });
 
+  it("tells how many items are loaded when the server doesn't tell the total", () => {
+    const host = render({ items: secrets, paging: { onLoadMore() {} } });
+    expect(host.querySelector("footer")?.textContent).toBe("2 secrets loadedLoad more");
+    update({ paging: {} });
+    expect(host.querySelector("footer")?.textContent).toBe("2 secrets");
+  });
+
   it("keeps focus in the page when Try again disappears, unless the user moved on", () => {
     const search = { value: "", onChange() {} };
     const host = render({ search, error: "The server is not reachable." });

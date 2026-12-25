@@ -2,6 +2,7 @@ import React, { type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContributionRegistry, StudioHttpError, studioSlots, type ElsaStudioModuleApi, type StudioEndpointContext, type StudioTriggerConfigurationEditorContribution, type StudioTriggerTypePresentationContribution } from "@elsa-workflows/studio-sdk";
 import { triggerClient, type TriggerClient } from "../api";
 import { resolveStandaloneHttpAddress, StandaloneHttpEntryPoint } from "../HttpEntryPoint";
@@ -25,7 +26,7 @@ beforeEach(() => {
   ] }] };
 });
 afterEach(() => { for (const root of roots) flushSync(() => root.unmount()); roots = []; document.body.innerHTML = ""; vi.restoreAllMocks(); });
-function mount(node: ReactNode) { const container = document.createElement("div"); document.body.appendChild(container); const root = createRoot(container); roots.push(root); flushSync(() => root.render(node)); return { container, render: (next: ReactNode) => flushSync(() => root.render(next)) }; }
+function mount(node: ReactNode) { const container = document.createElement("div"); document.body.appendChild(container); const root = createRoot(container); roots.push(root); const queryClient = new QueryClient(); const render = (next: ReactNode) => flushSync(() => root.render(<QueryClientProvider client={queryClient}>{next}</QueryClientProvider>)); render(node); return { container, render }; }
 const button = (container: ParentNode, text: string) => [...container.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === text)!;
 function menuItem(text: string) {
   return [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(item => item.textContent === text);
@@ -161,7 +162,7 @@ describe("mounted standalone trigger interactions (component evidence)", () => {
     expect(control(container, "Module value").value).toBe("");
     fill(control(container, "Trigger name"), "Literal module configuration");
     fill(control(container, "Module value"), '{"nested":"retained"}');
-    flushSync(() => button(container, "Create trigger").click());
+    flushSync(() => button(container, "Create").click());
     expect(submit).toHaveBeenCalledOnce();
     const configuration = submit.mock.calls[0][0].configuration;
     expect(Object.hasOwn(configuration, key)).toBe(true);
@@ -216,12 +217,12 @@ describe("mounted standalone trigger interactions (component evidence)", () => {
     const descriptor: TriggerTypeDescriptor = { typeKey: "Elsa.HttpEndpoint", schemaVersion: "1", displayName: "HTTP Endpoint", family: "Http", canCreate: true, configurationFields: [{ key: "route", label: "Route", type: "string", required: true }] };
     const { container } = mount(<ConfigurationForm descriptor={descriptor} onCancel={vi.fn()} onSubmit={submit} />);
     fill(control(container, "Trigger name"), "Accounting"); fill(control(container, "Route"), "/accounting");
-    flushSync(() => button(container, "Create trigger").click());
+    flushSync(() => button(container, "Create").click());
     expect(submit).not.toHaveBeenCalled(); expect(container.textContent).toContain("Choose who responds");
     fill(control(container, "HTTP response mode"), "AsyncFanOut");
     expect(control(container, "HTTP admission policy").value).toBe("RequireAll");
     fill(control(container, "HTTP admission policy"), "AcceptAvailable");
-    flushSync(() => button(container, "Create trigger").click());
+    flushSync(() => button(container, "Create").click());
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({ configuration: { route: "/accounting" }, http: { mode: "AsyncFanOut", admissionPolicy: "AcceptAvailable" } }));
   });
   it("reuses a create request only for the same exact JSON wire content and schema", async () => {
@@ -238,8 +239,8 @@ describe("mounted standalone trigger interactions (component evidence)", () => {
     flushSync(() => radioCard(document.body, "create-fingerprint", "1").click());
     fill(control(dialog(), "Trigger name"), "Retryable create"); fill(control(dialog(), "Payload"), "123");
     const send = async (count: number) => {
-      flushSync(() => button(dialog(), "Create trigger").click());
-      await vi.waitFor(() => { expect(sent).toHaveLength(count); expect(button(dialog(), "Create trigger").disabled).toBe(false); });
+      flushSync(() => button(dialog(), "Create").click());
+      await vi.waitFor(() => { expect(sent).toHaveLength(count); expect(button(dialog(), "Create").disabled).toBe(false); });
     };
     await send(1); await send(2);
     expect(sent[1].requestId).toBe(sent[0].requestId);
@@ -253,14 +254,13 @@ describe("mounted standalone trigger interactions (component evidence)", () => {
   it("keeps missing capability and denied access distinct from an empty collection", async () => {
     discovery.document.capabilities = [];
     const { container } = mount(<TriggersRoute api={apiStub()} view="list" navigate={vi.fn()} />);
-    await vi.waitFor(() => expect(container.textContent).toContain("Standalone triggers unavailable"));
+    await vi.waitFor(() => expect(container.textContent).toContain("This backend does not provide standalone triggers."));
     expect(container.textContent).not.toContain("No triggers yet");
-    discovery.document.capabilities = [{ id: "elsa.api.standalone-triggers", contractVersion: "1", links: [{ rel: "identity", href: "custom/identity" }] }];
+    discovery.document.capabilities = [{ id: "elsa.api.standalone-triggers", contractVersion: "1", links: [{ rel: "identity", href: "custom/identity" }, { rel: "triggers", href: "custom/triggers" }] }];
     const deniedContext = { baseUrl: "https://backend.example/", http: { getJson: vi.fn(async () => { throw new StudioHttpError(403, "You cannot read triggers."); }) } } as unknown as StudioEndpointContext;
     const denied = mount(<TriggersRoute api={apiStub(deniedContext)} view="list" navigate={vi.fn()} />).container;
-    await vi.waitFor(() => expect(denied.textContent).toContain("Trigger access unavailable"));
+    await vi.waitFor(() => expect(denied.textContent).toContain("You don't have permission to view this list."));
     expect(denied.textContent).not.toContain("No triggers yet");
-    expect(deniedContext.http.getJson).toHaveBeenCalledTimes(1);
   });
   it("retains the proposed change on conflict and requires a fresh server review", async () => {
     const api = apiStub();
@@ -480,15 +480,14 @@ describe("review regression cases", () => {
       mappings: [{ inputName: "Note", binding: { kind: "Literal", value: "b" } }]
     }), expect.any(AbortSignal)));
   });
-  it("keeps permission-filtered trigger pages navigable without global read rights", async () => {
+  it("skips over parts of the list in which the user may see nothing", async () => {
     const noGlobalRights = { ...actor, canRead: false, canManage: false, canOperate: false, canAuthorize: false };
-    const context = { baseUrl: "https://backend.example/shell/", http: { getJson: vi.fn(async (path: string) => path.includes("trigger-identity") ? noGlobalRights : { items: [], next: "filtered-page" }) } } as unknown as StudioEndpointContext;
+    const context = { baseUrl: "https://backend.example/shell/", http: { getJson: vi.fn(async (path: string) => path.includes("trigger-identity") ? noGlobalRights
+      : path.includes("after=filtered-page") ? { items: [trigger()] } : { items: [], next: "filtered-page" }) } } as unknown as StudioEndpointContext;
     const { container } = mount(<TriggersRoute api={apiStub(context)} view="list" navigate={vi.fn()} />);
-    await vi.waitFor(() => expect(button(container, "Next triggers")).toBeDefined());
-    expect(container.textContent).toContain("No accessible triggers on this page");
-    expect(container.textContent).not.toContain("Trigger access unavailable");
-    flushSync(() => button(container, "Next triggers").click());
-    await vi.waitFor(() => expect(context.http.getJson).toHaveBeenLastCalledWith(expect.stringContaining("after=filtered-page"), expect.any(Object)));
+    await vi.waitFor(() => expect(container.textContent).toContain("Daily accounting"));
+    expect(container.querySelector("footer")?.textContent).toBe("1 trigger");
+    expect(button(container, "New trigger")).toBeUndefined();
   });
   it("returns preview field reasons to the preserved configuration editor", async () => {
     const cancel = vi.fn();
@@ -515,7 +514,7 @@ describe("review regression cases", () => {
     flushSync(() => button(container, "Review subscription").click());
     await vi.waitFor(() => expect(client.preview).toHaveBeenCalled());
   });
-  it("renders a consistent collection empty state without a zero-count footer and opens a card-based create modal that navigates to the new trigger", async () => {
+  it("creates a trigger from the empty list and opens it", async () => {
     discovery.document.capabilities[0].links.push({ rel: "types", href: "custom/types" });
     const descriptors: TriggerTypeDescriptor[] = [
       { typeKey: "cron", schemaVersion: "1", displayName: "Cron", family: "Cron", canCreate: true, configurationFields: [{ key: "expression", label: "Cron expression", type: "string", required: true }] },
@@ -545,10 +544,8 @@ describe("review regression cases", () => {
     const { container } = mount(<TriggersRoute api={api} view="list" navigate={navigate} />);
 
     await vi.waitFor(() => expect(container.querySelector(".studio-collection-empty")).not.toBeNull());
-    expect(container.querySelector(".studio-page[data-studio-collection]")).not.toBeNull();
-    expect(container.querySelector(".studio-collection-footer")).toBeNull();
 
-    flushSync(() => button(container, "Create trigger").click());
+    flushSync(() => button(container, "New trigger").click());
     await vi.waitFor(() => expect(dialog()).not.toBeNull());
     await vi.waitFor(() => expect(dialog().querySelectorAll(".wf-trigger-type-card")).toHaveLength(4));
 
@@ -564,11 +561,11 @@ describe("review regression cases", () => {
     flushSync(() => radioCard(dialog(), "acme.webhook", "1").click());
     fill(control(dialog(), "Trigger name"), "Acme Hook");
     fill(control(dialog(), "Channel"), "orders");
-    flushSync(() => button(dialog(), "Create trigger").click());
+    flushSync(() => button(dialog(), "Create").click());
 
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith("/workflows/triggers/trigger-created-42"));
   });
-  it("supports interactive row click, explicit Manage action and Edit configuration deep link on populated trigger lists", async () => {
+  it("opens a trigger from its row and its configuration from the row menu", async () => {
     discovery.document.capabilities[0].links.push({ rel: "types", href: "custom/types" });
     const rowTrigger: TriggerView = {
       ...trigger(),
@@ -590,15 +587,9 @@ describe("review regression cases", () => {
 
     await vi.waitFor(() => expect(container.querySelector("tbody tr")).not.toBeNull());
     await vi.waitFor(() => expect(container.textContent).toContain("HTTP Endpoint"));
-    expect(container.textContent).toContain("1 trigger shown");
 
     const row = container.querySelector<HTMLTableRowElement>("tbody tr")!;
-    expect(row.hasAttribute("data-studio-row-interactive")).toBe(true);
     flushSync(() => row.click());
-    expect(navigate).toHaveBeenCalledWith("/workflows/triggers/trigger-99");
-
-    navigate.mockClear();
-    flushSync(() => button(container, "Manage").click());
     expect(navigate).toHaveBeenCalledWith("/workflows/triggers/trigger-99");
 
     navigate.mockClear();

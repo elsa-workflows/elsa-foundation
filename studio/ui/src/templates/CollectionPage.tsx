@@ -53,8 +53,8 @@ export interface StudioCollectionPageProps<T> {
   empty: { icon: React.ReactNode; description: string };
   /** The server returned only the first items and has no next part, so the count is not the total. */
   truncated?: boolean;
-  /** For a list the server returns in parts. Leave out `onLoadMore` when every item is loaded. */
-  paging?: { totalCount: number; loadingMore?: boolean; onLoadMore?(): void };
+  /** For a list the server returns in parts. Leave out `totalCount` when the server doesn't tell it, and `onLoadMore` when every item is loaded. */
+  paging?: { totalCount?: number; loadingMore?: boolean; onLoadMore?(): void };
   /** Feedback about the last action on an item, such as a failed test. */
   notice?: React.ReactNode;
 }
@@ -88,7 +88,7 @@ export function StudioCollectionPage<T>({
     for (const filter of filters) filter.onChange("");
   };
   const summary = truncated ? `First ${items.length} ${plural}.${search ? " Search to find others." : ""}`
-    : paging?.onLoadMore ? `${items.length.toLocaleString()} of ${count(paging.totalCount)}`
+    : paging?.onLoadMore ? paging.totalCount === undefined ? `${count(items.length)} loaded` : `${items.length.toLocaleString()} of ${count(paging.totalCount)}`
     : count(items.length);
 
   return <StudioPage aria-labelledby={titleId}>

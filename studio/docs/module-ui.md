@@ -200,7 +200,7 @@ A real page also ignores the answer to an earlier request when a newer one has s
 | `priority: "low"` on a column | Details that may disappear when the list is narrow. Show them after opening the item. |
 | `filters` | Exact choices such as a type or status. Let the server apply them, so that they cover every item and not only the loaded ones. |
 | `rowActions` | The actions on one item, such as `{ id: "delete", label: "Delete", destructive: true, onSelect: remove }`. |
-| `paging` | A list that the server returns in parts: the total and, while there is more, `onLoadMore`. Append the next items to `items`, and load as many parts again on a refresh. |
+| `paging` | A list that the server returns in parts: the total if the server tells it and, while there is more, `onLoadMore`. Append the next items to `items`, and load as many parts again on a refresh. |
 | `truncated` | The server returned only the first items and has no next part. |
 | `notice` | Feedback on the last action on an item, above the list. |
 | `create.disabled` | Creating is allowed, but can't start yet. |
