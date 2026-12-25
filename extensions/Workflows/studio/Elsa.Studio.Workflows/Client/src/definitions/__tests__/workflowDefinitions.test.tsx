@@ -351,7 +351,7 @@ describe("workflow definition list", () => {
     await settle();
 
     expect(onOpen).not.toHaveBeenCalled();
-    expect(tab.handle.markPendingWork).toHaveBeenCalled();
+    expect(tab.handle.holdWork).toHaveBeenCalled();
 
     tab.reveal();
     await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(1));
@@ -385,7 +385,7 @@ describe("workflow definition list", () => {
 
     expect(window.location.pathname + window.location.search).toBe(address);
     expect(window.history.length).toBe(historyLength);
-    expect(tab.handle.markPendingWork).toHaveBeenCalled();
+    expect(tab.handle.holdWork).toHaveBeenCalled();
 
     tab.reveal();
     await waitFor(() => expect(new URLSearchParams(window.location.search).has("folderId")).toBe(false));
@@ -406,7 +406,7 @@ function renderInTab(contextValue: StudioEndpointContext, onOpen: (id: string) =
     get active() { return active; },
     location: "/workflows/definitions",
     isActive: () => active,
-    markPendingWork: vi.fn(),
+    holdWork: vi.fn(() => () => {}),
     setTitle: vi.fn()
   } satisfies StudioWorkspaceTabHandle;
   function Harness() {

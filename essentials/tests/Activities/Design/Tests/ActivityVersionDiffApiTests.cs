@@ -21,7 +21,6 @@ public sealed class ActivityVersionDiffApiTests
             "sha256-candidate",
             "provider/2",
             12,
-            3,
             [new("elsa.graph-activity", "1")],
             [],
             [],
@@ -49,7 +48,7 @@ public sealed class ActivityVersionDiffApiTests
             "Candidate compilation failed.",
             new("ActivityDraft", "draft-1", "definition-1", Revision: 1),
             Metadata: new Dictionary<string, string>());
-        var compiler = new StubCandidateCompiler(new(null, null, null, null, [], [], [], [diagnostic]));
+        var compiler = new StubCandidateCompiler(new(null, null, null, [], [], [], [diagnostic]));
         var draft = await SeedDraftAsync(stores, "definition-1", "draft-1", null, Contract(inputs: [Input("added")]));
 
         var result = await Service(stores, compiler).PreviewDraftAsync(draft.Id, 1, null, default);
@@ -113,7 +112,7 @@ public sealed class ActivityVersionDiffApiTests
         stores,
         stores,
         new ActivityVersionDiffer(),
-        compiler ?? new StubCandidateCompiler(new("sha256-candidate", "provider/1", 1, 0, [], [], [], [])),
+        compiler ?? new StubCandidateCompiler(new("sha256-candidate", "provider/1", 1, [], [], [], [])),
         new TestAuthoringContext());
 
     private static async Task<ActivityDefinitionDraft> SeedDraftAsync(
@@ -193,7 +192,6 @@ public sealed class ActivityVersionDiffApiTests
             ClosedTemplateCount = 1,
             RuntimeRequirements = [],
             ResourceMeasurements = new(2, 2, 0, 1, 10, 10, 1),
-            ResumeTargetCount = 1,
             PublishedAt = now,
             CreatedAt = now,
             LastModifiedAt = now

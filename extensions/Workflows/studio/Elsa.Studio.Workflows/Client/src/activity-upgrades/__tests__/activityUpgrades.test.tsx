@@ -55,6 +55,17 @@ describe("New activity upgrade", () => {
     expect(container.textContent).not.toContain("through Send invoice");
   });
 
+  it("leaves a published workflow to its draft, which a second draft would hide", async () => {
+    const { container } = open(`${upgrades}?definition=dependency`, {
+      "GET /versions/dependency-v1/dependencies": () => ({ nextCursor: null, items: [
+        { owner: { kind: "WorkflowDraft", definitionId: "workflow", draftId: "workflow-draft" }, path: [], isDirect: true },
+        { owner: { kind: "WorkflowVersion", definitionId: "workflow", versionId: "workflow-v3", version: "3.0.0" }, path: [], isDirect: true }
+      ] })
+    });
+    await waitForText(container, "Upgrade and publish its draft instead.");
+    expect(container.textContent).toContain("1 of 1 selected");
+  });
+
   it("suggests the final release over its release candidate", async () => {
     const { container } = open(`${upgrades}?definition=dependency`, {
       "GET /definitions/dependency/versions": () => page([

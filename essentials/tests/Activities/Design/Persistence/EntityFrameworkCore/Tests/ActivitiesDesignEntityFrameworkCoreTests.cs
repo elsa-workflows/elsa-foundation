@@ -1944,6 +1944,9 @@ public sealed class ActivitiesDesignEntityFrameworkCoreTests
 
         if (refused)
         {
+            // An id is unique within its tenant only, so another tenant's activity with the same id is still another activity.
+            if (firstTenant != secondTenant)
+                await Assert.ThrowsAsync<ActivityTypeKeyTakenException>(() => store.ExecuteAsync(Create("first", secondTenant)));
             Assert.Equal("elsa.user.greet", (await Assert.ThrowsAsync<ActivityTypeKeyTakenException>(() => store.ExecuteAsync(fromStudio))).ActivityTypeKey);
             await Assert.ThrowsAsync<ActivityTypeKeyTakenException>(() => store.Execute(new DesignOperationKey("third"), fromCatalog, catalogVersion));
         }

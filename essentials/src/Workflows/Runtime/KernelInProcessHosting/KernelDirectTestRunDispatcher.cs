@@ -85,7 +85,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         // host choice for ordinary workflow Test Runs.
         var mode = IPublishedActivityTestRunReader.IsActivitySource(source.SourceKind)
             ? PersistenceMode.Balanced
-            : KernelPersistenceMode.Resolve(services, executable);
+            : services.GetRequiredService<IRuntimePersistenceModeResolver>().Resolve(executable);
         var inline = mode == PersistenceMode.Ephemeral;
         var requestDriver = request.TriggerNodeId is { } triggerNode &&
             executable.NodesById.GetValueOrDefault(triggerNode) is { } selectedTriggerNode
@@ -150,10 +150,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             if (!await ReserveInlineAsync(attempt))
             {
                 var current = await services.GetRequiredService<IWorkflowTestScopeStore>().FindAsync(test.ScopeId, cancellationToken);
-                if (await CommittedDuplicateAsync(current) is { } duplicate) return duplicate;
-                return current is { State: WorkflowTestScopeState.Open, IsolatedActor: null,
-                    InlineStart: WorkflowTestRunInlineState.CompletedWithoutRecord } && WorkflowTestScope.ContextEquals(current.Scope, test)
-                    ? InlineResult(new(InlineStartDisposition.Volatile, Status: ActorStatus.Finished)) : UnknownInlineResult();
+                return await CommittedDuplicateAsync(current) ?? UnknownInlineResult();
             }
 
             var held = await runtime.StartInlineHeldTestAsync(test, attempt, spec, workflow, budget, cancellationToken);
@@ -187,7 +184,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             test.ScopeId, executable.Identity, provenance, new(AdmissionOutcome.Refused), clock.GetUtcNow(), reason);
 
         WorkflowExecutionStartDispatchResult InlineResult(InlineStartOutcome outcome, WorkflowTestRunHeldReply? reply = null) =>
-            KernelPublishedRunDispatcher.InlineResult(test.ScopeId, executable.Identity, provenance, outcome, clock.GetUtcNow(), testRun: true, heldReply: reply);
+            KernelPublishedRunDispatcher.InlineResult(test.ScopeId, executable.Identity, provenance, outcome, clock.GetUtcNow(), heldReply: reply);
 
         WorkflowExecutionStartDispatchResult UnknownInlineResult() => InlineResult(new(InlineStartDisposition.Unknown));
 
@@ -239,7 +236,6 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             return scope.InlineStart switch
             {
                 WorkflowTestRunInlineState.Pending => WorkflowDirectTestRunObservation.Pending,
-                WorkflowTestRunInlineState.CompletedWithoutRecord => WorkflowDirectTestRunObservation.CompletedWithoutRecord,
                 WorkflowTestRunInlineState.Refused => WorkflowDirectTestRunObservation.Refused,
                 WorkflowTestRunInlineState.Unavailable => WorkflowDirectTestRunObservation.Unavailable,
                 WorkflowTestRunInlineState.RateLimited => WorkflowDirectTestRunObservation.RateLimited,

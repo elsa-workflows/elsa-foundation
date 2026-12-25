@@ -6,11 +6,7 @@ using Elsa3.Models;
 
 namespace Elsa3.Mapping.Mappings;
 
-/// <summary>
-/// Converts an Elsa-3 workflow argument definition to an Elsa-4 input/output definition. Every Elsa 3 storage driver
-/// becomes Elsa 4's default storage (no storage driver, so elsa.json); conversion reports a Memory or custom driver as a
-/// behaviour warning (<see cref="Elsa3StorageDriverRefusals"/>).
-/// </summary>
+/// <summary>Converts an Elsa 3 workflow argument definition to an Elsa 4 input or output definition.</summary>
 public sealed class Elsa3ArgumentDefinitionToInputOutput(IWellKnownTypeRegistry wellKnownTypeRegistry)
 {
     public InputDefinition MapInput(Elsa3WorkflowArgumentDefinition input)
@@ -20,7 +16,7 @@ public sealed class Elsa3ArgumentDefinitionToInputOutput(IWellKnownTypeRegistry 
             input.Name,
             input.Name,
             MapTypeReference(type),
-            StorageDriverType: null,
+            Elsa3StorageDrivers.KeyOf(input.StorageDriverType),
             $"{input.DisplayName}",
             input.Category,
             IsNullable: true,
@@ -36,7 +32,7 @@ public sealed class Elsa3ArgumentDefinitionToInputOutput(IWellKnownTypeRegistry 
             input.Name,
             input.Name,
             MapTypeReference(type),
-            StorageDriverType: null,
+            Elsa3StorageDrivers.KeyOf(input.StorageDriverType),
             $"{input.DisplayName}",
             input.Category,
             IsNullable: true,

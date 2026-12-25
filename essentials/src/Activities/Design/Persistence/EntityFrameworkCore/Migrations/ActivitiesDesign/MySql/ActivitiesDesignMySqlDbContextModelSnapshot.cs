@@ -111,6 +111,9 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.Acti
                         .UseCollation("utf8mb4_0900_bin")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("datetime");
+
                     b.Property<byte[]>("ConcurrencyToken")
                         .IsConcurrencyToken()
                         .HasColumnType("varbinary(16)");
@@ -165,9 +168,6 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.Acti
                         .HasColumnType("varchar(450)")
                         .UseCollation("utf8mb4_0900_bin")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<DateTimeOffset?>("ArchivedAt")
-                        .HasColumnType("datetime");
 
                     b.Property<string>("RecommendedVersionIdIdentityHash")
                         .HasMaxLength(64)
@@ -555,6 +555,9 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.Acti
                         .UseCollation("utf8mb4_0900_bin")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("datetime");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasColumnType("longtext");
@@ -703,9 +706,6 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.Acti
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("datetime");
-
-                    b.Property<DateTimeOffset?>("ArchivedAt")
                         .HasColumnType("datetime");
 
                     b.Property<string>("ValidFromKey")
@@ -1183,9 +1183,6 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.Acti
                     b.Property<string>("ResourceMeasurements")
                         .IsRequired()
                         .HasColumnType("longtext");
-
-                    b.Property<int>("ResumeTargetCount")
-                        .HasColumnType("int");
 
                     b.Property<string>("RuntimeRequirements")
                         .IsRequired()

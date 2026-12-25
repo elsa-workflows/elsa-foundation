@@ -375,7 +375,6 @@ function executableSummary(overrides: Partial<WorkflowExecutableSummary> = {}): 
     rootActivityType: "Elsa.Workflows.WriteLine",
     rootActivityVersion: "1.0.0",
     nodeCount: 1,
-    resumeTargetCount: 0,
     references: [],
     ...overrides
   };

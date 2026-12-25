@@ -351,7 +351,7 @@ function renderPage(context: StudioEndpointContext, dialogs = createDialogs()) {
   let visible = true;
   const render = (target: StudioEndpointContext, mode: "visible" | "hidden" = "visible") => {
     visible = mode === "visible"; const active = visible;
-    const tab = { id: "connections", active, location: "/connections", isActive: () => visible, markPendingWork() {}, setTitle() {} };
+    const tab = { id: "connections", active, location: "/connections", isActive: () => visible, holdWork: () => () => {}, setTitle() {} };
     flushSync(() => root.render(<React.Activity mode={mode}><StudioWorkspaceTabProvider value={tab}><ConnectionsPage context={target} dialogs={dialogs} notifications={notifications} /></StudioWorkspaceTabProvider></React.Activity>));
   };
   render(context);

@@ -295,7 +295,7 @@ export function register(api: ElsaStudioModuleApi) {
 
   registerHomeWidget(api, { id: widgetId, moduleId, title: "Acme status card", description: "An independently contributed personal status card.",
     defaultVisible: false, defaultSize: "S", supportedSizes: ["S", "M"], component: StatusCard });
-  api.navigation.add({ id: "acme.home.settings", label: "Acme status card", path: route, placement: "main", order: 900 });
+  api.navigation.add({ id: "acme.home.settings", label: "Acme status card", path: route, placement: "operate", order: 900 });
   api.routes.add({ id: "acme.home.settings", label: "Acme status card", path: route, component: SettingsPage });
   api.weaver.contextProviders.add({ id: "acme.home.context", moduleId, displayName: "Acme status card", surfaces, sensitivity: "internal",
     async collect({ signal }): Promise<StudioWeaverContextCollection> {

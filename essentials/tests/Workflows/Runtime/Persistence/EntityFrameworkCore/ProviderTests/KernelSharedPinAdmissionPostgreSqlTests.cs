@@ -301,7 +301,7 @@ public sealed class KernelSharedPinAdmissionPostgreSqlTests(RuntimeBookmarksPost
         new ExecutableNode("root", "authored", "test/activity", "1.0.0",
             new RuntimeActivityDescriptor("test", "1.0.0", JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
-        new Dictionary<string, WorkflowExecutableResumeTarget>(), Now.AddHours(-1), new Dictionary<string, string>(),
+        Now.AddHours(-1), new Dictionary<string, string>(),
         inputContract: null, dependencies: dependencies, incidentStrategy: IncidentStrategyBuiltIns.FaultReference);
 
     private sealed class BegunTransactions : DbTransactionInterceptor

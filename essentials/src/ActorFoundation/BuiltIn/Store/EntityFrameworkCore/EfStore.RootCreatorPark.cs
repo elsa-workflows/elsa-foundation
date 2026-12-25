@@ -2,12 +2,6 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private static string KeptRootCreator(string row) => $"""
-        ({row}."InboxScope" = 0 AND {row}."Kind" = '{Kinds.Start}' AND {row}."Id" = 'root:' || {row}."Target"
-            
-            AND {row}."KeptBy" = {(short)ParkKeepReason.Consumed})
-        """;
-
     private async Task<PreparedRoot?> PrepareRootCreatorParkAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
         CancellationToken token)
     {
@@ -21,10 +15,7 @@ public sealed partial class EfStore
                 { OpensPark = true, Header = header, FoundationKept = kept, FoundationRootChildSends = turn.FoundationRootChildSends })
             throw RootShape();
 
-        Message? creator;
-        await using (var db = create())
-            creator = await ParkCheckpointStatements.For(db).ReadPendingCreatorAsync(db, root.Tenant, root.Reference, token);
-        if (creator is null) return null;
+        if (await ReadWorkerPendingCreatorAsync(root.Tenant, root.Reference, token) is not { } creator) return null;
         var start = creator.Start!;
         var initial = new InstanceRow(root.Actor, start.Model, start.Definition, InstanceStatus.Faulted, "null", 1, start.Parent,
             Fault: fault, History: start.History, Creation: 1, StartIntent: root.Fingerprint,

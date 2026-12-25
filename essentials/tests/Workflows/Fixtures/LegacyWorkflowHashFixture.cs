@@ -40,7 +40,7 @@ internal static class LegacyWorkflowHashFixture
             identity = new WorkflowExecutableIdentity(reidentifyWith.CreateArtifactId("artifact-", hash), identity.DefinitionId,
                 identity.DefinitionVersionId, identity.ArtifactVersion, hash);
         }
-        return new WorkflowExecutable(identity, root, original.ResumeTargets, original.CreatedAt, original.CompatibilityMetadata,
+        return new WorkflowExecutable(identity, root, original.CreatedAt, original.CompatibilityMetadata,
             original.InputContract, original.Dependencies, original.RuntimeRequirements, original.StorageDriverRequirements,
             original.IncidentStrategy, original.PersistenceMode, original.WorkflowVariables);
     }

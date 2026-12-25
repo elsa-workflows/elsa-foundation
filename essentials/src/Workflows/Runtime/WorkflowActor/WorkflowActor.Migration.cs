@@ -81,7 +81,7 @@ public sealed partial class WorkflowActor
 
         if (result.Outcome == MigrationPlanOutcome.Migrated)
         {
-            if (preparedState is not null || workflow.Version != model!.StateVersion)
+            if (preparedState is not null || next.Version != workflow.Version)
                 turn.State = JsonSerializer.Serialize(preparedState ?? state, model!.StateType);
             turn.Record(ActorLifecycle.Migrated);
         }

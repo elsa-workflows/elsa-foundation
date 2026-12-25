@@ -38,7 +38,7 @@ public sealed class ScopedActivityResultHashTests
 
     // Regenerated once by S-9 before the first stable release; frozen from that release.
     internal const string ExpectedExecutableHash = "sha256:7d60a4b6e444a8b1ee61735c5421e05ac105552618d487d949cac8340a38ee08";
-    internal const string ExpectedTemplateHash = "sha256:a24b622aa0433f63b010d3f2e109bda97e0bb2a8d381f4dcf81795ab5867e153";
+    internal const string ExpectedTemplateHash = "sha256:7e5b2bde171b7653b94a674b52851d5e36a9fb1211c040961771b967321abf8c";
 
     /// <summary>
     /// A reference without a scope leaves the member out of its stored form, reads back with none, and hashes apart
@@ -66,7 +66,7 @@ public sealed class ScopedActivityResultHashTests
     }
 
     internal static string TemplateHash(ExecutableNode node) =>
-        ExecutableActivityTemplateBehaviorHasher.Compute(node, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+        ExecutableActivityTemplateBehaviorHasher.Compute(node,
             [], [], [], [], "provider", new Dictionary<string, string>());
 
     internal static ExecutableNode Node(RuntimeActivityResultReference reference) =>

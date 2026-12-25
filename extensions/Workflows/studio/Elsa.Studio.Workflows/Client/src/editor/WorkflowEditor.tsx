@@ -1430,7 +1430,7 @@ export function WorkflowEditor({
       icon: <ListTree size={15} />,
       render: () => <>
         {runDataOffered ? <div className="wf-attached-inspector-views"><PanelTabList label="Activity view" activeTabId={inspectorView} onSelect={value => setInspectorView(value as "configuration" | "run-data")}
-          tabs={[{ id: "configuration", title: "Configuration", order: 0, icon: null, render: () => null }, { id: "run-data", title: "Run data", order: 1, icon: null, render: () => null }]} /></div> : null}
+          tabs={[{ id: "configuration", title: "Configuration" }, { id: "run-data", title: "Run data" }]} /></div> : null}
         {inspectorView === "run-data" && runDataOffered ? <div className="wf-inspector-tab-panel">
           <React.Suspense fallback={<p role="status">Loading activity inspection…</p>}>
             <AttachedRunActivityInspector observationRevision={observation.revision} backendSession={backendSession} runRelatedLinks={runRelatedLinks} context={context} canvas={runCanvas} selection={runSelection} activityId={inspectedNode?.nodeId ?? null}

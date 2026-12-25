@@ -36,19 +36,6 @@ internal abstract class RootChildStatements
     internal abstract Task<int> InsertNoticeAsync(KernelDb db, string tenant, Message notice, string stored, bool final,
         CancellationToken token);
 
-    /// <summary>
-    /// The ended root's Instances row at its terminal revision, held until the transaction ends, or null when the root is not
-    /// ended there.
-    /// </summary>
-    internal abstract Task<InstanceEntity?> ReadEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, CancellationToken token);
-
-    /// <summary>
-    /// Writes <paramref name="registry"/> as the ended root's child registry while <paramref name="actor"/>'s revision and
-    /// registry are current. Returns how many it changed.
-    /// </summary>
-    internal abstract Task<int> WriteEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, InstanceEntity actor,
-        List<CreationAddress> registry, CancellationToken token);
-
     /// <summary>Records the parent's pending cascade over <paramref name="children"/> from <paramref name="cursor"/>.</summary>
     internal abstract Task<int> OpenCascadeAsync(KernelDb db, string reference, long revision, int cursor, string children,
         string? jobs, CancellationToken token);

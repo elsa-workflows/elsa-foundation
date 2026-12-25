@@ -1,3 +1,4 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 
@@ -5,7 +6,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal const string RootChildCascadeWire = "!kernel-child-cascade/1";
+    internal const string RootChildCascadeWire = ChildWirePrefix + "cascade/1";
     internal static readonly string RootChildCascadeRow =
         FormattableString.Invariant($"""(m."InboxScope" = {InboxKey.FoundationOccurrenceScope} AND m."Start" = '{RootChildCascadeWire}')""");
     internal static readonly string RootChildCascadePollFilter = $"""
@@ -17,14 +18,8 @@ public sealed partial class EfStore
             WHERE child."Id" = m."Target" AND child."Partition" = m."Partition" AND child."Suspended"
             AND {RootChildTerminatePredicate("m", "child")}) OR
         """;
-    internal sealed record RootCascadeJobs(string Model, JobRegistration[] Entries)
-    {
-        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        public string? ParkedSuffix { get; init; }
-    }
-    internal sealed record RootCascadeJobPage(WorkerRoot Parent, string Model, JobRegistration[] Jobs, bool CompletesJobs,
-        ParkedTimedJob[]? ProtectedMembers = null);
-    private sealed record CascadeAssignment(long Generation, string JobKey, long? ReceiptUntil);
+    internal sealed record RootCascadeJobs(JobRegistration[] Entries);
+    internal sealed record RootCascadeJobPage(WorkerRoot Parent, JobRegistration[] Jobs);
     internal sealed record RootChildCascade(WorkerRoot Parent, long Revision, int Cursor, CreationAddress[] Children,
         RootCascadeJobs? Jobs = null);
 
@@ -94,65 +89,23 @@ public sealed partial class EfStore
             throw RootShape();
         return effects with
         {
-            JobPage = new(root, next.Model, [.. page.Jobs], page.Jobs.Count == registry.Jobs.Length),
+            JobPage = new(root, [.. page.Jobs]),
             Cascade = page.Next is not { } pending ? null :
-                new(root, next.Revision, pending.Cursor, [.. registry.Children], new(next.Model, [.. registry.Jobs]))
+                new(root, next.Revision, pending.Cursor, [.. registry.Children], new([.. registry.Jobs]))
         };
     }
 
-    private static async Task<bool> DischargeRootJobPageAsync(KernelDb db, RootCascadeJobPage page, CancellationToken token)
+    /// <summary>Ends jobs of a workflow that ended. A job that ended before keeps its receipt.</summary>
+    private static async Task EndJobsAsync(KernelDb db, RootCascadeJobPage page, CancellationToken token)
     {
-        if (page.Jobs.Length > CascadeProtocol.PageLimit) return false;
-        var parent = page.Parent;
-        var actor = new CreationAddress(parent.Actor, 1);
-        if (page.ProtectedMembers is { } members && members.Length != page.Jobs.Length) return false;
-        var entries = page.Jobs.Select((job, index) =>
-            (Job: job, Member: page.ProtectedMembers?[index] ?? JobMembership(parent.Actor, job, paired: true))).ToArray();
-        var candidates = entries.SelectMany(entry => new[] { entry.Member.Ticket!, entry.Member.Deadline!, entry.Member.Result }).ToArray();
-        var postgres = db.Database.IsNpgsql();
-        var memberIds = postgres ? """ "Id" = ANY({2}) """ : """ "Id" IN (SELECT value FROM json_each({2})) """;
-        FormattableString read = FormattableStringFactory.Create("""
-            SELECT m.* FROM "elsa_engine_message" m WHERE m."Target" = {0} AND m."Partition" = {1} AND /*live*/ AND /*ids*/ /*protected*/
-            ORDER BY m."Seq"
-            """.Replace("/*live*/", IsLiveRootJob("m."), StringComparison.Ordinal).Replace("/*ids*/", memberIds, StringComparison.Ordinal)
-                 .Replace("/*protected*/", page.ProtectedMembers is null ? "" : " AND " + ReferencesLiveJob("m"), StringComparison.Ordinal) +
-            (postgres ? " FOR UPDATE" : ""), actor.Id, parent.Partition, postgres ? (object)candidates : Json.Write(candidates));
-        var rows = await db.Messages.FromSqlInterpolated(read).AsNoTracking().ToArrayAsync(token);
-        var byGeneration = rows.ToLookup(row => row.JobGeneration);
-        if (entries.Any(entry => !TryReadParkedMember(byGeneration[entry.Job.Generation].ToArray(), parent.Actor, page.Model,
-                entry.Job, entry.Member)))
-            return false;
-        var expected = page.Jobs.ToDictionary(job => job.Generation, job =>
-            (Key: DurableKeyJson.Write(job.Key), HasTicket: byGeneration[job.Generation].Count() == 2));
-        var pendingCount = expected.Values.Count(entry => entry.HasTicket);
-        var scoped = """
-            "Tenant" = {0} AND "Partition" = {1} AND "Actor" = {2} AND "Creation" = {3}
-            """;
-        var generations = expected.Keys.ToArray();
-        var membership = postgres ? """ "Generation" = ANY({4}) """
-            : """ "Generation" IN (SELECT value FROM json_each({4})) """;
-        object[] args = [parent.Tenant, parent.Partition, parent.Actor, actor.Creation,
-            postgres ? (object)generations : Json.Write(generations)];
-        var assignments = await db.Database.SqlQuery<CascadeAssignment>(FormattableStringFactory.Create("""
-            SELECT "Generation", "JobKey", "ReceiptUntil" FROM "elsa_engine_worker_assignment" WHERE
-            """ + " " + scoped + " AND " + membership + (postgres ? " FOR UPDATE" : ""), args)).ToArrayAsync(token);
-        // A live pair still owns its admission. A recorded result can retain an exact receipt, or have no
-        // assignment after a timeout or receipt expiry. An unreceipted assignment cannot outlive a recorded result.
-        if (assignments.Count(row => row.ReceiptUntil is null) != pendingCount ||
-            assignments.Any(row => expected[row.Generation] != (row.JobKey, row.ReceiptUntil is null)))
-            return false;
-
-        if (!await DeleteRootTimedRowsAsync(db, actor, rows.Select(row => row.Id).ToArray(), token)) return false;
-        var deleted = await db.Database.ExecuteSqlInterpolatedAsync(FormattableStringFactory.Create("""
-            DELETE FROM "elsa_engine_worker_assignment" WHERE
-            """ + " " + scoped + " AND " + membership + """ AND "ReceiptUntil" IS NULL""", args), token);
-        if (deleted != pendingCount) return false;
-        if (!page.CompletesJobs) return true;
-        return !await db.Messages.AnyAsync(row => row.Target == actor.Id && row.Partition == parent.Partition &&
-            row.InboxScope == RootTimedJobScope && !row.Done, token) &&
-            !await db.Database.SqlQuery<bool>(FormattableStringFactory.Create("""
-                SELECT EXISTS (SELECT 1 FROM "elsa_engine_worker_assignment" WHERE
-                """ + " " + scoped + """ AND "ReceiptUntil" IS NULL) AS "Value" """, args[..4])).SingleAsync(token);
+        var dialect = EngineDialect.For(db);
+        await using var engine = dialect.Open(db);
+        await new JobMessages(dialect, engine, page.Parent.Actor).DeleteAsync(page.Jobs, token);
+        var generations = Array.ConvertAll(page.Jobs, job => job.Generation);
+        await engine.Set<WorkerAssignmentEntity>()
+            .Where(row => row.Tenant == page.Parent.Tenant && row.Partition == page.Parent.Partition && row.Actor == page.Parent.Actor && row.Creation == 1 &&
+                generations.Contains(row.Generation) && row.ReceiptUntil == null)
+            .ExecuteDeleteAsync(token);
     }
 
     internal static string ChildCascadePrefix(string reference) => reference + "/child/cascade/";
@@ -204,20 +157,7 @@ public sealed partial class EfStore
 
         var count = Math.Min(CascadeProtocol.PageLimit, total - pending.Cursor);
         var jobsOnPage = Math.Clamp(jobCount - pending.Cursor, 0, count);
-        ParkedTimedJob[]? protectedPage = null;
-        if (jobs?.ParkedSuffix is { } parked)
-        {
-            var first = CascadeProtocol.PageLimit;
-            if (jobCount <= first || pending.Cursor < first ||
-                ReadParkedMembership(parked, parent.Actor, jobs.Entries.Skip(first).ToList()) is not { } protectedSuffix)
-                return false;
-            if (jobsOnPage > 0) protectedPage = protectedSuffix.AsSpan(pending.Cursor - first, jobsOnPage).ToArray();
-        }
-        if (jobsOnPage > 0 && !await DischargeRootJobPageAsync(db,
-            new(parent, jobs!.Model, jobs.Entries.AsSpan(pending.Cursor, jobsOnPage).ToArray(),
-                pending.Cursor + jobsOnPage == jobCount, protectedPage),
-            token))
-            return false;
+        if (jobsOnPage > 0) await EndJobsAsync(db, new(parent, jobs!.Entries.AsSpan(pending.Cursor, jobsOnPage).ToArray()), token);
 
         var page = new Message[count - jobsOnPage];
         var origin = CreationProtocol.Origin(parent.Actor, 1);

@@ -30,7 +30,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// byte-identical envelopes, which is what makes an exported file diffable and a round-trip test meaningful.
 /// </para>
 /// <para>
-/// <b>Retired Published references are still exportable.</b> A caller naming an explicit version id is asking for
+/// <b>Retired Published references are exportable</b> until the cleanup of unused executables deletes them (#7306). A caller naming an explicit version id is asking for
 /// that version, not for whatever is currently live, and a Published reference does not expire — retirement only
 /// records that a later publication superseded it. Root selection therefore prefers a live reference when several
 /// exist but never refuses on retirement alone, which keeps the failure taxonomy to the three the contract names

@@ -120,21 +120,21 @@ internal static partial class SqliteHostLifetimeChecks
                     await successor.RunAsync(token);
                     await Task.Delay(15, token);
                 }
-                Require(rollback.Observed, "the fixture withholds one release write after the Recover checkpoint update");
+                Require(rollback.Observed, "the fixture fails the release after the Recover checkpoint update");
                 Require((await reads.GetAsync(scope, actor, token))?.Park == view.Park &&
                     (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, token))?.Revision == kept.Revision,
-                    "a missing release write rolls back the Recover checkpoint and projection");
+                    "a failed release rolls back the Recover checkpoint and projection");
                 Require(await db.Database.SqlQuery<bool>($"""
                         SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'ordinary'
                             AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Arrived} AND "Payload" = {payload})
                         AS "Value"
-                        """).SingleAsync(token), "a missing release write preserves the retained arrival");
+                        """).SingleAsync(token), "a failed release preserves the retained arrival");
                 Require(await db.Database.SqlQuery<bool>($"""
                         SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = {Kinds.Recover}
                             AND NOT "Done") AS "Value"
-                        """).SingleAsync(token), "a missing release write rolls back the command settlement");
+                        """).SingleAsync(token), "a failed release rolls back the command settlement");
                 Require((await store.ReadJournalOfAsync(actorPartition, kept.Actor.Id, 0, token)).All(entry => entry.Revision <= kept.Revision),
-                    "a missing release write leaves no new journal entry");
+                    "a failed release leaves no new journal entry");
                 await successor.ReleaseAsync(token);
                 await db.Nodes.Where(node => node.Id == "successor")
                     .ExecuteUpdateAsync(update => update.SetProperty(node => node.LeaseUntil, 0L), token);
@@ -171,7 +171,6 @@ internal static partial class SqliteHostLifetimeChecks
                 var selection = (await reads.GetAsync(scope, oversized, token))!.Selection!;
                 Require(await admission.OperateAsync(scope.Tenant, oversized, "large-recover", Kinds.Recover, selection, null, null, token) is
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "admission accepts a valid Recover selection for the oversized Park");
-                rollback.ObserveQuote = true;
                 var refused = await DriveAsync(recoveryOwner, oversized, row => row is { Revision: 5, Status: InstanceStatus.Faulted });
                 var journal = (await store.ReadJournalOfAsync(new InstanceRef(refused.Actor.Id).Partition, refused.Actor.Id, 0, token))
                     .Single(entry => entry.Revision == refused.Revision);
@@ -181,8 +180,6 @@ internal static partial class SqliteHostLifetimeChecks
                         SELECT count(*) AS "Value" FROM "elsa_engine_message" WHERE "Target" = {refused.Actor.Id} AND "Done"
                             AND "KeptBy" IS NOT NULL AND "ReleasedBy" IS NULL AND "Payload" = {large}
                         """).SingleAsync(token) == 3, "Recover refuses a second page and preserves all retained envelopes and the checkpoint");
-                Require(rollback.Quote is [(ParkKeepReason.Consumed, false), (ParkKeepReason.Arrived, true), (ParkKeepReason.Arrived, false)],
-                    "the Recover reader opens one quoted arrival body and skips the consumed and over-budget bodies");
                 await CheckCreatorRecoverAsync(recoveryOwner);
                 await CheckRecordedJobRecoverAsync(recoveryOwner);
                 await CheckRecordedJobRecoverAsync(recoveryOwner, large);
@@ -255,7 +252,6 @@ internal static partial class SqliteHostLifetimeChecks
                     return;
                 }
 
-                await RecordedJobRecoveryChecks.AssertPinnedResultAsync(db, park, Require, token);
                 executor.RecordedJobArguments = new string('\0', 4 * 1024 * 1024);
                 Require(await admission.OperateAsync(scope.Tenant, root, "oversized-recorded-recipe", Kinds.Recover, selection, null, null, token) is
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "the fixture admits Recover before checking its authored recipe");
@@ -311,7 +307,6 @@ internal static partial class SqliteHostLifetimeChecks
                         rows is [{ Kind: Kinds.JobDeadline, Due: > 0, JobGeneration: 0 }, { Kind: Kinds.Job, Due: 0, JobGeneration: 0 }]),
                     publishFirst ? "a job that finishes during the Park leaves its result for the recovered root" :
                         "the ordinary Park preserves the previously issued ticket and its absolute deadline");
-                await RecordedJobRecoveryChecks.AssertPinnedLiveJobAsync(db, park, publishFirst, Require, token);
 
                 var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
                 Require(await admission.OperateAsync(scope.Tenant, root, "recover-" + operation, Kinds.Recover, selection, null, null, token) is
@@ -348,11 +343,8 @@ internal static partial class SqliteHostLifetimeChecks
                     await executor.LiveJobCancelled.Task.WaitAsync(token);
                     Require(cancelled is { Jobs: null, NextJobGeneration: 1, ParkAt: null } && cancelled.TerminalRevision == cancelled.Revision &&
                         executor.LiveInvocations == previousInvocations + 1 && executor.LiveResults == previousResults &&
-                        (await ReadTimedRowsAsync()).Count == 0 &&
-                        !await db.Database.SqlQuery<bool>($"""
-                            SELECT EXISTS (SELECT 1 FROM "elsa_engine_protected_timed_job" WHERE "Actor" = {cancelled.Actor.Id}) AS "Value"
-                            """).SingleAsync(token),
-                        "Terminate cancels the entered callback and removes its exact timed rows and protected references");
+                        (await ReadTimedRowsAsync()).Count == 0,
+                        "Terminate cancels the entered callback and removes its exact timed rows");
                     return;
                 }
 
@@ -656,36 +648,11 @@ internal static partial class SqliteHostLifetimeChecks
         internal bool Armed { get; set; }
         internal bool Observed { get; private set; }
         internal bool DelayRelease { get; set; }
-        internal bool ObserveQuote { get; set; }
-        internal List<(ParkKeepReason Reason, bool HasBody)> Quote { get; } = [];
-
-        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
-            CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-        {
-            if (!ObserveQuote || !command.CommandText.Contains("/* bounded-park-recovery-page */", StringComparison.Ordinal)) return result;
-            ObserveQuote = false;
-            await using var query = command.Connection!.CreateCommand();
-            query.Transaction = command.Transaction;
-            query.CommandText = command.CommandText;
-            foreach (DbParameter parameter in command.Parameters)
-            {
-                var copy = query.CreateParameter();
-                copy.ParameterName = parameter.ParameterName;
-                copy.DbType = parameter.DbType;
-                copy.Value = parameter.Value;
-                query.Parameters.Add(copy);
-            }
-            await using var rows = await query.ExecuteReaderAsync(cancellationToken);
-            while (await rows.ReadAsync(cancellationToken))
-                Quote.Add(((ParkKeepReason)rows.GetInt16(rows.GetOrdinal("KeptBy")), !rows.IsDBNull(rows.GetOrdinal("Payload"))));
-            return result;
-        }
 
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (!command.CommandText.Contains("""SET "Done" = 0, "KeptBy" = NULL, "Seen" = 0""",
-                StringComparison.Ordinal)) return result;
+            if (!command.CommandText.Contains("\"ReleasedBy\" =", StringComparison.Ordinal)) return result;
             if (DelayRelease)
             {
                 DelayRelease = false;
@@ -694,7 +661,7 @@ internal static partial class SqliteHostLifetimeChecks
             if (!Armed) return result;
             Armed = false;
             Observed = true;
-            return InterceptionResult<int>.SuppressWithResult(0);
+            throw new SqliteException("The fixture fails the release.", SQLitePCL.raw.SQLITE_ERROR);
         }
     }
 

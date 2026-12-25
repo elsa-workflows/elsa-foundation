@@ -111,7 +111,12 @@ function UsageSection({ context, fromVersionId, toVersionId, navigate }: {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectable = users.filter(user => !names.get(user.owner.definitionId)?.readOnly);
+  // A workflow opens its newest draft only, so a second one would hide what the author is working on.
+  const hasDraft = (user: ActivityUser) => user.root.kind === "WorkflowVersion"
+    && users.some(other => other.root.kind === "WorkflowDraft" && other.owner.definitionId === user.owner.definitionId);
+  const fixedReason = (user: ActivityUser) => names.get(user.owner.definitionId)?.readOnly ? "It comes from an installed package, so it can't be changed here."
+    : hasDraft(user) ? "Upgrade and publish its draft instead." : null;
+  const selectable = users.filter(user => !fixedReason(user));
   // A published version only changes through a new draft, so it is left to the user to ask for that.
   const selected = selectable.filter(user => selection ? selection.has(user.key) : user.root.kind.endsWith("Draft"));
   const select = (keys: string[]) => setSelection(new Set(keys));
@@ -151,12 +156,13 @@ function UsageSection({ context, fromVersionId, toVersionId, navigate }: {
         <StudioListContainer role="list">
           {users.map(user => {
             const name = names.get(user.owner.definitionId);
+            const fixed = fixedReason(user);
             const needed = !selected.includes(user) && selected.some(item => item.uses.has(user.root.id));
             const through = user.path.map(item => names.get(item.definitionId)?.name).filter(Boolean).join(", ");
             return <StudioListRow key={user.key} className="activity-upgrade-user"
-              title={<StudioCheckboxField label={name?.name ?? user.owner.definitionId} disabled={name?.readOnly} checked={selected.includes(user)}
+              title={<StudioCheckboxField label={name?.name ?? user.owner.definitionId} disabled={fixed !== null} checked={selected.includes(user)}
                 onChange={checked => select(checked ? [...selected.map(item => item.key), user.key] : selected.filter(item => item !== user).map(item => item.key))} />}
-              subtitle={`${describeUser(user)}${through ? `, through ${through}` : ""}${name?.readOnly ? ". It comes from an installed package, so it can't be changed here." : needed ? ". Gets upgraded too, because something you chose uses it." : ""}`} />;
+              subtitle={`${describeUser(user)}${through ? `, through ${through}` : ""}${fixed ? `. ${fixed}` : needed ? ". Gets upgraded too, because something you chose uses it." : ""}`} />;
           })}
         </StudioListContainer>
       </> : null}

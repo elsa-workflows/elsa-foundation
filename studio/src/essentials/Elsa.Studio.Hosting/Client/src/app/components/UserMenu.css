@@ -1,60 +1,35 @@
-.user-menu {
-  display: flex;
-  min-width: 0;
-}
-
 .user-menu-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 220px;
-  height: 40px;
-  padding: 0 12px 0 4px;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius);
-  background: var(--studio-surface);
-  color: var(--studio-text);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--studio-nav-active);
+  color: var(--studio-nav-active-text);
   cursor: pointer;
   font: inherit;
-  font-size: 13px;
+  font-size: 11.5px;
   font-weight: 600;
-  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.user-menu-button:hover {
-  background: var(--studio-surface-muted);
-  border-color: var(--studio-accent);
-}
+/* The avatar keeps its size; a finger gets the usual target around it. */
+@media (pointer: coarse) {
+  .user-menu-button { position: relative; }
 
-.user-menu-button[aria-expanded="true"] {
-  border-color: var(--studio-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--studio-accent) 15%, transparent);
+  .user-menu-button::after {
+    content: "";
+    position: absolute;
+    inset: -6px -6px -6px 0;
+  }
+
+  .user-menu-content .user-menu-item { min-height: 44px; }
 }
 
 .user-menu-button:focus-visible {
   outline: 2px solid var(--studio-focus);
   outline-offset: 2px;
-}
-
-.user-menu-avatar {
-  display: inline-grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  border-radius: calc(var(--studio-radius) - 2px);
-  background: color-mix(in srgb, var(--studio-accent) 14%, var(--studio-surface));
-  color: var(--studio-text);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-}
-
-.user-menu-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Positioning is handled by Radix (portaled Content with align="end"/sideOffset). */

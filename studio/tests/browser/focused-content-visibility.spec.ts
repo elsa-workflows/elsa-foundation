@@ -162,23 +162,19 @@ for (const appearance of ["light", "dark"]) {
 
 for (const appearance of ["light", "dark"]) {
   test(`keeps a dock-reduced scrollport stable across repeated toast reveals and shrink (${appearance})`, async ({ page }, info) => {
-    await page.setViewportSize({ width: 390, height: 600 });
+    await page.setViewportSize({ width: 390, height: 400 });
     await page.addInitScript(() => {
       localStorage.setItem("elsa-studio-bottom-panel-collapsed", "false");
-      localStorage.setItem("elsa-studio-bottom-panel-height", "260");
+      localStorage.setItem("elsa-studio-bottom-panel-height", "140");
     });
     await page.goto(`/settings/feature-management?mode=settings&appearance=${appearance}&focus-notices&short-focus`);
     await page.evaluate(() => document.fonts.ready);
     const port = page.locator(".content");
     const link = page.getByRole("link", { name: "Inline Settings link", exact: true });
-    const resize = page.getByRole("separator", { name: "Resize bottom panel", exact: true });
+    // The dock is at its smallest here, so the rest of the shell keeps its height while the window shrinks.
+    const shellHeight = await port.evaluate(element => innerHeight - element.clientHeight);
     const setNaturalHeight = async (height: number) => {
-      const current = await port.evaluate(element => element.clientHeight);
-      const handle = (await resize.boundingBox())!;
-      await page.mouse.move(handle.x + 2, handle.y + handle.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(handle.x + 2, handle.y + handle.height / 2 - (current - height));
-      await page.mouse.up();
+      await page.setViewportSize({ width: 390, height: height + shellHeight });
       await expect.poll(() => port.evaluate(element => element.clientHeight)).toBe(height);
     };
     await setNaturalHeight(150);
@@ -222,7 +218,7 @@ for (const appearance of ["light", "dark"]) {
       await page.locator("[data-focus-occlusion-control]").evaluate(element => element.remove());
     }
     await expect.poll(() => link.evaluate(isFieldUnobscured)).toBe(true);
-    // Dragging the real dock does not steal focus from the inline control.
+    // Shrinking the window does not steal focus from the inline control.
     await setNaturalHeight(120);
     await assertStable(120);
     await page.screenshot({ path: info.outputPath("short-workspace-stable-clearance.png") });
@@ -231,5 +227,70 @@ for (const appearance of ["light", "dark"]) {
     await expect.poll(() => port.evaluate(element => (element as HTMLElement).style.paddingBlockEnd)).toBe("");
     await dismiss.press("Enter");
     await expect(page.locator(".studio-toast")).toHaveCount(2);
+  });
+}
+
+for (const [width, height] of [[390, 844], [1440, 900]]) {
+  test(`keeps the save bar in place, and it and the fields clear of notices and each other (${width}px)`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/settings/feature-management?mode=settings&appearance=light&focus-notices&save-bar");
+    await page.evaluate(() => document.fonts.ready);
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    const barTop = async () => (await page.locator(".studio-save-bar").boundingBox())!.y;
+    const top = await barTop();
+    // The page took the focus when it opened, without scrolling the space above its title away.
+    await expect(page.locator(".studio-detail-page")).toBeFocused();
+    expect(await page.locator(".content").evaluate(element => element.scrollTop)).toBe(0);
+
+    const last = page.getByRole("textbox", { name: "Setting 12", exact: true });
+    const tabThroughFields = async () => {
+      await page.getByRole("textbox", { name: "Setting 1", exact: true }).focus();
+      for (let setting = 2; setting <= 12; setting++) {
+        await page.keyboard.press("Tab");
+        const field = page.getByRole("textbox", { name: `Setting ${setting}`, exact: true });
+        await expect(field).toBeFocused();
+        await expect.poll(() => field.evaluate(isFieldUnobscured)).toBe(true);
+      }
+    };
+    await tabThroughFields();
+
+    await page.getByRole("button", { name: "Show focus notice", exact: true }).dispatchEvent("click");
+    await expect(page.locator(".studio-toast")).toHaveCount(1);
+    await expect.poll(() => last.evaluate(isFieldUnobscured)).toBe(true);
+    await expect.poll(() => save.evaluate(isFieldUnobscured)).toBe(true);
+    await save.focus();
+    await expect.poll(barTop).toBe(top);
+    expect(await save.evaluate(isFieldUnobscured)).toBe(true);
+    await page.screenshot({ path: info.outputPath("save-bar-below-notice.png") });
+
+    // The error of a failed save makes the bar taller.
+    await save.click();
+    const error = page.locator(".studio-save-bar").getByRole("alert");
+    await expect(error).toContainText("could not be saved");
+    await expect.poll(() => error.evaluate(isFieldUnobscured)).toBe(true);
+    await tabThroughFields();
+    await expect.poll(() => error.evaluate(isFieldUnobscured)).toBe(true);
+    await page.screenshot({ path: info.outputPath("save-error-below-notice.png") });
+  });
+}
+
+for (const [width, height] of [[390, 480], [1440, 360]]) {
+  test(`keeps notices still in a short window with reduced motion (${width}x${height}px)`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height });
+    await page.goto("/settings/feature-management?mode=settings&appearance=light&focus-notices&save-bar");
+    for (let notice = 1; notice <= 3; notice++) {
+      await page.getByRole("button", { name: "Show focus notice", exact: true }).dispatchEvent("click");
+      await expect(page.locator(".studio-toast")).toHaveCount(notice);
+    }
+    await page.getByRole("textbox", { name: "Setting 6", exact: true }).focus();
+    await expect.poll(() => page.locator(".studio-toast-host").evaluate(async host => {
+      const tops = new Set<number>();
+      for (let frame = 0; frame < 12; frame++) {
+        await new Promise(requestAnimationFrame);
+        tops.add(host.getBoundingClientRect().top);
+      }
+      return tops.size;
+    })).toBe(1);
   });
 }

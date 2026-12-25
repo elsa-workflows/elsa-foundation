@@ -292,7 +292,7 @@ public sealed class RecordableValuePlanTests
         var model = Executable(Sequence("root",
             WriteLine("reads", Request("text", "Card")), WriteLine("other", Request("text", "Name")),
             SetOutput("receipt", "Receipt", Literal("value", "r", "String")), SetOutput("total", "Total", Literal("value", 1, "Int32"))));
-        var values = Plan(new WorkflowExecutable(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata,
+        var values = Plan(new WorkflowExecutable(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata,
             new(WorkflowExecutableInputContract.CurrentVersion, [new("Card", new("String"), isRequired: false) { StorageDriverKey = memory }, new("Name", new("String"), isRequired: false)]),
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
             model.WorkflowVariables, model.ValuePolicies, new Dictionary<string, string> { ["Receipt"] = memory }));
@@ -346,7 +346,7 @@ public sealed class RecordableValuePlanTests
             Declared.ActivityServiceCollectionExtensions.AddActivity<EchoActivity>(collection);
         });
         var registry = services.GetRequiredService<Declared.IActivityRegistry>();
-        return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All with { StorageDrivers = new HashSet<string> { RememberingStorageDriver.Key } },
+        return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All with { HasStorageDriver = key => key == RememberingStorageDriver.Key },
             definition: null, activityRegistry: registry).Recordable!.Value;
     }
 

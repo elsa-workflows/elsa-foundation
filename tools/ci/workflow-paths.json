@@ -7,8 +7,7 @@
     "tools/ci/workflow_scope.py",
     "tools/versioning/package-evidence/**",
     "tools/versioning/Elsa.Versioning.Publisher/**",
-    "essentials/src/Caching/Core/**",
-    "essentials/src/Caching/Memory/**"
+    "essentials/src/Mediator/**"
   ],
   "studio": [
     "studio/**",

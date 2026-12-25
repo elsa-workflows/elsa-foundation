@@ -308,6 +308,26 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_version_that_was_retired_after_the_usage_index_was_built_can_still_be_replaced()
+    {
+        await using (var first = Scope())
+            await first.Updater.RebuildAsync();
+        await using (var activities = database.Activities())
+        {
+            var publication = await activities.ActivityDefinitionVersionPublications.SingleAsync(x => x.DefinitionVersionId == OldVersionId);
+            publication.Lifecycle = ActivityDefinitionVersionLifecycle.Retired;
+            await activities.SaveChangesAsync();
+        }
+
+        await using var scope = Scope();
+        var plan = await Planner(scope).PlanAsync(new(
+            [new(OldVersionId, NewVersionId)], [new("WorkflowDraft", WorkflowDraftId)], false, false, Tenant, "access"));
+        await scope.Applier(new FrozenTimeProvider(Now.AddMinutes(1))).ApplyAsync(new(plan.PlanId, Assert.Single(plan.Stages).StageId, "apply"));
+
+        Assert.Equal(NewVersionId, (await ReadWorkflowStateAsync()).RootActivity!.ActivityVersionId);
+    }
+
+    [Fact]
     public async Task A_plan_includes_what_an_author_added_after_the_usage_index_was_built()
     {
         await using (var workflows = database.Workflows())

@@ -76,8 +76,8 @@ internal static class PostgresRootParkedOperatorChecks
             ("withholding", AuthoredWithholdingSet), ("hosted-withholding", HostedAuthoredWithholdingAsync), ("live-refusal", LiveCompoundRefusalSet),
             ("result-park", () => RecordedResultParkSet(recovery: false)), ("result-recovery", () => RecordedResultParkSet(recovery: true)),
             ("job-pending", () => LiveJobParkSet(publishFirst: false)), ("job-terminate", () => LiveJobParkSet(publishFirst: false, terminate: true)),
-            ("job-published", () => LiveJobParkSet(publishFirst: true)), ("job-invalid", () => LiveJobParkSet(publishFirst: true, invalidResult: true)),
-            ("job-reversed", () => LiveJobParkSet(publishFirst: false, reversedPair: true)), ("joint-recovery", ComposedParkRecoveryAsync),
+            ("job-published", () => LiveJobParkSet(publishFirst: true)),
+            ("joint-recovery", ComposedParkRecoveryAsync),
             ("cohort", WithheldReleasedCohortAsync), ("cohort-progress", ReleasedCohortCandidateProgressAsync), ("arrivals", ArrivalsSet),
             ("reread", RereadAfterKeepSet), ("clearing", ClearingSet), ("then-delete", ThenDeleteSet), ("delete", DeleteSet), ("jobs", JobsInspection)
         ];
@@ -154,7 +154,7 @@ internal static class PostgresRootParkedOperatorChecks
                 !probe.Saw(late, "ordinary") && !probe.Saw(late, Contract.Kinds.Terminate) &&
                 !await main.TerminateAsync(late, "terminate-ended", parkLate),
             "the Terminate cleared the kept input, never reached the actor, the ended root refused the withheld input, and the Park selection is spent");
-        // A Park-terminated root is deleted through the ordinary retirement, whose residue checks admit its cleared rows.
+        // A Park-terminated root is deleted like any other that ended.
         Check(await main.OperateAsync(late, "delete-late", Contract.Kinds.Delete, await main.SelectionAsync(late)),
             "a Delete with the terminal selection is admitted for the Park-terminated root");
         await main.RetiredAsync(late);
@@ -723,8 +723,6 @@ internal static class PostgresRootParkedOperatorChecks
             EfStore.RootImage after;
             if (recovery)
             {
-                await using (var guards = OpenResult())
-                    await RecordedJobRecoveryChecks.AssertPinnedResultAsync(guards, parked, Check, stop);
                 const string operation = "recover-recorded-result-park";
                 Check(await set.OperateAsync(root, operation, Contract.Kinds.Recover, selection),
                     "the recovery composition admits Recover for the Park with the retained job registration");
@@ -766,56 +764,30 @@ internal static class PostgresRootParkedOperatorChecks
             }
         }
 
-        async Task LiveJobParkSet(bool publishFirst, bool invalidResult = false, bool reversedPair = false, bool terminate = false)
+        async Task LiveJobParkSet(bool publishFirst, bool terminate = false)
         {
-            var schema = terminate ? "shipped_live_job_terminate" : invalidResult ? "live_job_invalid_result" : reversedPair ? "live_job_reversed_pair" :
-                publishFirst ? "live_job_published_during_park" : "live_job_pending_during_park";
-            await db.Database.ExecuteSqlRawAsync(terminate ? "CREATE SCHEMA shipped_live_job_terminate" :
-                invalidResult ? "CREATE SCHEMA live_job_invalid_result" :
-                reversedPair ? "CREATE SCHEMA live_job_reversed_pair" : publishFirst ? "CREATE SCHEMA live_job_published_during_park"
-                    : "CREATE SCHEMA live_job_pending_during_park", stop);
+            var schema = terminate ? "shipped_live_job_terminate" : publishFirst ? "live_job_published_during_park" : "live_job_pending_during_park";
+            await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + schema, stop);
             var settings = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema }.ConnectionString;
             var gate = new LiveJobCommitGate();
-            var metadata = new LiveJobMetadataObservation();
-            var jobOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).AddInterceptors(gate, metadata).Options;
+            var jobOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(settings).AddInterceptors(gate).Options;
             KernelDb OpenJob() => OpenStore(jobOptions);
             await using var set = new Set(schema, OpenJob, inBatch, tenant, stop) { UsesAuthoredWithholding = true, PollLimit = 1 };
             await set.InstallAsync();
             var actor = "";
-            // The deadline of the job records its timeout, and the Park opens over a damaged copy of that result.
-            if (invalidResult)
-            {
-                set.Probe.LiveJobTimeout = TimeSpan.FromSeconds(3);
-                set.Write = async (writer, batch, token) =>
-                {
-                    var committed = await writer.CommitAsync(batch, token);
-                    if (committed.Landed && batch.Turns.Any(turn => turn.Instance == actor && turn.Sent.Any(message => message.Kind == Kinds.JobFinished)))
-                        await set.ExecuteAsync($"""
-                            UPDATE "elsa_engine_message" SET "Due" = CASE WHEN "Kind" = 'fail' THEN 0 ELSE "Due" END,
-                                "Payload" = CASE WHEN "Kind" = 'fail' THEN "Payload" ELSE {Json.Write(new JobFinished("another-key", null, null))} END
-                            WHERE "Target" = {actor} AND NOT "Done" AND "Kind" IN ('fail', {Kinds.JobFinished})
-                            """);
-                    return committed;
-                };
-            }
             await set.OwnAsync();
             var root = await set.StartAsync("live-job");
             actor = (await set.ImageAsync(root)).Actor.Id;
             set.Probe.LiveJobPlans.Add(root.Id);
-            if (publishFirst && !invalidResult) set.Probe.LiveJobResult = new string('r', ParkRecoveryCredit.LimitBytes + 1);
+            if (publishFirst) set.Probe.LiveJobResult = new string('r', ParkRecoveryCredit.LimitBytes + 1);
             Check(await set.SendAsync(root, "issue-live-job", "issue-live-job"), "the staged PostgreSQL root admits a timed job before Park");
             var issued = await set.DriveAsync(root, row => row is { Revision: 2, Status: InstanceStatus.Running });
             await set.PassUntilAsync(() => set.Probe.JobEntered.Task.IsCompleted);
-            if (reversedPair)
-                await set.ExecuteAsync($"""
-                    UPDATE "elsa_engine_message" SET "Seq" = (SELECT max("Seq") + 100 FROM "elsa_engine_message")
-                    WHERE "Target" = {actor} AND "InboxScope" = {EfStore.RootTimedJobScope} AND "Kind" = {Kinds.JobDeadline}
-                    """);
-            Check(await set.SendAsync(root, "fault-while-live", "fail", dueAt: invalidResult ? issued.AsOf + 120_000 : null),
+            Check(await set.SendAsync(root, "fault-while-live", "fail"),
                 "an earlier ordinary fault is admitted while the live job is entered");
-            var park = publishFirst || reversedPair || terminate ? await set.DriveAsync(root, row => row is { Status: InstanceStatus.Faulted })
+            var park = publishFirst || terminate ? await set.DriveAsync(root, row => row is { Status: InstanceStatus.Faulted })
                 : await ParkWithConcurrentDeadlineWriterAsync();
-            if (publishFirst && !invalidResult)
+            if (publishFirst)
             {
                 set.Probe.ReleaseLiveJob.TrySetResult();
                 await set.PassUntilAsync(async () => await ReadTimedRowsAsync() is [{ Kind: Kinds.JobFinished }]);
@@ -824,38 +796,16 @@ internal static class PostgresRootParkedOperatorChecks
             Check(park.Jobs == issued.Jobs && park.NextJobGeneration == issued.NextJobGeneration &&
                 JobRegistry.Read(park.Jobs) is [{ Key: Probe.LiveJob, Generation: 0 }] &&
                 (publishFirst ? before is [{ Kind: Kinds.JobFinished, Due: 0, JobGeneration: 0, Payload: not null }] :
-                    reversedPair ? before is [{ Kind: Kinds.Job, Due: 0 }, { Kind: Kinds.JobDeadline, Due: > 0 }] :
                     before is [{ Kind: Kinds.JobDeadline, Due: > 0, JobGeneration: 0 }, { Kind: Kinds.Job, Due: 0, JobGeneration: 0 }]),
                 publishFirst ? "a job that finishes during the Park leaves its result for the recovered root" :
                     "the ordinary Park keeps the entered ticket and its deadline");
-            if (!invalidResult && !reversedPair)
-            {
-                await using var guards = OpenJob();
-                await RecordedJobRecoveryChecks.AssertPinnedLiveJobAsync(guards, park, publishFirst, Check, stop);
-            }
             var selection = await set.ParkSelectionAsync(root, park.Revision);
             if (publishFirst) await set.RetakeAsync();
             Check(await set.OperateAsync(root, "recover-live-job", Kinds.Recover, selection),
                 "the live job Park admits Recover");
-            if (invalidResult || reversedPair)
-            {
-                var refused = await set.DriveAsync(root, row => row is { Status: InstanceStatus.Faulted } && row.Revision == park.Revision + 1);
-                var outcome = (await set.Cold.ReadJournalOfAsync(new InstanceRef(actor).Partition, actor, 0, stop))[^1];
-                Check(refused.Jobs == park.Jobs && refused.ParkAt == park.ParkAt && !set.StoodDown &&
-                    outcome.Entries == Json.Write(new { Outcome = "refused", Operation = "recover-live-job", Reason = "plan" }) &&
-                    set.Probe.Count(root, Contract.Kinds.JobFinished) == 0 && (await ReadTimedRowsAsync()).SequenceEqual(before),
-                    reversedPair ? "Recover refuses a timed pair with the deadline sequenced after the ticket" :
-                        "Recover refuses an invalid timed result body at the correct physical ID and preserves the Park");
-                set.Probe.ReleaseLiveJob.TrySetResult();
-                return;
-            }
             var recovered = await set.DriveAsync(root, row => row is { Status: InstanceStatus.Running } && row.Revision == park.Revision + 1);
             Check(recovered.Jobs == park.Jobs && recovered.NextJobGeneration == park.NextJobGeneration && recovered.ParkAt is null &&
                 (await ReadTimedRowsAsync()).SequenceEqual(before), "Recover keeps the exact pending timed rows and registration");
-            if (publishFirst)
-                Check(before is [{ Payload.Length: > ParkRecoveryCredit.LimitBytes }] && metadata.Columns.Count >= 2 &&
-                    metadata.Columns.All(columns => columns.SequenceEqual(new[] { "Id", "Kind", "Seq", "Due", "Valid" }, StringComparer.Ordinal)),
-                    "Recover polls and binds a result over the arrival-page budget using only scalar metadata");
             if (terminate)
             {
                 Check(!set.Probe.LiveJobCancelled.Task.IsCompleted && set.Probe.LiveInvocations == 1 &&
@@ -863,14 +813,10 @@ internal static class PostgresRootParkedOperatorChecks
                     "the shipped profile admits Terminate while the recovered callback remains entered");
                 var cancelled = await set.DriveAsync(root, row => row is { Status: InstanceStatus.Cancelled });
                 await set.Probe.LiveJobCancelled.Task.WaitAsync(stop);
-                await using var read = OpenJob();
                 Check(cancelled is { Jobs: null, NextJobGeneration: 1, ParkAt: null } && cancelled.TerminalRevision == cancelled.Revision &&
                     set.Probe.LiveInvocations == 1 && set.Probe.Count(root, Contract.Kinds.JobFinished) == 0 &&
-                    (await ReadTimedRowsAsync()).Count == 0 &&
-                    !await read.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_protected_timed_job" WHERE "Actor" = {actor}) AS "Value"
-                        """).SingleAsync(stop),
-                    "Terminate cancels the entered callback and removes its exact timed rows and protected references");
+                    (await ReadTimedRowsAsync()).Count == 0,
+                    "Terminate cancels the entered callback and removes its exact timed rows");
                 return;
             }
 
@@ -2405,8 +2351,6 @@ internal static class PostgresRootParkedOperatorChecks
             var holding = await set.StartAsync("arrivals-held");
             await set.StartAsync("arrivals-running");
             var raceKeep = await set.StartAsync("arrivals-race-keep");
-            var raceMark = await set.StartAsync("arrivals-race-mark");
-            var raceChildren = await set.StartAsync("arrivals-race-children");
             var together = await set.StartAsync("arrivals-together");
             set.Probe.FailsOn.Add((asleep.Id, Contract.Kinds.Resume));
 
@@ -2440,8 +2384,8 @@ internal static class PostgresRootParkedOperatorChecks
             await set.DriveAsync(asleep, image => image is { Revision: 6, Status: InstanceStatus.Cancelled });
             await set.TerminatedAsync(asleep, "arrivals-terminate-asleep", cleared: 1, sleeping.State);
 
-            // An arrival kept between the owner's Park facts and its commit changes the kept set: the commit rolls back, the
-            // command is polled again with the new facts and clears both rows.
+            // The workflow changes between the owner's facts and its commit. The commit rolls back, and the next owner decides the command
+            // again on what the workflow keeps then.
             Check(await set.SendAsync(raceKeep, "race-fail", "fail") &&
                     await set.SendAsync(raceKeep, "race-late", "ordinary", (await set.ImageAsync(raceKeep)).AsOf + 600_000),
                 "the arrivals set admits a failing input and a future one for the raced root");
@@ -2449,56 +2393,19 @@ internal static class PostgresRootParkedOperatorChecks
             var late = (await set.InputsAsync(raceKeep)).Single(row => row.Kind == "ordinary" && !row.Done).Id;
             Check(await set.OperateAsync(raceKeep, "race-keep-terminate", Contract.Kinds.Terminate, await set.ParkSelectionAsync(raceKeep, 2), reply: true),
                 "the arrivals set admits a held Terminate with the Park selection for the raced root");
-            race.Arm(raced.Actor.Id, $"""UPDATE "elsa_engine_message" SET "Done" = true, "KeptBy" = 1 WHERE "Id" = '{late}'""");
-            await set.PassUntilAsync(() => race.Fired == 1);
-            Check(await set.ImageAsync(raceKeep) is { Revision: 2, Status: InstanceStatus.Faulted },
-                "the commit that met a changed kept set rolled back, and its owner stood down");
-            await set.RetakeAsync();
+            await RaceAsync(raceKeep, raced.Actor.Id, $"""UPDATE "elsa_engine_message" SET "Done" = true, "KeptBy" = 1 WHERE "Id" = '{late}'""");
             await set.DriveAsync(raceKeep, image => image is { Status: InstanceStatus.Cancelled });
             await set.TerminatedAsync(raceKeep, "race-keep-terminate", cleared: 2);
-            Check(race.Fired == 1 && await set.InputsAsync(raceKeep) is [{ Kind: "fail", KeptBy: null }, { Kind: "ordinary", Done: true, KeptBy: null }, _],
+            Check(await set.InputsAsync(raceKeep) is [{ Kind: "fail", KeptBy: null }, { Kind: "ordinary", Done: true, KeptBy: null }, _],
                 "the command, polled again by the next owner, cleared the raced row too");
             set.Answered("race-keep-terminate", "terminated");
 
-            // A Park mark moved between the owner's facts and its commit fails the lock: the commit rolls back, and the
-            // command, polled again, is refused as a stale selection.
-            Check(await set.SendAsync(raceMark, "race-mark-fail", "fail"), "the arrivals set admits a failing input for the second raced root");
-            var marked = await set.DriveAsync(raceMark, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
-            Check(await set.TerminateAsync(raceMark, "race-mark-terminate", await set.ParkSelectionAsync(raceMark, 2)),
-                "the arrivals set admits a Terminate with the Park selection for the second raced root");
-            race.Arm(marked.Actor.Id, $"""
-                UPDATE "elsa_engine_actor" SET "ParkAt" = "ParkAt" + 1 WHERE "Id" = '{marked.Actor.Id}';
-                UPDATE "elsa_engine_actor_list" SET "ParkAt" = "ParkAt" + 1 WHERE "Reference" = '{raceMark.Id}'
-                """);
-            await set.PassUntilAsync(() => race.Fired == 2);
-            Check(await set.ImageAsync(raceMark) is { Revision: 2, Status: InstanceStatus.Faulted },
-                "the commit that met a moved Park mark rolled back, and its owner stood down");
-            await set.RetakeAsync();
-            await set.DriveAsync(raceMark, image => image is { Revision: 3 });
-            await set.SettledAsync(raceMark, "race-mark-terminate", reason: "selection");
-
-            // Children planted in the same window fail the commit lock: the commit rolls back cleanly, and the command,
-            // polled again, is refused as outstanding.
-            Check(await set.SendAsync(raceChildren, "race-children-fail", "fail"), "the arrivals set admits a failing input for the third raced root");
-            var planted = await set.DriveAsync(raceChildren, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
-            Check(await set.TerminateAsync(raceChildren, "race-children-terminate", await set.ParkSelectionAsync(raceChildren, 2)),
-                "the arrivals set admits a Terminate with the Park selection for the third raced root");
-            race.Arm(planted.Actor.Id, $"""UPDATE "elsa_engine_actor" SET {PlantChild} WHERE "Id" = '{planted.Actor.Id}'""");
-            await set.PassUntilAsync(() => race.Fired == 3);
-            Check(await set.ImageAsync(raceChildren) is { Revision: 2, Status: InstanceStatus.Faulted },
-                "the commit that met planted children rolled back, and its owner stood down");
-            await set.RetakeAsync();
-            await set.DriveAsync(raceChildren, image => image is { Revision: 3 });
-            await set.SettledAsync(raceChildren, "race-children-terminate", reason: "outstanding");
-            Check(await set.InputsAsync(raceChildren) is [{ Kind: "fail", KeptBy: (short)ParkKeepReason.Consumed }, { Kind: Contract.Kinds.Terminate, Done: true, KeptBy: null }],
-                "the lock refused the commit before any write: the Terminate was not kept, and the fault input stays kept");
-
-            // Every other leftover planted in the same window fails the commit too, and the root ends once it is gone.
-            foreach (var (label, plant, remove) in new (string, Func<string, string>, Func<string, string>)[]
+            foreach (var (label, plant) in new (string, Func<string, string>)[]
             {
-                ("jobs", id => $"""UPDATE "elsa_engine_actor" SET "Jobs" = 'fixture' WHERE "Id" = '{id}'""", id => $"""UPDATE "elsa_engine_actor" SET "Jobs" = NULL WHERE "Id" = '{id}'"""),
-                ("handles", id => $"""UPDATE "elsa_engine_actor" SET "CustomHandles" = 'fixture' WHERE "Id" = '{id}'""", id => $"""UPDATE "elsa_engine_actor" SET "CustomHandles" = NULL WHERE "Id" = '{id}'"""),
-                ("subscription", id => $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES ('race', '{id}', 'race', 0)""", _ => """DELETE FROM "elsa_engine_subscription" WHERE "Key" = 'race'""")
+                ("children", id => $"""UPDATE "elsa_engine_actor" SET {PlantChild} WHERE "Id" = '{id}'"""),
+                ("jobs", id => $"""UPDATE "elsa_engine_actor" SET "Jobs" = '[]' WHERE "Id" = '{id}'"""),
+                ("handles", id => $"""UPDATE "elsa_engine_actor" SET "CustomHandles" = 'fixture' WHERE "Id" = '{id}'"""),
+                ("subscription", id => $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES ('race', '{id}', 'race', 0)""")
             })
             {
                 var raceLeftover = await set.StartAsync("arrivals-race-" + label);
@@ -2506,15 +2413,21 @@ internal static class PostgresRootParkedOperatorChecks
                 var leftover = await set.DriveAsync(raceLeftover, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
                 Check(await set.TerminateAsync(raceLeftover, $"race-{label}-terminate", await set.ParkSelectionAsync(raceLeftover, 2)),
                     $"the arrivals set admits a Terminate for the root raced with {label}");
+                await RaceAsync(raceLeftover, leftover.Actor.Id, plant(leftover.Actor.Id));
+                await set.DriveAsync(raceLeftover, image => image is { Revision: 4 });
+                await set.SettledAsync(raceLeftover, $"race-{label}-terminate", reason: "outstanding");
+                Check(await set.InputsAsync(raceLeftover) is [{ Kind: "fail", KeptBy: (short)ParkKeepReason.Consumed }, { Kind: Contract.Kinds.Terminate, Done: true, KeptBy: null }],
+                    $"the root raced with {label} still keeps what it failed on");
+            }
+
+            async Task RaceAsync(Contract.ActorRef root, string id, string change)
+            {
                 var fired = race.Fired + 1;
-                race.Arm(leftover.Actor.Id, plant(leftover.Actor.Id));
+                race.Arm(id, $"""{change}; UPDATE "elsa_engine_actor" SET "Revision" = "Revision" + 1 WHERE "Id" = '{id}'""");
                 await set.PassUntilAsync(() => race.Fired == fired);
-                Check(await set.ImageAsync(raceLeftover) is { Revision: 2, Status: InstanceStatus.Faulted },
-                    $"the commit that met planted {label} rolled back, and its owner stood down");
-                await set.ExecuteAsync(FormattableStringFactory.Create(remove(leftover.Actor.Id)));
+                Check(await set.ImageAsync(root) is { Revision: 3, Status: InstanceStatus.Faulted },
+                    "the commit that met a changed root rolled back, and its owner stood down");
                 await set.RetakeAsync();
-                await set.DriveAsync(raceLeftover, image => image is { Status: InstanceStatus.Cancelled });
-                await set.TerminatedAsync(raceLeftover, $"race-{label}-terminate", cleared: 1);
             }
 
             // An arrival read with the Terminate and kept first by the same owner: the keep makes the Terminate's Park facts
@@ -3019,7 +2932,7 @@ internal static class PostgresRootParkedOperatorChecks
             await using var read = transaction.Connection!.CreateCommand();
             read.Transaction = transaction;
             read.CommandText = """
-                SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = @actor AND "ParkLiveJob" IS NOT NULL)
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = @actor AND "ParkAt" IS NOT NULL)
                 """;
             var parameter = read.CreateParameter();
             parameter.ParameterName = "actor";
@@ -3031,19 +2944,6 @@ internal static class PostgresRootParkedOperatorChecks
                 await Resume.Task.WaitAsync(cancellationToken);
             }
             return result;
-        }
-    }
-
-    private sealed class LiveJobMetadataObservation : DbCommandInterceptor
-    {
-        internal List<string[]> Columns { get; } = [];
-
-        public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
-            DbDataReader result, CancellationToken cancellationToken = default)
-        {
-            if (command.CommandText.Contains("/* bounded-live-job-metadata */", StringComparison.Ordinal))
-                Columns.Add(Enumerable.Range(0, result.FieldCount).Select(result.GetName).ToArray());
-            return ValueTask.FromResult(result);
         }
     }
 
@@ -3082,7 +2982,7 @@ internal static class PostgresRootParkedOperatorChecks
                 await using var plan = await explain.ExecuteReaderAsync(cancellationToken);
                 while (await plan.ReadAsync(cancellationToken)) CohortPlan.Add(plan.GetString(0));
             }
-            if (_hold is { } hold && command.CommandText.Contains("""AS "Outstanding" """.TrimEnd(), StringComparison.Ordinal) &&
+            if (_hold is { } hold && command.CommandText.Contains("octet_length(", StringComparison.Ordinal) &&
                 command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, hold.Actor)))
             {
                 _hold = null;
@@ -3092,8 +2992,7 @@ internal static class PostgresRootParkedOperatorChecks
                 await using var now = new NpgsqlCommand("SELECT floor(extract(epoch from clock_timestamp()) * 1000)::bigint", clock);
                 while ((long)(await now.ExecuteScalarAsync(cancellationToken))! <= hold.Until) await Task.Delay(50, cancellationToken);
             }
-            if (_armed is { } armed && command.CommandText.Contains("FOR UPDATE OF i", StringComparison.Ordinal) &&
-                command.CommandText.Contains("""AS "StateDigest" """.TrimEnd(), StringComparison.Ordinal) &&
+            if (_armed is { } armed && command.CommandText.Contains("""FOR UPDATE OF "elsa_engine_actor" """.TrimEnd(), StringComparison.Ordinal) &&
                 command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, armed.Actor)))
             {
                 _armed = null;

@@ -45,7 +45,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             ?? throw new WorkflowExecutableNotFoundException(request.ArtifactId);
         var sources = new WorkflowExecutableStartSourceResolver(services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(), clock);
         var authority = services.GetRequiredService<IWorkflowActivationAuthority>();
-        var mode = KernelPersistenceMode.Resolve(services, executable);
+        var mode = services.GetRequiredService<IRuntimePersistenceModeResolver>().Resolve(executable);
         // Atomic admission re-checks the exact source and slot under FOR SHARE in its commit (#6350): this route takes the
         // slot from the served snapshot and the source from the cache while that snapshot is current, and reads neither here.
         var atomic = fencesPublicationAtAdmission && mode != PersistenceMode.Ephemeral;
@@ -139,8 +139,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
         {
             var served = Served(reference);
             var current = await authority.FindAsync(reference.DefinitionId, served.SlotName, cancellationToken);
-            if (current is null || current.SlotId != served.SlotId || current.ActiveActivationId != served.ActivationId ||
-                current.Revision != served.Revision || serving.Find(served.SlotId) != served)
+            if (!served.IsNamedBy(current) || serving.Find(served.SlotId) != served)
                 throw Rejected();
             return served;
         }
@@ -197,7 +196,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
     }
 
     internal static WorkflowExecutionStartDispatchResult InlineResult(string operationId, WorkflowExecutableIdentity material,
-        WorkflowExecutableSourceProvenance source, InlineStartOutcome outcome, DateTimeOffset recordedAt, bool testRun = false,
+        WorkflowExecutableSourceProvenance source, InlineStartOutcome outcome, DateTimeOffset recordedAt,
         WorkflowTestRunHeldReply? heldReply = null)
     {
         var (status, reason) = outcome.Disposition switch
@@ -223,8 +222,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             metadata[RuntimeMetadataKeys.DispatchShed] = "true";
             metadata[RuntimeMetadataKeys.DispatchRetryAfterSeconds] = RetrySeconds(outcome.RetryAfter);
         }
-        return CreateResult(operationId, id, material, source, status, recordedAt, reason, metadata, heldReply,
-            completedWithoutRecord: testRun && outcome is { Disposition: InlineStartDisposition.Volatile, Status: ActorStatus.Finished });
+        return CreateResult(operationId, id, material, source, status, recordedAt, reason, metadata, heldReply);
     }
 
     private static string RetrySeconds(TimeSpan? retryAfter) =>
@@ -232,9 +230,8 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
 
     private static WorkflowExecutionStartDispatchResult CreateResult(string operationId, string id, WorkflowExecutableIdentity material,
         WorkflowExecutableSourceProvenance source, WorkflowExecutionCommandDispatchStatus status, DateTimeOffset recordedAt,
-        string? reason, IReadOnlyDictionary<string, string>? metadata, WorkflowTestRunHeldReply? heldReply = null,
-        bool completedWithoutRecord = false) =>
+        string? reason, IReadOnlyDictionary<string, string>? metadata, WorkflowTestRunHeldReply? heldReply = null) =>
         new(id, material, new(operationId, id, status, recordedAt, reason, metadata),
             new(id, id, "actor-foundation", WorkflowExecutionActorStatus.Active, WorkflowExecutionActorCapabilities.None, recordedAt), source)
-            { TestRunHeldReply = heldReply, TestRunCompletedWithoutRecord = completedWithoutRecord };
+            { TestRunHeldReply = heldReply };
 }

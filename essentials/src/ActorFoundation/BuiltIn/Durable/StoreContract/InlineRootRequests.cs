@@ -33,10 +33,12 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     /// </summary>
     public TimeSpan DeduplicationWindow { get; init; } = TimeSpan.FromHours(1);
 
+    /// <summary>Told of a start that ended Faulted and had no record yet when its caller was answered, because the save failed.</summary>
+    public Action<Contract.StartSpec>? OnUnsavedFault { get; init; }
+
     private readonly object _gate = new();
     private CommitGroup? _commitGroup;
     private readonly Contract.BoundScope? _additionalScope;
-    private readonly Func<Contract.ActorStatus, bool>? _allowAdditionalWriteFreeCompletion;
     private sealed record Owner(IInlineRootStore Store, Worker Worker, Action<InstanceRef> Wake, HeldRootRequests? Replies);
     private readonly List<Owner> _owners = [];
     private int _nextCommitOwner;
@@ -44,19 +46,17 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     private int _pendingSettlements;
     private TaskCompletionSource? _settlementsDrained;
 
-    /// <summary>Binds the primary scope and a second host-owned scope to the same inline owner.</summary>
+    /// <summary>Binds the primary scope and a second host-owned scope, whose runs are always recorded, to the same inline owner.</summary>
     /// <remarks>The installed format must explicitly support the additional scope. Configure it once with a distinct isolated tenant.</remarks>
     public InlineRootRequests(Contract.BoundScope scope, string actorType,
         Func<Contract.StartSpec, object, bool> validate, ProtectRootStartAsync protect,
-        Contract.BoundScope additionalScope, Func<Contract.ActorStatus, bool> allowAdditionalWriteFreeCompletion)
+        Contract.BoundScope additionalScope)
         : this(scope, actorType, validate, protect)
     {
         ArgumentNullException.ThrowIfNull(additionalScope);
-        ArgumentNullException.ThrowIfNull(allowAdditionalWriteFreeCompletion);
         if (!additionalScope.IsHostIsolated || additionalScope.Tenant == scope.Tenant)
             throw new ArgumentException("The additional inline scope must name a distinct host-isolated tenant.", nameof(additionalScope));
         _additionalScope = additionalScope;
-        _allowAdditionalWriteFreeCompletion = allowAdditionalWriteFreeCompletion;
     }
 
     internal Task PrepareAsync(IInlineRootStore store, CancellationToken token)
@@ -65,8 +65,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         return store.EnableInlineRootsAsync(scope,
             (spec, material) => spec.Model == actorType &&
                 validate(new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (Contract.History)spec.History), material),
-            protect, DeduplicationWindow, token, _additionalScope, _allowAdditionalWriteFreeCompletion,
-            AtomicPrimaryProtection,
+            protect, DeduplicationWindow, token, _additionalScope, AtomicPrimaryProtection,
             AtomicPrimaryProtection is not null && CommitOwners > 1 ? SharedCommitGroup() : null);
     }
 
@@ -168,18 +167,31 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         return outcome;
     }
 
-    /// <summary>Offers an isolated inline start and holds its first response through the same owner reply edge.</summary>
-    /// <remarks>The accepted owner settles even if the live observer leaves. Only the qualified additional scope can use this path.</remarks>
-    public async ValueTask<InlineHeldStartOutcome> StartAdditionalHeldAsync(string operationId, Contract.StartSpec start, object material,
+    /// <summary>Offers an exact start and holds its first response through the owner's reply edge.</summary>
+    /// <remarks>Without a reply, the start outcome tells what became of the run.</remarks>
+    public ValueTask<InlineHeldStartOutcome> StartHeldAsync(string operationId, Contract.StartSpec start, object material,
+        long deadline, CancellationToken token) =>
+        StartHeldCoreAsync(scope, operationId, start, material, deadline, null, ValueTask.FromResult, token);
+
+    /// <summary>As <see cref="StartHeldAsync"/>, for the additional scope.</summary>
+    /// <remarks>The accepted owner settles even if the live observer leaves.</remarks>
+    public ValueTask<InlineHeldStartOutcome> StartAdditionalHeldAsync(string operationId, Contract.StartSpec start, object material,
         long deadline, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>> settle,
         Func<InlineStartOutcome, ValueTask<InlineStartOutcome>> settleUnqueued, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(settle);
         ArgumentNullException.ThrowIfNull(settleUnqueued);
+        return StartHeldCoreAsync(_additionalScope, operationId, start, material, deadline, settle, settleUnqueued, token);
+    }
+
+    private async ValueTask<InlineHeldStartOutcome> StartHeldCoreAsync(Contract.BoundScope? selectedScope, string operationId,
+        Contract.StartSpec start, object material, long deadline, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle,
+        Func<InlineStartOutcome, ValueTask<InlineStartOutcome>> settleUnqueued, CancellationToken token)
+    {
         HeldRootRequests? replies;
         lock (_gate) replies = _owners.FirstOrDefault()?.Replies;
         var offer = new InlineOffer(new(InlineStartDisposition.Unavailable));
-        if (_additionalScope is not { } scope || replies is null)
+        if (selectedScope is not { } held || replies is null)
         {
             var unavailable = await settleUnqueued(offer.Unqueued);
             token.ThrowIfCancellationRequested();
@@ -187,24 +199,27 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         }
 
         using var observer = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var refusal = new TaskCompletionSource<InlineStartOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var unanswered = new TaskCompletionSource<InlineStartOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         var issued = false;
         var enteredIssue = false;
         Contract.Reply reply;
         try
         {
-            var response = replies.HoldInlineStartAsync(scope, operationId, deadline, IssueAsync, observer.Token).AsTask();
-            if (await Task.WhenAny(response, refusal.Task) == refusal.Task)
+            var response = replies.HoldInlineStartAsync(held, operationId, deadline, IssueAsync, observer.Token).AsTask();
+            if (await Task.WhenAny(response, unanswered.Task) == unanswered.Task)
             {
                 await observer.CancelAsync();
-                try { _ = await response; }
-                catch (OperationCanceledException) when (observer.IsCancellationRequested) { }
-                return new(await refusal.Task, null);
+                await ((Task)response).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+                return new(await unanswered.Task, null);
             }
             reply = await response;
         }
-        catch
+        catch (Exception e)
         {
+            // Holding the caller reads the database's clock, so it also fails in an outage that only keeps a fault from being saved.
+            if (e is not OperationCanceledException && offer is { Accepted.Result: { } ended, Receipt: { } receipt } &&
+                await Task.WhenAny(ended, Task.Delay(ProtectedStartRules.OneWayBudget, token)) == ended && LeavesUnanswered(await ended))
+                return new(await receipt.WaitAsync(token), null);
             if (!enteredIssue || issued && offer.Accepted is null) await settleUnqueued(offer.Unqueued);
             throw;
         }
@@ -221,24 +236,26 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         var observation = accepted.Result.IsCompletedSuccessfully ? ReadOutcome(accepted.Actor, accepted.Result.Result) : unknown;
         if (observation.Disposition is InlineStartDisposition.Volatile or InlineStartDisposition.Refused)
             observation = await offer.Receipt!.WaitAsync(token);
-        if (refusal.Task.IsCompletedSuccessfully) return new(refusal.Task.Result, null);
+        if (accepted.Result.IsCompletedSuccessfully && LeavesUnanswered(accepted.Result.Result)) return new(observation, null);
         // A terminal no-actor response needs its exact durable outcome. An error can still report the live observer's deadline.
         return new(observation, observation.Disposition == InlineStartDisposition.Unknown && reply.Error is null ? null : reply);
 
         Task<Contract.Reply?> IssueAsync(HeldRootRequest caller, CancellationToken budget)
         {
             enteredIssue = true;
-            offer = Offer(scope, operationId, start, material, SettleOwnerAsync, budget, caller);
+            offer = Offer(held, operationId, start, material, settle, budget, caller);
             issued = true;
+            if (offer is { Accepted: { } accepted, Receipt: { } receipt }) _ = WatchUnansweredAsync(accepted.Result, receipt);
             return Task.FromResult<Contract.Reply?>(offer.Accepted is null ? new(null, null, Error: "not admitted") : null);
         }
 
-        async ValueTask<InlineStartOutcome> SettleOwnerAsync(InlineStartOutcome outcome)
+        async Task WatchUnansweredAsync(Task<InlineRootResult> result, Task<InlineStartOutcome> receipt)
         {
-            var settled = await settle(outcome);
-            if (outcome.Disposition == InlineStartDisposition.Refused) refusal.TrySetResult(settled);
-            return settled;
+            if (LeavesUnanswered(await result)) unanswered.TrySetResult(await receipt);
         }
+
+        // The owner sends no reply for a start it refused, nor for a fault it could not save.
+        static bool LeavesUnanswered(InlineRootResult result) => result.Disposition == InlineRootDisposition.Refused || IsUnsavedFault(result);
     }
 
     private async ValueTask<InlineStartOutcome> StartCoreAsync(Contract.BoundScope selectedScope, string operationId,
@@ -304,7 +321,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
                 return new(new(InlineStartDisposition.Unavailable));
             // Queued authored work spends its start permit even if it finishes without a checkpoint.
             attempt.Committed();
-            var outcome = ReadOutcomeAsync(admitted.Reference, admitted.Outcome);
+            var outcome = ReadOutcomeAsync(admitted.Reference, admitted.Outcome, start);
             if (settle is null) return new(default, outcome, admitted);
             _pendingSettlements++;
             return new(default, SettleAcceptedAsync(outcome, settle), admitted);
@@ -327,8 +344,15 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         }
     }
 
-    private static async Task<InlineStartOutcome> ReadOutcomeAsync(Contract.ActorRef actor, Task<InlineRootResult> outcome) =>
-        ReadOutcome(actor, await outcome);
+    private async Task<InlineStartOutcome> ReadOutcomeAsync(Contract.ActorRef actor, Task<InlineRootResult> outcome, Contract.StartSpec start)
+    {
+        var result = await outcome;
+        if (IsUnsavedFault(result)) OnUnsavedFault?.Invoke(start);
+        return ReadOutcome(actor, result);
+    }
+
+    private static bool IsUnsavedFault(InlineRootResult result) =>
+        result is { Disposition: InlineRootDisposition.WriteFree, Status: InstanceStatus.Faulted };
 
     private static InlineStartOutcome ReadOutcome(Contract.ActorRef actor, InlineRootResult result)
     {

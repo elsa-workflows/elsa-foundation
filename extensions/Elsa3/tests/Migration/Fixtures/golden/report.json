@@ -14,19 +14,19 @@
   "summary": {
     "definitions": 38,
     "goesSmoothly": 14,
-    "published": 16,
-    "exported": 16,
+    "published": 17,
+    "exported": 17,
     "blockedByDependency": 1,
     "notConverted": 1,
     "byCategory": {
-      "mustFix": 33,
+      "mustFix": 31,
       "reconsider": 0,
-      "takeIntoAccount": 38,
-      "mustFixNotBlocked": 32
+      "takeIntoAccount": 39,
+      "mustFixNotBlocked": 30
     },
     "byBucket": {
-      "convertAsIs": 16,
-      "convertWithAdjustments": 22,
+      "convertAsIs": 17,
+      "convertWithAdjustments": 21,
       "incompatible": 0
     }
   },
@@ -70,15 +70,7 @@
     },
     {
       "kind": "storage-driver",
-      "name": "Acme.Storage.BlobStorageDriver, Acme.Storage",
-      "definitions": [
-        "session-cleanup"
-      ],
-      "usages": 1
-    },
-    {
-      "kind": "storage-driver",
-      "name": "Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core",
+      "name": "Acme.Storage.BlobStorageDriver",
       "definitions": [
         "session-cleanup"
       ],
@@ -1099,11 +1091,11 @@
       "version": 1,
       "sourceVersionId": "session-cleanup-v1",
       "isReusable": false,
-      "bucket": "convert-with-adjustments",
+      "bucket": "convert-as-is",
       "blockedBy": [],
       "directlyBlockedBy": [],
-      "published": false,
-      "exportedTo": null,
+      "published": true,
+      "exportedTo": "migrated/workflows/session-cleanup.json",
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -1116,28 +1108,15 @@
           "routine": true
         },
         {
-          "code": "ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED",
-          "severity": "error",
-          "category": "mustFix",
-          "remedy": "build-component",
+          "code": "ELS3-STORAGE-DRIVER-REQUIRED",
+          "severity": "info",
+          "category": "takeIntoAccount",
           "componentKind": "storage-driver",
-          "componentName": "Acme.Storage.BlobStorageDriver, Acme.Storage",
+          "componentName": "Acme.Storage.BlobStorageDriver",
           "stage": "conversion",
           "path": "$.variables[0]",
-          "message": "Variable \u0027AuditTrail\u0027 uses the custom Elsa 3 storage driver \u0027Acme.Storage.BlobStorageDriver, Acme.Storage\u0027, which kept its value outside the workflow instance. Elsa 4 persists every variable with the workflow instance.",
-          "guidance": "Decide whether the value may live in the workflow instance, change the workflow in Elsa 3, and run the migration again. If it may, select the Workflow Instance storage driver for the variable. If it must stay in the driver\u0027s storage (such as a blob store), keep only a reference to it in the variable, and read and write the value with activities. docs/migration/elsa3-storage-drivers.md walks through the choices."
-        },
-        {
-          "code": "ELS3-MEMORY-STORAGE-UNSUPPORTED",
-          "severity": "error",
-          "category": "mustFix",
-          "remedy": "build-component",
-          "componentKind": "storage-driver",
-          "componentName": "Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core",
-          "stage": "conversion",
-          "path": "$.variables[1]",
-          "message": "Variable \u0027SessionToken\u0027 uses the Elsa 3 Memory storage driver (\u0027Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core\u0027), which never persisted its value. Elsa 4 persists every variable with the workflow instance.",
-          "guidance": "Decide why the Memory driver was chosen, change the workflow in Elsa 3, and run the migration again. If the value may be persisted, select the Workflow Instance storage driver for the variable. If it must never be persisted (a secret, a token, a large or short-lived value), change the workflow so that no variable holds it. docs/migration/elsa3-storage-drivers.md walks through the choices."
+          "message": "Variable \u0027AuditTrail\u0027 uses the custom Elsa 3 storage driver \u0027Acme.Storage.BlobStorageDriver\u0027. It converts to an Elsa 4 storage driver with the same name, which the host must register.",
+          "guidance": "Port the driver to Elsa 4 and register it under the key \u0027Acme.Storage.BlobStorageDriver\u0027 on every host that publishes or runs this workflow; a host without it refuses the workflow. When the value may be stored with the workflow instance, select the Workflow Instance storage driver in Elsa 3 instead and run the migration again. docs/migration/elsa3-storage-drivers.md shows both."
         }
       ]
     },
@@ -1452,7 +1431,6 @@
       "KernelActivitiesHttp",
       "KernelActivitiesScheduling",
       "Mediator",
-      "MemoryCache",
       "Primitives",
       "Serialization",
       "Tasks",

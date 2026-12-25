@@ -42,6 +42,19 @@ public sealed class WorkflowExecutableCoordinationEntityConfiguration : IEntityT
         b.HasIndex(x => new { x.ScopeKeyHash, x.ArtifactIdHash, x.ArtifactId }).IsUnique();
     }
 }
+internal sealed class WorkflowExecutableDependencyEntityConfiguration : IEntityTypeConfiguration<WorkflowExecutableDependencyEntity>
+{
+    public void Configure(EntityTypeBuilder<WorkflowExecutableDependencyEntity> b)
+    {
+        b.ToTable(RuntimeArtifactEfModule.WorkflowExecutableDependencyTableName);
+        b.HasKey(x => new { x.ScopeKeyHash, x.ParentArtifactIdHash, x.ChildArtifactIdHash });
+        b.Property(x => x.ScopeKeyHash).HasMaxLength(64);
+        b.Property(x => x.ParentArtifactIdHash).HasMaxLength(64);
+        b.Property(x => x.ChildArtifactIdHash).HasMaxLength(64);
+        b.Property(x => x.SchemaVersion).HasMaxLength(32).IsRequired();
+        b.HasIndex(x => new { x.ScopeKeyHash, x.ChildArtifactIdHash });
+    }
+}
 public sealed class WorkflowExecutableRootWriteLeaseEntityConfiguration : IEntityTypeConfiguration<WorkflowExecutableRootWriteLeaseEntity>
 {
     public void Configure(EntityTypeBuilder<WorkflowExecutableRootWriteLeaseEntity> b)

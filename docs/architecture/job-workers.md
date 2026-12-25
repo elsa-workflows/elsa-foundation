@@ -35,8 +35,9 @@ Every host runs background jobs, for all workflows of the cluster
 
 1. The workflow's owner saves the job with the turn that starts it, as a ticket and as a waiting row in
    `elsa_engine_worker_assignment`.
-2. Any host with a free slot takes the job. The database hands out the slots of a workflow, so its limit holds over all
-   hosts. The host has the job for 15 seconds and renews that every 5 seconds while the job runs.
+2. Any host with a free slot takes the job, unless the job belongs to a [worker pool](#worker-pools) that the host is not
+   in. The database hands out the slots of a workflow, so its limit holds over all hosts. The host has the job for 15 seconds
+   and renews that every 5 seconds while the job runs.
 3. The host saves the result. The workflow's current owner applies it once, whichever host that is.
 4. If the host dies, the job goes to another host when the 15 seconds are over. A host that stops lets its jobs finish for
    10 seconds and then gives them back at once.
@@ -46,7 +47,8 @@ Every host runs background jobs, for all workflows of the cluster
 | `JobsPerHost` | 64 | Jobs that one host runs at once. |
 | `JobsPerWorkflow` | 2 | Jobs of one workflow that run at once, over all hosts. |
 | `JobAttempts` | unset | How often any job runs at most when it [reports a failure](#a-job-that-fails). 1 turns retries off. |
-| `Jobs` | empty | `MaxAttempts` and `FirstDelay` of single jobs, by job name. |
+| `JobPools` | `default` | The [worker pools](#worker-pools) that this host is in. |
+| `Jobs` | empty | `MaxAttempts`, `FirstDelay` and `Pool` of single jobs, by job name. |
 
 The defaults suit jobs that wait for other systems. On 4 cores shared with PostgreSQL, one host made 300 web calls of
 2 seconds each in 82 seconds with 8 jobs per host, 28 with 32, 18 with 64 and 19 with 128. Jobs that only compute finish no
@@ -67,6 +69,7 @@ always found more work for 2 seconds and at least four jobs wait for each one th
 after 1, 2, 4 and so on up to 30 seconds. The wait is part of its saved state, and other branches go on. A job that a
 module requests with `Wait.ForJob` is not paused. Nor is a workflow with a [memory-only](../migration/elsa3-storage-drivers.md#elsa-4s-memory-only-storage)
 variable, input or output: the value would start over during the pause.
+Every worker pool has a queue of its own, so a full one does not hold up the activities of other pools.
 The host logs a full queue. No setting turns the wait off: a high `JobsPerHost` keeps the queue from filling up.
 
 A cancelled workflow cancels its running jobs: at once on the owner's host, within 5 seconds on another. A job may run more
@@ -139,16 +142,87 @@ job whose module leaves them off:
 ```
 
 The delay doubles with every attempt, up to 5 minutes or the first delay when that is longer. During the delay the job holds
-no slot, and any host can run its next attempt. That attempt keeps the arguments, the effect key and the deadline of the job.
-When the deadline comes before the next attempt, the workflow gets the failure at once. A background activity has no deadline,
-only the time limit above, which starts again with every attempt. A waiting retry counts as a waiting job for the full queue
-above.
+no slot, and any host of its pool can run its next attempt. That attempt keeps the arguments, the effect key and the deadline
+of the job. When the deadline comes before the next attempt, the workflow gets the failure at once. A background activity has no
+deadline, only the time limit above, which starts again with every attempt. A waiting retry counts as a waiting job for the full
+queue above.
 
 Cancelling the workflow also cancels a job that waits for its next attempt. When the workflow runs on and only cancels the
 activity, the job is not stopped: its attempts go on, and the result is dropped.
 
 The host logs every retry. An attempt that is lost with its host is not a failure and does not count towards the limit
 ([KernelJobs.cs](../../essentials/src/Workflows/Runtime/KernelInProcessHosting/KernelJobs.cs)).
+
+### Worker pools
+
+A host can keep workers free for some jobs, for example so that slow reports never hold up web calls. The settings give a job a
+pool, and say which pools a host is in:
+
+```json
+"Jobs": { "Acme.BuildReport": { "Pool": "reports" } },
+"JobPools": [ "reports" ]
+```
+
+A host runs the jobs of its own pools and no others, however much room it has. That also holds for a job that runs again, after a
+failure or because its host died. Without settings, every host and every job is in the pool `default`. A host with `JobPools` is in
+`default` only when it lists that name, so keep at least one host there: most jobs, and those of schedules, belong to it.
+
+- **Give every host the same `Pool` values.** The host that starts the job reads them, which is the one that owns the workflow at
+  that moment. The pool is saved with the job. A change of the setting applies to new jobs.
+- **A job waits while no host of its pool runs.** It uses none of its workflow's slots, so the workflow's other jobs go on.
+  `JobsPerWorkflow` counts the running jobs of all pools together. The deadline of a job from `Wait.ForJob` passes meanwhile.
+- **A host in several pools shares its workers.** `JobsPerHost` counts the jobs of all its pools together.
+- **Each pool has its own full queue.** A host outside the pool cannot see whether its workers have room, so it counts the jobs that
+  a free worker could start: at least four for each one that runs, and at least four times its own `JobsPerHost`.
+- **A host reports a pool that stands still.** Each host whose workflows start jobs for a pool that it is not in logs a warning when
+  that pool had jobs to start for a minute and none ran.
+- **Empty a pool before you rename or remove it.** Its waiting jobs keep the old name. Point the `Pool` settings to the new pool
+  first, and take the last host out of the old one when no job waits there. No host reports a pool that its settings no longer name.
+- **A pool is not a permission.** It decides where a job runs, not what it may do.
+
+Names have 1 to 64 letters, digits, dashes and underscores, and are not case-sensitive
+([JobSettings.cs](../../essentials/src/Workflows/Runtime/KernelInProcessHosting/JobSettings.cs)).
+
+### Another scheduler
+
+A host can leave the start of its jobs to another scheduler, for example Hangfire, for its queues, dashboard or worker machines.
+A module registers one `IJobDispatcher`, and the scheduler's worker calls `IJobRunner`:
+
+```csharp
+internal sealed class HangfireDispatcher(IBackgroundJobClient hangfire) : IJobDispatcher
+{
+    public ValueTask DispatchAsync(JobDelivery delivery, CancellationToken cancellationToken)
+    {
+        // JobName tells the kinds of jobs apart, for example for a display name.
+        hangfire.Enqueue<IJobRunner>(delivery.Pool, runner => runner.RunAsync(delivery.Reference, CancellationToken.None));
+        return ValueTask.CompletedTask;
+    }
+}
+
+services.AddSingleton<IJobDispatcher, HangfireDispatcher>();
+```
+
+Elsa saves the job first, takes a slot of its workflow and then passes on a reference, without the job's arguments. A reference
+starts one attempt, on any host that has the job's code and runs Elsa. From there the attempt is like any other: the host renews
+its lease, watches the time limit and the cancellation, and saves the result. So the scheduler cannot change what happens:
+
+| When the scheduler | Elsa |
+|---|---|
+| repeats a job, or runs it again from its dashboard | does nothing, because the reference was used |
+| loses a job, or starts it after more than 5 minutes | offers it again under a new reference |
+| refuses a job, or takes more than 30 seconds to accept it | offers it again after 5 seconds |
+| cancels a running job | cancels its code, and offers the job again once that code has returned |
+| starts it on a host without the job's code or outside its pool | fails that call and keeps the reference usable |
+
+A failure of the job itself never reaches the scheduler: Elsa [retries it](#a-job-that-fails) or gives it to the workflow. Turn
+the scheduler's own retries on only for calls that fail. `JobsPerHost` still limits the jobs that run in one host, and a call waits
+for a free slot. The jobs of schedules always run in the host that takes them, in the same slots
+([JobWorkers.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/JobWorkers.cs)).
+
+- **The runner belongs to a shell.** The dispatcher and `IJobRunner` are services of one shell. When the scheduler lives outside it,
+  or serves several shells, pass the shell's name on with the job, and take `IJobRunner` from the services of that shell.
+- **The waiting jobs are the scheduler's.** Elsa counts a job that it passed on as running, so the queue here does not fill up and
+  workflows do not wait. When jobs wait longer than 5 minutes in the scheduler, its queue also holds references that do nothing.
 
 ### The parts
 
@@ -172,8 +246,8 @@ The host logs every retry. An attempt that is lost with its host is not a failur
   instance emits, released by default after the commit of the turn that wrote it, up to its deadline.
 - **The local lease guard** ([LEASE.md](../../prototypes/kernel-model/LEASE.md)): an owner starts no new turn or job
   body after its conservative local lease deadline.
-- **Still pending:** workers outside an Elsa host, named worker pools, and a public way to replace the built-in worker. The
-  standalone Job/Queue/Reply spike and the mechanisms in the November candidate topology are also absent from main.
+- **Still pending:** workers outside an Elsa host. The standalone Job/Queue/Reply spike and the
+  mechanisms in the November candidate topology are also absent from main.
 
 The November design used Elsa.Jobs at `a786c52f` as a reference
 (`Extensions/Jobs/src/Core/JobAttempts.cs`: claim request, attempt lease, renewal, physical receipt, selected result,

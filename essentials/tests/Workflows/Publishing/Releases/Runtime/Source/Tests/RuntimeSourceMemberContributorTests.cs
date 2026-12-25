@@ -63,7 +63,7 @@ public sealed class RuntimeSourceMemberContributorTests
     public async Task Container_bytes_are_compared_with_the_actual_source_instead_of_relabeling_a_pin()
     {
         await using var h = await Harness.Create(); var actual = Workflow(); await h.Store.SaveAsync(actual);
-        var changed = new WorkflowExecutable(actual.Identity, actual.RootActivity, actual.ResumeTargets, actual.CreatedAt.AddHours(1),
+        var changed = new WorkflowExecutable(actual.Identity, actual.RootActivity, actual.CreatedAt.AddHours(1),
             actual.CompatibilityMetadata, actual.InputContract, actual.Dependencies, actual.IncidentStrategy);
         var captured = h.Capture(changed); var invoked = false;
         var error = await Assert.ThrowsAsync<ReleaseCaptureException>(() => h.Contributor.ExecuteAsync(captured.Members, captured, new(),
@@ -191,9 +191,9 @@ public sealed class RuntimeSourceMemberContributorTests
         var root = new ExecutableNode("node", name, "fixture", "1", "fixture.consumer", JsonSerializer.SerializeToElement(new { }),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
         var requirements = new[] { new RuntimeRequirement("fixture.consumer", "1") };
-        var targets = new Dictionary<string, WorkflowExecutableResumeTarget>(); var metadata = new Dictionary<string, string>();
-        var hash = ActivityTemplateHasher.Compute(root, targets, direct ?? [], closed ?? [], requirements, [], "fingerprint", metadata);
-        return new("activity-template-" + hash[7..], hash, root, targets, direct ?? [], closed ?? [], requirements, "fingerprint", metadata, DateTimeOffset.UnixEpoch);
+        var metadata = new Dictionary<string, string>();
+        var hash = ActivityTemplateHasher.Compute(root, direct ?? [], closed ?? [], requirements, [], "fingerprint", metadata);
+        return new("activity-template-" + hash[7..], hash, root, direct ?? [], closed ?? [], requirements, "fingerprint", metadata, DateTimeOffset.UnixEpoch);
     }
 
     private static WorkflowExecutable Workflow(string id = "root", IReadOnlyCollection<WorkflowExecutableDependency>? dependencies = null)
@@ -201,7 +201,7 @@ public sealed class RuntimeSourceMemberContributorTests
         var node = new ExecutableNode("node", "node", "fixture.Module", "1.0.0", "fixture.consumer", JsonSerializer.SerializeToElement(new { z = "a" }),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
         var input = new WorkflowExecutableInputContract(1, []); var edges = dependencies ?? []; var hasher = new WorkflowExecutableHasher(); var hash = hasher.ComputeHash(node, input, edges);
-        return new(new(id + "-" + hash[7..], "producer", "producer-version", "1.0.0", hash), node, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+        return new(new(id + "-" + hash[7..], "producer", "producer-version", "1.0.0", hash), node,
             DateTimeOffset.UnixEpoch, new Dictionary<string, string>(), input, edges, IncidentStrategyBuiltIns.FaultReference);
     }
     private static RuntimeModelMaterial Model(WorkflowExecutableIdentity child)

@@ -46,51 +46,21 @@ public sealed record ProjectFile(string RelativePath, XDocument Document)
             .Elements().Where(item => item.Name.LocalName == type);
 
     /// <summary>
-    /// Whether packing produces a package, applying MSBuild's precedence: the project file, then the nearest
-    /// <c>Directory.Build.props</c> (imported before the project body), then the SDK defaults — false for the
-    /// Web and Worker SDKs and for test projects, true otherwise.
+    /// Whether packing produces a package: what the project file says, and otherwise yes, except for tests
+    /// (<c>Directory.Build.props</c>) and the Web and Worker SDKs. Pack compares the value to <c>true</c>
+    /// case-insensitively, so anything else counts as not packable.
     /// </summary>
-    /// <remarks>
-    /// <c>essentials/tests/Directory.Build.props</c> is why a test project that declares nothing is not packable, and
-    /// <c>Microsoft.NET.Test.Sdk</c> sets <c>IsTestProject</c> for the projects that reference it. Pack
-    /// compares the value to <c>true</c> case-insensitively, so anything else counts as not packable.
-    /// </remarks>
-    public static bool IsPackable(IRepositoryTree tree, ProjectFile file, Dictionary<string, XDocument?> inheritedProperties)
+    public bool IsPackable
     {
-        var declared = file.Property("IsPackable") ?? InheritedProperty(tree, file.RelativePath, "IsPackable", inheritedProperties);
-        if (declared is not null)
-            return string.Equals(declared, "true", StringComparison.OrdinalIgnoreCase);
-
-        var isHost = (file.Document.Root!.Attribute("Sdk")?.Value ?? string.Empty)
-            .Split(';', StringSplitOptions.TrimEntries)
-            .Any(sdk => NonPackableSdks.Contains(sdk.Split('/')[0], StringComparer.OrdinalIgnoreCase));
-        var isTest = string.Equals(file.Property("IsTestProject"), "true", StringComparison.OrdinalIgnoreCase)
-                     || file.Items("PackageReference").Any(item => string.Equals(item.Attribute("Include")?.Value, "Microsoft.NET.Test.Sdk", StringComparison.OrdinalIgnoreCase));
-
-        return !isHost && !isTest;
-    }
-
-    /// <summary>
-    /// A property from the nearest <c>Directory.Build.props</c> above the project, which is the only one MSBuild
-    /// imports automatically.
-    /// </summary>
-    private static string? InheritedProperty(IRepositoryTree tree, string relativePath, string name, Dictionary<string, XDocument?> cache)
-    {
-        var directory = relativePath;
-        do
+        get
         {
-            var separator = directory.LastIndexOf('/');
-            directory = separator < 0 ? string.Empty : directory[..separator];
-            var props = directory.Length == 0 ? "Directory.Build.props" : $"{directory}/Directory.Build.props";
+            if (Property("IsPackable") is { } declared)
+                return string.Equals(declared, "true", StringComparison.OrdinalIgnoreCase);
 
-            if (!cache.TryGetValue(props, out var document))
-                cache[props] = document = tree.Exists(props) ? tree.ReadXml(props) : null;
-
-            if (document is not null)
-                return new ProjectFile(props, document).Property(name);
-        } while (directory.Length > 0);
-
-        return null;
+            var sdks = (Document.Root!.Attribute("Sdk")?.Value ?? string.Empty).Split(';', StringSplitOptions.TrimEntries);
+            return !RepoLayout.IsTestPath(RelativePath) &&
+                   !sdks.Any(sdk => NonPackableSdks.Contains(sdk.Split('/')[0], StringComparer.OrdinalIgnoreCase));
+        }
     }
 
     /// <summary>

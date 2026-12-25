@@ -7,6 +7,7 @@ internal sealed class RuntimeKernelExecutablePinEntity
     public string ScopeKeyHash { get; set; } = null!;
     public string Fingerprint { get; set; } = null!;
     public string ArtifactId { get; set; } = null!;
+    public string ArtifactIdHash { get; set; } = null!;
     public string ContentJson { get; set; } = null!;
     public string SchemaVersion { get; set; } = RuntimeKernelExecutablePinEfModule.SchemaVersion;
     public long InsertionOrdinal { get; set; }

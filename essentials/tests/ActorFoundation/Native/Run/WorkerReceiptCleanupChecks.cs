@@ -90,8 +90,8 @@ internal static class WorkerReceiptCleanupChecks
             var admission = await starts.StartAsync("receipt-expiry", startSpec, token);
             Check(admission is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the root is admitted by the protected start path");
             var reference = admission!.Actor!.Value.Id;
-            await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.Length == 1, token);
-            var queued = (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.Single();
+            await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, token)).Jobs.Length == 1, token);
+            var queued = (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, token)).Jobs.Single();
             var dispatch = await jobs.ReadQueuedWorkerDispatchAsync(queued, null, token) ??
                 throw new InvalidOperationException("The committed ticket could not be routed.");
             var abandoned = await jobs.TryGrantDispatchedWorkerJobAsync(dispatch,
@@ -166,8 +166,8 @@ internal static class WorkerReceiptCleanupChecks
                 Check(next is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "a second protected root is admitted");
                 var target = next!.Actor!.Value;
                 actor.Recovery = target;
-                await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.Length == 1, token);
-                var job = (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.Single().Job;
+                await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, token)).Jobs.Length == 1, token);
+                var job = (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, token)).Jobs.Single().Job;
                 Task RunAsync(CancellationToken until) =>
                     CheckJobWorkers.For(Tenant, actor, (route, _) => ValueTask.FromResult(route.Queued.Job == job))
                         .RunAsync(store.WorkerJobs, adapter, results.AcceptStagedAsync, 1, owner.Holds,
@@ -218,9 +218,9 @@ internal static class WorkerReceiptCleanupChecks
                 Check(reportRoot is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null },
                     "the report-during-renewal root is admitted");
                 var reportReference = reportRoot!.Actor!.Value.Id;
-                await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, caseToken)).Jobs
+                await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, caseToken)).Jobs
                     is [{ Job.Key: ReportJob }], caseToken);
-                var reportJob = (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, caseToken)).Jobs.Single().Job;
+                var reportJob = (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, caseToken)).Jobs.Single().Job;
                 var held = new HeldRenewal(store.WorkerJobs, reportJob);
                 using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(caseToken);
                 var pickup = CheckJobWorkers.For(Tenant, actor, (route, _) => ValueTask.FromResult(route.Queued.Job.Key is ReportJob or RefillJob));
@@ -449,8 +449,8 @@ internal static class WorkerReceiptCleanupChecks
 
     private sealed class HeldRenewal(IWorkerJobStore inner, WorkerJobIdentity observed) : IWorkerJobStore
     {
-        public Task<WorkerJobCount> CountWorkerJobsAsync(string tenant, int limit, CancellationToken token) =>
-            inner.CountWorkerJobsAsync(tenant, limit, token);
+        public Task<WorkerJobCount> CountWorkerJobsAsync(JobQueue queue, int limit, int? jobsPerWorkflow, CancellationToken token) =>
+            inner.CountWorkerJobsAsync(queue, limit, jobsPerWorkflow, token);
 
         private int _attempts;
         internal int Attempts => Volatile.Read(ref _attempts);
@@ -478,8 +478,8 @@ internal static class WorkerReceiptCleanupChecks
             inner.SweepWorkerReceiptsAsync(tenant, limit, token);
         public Task<int[]> ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token) =>
             inner.ReadWorkerScopesAsync(tenant, scopes, scan, token);
-        public Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit,
-            CancellationToken token) => inner.ReadQueuedWorkerJobsAsync(tenant, partition, after, limit, token);
+        public Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(JobQueue queue, int partition, WorkerJobIdentity? after, int limit,
+            CancellationToken token) => inner.ReadQueuedWorkerJobsAsync(queue, partition, after, limit, token);
         public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? scheduleType, CancellationToken token) =>
             inner.ReadQueuedWorkerDispatchAsync(candidate, scheduleType, token);
         public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit,
@@ -499,6 +499,13 @@ internal static class WorkerReceiptCleanupChecks
             int limit, CancellationToken token) => inner.ReadExpiredWorkerGrantsAsync(tenant, partition, after, limit, token);
         public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => inner.TryExpireWorkerGrantAsync(grant, token);
         public Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => inner.TryReleaseWorkerGrantAsync(grant, token);
+        public Task<QueuedWorkerDispatch?> ReadOfferedWorkerDispatchAsync(OfferedWorkerJob offer, string? scheduleType, CancellationToken token) =>
+            inner.ReadOfferedWorkerDispatchAsync(offer, scheduleType, token);
+        public Task<WorkerJobGrant?> TryTakeOfferedWorkerJobAsync(OfferedWorkerJob offer, string worker, TimeSpan lease, CancellationToken token) =>
+            inner.TryTakeOfferedWorkerJobAsync(offer, worker, lease, token);
+
+        public Task<bool> TryReturnOfferedWorkerJobAsync(OfferedWorkerJob offer, CancellationToken token) =>
+            inner.TryReturnOfferedWorkerJobAsync(offer, token);
         public Task<RetryWorkerJob> TryRetryWorkerJobAsync(WorkerJobGrant grant, TimeSpan delay, CancellationToken token) =>
             inner.TryRetryWorkerJobAsync(grant, delay, token);
     }

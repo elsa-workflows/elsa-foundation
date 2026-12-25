@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
-    <IsPackable>false</IsPackable>
     <AssemblyName>Elsa.Etl.Sql.ProviderTests</AssemblyName>
   </PropertyGroup>
   <ItemGroup>

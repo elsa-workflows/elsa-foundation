@@ -54,10 +54,10 @@ public sealed class CompositeScopePublicationTests
         var inputContract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, []);
         string Behavior(ExecutableNode root) => workflow.ComputeHash(root, inputContract, []);
 
-        // The omitted-field material was hashed on main 916d0ee2 before scopeDeclarations existed.
+        // A node without scope declarations hashes as if the field did not exist.
         Assert.Equal("sha256:928a6fdb0eec6fae20d6c2086c8f401b2f67b35c2e1bfd5ba45e24398992b19f", workflow.ComputeHash(reopened));
         Assert.Equal("sha256:77694bef1fa2c07dae38c4184e6bd38f93f13fa902be0cbf99e1ad93a32d1eef", Behavior(reopened));
-        Assert.Equal("sha256:7c053a9c5e2cc16970517314b2237af59fe07456fd50058f9ffbfdb751a649f8", TemplateHash(reopened));
+        WholeValueBindingHashTests.AssertHash("sha256:8222d13c68c9bed081bab1f73604d1fff3553e1a6af3e7f63940be23d3730431", TemplateHash(reopened));
 
         foreach (var hash in new Func<ExecutableNode, string>[] { workflow.ComputeHash, Behavior, TemplateHash })
         {
@@ -80,7 +80,7 @@ public sealed class CompositeScopePublicationTests
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), structure: structure);
 
     private static string TemplateHash(ExecutableNode root) => ActivityTemplateHasher.Compute(root,
-        new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [], [], "compiler", new Dictionary<string, string>());
+        [], [], [], [], "compiler", new Dictionary<string, string>());
 
     private sealed class ModuleStructure(string? initial) : IActivityStructureService
     {

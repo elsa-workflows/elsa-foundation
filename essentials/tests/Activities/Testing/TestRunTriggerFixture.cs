@@ -20,7 +20,7 @@ public static class TestRunTriggerFixture
                     literal: ValueEnvelope.Inline(type, JsonSerializer.SerializeToElement(inputValue), ValueProtectionPolicy.InstanceInline))
             }, new Dictionary<string, string>());
         var identity = new WorkflowExecutableIdentity("artifact-test", "definition-test", "draft:test", "draft", "hash-test");
-        var executable = new WorkflowExecutable(identity, node, new Dictionary<string, WorkflowExecutableResumeTarget>(), Now,
+        var executable = new WorkflowExecutable(identity, node, Now,
             new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
         var binding = new WorkflowTriggerBinding("binding-test", identity.ArtifactId, identity.DefinitionId, identity.ArtifactVersion,
             identity.ArtifactHash, node.ExecutableNodeId, "test", "hash", null, new Dictionary<string, string>(), Now);

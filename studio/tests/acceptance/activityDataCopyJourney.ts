@@ -11,6 +11,9 @@ type CopyReceipt = { definitionId: string; operation: string; before: unknown; a
 type CopyNavigation = { definitionId: string; role: "whole" | "member"; stage: "copied" | "reopened";
   consumerId: string; producerId: string; selectedNodeId: string | null };
 
+/** A run can also own a host that serves only a part of the API. That host has a store of its own. */
+const mainHostData = () => resolve(process.env.UX_ACCEPTANCE_OWNED_ROOT!, "workbench");
+
 /** Copy operations use the product's native actions. Setup is disposable; API reads are independent identity/runtime oracles. */
 export async function activityDataCopyJourney(page: Page, info: TestInfo, capture: Capture,
   registerCleanup: (cleanup: () => Promise<void>) => void, mode: "pairs" | "sequence-pairs" | "scopes" | "external") {
@@ -112,7 +115,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     // editor waits for the top-level activity that holds the first observed consumer.
     const [first] = Object.keys(consumers);
     const top = state.rootActivity.structure!.payload.activities!.find(child => nodes(child).some(item => item.nodeId === first))!;
-    await page.reload(); await expect(node(top.nodeId)).toBeAttached();
+    await s.settleContext(); await page.reload(); await expect(node(top.nodeId)).toBeAttached();
     await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
   }
   async function outputs(instance: string) {
@@ -449,7 +452,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const sourceUrl = page.url();
       await publishRun(created, copiedConsumer.nodeId, "producer", "00:00:01");
       const publishedStores = JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),
-        process.env.UX_ACCEPTANCE_OWNED_ROOT!, created.definition.id, root.nodeId, "--require-published"], { encoding: "utf8" }));
+        mainHostData(), created.definition.id, root.nodeId, "--require-published"], { encoding: "utf8" }));
       boundaries.push({ kind: "published-store-positive-control", definitionId: created.definition.id, rootNodeId: root.nodeId, stores: publishedStores });
       const destination = await s.seed("resource-local same IDs", s.root([echo(), consumerLeaf()]));
       await s.settleContext(); await s.open(destination); const before = (await s.saved(destination)).state;
@@ -587,7 +590,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     } else {
       await expect(page.locator(".wf-data-reference-problem")).toContainText("Replace it or clear it");
       const snapshot = () => JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),
-        process.env.UX_ACCEPTANCE_OWNED_ROOT!, created.definition.id, root.nodeId], { encoding: "utf8" }));
+        mainHostData(), created.definition.id, root.nodeId], { encoding: "utf8" }));
       const before = snapshot();
       await page.getByRole("button", { name: "Review & publish", exact: true }).click();
       await expect(page.getByRole("alert").filter({ hasText: "Could not prepare a trustworthy publication review" }))

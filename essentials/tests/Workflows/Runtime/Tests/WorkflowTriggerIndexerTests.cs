@@ -235,7 +235,6 @@ public sealed class WorkflowTriggerIndexerTests
         new(
             identity: new WorkflowExecutableIdentity(artifactId, "definition-1", "version-1", "1.0.0", hash),
             rootActivity: root,
-            resumeTargets: new Dictionary<string, WorkflowExecutableResumeTarget>(),
             createdAt: DateTimeOffset.UnixEpoch,
             compatibilityMetadata: new Dictionary<string, string>(),
             incidentStrategy: IncidentStrategyBuiltIns.FaultReference);

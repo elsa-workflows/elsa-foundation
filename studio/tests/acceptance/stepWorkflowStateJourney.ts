@@ -182,6 +182,10 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
   const importedCommitted = inspector().getByRole("region", { name: "Committed workflow changes", exact: true });
   await expect(importedCommitted).toContainText("Completion accepted");
   await fullyVisibleText(importedCommitted.getByText(/^Completion accepted/).first());
+  // Phones open the run in its Timeline. Elsewhere the diagram is readable, although its step was selected before it was measured (#7182).
+  const diagram = page.getByRole("region", { name: "Workflow run canvas", exact: true }).locator(".react-flow__viewport");
+  if (info.project.name.startsWith("desktop"))
+    await expect.poll(() => diagram.evaluate(viewport => new DOMMatrix(getComputedStyle(viewport).transform).a)).toBeGreaterThanOrEqual(1);
   await capture(page, info, "imported-completed");
 
   for (const [mode, status, name] of [["fault", "Faulted", "faulted"], ["cancel", "Cancelled", "cancelled"]]) {

@@ -4,6 +4,7 @@ using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
+using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Runtime.Services.Executables;
@@ -81,7 +82,7 @@ internal static partial class KernelScheduleOccurrenceContract
         var clockReads = 0;
         Assert.False(await store.TryAcceptAsync(original, _ => ValueTask.FromResult(++clockReads == 3 ? original.AcceptBefore : Now)));
         Assert.Empty(await store.ListPendingAsync(scope, null, 1));
-        Assert.Empty(await store.ListPinnedExecutableArtifactIdsAsync());
+        Assert.False(await context.KernelScheduleOccurrences.AnyAsync());
 
         await using var contenderContext = open();
         var contender = Store(contenderContext, access, clock);
@@ -211,7 +212,11 @@ internal static partial class KernelScheduleOccurrenceContract
         await Assert.ThrowsAsync<InvalidDataException>(() => relay.MarkMaterializedAsync(original, new string('C', 64)).AsTask());
         Assert.Equal(replacement, Assert.Single(await relay.ListPendingAsync(scope, null, 2)).Occurrence);
         Assert.True(await store.TryAcceptAsync(original, _ => throw new InvalidOperationException("Replays need no schedule clock.")));
-        Assert.Equal(new[] { first.ArtifactId, second.ArtifactId }, (await relay.ListPinnedExecutableArtifactIdsAsync()).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { first.ArtifactId, second.ArtifactId }, await KeptByAnOccurrenceAsync());
+
+        async Task<string[]> KeptByAnOccurrenceAsync() =>
+            [.. (await context.KernelScheduleOccurrences.Where(row => row.RetiredAtUtcTicks == null).Select(row => row.ArtifactId).Distinct().ToArrayAsync())
+                .Select(EfRelationalIdentity.Decode).Order(StringComparer.Ordinal)];
 
         var openFirst = Assert.Single(await relay.ListMaterializedAsync(scope, null, 1));
         var openSecond = Assert.Single(await relay.ListMaterializedAsync(scope, openFirst.Cursor, 1));
@@ -224,7 +229,7 @@ internal static partial class KernelScheduleOccurrenceContract
             throw new InvalidOperationException("This call cannot request a retirement proof.");
         await Assert.ThrowsAsync<InvalidDataException>(() => relay.TryRetireAsync(original, new string('C', 64), MustNotReadProof).AsTask());
         Assert.False(await relay.TryRetireAsync(original, actorReference, (_, _, _) => ValueTask.FromResult(false)));
-        Assert.Contains(first.ArtifactId, await relay.ListPinnedExecutableArtifactIdsAsync());
+        Assert.Contains(first.ArtifactId, await KeptByAnOccurrenceAsync());
         Assert.True(await relay.TryRetireAsync(original, actorReference, (proofOccurrence, proofReference, _) =>
         {
             Assert.Equal(original, proofOccurrence);
@@ -232,7 +237,7 @@ internal static partial class KernelScheduleOccurrenceContract
             return ValueTask.FromResult(true);
         }));
         Assert.Equal(delayed, Assert.Single(await relay.ListMaterializedAsync(scope, null, 2)).Occurrence);
-        Assert.Equal(second.ArtifactId, Assert.Single(await relay.ListPinnedExecutableArtifactIdsAsync()));
+        Assert.Equal(second.ArtifactId, Assert.Single(await KeptByAnOccurrenceAsync()));
         var retired = await context.KernelScheduleOccurrences.AsNoTracking().SingleAsync(row => row.ActorReference == actorReference);
         Assert.NotNull(retired.RetiredAtUtcTicks);
         Assert.Empty(retired.ArtifactId);
@@ -538,7 +543,7 @@ internal static partial class KernelScheduleOccurrenceContract
         new ExecutableNode(node, "authored", "test/activity", "1.0.0",
             new RuntimeActivityDescriptor("test", "1.0.0", JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>()),
-        new Dictionary<string, WorkflowExecutableResumeTarget>(), Now, new Dictionary<string, string>(),
+        Now, new Dictionary<string, string>(),
         incidentStrategy: IncidentStrategyBuiltIns.FaultReference);
 
     private static EfRuntimeKernelScheduleOccurrenceStore Store(RuntimeDbContext context, Accessor access, TimeProvider clock,

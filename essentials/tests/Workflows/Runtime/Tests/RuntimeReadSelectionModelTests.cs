@@ -174,7 +174,7 @@ public sealed class RuntimeReadSelectionModelTests
         var contract = new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, []);
         var hash = hasher.ComputeHash(node, contract, []);
         var executable = new WorkflowExecutable(new WorkflowExecutableIdentity("artifact-member", "definition", "version", "1", hash),
-            node, new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
+            node, DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
             contract, [], IncidentStrategyBuiltIns.FaultReference);
 
         Assert.True(hasher.MatchesHash(executable));
@@ -212,10 +212,10 @@ public sealed class RuntimeReadSelectionModelTests
 
     private static WorkflowExecutable Executable(RuntimeInputBinding binding) => new(
         new WorkflowExecutableIdentity("artifact", "definition", "version", "1", "hash"), Node(binding),
-        new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
+        DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
         IncidentStrategyBuiltIns.FaultReference);
 
     private static ExecutableActivityTemplate Template(RuntimeInputBinding binding) => new(
-        "template", "template-hash", Node(binding), new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [], "provider",
+        "template", "template-hash", Node(binding), [], [], [], "provider",
         new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
 }

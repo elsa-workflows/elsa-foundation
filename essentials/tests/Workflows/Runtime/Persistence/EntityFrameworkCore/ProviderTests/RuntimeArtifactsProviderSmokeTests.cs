@@ -280,7 +280,7 @@ internal static class RuntimeArtifactsProviderSmoke
         await using var winnerContext = createContext(fixture.ConnectionString, []);
         await winnerContext.Database.EnsureCreatedAsync();
         var winner = new EfWorkflowExecutableStore(winnerContext, new FixedAccessor(scope));
-        var interleaving = new BeforeExecutableCoordinationRead(
+        var interleaving = new BeforeTableRead(RuntimeArtifactEfModule.WorkflowExecutableCoordinationTableName,
             () => winner.SaveAsync(candidate).AsTask());
         await using var contenderContext = createContext(fixture.ConnectionString, [interleaving]);
         var contender = new EfWorkflowExecutableStore(contenderContext, new FixedAccessor(scope));
@@ -419,13 +419,13 @@ internal static class RuntimeArtifactsProviderSmoke
     private static WorkflowExecutable Executable(string artifactId)
     {
         var node = new ExecutableNode("node", "node", "test", "1", "consumer", JsonSerializer.SerializeToElement(new { }), new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), outputCaptures: new Dictionary<string, RuntimeOutputCapture>());
-        return new WorkflowExecutable(new WorkflowExecutableIdentity(artifactId, "definition", "version", "1", $"hash-{artifactId}"), node, new Dictionary<string, WorkflowExecutableResumeTarget>(), CreatedAt, new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
+        return new WorkflowExecutable(new WorkflowExecutableIdentity(artifactId, "definition", "version", "1", $"hash-{artifactId}"), node, CreatedAt, new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
     }
 
     private static ExecutableActivityTemplate Template(string id, string hash)
     {
         var node = new ExecutableNode("node", "node", "test", "1", "consumer", JsonSerializer.SerializeToElement(new { }), new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), outputCaptures: new Dictionary<string, RuntimeOutputCapture>());
-        return new ExecutableActivityTemplate(id, hash, node, new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [], "fingerprint", new Dictionary<string, string>(), CreatedAt);
+        return new ExecutableActivityTemplate(id, hash, node, [], [], [], "fingerprint", new Dictionary<string, string>(), CreatedAt);
     }
 
     private static WorkflowExecutableSourceReference Reference(string id, string artifact, string definitionVersion) => new(

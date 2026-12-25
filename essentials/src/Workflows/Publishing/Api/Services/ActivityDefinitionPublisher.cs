@@ -733,7 +733,6 @@ public sealed class ActivityDefinitionPublisher(
             ToImplementation: new(
                 compilation.Template.ProviderFingerprint,
                 compilation.Measurements.LocalNodeCount,
-                compilation.Template.ResumeTargets.Count,
                 ActivityLayoutHasher.Compute(candidateLayout.Records),
                 candidateLayout.Records.Count,
                 compilation.Template.RuntimeRequirements
@@ -751,7 +750,6 @@ public sealed class ActivityDefinitionPublisher(
         ActivityDefinitionVersionLayout? layout) => new(
         publication.ProviderFingerprint,
         publication.ResourceMeasurements.LocalNodeCount,
-        publication.ResumeTargetCount,
         layout is null ? null : ActivityLayoutHasher.Compute(layout.Records),
         layout?.Records.Count,
         publication.RuntimeRequirements.ToArray())

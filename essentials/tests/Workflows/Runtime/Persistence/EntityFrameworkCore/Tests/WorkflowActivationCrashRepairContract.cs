@@ -47,6 +47,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         ["a-refused-switch-changes-nothing"] = ARefusedSwitchChangesNothingAsync,
         ["a-stale-call-cannot-switch-a-replaced-first-activation-back-on"] = AStaleCallCannotSwitchAReplacedFirstActivationBackOnAsync,
         ["a-revert-restores-the-predecessor-with-a-live-reference"] = ARevertRestoresThePredecessorWithALiveReferenceAsync,
+        ["a-slot-remembers-the-activation-unpublished-last-and-not-one-that-failed"] = ASlotRemembersTheActivationUnpublishedLastAsync,
         ["a-revert-refused-after-a-later-writer-moved-the-slot-changes-nothing"] = ARevertRefusedAfterALaterWriterMovedTheSlotChangesNothingAsync,
         ["in-flight-activation-and-a-concurrent-check-that-it-serves-agree"] = InFlightActivationAndAConcurrentCheckThatItServesAgreeAsync,
         ["a-slot-left-half-done-is-repaired-by-the-next-activation-of-its-artifact"] = open => RepairedAsync(open, LeftHalfDoneAsync, ActivateItsArtifactAsync),
@@ -210,6 +211,20 @@ internal static partial class WorkflowActivationCrashRepairContract
         await other.AssertConsistentAsync("activation-1");
         await other.AssertProjectionsAsync("activation-2", WorkflowActivationProjectionState.Missing);
         Assert.Equal(WorkflowActivationCoordinator.FailedRetireReason, (await other.FindReferenceAsync("activation-2")).DeletedReason);
+    }
+
+    /// <summary>A restore needs it, also after a later activation of the empty slot failed.</summary>
+    private static async Task ASlotRemembersTheActivationUnpublishedLastAsync(Func<ActivationStores> open)
+    {
+        await ActivateAsync(open, "activation-1", "artifact-1");
+        await using (var node = Start(open()))
+            Assert.True((await node.DeactivateAsync("artifact-1")).Succeeded);
+        await using var failing = Start(open(), observer: new FailOnceObserver());
+
+        Assert.Equal(WorkflowActivationStep.TriggerObserverNotification, (await failing.ActivateAsync("activation-2", "artifact-2")).FailedStep);
+
+        var slot = (await open().Authority.FindAsync(DefinitionId, SlotName))!;
+        Assert.Equal((null, "activation-1"), (slot.ActiveActivationId, slot.UnpublishedActivationId));
     }
 
     /// <summary>
@@ -543,7 +558,6 @@ internal static partial class WorkflowActivationCrashRepairContract
             JsonSerializer.SerializeToElement(new { }),
             new Dictionary<string, RuntimeInputBinding>(),
             new Dictionary<string, string>()),
-        new Dictionary<string, WorkflowExecutableResumeTarget>(),
         Now,
         new Dictionary<string, string>(),
         IncidentStrategyBuiltIns.FaultReference);
@@ -587,16 +601,20 @@ internal static partial class WorkflowActivationCrashRepairContract
         public WorkflowActivationCoordinator Coordinator { get; }
         public RecordingLogger<WorkflowActivationCoordinator> Log { get; } = new();
 
-        public async Task<WorkflowActivationResult> ActivateAsync(string activationId, string artifactId, CancellationToken cancellationToken = default) =>
-            await Coordinator.ActivateAsync(
+        public async Task<WorkflowActivationResult> ActivateAsync(string activationId, string artifactId, CancellationToken cancellationToken = default)
+        {
+            var executable = Executable(artifactId);
+            await Stores.Executables.SaveAsync(executable, CancellationToken.None);
+            return await Coordinator.ActivateAsync(
                 new WorkflowActivationCommand(
-                    Executable(artifactId),
+                    executable,
                     Reference(artifactId),
                     SlotName,
                     activationId,
                     WorkflowActivationSource.Publishing,
                     await RevisionAsync()),
                 cancellationToken);
+        }
 
         public async Task<WorkflowActivationResult> DeactivateAsync(string artifactId) =>
             await Coordinator.DeactivateAsync(new WorkflowDeactivationCommand(
@@ -614,6 +632,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         /// <summary>What an activation has written before it reaches its switch.</summary>
         public async Task PrepareCandidateAsync(string activationId, string artifactId)
         {
+            await Stores.Executables.SaveAsync(Executable(artifactId));
             await Stores.References.SaveAsync(Reference(artifactId) with
             {
                 SourceReferenceId = WorkflowActivationReferenceIdentity.Create(activationId),

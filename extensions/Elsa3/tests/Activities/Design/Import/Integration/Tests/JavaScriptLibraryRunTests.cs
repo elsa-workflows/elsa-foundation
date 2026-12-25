@@ -118,7 +118,7 @@ public sealed class JavaScriptLibraryRunTests(ITestOutputHelper output)
     }
 
     /// <summary>US4 scenario 1 (FR-015): the step that read a library function shows the library's namespace and hash.</summary>
-    [Theory(Skip = "#6763: the run completes and the step's inspection on the kernel host carries no warnings ('\"warnings\":null'), so the VF-LIB-001 record of the library's namespace and hash is not there.")]
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task A_step_that_calls_a_library_function_records_the_library_s_namespace_and_hash(bool inputExpression)

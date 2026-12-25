@@ -10,7 +10,6 @@ namespace Elsa.Workflows.Runtime.Core.UserTasks;
 public static class UserTaskProtocol
 {
     public const string StimulusType = "Elsa.UserTask";
-    public const string ResumeTarget = "resume-target:user-task";
     public const string BasicForms = "elsa.basic-forms/1";
     public const string FormDraftVersion = "$draft";
 }

@@ -33,7 +33,7 @@ The default reference store is ephemeral and loses processing records on restart
 
 Drill recomputes current group/HAVING membership, then returns bounded authorized records from the selected current/baseline period. Integrity proofs and cursors are process-local; after restart or an instance change, refresh generates a new proof. There is no result cache, export, generated widget code, external database querying or model integration in this reference module.
 
-The whole suite in `Extensions/Examples/tests/Acme.Processing.Tests` seeds through the ordinary create capability and independently checks retail/enterprise means, counts, module-owned denominator semantics, tenants, record/category grants, native endpoints and drill. Package-only archive qualification remains pending in the delivery stack; a project-reference test alone is not package-install evidence. These native cases do not prove live-provider behavior or full #3604 delivery.
+The whole suite in `extensions/Examples/tests/Acme.Processing.Tests` seeds through the ordinary create capability and independently checks retail/enterprise means, counts, module-owned denominator semantics, tenants, record/category grants, native endpoints and drill. Package-only archive qualification remains pending in the delivery stack; a project-reference test alone is not package-install evidence. These native cases do not prove live-provider behavior or full #3604 delivery.
 
 ## Cross-domain contributions
 

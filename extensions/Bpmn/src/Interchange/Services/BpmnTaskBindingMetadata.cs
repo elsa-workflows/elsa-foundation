@@ -51,10 +51,7 @@ internal static class BpmnTaskBindingMetadata
 
     /// <summary>Whether a catalog input declaration may travel with a literal value: never a sensitive, credential, masked or connection input.</summary>
     public static bool IsPortable(InputDefinition declaration) =>
-        declaration.IsSensitive != true &&
-        declaration.IsCredential != true &&
-        declaration.ConnectionType is null &&
-        !StringComparer.OrdinalIgnoreCase.Equals(declaration.UiHint, "password");
+        !declaration.HidesValue() && declaration.ConnectionType is null;
 
     public static bool IsLiteral(ArgumentValue value) => StringComparer.OrdinalIgnoreCase.Equals(value.ExpressionType, "Literal");
 

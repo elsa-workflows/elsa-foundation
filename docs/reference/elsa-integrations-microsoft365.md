@@ -1,7 +1,7 @@
 # Microsoft 365 connector (#3330)
 
 `Elsa.Integrations.Connectors.Microsoft365` ships Microsoft Graph v1.0 activities on
-[`Elsa.Integrations.Sdk`](../../Extensions/Integrations/README.md). Auth is the foundation
+[`Elsa.Integrations.Sdk`](../../extensions/Integrations/README.md). Auth is the foundation
 `http` connection plus the generic [`oauth2` scheme](elsa-integrations-oauth2.md). Bring your
 own Entra app registration. There are no Valence client ids, redirect defaults, or app
 manifests in this repository.
@@ -11,7 +11,7 @@ manifests in this repository.
 1. Open the [Entra admin center](https://entra.microsoft.com/) and register an application.
 2. Under **API permissions**, add the delegated Microsoft Graph permissions your workflows
    need (see the activity table in the
-   [package README](../../Extensions/Integrations/src/Connectors/Microsoft365/README.md)).
+   [package README](../../extensions/Integrations/src/Connectors/Microsoft365/README.md)).
    Grant admin consent when the tenant requires it.
 3. Create a client secret (or use a certificate later; v1 uses a client secret).
 4. Set the redirect URL to:

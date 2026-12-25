@@ -139,7 +139,6 @@ public sealed class RestoreMisplacedStartTriggerEndpointTests : IAsyncLifetime
             return ValueTask.FromResult(new WorkflowExecutable(
                 new WorkflowExecutableIdentity("restore-artifact", DefinitionId, request.VersionId, "1.0", "restore-hash"),
                 root,
-                new Dictionary<string, WorkflowExecutableResumeTarget>(),
                 new DateTimeOffset(2026, 10, 16, 12, 0, 0, TimeSpan.Zero),
                 new Dictionary<string, string>(),
                 new IncidentStrategyReference("default", "1")));

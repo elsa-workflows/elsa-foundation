@@ -508,7 +508,7 @@ internal static class PostgresHeldOperatorChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.TrimStart().StartsWith("""SELECT i."TerminalRevision" AS "Value" """.TrimEnd(), StringComparison.Ordinal) &&
+            if (command.CommandText.Contains("""FOR UPDATE OF "elsa_engine_actor" """.TrimEnd(), StringComparison.Ordinal) &&
                 Interlocked.Exchange(ref BeforeRead, null) is { } change)
                 await change();
             return result;

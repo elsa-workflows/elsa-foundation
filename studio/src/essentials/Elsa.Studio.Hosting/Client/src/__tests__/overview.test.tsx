@@ -3,8 +3,10 @@ import { createStudioRegistry } from "../app/registry";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Diagnostics, getNavigationSection, getStudioNavigation, getTopLevelNavigationItems, isDashboardPath, ShellFrame } from "../app/App";
-import { filterAccessibleNavigation, navigationGroupsStorageKey, type NavigationAccess } from "../app/navigation/placement";
+import { Diagnostics } from "../app/App";
+import { getStudioNavigation } from "../app/navigation/studioNavigation";
+import { ShellFrame } from "../app/shell/ShellFrame";
+import { filterAccessibleNavigation, type NavigationAccess } from "../app/navigation/placement";
 import { createEndpointContext, createHttpClient, type StudioDashboardWidgetContribution, type ElsaStudioModuleApi, type StudioBackendManagementStatus, type StudioDiagnosticsWidgetContribution, type StudioDiagnosticsWidgetProps, type StudioNavigationContribution } from "../sdk";
 import { withQueryClient } from "./queryTestUtils";
 
@@ -12,7 +14,6 @@ const mountedTestRoots = new Set<() => void>();
 
 afterEach(() => {
   for (const unmount of [...mountedTestRoots]) unmount();
-  window.localStorage.removeItem(navigationGroupsStorageKey);
   vi.unstubAllGlobals();
 });
 
@@ -36,7 +37,6 @@ describe("diagnostics", () => {
     };
     const filtered = filterAccessibleNavigation(navigation, access);
     const onNavigate = vi.fn();
-    window.localStorage.setItem(navigationGroupsStorageKey, JSON.stringify({ build: true }));
     const { container, unmount } = await renderDiagnosticsWithShell(stubApi(), filtered, onNavigate);
 
     const links = Array.from(container.querySelectorAll<HTMLAnchorElement>(".diagnostics-view a[href]"));
@@ -65,14 +65,13 @@ describe("diagnostics", () => {
     expect(visibleText(container)).not.toContain("No diagnostic tool links are available");
     expect(visibleText(container)).not.toContain("Private traces");
     expect(container.querySelector(".diagnostics-view")?.textContent).not.toContain("Unrelated activity");
-    const sidebarPaths = new Set(Array.from(container.querySelectorAll<HTMLAnchorElement>("nav a[href]"), link => link.getAttribute("href")));
-    expect(links.some(link => sidebarPaths.has(link.getAttribute("href")))).toBe(false);
+    const navigationPaths = new Set(Array.from(container.querySelectorAll<HTMLAnchorElement>("nav a[href]"), link => link.getAttribute("href")));
+    expect(links.some(link => navigationPaths.has(link.getAttribute("href")))).toBe(false);
 
     links[0].dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
     expect(onNavigate).toHaveBeenCalledWith("/diagnostics/open-telemetry");
 
     await unmount();
-    window.localStorage.removeItem(navigationGroupsStorageKey);
   });
 
   it("allows anonymous navigation through role and permission gates but still respects registered features", async () => {
@@ -227,10 +226,10 @@ describe("diagnostics", () => {
   });
 });
 
-describe("navigation sections", () => {
+describe("built-in navigation", () => {
   it("accepts Home navigation from the dashboard module", () => {
     const navigation = getStudioNavigation([
-      { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "main" },
+      { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "home" },
       { id: "weather", label: "Weather", path: "/weather", order: 20 }
     ]);
 
@@ -240,13 +239,11 @@ describe("navigation sections", () => {
   });
 
   it("ships no Extension Builder entry among the built-in navigation items", () => {
-    // Extension Builder is an optional module (#535): a default Studio has no nav item for it, and a host without the
-    // module infers nothing special for its path.
+    // Extension Builder is an optional module (#535): a default Studio has no nav item for it.
     const builtIn = getStudioNavigation([]);
 
     expect(builtIn.map(item => item.id)).not.toContain("extension-builder");
     expect(builtIn.map(item => item.path)).not.toContain("/extension-builder");
-    expect(getNavigationSection({ id: "extension-builder", path: "/extension-builder" })).toBe("workspace");
   });
 
   it("only includes Diagnostics when a widget or an accessible tool is available", () => {
@@ -270,87 +267,6 @@ describe("navigation sections", () => {
     expect(hasDiagnostics(getStudioNavigation([tool], {
       access: { authenticated: true, permissions: ["diagnostics/opentelemetry:read", " * ", "diagnostics/*:read "] }
     }))).toBe(false);
-  });
-
-  it("resolves the legacy Overview path as Dashboard", () => {
-    expect(isDashboardPath("/overview")).toBe(true);
-  });
-
-  it("groups module and feature management under Settings", () => {
-    expect(getNavigationSection({ id: "dashboard", path: "/dashboard" })).toBe("workspace");
-    expect(getNavigationSection({ id: "weather", path: "/weather" })).toBe("workspace");
-    expect(getNavigationSection({ id: "modules", path: "/modules" })).toBe("settings");
-    expect(getNavigationSection({ id: "package-feeds", path: "/package-feeds" })).toBe("settings");
-    expect(getNavigationSection({ id: "feature-management", path: "/features" })).toBe("settings");
-  });
-
-  it("honours a contribution's declared section over the host's path inference", () => {
-    expect(getNavigationSection({ id: "tools", path: "/tools", section: "settings" })).toBe("settings");
-    expect(getNavigationSection({ id: "modules", path: "/modules", section: "workspace" })).toBe("workspace");
-  });
-
-  it("lists a contribution under its declared section and renders its own icon", async () => {
-    const navigation: StudioNavigationContribution[] = [
-      { id: "dashboard", label: "Dashboard", path: "/dashboard", placement: "main" },
-      { id: "tools", label: "Tools", path: "/tools", section: "settings", icon: ({ size }) => <svg data-testid="tools-icon" width={size} /> }
-    ];
-    const { container, unmount } = await renderComponent(
-      <ShellFrame navigation={navigation} panels={[]} path="/dashboard" title="Dashboard" backendBaseUrl="https://backend.example/" onNavigate={() => {}}>
-        <div>content</div>
-      </ShellFrame>
-    );
-
-    const settings = container.querySelector('nav.nav-section[aria-label="Settings"]');
-    expect(settings?.textContent).toContain("Settings");
-    expect(settings?.textContent).not.toContain("Tools");
-    expect(container.querySelector('nav.nav-section[aria-label="Main"]')?.textContent ?? "").not.toContain("Tools");
-    expect(container.querySelector('nav.nav-section[aria-label="Administration"]')).toBeNull();
-
-    const search = container.querySelector<HTMLInputElement>('input[aria-label="Search Studio"]')!;
-    flushSync(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-      setter.call(search, "tools");
-      search.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const settingsResults = container.querySelector('nav.nav-section[aria-label="Settings"]');
-    expect(settingsResults?.textContent).toContain("Tools");
-    expect(settingsResults?.querySelector('[data-testid="tools-icon"]')?.getAttribute("width")).toBe("18");
-
-    await unmount();
-  });
-
-  it("renders a child with a different placement under that placement instead of hiding it", async () => {
-    window.localStorage.setItem(navigationGroupsStorageKey, JSON.stringify({ build: true }));
-    const navigation: StudioNavigationContribution[] = [
-      { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "main" },
-      { id: "definitions", label: "Definitions", path: "/workflows/definitions/list", parentId: "workflows" },
-      { id: "executables", label: "Executables", path: "/workflows/executables", parentId: "workflows", placement: "build" }
-    ];
-    const { container, unmount } = await renderComponent(
-      <ShellFrame navigation={navigation} panels={[]} path="/workflows/definitions" title="Workflows" backendBaseUrl="https://backend.example/" onNavigate={() => {}}>
-        <div>content</div>
-      </ShellFrame>
-    );
-
-    const main = container.querySelector('nav.nav-section[aria-label="Main"]');
-    const more = container.querySelector('nav.nav-section[aria-label="Build"]');
-    expect(main?.textContent).toContain("Workflows");
-    expect(main?.textContent).toContain("Definitions");
-    expect(main?.textContent).not.toContain("Executables");
-    expect(more?.textContent).toContain("Executables");
-
-    window.localStorage.removeItem(navigationGroupsStorageKey);
-    await unmount();
-  });
-
-  it("keeps child navigation items out of top-level sections", () => {
-    const navigation = [
-      { id: "diagnostics", label: "Diagnostics", path: "/diagnostics" },
-      { id: "structured-logs", label: "Structured logs", path: "/diagnostics/structured-logs", parentId: "diagnostics" },
-      { id: "orphan", label: "Orphan", path: "/orphan", parentId: "missing" }
-    ];
-
-    expect(getTopLevelNavigationItems(navigation, "workspace").map(item => item.id)).toEqual(["diagnostics", "orphan"]);
   });
 });
 
@@ -432,7 +348,7 @@ async function renderDiagnosticsWithNavigation(api: ElsaStudioModuleApi, navigat
 
 async function renderDiagnosticsWithShell(api: ElsaStudioModuleApi, navigation: StudioNavigationContribution[], onNavigate: (path: string) => void) {
   return renderComponent(
-    <ShellFrame navigation={navigation} panels={[]} path="/diagnostics" title="Diagnostics" backendBaseUrl="https://backend.example/" onNavigate={onNavigate}>
+    <ShellFrame navigation={navigation} panels={[]} path="/diagnostics" title="Diagnostics" onNavigate={onNavigate}>
       <Diagnostics api={api} navigation={navigation} onNavigate={onNavigate} />
     </ShellFrame>
   );

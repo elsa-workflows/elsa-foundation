@@ -1,3 +1,4 @@
+import { areaEntry, areaNavigation, expectCurrentPage, expectTabCount, openPage, readActiveTab, searchPage, showAreaPages, switchToTab } from "../areaNavigation";
 import { memoryOnlyStorageJourney } from "./memoryOnlyStorageJourney";
 import { nullPoliciesJourney } from "./nullPoliciesJourney";
 import { standaloneHttpTriggerJourney } from "./standaloneHttpTriggerJourney";
@@ -61,8 +62,8 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await assertToastPlacementHolds(page);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const viewportWidth = page.viewportSize()?.width ?? await page.evaluate(() => innerWidth);
-  if (viewportWidth <= 1024) {
-    const overlaps = await page.locator(".sidebar .nav-section a, .sidebar .nav-group-toggle").evaluateAll(nodes => {
+  if (viewportWidth <= 640) {
+    const overlaps = await page.locator(".shell-area-button").evaluateAll(nodes => {
       const bounds = nodes.map(node => ({ label: node.textContent?.trim(), box: node.getBoundingClientRect() })).filter(item => item.box.width > 0 && item.box.height > 0).sort((a, b) => a.box.left - b.box.left);
       return bounds.slice(1).flatMap((item, index) => item.box.left < bounds[index].box.right - 1 ? [`${bounds[index].label} overlaps ${item.label}`] : []);
     });
@@ -354,10 +355,7 @@ test("collections and connection creation", async ({ page }, info) => {
   await expect(rotate).toBeHidden();
 
   // Follow the shell navigation so notification history stays in the same mounted host session.
-  const integrations = page.locator(".sidebar").getByRole("button", { name: "Integrations", exact: true });
-  await expect(integrations).toBeVisible();
-  if (await integrations.getAttribute("aria-expanded") === "false") await integrations.press("Enter");
-  await page.getByRole("link", { name: "Connections", exact: true }).press("Enter");
+  await (await showAreaPages(page, "Library")).getByRole("link", { name: "Connections", exact: true }).press("Enter");
   const openConnection = page.getByRole("button", { name: "New connection", exact: true }).first();
   await expect(openConnection).toBeEnabled();
   await openConnection.press("Enter");
@@ -430,6 +428,7 @@ test("collections and connection creation", async ({ page }, info) => {
   await expect(page.locator('.studio-toast-live[aria-live="polite"]')).toContainText(`Connection 'qa-${stamp}' created.`);
   await page.getByRole("button", { name: "Expand bottom panel", exact: true }).click();
   await page.getByRole("button", { name: "Maximize bottom panel", exact: true }).click();
+  await expect.poll(async () => (await page.getByRole("region", { name: "Bottom panel", exact: true }).boundingBox())?.width).toBe(page.viewportSize()!.width);
   await expect(confirmation).toBeVisible();
   await expect.poll(() => toastHost.evaluate(host => {
     const stack = host.getBoundingClientRect();
@@ -596,185 +595,118 @@ test("agent authoring and navigation", async ({ page }, info) => {
   await expect(emitted).toBeDisabled();
   await expect(outcome.getByRole("textbox", { name: "Name", exact: true })).toHaveCount(0);
   if ((info.project.use.viewport?.width ?? 0) >= 1440) {
-    for (const [label, icon] of [["Agents", "bot"], ["Secrets", "key-round"], ["Connections", "cable"]]) {
-      const entry = page.locator(".sidebar").getByRole("link", { name: label, exact: true });
-      if (!await entry.isVisible()) await page.getByRole("button", { name: label === "Agents" ? "Build" : "Integrations", exact: true }).click();
-      await expect(entry.locator(`svg.lucide-${icon}`)).toBeVisible();
-    }
+    const build = await showAreaPages(page, "Build");
+    await expect(build.getByRole("link", { name: "Agents", exact: true }).locator("svg.lucide-bot")).toBeVisible();
   }
   await outcome.scrollIntoViewIfNeeded();
   await capture(page, info, "completed");
 });
 
-test("grouped navigation and moved destinations", async ({ page }, info) => {
-  const sidebar = page.locator(".sidebar");
-  const navLink = (name: string) => sidebar.getByRole("link", { name, exact: true });
-  const desktop = (info.project.use.viewport?.width ?? 0) >= 1025;
-  for (const name of ["Build", "Operate", "Integrations"]) await expect(sidebar.getByRole("button", { name, exact: true })).toHaveAttribute("aria-expanded", "true");
-  await expect(sidebar.getByRole("button", { name: "More tools" })).toHaveCount(0);
-  await navLink("Connections").click();
-  await expect(navLink("Connections")).toHaveAttribute("aria-current", "page");
+test("area navigation and page search", async ({ page }, info) => {
+  const phone = (page.viewportSize()?.width ?? 0) <= 640;
+  const pageHeading = (name: string) => page.getByRole("main").getByRole("heading", { name, level: 2, exact: true });
+  const settingsHeading = (name: string) => page.locator(".settings-pane").getByRole("heading", { name, exact: true });
+  await expect(areaNavigation(page).locator(".shell-area-button")).toHaveText(["Home", "Build", "Operate", "Library", "Settings"]);
+  await openPage(page, "Library", "Connections");
   await expectConnectionsSettled(page);
-  await capture(page, info, "groups");
-  await sidebar.getByRole("navigation", { name: "Build", exact: true }).getByRole("link", { name: "Workflows", exact: true }).click();
-  // Workflows lists its destinations as sidebar child links (childDisplay "links"); the parent marks the active child.
-  await navLink("Executables").click();
+  await expectCurrentPage(page, "Library", "Connections");
+  await showAreaPages(page, "Library");
+  await capture(page, info, "area-pages");
+
+  await openPage(page, "Build", "Executables");
   await expect(page).toHaveURL(/\/workflows\/executables(?:\?|$)/);
-  await expect(navLink("Executables")).toHaveAttribute("aria-current", "page");
-  await expect(navLink("Workflows")).toHaveClass(/(^|\s)has-active-child(\s|$)/);
-  await expect(page.getByRole("main").getByRole("heading", { name: "Executables", level: 2, exact: true })).toBeVisible();
+  await expect(pageHeading("Executables")).toBeVisible();
+  await expectCurrentPage(page, "Build", "Executables");
   const executableList = page.getByRole("table", { name: "Executables", exact: true });
   const emptyExecutables = page.getByRole("heading", { name: "No executables yet", exact: true });
   await expect(executableList.or(emptyExecutables)).toBeVisible();
   await capture(page, info, "executables-list");
-  await page.evaluate(() => localStorage.setItem("elsa-studio.ui.nav.groups", JSON.stringify({ build: false })));
+
+  // A screen without an entry of its own stays under the page it belongs to, also after a reload.
   await page.goto("/workflows/tags");
-  const build = sidebar.getByRole("button", { name: "Build", exact: true });
-  await expect(build).toHaveAttribute("aria-expanded", "true");
-  await expect(navLink("Workflows")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("main").getByRole("heading", { name: "Workflow tags", exact: true })).toBeVisible();
+  await expectCurrentPage(page, "Build", "Workflows");
   await capture(page, info, "tags-list");
   await page.getByRole("button", { name: "New tag", exact: true }).first().click();
   await expect(page).toHaveURL(/\/workflows\/tags\/new(?:\?|$)/);
-  await page.reload();
-  await expect(build).toHaveAttribute("aria-expanded", "true");
-  await expect(navLink("Workflows")).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("main").getByRole("heading", { name: "New workflow tag", exact: true })).toBeVisible();
-  await capture(page, info, "tags-create");
   await page.getByRole("textbox", { name: "Tag name", exact: true }).fill(`navigation-${info.project.name}-${Date.now()}`);
+  await capture(page, info, "tags-create");
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(page.getByRole("main").getByRole("heading", { name: "Edit workflow tag", exact: true })).toBeVisible();
-  // A real saved tag bookmark must also reveal the group after a fresh document load.
+  const editTag = page.getByRole("main").getByRole("heading", { name: "Edit workflow tag", exact: true });
+  await expect(editTag).toBeVisible();
   await page.reload();
-  await expect(build).toHaveAttribute("aria-expanded", "true");
-  await expect(navLink("Workflows")).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("main").getByRole("heading", { name: "Edit workflow tag", exact: true })).toBeVisible();
+  await expect(editTag).toBeVisible();
+  await expectCurrentPage(page, "Build", "Workflows");
+  await capture(page, info, "tags-edit");
+
+  // Back, a new tab and a return to the first tab stay in the same document.
   const tagUrl = page.url();
   const tagDocument = await page.evaluate(() => performance.timeOrigin);
-  await build.click();
-  await expect(build).toHaveAttribute("aria-expanded", "false");
-  await navLink("Home").click();
-  await expect(navLink("Home")).toHaveAttribute("aria-current", "page");
+  await areaEntry(page, "Home").click();
+  await expect(areaEntry(page, "Home")).toHaveAttribute("aria-current", "page");
   await page.goBack();
   await expect(page).toHaveURL(tagUrl);
-  await expect(build).toHaveAttribute("aria-expanded", "true");
-  await expect(navLink("Workflows")).toHaveAttribute("aria-current", "page");
-  const tagTabId = await page.getByRole("tablist", { name: "Open screens", exact: true }).getByRole("tab", { selected: true }).getAttribute("id");
-  expect(tagTabId).toBeTruthy();
-  await build.click();
-  await expect(build).toHaveAttribute("aria-expanded", "false");
-  await navLink("Home").click({ modifiers: ["Alt"] });
-  await expect(navLink("Home")).toHaveAttribute("aria-current", "page");
-  await page.locator(`[id="${tagTabId}"]`).click();
+  await expectCurrentPage(page, "Build", "Workflows");
+  const tagTab = await readActiveTab(page);
+  // Opening an address, as above, gives it a tab of its own beside the one that was open.
+  await areaEntry(page, "Home").click({ modifiers: ["Alt"] });
+  await expectTabCount(page, 3);
+  await expect(areaEntry(page, "Home")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("tablist", { name: "Open screens", exact: true })).toHaveCount(phone ? 0 : 1);
+  await switchToTab(page, tagTab);
   await expect(page).toHaveURL(tagUrl);
-  await expect(build).toHaveAttribute("aria-expanded", "true");
-  await expect(navLink("Workflows")).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("main").getByRole("heading", { name: "Edit workflow tag", exact: true })).toBeVisible();
+  await expect(editTag).toBeVisible();
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(tagDocument);
-  // Restore the open preference through the UI before the later disclosure/rail exercise.
-  await build.click();
-  await expect(build).toHaveAttribute("aria-expanded", "false");
-  await build.click();
-  await expect(build).toHaveAttribute("aria-expanded", "true");
-  await capture(page, info, "tags-edit");
-  // Library lists its destinations as sidebar child links (childDisplay "links"); the parent marks the active child.
-  await navLink("Library").click();
-  await expect(page).toHaveURL(/\/workflows\/activity-definitions(?:\?|$)/);
-  await navLink("Templates").click();
-  await expect(navLink("Templates")).toHaveAttribute("aria-current", "page");
-  await expect(navLink("Library")).toHaveClass(/(^|\s)has-active-child(\s|$)/);
-  await navLink("Activity definitions").click();
-  await expect(navLink("Activity definitions")).toHaveAttribute("aria-current", "page");
-  const activityDefinitions = page.getByRole("table", { name: "Activity Definitions", exact: true })
-    .or(page.getByRole("heading", { name: "No designed activities yet", exact: true }));
-  await expect(activityDefinitions).toBeVisible();
+
+  await openPage(page, "Library", "Templates");
+  await expectCurrentPage(page, "Library", "Templates");
+  await openPage(page, "Library", "Activity definitions");
+  await expect(page.getByRole("table", { name: "Activity Definitions", exact: true })
+    .or(page.getByRole("heading", { name: "No designed activities yet", exact: true }))).toBeVisible();
   await capture(page, info, "library");
-  // Activity availability moved into Settings under Workflow authoring. Alt opens Settings as another screen.
-  const screens = page.getByRole("tablist", { name: "Open screens", exact: true });
-  const previousScreenCount = await screens.getByRole("tab").count();
-  await navLink("Settings").click({ modifiers: ["Alt"] });
-  await expect(screens.getByRole("tab")).toHaveCount(previousScreenCount + 1);
-  const settingsSections = page.getByRole("navigation", { name: "Settings sections", exact: true });
-  const settingsSelect = page.getByRole("combobox", { name: "Settings section", exact: true });
-  const compactSettings = (page.viewportSize()?.width ?? 0) <= 800;
-  if (compactSettings) await settingsSelect.selectOption({ label: "Activity availability" });
-  else await settingsSections.getByRole("link", { name: "Activity availability", exact: true }).click();
-  await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
-  if (compactSettings) {
-    await expect(settingsSelect).toBeVisible();
-    await expect(settingsSelect.locator('optgroup[label="Workflow authoring"]')).toHaveCount(1);
-    await expect(settingsSelect.locator("option:checked")).toHaveText("Activity availability");
-  } else await expect(settingsSections).toContainText("Workflow authoring");
-  await expect(navLink("Settings")).toHaveAttribute("aria-current", "page");
+
+  await openPage(page, "Settings", "Activity availability");
+  await expect(settingsHeading("Activity availability")).toBeVisible();
   await expect(page.getByRole("status", { name: "Loading activity availability", exact: true })).toHaveCount(0);
+  await expect(await showAreaPages(page, "Settings")).toContainText("Workflow authoring");
   await capture(page, info, "workflow-authoring-settings");
-  const sectionTabCount = await screens.getByRole("tab").count();
-  const settingsDocument = await page.evaluate(() => performance.timeOrigin);
-  if (compactSettings) {
-    const backendBefore = new URL(page.url()).searchParams.get("backend");
-    await settingsSelect.selectOption({ label: "Appearance" });
-    await expect(page).toHaveURL(/\/settings\/appearance(?:\?|$)/);
-    await expect(page.locator(".settings-pane").getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
-    await expect(settingsSelect.locator("option:checked")).toHaveText("Appearance");
-    await settingsSelect.selectOption({ label: "Activity availability" });
-    await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
-    await expect(settingsSelect.locator("option:checked")).toHaveText("Activity availability");
-    expect(new URL(page.url()).searchParams.get("backend")).toBe(backendBefore);
-    await expect(screens.getByRole("tab")).toHaveCount(sectionTabCount);
-    expect(await page.evaluate(() => performance.timeOrigin)).toBe(settingsDocument);
-  } else {
-    await settingsSections.getByRole("link", { name: "Appearance", exact: true }).click({ modifiers: ["Alt"] });
-    await expect(screens.getByRole("tab")).toHaveCount(sectionTabCount + 1);
-    await expect(page).toHaveURL(/\/settings\/appearance(?:\?|$)/);
-    await expect(page.locator(".settings-pane").getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
-    expect(await page.evaluate(() => performance.timeOrigin)).toBe(settingsDocument);
-    const originalSettingsUrl = page.url();
-    const nativeSectionPage = page.context().waitForEvent("page");
-    await settingsSections.getByRole("link", { name: "Activity availability", exact: true }).click({ modifiers: ["ControlOrMeta"] });
-    const nativePage = await nativeSectionPage;
-    try {
-      await expect(nativePage).toHaveURL(/\/settings\/workflows-activity-availability(?:\?|$)/);
-      await expect(nativePage.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
-      await expect(page).toHaveURL(originalSettingsUrl);
-      await expect(screens.getByRole("tab")).toHaveCount(sectionTabCount + 1);
-      expect(await page.evaluate(() => performance.timeOrigin)).toBe(settingsDocument);
-    } finally { await nativePage.close(); }
-    await settingsSections.getByRole("link", { name: "Activity availability", exact: true }).click();
-    await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
-    await expect(screens.getByRole("tab")).toHaveCount(sectionTabCount + 1);
-    expect(await page.evaluate(() => performance.timeOrigin)).toBe(settingsDocument);
-  }
-  // An existing bookmarked route resolves to its new Settings surface as well. Leave that section first, so the
-  // bookmark itself has to select it.
-  if (compactSettings) await settingsSelect.selectOption({ label: "Appearance" });
-  else await settingsSections.getByRole("link", { name: "Appearance", exact: true }).click();
-  await expect(page.locator(".settings-pane").getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
+  const backend = new URL(page.url()).searchParams.get("backend");
+  await openPage(page, "Settings", "Appearance", { modifiers: ["Alt"] });
+  await expectTabCount(page, 4);
+  await expect(page).toHaveURL(/\/settings\/appearance(?:\?|$)/);
+  await expect(settingsHeading("Appearance")).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("backend")).toBe(backend);
+  const settingsUrl = page.url();
+  const nativePageOpened = page.context().waitForEvent("page");
+  await openPage(page, "Settings", "Activity availability", { modifiers: ["ControlOrMeta"] });
+  const nativePage = await nativePageOpened;
+  try {
+    await expect(nativePage).toHaveURL(/\/settings\/workflows-activity-availability(?:\?|$)/);
+    await expect(page).toHaveURL(settingsUrl);
+  } finally { await nativePage.close(); }
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(tagDocument);
+  // A module's own address for a settings page opens it in Settings too.
   await page.goto("/workflows/activity-availability");
-  await expect(page.locator(".settings-pane").getByRole("heading", { name: "Activity availability", exact: true })).toBeVisible();
-  if (compactSettings) await expect(settingsSelect.locator("option:checked")).toHaveText("Activity availability");
-  else await expect(settingsSections.getByRole("link", { name: "Activity availability", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(navLink("Settings")).toHaveAttribute("aria-current", "page");
+  await expect(settingsHeading("Activity availability")).toBeVisible();
+  await expectCurrentPage(page, "Settings", "Activity availability");
   await capture(page, info, "bookmarked-settings");
-  await navLink("Diagnostics").click();
+
+  await openPage(page, "Operate", "Diagnostics");
   const diagnostics = page.getByRole("navigation", { name: "Diagnostics views" });
   for (const name of ["Console", "Structured logs", "OpenTelemetry"]) {
     await diagnostics.getByRole("link", { name, exact: true }).click();
-    await expect(navLink("Diagnostics")).toHaveAttribute("aria-current", "page");
     await expect(diagnostics.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("This route is unavailable.", { exact: true })).toHaveCount(0);
   }
+  await expectCurrentPage(page, "Operate", "Diagnostics");
   await capture(page, info, "diagnostic-views");
-  const search = sidebar.getByRole("searchbox", { name: "Search Studio", exact: true });
-  await search.fill("templates");
-  await expect(navLink("Templates")).toBeVisible();
-  await capture(page, info, "search");
-  await search.press("Escape");
-  // Search must enter host configuration through native SPA navigation, as integrations do.
+
   const documentEpoch = await page.evaluate(() => performance.timeOrigin);
-  await search.fill("Features");
-  await page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: "Features", exact: true }).filter({ visible: true }).click();
-  await expect(page).toHaveURL(/\/features(?:\?|$)/);
-  await search.fill("");
+  const features = await searchPage(page, "Features");
+  await expect(features).toBeVisible();
+  await capture(page, info, "search");
+  await features.click();
+  await expect(page).toHaveURL(/\/settings\/feature-management(?:\?|$)/);
   await page.getByRole("tab", { name: "Studio", exact: true }).click();
   // Features opens on its capabilities overview (#5338); the feature list and its switches are under All features.
   await page.getByRole("navigation", { name: "Feature views", exact: true }).getByRole("button", { name: "All features", exact: true }).click();
@@ -783,23 +715,21 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
   await expect(page.getByRole("switch").first()).toBeVisible();
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentEpoch);
   await capture(page, info, "features-navigation");
-  if (desktop) {
-    await sidebar.getByRole("button", { name: "Build", exact: true }).click();
-    await expect(navLink("Agents")).toBeHidden();
+
+  if (!phone) {
+    await page.getByRole("button", { name: "Hide page list", exact: true }).click();
     await page.reload();
-    await expect(sidebar.getByRole("button", { name: "Build", exact: true })).toHaveAttribute("aria-expanded", "false");
-    await sidebar.getByRole("button", { name: "Build", exact: true }).press("Enter");
-    await sidebar.getByRole("button", { name: "Collapse navigation", exact: true }).click();
-    await expect(navLink("Library")).toBeVisible();
-    await sidebar.getByRole("button", { name: "Expand navigation", exact: true }).click();
-  }
-  await navLink("Connections").click();
+    await expect(page.getByRole("button", { name: "Show page list", exact: true })).toBeVisible();
+    await openPage(page, "Library", "Connections");
+    await expect(page.getByRole("navigation", { name: "Library", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "Show page list", exact: true }).click();
+  } else await openPage(page, "Library", "Connections");
   await expectConnectionsSettled(page);
   await capture(page, info, "completed");
   await page.goto("/settings/appearance");
   await page.getByRole("radio", { name: /^High contrast/ }).check();
   await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "high-contrast");
-  await navLink("Connections").click();
+  await openPage(page, "Library", "Connections");
   await expectConnectionsSettled(page);
   await capture(page, info, "high-contrast");
 });

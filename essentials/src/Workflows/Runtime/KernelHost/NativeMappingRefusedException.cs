@@ -14,7 +14,10 @@ public sealed class NativeMappingRefusedException(string code, string node, stri
     /// <summary>An input, output capture, variable or expression parameter reads its value in a way this host does not support.</summary>
     public const string BindingUnsupported = "binding-unsupported";
 
-    /// <summary><see cref="ActivityUnsupported"/> or <see cref="BindingUnsupported"/>.</summary>
+    /// <summary>The node starts the workflow in a way its persistence mode does not support.</summary>
+    public const string PersistenceModeUnsupported = "persistence-mode-unsupported";
+
+    /// <summary><see cref="ActivityUnsupported"/>, <see cref="BindingUnsupported"/> or <see cref="PersistenceModeUnsupported"/>.</summary>
     public string Code { get; } = code;
 
     /// <summary>The executable node id, which is also the authored node id.</summary>
@@ -39,6 +42,9 @@ public sealed class NativeMappingRefusedException(string code, string node, stri
     internal static NativeMappingRefusedException Activity(string node, string reason) => new(ActivityUnsupported, node, null, reason);
 
     internal static NativeMappingRefusedException Binding(string node, string? input, string reason) => new(BindingUnsupported, node, input, reason);
+
+    internal static NativeMappingRefusedException PersistenceMode(string node, string reason, string? displayName) =>
+        new(PersistenceModeUnsupported, node, null, reason, displayName);
 
     /// <summary>The same refusal, naming the node by its display name too.</summary>
     internal NativeMappingRefusedException Named(string displayName) => new(Code, Node, Input, Reason, displayName)

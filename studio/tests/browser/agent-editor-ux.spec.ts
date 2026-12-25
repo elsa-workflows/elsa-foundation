@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { showAreaPages } from "../areaNavigation";
 
 for (const width of [390, 1440, 2552]) for (const theme of ["light", "dark"]) {
   test(`agent editing leads with instructions and preserves saved settings at ${width}px ${theme}`, async ({ page }, testInfo) => {
@@ -83,15 +84,13 @@ test("rejected informational validation stays truthful and compact", async ({ pa
   await expect(panel.locator(".ad-diagnostic-help")).not.toHaveAttribute("open");
 });
 
-test("module-owned icons reach all three main navigation entries", async ({ page }) => {
+test("module-owned icons reach the page list", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/?mode=activity-authoring&provider=agent");
   await expect(page.getByTestId("agent-editor")).toBeVisible();
-  for (const [name, icon] of [["Agents", "bot"], ["Secrets", "key-round"], ["Connections", "cable"]]) {
-    const entry = page.getByRole("link", { name, exact: true });
-    // Named groups start open; preserved user choices can still close a section.
-    if (!await entry.isVisible()) await page.getByRole("button", { name: name === "Agents" ? "Build" : "Integrations", exact: true }).click();
-    await expect(entry.locator(`svg.lucide-${icon}`)).toBeVisible();
+  const pages = await showAreaPages(page, "Library");
+  for (const [name, icon] of [["Secrets", "key-round"], ["Connections", "cable"]]) {
+    await expect(pages.getByRole("link", { name, exact: true }).locator(`svg.lucide-${icon}`)).toBeVisible();
   }
 });
 

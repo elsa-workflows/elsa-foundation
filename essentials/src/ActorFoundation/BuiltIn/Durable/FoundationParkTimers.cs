@@ -2,7 +2,21 @@ using System.Text;
 
 namespace Kernel.Durable;
 
-internal sealed record ParkTimerRecipe(string Id, string Kind, string? Payload, long Due);
+internal sealed record ParkTimerRecipe(string Id, string Kind, string? Payload, long Due)
+{
+    /// <summary>What the timer counts towards the limit of a recovery. A payload that a text column can't hold is stored in base64.</summary>
+    internal long RestoreBytes
+    {
+        get
+        {
+            if (Payload is null) return InMemoryStore.RestoreWaitAllowance;
+            long size = Encoding.UTF8.GetByteCount(Payload);
+            if (Payload.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(Payload)) size = (size + 2) / 3 * 4;
+            return InMemoryStore.RestoreWaitAllowance + size;
+        }
+    }
+}
+
 internal sealed record ParkTimerRearm(Message Envelope, long? DoneSequence);
 internal sealed record ParkTimerOpen(IReadOnlyList<ParkTimerRecipe> Recipes, IReadOnlyList<ParkTimerRearm> Rearms,
     IReadOnlyList<InboxKey> Preserved, string? Dispositions, long Bytes);

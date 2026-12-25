@@ -233,14 +233,12 @@ public sealed partial class KernelPublishedExecuteTests
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
             services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
             if (testRun) services.AddSingleton<IWorkflowExecutableStartPolicy>(new FixturePolicy(WorkflowRunKind.TestRun));
-            if (defaultMode != PersistenceMode.Balanced)
-                services.AddSingleton(new PersistenceModeOptions { Mode = defaultMode });
             if (useResolver) services.AddSingleton<IRuntimePersistenceModeResolver, RegisteredChildModeResolver>();
             KernelRuntimeFixture.Add(services, provider, runtime);
             new WorkflowsRuntimeKernelHostingFeature
                 { Provider = provider, SqlitePath = sqlitePath, PostgresConnectionString = sqlitePath is null ? foundation : null }
                 .ConfigureServices(services);
-            new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+            new WorkflowsRuntimeKernelFeature { DefaultPersistenceMode = defaultMode }.ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);
             new KernelActivitiesHttpFeature().ConfigureServices(services);
             RegisterFixtureActivities(services, projectPrototypeRequests: false);
@@ -293,7 +291,7 @@ public sealed partial class KernelPublishedExecuteTests
         var edges = dependencies ?? model.Dependencies;
         var hash = new Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableHasher().ComputeHash(
             model.RootActivity, contract, edges, mode, model.WorkflowVariables, model.IncidentStrategy, model.ValuePolicies);
-        return new(model.Identity with { ArtifactHash = hash }, model.RootActivity, model.ResumeTargets, model.CreatedAt,
+        return new(model.Identity with { ArtifactHash = hash }, model.RootActivity, model.CreatedAt,
             model.CompatibilityMetadata, contract, edges, model.RuntimeRequirements, model.StorageDriverRequirements,
             model.IncidentStrategy, mode, model.WorkflowVariables, model.ValuePolicies);
     }
@@ -321,8 +319,5 @@ public sealed partial class KernelPublishedExecuteTests
     {
         public PersistenceMode Resolve(WorkflowExecutable executable) =>
             executable.PersistenceMode ?? (executable.Identity.ArtifactId == "child-resolver" ? PersistenceMode.Durable : PersistenceMode.Balanced);
-
-        public ValueTask<ResolvedPersistenceMode> ResolveAsync(WorkflowExecutionCommandEnvelope envelope, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("The kernel resolves the mode from the executable at start.");
     }
 }

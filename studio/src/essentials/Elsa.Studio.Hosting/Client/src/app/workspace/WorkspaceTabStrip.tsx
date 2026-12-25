@@ -1,23 +1,11 @@
-import React, { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Pin, Plus, X } from "lucide-react";
-import { AnchoredPopover, enabledMenuIndexes, focusIndexedItem, stepEnabledIndex } from "@elsa-workflows/studio-ui";
+import React, { useEffect, useRef, useState } from "react";
+import { Pin, Plus, X } from "lucide-react";
+import { WorkspaceMenu, tabLabel, workspaceShortcuts, type WorkspaceMenuItem, type WorkspaceTabView } from "./WorkspaceTabMenu";
 import "./workspace.css";
-
-export interface WorkspaceTabView {
-  id: string;
-  title: string;
-  detail?: string;
-  icon: React.ReactNode;
-  pinned: boolean;
-  /** The tab went to the background holding unsaved or pending work. */
-  guarded: boolean;
-}
 
 export interface WorkspaceTabStripProps {
   tabs: WorkspaceTabView[];
   activeId: string;
-  notice: string | null;
-  onDismissNotice(): void;
   onActivate(id: string): void;
   onClose(id: string): void;
   onCloseOthers(id: string): void;
@@ -27,33 +15,12 @@ export interface WorkspaceTabStripProps {
   onMove(id: string, toIndex: number): void;
 }
 
-interface MenuItem {
-  id: string;
-  label: string;
-  hint?: string;
-  checked?: boolean;
-  disabled?: boolean;
-  onSelect(): void;
-}
-
-export const workspaceShortcuts = {
-  newTab: "Alt+Shift+T",
-  closeTab: "Alt+Shift+W",
-  nextTab: "Alt+Shift+]",
-  previousTab: "Alt+Shift+[",
-  pinTab: "Alt+Shift+P"
-} as const;
-
 export function workspaceTabDomId(baseId: string, tabId: string) {
   return `${baseId}-tab-${tabId}`;
 }
 
 export function workspacePanelDomId(baseId: string, tabId: string) {
   return `${baseId}-panel-${tabId}`;
-}
-
-function tabLabel(tab: WorkspaceTabView) {
-  return tab.detail ? `${tab.title} · ${tab.detail}` : tab.title;
 }
 
 function scrollTabIntoView(tablist: HTMLElement, tab: HTMLElement) {
@@ -63,12 +30,11 @@ function scrollTabIntoView(tablist: HTMLElement, tab: HTMLElement) {
   else if (tabBox.right > listBox.right) tablist.scrollLeft += Math.ceil(tabBox.right - listBox.right);
 }
 
-export function WorkspaceTabStrip({ baseId, tabs, activeId, notice, onDismissNotice, onActivate, onClose, onCloseOthers, onCloseAll, onNewTab, onPin, onMove }: WorkspaceTabStripProps & { baseId: string }) {
+export function WorkspaceTabStrip({ baseId, tabs, activeId, onActivate, onClose, onCloseOthers, onCloseAll, onNewTab, onPin, onMove }: WorkspaceTabStripProps & { baseId: string }) {
   const [focusedId, setFocusedId] = useState(activeId);
-  const [menu, setMenu] = useState<{ tabId: string } | { all: true } | null>(null);
+  const [menuTabId, setMenuTabId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const tabRefs = useRef(new Map<string, HTMLElement>());
-  const allTabsRef = useRef<HTMLButtonElement>(null);
   const menuAnchorRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -109,7 +75,7 @@ export function WorkspaceTabStrip({ baseId, tabs, activeId, notice, onDismissNot
 
   function openTabMenu(id: string) {
     menuAnchorRef.current = tabRefs.current.get(id) ?? null;
-    setMenu({ tabId: id });
+    setMenuTabId(id);
   }
 
   function onTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, tab: WorkspaceTabView, index: number) {
@@ -153,22 +119,16 @@ export function WorkspaceTabStrip({ baseId, tabs, activeId, notice, onDismissNot
     }
   }
 
-  const menuTab = menu && "tabId" in menu ? tabs.find(tab => tab.id === menu.tabId) : undefined;
+  const menuTab = tabs.find(tab => tab.id === menuTabId);
   const menuTabIndex = menuTab ? tabs.indexOf(menuTab) : -1;
-  const unpinnedCount = tabs.filter(tab => !tab.pinned).length;
   const groupBounds = menuTab ? tabs.filter(tab => tab.pinned === menuTab.pinned) : [];
-  const menuItems: MenuItem[] = menuTab ? [
+  const menuItems: WorkspaceMenuItem[] = menuTab ? [
     { id: "pin", label: menuTab.pinned ? "Unpin tab" : "Pin tab", hint: workspaceShortcuts.pinTab, onSelect: () => onPin(menuTab.id, !menuTab.pinned) },
     { id: "move-left", label: "Move left", hint: "Alt+Shift+←", disabled: groupBounds[0]?.id === menuTab.id, onSelect: () => onMove(menuTab.id, menuTabIndex - 1) },
     { id: "move-right", label: "Move right", hint: "Alt+Shift+→", disabled: groupBounds[groupBounds.length - 1]?.id === menuTab.id, onSelect: () => onMove(menuTab.id, menuTabIndex + 1) },
     { id: "close", label: "Close tab", hint: workspaceShortcuts.closeTab, onSelect: () => onClose(menuTab.id) },
     { id: "close-others", label: "Close other tabs", disabled: tabs.every(tab => tab.id === menuTab.id || tab.pinned), onSelect: () => onCloseOthers(menuTab.id) },
-    { id: "close-all", label: "Close all tabs", disabled: unpinnedCount === 0, onSelect: onCloseAll }
-  ] : menu ? [
-    ...tabs.map(tab => ({ id: `tab-${tab.id}`, label: tabLabel(tab), checked: tab.id === activeId, onSelect: () => onActivate(tab.id) })),
-    { id: "new", label: "New tab", hint: workspaceShortcuts.newTab, onSelect: onNewTab },
-    { id: "close-others", label: "Close other tabs", disabled: tabs.every(tab => tab.id === activeId || tab.pinned), onSelect: () => onCloseOthers(activeId) },
-    { id: "close-all", label: "Close all tabs", disabled: unpinnedCount === 0, onSelect: onCloseAll }
+    { id: "close-all", label: "Close all tabs", disabled: tabs.every(tab => tab.pinned), onSelect: onCloseAll }
   ] : [];
 
   return (
@@ -256,111 +216,16 @@ export function WorkspaceTabStrip({ baseId, tabs, activeId, notice, onDismissNot
       <button type="button" className="studio-workspace-tab-action studio-workspace-tab-new" aria-label="New tab" title={`New tab (${workspaceShortcuts.newTab}). Alt-click a link to open it in a tab.`} onClick={onNewTab}>
         <Plus size={15} aria-hidden="true" />
       </button>
-      <div className="studio-workspace-tab-actions">
-        <button
-          ref={allTabsRef}
-          type="button"
-          className="studio-workspace-tab-action"
-          aria-label={`All tabs (${tabs.length})`}
-          title="All tabs"
-          aria-haspopup="menu"
-          aria-expanded={menu !== null && "all" in menu}
-          onClick={() => {
-            menuAnchorRef.current = allTabsRef.current;
-            setMenu(current => current && "all" in current ? null : { all: true });
-          }}
-        >
-          <span className="studio-workspace-tab-count" aria-hidden="true">{tabs.length}</span>
-          <ChevronDown size={14} aria-hidden="true" />
-        </button>
-      </div>
-      {notice ? (
-        <p className="studio-workspace-notice" role="status">
-          <span>{notice}</span>
-          <button type="button" onClick={onDismissNotice} aria-label="Dismiss">
-            <X size={13} aria-hidden="true" />
-          </button>
-        </p>
-      ) : null}
       <WorkspaceMenu
         anchorRef={menuAnchorRef}
-        open={menu !== null}
-        label={menuTab ? `Actions for ${tabLabel(menuTab)}` : "All tabs"}
+        open={menuTab !== undefined}
+        label={menuTab ? `Actions for ${tabLabel(menuTab)}` : ""}
         items={menuItems}
         onClose={() => {
-          const returnTo = menu && "tabId" in menu ? menu.tabId : null;
-          setMenu(null);
-          if (returnTo) focusTab(returnTo);
-          else allTabsRef.current?.focus();
+          setMenuTabId(null);
+          if (menuTab) focusTab(menuTab.id);
         }}
       />
     </div>
-  );
-}
-
-function WorkspaceMenu({ anchorRef, open, label, items, onClose }: { anchorRef: React.RefObject<HTMLElement | null>; open: boolean; label: string; items: MenuItem[]; onClose(): void }) {
-  const menuId = useId();
-  const enabled = enabledMenuIndexes(items.map(item => Boolean(item.disabled)));
-  const initial = Math.max(0, items.findIndex(item => item.checked && !item.disabled));
-  const [activeIndex, setActiveIndex] = useState(enabled.includes(initial) ? initial : enabled[0] ?? 0);
-
-  useEffect(() => {
-    if (open) setActiveIndex(enabled.includes(initial) ? initial : enabled[0] ?? 0);
-    // Reset the roving item only when the menu opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  function focusItem(index: number) {
-    setActiveIndex(index);
-    focusIndexedItem(menuId, index);
-  }
-
-  return (
-    <AnchoredPopover id={menuId} anchorRef={anchorRef} open={open} className="studio-overflow-menu-popover studio-workspace-menu" minWidth={220} maxHeight={360} onDismiss={onClose} onPositioned={() => focusIndexedItem(menuId, activeIndex)}>
-      <div
-        className="studio-overflow-menu-list"
-        role="menu"
-        aria-label={label}
-        onKeyDown={event => {
-          if (event.key === "Escape" || event.key === "Tab") {
-            event.preventDefault();
-            onClose();
-          } else if (event.key === "ArrowDown") {
-            event.preventDefault();
-            focusItem(stepEnabledIndex(enabled, activeIndex, 1));
-          } else if (event.key === "ArrowUp") {
-            event.preventDefault();
-            focusItem(stepEnabledIndex(enabled, activeIndex, -1));
-          } else if (event.key === "Home") {
-            event.preventDefault();
-            focusItem(enabled[0] ?? 0);
-          } else if (event.key === "End") {
-            event.preventDefault();
-            focusItem(enabled[enabled.length - 1] ?? 0);
-          }
-        }}
-      >
-        {items.map((item, index) => (
-          <button
-            key={item.id}
-            id={`${menuId}-item-${index}`}
-            type="button"
-            role={item.checked === undefined ? "menuitem" : "menuitemradio"}
-            aria-checked={item.checked === undefined ? undefined : item.checked}
-            className="studio-overflow-menu-item studio-workspace-menu-item"
-            disabled={item.disabled}
-            tabIndex={index === activeIndex ? 0 : -1}
-            onClick={() => {
-              if (item.disabled) return;
-              onClose();
-              item.onSelect();
-            }}
-          >
-            <span>{item.label}</span>
-            {item.hint ? <kbd>{item.hint}</kbd> : null}
-          </button>
-        ))}
-      </div>
-    </AnchoredPopover>
   );
 }

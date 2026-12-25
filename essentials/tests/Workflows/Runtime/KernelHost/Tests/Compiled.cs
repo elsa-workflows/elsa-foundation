@@ -52,32 +52,32 @@ internal static partial class Compiled
 
     /// <summary>The same executable with the UndefinedAsNull policy (spec 1232) set.</summary>
     public static WorkflowExecutable WithUndefinedAsNull(WorkflowExecutable model, bool undefinedAsNull) =>
-        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
             model.WorkflowVariables, new WorkflowValuePolicies(UndefinedAsNull: undefinedAsNull));
 
     /// <summary>The same executable with other value policies (spec 1232) pinned.</summary>
     public static WorkflowExecutable WithValuePolicies(WorkflowExecutable model, WorkflowValuePolicies policies) =>
-        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
             model.WorkflowVariables, policies);
 
     /// <summary>The same executable with another incident strategy pinned (#6727).</summary>
     public static WorkflowExecutable WithIncidentStrategy(WorkflowExecutable model, IncidentStrategyReference strategy) =>
-        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, strategy, model.PersistenceMode,
             model.WorkflowVariables, model.ValuePolicies);
 
     /// <summary>The same executable, declaring these workflow inputs.</summary>
     public static WorkflowExecutable WithInputs(WorkflowExecutable model, params WorkflowDeclaredInput[] inputs) =>
-        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata,
+        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata,
             new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, inputs),
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
             model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, model.ValueRecording);
 
     /// <summary>The same executable, published with the choice to record its values.</summary>
     public static WorkflowExecutable WithValueRecording(WorkflowExecutable model, int? retentionDays = null) =>
-        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
+        new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
             model.WorkflowVariables, model.ValuePolicies, model.OutputStorageDrivers, new ValueRecordingPolicy(retentionDays));
 
@@ -86,7 +86,7 @@ internal static partial class Compiled
 
     public static WorkflowExecutable ExecutableOf(string artifactId, string definitionId, ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
         new(new WorkflowExecutableIdentity(artifactId, definitionId, $"{definitionId}-version", "1", $"sha256:{artifactId}"), root,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
+            DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
             inputContract: null, dependencies: null, runtimeRequirements: null, storageDriverRequirements: null,
             new IncidentStrategyReference("Fault", "1"), workflowVariables: variables);
 
@@ -284,5 +284,5 @@ internal static partial class Compiled
         new(ValueConversionPlan.CurrentSchemaVersion, ValueRepresentation.TypedValue, new ValueTypeDescriptor("Int32"), new ValueTypeDescriptor("Int64"),
             ValueConversionMode.Auto, ValueConversionOperation.NumericWidening, null, null, null);
 
-    private static RuntimeReadSelection Selection(string[] segments) => new(RuntimeReadSelection.CurrentSchemaVersion, segments, RuntimeReadSelectionMode.DeferredFit);
+    internal static RuntimeReadSelection Selection(string[] segments) => new(RuntimeReadSelection.CurrentSchemaVersion, segments, RuntimeReadSelectionMode.DeferredFit);
 }

@@ -261,9 +261,10 @@ code, message, severity and details, never a value; one raised while the step's 
 step when it starts. A run read returns them as the activity's `warnings`: source `input` when they name an input,
 `step` otherwise. Recorded so far: `VF-READ-001` (spec 1222 FR-011), `json-unmatched-member` from an installed
 activity's input (spec 1207), `VF-NULL-001` for each DefaultOnNull substitution (spec 1232 FR-013), and
-`variable.lost-update` (spec 1221 FR-011). A script step also records what its evaluator reports, such as
-`VF-UNDEF-002`, `VF-UNDEF-003` and `VF-NUM-001` (spec 1232). A step whose inputs are refused
-faults before it starts, and the run read shows no start for it.
+`variable.lost-update` (spec 1221 FR-011). A script step and an input expression also record what their evaluator
+reports, such as `VF-UNDEF-002`, `VF-UNDEF-003` and `VF-NUM-001` (spec 1232), and `VF-LIB-001` with the namespace and
+hash of a JavaScript library they used (spec 1252 FR-015). An input expression names roots only, such as `args`, never a
+member below one. A step whose inputs are refused faults before it starts, and the run read shows no start for it.
 
 **Testing one installed activity (spec 221).** A published .NET activity can run on its own, as the root of a Test Run.
 It must be a leaf that is declared `ReplaySafe`, and the host must run exactly the selected version. A workflow may move

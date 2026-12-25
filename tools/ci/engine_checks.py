@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """Run the engine checks that no other job names, and prove that no check is left out.
 
-An engine check is a command of essentials/tests/ActorFoundation/Native/Run/Program.cs. A command that nothing runs
-rots without anyone noticing, so each one has to be in kernel.yml or nightly.yml, in a script under tools/ci, or in
-tools/ci/actor-foundation/engine-checks.json. The proof goes by the name of the command, not by its arguments:
+An engine check is a command of essentials/tests/ActorFoundation/Native/Run/Program.cs, or of
+essentials/tests/ActorFoundation/Simulation/Program.cs, which runs the engine in memory with a simulated clock. A command
+that nothing runs rots without anyone noticing, so each one has to be in kernel.yml or nightly.yml, in a script under
+tools/ci, or in tools/ci/actor-foundation/engine-checks.json. The proof goes by the name of the command, not by its
+arguments:
 
-  runs      Command lines, each on its own empty PostgreSQL database. A list is one check of several processes:
-            {word} stands for the rest of the output line that an earlier process started with that word, and
-            {directory} for a directory that the processes share.
-  scripts   Scripts beside Program.cs. They build the project themselves, so they run one at a time.
-  notRun    Commands that nothing runs, each with the reason.
+  runs        Command lines, each on its own empty PostgreSQL database. A list is one check of several processes:
+              {word} stands for the rest of the output line that an earlier process started with that word, and
+              {directory} for a directory that the processes share.
+  simulation  Command lines of the simulation.
+  scripts     Scripts beside Native/Run/Program.cs. They build the project themselves, so they run one at a time.
+  notRun      Commands that nothing runs, each with the reason.
 
 Usage:
   engine_checks.py verify
-  engine_checks.py run [--parallel N]     Needs a Release build of the project, psql, and PGHOST, PGPORT, PGUSER and
+  engine_checks.py run [--parallel N]     Needs a Release build of both projects, psql, and PGHOST, PGPORT, PGUSER and
                                           PGPASSWORD of a server that it may create databases on.
 """
 
@@ -35,12 +38,19 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECT = Path("essentials/tests/ActorFoundation/Native/Run")
 LIST = Path("tools/ci/actor-foundation/engine-checks.json")
 RUNNER = PROJECT / "bin/Release/net10.0/Kernel.Native.Run.dll"
-TIMEOUT_SECONDS = 600
+SIMULATION = Path("essentials/tests/ActorFoundation/Simulation")
+SIMULATOR = SIMULATION / "bin/Release/net10.0/Kernel.Sim.dll"
+TIMEOUT_SECONDS = 1200
 
 
 def commands_of(program: str) -> set[str]:
     """The first argument of every `args is [...]` pattern."""
     return {name for first in re.findall(r"args is \[([^\],]*)", program) for name in re.findall(r'"([^"]+)"', first)}
+
+
+def simulations_of(program: str) -> set[str]:
+    """Every top-level `if (args.Contains("--..."))`. The simulation's options are read elsewhere."""
+    return set(re.findall(r'^if \(args(?:\.Contains\(| is \[)"(--[^"]+)"', program, re.MULTILINE))
 
 
 def names(text: str, command: str) -> bool:
@@ -57,12 +67,12 @@ def steps_of(run: str | list[str]) -> list[str]:
 
 def problems(commands: set[str], checks: dict, elsewhere: str) -> list[str]:
     """What is wrong with the list. `elsewhere` is the text of everything else that runs commands."""
-    listed = {step.split()[0] for run in checks["runs"] for step in steps_of(run)}
+    listed = {step.split()[0] for run in checks["runs"] + checks["simulation"] for step in steps_of(run)}
     not_run = set(checks["notRun"])
     covered = listed | {command for command in commands if names(elsewhere, command)}
     return (
         [f"{name}: nothing runs it. Add it to runs, or to notRun with the reason." for name in sorted(commands - covered - not_run)]
-        + [f"{name}: Program.cs has no such command." for name in sorted((listed | not_run) - commands)]
+        + [f"{name}: no Program.cs has such a command." for name in sorted((listed | not_run) - commands)]
     )
 
 
@@ -70,7 +80,9 @@ def verify(checks: dict) -> int:
     sources = [ROOT / ".github/workflows/kernel.yml", ROOT / ".github/workflows/nightly.yml", *ROOT.glob("tools/ci/**/*.sh")]
     sources += [ROOT / PROJECT / script.split()[0] for script in checks["scripts"]]
     elsewhere = "\n".join(without_comments(path.read_text()) for path in sources)
-    found = problems(commands_of((ROOT / PROJECT / "Program.cs").read_text()), checks, elsewhere)
+    commands = commands_of((ROOT / PROJECT / "Program.cs").read_text())
+    commands |= simulations_of((ROOT / SIMULATION / "Program.cs").read_text())
+    found = problems(commands, checks, elsewhere)
     for problem in found:
         print(f"::error file={LIST}::{problem}")
     return 1 if found else 0
@@ -123,9 +135,10 @@ def run_check(index: int, steps: list[str], program: list[str]) -> bool:
 
 
 def run(checks: dict, parallel: int) -> int:
-    runs = [steps_of(entry) for entry in checks["runs"]]
+    runs = [(RUNNER, steps_of(entry)) for entry in checks["runs"]]
+    runs += [(SIMULATOR, [entry]) for entry in checks["simulation"]]
     with ThreadPoolExecutor(parallel) as pool:
-        passed = list(pool.map(lambda index: run_check(index, runs[index], ["dotnet", str(RUNNER)]), range(len(runs))))
+        passed = list(pool.map(lambda index: run_check(index, runs[index][1], ["dotnet", str(runs[index][0])]), range(len(runs))))
     for script in checks["scripts"]:
         passed.append(run_check(len(passed), [f"{PROJECT}/{script}"], []))
     print(f"{passed.count(True)} of {len(passed)} engine checks passed.")

@@ -46,7 +46,7 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
         var pinTable = quote.DelimitIdentifier(pin.GetTableName()!, pin.GetSchema());
         var payload = JsonSerializer.Serialize(pins.Select(row => new
         {
-            id = row.Id, fingerprint = row.Fingerprint, artifact = row.ArtifactId, content = row.ContentJson
+            id = row.Id, fingerprint = row.Fingerprint, artifact = row.ArtifactId, artifact_hash = row.ArtifactIdHash, content = row.ContentJson
         }));
         await using var command = context.Database.GetDbConnection().CreateCommand();
         command.Transaction = context.Database.CurrentTransaction!.GetDbTransaction();
@@ -59,9 +59,9 @@ internal sealed partial class EfRuntimeKernelExecutablePinStore
                     AND "LastOrdinal" BETWEEN 0 AND @last_safe
                 RETURNING "LastOrdinal"
             ), inserted AS (
-                INSERT INTO {{pinTable}} ("Id", "ScopeKey", "ScopeKeyHash", "Fingerprint", "ArtifactId", "ContentJson",
+                INSERT INTO {{pinTable}} ("Id", "ScopeKey", "ScopeKeyHash", "Fingerprint", "ArtifactId", "ArtifactIdHash", "ContentJson",
                     "SchemaVersion", "InsertionOrdinal")
-                SELECT item.value->>'id', @scope_key, @scope_hash, item.value->>'fingerprint', item.value->>'artifact', item.value->>'content',
+                SELECT item.value->>'id', @scope_key, @scope_hash, item.value->>'fingerprint', item.value->>'artifact', item.value->>'artifact_hash', item.value->>'content',
                     @version, allocation."LastOrdinal" - @count + item.ordinal
                 FROM allocation
                 CROSS JOIN jsonb_array_elements(CAST(@payload AS jsonb)) WITH ORDINALITY item(value, ordinal)

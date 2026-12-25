@@ -226,18 +226,18 @@ public sealed partial class KernelPublishedExecuteTests
                 }
                 // The executable pin a start writes, by part: heap and indexes per row, and the average stored column sizes.
                 var pins = await RowsAsync(target, """
-                    SELECT count(*)::float8, pg_relation_size('"RuntimeKernelExecutablePins"')::float8,
-                        pg_indexes_size('"RuntimeKernelExecutablePins"')::float8, coalesce(avg(pg_column_size(p.*)), 0)::float8,
+                    SELECT count(*)::float8, pg_relation_size('elsa_runtime_kernel_executable_pin')::float8,
+                        pg_indexes_size('elsa_runtime_kernel_executable_pin')::float8, coalesce(avg(pg_column_size(p.*)), 0)::float8,
                         coalesce(avg(octet_length(p."ContentJson")), 0)::float8, coalesce(avg(octet_length(p."ScopeKey")), 0)::float8,
                         coalesce(avg(octet_length(p."ArtifactId")), 0)::float8
-                    FROM "RuntimeKernelExecutablePins" p
+                    FROM elsa_runtime_kernel_executable_pin p
                     """);
                 if (pins[0][0] > 0)
                     report.AppendLine(CultureInfo.InvariantCulture,
                         $"executable pins: {pins[0][0]:F0} rows; heap {pins[0][1] / pins[0][0]:F0} and indexes {pins[0][2] / pins[0][0]:F0} bytes per row; average row {pins[0][3]:F0} bytes, ContentJson {pins[0][4]:F0}, ScopeKey {pins[0][5]:F0}, ArtifactId {pins[0][6]:F0}");
                 if (pins[0][0] > 0)
                     foreach (var sample in await NamedRowsAsync(target, """
-                        SELECT "ContentJson", 0::float8 FROM "RuntimeKernelExecutablePins" ORDER BY "InsertionOrdinal" DESC LIMIT 1
+                        SELECT "ContentJson", 0::float8 FROM elsa_runtime_kernel_executable_pin ORDER BY "InsertionOrdinal" DESC LIMIT 1
                         """))
                         report.AppendLine("  a pin's ContentJson: " + sample.Name);
             }

@@ -203,7 +203,6 @@ public sealed class ActivityUpgradePlanTests
             "hash-candidate",
             "provider",
             1,
-            0,
             [],
             [new("candidate:node", ownerReference, newReference, new("node", []), true, 1, [ownerReference, newReference])],
             [],

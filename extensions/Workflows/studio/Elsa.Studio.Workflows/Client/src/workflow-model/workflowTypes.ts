@@ -655,7 +655,6 @@ export interface WorkflowExecutableSummary {
   rootActivityType: string;
   rootActivityVersion: string;
   nodeCount: number;
-  resumeTargetCount: number;
   references?: WorkflowExecutableReference[];
 }
 
@@ -835,7 +834,6 @@ export interface WorkflowExecutableDetails {
   rootActivityType: string;
   rootActivityVersion: string;
   nodeCount: number;
-  resumeTargetCount: number;
   rootActivity: WorkflowExecutableNode;
   chosenReference?: WorkflowExecutableChosenReference | null;
   references: WorkflowExecutableReference[];

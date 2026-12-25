@@ -283,8 +283,7 @@ internal sealed class HttpTestRunIngressMiddleware(
 
         context.Response.StatusCode = StatusCodes.Status202Accepted;
         context.Response.ContentType = "application/json";
-        var executionId = isolated && (dispatchResult.Dispatch.TestRunCompletedWithoutRecord ||
-            dispatchResult.Dispatch.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Deferred)
+        var executionId = isolated && dispatchResult.Dispatch.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Deferred
             ? null : dispatchResult.Dispatch.WorkflowExecutionId;
         if (isolated && authoredOptions.ResponseMode == ResponseMode.Sync && dispatchResult.AlreadyDispatched)
         {

@@ -51,6 +51,10 @@ public sealed record JobSpec(string Key, string? Arguments)
     /// <summary>The original absolute deadline on the actor's clock, when the job has a timeout.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? Deadline { get; init; }
+
+    /// <summary>The worker pool that runs the job, or null for the default pool.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Pool { get; init; }
 }
 
 public sealed record SubscriptionSpec(string Key, string Wait, bool Keep);

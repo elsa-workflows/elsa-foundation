@@ -720,7 +720,6 @@ function publishedExecutable(): WorkflowExecutableDetails {
     rootActivityType: "Elsa.Sequence",
     rootActivityVersion: "1",
     nodeCount: 1,
-    resumeTargetCount: 0,
     chosenReference: { sourceReferenceId: "reference-1", selection: "newest-live", layout: [] },
     references: [],
     rootActivity: {
@@ -757,7 +756,6 @@ function publishedHttpPingExecutable(): WorkflowExecutableDetails {
     rootActivityType: "Elsa.HttpEndpoint",
     rootActivityVersion: "1.1.0",
     nodeCount: 1,
-    resumeTargetCount: 0,
     chosenReference: { sourceReferenceId: "publication-1", selection: "newest-live", layout: [] },
     references: [],
     rootActivity: {

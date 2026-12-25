@@ -136,16 +136,16 @@ describe("workflows module", () => {
     register(api);
 
     expect(api.featureAreas.list()).toEqual([
-      expect.objectContaining({ id: "workflows", title: "Workflows", ownedPaths: ["/workflows"], required: true, defaultEnabled: true })
+      expect.objectContaining({ id: "workflows", title: "Workflows", ownedPaths: ["/workflows"] })
     ]);
     expect(api.navigation.list()).toEqual([
       expect.objectContaining({ id: "workflows", path: "/workflows/definitions", activePathPrefix: "/workflows", placement: "build", childDisplay: "links" }),
       expect.objectContaining({ id: "workflows-definitions", label: "Definitions", parentId: "workflows", placement: "build" }),
       expect.objectContaining({ id: "workflows-runs", label: "Runs", path: "/workflows/instances", placement: "operate", parentId: undefined }),
       expect.objectContaining({ id: "workflows-executables", path: "/workflows/executables", placement: "build", parentId: "workflows" }),
-      expect.objectContaining({ id: "workflows-activity-definitions", label: "Activity definitions", path: "/workflows/activity-definitions", placement: "build", parentId: "library" }),
-      expect.objectContaining({ id: "workflows-activity-upgrades", label: "Activity upgrades", parentId: "library" }),
-      expect.objectContaining({ id: "workflows-templates", label: "Templates", path: "/workflows/templates", placement: "build", parentId: "library" }),
+      expect.objectContaining({ id: "workflows-activity-definitions", label: "Activity definitions", path: "/workflows/activity-definitions", placement: "library" }),
+      expect.objectContaining({ id: "workflows-activity-upgrades", label: "Activity upgrades", placement: "library" }),
+      expect.objectContaining({ id: "workflows-templates", label: "Templates", path: "/workflows/templates", placement: "library" }),
       expect.objectContaining({ id: "workflows-activity-availability", label: "Activity availability", path: "/workflows/activity-availability", placement: "authoring", parentId: undefined }),
       expect.objectContaining({ id: "workflows-triggers", label: "Triggers", path: "/workflows/triggers", icon: Zap, parentId: undefined, placement: "operate" })
     ]);
@@ -2551,9 +2551,9 @@ describe("workflows module", () => {
 
     await waitForText(container, "Showing newest live reference ref-1");
 
-    // Identity panel: workflow name as title, hash as a secondary address, node/resume-target counts.
+    // Identity panel: workflow name as title, hash as a secondary address, node count.
     expect(container.textContent).toContain("sha256:abc");
-    expect(container.textContent).toContain("Resume targets");
+    expect(container.textContent).toContain("Executable hash");
     await vi.waitFor(() => expect(container.querySelector("h2")?.textContent).toBe("Hello World · 2.0.0"));
     expect(container.querySelector('[aria-label="Copy Executable ID"]')).toBeTruthy();
     expect(container.querySelector(".wf-executable-toolbar h2")?.textContent).toBe("Hello World · 2.0.0");
@@ -2565,7 +2565,7 @@ describe("workflows module", () => {
     expect(inspector?.textContent).not.toContain("Elsa.Sequence");
     const identityTerms = [...inspector?.querySelectorAll(".wf-instance-meta dt") ?? []].map(dt => dt.textContent);
     expect(identityTerms).toEqual(expect.arrayContaining([
-      "Executable ID", "Executable hash", "Root activity", "Nodes", "Resume targets", "Created", "Kind", "Scope",
+      "Executable ID", "Executable hash", "Root activity", "Nodes", "Created", "Kind", "Scope",
       "Layout source", "Definition ID", "Definition version ID"
     ]));
     for (const label of ["Executable ID", "Executable hash", "Definition ID", "Definition version ID"]) {
@@ -2760,7 +2760,7 @@ describe("workflows module", () => {
         return response(null, 404);
       }));
       const { container, unmount } = await renderRegisteredRoute("/workflows/executables/artifact-1");
-      await waitForText(container, "Resume targets");
+      await waitForText(container, "Executable hash");
       await vi.waitFor(() => expect(container.querySelector(".wf-executable-toolbar h2")?.textContent).toBe("Executable artifact-1"));
       await unmount();
     }
@@ -3959,7 +3959,7 @@ describe("workflows module", () => {
     let visible = true, tabLocation = "/workflows/instances/wfexec-1?historyEvent=causal-A";
     const { container, rerender, unmount } = await renderRegisteredRoute(tabLocation, undefined, false, capabilities, {}, false, screen => retained ? (
       <React.Activity mode={visible ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={{ id: "run-tab", active: visible,
-        location: tabLocation, isActive: () => visible, markPendingWork: () => {}, setTitle: () => {} }}>{screen}</StudioWorkspaceTabProvider></React.Activity>
+        location: tabLocation, isActive: () => visible, holdWork: () => () => {}, setTitle: () => {} }}>{screen}</StudioWorkspaceTabProvider></React.Activity>
     ) : screen);
     const eventText = () => container.querySelector('[aria-label="History event details"]')?.textContent;
     await vi.waitFor(() => expect(eventText()).toContain("causal-A"));
@@ -6019,7 +6019,6 @@ function executable(overrides: Partial<Record<string, unknown>> = {}) {
     rootActivityType: "Sequence",
     rootActivityVersion: "1.0.0",
     nodeCount: 3,
-    resumeTargetCount: 0,
     ...overrides
   };
 }
@@ -6122,7 +6121,6 @@ function executableDetail(overrides: Partial<Record<string, unknown>> = {}) {
     rootActivityType: "Elsa.Sequence",
     rootActivityVersion: "1.0.0",
     nodeCount: 3,
-    resumeTargetCount: 1,
     rootActivity: executableWireNode({
       executableNodeId: "exec-root",
       authoredActivityId: "root",

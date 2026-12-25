@@ -21,22 +21,22 @@ function change(input: HTMLInputElement, value: string) {
 function control(host: HTMLElement, field: string) { return host.querySelector<HTMLInputElement>(`[data-secret-field="${field}"]`)!; }
 function button(host: HTMLElement, text: string) { return [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent?.trim() === text)!; }
 function click(host: HTMLElement, text: string) { flushSync(() => button(host, text).click()); }
-function blocked() { return !requestStudioNavigation("/security/secrets/new", "/", "probe"); }
+function blocked() { return !requestStudioNavigation("/security/secrets/new", "/"); }
 function renderEditor(options: { context?: StudioEndpointContext; confirm?: ReturnType<typeof vi.fn>; name?: string } = {}) {
   window.history.replaceState(null, "", "/security/secrets/new?search=accepted&scope=Team&backend=original");
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
   const navigate = vi.fn(); const confirm = options.confirm ?? vi.fn(async () => true);
   let context = options.context ?? endpoint(); let active = true;
-  const markPendingWork = vi.fn(); const setTitle = vi.fn();
+  let held = 0; const holdWork = () => { held++; return () => { held--; }; }; const setTitle = vi.fn();
   const notifications = { notify: vi.fn() };
   const draw = () => {
-    const tab: StudioWorkspaceTabHandle = { id: "secret-editor", active, location: "/security/secrets/new?search=accepted&scope=Team&backend=original", isActive: () => active, markPendingWork, setTitle };
+    const tab: StudioWorkspaceTabHandle = { id: "secret-editor", active, location: "/security/secrets/new?search=accepted&scope=Team&backend=original", isActive: () => active, holdWork, setTitle };
     const api = { backend: context, backendSession: context, dialogs: { confirm }, notifications } as unknown as ElsaStudioModuleApi;
     flushSync(() => root.render(<StudioWorkspaceTabProvider value={tab}><Activity mode={active ? "visible" : "hidden"}><SecretEditorPage api={api} name={options.name} navigate={path => settleStudioNavigationReview(reviewStudioNavigation("/security/secrets/new", path), allowed => { if (allowed) navigate(path); })} /></Activity></StudioWorkspaceTabProvider>));
   };
   draw();
   const unmount = () => { flushSync(() => root.unmount()); host.remove(); disposers.delete(unmount); }; disposers.add(unmount);
-  return { host: document.body, navigate, confirm, markPendingWork, notifications, unmount,
+  return { host: document.body, navigate, confirm, holdsWork: () => held > 0, notifications, unmount,
     switchEndpoint(next: StudioEndpointContext) { context = next; draw(); },
     setActive(next: boolean) { active = next; draw(); }
   };
@@ -112,17 +112,30 @@ describe("standalone secret editor lifetime and navigation", () => {
 
   it("holds a successful background write until its workspace returns and keeps the original backend qualifier", async () => {
     const request = deferred<unknown>(); const post = vi.fn(() => request.promise);
-    const { host, navigate, setActive, markPendingWork, notifications } = renderEditor({ context: endpoint(post) }); await ready(host); fill(host); submit(host);
+    const { host, navigate, setActive, holdsWork, notifications } = renderEditor({ context: endpoint(post) }); await ready(host); fill(host); submit(host);
     setActive(false); window.history.replaceState(null, "", "/agents?backend=another");
     request.resolve({ name: "DbConnectionString" });
-    await vi.waitFor(() => expect(markPendingWork).toHaveBeenCalledTimes(1));
+    await request.promise; await new Promise(resolve => setTimeout(resolve, 0));
+    expect(holdsWork()).toBe(true);
     expect(navigate).not.toHaveBeenCalled(); expect(window.location.pathname).toBe("/agents");
     window.history.replaceState(null, "", "/security/secrets/new?search=accepted&scope=Team&backend=original");
     setActive(true); await vi.waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
     const route = new URL(navigate.mock.calls[0][0], window.location.origin);
     expect(route.searchParams.get("backend")).toBe("original"); expect(route.searchParams.get("focusSecret")).toBe("DbConnectionString");
     expect(route.searchParams.get("search")).toBe("accepted");
-    expect(blocked()).toBe(false); expect(post).toHaveBeenCalledTimes(1); expect(notifications.notify).not.toHaveBeenCalled();
+    expect(holdsWork()).toBe(false); expect(blocked()).toBe(false); expect(post).toHaveBeenCalledTimes(1); expect(notifications.notify).not.toHaveBeenCalled();
+  });
+
+  it("holds its tab until a save of an existing secret ends in the background", async () => {
+    const secret = { id: "1", name: "DbConnectionString", displayName: "Database", typeName: "text", storeName: "encrypted", status: "Active", tags: [], createdAt: "2026-01-01T00:00:00Z" };
+    const request = deferred<unknown>();
+    const context = { baseUrl: "https://fixture.example", http: { getJson: vi.fn(async (url: string) => url.includes("descriptors") ? descriptors : secret), putJson: () => request.promise } } as unknown as StudioEndpointContext;
+    const { host, setActive, holdsWork } = renderEditor({ context, name: secret.name });
+    const input = await vi.waitFor(() => { const field = host.querySelector<HTMLInputElement>(".studio-detail-page form input"); expect(field).not.toBeNull(); return field!; });
+    change(input, "Orders database"); submit(host); setActive(false);
+    expect(holdsWork()).toBe(true);
+    request.resolve({ ...secret, displayName: "Orders database" });
+    await vi.waitFor(() => expect(holdsWork()).toBe(false));
   });
 
   it("opens a secret without edits when its saved text has spaces around it", async () => {

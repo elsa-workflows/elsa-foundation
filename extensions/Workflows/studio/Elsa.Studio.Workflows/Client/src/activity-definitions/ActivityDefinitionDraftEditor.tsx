@@ -683,6 +683,11 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   };
 
   const [outputNavigationFailure, setOutputNavigationFailure] = useState<string | null>(null);
+  const waitForAuthoringView = async () => {
+    await waitForNextFrame();
+    // The panels mount with the graph editor, which loads on demand.
+    await waitForSettingTarget(() => contractEditorRef.current, () => true);
+  };
   const revealOutputStep = async (nodeId: string): Promise<StudioActivityDiagnosticFocusResult> => {
     setOutputNavigationFailure(null);
     setActiveView("designer");
@@ -874,9 +879,12 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     ...(activeView === "code" ? [{ id: "code", label: "Code", icon: <Code2 size={14} />, panelIndex: authoringViewTabIndices.code }] : [])
   ];
   const graphEditorAvailable = hasPayload && Boolean(contribution && Editor) && draft.provider.providerKey === "elsa.activity-graph" && !providerEditorFailed;
-  const authoringTabsShouldBeHosted = graphEditorAvailable && Boolean(authoringTabsHost && authoringViewHost);
-  const graphWorkbenchActive = graphDesignerViewActive || authoringTabsShouldBeHosted;
-  const shouldPortalAuthoringTabs = authoringTabsShouldBeHosted && Boolean(authoringTabsHost);
+  const graphWorkbenchActive = graphDesignerViewActive || graphEditorAvailable;
+  // The graph editor hosts the tabs and panels. They wait for it, because a move would replace the control that has the focus.
+  const inAuthoringHost = (content: ReactNode, host: HTMLElement | null) => {
+    if (!graphEditorAvailable) return content;
+    return host ? createPortal(content, host) : null;
+  };
   const authoringTabsHostContext = useMemo(() => ({
     activeView,
     designerPanelId: tabElementIds(authoringTabsId, authoringViewTabIndices.designer).panelId,
@@ -1018,7 +1026,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   const saveStatusText = codeBufferState.dirty ? "Unapplied changes" : !contractLocallyValid ? "Finish editing" : saveStatusLabel(status, draft.revision, false);
   const saveStatusAttention = status === "offline" || status === "failed" || status === "conflict" || !contractLocallyValid || codeBufferState.dirty;
   const authoringViewPanels = <>
-    <section id={tabElementIds(authoringTabsId, 1).panelId} className={`ad-public-interface-view${authoringTabsShouldBeHosted ? " is-graph-hosted wf-properties-view" : ""}`} role="tabpanel" aria-label={activeView === "outputs" ? "Outputs" : activeView === "outcomes" ? "Outcomes" : "Inputs"} aria-labelledby={tabElementIds(authoringTabsId, isContractView(activeView) ? authoringViewTabIndices[activeView] : 1).tabId} hidden={!isContractView(activeView)}>
+    <section id={tabElementIds(authoringTabsId, 1).panelId} className={`ad-public-interface-view${graphEditorAvailable ? " is-graph-hosted wf-properties-view" : ""}`} role="tabpanel" aria-label={activeView === "outputs" ? "Outputs" : activeView === "outcomes" ? "Outcomes" : "Inputs"} aria-labelledby={tabElementIds(authoringTabsId, isContractView(activeView) ? authoringViewTabIndices[activeView] : 1).tabId} hidden={!isContractView(activeView)}>
       {activeView === "outputs" && outputNavigationFailure ? <p role="alert">{outputNavigationFailure}</p> : null}
       {capabilitiesQuery.isPending ? <div className="ad-inline-status" role="status">Loading available input and output types…</div> : <div ref={contractEditorRef}><ActivityDefinitionContractEditor
         ref={contractEditorHandle}
@@ -1072,7 +1080,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         />
       </details> : null}
     </section>
-    {hasGraphVariables ? <section ref={variablesEditorRef} id={tabElementIds(authoringTabsId, authoringViewTabIndices.variables).panelId} className={`ad-variables-view${authoringTabsShouldBeHosted ? " wf-properties-view" : ""}`} role="tabpanel" aria-label="Variables" aria-labelledby={tabElementIds(authoringTabsId, authoringViewTabIndices.variables).tabId} hidden={activeView !== "variables"}>
+    {hasGraphVariables ? <section ref={variablesEditorRef} id={tabElementIds(authoringTabsId, authoringViewTabIndices.variables).panelId} className={`ad-variables-view${graphEditorAvailable ? " wf-properties-view" : ""}`} role="tabpanel" aria-label="Variables" aria-labelledby={tabElementIds(authoringTabsId, authoringViewTabIndices.variables).tabId} hidden={activeView !== "variables"}>
       {activeView === "variables" ? <>
         <p className="wf-muted">Private to each execution of this activity and available throughout its designer.</p>
         <ProviderEditorBoundary label="Variables editor" onFailure={() => setProviderEditorFailed(true)}>
@@ -1082,7 +1090,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         </ProviderEditorBoundary>
       </> : null}
     </section> : null}
-    <section id={tabElementIds(authoringTabsId, authoringViewTabIndices.code).panelId} className={`ad-authoring-code-panel${authoringTabsShouldBeHosted ? " is-graph-hosted" : ""}`} role="tabpanel" aria-label="Code" aria-labelledby={activeView === "code" ? tabElementIds(authoringTabsId, authoringViewTabIndices.code).tabId : undefined} hidden={activeView !== "code"}>
+    <section id={tabElementIds(authoringTabsId, authoringViewTabIndices.code).panelId} className={`ad-authoring-code-panel${graphEditorAvailable ? " is-graph-hosted" : ""}`} role="tabpanel" aria-label="Code" aria-labelledby={activeView === "code" ? tabElementIds(authoringTabsId, authoringViewTabIndices.code).tabId : undefined} hidden={activeView !== "code"}>
       <ActivityDefinitionDraftCodeView
         draft={draft}
         readOnly={providerReadOnly}
@@ -1187,7 +1195,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
                   <StudioField className="ad-draft-label" label={<><span>Draft label </span></>}><input value={draft.presentationLabel ?? ""} maxLength={200} disabled={readOnly || !draftIsActive || publicationPending || status === "conflict"} placeholder={generatedDraftLabel(draft)} onChange={event => scheduleSave({ ...currentRef.current, presentationLabel: event.target.value || null })} /><small>The generated fallback is derived from the stable draft identity.</small><small>Optional · need not be unique</small></StudioField>
                   {advancedSaveStatus}
                   <div className="ad-authoring-advanced-actions">
-                    <button type="button" onClick={async event => { setActiveView("code"); event.currentTarget.closest("details")?.removeAttribute("open"); await waitForAuthoringView(); document.getElementById(tabElementIds(authoringTabsId, authoringViewTabIndices.code).tabId)?.focus(); }} disabled={!contractLocallyValid}>Edit code</button>
+                    <button type="button" onClick={async event => { setActiveView("code"); event.currentTarget.closest("details")?.removeAttribute("open"); (await waitForSettingTarget(() => document.getElementById(tabElementIds(authoringTabsId, authoringViewTabIndices.code).tabId), () => true))?.focus(); }} disabled={!contractLocallyValid}>Edit code</button>
                     <button type="button" onClick={() => setMigrationOpen(true)} disabled={readOnly || !draftIsActive || revisionSensitiveActionsBlocked}>Migrate provider</button>
                     <button type="button" onClick={() => {
                       // Validation disables this button, and a focused button that is disabled drops focus out of the menu.
@@ -1203,7 +1211,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       />
     </div>
     {visibleSaveStatus}
-    {shouldPortalAuthoringTabs && authoringTabsHost ? createPortal(authoringViewTablist, authoringTabsHost) : authoringViewTablist}
+    {inAuthoringHost(authoringViewTablist, authoringTabsHost)}
     {testRunOpen && !readOnly ? <Suspense fallback={<div className="ad-inline-status" role="status">Loading the Activity Definition Test Run workbench…</div>}><ActivityDefinitionTestRunDialog
       context={context}
       draft={draft}
@@ -1220,14 +1228,14 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     /></Suspense> : null}
     {recovery ? <StudioAlert tone="warning"><div className="ad-recovery-card"><div><h2>Unsaved local recovery available</h2><p>Captured {formatRecoveryTime(recovery.capturedAt)} from saved revision {recovery.baseRevision}; it expires {formatRecoveryTime(recovery.expiresAt)}. {!canEditProvider ? "The exact provider editor is unavailable, so Studio will preserve the server draft and will not apply this opaque state." : recovery.baseRevision === draft.revision ? "Review the recovered content before applying; Studio never restores it silently." : `The server is now at revision ${draft.revision}, so recovery creates a parallel draft and never overwrites it.`}</p><details onToggle={event => { if (event.currentTarget.open) setRecoveryReviewed(true); }}><summary>Review recovered content</summary><pre>{formatRecoveryPreview(recovery)}</pre></details></div><div>{canEditProvider ? <StudioButton type="button" onClick={() => void applyRecovery()} disabled={copying || !recoveryReviewed}>{copying ? "Creating recovery draft…" : !recoveryReviewed ? "Review content before recovery" : recovery.baseRevision === draft.revision ? "Apply local recovery" : "Create recovery draft"}</StudioButton> : null}<StudioButton variant="danger" onClick={() => { recoveryStore?.clear(initialDraft); setRecovery(null); }} disabled={copying}>Discard recovery</StudioButton>{copyError ? <span>Recovery could not be confirmed. The local snapshot remains available.</span> : null}</div></div></StudioAlert> : null}
     {status === "conflict" ? <StudioAlert tone="warning"><div className="ad-conflict-card"><AlertTriangle size={20} /><div><h2>Local work preserved</h2><p>The server draft advanced to revision {conflictRevision}. Studio paused autosave and will not force overwrite or merge opaque provider state.</p><StudioButton type="button" onClick={() => void createConflictCopy()} disabled={readOnly || copying}><CopyPlus size={16} /> {copying ? "Creating recovery draft…" : "Create parallel recovery draft"}</StudioButton>{copyError ? <span>Recovery could not be confirmed. The local work remains in this editor.</span> : null}</div></div></StudioAlert> : null}
-    {authoringTabsShouldBeHosted && authoringViewHost ? createPortal(authoringViewPanels, authoringViewHost) : authoringViewPanels}
+    {inAuthoringHost(authoringViewPanels, authoringViewHost)}
     <section
-      id={authoringTabsShouldBeHosted ? undefined : tabElementIds(authoringTabsId, 0).panelId}
+      id={graphEditorAvailable ? undefined : tabElementIds(authoringTabsId, 0).panelId}
       className="ad-designer-view"
-      role={authoringTabsShouldBeHosted ? undefined : "tabpanel"}
-      aria-label={authoringTabsShouldBeHosted ? undefined : implementationTabLabel}
-      aria-labelledby={authoringTabsShouldBeHosted ? undefined : tabElementIds(authoringTabsId, 0).tabId}
-      hidden={!authoringTabsShouldBeHosted && activeView !== "designer"}
+      role={graphEditorAvailable ? undefined : "tabpanel"}
+      aria-label={graphEditorAvailable ? undefined : implementationTabLabel}
+      aria-labelledby={graphEditorAvailable ? undefined : tabElementIds(authoringTabsId, 0).tabId}
+      hidden={!graphEditorAvailable && activeView !== "designer"}
     >
     {showClrOverview && initialVersion ? <ClrActivityDefinitionOverview
       context={context}
@@ -1514,7 +1522,7 @@ function focusSettingControl(target: HTMLElement | null, label: string): StudioA
   return { kind: "focused", announcement: `Focused the ${label}${control ? " control" : " settings context"}. Use Return to diagnostic to restore the diagnostics context.` };
 }
 
-function waitForAuthoringView() {
+function waitForNextFrame() {
   return new Promise<void>(resolve => {
     if (typeof window.requestAnimationFrame === "function") {
       window.requestAnimationFrame(() => resolve());

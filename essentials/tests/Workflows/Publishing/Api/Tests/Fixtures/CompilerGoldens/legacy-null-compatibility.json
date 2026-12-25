@@ -10,7 +10,6 @@
     "definitionVersionId": "version-1"
   },
   "inputContract": null,
-  "resumeTargets": [],
   "rootActivity": {
     "activityType": "Test.WriteLine",
     "activityTypeVersion": "1.0.0",

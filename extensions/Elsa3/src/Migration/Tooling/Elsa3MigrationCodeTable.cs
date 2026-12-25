@@ -157,8 +157,7 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ImportDiagnosticCodes.VariableTypeUnregistered] = new(BuildComponent, VariableType),
         [Elsa3ImportDiagnosticCodes.ObjectAsText] = Patch,
         [Elsa3ImportDiagnosticCodes.LiquidFileMember] = Patch,
-        [Elsa3ImportDiagnosticCodes.MemoryStorageUnsupported] = new(BuildComponent, StorageDriver),
-        [Elsa3ImportDiagnosticCodes.CustomStorageDriverUnsupported] = new(BuildComponent, StorageDriver),
+        [Elsa3ImportDiagnosticCodes.StorageDriverRequired] = new(BuildComponent, StorageDriver),
         // A host function already provides the name, so nothing is left to build (spec Q11).
         [Elsa3ImportDiagnosticCodes.ReplacedFunctionReference] = Patch,
         // The input changes a value it read: the change moves into a Run JavaScript step, or onto a local copy (#5894).
@@ -190,6 +189,8 @@ internal static class Elsa3MigrationCodeTable
         [ReusableActivityImportDiagnosticCodes.DependencyNotPublished] = Patch,
         // The finding names the target by its definition name and id, which the report lists anyway.
         [ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity] = Patch,
+        // The operator's own option names a definition the export has no reusable version of.
+        [ReusableActivityImportDiagnosticCodes.AlsoAsWorkflowUnknown] = Patch,
         // An info (#6068): the activity is listed under its oldest version's category.
         [ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion] = Patch,
 

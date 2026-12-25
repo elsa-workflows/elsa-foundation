@@ -9,7 +9,7 @@ using Elsa.Maps.Generator;
 //   solution-filter-roots <filter-path> | solution-filter <filter-path>
 //   ef-suites-select | ef-suites-self-test
 //   test-tiers-check | test-tiers-self-test | test-tiers-rebalance <trx-dir> [--write]
-//   project-facts-self-test | feature-facts-self-test | repo-layout-self-test | project-graph-self-test
+//   project-facts-self-test | feature-facts-self-test | project-graph-self-test
 //   publish <out-dir> --source-commit <sha> --repo-url <url> | publish-self-test
 //
 // No map is committed. The documentation maps and dependency-map.json are generated locally with "all" and published
@@ -96,12 +96,6 @@ try
     if (layers.SequenceEqual(["project-graph-self-test"], StringComparer.Ordinal))
     {
         ProjectGraphContractTests.Run();
-        return 0;
-    }
-
-    if (layers.SequenceEqual(["repo-layout-self-test"], StringComparer.Ordinal))
-    {
-        RepoLayoutContractTests.Run();
         return 0;
     }
 

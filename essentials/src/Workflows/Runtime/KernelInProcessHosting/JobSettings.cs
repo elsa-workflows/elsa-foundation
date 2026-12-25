@@ -1,3 +1,5 @@
+using Kernel.Durable;
+
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
 /// <summary>What a host changes about one background job. An unset value leaves what the job's module declares.</summary>
@@ -8,10 +10,22 @@ public sealed class JobSettings
 
     /// <summary>The wait before the second attempt. It doubles with every further attempt.</summary>
     public TimeSpan? FirstDelay { get; set; }
+
+    /// <summary>The worker pool that runs the job. Unset is the default pool. Every host needs the same value.</summary>
+    public string? Pool { get; set; }
 }
 
 /// <param name="PerHost">How many jobs run at once in this host.</param>
 /// <param name="PerWorkflow">How many jobs of one workflow run at once, over all hosts.</param>
 /// <param name="MaxAttempts">The upper limit for the attempts of every job, or null for none.</param>
 /// <param name="ByName">The settings of single jobs.</param>
-internal sealed record KernelJobSettings(int PerHost, int PerWorkflow, int? MaxAttempts, IReadOnlyDictionary<string, JobSettings> ByName);
+/// <param name="Pools">The worker pools that this host is in, in lower case.</param>
+internal sealed record KernelJobSettings(int PerHost, int PerWorkflow, int? MaxAttempts, IReadOnlyDictionary<string, JobSettings> ByName,
+    IReadOnlyList<string> Pools)
+{
+    /// <summary>The pools that get jobs from this host's workflows, and that it is not in.</summary>
+    internal IReadOnlyList<string> OtherPools => [.. ByName.Keys.Select(PoolOf).OfType<string>().Append(JobPool.Default).Distinct().Except(Pools)];
+
+    /// <summary>The worker pool of the jobs of a name, or null for the default pool.</summary>
+    internal string? PoolOf(string job) => ByName.GetValueOrDefault(job)?.Pool?.ToLowerInvariant();
+}

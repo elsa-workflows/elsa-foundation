@@ -16,7 +16,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 /// <summary>
 /// The executable protection rows (#6350) the activation switch keeps in its commit, run against one migrated provider
 /// database: opened by activation and repair, stamped superseded once no slot of the scope serves the artifact, reopened
-/// by a revert, and read as material retention roots until released.
+/// by a revert, and holding the executable until released.
 /// </summary>
 internal static class KernelExecutableProtectionContract
 {
@@ -55,6 +55,11 @@ internal static class KernelExecutableProtectionContract
         async Task<RuntimeKernelExecutableProtectionEntity?> RowAsync(RuntimeExecutionMaterial material) =>
             await context.KernelExecutableProtections.AsNoTracking()
                 .SingleOrDefaultAsync(row => row.ArtifactIdHash == EfRuntimeOperationalStoreSupport.Hash(material.Identity.ArtifactId));
+
+        async Task<string?> UnpublishedAsync(string definition) =>
+            await context.WorkflowActivationSlots.AsNoTracking()
+                .Where(row => row.WorkflowDefinitionIdHash == EfRuntimeOperationalStoreSupport.Hash(definition))
+                .Select(row => row.UnpublishedArtifactIdHash).SingleAsync();
 
         var first = await ModelAsync("first");
         var second = await ModelAsync("second");
@@ -103,6 +108,10 @@ internal static class KernelExecutableProtectionContract
         Assert.True((await Coordinator().DeactivateMaterialAsync(new("three", shared, "default", WorkflowActivationSource.Publishing,
             threeShared.Slot.Revision))).Succeeded);
         Assert.Equal(clock.GetUtcNow().UtcTicks, (await RowAsync(shared))!.SupersededAtUtcTicks);
+        // Its slot remembers it, because a restore needs it. A slot that only moved on to another artifact does not.
+        Assert.Equal(EfRuntimeOperationalStoreSupport.Hash(shared.Identity.ArtifactId), await UnpublishedAsync("three"));
+        Assert.Equal("three-shared", (await authority.FindAsync("three", "default"))!.UnpublishedActivationId);
+        Assert.Null(await UnpublishedAsync("one"));
 
         // A repaired slot protects the artifact it serves.
         await context.KernelExecutableProtections.Where(row => row.ArtifactIdHash == EfRuntimeOperationalStoreSupport.Hash(second.Identity.ArtifactId))
@@ -114,9 +123,8 @@ internal static class KernelExecutableProtectionContract
         Assert.True((await Coordinator().EnsureServingAsync("one", "default")).Succeeded);
         Assert.Null((await RowAsync(second))!.SupersededAtUtcTicks);
 
-        // Every row not yet released is a retention root, open and superseded alike.
-        var protectedIds = new[] { first, second, shared }.Select(material => material.Identity.ArtifactId).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(protectedIds, (await materials.ListMaterialRetentionRootIdsAsync()).Distinct().Order(StringComparer.Ordinal));
+        // Every row not yet released holds its executable, open and superseded alike.
+        foreach (var material in new[] { first, second, shared }) Assert.True(await context.IsHeldAsync(material.Identity.ArtifactId));
 
         // The release store lists only superseded rows at or before the cutoff, and releases one at the revision it read.
         var protections = new EfRuntimeKernelExecutableProtectionStore(context, access);
@@ -133,13 +141,15 @@ internal static class KernelExecutableProtectionContract
         Assert.Equal(clock.GetUtcNow().UtcTicks, (await RowAsync(shared))!.ReleasedAtUtcTicks);
         Assert.False(await protections.TryReleaseAsync(scope, candidate, revision, clock.GetUtcNow()));
         Assert.Empty((await protections.ListReleasableAsync(scope, clock.GetUtcNow(), null, 10)).Items);
-        Assert.DoesNotContain(shared.Identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync());
-        // An open row is never listed, and activating a released artifact again reopens its row as a root.
+        Assert.False(await context.IsHeldAsync(shared.Identity.ArtifactId));
+        // An open row is never listed, and activating a released artifact again reopens its row.
         var threeSlot = Assert.IsType<WorkflowActivationSlot>(await authority.FindAsync("three", "default"));
         var threeAgain = await Coordinator().ActivateMaterialAsync(Command("three", shared, "three-again", threeSlot.Revision));
         Assert.True(threeAgain.Succeeded);
+        // A failed activation can still empty the slot again, so the slot does not forget it here.
+        Assert.Equal(EfRuntimeOperationalStoreSupport.Hash(shared.Identity.ArtifactId), await UnpublishedAsync("three"));
         Assert.Equal((null, null), ((await RowAsync(shared))!.SupersededAtUtcTicks, (await RowAsync(shared))!.ReleasedAtUtcTicks));
-        Assert.Contains(shared.Identity.ArtifactId, await materials.ListMaterialRetentionRootIdsAsync());
+        Assert.True(await context.IsHeldAsync(shared.Identity.ArtifactId));
         Assert.Empty((await protections.ListReleasableAsync(scope, clock.GetUtcNow(), null, 10)).Items);
 
         // A sweep pages in key order: with two superseded rows and a page of one, the cursor reaches the second.
@@ -155,9 +165,35 @@ internal static class KernelExecutableProtectionContract
         var inKeyOrder = new[] { first.Identity.ArtifactId, second.Identity.ArtifactId }
             .OrderBy(EfRuntimeOperationalStoreSupport.Hash, StringComparer.Ordinal).ToArray();
         Assert.Equal(inKeyOrder, page1.Items.Concat(page2.Items).Select(item => item.ArtifactId));
+        // A publish takes back a deletion that began after its lease ran out, and is refused when the deletion came first.
+        clock.Advance(TimeSpan.FromMinutes(2));
+        var late = await ModelAsync("late");
+        clock.Advance(TimeSpan.FromMinutes(2));
+        var now = clock.GetUtcNow();
+        WorkflowActivationSlotRequest Late(string activation) => new("late", "default", activation, WorkflowActivationSource.Publishing, 0, now);
+        async Task PrepareLateAsync(string activation)
+        {
+            await references.SaveAsync(Command("late", late, activation, 0).Reference with
+            {
+                SourceReferenceId = WorkflowActivationReferenceIdentity.Create(activation), ActivationId = activation,
+                SlotId = WorkflowActivationSlotIdentity.Create("late", "default")
+            });
+            await bindings.PrepareActivationAsync(activation, []);
+            await schedules.PrepareActivationAsync(activation, []);
+        }
+        await PrepareLateAsync("late-gone");
+        await PrepareLateAsync("late-kept");
+        var guard = Assert.IsType<WorkflowExecutableDeletionGuard>(
+            await materials.TryBeginDeletionAsync(late.Identity.ArtifactId, "cleanup", now.AddMinutes(1), now));
+        Assert.True((await activationSwitch.TryActivateAsync(Late("late-kept"))).Succeeded);
+        Assert.False(await materials.DeleteAsync(guard, now));
+        Assert.True(await materials.DeleteAsync(late.Identity.ArtifactId));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => activationSwitch.TryActivateAsync(Late("late-gone") with { ExpectedRevision = 1 }).AsTask());
+        Assert.Equal("late-kept", (await authority.FindAsync("late", "default"))!.ActiveActivationId);
+
         var forged = EfRuntimeOperationalStoreSupport.Encode("forged-artifact");
         await context.KernelExecutableProtections.ExecuteUpdateAsync(rows => rows.SetProperty(row => row.ArtifactId, forged));
-        await Assert.ThrowsAsync<InvalidDataException>(() => materials.ListMaterialRetentionRootIdsAsync().AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => protections.ListReleasableAsync(scope, clock.GetUtcNow(), null, 10).AsTask());
     }
 
     private sealed class ThrowOnceObserver : IWorkflowTriggerIndexObserver

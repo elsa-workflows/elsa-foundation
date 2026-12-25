@@ -302,8 +302,7 @@ public sealed class SelectiveItemRetryTests
             return next;
         }
 
-        void AssertKeptOut(NativeTurn next) => Assert.DoesNotContain(canary, JsonSerializer.Serialize(
-            next.Native.Frames.Values.Concat(next.Native.Retries?.Values.Select(retry => retry.Source) ?? []).Select(frame => frame.Results)), StringComparison.Ordinal);
+        void AssertKeptOut(NativeTurn next) => Assert.DoesNotContain(canary, JsonSerializer.Serialize(new { next.Native.Frames, next.Native.Retries }), StringComparison.Ordinal);
     }
 
     private sealed class CompositeBindingProbe(string activity, bool fail, bool failWithNull, List<string> trace) : Native.INativeExpressions, Native.INativeExpressionSession

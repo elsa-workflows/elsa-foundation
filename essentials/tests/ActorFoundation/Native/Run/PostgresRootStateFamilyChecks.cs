@@ -71,7 +71,7 @@ internal static class PostgresRootStateFamilyChecks
         Check(await store.ReadRootActorAsync(Tenant, timed.Reference, ct) is ({ Status: InstanceStatus.Running }, > 0),
             $"the timed-job root lists as running");
 
-        // Cancelled and Faulted roots are terminal for the worker lock and for admission.
+        // Cancelled and Faulted roots are terminal for admission.
         foreach (var status in new[] { InstanceStatus.Cancelled, InstanceStatus.Faulted })
         {
             var name = status.ToString().ToLowerInvariant();
@@ -79,7 +79,6 @@ internal static class PostgresRootStateFamilyChecks
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == DirectResult.Accepted,
                 $"the running {name} root admits a direct input and keeps its receipt");
             await End(db, root.Actor, status, ct);
-            Check(await RootWorkerStatements.For(db).ReadTerminalAsync(db, root, ct) is [2], $"the worker's terminal lock finds the {name} root at revision 2");
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "probe-" + name, "signal") == DirectResult.Duplicate,
                 $"admission treats the {name} root as terminal and answers its receipt as a duplicate");
             Check(await admission.AdmitDirectResultAsync(Tenant, root.Reference, "late-" + name, "signal") == DirectResult.Refused,
@@ -95,7 +94,6 @@ internal static class PostgresRootStateFamilyChecks
         Check(await admission.AdmitDirectResultAsync(Tenant, foreign.Reference, "probe-foreign", "signal") == DirectResult.Accepted,
             "the running root of another encoding admits a direct input");
         await End(db, foreign.Actor, InstanceStatus.Cancelled, ct);
-        Check(await RootWorkerStatements.For(db).ReadTerminalAsync(db, foreign, ct) is [], "the worker's terminal lock does not end a root of another encoding");
         Refused(() => store.ReadFirstRootAsync(Tenant, foreign.Reference, ct).GetAwaiter().GetResult(), "the point read refuses a root of another encoding");
         Check(await admission.AdmitDirectResultAsync(Tenant, foreign.Reference, "probe-foreign", "signal") == DirectResult.Duplicate &&
             await admission.AdmitDirectResultAsync(Tenant, foreign.Reference, "late-foreign", "signal") == DirectResult.Refused,
@@ -299,7 +297,7 @@ internal static class PostgresRootStateFamilyChecks
                 "NextJobGeneration" = {nextJobGeneration}, "Revision" = 1, "WriteRevision" = 1
             WHERE "Id" = {actor};
             """, ct);
-        await EfStore.WriteRootListAsync(db, actor, header, ct);
+        await RootListFixture.WriteAsync(db, actor, ct);
         return new(Tenant, reference, actor, 0, "seed");
     }
 
@@ -310,7 +308,7 @@ internal static class PostgresRootStateFamilyChecks
                 "TerminalRevision" = 2, "TerminalAt" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint
             WHERE "Id" = {actor}
             """, ct);
-        await EfStore.WriteRootListAsync(db, actor, null, ct);
+        await RootListFixture.WriteAsync(db, actor, ct);
     }
 
     private static void Refused(Action decode, string label)

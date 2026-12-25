@@ -285,7 +285,6 @@ public sealed class ActivityDependencyQueryTests
             ClosedTemplateCount = 1,
             RuntimeRequirements = [],
             ResourceMeasurements = new(0, 0, 0, 0, 0, 0, 0),
-            ResumeTargetCount = 0,
             Lifecycle = lifecycle,
             PublishedAt = now,
             CreatedAt = now,

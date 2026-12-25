@@ -117,6 +117,30 @@ public sealed class EfActivityDependencyProjectionUpdaterTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_deleted_workflow_uses_nothing_until_it_is_restored()
+    {
+        await using var scope = Scope();
+        await scope.Updater.RebuildAsync();
+
+        await SetDeletedAsync(TimeProvider.System.GetUtcNow());
+        await scope.Updater.RefreshAsync();
+        Assert.DoesNotContain((await ReadProjectionAsync()).Items, item => item.Owner.DraftId == WorkflowDraftId);
+
+        await SetDeletedAsync(null);
+        await scope.Updater.RefreshAsync();
+        Assert.Contains((await ReadProjectionAsync()).Items, item => item.Owner.DraftId == WorkflowDraftId);
+
+        async Task SetDeletedAsync(DateTimeOffset? deletedAt)
+        {
+            await using var workflows = database.Workflows();
+            var workflow = await workflows.Definitions.SingleAsync();
+            workflow.DeletedAt = deletedAt;
+            workflow.LastModifiedAt = TimeProvider.System.GetUtcNow();
+            await workflows.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
     public async Task A_refresh_without_changes_leaves_the_place_of_a_reader_alone()
     {
         await using var scope = Scope();

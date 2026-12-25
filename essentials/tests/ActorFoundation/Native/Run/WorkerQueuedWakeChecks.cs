@@ -9,7 +9,9 @@ internal static partial class WorkerStagedWakeChecks
 {
     internal static async Task<int> RunQueuedWakeAsync()
     {
+        await VerifyQueueWatchAsync();
         await VerifyOriginRefillAsync();
+        await VerifySlotsWithAnotherSchedulerAsync();
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
         var token = budget.Token;
@@ -142,9 +144,49 @@ internal static partial class WorkerStagedWakeChecks
         }
     }
 
+    /// <summary>A job that the pickup runs itself and one that another scheduler starts share the slots of the host.</summary>
+    private static async Task VerifySlotsWithAnotherSchedulerAsync()
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
+        var token = budget.Token;
+        var store = new SaturatedStore();
+        store.ReleaseStartup.TrySetResult();
+        store.ReleaseRenewal.TrySetResult();
+        var actor = new Actor(store.InvokeAsync);
+        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
+        var errors = new ConcurrentQueue<Exception>();
+        // Without a name, a job is not offered.
+        var pump = new JobWorkers([Tenant], scheduleType: null, (_, _) => ValueTask.FromResult<JobHandler?>(new(actor)), jobsPerHost: 1, jobsPerWorkflow: 2,
+            offer: (_, _) => throw Unexpected());
+        var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, () => stop.IsCancellationRequested,
+            errors.Enqueue, TimeSpan.FromMinutes(1), stop.Token);
+        try
+        {
+            await store.StartupScan.Task.WaitAsync(token);
+            var offered = pump.RunOfferedAsync(new OfferedWorkerJob(Job(1, "b"), "attempt-b").ToReference(), token);
+            await store.EnteredB.Task.WaitAsync(token);
+            store.Admit(2, "c");
+            Volatile.Read(ref adapter.WakeQueued)!(2);
+            await Task.Delay(TimeSpan.FromMilliseconds(200), token);
+            Check(store.Reads(2) == 1 && store.Grants.ToArray() is ["b"], "a job of the pickup waits for the slot of the job that the scheduler started");
+            store.CompleteB.TrySetResult();
+            await offered.WaitAsync(token);
+            await store.EnteredC.Task.WaitAsync(token);
+            store.CompleteC.TrySetResult();
+            await store.AppliedC.Task.WaitAsync(token);
+            Check(errors.IsEmpty, "the pickup starts its job once the other one has ended");
+        }
+        finally
+        {
+            stop.Cancel();
+            await loop;
+        }
+    }
+
     private sealed class SaturatedStore : IWorkerJobStore
     {
-        public Task<WorkerJobCount> CountWorkerJobsAsync(string tenant, int limit, CancellationToken token) =>
+        public Task<WorkerJobCount> CountWorkerJobsAsync(JobQueue queue, int limit, int? jobsPerWorkflow, CancellationToken token) =>
             Task.FromResult(new WorkerJobCount(0, 0));
 
         private readonly ConcurrentDictionary<WorkerJobIdentity, byte> _queued = new();
@@ -253,7 +295,7 @@ internal static partial class WorkerStagedWakeChecks
             return present;
         }
 
-        public async Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after,
+        public async Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(JobQueue queue, int partition, WorkerJobIdentity? after,
             int limit, CancellationToken token)
         {
             _reads.AddOrUpdate(partition, 1, (_, count) => count + 1);
@@ -285,7 +327,11 @@ internal static partial class WorkerStagedWakeChecks
             int limit, TimeSpan lease, CancellationToken token)
         {
             if (!_queued.TryRemove(dispatch.Queued.Job, out _)) return Task.FromResult<WorkerJobGrant?>(null);
-            var job = dispatch.Queued.Job;
+            return Grant(dispatch.Queued.Job, worker);
+        }
+
+        private Task<WorkerJobGrant?> Grant(WorkerJobIdentity job, string worker)
+        {
             Grants.Enqueue(job.Key);
             return Task.FromResult<WorkerJobGrant?>(new(job, new(job.Tenant, job.Partition, job.Actor, job.Creation),
                 worker, "attempt-" + job.Key, 1, 1, Deadline, Deadline));
@@ -340,6 +386,10 @@ internal static partial class WorkerStagedWakeChecks
             ActiveWorkerCursor? after, int limit, CancellationToken token) => Task.FromResult(new ExpiredWorkerGrantPage([], null));
         public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
         public Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
+        public Task<QueuedWorkerDispatch?> ReadOfferedWorkerDispatchAsync(OfferedWorkerJob offer, string? scheduleType, CancellationToken token) =>
+            Task.FromResult<QueuedWorkerDispatch?>(new(new(offer.Job, 0, 0), Model, null, offer.Job.Key, Binding, Deadline, null));
+        public Task<WorkerJobGrant?> TryTakeOfferedWorkerJobAsync(OfferedWorkerJob offer, string worker, TimeSpan lease, CancellationToken token) => Grant(offer.Job, worker);
+        public Task<bool> TryReturnOfferedWorkerJobAsync(OfferedWorkerJob offer, CancellationToken token) => throw Unexpected();
         public Task<RetryWorkerJob> TryRetryWorkerJobAsync(WorkerJobGrant grant, TimeSpan delay, CancellationToken token) => throw Unexpected();
 
         private static TaskCompletionSource Gate() => new(TaskCreationOptions.RunContinuationsAsynchronously);

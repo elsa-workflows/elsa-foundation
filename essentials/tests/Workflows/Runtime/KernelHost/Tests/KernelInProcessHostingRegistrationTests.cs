@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.KernelHosting;
@@ -70,6 +71,29 @@ public sealed class KernelInProcessHostingRegistrationTests
     }
 
     [Fact]
+    public void A_second_job_dispatcher_fails_startup_naming_both()
+    {
+        var directory = Directory.CreateTempSubdirectory("kernel-registration-");
+        try
+        {
+            var feature = new WorkflowsRuntimeKernelInProcessHostingFeature { SqlitePath = Path.Join(directory.FullName, "kernel.db") };
+            var services = new ServiceCollection().AddSingleton<IJobDispatcher, FirstScheduler>();
+            feature.ConfigureServices(services);
+            feature.PostConfigureServices(services);
+            services.AddSingleton<IJobDispatcher, SecondScheduler>();
+
+            var refused = Assert.Throws<InvalidOperationException>(() => feature.PostConfigureServices(services));
+
+            Assert.Contains(nameof(FirstScheduler), refused.Message);
+            Assert.Contains(nameof(SecondScheduler), refused.Message);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void One_secret_mask_passes_startup()
     {
         var directory = Directory.CreateTempSubdirectory("kernel-registration-");
@@ -96,4 +120,11 @@ public sealed class KernelInProcessHostingRegistrationTests
         public string Mask(string activityExecutionId, string text) => text;
         public void Release(string activityExecutionId) { }
     }
+
+    private class FirstScheduler : IJobDispatcher
+    {
+        public ValueTask DispatchAsync(JobDelivery delivery, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+    }
+
+    private sealed class SecondScheduler : FirstScheduler;
 }

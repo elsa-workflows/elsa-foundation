@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
@@ -131,10 +132,41 @@ internal sealed class EfActivityDependencyProjectionUpdater(
             items.AddRange(after ?? before);
         }
 
+        changed |= await UpdateLifecyclesAsync(items, cancellationToken);
         if (changed)
             return new($"rebuild-{identityGenerator.Generate()}", checked((current?.Sequence ?? 0) + 1), startedAt, items);
         // The facts are the same, so readers keep their place in them. Only the period to look back moves on.
         return startedAt - current!.AsOf < Overlap ? null : new(current.RebuildId, current.Sequence, startedAt, items);
+    }
+
+    /// <summary>
+    /// Retiring or reactivating a version changes none of its users, so its rows would keep the old lifecycle. An
+    /// upgrade is refused while that differs from the version itself.
+    /// </summary>
+    private async Task<bool> UpdateLifecyclesAsync(List<ActivityDependencyItem> items, CancellationToken cancellationToken)
+    {
+        var lifecycles = (await activitiesDb.ActivityDefinitionVersionPublications.AsNoTracking()
+                .Select(x => new { x.DefinitionVersionId, x.TenantId, x.Lifecycle })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(x => (x.DefinitionVersionId, x.TenantId), x => x.Lifecycle);
+        var changed = false;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            if (!item.Path.Append(item.Owner).Append(item.Dependency).Any(IsOutdated))
+                continue;
+            items[i] = item with { Owner = Current(item.Owner), Dependency = Current(item.Dependency), Path = item.Path.Select(Current).ToArray() };
+            changed = true;
+        }
+
+        return changed;
+
+        bool IsOutdated(ActivityDefinitionReference reference) => Current(reference) != reference;
+
+        ActivityDefinitionReference Current(ActivityDefinitionReference reference) =>
+            reference.Kind == "ActivityVersion" && lifecycles.TryGetValue((reference.VersionId!, reference.TenantId), out var lifecycle)
+                ? reference with { Lifecycle = lifecycle }
+                : reference;
     }
 
     private async Task<Dictionary<(string Kind, string Id, string? TenantId), Owner>> ListOwnersAsync(CancellationToken cancellationToken)
@@ -145,15 +177,27 @@ internal sealed class EfActivityDependencyProjectionUpdater(
                      .Select(x => new { x.Id, x.TenantId, x.DefinitionId, x.Revision, x.LastModifiedAt })
                      .ToListAsync(cancellationToken))
             owners.Add(new(new("ActivityDraft", draft.DefinitionId, DraftId: draft.Id, Revision: draft.Revision, TenantId: draft.TenantId), draft.LastModifiedAt));
+        var workflows = (await workflowsDb.Definitions.AsNoTracking()
+                .Select(x => new { x.Id, x.TenantId, x.DeletedAt, x.LastModifiedAt })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(x => (x.Id, x.TenantId));
         foreach (var draft in await workflowsDb.Drafts.AsNoTracking()
                      .Select(x => new { x.Id, x.TenantId, x.WorkflowDefinitionId, x.LastModifiedAt })
                      .ToListAsync(cancellationToken))
-            owners.Add(new(new("WorkflowDraft", draft.WorkflowDefinitionId, DraftId: draft.Id, Revision: EfWorkflowDraftRevision.Of(draft.LastModifiedAt), TenantId: draft.TenantId), draft.LastModifiedAt));
+            AddWorkflow(new("WorkflowDraft", draft.WorkflowDefinitionId, DraftId: draft.Id, Revision: EfWorkflowDraftRevision.Of(draft.LastModifiedAt), TenantId: draft.TenantId), draft.LastModifiedAt);
         foreach (var version in await workflowsDb.Versions.AsNoTracking()
                      .Select(x => new { x.Id, x.TenantId, x.DefinitionId, x.Version, x.CreatedAt })
                      .ToListAsync(cancellationToken))
-            owners.Add(new(new("WorkflowVersion", version.DefinitionId, version.Id, version.Version, TenantId: version.TenantId), version.CreatedAt));
+            AddWorkflow(new("WorkflowVersion", version.DefinitionId, version.Id, version.Version, TenantId: version.TenantId), version.CreatedAt);
         return owners.ToDictionary(x => OwnerKey(x.Reference));
+
+        // A deleted workflow uses nothing until it is restored, which changes only the workflow itself.
+        void AddWorkflow(ActivityDefinitionReference reference, DateTimeOffset modifiedAt)
+        {
+            var workflow = workflows.GetValueOrDefault((reference.DefinitionId, reference.TenantId));
+            if (workflow?.DeletedAt is null)
+                owners.Add(new(reference, workflow?.LastModifiedAt > modifiedAt ? workflow.LastModifiedAt : modifiedAt));
+        }
     }
 
     private async Task<List<ActivityDependencyItem>> ReadActivityVersionsAsync(CancellationToken cancellationToken)
@@ -183,7 +227,6 @@ internal sealed class EfActivityDependencyProjectionUpdater(
     /// </summary>
     private async Task<IReadOnlyList<ActivityDependencyItem>?> ReadOwnerAsync(ActivityDefinitionReference owner, CancellationToken cancellationToken)
     {
-        // Outside the try: a failing database is not a broken draft.
         ActivityDefinitionDraft? activityDraft = null;
         string? workflowState = null;
         switch (owner.Kind)
@@ -215,7 +258,8 @@ internal sealed class EfActivityDependencyProjectionUpdater(
                 ? await ReadActivityDraftAsync(owner, activityDraft, cancellationToken)
                 : await ReadWorkflowAsync(owner, ReadState(workflowState), cancellationToken);
         }
-        catch (Exception exception) when (exception is InvalidOperationException or JsonException or NotSupportedException)
+        // A failing database is not a broken draft; EF reports it as an InvalidOperationException around the cause.
+        catch (Exception exception) when (exception is InvalidOperationException { InnerException: not (DbException or TimeoutException) } or JsonException or NotSupportedException)
         {
             logger.LogWarning(exception, "What {OwnerKind} {OwnerId} uses could not be read. The usage information keeps what it had for it.", owner.Kind, owner.DraftId ?? owner.VersionId);
             return null;

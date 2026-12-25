@@ -16,6 +16,7 @@ gains a context. `module-migrate.sh` also builds this same project as the `--hos
 bash tools/ef/generate-module-migrations.sh [context-regex]   # regenerate Initial after a model change
 bash tools/ef/generate-module-migrations.sh --runtime-incremental MigrationName # retain Runtime history
 bash tools/ef/generate-module-migrations.sh --design-incremental MigrationName # retain Design history
+bash tools/ef/generate-module-migrations.sh --activities-incremental MigrationName # retain Activities Design history
 bash tools/ef/module-migrate.sh pending                        # CI-safe: fails on an unmigrated model change
 bash tools/ef/module-migrate.sh apply PostgreSql --connection-env ELSA_EF_CONNECTION # out-of-process apply, every module except the engine
 bash tools/ef/module-migrate.sh validate PostgreSql --connection-env ELSA_EF_CONNECTION
@@ -35,11 +36,11 @@ Elsa is pre-release with no production data, so a module keeps a single `Initial
 that is regenerated whenever its model changes; Secrets keeps its historical chain. The generator rewrites
 the few provider-package calls EF emits so modules stay provider-free.
 
-**Saved-execution and authoring exception (#2898):** Runtime and Workflows Design retain actual saved executions
-and their authoring for upgraded-host recovery. Both modules' existing migration IDs/files are retained. The
-default generator skips both even when their contexts match the filter; use `--runtime-incremental MigrationName`
-or `--design-incremental MigrationName` to append one additive migration per selected module/provider and update
-those snapshots. Neither incremental mode deletes an existing migration directory.
+**Saved-execution and authoring exception (#2898):** Runtime, Workflows Design and Activities Design retain actual saved
+executions and their authoring for upgraded-host recovery. Their existing migration IDs/files are retained. The
+default generator skips them even when their contexts match the filter; use `--runtime-incremental MigrationName`,
+`--design-incremental MigrationName` or `--activities-incremental MigrationName` to append one additive migration per selected module/provider and update
+those snapshots. No incremental mode deletes an existing migration directory.
 Review the diff and prove migration of the captured baseline as well as fresh installation. This exception
 does not freeze other modules or complete the release-wide baseline policy under #1976.
 

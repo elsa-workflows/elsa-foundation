@@ -18,10 +18,12 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Runtime.Persistence;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Runtime.Scheduling;
 using Elsa.Workflows.Runtime.Scheduling.Options;
 using Elsa.Workflows.Runtime.Services.Executions;
@@ -64,12 +66,12 @@ public sealed partial class KernelStandalonePreparedStartTests
             var runtime = stores.Runtime;
             var clock = new TestClock(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
             var model = ExecutableOf("standalone-neutral-native", Definition, SetOutput("set-result", "result", Literal("value", "runner-free")));
-            var material = new WorkflowExecutable(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt,
+            var material = new WorkflowExecutable(model.Identity, model.RootActivity, model.CreatedAt,
                 model.CompatibilityMetadata, new(WorkflowExecutableInputContract.CurrentVersion, []), model.Dependencies, model.IncidentStrategy);
             var nextModel = ExecutableOf("standalone-neutral-replacement", Definition,
                 SetOutput("set-result", "result", Literal("value", "replacement")));
             var current = new WorkflowExecutable(nextModel.Identity with { ArtifactVersion = "2", DefinitionVersionId = "version-2" },
-                nextModel.RootActivity, nextModel.ResumeTargets, nextModel.CreatedAt, nextModel.CompatibilityMetadata,
+                nextModel.RootActivity, nextModel.CreatedAt, nextModel.CompatibilityMetadata,
                 material.InputContract!, nextModel.Dependencies, nextModel.IncidentStrategy);
             var signal = Signal("neutral-prepared-event");
             var waitsSignal = Signal("unqualified-waits");
@@ -102,6 +104,9 @@ public sealed partial class KernelStandalonePreparedStartTests
                 Assert.Null(await ingress.FindDeliveryAsync(DeliveryScope, SourceId(waitsSignal), token));
                 var replacement = await PublishAsync(services, current, activation.Revision, clock.GetUtcNow(), token);
                 Assert.NotEqual(activation.ActiveActivationId, replacement.ActiveActivationId);
+                // No published version needs the first executable any more. The accepted delivery does: it starts in the next host.
+                clock.Advance(TimeSpan.FromMinutes(6));
+                Assert.Equal((0, null), await services.GetRequiredService<IUnusedRuntimeData>().DeleteExecutablesAsync(null, 100, token));
             }
 
             await using (var host = OpenHost())
@@ -125,8 +130,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                     var receipt = Assert.IsType<RuntimeTargetAcceptanceReceipt>(Progress(accepted).Receipt);
                     Assert.Equal(material.Identity, receipt.Material);
                     Assert.Equal(RuntimePostCommitOutboxStatus.Delivered, accepted.Status);
-                    Assert.Contains(material.Identity.ArtifactId, await services.GetRequiredService<IRuntimeKernelExecutablePinStore>()
-                        .ListPinnedExecutableArtifactIdsAsync(token));
+                    Assert.True(await services.GetRequiredService<RuntimeDbContext>().IsPinnedAsync(material.Identity.ArtifactId, token));
                     var reads = await shell.ReadAsync(token);
                     var owner = EmbeddedTenant.Bind(Persistence.Value);
                     var finished = await WaitForAsync(reads, owner, new(receipt.ActorReference),
@@ -201,6 +205,9 @@ public sealed partial class KernelStandalonePreparedStartTests
                 var slot = Assert.IsType<WorkflowActivationSlot>(await services.GetRequiredService<IWorkflowActivationAuthority>()
                     .FindAsync(Definition, KernelServing.DefaultSlotName, token));
                 await port.AdmitAsync(empty, token);
+                // Nothing listens, so the receipt is the only row. Its time is what a cleanup can go by.
+                Assert.Equal(clock.GetUtcNow().UtcTicks, await context.Database.SqlQuery<long>(
+                    $"""SELECT "AcceptedAtUtcTicks" AS "Value" FROM elsa_runtime_authored_event_cohort""").SingleAsync(token));
                 var unstamped = context.Database.GetMigrations().Single(id => id.EndsWith("_AuthoredEventCohorts", StringComparison.Ordinal));
                 // Keep the real empty-cohort receipt across the old physical shape. A replay below must
                 // still see it after matching triggers exist and therefore avoid selecting them.
@@ -253,7 +260,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                 var thirdModel = ExecutableOf("standalone-neutral-third", Definition,
                     SetOutput("set-result", "result", Literal("value", "third")));
                 var third = new WorkflowExecutable(thirdModel.Identity with { ArtifactVersion = "3", DefinitionVersionId = "version-3" },
-                    thirdModel.RootActivity, thirdModel.ResumeTargets, thirdModel.CreatedAt, thirdModel.CompatibilityMetadata,
+                    thirdModel.RootActivity, thirdModel.CreatedAt, thirdModel.CompatibilityMetadata,
                     current.InputContract!, thirdModel.Dependencies, thirdModel.IncidentStrategy);
                 var republished = await PublishAsync(services, third, slot.Revision, clock.GetUtcNow(), token);
                 await CommitAuthoredTriggerAsync(TriggerWrite(republished, later, "event", new { eventName }) with { ObservedTargets = null });

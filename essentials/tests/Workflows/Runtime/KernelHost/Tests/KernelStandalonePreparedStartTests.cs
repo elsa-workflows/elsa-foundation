@@ -184,7 +184,7 @@ public sealed partial class KernelStandalonePreparedStartTests
 
     private static WorkflowExecutable Material(string version, ExecutableNode root) =>
         new(new($"private-standalone-{version}", Definition, version, version, $"sha256:private-standalone-{version}"), root,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
+            DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
             new(WorkflowExecutableInputContract.CurrentVersion, [new("value", new TypeReference("String"), isRequired: true)]),
             dependencies: null, new IncidentStrategyReference("Fault", "1"));
 

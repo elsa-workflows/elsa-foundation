@@ -111,7 +111,7 @@ public sealed class ActivityTemplateRegistryTests
         public ValueTask<ActivityTemplateDependencyDiscovery> DiscoverDependenciesAsync(ActivityTemplateDependencyDiscoveryRequest request, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(new ActivityTemplateDependencyDiscovery([], [Diagnostic()]));
         public ValueTask<ActivityTemplateCompilation> CompileAsync(ActivityTemplateCompilationRequest request, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(new ActivityTemplateCompilation(null, new Dictionary<string, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableResumeTarget>(), [], [], [], new(0, 0, 0, 0, 0, 0, 0), CompilerFingerprint, [], [Diagnostic()]));
+            ValueTask.FromResult(new ActivityTemplateCompilation(null, [], [], [], new(0, 0, 0, 0, 0, 0, 0), CompilerFingerprint, [], [Diagnostic()]));
     }
 
     private sealed class Compiler(string providerKey, IReadOnlySet<string> schemas) : IActivityTemplateProviderCompiler

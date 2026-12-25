@@ -225,7 +225,6 @@ internal static class ActivityUpgradeFixtures
         DirectDependencyCount = 0,
         ClosedTemplateCount = 1,
         RuntimeRequirements = [],
-        ResumeTargetCount = 0,
         Lifecycle = lifecycle,
         PublishedAt = Now,
         CreatedAt = Now,

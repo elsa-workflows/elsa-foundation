@@ -11,6 +11,8 @@
   font-family: var(--studio-font-ui);
   font-size: var(--studio-body-size);
 }
+/* A page takes the focus when it opens, but it is not a control. */
+.studio-page:focus { outline: none; }
 
 .studio-page-header {
   display: flex;

@@ -29,7 +29,7 @@ Elsa__Cluster__Membership__EntityFrameworkCore__ConnectionString="Host=db;Databa
   `PostgreSql` or `MySql`; default `Sqlite`), `ConnectionString`, or `ConnectionName` naming an entry under
   `ConnectionStrings` (with `ConnectionStrings:Elsa` as the fallback), `Schema`, `Pooling` and `CleanupPeriod` (10 min;
   it must exceed the expiry period plus the skew allowance). `ClusterMembershipConfigurationExtensions` in
-  `Essentials/src/Cluster/EntityFrameworkCore` is the reference.
+  `essentials/src/Cluster/EntityFrameworkCore` is the reference.
 - **The host id.** It is required once the provider is enabled: a host without one refuses to start, naming
   `Elsa:Cluster:Membership:HostId` (FR-003a). Give each host its own and keep it across restarts; two live processes
   under one id are refused rather than allowed to displace each other (FR-004b). A host restarted after a crash under
@@ -128,7 +128,7 @@ The running host reports the same blockers itself: a feature that needs the pend
 `schema-version-not-finalized`, and the Modularity API's Attention items carry the reason (spec 182). There is no separate
 status endpoint on `Elsa.Foundation.Host`; the CLI is the operator's view before and beside a running host.
 
-`FoundationHostClusterBootTests` (`Essentials/tests/Cluster/EntityFrameworkCore/Tests`) runs this whole sequence on two
+`FoundationHostClusterBootTests` (`essentials/tests/Cluster/EntityFrameworkCore/Tests`) runs this whole sequence on two
 built hosts over one SQLite database, and `PostgreSqlFoundationHostClusterTests` (`.../ProviderTests`, in a container) on
 one PostgreSQL database.
 

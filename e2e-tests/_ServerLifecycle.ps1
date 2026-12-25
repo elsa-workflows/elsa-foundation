@@ -40,20 +40,13 @@ function Get-ElsaServerPort {
     return $uri.Port
 }
 
-# Where a restart-style script's server lives. Owned mode without -BaseUrl gets a free loopback port; only
-# external mode, which never touches a process, falls back to the documented launch-profile address. An owned
-# address is checked here, before the script creates anything, and again by every launch.
+# Where a script's own server lives: the given address, which must be free, or a free loopback port. Every launch checks
+# the address again.
 function Resolve-ElsaServerBaseUrl {
-    param([string] $BaseUrl, [switch] $UseExternalServer, [switch] $RestartServer)
-    if ($UseExternalServer -and $RestartServer) {
-        throw 'External-server mode cannot restart a process it does not own. Pass -RestartServer:$false.'
-    }
-    if ([string]::IsNullOrWhiteSpace($BaseUrl)) {
-        if ($UseExternalServer) { return 'http://localhost:5095' }
-        return "http://127.0.0.1:$(Get-FreeLoopbackPort)"
-    }
+    param([string] $BaseUrl)
+    if ([string]::IsNullOrWhiteSpace($BaseUrl)) { return "http://127.0.0.1:$(Get-FreeLoopbackPort)" }
     $BaseUrl = $BaseUrl.TrimEnd('/')
-    if ($UseExternalServer) { Get-ElsaServerPort -BaseUrl $BaseUrl | Out-Null } else { Assert-OwnableAddress -BaseUrl $BaseUrl }
+    Assert-OwnableAddress -BaseUrl $BaseUrl
     return $BaseUrl
 }
 
@@ -114,8 +107,8 @@ function Test-ElsaServerReady {
     }
 }
 
-# Launches the server this script run owns. -Environment adds variables for the child only; a $null value
-# removes an inherited one. The caller's own environment is restored before this returns.
+# Launches the server this script run owns. -Environment adds variables for the child only: the caller's own environment
+# is restored before this returns.
 # The readiness wait is generous on purpose: shell warm-up took 57 to 86 s on a machine loaded by parallel
 # sessions, and a process that dies is reported at once, so the long limit only costs time when one hangs.
 function Start-OwnedElsaServer {
@@ -123,7 +116,6 @@ function Start-OwnedElsaServer {
         [Parameter(Mandatory)][string] $BaseUrl,
         [Parameter(Mandatory)][string] $ContentRoot,
         [hashtable] $Environment = @{},
-        [string] $AssemblyPath,
         [int] $TimeoutSec = 300
     )
     if ($script:OwnedElsaServer) { throw "This script run already owns server process $($script:OwnedElsaServer.Process.Id); stop it first." }
@@ -132,12 +124,10 @@ function Start-OwnedElsaServer {
     $uri = [Uri] $BaseUrl
     $port = $uri.Port
 
-    $dll = if ([string]::IsNullOrWhiteSpace($AssemblyPath)) {
-        Join-Path (Split-Path $script:WorkbenchProject) 'bin/Debug/net10.0/Elsa.Workbench.Host.dll'
-    } else {
-        [IO.Path]::GetFullPath($AssemblyPath)
-    }
-    if (-not (Test-Path -LiteralPath $dll -PathType Leaf)) { throw "Server DLL not found at $dll; build Elsa.Workbench first." }
+    # The newest build, whichever configuration it is.
+    $dll = @('Debug', 'Release') | ForEach-Object { Join-Path (Split-Path $script:WorkbenchProject) "bin/$_/net10.0/Elsa.Workbench.Host.dll" } |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Sort-Object { (Get-Item -LiteralPath $_).LastWriteTimeUtc } | Select-Object -Last 1
+    if (-not $dll) { throw "Build $script:WorkbenchProject first." }
 
     $childEnvironment = @{ ASPNETCORE_ENVIRONMENT = 'Development' }
     foreach ($name in $Environment.Keys) { $childEnvironment[$name] = $Environment[$name] }
@@ -157,12 +147,14 @@ function Start-OwnedElsaServer {
     }
     if ($env:OS -eq 'Windows_NT') { $start.WindowStyle = 'Hidden' }
     try {
-        foreach ($name in $childEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, $childEnvironment[$name], 'Process') }
+        foreach ($name in $childEnvironment.Keys) { Set-Item -LiteralPath "Env:$name" -Value $childEnvironment[$name] }
         $process = Start-Process @start
     } finally {
-        foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process') }
+        foreach ($name in $previous.Keys) {
+            if ($null -eq $previous[$name]) { Remove-Item -LiteralPath "Env:$name" } else { Set-Item -LiteralPath "Env:$name" -Value $previous[$name] }
+        }
     }
-    $script:OwnedElsaServer = @{ Process = $process; BaseUrl = $BaseUrl; ContentRoot = $ContentRoot; Environment = $Environment; AssemblyPath = $dll }
+    $script:OwnedElsaServer = @{ Process = $process; BaseUrl = $BaseUrl; ContentRoot = $ContentRoot; Environment = $Environment }
     Write-Host "  [server] started owned process $($process.Id) for $BaseUrl (content root $ContentRoot)"
 
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
@@ -209,7 +201,7 @@ function Restart-OwnedElsaServer {
     $owned = $script:OwnedElsaServer
     if (-not $owned) { throw 'This script run has not started a server, so there is none it may restart.' }
     Stop-OwnedElsaServer
-    Start-OwnedElsaServer -BaseUrl $owned.BaseUrl -ContentRoot $owned.ContentRoot -Environment $owned.Environment -AssemblyPath $owned.AssemblyPath
+    Start-OwnedElsaServer -BaseUrl $owned.BaseUrl -ContentRoot $owned.ContentRoot -Environment $owned.Environment
 }
 
 # Cleanup for a finally block: stops the owned server, then removes its content root or, after a failed run,

@@ -28,7 +28,7 @@ public sealed class EventTestDriveTests : IDisposable
         var driver = Assert.Single(_provider.GetServices<ITestRunWaitDriver>());
         var trigger = TestRunTriggerFixture.Create("Elsa.Event", "EventName", "ApprovalReceived");
         var wait = new BookmarkState("wait", "execution", "activity", trigger.Node.ExecutableNodeId,
-            WorkflowExecutableResumeTarget.ComposeScopedId(trigger.Node.ExecutableNodeId, "resume-target:event"),
+            $"{trigger.Node.ExecutableNodeId}:wait:event",
             "Event", "hash", null, new Dictionary<string, string>(), TestRunTriggerFixture.Now, null);
         var context = new TestRunWaitContext(trigger.Executable, trigger.Node, wait);
 
@@ -64,7 +64,7 @@ public sealed class EventTestDriveTests : IDisposable
         var driver = Assert.Single(_provider.GetServices<ITestRunWaitDriver>());
         var trigger = TestRunTriggerFixture.Create("Elsa.Event", "EventName", "ApprovalReceived");
         var wait = new BookmarkState("wait", "execution", "activity", trigger.Node.ExecutableNodeId,
-            WorkflowExecutableResumeTarget.ComposeScopedId(trigger.Node.ExecutableNodeId, "resume-target:event"),
+            $"{trigger.Node.ExecutableNodeId}:wait:event",
             "Event", "hash", null, new Dictionary<string, string>(), TestRunTriggerFixture.Now, null);
         var context = new TestRunWaitContext(trigger.Executable, trigger.Node, wait);
         var data = dataJson is null ? (JsonElement?)null : JsonDocument.Parse(dataJson).RootElement.Clone();

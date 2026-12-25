@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { areaEntry } from "../areaNavigation";
 import axe from "axe-core";
 
 async function expectNoSeriousAxeViolations(page: import("@playwright/test").Page) {
@@ -42,7 +43,7 @@ test.describe("customizable Home", () => {
     await expect(page.getByRole("link", { name: "Try Elsa locally" })).toBeVisible();
     await expect(page.getByText("Completed")).toBeVisible();
     await expect(page.getByText("All clear")).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" })).toBeVisible();
+    await expect(areaEntry(page, "Home")).toBeVisible();
     await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Edit home" }).focus();

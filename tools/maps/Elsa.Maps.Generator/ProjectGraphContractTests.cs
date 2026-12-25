@@ -1,56 +1,52 @@
 namespace Elsa.Maps.Generator;
 
 /// <summary>
-/// Contract checks for the one project-discovery rule the maps generator and the versioning calculator share
-/// (<see cref="RepoLayout.IsProjectPath"/>, spec 259): it selects what the project pathspecs select on the live tree, and
-/// it keeps Studio's nested trees out where git's pathspec wildcard would let them in.
+/// Contract checks for the one rule that says where backend projects are, which the maps generator and the versioning
+/// calculator share (<see cref="RepoLayout"/>, spec 259).
 /// </summary>
 public static class ProjectGraphContractTests
 {
-    private static readonly (string Path, bool Project)[] Cases =
+    private const string Production = "production";
+    private const string Test = "test";
+    private const string Outside = "outside";
+
+    private static readonly (string Path, string Part)[] Cases =
     [
-        ("Essentials/src/Workflows/Elsa.Workflows.csproj", true),
-        ("Essentials/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj", true),
-        ("Essentials/tests/A/B/X.csproj", true),
-        ("Extensions/A/src/Sub/X.csproj", true),
-        ("Extensions/A/tests/Sub/X.csproj", true),
-        ("Extensions/A/studio/src/X.csproj", false),
-        ("Extensions/A/templates/src/X.csproj", false),
-        ("essentials/src/Workflows/Elsa.Workflows.csproj", true),
-        ("server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj", true),
-        ("essentials/tests/A/B/X.csproj", true),
-        ("extensions/A/src/X.csproj", true),
-        ("extensions/A/src/Sub/X.csproj", true),
-        ("extensions/A/tests/Sub/X.csproj", true),
-        ("extensions/A/studio/X.csproj", false),
-        // git's pathspec "extensions/*/src/*.csproj" matches this one, since its '*' also matches '/'.
-        ("extensions/A/studio/src/X.csproj", false),
-        ("extensions/A/templates/src/X.csproj", false),
-        ("extensions/A/templates/tests/X.csproj", false),
-        ("extensions/A/X.csproj", false),
-        ("studio/src/X.csproj", false),
-        ("tools/x/X.csproj", false),
-        ("essentials/src/Workflows/README.md", false)
+        ("essentials/src/Workflows/Elsa.Workflows.csproj", Production),
+        ("essentials/tests/A/B/X.csproj", Test),
+        ("server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj", Production),
+        ("extensions/A/src/X.csproj", Production),
+        ("extensions/A/src/Sub/X.csproj", Production),
+        ("extensions/A/tests/Sub/X.csproj", Test),
+        ("extensions/A/src/tests/X.csproj", Test),
+        ("extensions/A/studio/X.csproj", Outside),
+        ("extensions/A/studio/src/X.csproj", Outside),
+        ("extensions/A/studio/tests/X.csproj", Outside),
+        ("extensions/A/templates/src/X.csproj", Outside),
+        ("extensions/A/X.csproj", Outside),
+        ("studio/src/X.csproj", Outside),
+        ("tools/x/X.csproj", Outside),
+        // The layouts of older commits, which the versioning calculator reads.
+        ("server/essentials/src/A/X.csproj", Production),
+        ("server/essentials/tests/A/X.csproj", Test),
+        ("apps/A/X.csproj", Production),
+        ("Essentials/apps/A/X.csproj", Production),
+        ("Extensions/A/tests/Sub/X.csproj", Test)
     ];
 
     public static void Run()
     {
-        var wrong = Cases.Where(@case => RepoLayout.IsProjectPath(@case.Path) != @case.Project)
-            .Select(@case => $"{@case.Path} should {(@case.Project ? string.Empty : "not ")}be a project")
+        var wrong = Cases.Where(@case => Part(@case.Path) != @case.Part || RepoLayout.IsProjectPath(@case.Path) != (@case.Part != Outside))
+            .Select(@case => $"{@case.Path} should be {@case.Part}")
             .ToArray();
         if (wrong.Length > 0)
-            throw new InvalidOperationException($"RepoLayout.IsProjectPath disagrees with the layout rule: {string.Join("; ", wrong)}.");
+            throw new InvalidOperationException($"RepoLayout disagrees with the repository layout: {string.Join("; ", wrong)}.");
+        if (RepoLayout.IsProjectPath("essentials/src/Workflows/README.md"))
+            throw new InvalidOperationException("RepoLayout.IsProjectPath takes a file that is not a project.");
 
-        // Equal today, so the shared rule changed no map. A difference names a project on a path only one of them takes.
-        var repo = RepoContext.Discover();
-        var byPathspec = repo.ListFiles(RepoLayout.ProjectPathspecs).ToHashSet(StringComparer.Ordinal);
-        var byRule = repo.ProjectFiles().ToHashSet(StringComparer.Ordinal);
-        if (byRule.Count == 0 || !byRule.SetEquals(byPathspec))
-            throw new InvalidOperationException(
-                "The project pathspecs and RepoLayout.IsProjectPath select different projects. Only the pathspecs: " +
-                $"{string.Join(", ", byPathspec.Except(byRule).Order(StringComparer.Ordinal))}. Only the rule: " +
-                $"{string.Join(", ", byRule.Except(byPathspec).Order(StringComparer.Ordinal))}. Move the project under a backend root.");
-
-        Console.WriteLine($"Project discovery contract passed: {Cases.Length} path cases, {byRule.Count} projects on the live tree.");
+        Console.WriteLine($"Project discovery contract passed: {Cases.Length} path cases.");
     }
+
+    private static string Part(string path) =>
+        RepoLayout.IsModulePath(path) ? Production : RepoLayout.IsTestProjectPath(path) ? Test : Outside;
 }

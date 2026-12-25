@@ -79,7 +79,9 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
 
         var mode = ReadMode(retained.Mode);
         var hasNoIncident = HasNoIncident(executable, status, retained);
-        if (retained.Variables is not { } committed || ReadProtection(executable) is not { } protection) return new(mode, null, hasNoIncident);
+        // A faulted Ephemeral run is saved without its values.
+        if (mode == PersistenceMode.Ephemeral && status == ActorStatus.Faulted && run.Header.TestStart is null ||
+            retained.Variables is not { } committed || ReadProtection(executable) is not { } protection) return new(mode, null, hasNoIncident);
 
         var variables = new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal);
         foreach (var declaration in executable.WorkflowVariables)
@@ -138,7 +140,7 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
         if (executable.WorkflowVariables.Count == 0 && executable.InputContract is not { Inputs.Count: > 0 }) return NothingToProtect;
         try
         {
-            return NativeExecutableMapper.MapForRun(executable, KernelHostCapabilities.All with { StorageDrivers = drivers.DriverKeys.ToHashSet() }, definition: null, activities).Recordable?.Value;
+            return NativeExecutableMapper.MapForRun(executable, KernelHostCapabilities.All with { HasStorageDriver = drivers.Contains }, definition: null, activities).Recordable?.Value;
         }
         catch (NativeMappingRefusedException)
         {

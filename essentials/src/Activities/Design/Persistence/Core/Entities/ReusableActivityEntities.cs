@@ -115,8 +115,6 @@ public sealed class ActivityDefinitionVersionPublication : TenantEntity
 
     public ActivityResourceMeasurements ResourceMeasurements { get; init; } = new(0, 0, 0, 0, 0, 0, 0);
 
-    public int ResumeTargetCount { get; init; }
-
     public ActivityDefinitionVersionLifecycle Lifecycle { get; set; } = ActivityDefinitionVersionLifecycle.Active;
 
     public DateTimeOffset PublishedAt { get; init; }

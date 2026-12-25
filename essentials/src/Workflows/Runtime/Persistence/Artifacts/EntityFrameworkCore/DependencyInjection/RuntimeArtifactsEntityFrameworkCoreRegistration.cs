@@ -119,6 +119,8 @@ public static class RuntimeArtifactsEntityFrameworkCoreRegistration
             var waitAcknowledgments = ServiceDescriptor.Scoped<IRegisteredWaitAcknowledgments, EfRegisteredWaitAcknowledgments>();
             services.Add(waitAcknowledgments);
             ownedInfrastructure.Add(waitAcknowledgments);
+            services.AddScoped<IUnusedRuntimeData, EfUnusedRuntimeData>();
+            ownedInfrastructure.Add(services[^1]);
             services.AddScoped<IRuntimeKernelExecutablePinScanStore, EfRuntimeKernelExecutablePinStore>();
             ownedInfrastructure.Add(services[^1]);
             RuntimeArtifactStoreBackend.Register(services, new RuntimeArtifactStoreBackend(

@@ -1203,7 +1203,6 @@ public class InMemoryReusableActivityStores<TExecutableTemplate, TSourceReferenc
         ClosedTemplateCount = source.ClosedTemplateCount,
         RuntimeRequirements = source.RuntimeRequirements.ToList(),
         ResourceMeasurements = source.ResourceMeasurements,
-        ResumeTargetCount = source.ResumeTargetCount,
         Lifecycle = source.Lifecycle,
         PublishedAt = source.PublishedAt,
         CreatedAt = source.CreatedAt,

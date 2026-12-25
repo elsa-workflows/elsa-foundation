@@ -34,9 +34,8 @@ public sealed partial class EfStore
         internal bool Includes(int home) => FixedPartition is null || FixedPartition == home;
         internal bool Discover { get; } = discover;
         internal Func<StartSpec, object, bool>? ValidateInlineMaterial { get; set; }
-        internal Func<string, Contract.ActorStatus, bool>? AllowsWriteFreeInlineCompletion { get; set; }
+        internal Func<string, bool>? AllowsWriteFreeInlineCompletion { get; set; }
         internal object? InlineIssuer { get; set; }
-        internal string? InlineHeldTenant { get; set; }
         internal bool SettlesEndedMailbox { get; init; }
         internal Func<Contract.ActorHeader, bool>? AuthoredWithholds { get; init; }
         internal string[] Actors { get; } = roots.Select(r => r.Actor).ToArray();
@@ -73,10 +72,9 @@ public sealed partial class EfStore
 
         public bool SettlesEndedMailbox => roots.SettlesEndedMailbox;
         public Func<StartSpec, object, bool>? ValidateInlineMaterial => roots.ValidateInlineMaterial;
-        public bool AllowsWriteFreeInlineCompletion(string tenant, Contract.ActorStatus status) =>
-            roots.AllowsWriteFreeInlineCompletion?.Invoke(tenant, status) != false;
+        public bool AllowsWriteFreeInlineCompletion(string tenant) =>
+            roots.AllowsWriteFreeInlineCompletion?.Invoke(tenant) != false;
         public object? InlineIssuer => roots.InlineIssuer;
-        public bool HoldsInlineCaller(string tenant) => roots.InlineHeldTenant == tenant;
 
         public FoundationDispatchHeader Checkpoint(InstanceRow row) =>
             throw new InvalidOperationException("PostgreSQL must load the root's public header with its checkpoint.");
@@ -135,7 +133,6 @@ public sealed partial class EfStore
                 scope.ValidateInlineMaterial = inline.Validate;
                 scope.AllowsWriteFreeInlineCompletion = inline.AllowsWriteFreeCompletion;
                 scope.InlineIssuer = inline;
-                scope.InlineHeldTenant = inline.HoldsAdditional ? inline.AdditionalScope!.Tenant : null;
             }
             Volatile.Write(ref _ordinaryRoots, scope);
             return scope;
@@ -270,25 +267,13 @@ public sealed partial class EfStore
         }
     }
 
+    /// <summary>The messages that an ended workflow still receives. <paramref name="SettledJobs"/> ended with it.</summary>
     internal sealed record TerminalRootInputs(WorkerRoot Root, IReadOnlyList<InboxKey> Keys, FoundationSelfIssuer? Issue,
         Message? HeldOperator, string[] SettledJobs, Func<string, CreationAddress, string>? ChildReference,
         Func<string, string>? ChildHandle) : QualifiedRootCheckpoint(0)
     {
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken)
-        {
-            var terminal = await RootWorkerStatements.For(db).ReadTerminalAsync(db, Root, cancellationToken);
-            if (terminal.Count != 1) return false;
-            if (SettledJobs.Length > 0 && await db.Messages.AnyAsync(m => m.Target == Root.Actor && m.Partition == Root.Partition &&
-                    m.InboxScope == RootTimedJobScope && SettledJobs.Contains(m.Id) && !m.Done, cancellationToken)) return false;
-            return await RootWorkerStatements.For(db).SettleEndedRootWithChildrenAsync(db, this, terminal[0], cancellationToken);
-        }
-
-        // The settle every engine shares. PostgreSQL also takes it for a root with children (RootWorkerStatements).
-        internal async Task<bool> SettleAsync(KernelDb db, long terminalRevision, CancellationToken cancellationToken) =>
-            (await CloseEndedChildRegistryAsync(db, Root, Keys, cancellationToken)) &&
-                await SettleRootInputsAsync(db, Root.Reference, new(Root.Actor, 1), Keys,
-                    HeldOperator is null ? null : [HeldOperator], Issue, false, cancellationToken) &&
-                (await DrainRootChildCascadeAsync(db, Root, Keys, ChildReference, ChildHandle, terminalRevision, cancellationToken));
+        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken) =>
+            EndedWorkflowWriter.TrySaveAsync(db, this, cancellationToken);
     }
 
     private sealed record PreparedRoot(TurnCommit? JournalTurn, QualifiedRootCheckpoint Checkpoint);
@@ -803,7 +788,7 @@ public sealed partial class EfStore
 
     private static bool IsRootJobInput(InboxKey key) => key.Scope > 0 || DeadlineActor(key) is not null;
 
-    private static bool SameInputs(IEnumerable<Message> inputs, IEnumerable<InboxKey> expected)
+    internal static bool SameInputs(IEnumerable<Message> inputs, IEnumerable<InboxKey> expected)
     {
         var keys = inputs.Select(m => m.InboxKey).ToArray();
         return keys.Length == expected.Count() &&
@@ -821,7 +806,7 @@ public sealed partial class EfStore
                 turn.Consumed.Count != 2 || turn.Done.Count != 0 || turn.Sent.Count != 0 || turn.Subscribed.Count != 0 ||
                 turn.Unsubscribed.Count != 0 || !InputsMatch(root, turn))
                 throw RootShape();
-            return new(null, new ParkedTimedJobCheckpoint(root, completion, turn.Consumed));
+            return new(null, new ParkedTimedJobCheckpoint(root, completion));
         }
         // An operator's outcome entry without its command would wedge the root. The command's own path compares the entry with it.
         if (turn.FoundationRootOperator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)

@@ -44,8 +44,8 @@ Nothing throws for input or catalog content. Every cause is a diagnostic:
 - `ELS3-BEHAVIOUR-*` warnings mean it converts, but Elsa 4 behaves differently at run time;
 - `VF-IMP-*` are value-flow errors;
 - `ELS3-VARIABLE-TYPE-UNREGISTERED` (an info) names a variable's custom type that Elsa 4 does not register (#5666);
-- `ELS3-MEMORY-STORAGE-UNSUPPORTED` (an error) names a variable, input or output on Elsa 3's Memory storage driver, and
-  `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED` (an error) one on a custom driver;
+- `ELS3-STORAGE-DRIVER-REQUIRED` (an info) names a variable, input or output on a custom Elsa 3 storage driver, which the
+  Elsa 4 host must register;
 - `ELS3-BEHAVIOUR-OBJECT-AS-TEXT` (a warning) is a script that turns a value into text when the value can be a JSON
   object (#6676). `ELS3-BEHAVIOUR-LIQUID-FILE-MEMBER` (a warning) is a Liquid template that reads a member of an uploaded
   file, which was nothing in Elsa 3's Liquid;
@@ -62,7 +62,7 @@ A component diagnostic names its component as data, in the `ComponentName` metad
 (`Elsa3.Models.Elsa3MigrationDiagnosticMetadataKeys.ComponentName`), so migration tooling never parses a message (spec
 1237 FR-016a): the Elsa 3 activity type of `ELS3-ACTIVITY-UNMAPPED-TYPE`, the type name of
 `ELS3-VARIABLE-TYPE-UNREGISTERED` (the innermost unregistered element type of a collection), the function name of
-`ELS3-JS-HOST-FUNCTION-MISSING`, and the trimmed driver type of the two storage-driver errors. Messages and guidance
+`ELS3-JS-HOST-FUNCTION-MISSING`, and the key to register of `ELS3-STORAGE-DRIVER-REQUIRED`. Messages and guidance
 name causes and identities (definition, type, function and member names), never input text: no literal value, script
 body, variable default or setting value (spec 1237 FR-019).
 
@@ -102,7 +102,8 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     keeps a published workflow on the activity version it was published with.
   - `usableAsActivity` decides whether the workflow imports as a reusable activity (spec 246). A reusable workflow
     imports as an activity only, and its incident, activation and commit strategies are not read: Elsa 3 ignored them
-    when the workflow ran as an activity, and the calling workflow's strategies apply in Elsa 4 too.
+    when the workflow ran as an activity, and the calling workflow's strategies apply in Elsa 4 too. The import can be
+    asked to [create a workflow for it too](#a-reusable-workflow-that-is-also-started-by-its-id).
 - **Variable expressions** (#3201). An Elsa 3 `Variable` expression reads the variable's declared id, using the
   nearest enclosing container's scope or workflow scope. Its embedded name and storage-driver metadata do not
   select another variable. Missing, ambiguous, malformed and out-of-scope references are refused during import;
@@ -211,15 +212,13 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   `ObjectDictionary[]`) gets none, and neither do Elsa 3's JSON types (`JsonElement`, `JsonNode`, `JsonObject`,
   `JsonArray`, `ExpandoObject`), which Any holds faithfully.
 
-  Elsa 4 keeps workflow and container variables, inputs and outputs with the workflow instance (`elsa.json`), reusable
-  workflow or not. The default `WorkflowInstanceStorageDriver` and the
-  obsolete `WorkflowStorageDriver` kept the value with the instance too, so they convert silently. The Memory driver
-  never persisted the value and Elsa 4 persists every one, so it is refused with `ELS3-MEMORY-STORAGE-UNSUPPORTED`. Any
-  other driver kept the value outside the instance and is refused with `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED`. Both
-  carry `VariableName`, `InputName` or `OutputName` and `StorageDriverType` (the trimmed Elsa 3 driver type) as
-  metadata, plus `ComponentKind` (`storage-driver`) and `ComponentName` (the same type) for the migration report's
-  component inventory. What to do instead is the migrator's choice:
-  [Elsa 3 storage drivers](../../../../docs/migration/elsa3-storage-drivers.md) walks through it.
+  Workflow and container variables, inputs and outputs keep their storage, reusable workflow or not. The default
+  `WorkflowInstanceStorageDriver` and the obsolete `WorkflowStorageDriver` become the default storage, with the workflow
+  instance. The Memory driver becomes `elsa.memory`: both lose the value when the workflow waits, and start again from the
+  declared default. Any other driver keeps its type name, without the assembly, as the key of the driver that the Elsa 4
+  host must register, reported as `ELS3-STORAGE-DRIVER-REQUIRED`. The finding carries `VariableName`, `InputName` or
+  `OutputName`, `StorageDriverType` (the trimmed Elsa 3 driver type) and `ComponentName` (the key) as metadata.
+  [Elsa 3 storage drivers](../../../../docs/migration/elsa3-storage-drivers.md) shows how to port one.
 
   An uploaded-file type (`FormFile`, `IFormFile`, any namespace) converts to Elsa 4's `File` kind, and a list or array
   of one (`FormFile[]`, `List<IFormFile>`, the array flag, a CLR `List`1[[…IFormFile…]]`) to a `File` list or array
@@ -308,8 +307,14 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   Elsa 4: it is kept for an `Int32`, `Int64` or `Decimal` input and refused for any other (Elsa 3 converted it into any input).
   A typed output, a typed variable, or a variable only Set Variable writes is not an untyped result. A loop value
   captured into a variable and read outside its loop keeps its own refusal. The same producer-kind checks apply to
-  a `Variable` expression that reads the captured variable. JavaScript and Liquid expressions that read such a value
-  are not yet checked.
+  a `Variable` expression that reads the captured variable.
+- **JavaScript expressions on typed inputs.** Elsa 3 converted what an expression returned to the type of its boolean,
+  string or number input, so `return getCount();` could fill a text input from a number. Elsa 4 takes only a value of the
+  matching kind. Where the script shows another kind, or reads a variable or input that can hold any kind (type `Object`, a
+  loop's current item), the converted script contains Elsa 3's conversion, written out as JavaScript. A value Elsa 3 could
+  not convert fails the activity, as it did in Elsa 3. Where the kind does not show (`return getOrder().total;`), the
+  script stays as it is, and Elsa 4 fails the activity when the value is of another kind: write the conversion yourself,
+  for example `String(…)`. Liquid always gives text.
 - **Literal lists.** A literal bound to a collection input whose text is a JSON array (`["Approved","Rejected"]`,
   `[200,404]`) converts to that JSON array, as Elsa 3 converted the text. Elsa 4 reads literal text for a collection
   as a comma-separated list, so the brackets and quotes would otherwise become part of the items.
@@ -499,6 +504,41 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     that returns something else than a list converts; Elsa 3 ran no pass for it, Elsa 4 faults, as ForEach does.
   - A Break in the body ends its own pass, where Elsa 3 also left the loop around the ParallelForEach
     (`ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL`).
+
+## A reusable workflow that is also started by its id
+
+Elsa 3 could start a workflow that is usable as an activity: Dispatch Workflow, Execute Workflow and Bulk Dispatch
+Workflows took its definition id. In Elsa 4 those activities start workflows only, and a reusable workflow imports as an
+activity, so a caller that names one by a literal id is refused with `ELS3-REUSABLE-DISPATCH-TARGET-IS-ACTIVITY`. A
+caller that computes the id converts, and fails at run time when no workflow has that id; it never starts an activity.
+
+To keep both uses, name the reusable's Elsa 3 definition id when you import (#6850). Nothing is created without being asked for:
+
+| Import | Setting |
+|---|---|
+| Migration tool | `--also-as-workflow <id>`, repeated per id |
+| At engine start (`Elsa3JsonReconciliation`) | `"AlsoAsWorkflow": ["<id>"]` |
+| Upload | query parameter `alsoAsWorkflow=<id>`, repeated per id |
+
+An id the export has no reusable workflow for refuses the import (`ELS3-REUSABLE-ALSO-AS-WORKFLOW-UNKNOWN`); at engine
+start it is a warning in the log, so that a file can be taken away after its import.
+
+The named reusable then imports twice: as its activity, as always, and as an ordinary workflow whose definition id is the
+old Elsa 3 one, so callers find it unchanged. You can see, change and publish that workflow like any other:
+
+- **Steps.** One step runs the activity, then a Set Output per output.
+- **Inputs and outputs.** The workflow has the reusable's inputs and outputs, by name. An output the reusable did not
+  set is null for the caller; Elsa 3 left it out.
+- **Outcome.** The workflow completes whatever outcome the activity ends with, and a caller that waits follows Done.
+- **Identity.** A started run has its own instance, name and correlation id. What the activity sets on them stays on
+  that run, not on the caller.
+- **Strategies.** The reusable's incident, activation and commit strategies convert onto the workflow, because Elsa 3
+  applied them to a started run. The activity still ignores them. A strategy that does not convert, such as Singleton
+  activation, refuses the reusable as it does any workflow; without the request, its activity imports.
+- **Version.** Each imported Elsa 3 version gives a workflow version that runs exactly that version of the activity.
+  Importing the same export again reuses it. A newer Elsa 3 version becomes the workflow's next version; publishing a
+  newer activity version alone does not change the workflow. When the newest version is refused, an older version that
+  was a regular workflow does not take its place.
 
 ## Migrating Elsa 3 JavaScript
 

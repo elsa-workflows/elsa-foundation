@@ -44,9 +44,15 @@ public class WorkflowsRuntimeKernelFeature : IShellFeature, IPostConfigureShellS
     /// <summary>The old core's trigger extractor, the default this feature replaces.</summary>
     public const string DefaultExtractorTypeName = "Elsa.Workflows.Runtime.Services.Triggers.WorkflowTriggerBindingExtractor";
 
+    /// <summary>The persistence mode of every workflow that does not choose its own.</summary>
+    [ManifestSetting(DisplayName = "Default persistence mode",
+        Description = "When a workflow that does not choose its own mode saves its state: Durable, Balanced or Ephemeral.",
+        Category = "Persistence", DefaultValue = "Balanced")]
+    public PersistenceMode DefaultPersistenceMode { get; set; } = PersistenceMode.Balanced;
+
     public virtual void ConfigureServices(IServiceCollection services)
     {
-        services.TryAddSingleton(new PersistenceModeOptions());
+        services.TryAddSingleton<IRuntimePersistenceModeResolver>(new KernelPersistenceModeResolver(DefaultPersistenceMode));
         services.Replace(ServiceDescriptor.Scoped<Elsa.Activities.IActivityRegistry, KernelActivityRegistry>());
         services.TryAddScoped(provider => (provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All).ForActivities);
     }
@@ -80,10 +86,7 @@ public class WorkflowsRuntimeKernelFeature : IShellFeature, IPostConfigureShellS
             ActivityRegistry = provider.GetService<Elsa.Activities.IActivityRegistry>(),
             EventPublications = provider.GetService<IKernelEventPublicationRegistration>(),
             TriggerIndexes = provider.GetServices<Elsa.Activities.ITriggerIndex>().ToArray(),
-            SelectRequestPersistenceMode = executable => KernelPersistenceMode.Resolve(provider, executable),
-            SelectEventPersistenceMode = provider.GetService<IKernelEventPublicationRegistration>() is { SupportsDurableMode: true }
-                ? executable => KernelPersistenceMode.Resolve(provider, executable)
-                : null
+            PersistenceModes = provider.GetRequiredService<IRuntimePersistenceModeResolver>()
         });
     }
 

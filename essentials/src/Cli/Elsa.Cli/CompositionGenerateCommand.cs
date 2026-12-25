@@ -74,7 +74,7 @@ internal static class CompositionGenerateCommand
 
         var authored = SelectionJsonReader.ParseComposition(inputs.ReadText(compositionPath));
         var catalog = catalogPath is null
-            ? FoundationSelectionCatalog.LoadFor(authored.Catalog)
+            ? FoundationSelectionCatalog.Load()
             : SelectionJsonReader.ParseCatalog(inputs.ReadText(catalogPath));
         var settingReview = reviewPath is null ? null : SettingReviewReader.Parse(inputs.ReadText(reviewPath));
         var profiles = workspaceProfilePaths

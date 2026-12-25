@@ -1,7 +1,9 @@
 /* Only the reused editor fixture's outer wrapper needs sizing; production controls/styles are unchanged. */
 :root .content:has(> .activity-duplicate-editor) {
+  --studio-content-padding-block: 0px;
+  --studio-content-padding-inline: 0px;
   display: flex;
-  padding: 0;
+  flex-direction: column;
   overflow: hidden;
 }
 

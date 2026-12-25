@@ -318,9 +318,6 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     /// <summary>Whether the pinned contract requires a result; a completion without one faults.</summary>
     public bool ResultRequired { get; init; }
 
-    /// <summary>The paths kept in recovery material, in the existing string format.</summary>
-    public IReadOnlyList<string> RequiredPaths => RequiredResultPaths.Select(path => path.Path).ToArray();
-
     internal IReadOnlyList<RequiredResultPath> RequiredResultPaths { get; init; } = [];
     internal IReadOnlyDictionary<string, string> RequiredNullRefusals { get; init; } = NoRequiredNullRefusals;
 

@@ -1042,7 +1042,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         await using var database = await Database.CreateFileAsync();
         await using var winner = database.Open("tenant-a");
         var candidate = Executable("coordination-read-race-artifact");
-        var interleaving = new BeforeExecutableCoordinationRead(
+        var interleaving = new BeforeTableRead(RuntimeArtifactEfModule.WorkflowExecutableCoordinationTableName,
             () => winner.Executable.SaveAsync(candidate).AsTask());
         await using var contender = database.Open("tenant-a", interleaving);
 
@@ -1083,7 +1083,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         await current.Executable.SaveAsync(candidate);
         var originalIncarnation = await current.Context.WorkflowExecutables
             .AsNoTracking().Select(row => row.IncarnationId).SingleAsync();
-        var interleaving = new BeforeExecutableCoordinationRead(async () =>
+        var interleaving = new BeforeTableRead(RuntimeArtifactEfModule.WorkflowExecutableCoordinationTableName, async () =>
         {
             Assert.True(await current.Executable.DeleteAsync(candidate.Identity.ArtifactId));
             await current.Executable.SaveAsync(candidate);
@@ -1995,7 +1995,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         ActivityContract? activityContract = null)
     {
         var node = new ExecutableNode("node", "node", "test", "1", "consumer", JsonSerializer.SerializeToElement(new { }), new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: activityContract, outputCaptures: new Dictionary<string, RuntimeOutputCapture>());
-        return new WorkflowExecutable(new WorkflowExecutableIdentity(artifactId, "definition", "version", "1", artifactHash ?? $"hash-{artifactId}"), node, new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UtcNow, compatibilityMetadata ?? new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
+        return new WorkflowExecutable(new WorkflowExecutableIdentity(artifactId, "definition", "version", "1", artifactHash ?? $"hash-{artifactId}"), node, DateTimeOffset.UtcNow, compatibilityMetadata ?? new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference);
     }
 
     private static ActivityContract PinnedContract(SideEffectProfile profile) => new(
@@ -2063,7 +2063,6 @@ public sealed partial class EfRuntimeArtifactScopeTests
         return new WorkflowExecutable(
             identity,
             node,
-            new Dictionary<string, WorkflowExecutableResumeTarget>(),
             DateTimeOffset.UnixEpoch,
             new Dictionary<string, string>(),
             inputContract,
@@ -2076,7 +2075,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
     private static ExecutableActivityTemplate Template(string id, string hash)
     {
         var node = new ExecutableNode("node", "node", "test", "1", "consumer", JsonSerializer.SerializeToElement(new { }), new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), outputCaptures: new Dictionary<string, RuntimeOutputCapture>());
-        return new ExecutableActivityTemplate(id, hash, node, new Dictionary<string, WorkflowExecutableResumeTarget>(), [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UtcNow);
+        return new ExecutableActivityTemplate(id, hash, node, [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UtcNow);
     }
 
     private sealed class Database : IAsyncDisposable

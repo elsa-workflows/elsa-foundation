@@ -76,7 +76,7 @@ public sealed partial class ActivityTemplateDataSelectionTests
             resultContract, ["done"], new("native", "producer"));
         var producerRoot = new ExecutableNode("template-root", "template-authored", "native", "1", new("native", "1", JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), activityContract: contract);
-        var template = new ExecutableActivityTemplate("template", "sha256:exact", producerRoot, new Dictionary<string, WorkflowExecutableResumeTarget>(),
+        var template = new ExecutableActivityTemplate("template", "sha256:exact", producerRoot,
             [], [], [], "provider", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
         var dependency = new ActivityResolvedDependency("producer-definition", change == "wrong-version" ? "changed" : "producer-version", "1",
             template.TemplateId, change == "wrong-template" ? "sha256:changed" : template.TemplateHash, new DesignContract("1", [], [], []),
