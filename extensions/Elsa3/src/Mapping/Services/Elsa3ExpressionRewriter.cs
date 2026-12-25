@@ -5145,14 +5145,6 @@ public static class Elsa3ImportDiagnosticCodes
     public const string VariableTypeUnregistered = "ELS3-VARIABLE-TYPE-UNREGISTERED";
 
     /// <summary>
-    /// Error: a variable, input or output used Elsa 3's Memory storage driver, which never persisted its value, and Elsa 4
-    /// persists every one (docs/migration/elsa3-storage-drivers.md). Metadata: VariableName,
-    /// InputName or OutputName, StorageDriverType (the Elsa 3 driver type), ComponentKind (storage-driver) and
-    /// ComponentName (the same driver type, for the migration report's component inventory).
-    /// </summary>
-    public const string MemoryStorageUnsupported = "ELS3-MEMORY-STORAGE-UNSUPPORTED";
-
-    /// <summary>
     /// Warning: a script turns a value that can be a JSON object into text. Elsa 3 gave JSON, Elsa 4 gives "[object Object]"
     /// (#6676).
     /// </summary>
@@ -5162,13 +5154,11 @@ public static class Elsa3ImportDiagnosticCodes
     public const string LiquidFileMember = "ELS3-BEHAVIOUR-LIQUID-FILE-MEMBER";
 
     /// <summary>
-    /// Error: a variable, input or output uses a custom Elsa 3 storage driver, which kept its value outside the workflow
-    /// instance. Elsa 4 persists every such member with the instance, so the definition is refused; the migrator decides in
-    /// Elsa 3 whether it may be stored there (docs/migration/elsa3-storage-drivers.md).
-    /// Metadata: VariableName, InputName or OutputName, StorageDriverType (the Elsa 3 driver type), ComponentKind
-    /// (storage-driver) and ComponentName (the same driver type, for the migration report's component inventory).
+    /// Info: a variable, input or output uses a custom Elsa 3 storage driver, which the Elsa 4 host must register under the
+    /// same name (docs/migration/elsa3-storage-drivers.md). Metadata: VariableName, InputName or OutputName,
+    /// StorageDriverType (the Elsa 3 driver type) and ComponentName (the key to register).
     /// </summary>
-    public const string CustomStorageDriverUnsupported = "ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED";
+    public const string StorageDriverRequired = "ELS3-STORAGE-DRIVER-REQUIRED";
 
     /// <summary>
     /// A script uses an Elsa 3 global that a host function replaces (#5664) other than in a direct call: aliased, passed as

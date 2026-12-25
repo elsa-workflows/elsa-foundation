@@ -9,33 +9,33 @@ ran. Elsa 4 has the same choice, by the driver's key:
 - **A driver that your host registers** keeps the value where the driver puts it, for example in a blob container; see
   [Port a custom driver](#port-a-custom-driver).
 
-The converter does not make that choice yet: it refuses a workflow that used Memory or a custom driver. This guide helps
-the workflow's owner decide what each driver was for, and what to use in Elsa 4.
+The converter keeps each choice. A custom driver needs work: port it to Elsa 4, or decide that the workflow no longer needs
+it. This guide helps the workflow's owner with that decision.
 
 ## What the converter does
 
-| Elsa 3 driver | Elsa 4 result | Diagnostic |
+| Elsa 3 driver | Elsa 4 driver | Diagnostic |
 |---|---|---|
-| None, `WorkflowInstanceStorageDriver` (the default) or the obsolete `WorkflowStorageDriver` | default storage (`elsa.json`) | none |
-| `MemoryStorageDriver` | refused | `ELS3-MEMORY-STORAGE-UNSUPPORTED` (error) |
-| any other driver | refused | `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED` (error) |
+| None, `WorkflowInstanceStorageDriver` (the default) or the obsolete `WorkflowStorageDriver` | `elsa.json` | none |
+| `MemoryStorageDriver` | `elsa.memory` | none |
+| any other driver, such as `Acme.BlobStorageDriver, Acme` | the type name without its assembly: `Acme.BlobStorageDriver` | `ELS3-STORAGE-DRIVER-REQUIRED` (info) |
 
 The same rule applies to workflow variables, container variables, inputs and outputs, in reusable workflows (usable as
-activity) and in other workflows alike. A reusable workflow's contract publishes the member as `elsa.json`.
+activity) and in other workflows alike.
+
+The migration tool converts and exports a workflow on a custom driver without having that driver, and its report lists each
+one under the components. The host that publishes the workflow must have the driver; a host without it refuses the
+workflow and names the driver.
 
 Each finding carries structured metadata, so tools never parse the message:
 
 - `VariableName`, `InputName` or `OutputName`: the member;
 - `StorageDriverType`: the Elsa 3 driver type as exported, trimmed (for example `Acme.BlobStorageDriver, Acme`);
-- `ComponentKind`: `storage-driver`, and `ComponentName`: the same driver type, so a tool can list storage drivers,
-  Memory and custom alike, as components.
-
-Such a workflow converts after a change in Elsa 3: select the Workflow Instance driver for the member when its value may
-be stored with the instance, or change the workflow so that no variable, input or output holds the value.
+- `ComponentName`: the key to register the ported driver under.
 
 ## When to start the conversation
 
-Start once per driver, not once per member: list every member that the report flags for the same `StorageDriverType`
+Start once per driver, not once per member: list every member that the report names for the same `StorageDriverType`
 and go through them together. Members on one driver usually share a reason.
 
 ## The conversation
@@ -52,7 +52,7 @@ one can apply.
   systems read it.
 - **D. No particular reason.** Example: copied from another workflow, or the driver was a team default.
 
-For goal D, the default storage is fine: select the Workflow Instance driver in Elsa 3, and stop.
+For goal D, the default storage is fine: select the Workflow Instance driver in Elsa 3, convert again, and stop.
 
 ### 2. Goal A: a secret
 

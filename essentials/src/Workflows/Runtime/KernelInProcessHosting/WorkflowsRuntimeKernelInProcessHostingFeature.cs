@@ -297,7 +297,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                     Children: true, SelfSends: true, RequestWaits: true)
                 {
                     RequestEndpoints = ServesRequestEndpoints(sp),
-                    StorageDrivers = sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>().DriverKeys.ToHashSet(StringComparer.Ordinal),
+                    HasStorageDriver = sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>().Contains,
                     SupportsExpressionLanguage = sp.GetRequiredService<PortableNativeExpressions>().SupportsLanguage
                 },
                 publicationScope: persistenceScope, requestIndexes: sp.GetKeyedServices<Elsa.Activities.ITriggerIndex>(

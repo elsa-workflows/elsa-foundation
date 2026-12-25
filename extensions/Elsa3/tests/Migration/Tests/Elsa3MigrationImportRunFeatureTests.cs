@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using CShells.Features;
 using Elsa.Activities.Design.Reconciliation.Json.Contracts;
 using Elsa.Tasks.Core;
@@ -6,6 +7,9 @@ using Elsa.Workflows.Design.Reconciliation.Json.Contracts;
 using Elsa.Workflows.Publishing.Api.Contracts;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Services;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Services.Values;
 using Elsa3.Activities.Design.Import.Reconciliation.Services;
 using Elsa3.Migration.Tooling;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,6 +63,24 @@ public sealed class Elsa3MigrationImportRunFeatureTests
     }
 
     [Fact]
+    public void Accepts_a_storage_driver_only_the_target_host_has()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<IActivityPublishingAuthorizationContext, NoTenantContext>();
+        services.AddSingleton<IRuntimeDurableValueStorageDriverRegistry, RuntimeDurableValueStorageDriverRegistry>();
+        services.AddSingleton<IRuntimeDurableValueStorageDriver, TextOnlyDriver>();
+
+        new Elsa3MigrationImportRunFeature().ConfigureServices(services);
+
+        using var provider = services.BuildServiceProvider();
+        var drivers = provider.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>();
+        Assert.True(drivers.Contains("Acme.OnTheTargetHost"));
+        Assert.True(drivers.Stores("Acme.OnTheTargetHost", "Int32"));
+        Assert.True(drivers.Stores("Acme.TextOnly", "String"));
+        Assert.False(drivers.Stores("Acme.TextOnly", "Int32"));
+    }
+
+    [Fact]
     public void Is_named_and_depends_on_the_publishers_and_tasks()
     {
         var attribute = typeof(Elsa3MigrationImportRunFeature).GetCustomAttribute<ShellFeatureAttribute>()!;
@@ -66,6 +88,17 @@ public sealed class Elsa3MigrationImportRunFeatureTests
         Assert.Equal("Elsa3MigrationImportRun", attribute.Name);
         Assert.Equal(["Elsa3ImportActivitiesPublishing", "Tasks", "WorkflowsPublishing", "WorkflowsPublishingApi"],
             attribute.DependsOn.Select(dependency => dependency.ToString()!).Order(StringComparer.Ordinal));
+    }
+
+    private sealed class TextOnlyDriver : IRuntimeDurableValueStorageDriver
+    {
+        public string DriverKey => "Acme.TextOnly";
+
+        public bool Stores(string typeAlias) => typeAlias == "String";
+
+        public ValueTask<JsonElement> EncodeAsync(JsonElement value, RuntimeStoredValueContext context, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public ValueTask<JsonElement> DecodeAsync(JsonElement encoding, RuntimeStoredValueContext context, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class NoTenantContext : IActivityPublishingAuthorizationContext

@@ -346,7 +346,7 @@ public sealed class RecordableValuePlanTests
             Declared.ActivityServiceCollectionExtensions.AddActivity<EchoActivity>(collection);
         });
         var registry = services.GetRequiredService<Declared.IActivityRegistry>();
-        return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All with { StorageDrivers = new HashSet<string> { RememberingStorageDriver.Key } },
+        return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All with { HasStorageDriver = key => key == RememberingStorageDriver.Key },
             definition: null, activityRegistry: registry).Recordable!.Value;
     }
 
