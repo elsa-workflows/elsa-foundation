@@ -51,7 +51,10 @@ internal interface IRootScheduleTransaction
     /// <summary>The birth with this reference, or null.</summary>
     Task<StoredWorkflowBirth?> FindBirthAsync(string reference, bool confirmRetirement, CancellationToken token);
 
-    /// <summary>Writes a workflow's birth, lineage and first message. False, with nothing written, when the birth already exists.</summary>
+    /// <summary>
+    /// Writes a workflow's birth, lineage and first message. False, with nothing written, when the birth already exists. Throws
+    /// <see cref="RootAdmissionRefused"/> when another workflow holds its exclusive key.
+    /// </summary>
     Task<bool> TryCreateWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token);
 
     /// <summary>Makes other controls of the same key wait until this transaction ends, also when the key has no row yet.</summary>

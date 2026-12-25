@@ -29,7 +29,7 @@ internal sealed partial class SqliteRootAdmission
             return true;
         }
 
-        public override async Task<bool> TryCreateWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token)
+        protected override async Task<bool> InsertWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token)
         {
             await WriteBirthAsync(tenant, workflow, token);
             RequireOne(await Database.Database.ExecuteSqlInterpolatedAsync($"""
@@ -54,8 +54,9 @@ internal sealed partial class SqliteRootAdmission
             var creator = root.Creator;
             var (header, payload) = root.Encode();
             RequireOne(await Database.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "elsa_engine_root" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
-                VALUES ({tenant}, {root.Reference}, {creator.Target.Id}, {creator.Target.Partition}, 1, {creator.InboxKey.Id}, {root.Fingerprint})
+                INSERT INTO "elsa_engine_root" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
+                VALUES ({tenant}, {root.Reference}, {creator.Target.Id}, {creator.Target.Partition}, 1, {creator.InboxKey.Id}, {root.Fingerprint},
+                    {StartLabels.Executable(creator.Start)})
                 """, token));
             await EnqueueAsync(Database, creator.Target.Id, creator.Target.Partition, creator.InboxKey.Id, 0, creator.Kind, header, payload,
                 due: null, keepUntil: null, replyTo: null, token);

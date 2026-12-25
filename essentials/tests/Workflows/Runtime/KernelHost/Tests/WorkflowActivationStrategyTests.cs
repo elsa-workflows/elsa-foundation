@@ -140,6 +140,34 @@ public sealed class WorkflowActivationStrategyTests
     }
 
     [Fact]
+    public Task A_schedule_skips_the_times_at_which_a_run_is_active_on_Sqlite() => CheckScheduleAsync(postgres: false);
+
+    [SkippableFact]
+    public Task A_schedule_skips_the_times_at_which_a_run_is_active_on_PostgreSql()
+    {
+        PostgresTestDatabase.RequireServer();
+        return CheckScheduleAsync(postgres: true);
+    }
+
+    private static async Task CheckScheduleAsync(bool postgres)
+    {
+        await using var host = await Host.StartAsync(postgres, WithActivationStrategy(ExecutableOf("job", "job", Sequence("sequence",
+            Node("start", Types.Timer, [Literal("Interval", "PT1S", "String")]),
+            Node("wait", Types.Event, [Literal("EventName", "Continue", "String")]))), "Singleton"));
+
+        var occurrences = await host.WaitForOccurrencesAsync(rows => rows.Count(row => row.Skipped) >= 2);
+        var first = Assert.Single(occurrences, row => row.Run is not null).Run!;
+        Assert.True(await host.HasLiveExecutableAsync("job"));
+
+        await host.EndAsync(first);
+
+        // A skipped time is not made up for: the next run belongs to a later one.
+        var skipped = occurrences.Where(row => row.Skipped).Select(row => row.Id).ToHashSet();
+        occurrences = await host.WaitForOccurrencesAsync(rows => rows.Any(row => row.Run is not null && row.Run != first));
+        Assert.All(occurrences.Where(row => skipped.Contains(row.Id)), row => Assert.True(row.Skipped));
+    }
+
+    [Fact]
     public async Task A_workflow_that_an_HTTP_request_starts_cannot_need_a_correlation_id()
     {
         await using var host = await Host.StartAsync(false);
@@ -177,6 +205,8 @@ public sealed class WorkflowActivationStrategyTests
             KernelRuntimeFixture.Add(services, stores.Provider, stores.Runtime);
             new WorkflowsRuntimeKernelHostingFeature
                 { Provider = stores.Provider, SqlitePath = stores.FoundationPath, PostgresConnectionString = stores.Foundation }.ConfigureServices(services);
+            new Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(services);
+            new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
             var kernel = new WorkflowsRuntimeKernelFeature();
             kernel.ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);
@@ -199,6 +229,7 @@ public sealed class WorkflowActivationStrategyTests
             var host = new Host(await KernelTestStores.CreateAsync(postgres, CancellationToken.None));
             await using (var scope = await host.OpenScopeAsync())
                 await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(host._deadline.Token);
+            await host._shell.PreparePublicationsAsync(host._deadline.Token);
             foreach (var workflow in workflows)
             {
                 var published = await host.PublishAsync(workflow);
@@ -249,6 +280,23 @@ public sealed class WorkflowActivationStrategyTests
         {
             while ((await Runs.GetAsync(new(run), _deadline.Token)).Run?.View.Header.EndedAt is null) await Task.Delay(20, _deadline.Token);
         }
+
+        internal async Task<IReadOnlyList<(string Id, string? Run, bool Skipped)>> WaitForOccurrencesAsync(
+            Func<IReadOnlyList<(string Id, string? Run, bool Skipped)>, bool> until)
+        {
+            while (true)
+            {
+                await using var scope = await OpenScopeAsync();
+                var rows = (await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().KernelScheduleOccurrences.AsNoTracking().ToListAsync(_deadline.Token))
+                    .Select(row => (row.Id, row.ActorReference, row is { ActorReference: null, RetiredAtUtcTicks: not null })).ToList();
+                if (until(rows)) return rows;
+                await Task.Delay(50, _deadline.Token);
+            }
+        }
+
+        /// <summary>Whether the engine itself knows of a run that still needs this executable.</summary>
+        internal ValueTask<bool?> HasLiveExecutableAsync(string executable) => _services.GetRequiredService<KernelShellStorage>()
+            .BindPreparedStartQualification(EmbeddedTenant.Bind(Scope.Value)).HasLiveExecutableAsync(executable, _deadline.Token);
 
         internal async Task DeleteFinishedRunsAsync()
         {

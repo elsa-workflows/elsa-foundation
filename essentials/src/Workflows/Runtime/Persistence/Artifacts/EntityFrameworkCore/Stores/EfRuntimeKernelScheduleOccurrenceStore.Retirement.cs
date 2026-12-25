@@ -83,7 +83,7 @@ internal sealed partial class EfRuntimeKernelScheduleOccurrenceStore
 
     private static bool MatchesOccurrence(RuntimeKernelScheduleOccurrenceEntity row, string scope, RuntimeKernelScheduleOccurrence occurrence)
     {
-        if (row.RetiredAtUtcTicks is null) return Read(row, scope) == occurrence;
+        if (!HasReceipt(row)) return Read(row, scope) == occurrence;
         var retired = ReadRetired(row, scope);
         return MatchesRetired(row, retired, occurrence);
     }
@@ -91,7 +91,7 @@ internal sealed partial class EfRuntimeKernelScheduleOccurrenceStore
     private static bool MatchesAcceptedAttempt(RuntimeKernelScheduleOccurrenceEntity row, string scope,
         RuntimeKernelScheduleOccurrence candidate, RuntimeKernelScheduleOccurrence origin)
     {
-        if (row.RetiredAtUtcTicks is null)
+        if (!HasReceipt(row))
         {
             var accepted = Read(row, scope);
             return accepted == candidate || accepted == origin || MatchesOrigin(accepted.Origin, origin);
@@ -100,6 +100,9 @@ internal sealed partial class EfRuntimeKernelScheduleOccurrenceStore
         return MatchesRetired(row, retired, candidate) || MatchesRetired(row, retired, origin) ||
             MatchesOrigin(retired.Origin, origin) && MatchesAcceptanceTime(row.AcceptedAtUtcTicks, origin, retired.AttemptDeadlineUtcTicks);
     }
+
+    // A skipped occurrence is retired too, but had no run, and keeps its accepted content.
+    private static bool HasReceipt(RuntimeKernelScheduleOccurrenceEntity row) => row is { ActorReference: not null, RetiredAtUtcTicks: not null };
 
     private static bool MatchesOrigin(RuntimeKernelScheduleOccurrenceOrigin? link, RuntimeKernelScheduleOccurrence origin) =>
         link is not null && link.TenantId == origin.Scope.TenantId && link.Fingerprint == IntentFingerprint(origin);
