@@ -57,7 +57,7 @@ internal static class PostgresHeldStartChecks
         var behavior = 0;
         var scope = EmbeddedTenant.Bind("held-start");
         var edge = protectedStarts
-            ? PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, Node, actor.Type, ProtectAsync)
+            ? PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type, protectRootStart: ProtectAsync)
             : PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type);
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, edge, cancellationToken: stop);
         var requests = foundation.Requests ?? throw new InvalidOperationException("A reply node opens held requests.");
@@ -69,8 +69,8 @@ internal static class PostgresHeldStartChecks
             "a node is refused the held callers of another node");
         var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(20) };
         await using var service = protectedStarts
-            ? PostgresPreviewHostedService.CreateWithAuxiliaryActor(Open, Node, actor, new Kernel.WorkflowActor.ScheduleActor(),
-                message => escalated.TrySetResult(message), loop, requests: requests)
+            ? new PostgresPreviewHostedService(Open, Node, actor, message => escalated.TrySetResult(message), loop, requests: requests,
+                auxiliaryActor: new Kernel.WorkflowActor.ScheduleActor())
             : new PostgresPreviewHostedService(Open, Node, actor, message => escalated.TrySetResult(message), loop, requests: requests)
                 { ObserveReplies = _ => witness! };
         PendingRootStart? oneWayOffer = null;

@@ -1,3 +1,5 @@
+using Kernel.Foundation.InMemory;
+
 namespace Kernel.Native.Run;
 
 internal static class ParkR12Checks

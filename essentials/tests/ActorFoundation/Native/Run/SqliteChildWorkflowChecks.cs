@@ -269,7 +269,7 @@ internal static class SqliteChildWorkflowChecks
 
             SqliteEmbeddedHostedService StartService(SqliteEmbeddedFoundation host) => (protection is null
                 ? host.CreateHostedService(model, Escalate, loop, fenceInBatch)
-                : host.CreateHostedServiceWithChildBirthProtection(model, protection.ProtectAsync, Escalate, options: loop, fenceInBatch: fenceInBatch)).WithJobs(tenant.Tenant, model);
+                : host.CreateHostedService(model, Escalate, loop, fenceInBatch, protectChildBirths: protection.ProtectAsync)).WithJobs(tenant.Tenant, model);
 
             SqliteEmbeddedFoundation OpenFoundation(string node) => new(path, node, model.Type);
 

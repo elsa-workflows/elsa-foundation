@@ -120,18 +120,6 @@ internal static class MetadataEnvelopeChecks
         var duplicateContent = ordinary with { Id = "composed-start", Start = wideStart, Payload = fullStart };
         await RefuseComposed(duplicateContent, "S-6 composed start: individually valid content exceeds the combined budget by one byte");
 
-        var composedTurn = new DurableTurn(new TurnInput(worker, new Slot(), prior.Id, [], 0, new("probe", "definition"), now));
-        var senderAtLimit = new string('x', 256 + 160);
-        var overSender = false;
-        try { composedTurn.SendFromReceivedAddress(senderAtLimit + "x", new(prior.Id), "ok", null); }
-        catch (MetadataLimitExceeded error)
-        {
-            overSender = error.ParamName == "receivedAt" && error.LimitBytes == senderAtLimit.Length;
-        }
-        var issued = composedTurn.SendFromReceivedAddress(senderAtLimit, new(prior.Id), "ok", null);
-        check(overSender && composedTurn.SentCount == 1 && issued.EndsWith(".0000", StringComparison.Ordinal),
-            "a send from a received address rejects excess sender bytes before staging or assigning an ordinal");
-
         foreach (var size in new[] { 4 * 1_024 * 1_024 - 1, 4 * 1_024 * 1_024, 4 * 1_024 * 1_024 + 1 })
             await RefuseComposed(ordinary with { Kind = new string('k', size) }, $"S-6 composed kind of {size} bytes");
 

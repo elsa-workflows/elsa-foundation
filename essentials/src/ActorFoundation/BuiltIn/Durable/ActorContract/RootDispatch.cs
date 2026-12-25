@@ -485,7 +485,7 @@ internal sealed partial class ActorAdapter
             Durable.FoundationRootCreator.IsGeneratedReference(creator.Id["event/".Length..]));
 
     private bool SupportsExplicitRootReply(Durable.TurnOutcome outcome) =>
-        outcome.Replied is [var reply] && reply is { FromFoundation: true, Rpc: false } &&
+        outcome.Replied is [var reply] && reply is { FromFoundation: true } &&
         outcome.Consumed is [var delivery] && HasPublicEventReplyRoute(delivery) &&
         reply.Message == delivery.Message.InboxKey && reply.Route == delivery.ReplyRoute;
 
