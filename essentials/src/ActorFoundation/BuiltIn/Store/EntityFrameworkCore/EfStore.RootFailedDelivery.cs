@@ -134,11 +134,4 @@ public sealed partial class EfStore
     }
 
     private sealed record SkippedEventWait(string Reference, string Wait);
-
-    internal static async Task ClearSkippedParkEventsAsync(KernelDb db, string reference, CancellationToken token)
-    {
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "elsa_engine_park_skipped_event" WHERE "Reference" = {reference}
-            """, token);
-    }
 }

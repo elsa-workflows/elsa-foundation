@@ -91,7 +91,7 @@ public sealed partial class EfStore
             _ => PostgresRootAdmission.IsOperatorOccurrence(new(row.Id, row.InboxScope))
                 ? db.Database.IsSqlite()
                     ? PostgresRootAdmission.DecodeOperator(row, reference,
-                        terminateThenDelete: true, retentionDeletes: true, operatorReplies: true, parkedTerminate: true,
+                        terminateThenDelete: true, operatorReplies: true, parkedTerminate: true,
                         parkRecovery: true, composedRecovery: true,
                         failedDeliveryRecovery: true)
                     : PostgresRootAdmission.DecodeOperator(row, reference)

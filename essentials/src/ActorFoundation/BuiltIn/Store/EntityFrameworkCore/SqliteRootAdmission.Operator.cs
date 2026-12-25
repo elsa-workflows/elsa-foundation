@@ -10,15 +10,12 @@ internal sealed partial class SqliteRootAdmission
     internal static async Task<FoundationReadCursor> ReadSelectionCursorAsync(KernelDb db, CancellationToken token) =>
         new(HMACSHA256.HashData(await ReadRootIssuerKeyAsync(db, token), "elsa-preview/journal-cursor/1"u8));
 
-    internal Task<Contract.Admission> RetentionDeleteAsync(string tenant, Contract.ActorRef reference, string selection, CancellationToken token) =>
-        OperateAsync(tenant, reference, "", Kinds.Delete, selection, null, null, token, retentionDelete: true);
-
     internal async Task<Contract.Admission> OperateAsync(string tenant, Contract.ActorRef reference, string operation, string kind,
-        string selection, long? due, TimeSpan? keepFor, CancellationToken token, bool thenDelete = false, bool retentionDelete = false,
+        string selection, long? due, TimeSpan? keepFor, CancellationToken token, bool thenDelete = false,
         HeldRootRequest? reply = null, RootAdmissionPressure.Attempt? reserved = null, bool retryFailedDelivery = false)
     {
-        if (!FoundationRootCreator.IsGeneratedReference(reference.Id) || !retentionDelete && !FoundationMetadataLimits.IsOutsideMessageId(operation) ||
-            kind is not (Kinds.Terminate or Kinds.Delete or Kinds.Recover) || thenDelete && kind != Kinds.Terminate || retentionDelete && kind != Kinds.Delete)
+        if (!FoundationRootCreator.IsGeneratedReference(reference.Id) || !FoundationMetadataLimits.IsOutsideMessageId(operation) ||
+            kind is not (Kinds.Terminate or Kinds.Delete or Kinds.Recover) || thenDelete && kind != Kinds.Terminate)
             return new(Contract.AdmissionOutcome.Refused);
         var windows = OperatorWindows(deduplicationWindow, keepFor);
         var deletion = kind == Kinds.Delete;
@@ -26,30 +23,26 @@ internal sealed partial class SqliteRootAdmission
         if (recover && (due is not null || reply is not null))
             return new(Contract.AdmissionOutcome.Refused);
         var replyAddress = reply?.Address;
-        if (reply is not null && (!reply.IsOpen || reply.Tenant != tenant || due is not null || retentionDelete ||
+        if (reply is not null && (!reply.IsOpen || reply.Tenant != tenant || due is not null ||
             !PostgresRootAdmission.ValidOperatorReply(replyAddress!, reply.Caller.Deadline)))
             return new(Contract.AdmissionOutcome.Refused);
-        using var localAttempt = retentionDelete || reserved is not null ? null : pressure?.Begin(tenant, RootAdmissionPressure.Operator(kind));
+        using var localAttempt = reserved is not null ? null : pressure?.Begin(tenant, RootAdmissionPressure.Operator(kind));
         var attempt = reserved ?? localAttempt;
         return await WriteAsync<Contract.Admission>(async (db, now, ct) =>
         {
             if (retryFailedDelivery && (!recover)) return new(Contract.AdmissionOutcome.Refused);
             var cursor = await ReadSelectionCursorAsync(db, ct);
             var terminal = deletion ? RootSelection.OpenTerminal(cursor, selection, tenant, reference.Id) : null;
-            var park = terminal is null && !retentionDelete ? RootSelection.OpenPark(cursor, selection, tenant, reference.Id) : null;
+            var park = terminal is null ? RootSelection.OpenPark(cursor, selection, tenant, reference.Id) : null;
             if (park is not { Revision: > 0, At: > 0 } && (recover || (deletion ? terminal is not { Revision: > 0 }
                 : !RootSelection.MatchesRunning(cursor, selection, tenant, reference.Id))))
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection);
-            var target = await ReadTargetAsync(db, tenant, reference.Id, ct, includeRetentionHeader: retentionDelete);
+            var target = await ReadTargetAsync(db, tenant, reference.Id, ct);
             if (target is null)
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection);
             if (reply is not null && reply.Caller.Deadline <= now)
                 throw new PostgresRootAdmission.OperatorReplyExpired();
-            var policy = retentionDelete
-                ? await EfStore.ReadRetentionAdmissionPolicyAsync(db, tenant, now, ct) : null;
-            var idKey = retentionDelete
-                ? PostgresRootAdmission.RetentionOperationFor(tenant, reference.Id, 1, terminal!, policy?.Policy.Revision) : operation;
-            var digest = PostgresRootAdmission.OperatorDigest(idKey, retryFailedDelivery ? park : null);
+            var digest = PostgresRootAdmission.OperatorDigest(operation, retryFailedDelivery ? park : null);
             var prior = await db.Database.SqlQuery<string>($"""
                 SELECT "Reference" AS "Value" FROM "elsa_engine_operator_receipt"
                 WHERE "Tenant" = {tenant} AND "Operation" = {digest} AND "Until" >= {now}
@@ -61,8 +54,7 @@ internal sealed partial class SqliteRootAdmission
                     thenDelete && target.Terminal && await MatchesTerminalAsync(db, tenant, reference.Id, target, null, ct);
             var failed = retryFailedDelivery && eligible && prior is null
                 ? await EfStore.ReadFailedParkDeliveryAsync(db, tenant, reference.Id, park!, ct) : null;
-            if (prior is not null || !eligible || retryFailedDelivery && failed is null || policy is not null && (target.Status is not { } status ||
-                !policy.Allows(target.Header, (InstanceStatus)status, terminal!.At)))
+            if (prior is not null || !eligible || retryFailedDelivery && failed is null)
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection);
             attempt?.RequireCapacity();
             if (reply is not null && await EfStore.SqliteHeldOperatorCapacityReachedAsync(db, target.Actor, target.Partition, ct))
@@ -75,8 +67,8 @@ internal sealed partial class SqliteRootAdmission
                 VALUES ({tenant}, {digest}, {reference.Id}, {until})
                 ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = excluded."Reference", "Until" = excluded."Until"
                 """, ct));
-            var (id, header) = PostgresRootAdmission.EncodeOperator(reference.Id, idKey, digest, 1, kind, due,
-                terminal, thenDelete: thenDelete, retentionDelete: retentionDelete, replyAddress: replyAddress,
+            var (id, header) = PostgresRootAdmission.EncodeOperator(reference.Id, operation, digest, 1, kind, due,
+                terminal, thenDelete: thenDelete, replyAddress: replyAddress,
                 park: park, window: park is null ? null : windows.ParkMs, failedDeliveryProof: failed?.Proof);
             await EnqueueAsync(db, target.Actor, target.Partition, id, InboxKey.FoundationOccurrenceScope, kind,
                 header, null, due, until, replyTo: replyAddress, token: ct);

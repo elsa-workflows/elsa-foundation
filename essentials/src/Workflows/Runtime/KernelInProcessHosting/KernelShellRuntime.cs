@@ -139,7 +139,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
         var handlers = new KernelJobHandlers(scopes, persistenceScope, tenant, serving, model, actor, auxiliary);
-        _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, retention.Window, Environment.FailFast, logs,
+        _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, Environment.FailFast, logs,
             new(handlers, [tenant, testTenant], jobs.PerHost, jobs.PerWorkflow, queue.Changed)));
         await _owner.StartAsync(token);
         Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
@@ -147,12 +147,10 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         Volatile.Write(ref _testStarts, storage.BindPublishedStarts(testTenant));
         if (preparedStandaloneStarts) Volatile.Write(ref _standaloneStarts, storage.BindPreparedStartQualification(tenant));
         Volatile.Write(ref _publishedInlineStarts, new(inline, model));
-        var pass = new RetentionPass(Foundation.Reads, WorkflowActor.ActorType, retention.Window, Foundation.AdmitRetentionDelete,
-            (scope, runs, token) => KernelRetentionWorker.WaitUntilDeletedAsync(Foundation.Reads, scope, runs, token));
-        var worker = new KernelRetentionWorker(pass, tenant,
+        var worker = new KernelRetentionWorker(Foundation.RetentionPolicies, actor, tenant,
             token => retention.InitializeAsync(Foundation.RetentionPolicies, token),
             token => retention.RefreshAsync(Foundation.RetentionPolicies, token),
-            retention.Unavailable, logs.CreateLogger<KernelRetentionWorker>());
+            retention.Unavailable, clock, logs.CreateLogger<KernelRetentionWorker>());
         var maintenanceToken = _maintenanceStop.Token;
         List<Task> maintenance = [Task.Run(() => worker.RunAsync(maintenanceToken))];
         if (Foundation.Reads is IActorCommittedRetirementReads retirements)

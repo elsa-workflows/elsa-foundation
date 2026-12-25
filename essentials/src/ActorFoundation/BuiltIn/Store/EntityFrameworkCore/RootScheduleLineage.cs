@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
-/// <summary>Occurrence membership begins with an actor's durable birth and settles with its retirement tombstone.</summary>
+/// <summary>Occurrence membership begins with an actor's durable birth and settles with its retirement.</summary>
 internal static class RootScheduleLineage
 {
     internal static async Task<bool> BindChildrenAsync(KernelDb db, string tenant, string parentReference,
@@ -16,16 +16,6 @@ internal static class RootScheduleLineage
 
         return await RootScheduleStatements.For(db).InsertLineageChildrenAsync(db, tenant, parent.RootReference, childReferences, token) ==
             childReferences.Length;
-    }
-
-    internal static async Task<bool> MarkRetiredAsync(KernelDb db, string tenant, string reference, string actor, int partition,
-        long position, CancellationToken token)
-    {
-        var member = await ReadMemberAsync(db, tenant, reference, token);
-        if (member is null) return true;
-        if (member.Retired) return false;
-
-        return await RootScheduleStatements.For(db).RetireLineageMemberAsync(db, tenant, reference, actor, partition, position, token) == 1;
     }
 
     private static async Task<RootScheduleStatements.LineageMember?> ReadMemberAsync(KernelDb db, string tenant, string reference,

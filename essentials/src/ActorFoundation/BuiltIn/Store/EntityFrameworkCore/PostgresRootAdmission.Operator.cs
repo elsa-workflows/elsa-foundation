@@ -14,8 +14,6 @@ internal sealed partial class PostgresRootAdmission
     internal const string OperatorPrefix = "!kernel-operator/1:";
     internal const string HeldOperatorPrefix = "!kernel-held-operator/1:";
     internal const string TerminateThenDeletePrefix = "!kernel-operator/2:";
-    internal const string RetentionDeletePrefix = "!kernel-operator/3:";
-    private const string RetentionOperationPrefix = "~retention-";
     private sealed record StoredOperator(string Reference, string Operation, long Creation, string Kind,
         [property: JsonRequired] bool ExplicitZeroDue)
     {
@@ -37,22 +35,9 @@ internal sealed partial class PostgresRootAdmission
     internal const string OperatorOccurrencePrefix = "operator/";
     internal static bool IsStoredOperator(string? header) => header is not null &&
         (header.StartsWith(OperatorPrefix, StringComparison.Ordinal) || header.StartsWith(TerminateThenDeletePrefix, StringComparison.Ordinal) ||
-         header.StartsWith(RetentionDeletePrefix, StringComparison.Ordinal) || header.StartsWith(HeldOperatorPrefix, StringComparison.Ordinal));
+         header.StartsWith(HeldOperatorPrefix, StringComparison.Ordinal));
     internal static bool IsOperatorOccurrence(InboxKey key) => key.Scope == InboxKey.FoundationOccurrenceScope && key.Match is null &&
         key.Id.StartsWith(OperatorOccurrencePrefix, StringComparison.Ordinal);
-
-    // The trusted retention pass has no public operation id. Qualification derives it from the authenticated mark.
-    internal async ValueTask<Contract.Admission> AdmitRetentionDeleteAsync(Contract.BoundScope scope, Contract.ActorRef actor,
-        string selection, CancellationToken token)
-    {
-        var receipt = await AdmitRootOperatorAsync(scope.Tenant, actor.Id, "", Kinds.Delete, null, null, token, selection, retentionDelete: true);
-        return receipt switch
-        {
-            { Duplicate: true } => new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(receipt.Reference)),
-            { Duplicate: false } => new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(receipt.Reference)),
-            _ => new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection)
-        };
-    }
 
     internal sealed record OperatorReply(string Address, long Deadline);
     internal sealed class OperatorReplyExpired : Exception;
@@ -60,13 +45,13 @@ internal sealed partial class PostgresRootAdmission
     internal const int HeldReplyLimit = 64;
 
     internal async Task<Receipt?> AdmitRootOperatorAsync(string tenant, string reference, string operation, string kind, long? due,
-        TimeSpan? keepFor, CancellationToken token, string? selection = null, bool thenDelete = false, bool retentionDelete = false,
+        TimeSpan? keepFor, CancellationToken token, string? selection = null, bool thenDelete = false,
         OperatorReply? reply = null, bool requireExactTarget = false, bool retryFailedDelivery = false)
     {
-        if (kind is not (Kinds.Suspend or Kinds.Resume or Kinds.Terminate or Kinds.Delete or Kinds.Recover) || !retentionDelete && !FoundationMetadataLimits.IsOutsideMessageId(operation))
+        if (kind is not (Kinds.Suspend or Kinds.Resume or Kinds.Terminate or Kinds.Delete or Kinds.Recover) || !FoundationMetadataLimits.IsOutsideMessageId(operation))
             throw new ArgumentException("Expected a one-way exact-root operator command.");
         var windows = RootAdmissionWire.OperatorWindows(deduplicationWindow, keepFor);
-        using var attempt = retentionDelete ? null : pressure?.Begin(tenant, RootAdmissionPressure.Operator(kind));
+        using var attempt = pressure?.Begin(tenant, RootAdmissionPressure.Operator(kind));
         await using var db = create();
         var statements = RootAdmissionStatements.For(db);
         var recover = kind == Kinds.Recover;
@@ -74,27 +59,23 @@ internal sealed partial class PostgresRootAdmission
         if (retryFailedDelivery && (!recover)) return null;
         if (recover && (due is not null || reply is not null)) return null;
         var deletion = kind == Kinds.Delete;
-        if (thenDelete && (kind != Kinds.Terminate) ||
-            retentionDelete && (!deletion)) return null;
+        if (thenDelete && kind != Kinds.Terminate) return null;
         var selected = deletion || recover || kind == Kinds.Terminate;
-        if (reply is not null && (!selected || retentionDelete ||
-            !ValidOperatorReply(reply.Address, reply.Deadline))) return null;
+        if (reply is not null && (!selected || !ValidOperatorReply(reply.Address, reply.Deadline))) return null;
         if (selected != (selection is not null)) return null;
 
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, token);
         FoundationTerminalStamp? terminal = null;
         FoundationParkMark? park = null;
-        EfStore.RetentionAdmissionPolicy? retentionPolicy = null;
         if (selected)
         {
             await statements.LockFormatAsync(db, token);
-            if (retentionDelete) retentionPolicy = await EfStore.ReadRetentionAdmissionPolicyAsync(db, tenant, now: null, token);
             var cursor = await ReadCursorAsync(db, token);
             if (deletion)
             {
                 terminal = RootSelection.OpenTerminal(cursor, selection, tenant, reference);
                 // S5b-3b: in a parked-operator set a Delete may name the root's Park instead of its terminal mark.
-                if (terminal is null && !retentionDelete &&
+                if (terminal is null &&
                     RootSelection.OpenPark(cursor, selection, tenant, reference) is { Revision: > 0, At: > 0 } parkedDelete)
                     park = parkedDelete;
                 else if (terminal is not { Revision: > 0 }) return null;
@@ -120,10 +101,6 @@ internal sealed partial class PostgresRootAdmission
             await tx.RollbackAsync(token);
             return null;
         }
-        if (retentionDelete)
-        {
-            operation = RetentionOperationFor(tenant, reference, address.Creation, terminal!, retentionPolicy?.Policy.Revision);
-        }
         var digest = OperatorDigest(operation, retryFailedDelivery ? park : null);
 
         Task<string?> LiveReceiptAsync() => statements.ReadOperatorReceiptAsync(db, tenant, digest, liveOnly: true, token);
@@ -141,10 +118,8 @@ internal sealed partial class PostgresRootAdmission
 
         // Lock the selected checkpoint before reading its receipt. If the command already
         // ended this actor, the receipt committed before the owner could consume it.
-        var terminalTarget = terminal is null ? null :
-            await statements.LockDeleteSelectionAsync(db, address, tenant, reference, terminal, retentionDelete, token);
-        var exactTerminal = terminalTarget is not null &&
-            (retentionPolicy is null || retentionPolicy.Allows(terminalTarget.Header, terminalTarget.Status, terminal!.At));
+        var exactTerminal = terminal is not null &&
+            await statements.LockDeleteSelectionAsync(db, address, tenant, reference, terminal, token);
         // S5b-2: a Terminate, or a Delete, that names the Park is refused while its Park is being cleared.
         var exactPark = park is not null && address.Creation == 1 &&
             await statements.LockParkSelectionAsync(db, address, tenant, reference, park, recover, token) &&
@@ -196,7 +171,7 @@ internal sealed partial class PostgresRootAdmission
         }
         var replyAddress = reply?.Address;
         var (id, header) = EncodeOperator(reference, operation, digest, address.Creation, kind, due, terminal, park,
-            park is not null ? windows.ParkMs : null, thenDelete, retentionDelete, replyAddress, failed?.Proof);
+            park is not null ? windows.ParkMs : null, thenDelete, replyAddress, failed?.Proof);
         if (await statements.EnqueueOperatorAsync(db, new(id, actor.Partition, address.Id, kind, header, due ?? 0, until.Value, replyAddress), token) != 1) return null;
         db.InboxWrites.Add(actor.Partition);
         await CommitAsync(db, tx, token);
@@ -206,10 +181,10 @@ internal sealed partial class PostgresRootAdmission
 
     internal static (string Id, string Header) EncodeOperator(string reference, string operation, string digest, long creation,
         string kind, long? due, FoundationTerminalStamp? terminal = null, FoundationParkMark? park = null, long? window = null,
-        bool thenDelete = false, bool retentionDelete = false, string? replyAddress = null, string? failedDeliveryProof = null)
+        bool thenDelete = false, string? replyAddress = null, string? failedDeliveryProof = null)
     {
         var occurrence = $"{OperatorOccurrencePrefix}{reference}/{digest}/{Guid.NewGuid():N}";
-        var prefix = retentionDelete ? RetentionDeletePrefix : thenDelete ? TerminateThenDeletePrefix : OperatorPrefix;
+        var prefix = thenDelete ? TerminateThenDeletePrefix : OperatorPrefix;
         var header = (replyAddress is null ? "" : HeldOperatorPrefix) + prefix +
             DurableKeyJson.Write(new StoredOperator(reference, operation, creation, kind, due == 0)
             {
@@ -221,12 +196,6 @@ internal sealed partial class PostgresRootAdmission
     internal static string OperatorDigest(string operation, FoundationParkMark? retryPark) =>
         FoundationRootCreator.OperationDigest(retryPark is null ? operation :
             DurableKeyJson.Write(new { Operation = operation, Retry = retryPark }));
-
-    internal static string RetentionOperationFor(string tenant, string reference, long creation, FoundationTerminalStamp terminal,
-        long? policyRevision = null) =>
-        RetentionOperationPrefix + FoundationRootCreator.OperationDigest(policyRevision is { } revision
-            ? DurableKeyJson.Write(new { tenant, reference, Creation = creation, Mark = terminal, PolicyRevision = revision })
-            : DurableKeyJson.Write(new { tenant, reference, Creation = creation, Mark = terminal }));
 
     // The next control of an open clearing: the Terminate's, or the Delete's, kind, operation and Park mark under a fresh occurrence.
     internal static (string Id, string Header) ClearControl(string reference, string operation, string kind, FoundationParkMark park,
@@ -247,10 +216,10 @@ internal sealed partial class PostgresRootAdmission
 
     internal static Message DecodeOperator(MessageEntity row, string reference) =>
         DecodeOperator(row, reference, true,
-            true, true, true, true, true, true);
+            true, true, true, true, true);
 
     internal static Message DecodeOperator(MessageEntity row, string reference, bool terminateThenDelete,
-        bool retentionDeletes = false, bool operatorReplies = false, bool parkRecovery = false, bool parkedTerminate = false,
+        bool operatorReplies = false, bool parkRecovery = false, bool parkedTerminate = false,
         bool composedRecovery = false, bool failedDeliveryRecovery = false)
     {
         if (!IsOperatorOccurrence(new(row.Id, row.InboxScope)) || !IsStoredOperator(row.Start) ||
@@ -261,14 +230,14 @@ internal sealed partial class PostgresRootAdmission
         if (held != (row.ReplyTo is not null) || held && (!operatorReplies || !ValidOperatorReply(row.ReplyTo!) ||
             row.Kind is not (Kinds.Terminate or Kinds.Delete)))
             throw new StoreException(Failure.Definite, "Unexpected stored operator reply route.");
-        var (header, thenDelete, retentionDelete) = ReadOperatorHeader(row.Start!, reference, row.Id, row.Kind, row.Due,
-            held, terminateThenDelete, retentionDeletes, parkedTerminate, parkRecovery && !composedRecovery, failedDeliveryRecovery);
+        var (header, thenDelete) = ReadOperatorHeader(row.Start!, reference, row.Id, row.Kind, row.Due,
+            held, terminateThenDelete, parkedTerminate, parkRecovery && !composedRecovery, failedDeliveryRecovery);
         var suffix = row.Id.LastIndexOf('/');
         return FoundationIngressAddress.Occurrence(header.Operation, row.Id[..suffix], row.Id[(suffix + 1)..],
             new(row.Target), header.Creation, row.Kind, null, row.Due != 0 || header.ExplicitZeroDue ? row.Due : null, until, row.ReplyTo, new(null)
             {
                 QualifiedTerminal = header.Terminal, DeleteTarget = thenDelete ? reference : null,
-                RootThenDelete = thenDelete, RetentionDelete = retentionDelete, RootHeldReply = held,
+                RootThenDelete = thenDelete, RootHeldReply = held,
                 RecoverMode = row.Kind == Kinds.Recover
                     ? header.FailedDeliveryProof is not null ? ParkRecoveryMode.Retry : ParkRecoveryMode.Resume
                     : null,
@@ -287,8 +256,8 @@ internal sealed partial class PostgresRootAdmission
         var held = wire!.StartsWith(HeldOperatorPrefix, StringComparison.Ordinal);
         if (held != hasReply || held && (kind is not (Kinds.Terminate or Kinds.Delete)))
             throw new StoreException(Failure.Definite, "Unexpected stored operator reply route.");
-        var (header, _, _) = ReadOperatorHeader(wire, reference, occurrence, kind, due, held,
-            true, true, true,
+        var (header, _) = ReadOperatorHeader(wire, reference, occurrence, kind, due, held,
+            true, true,
             false, true);
         return (header.Operation, kind, due != 0 || header.ExplicitZeroDue ? due : null);
     }
@@ -303,14 +272,13 @@ internal sealed partial class PostgresRootAdmission
             _ => false
         };
 
-    private static (StoredOperator Header, bool ThenDelete, bool RetentionDelete) ReadOperatorHeader(string framing,
-        string reference, string occurrence, string kind, long due, bool held, bool terminateThenDelete, bool retentionDeletes,
+    private static (StoredOperator Header, bool ThenDelete) ReadOperatorHeader(string framing,
+        string reference, string occurrence, string kind, long due, bool held, bool terminateThenDelete,
         bool parkedTerminate, bool standaloneRecovery, bool failedDeliveryRecovery)
     {
         var wire = held ? framing[HeldOperatorPrefix.Length..] : framing;
         var thenDelete = wire.StartsWith(TerminateThenDeletePrefix, StringComparison.Ordinal);
-        var retentionDelete = wire.StartsWith(RetentionDeletePrefix, StringComparison.Ordinal);
-        var prefix = retentionDelete ? RetentionDeletePrefix : thenDelete ? TerminateThenDeletePrefix : OperatorPrefix;
+        var prefix = thenDelete ? TerminateThenDeletePrefix : OperatorPrefix;
         if (!wire.StartsWith(prefix, StringComparison.Ordinal))
             throw new StoreException(Failure.Definite, "Unexpected stored operator framing.");
         StoredOperator? header;
@@ -322,20 +290,19 @@ internal sealed partial class PostgresRootAdmission
         if (header is not { Operation.Length: > 0 } || header.Reference != reference || header.Creation != 1 || header.Kind != kind ||
             (kind == Kinds.Delete && !(parkedTerminate && header.Park is not null) ? header.Terminal is not { Revision: > 0 } : header.Terminal is not null) ||
             (kind == Kinds.Recover ? header.Park is not { Revision: > 0, At: > 0 } || header.Window is not >= 0 || due != 0 || header.ExplicitZeroDue ||
-                held || thenDelete || retentionDelete
+                held || thenDelete
             : kind is (Kinds.Terminate or Kinds.Delete) && parkedTerminate && header.Park is not null
-                ? header.Park is not { Revision: > 0, At: > 0 } || header.Window is not >= 0 || thenDelete && !terminateThenDelete || retentionDelete ||
+                ? header.Park is not { Revision: > 0, At: > 0 } || header.Window is not >= 0 || thenDelete && !terminateThenDelete ||
                     header.Clear is false || header.Clear == true && (held || header.ExplicitZeroDue)
             : header.Park is not null || header.Window is not null) ||
             header.Clear is not null && (kind is not (Kinds.Terminate or Kinds.Delete) || header.Park is null || !parkedTerminate) ||
             thenDelete && (!terminateThenDelete || kind != Kinds.Terminate) ||
-            retentionDelete && (!retentionDeletes || kind != Kinds.Delete || held) ||
             header.FailedDeliveryProof is { } proof && (!failedDeliveryRecovery || kind != Kinds.Recover || !FoundationRootCreator.IsGeneratedReference(proof)) ||
             header.ExplicitZeroDue && due != 0 || !MatchesDirectOccurrence(reference, header.Operation,
-                occurrence[OperatorOccurrencePrefix.Length..], retentionDelete,
+                occurrence[OperatorOccurrencePrefix.Length..],
                 admittedDigest: header.FailedDeliveryProof is not null ? OperatorDigest(header.Operation, header.Park) : null))
             throw new StoreException(Failure.Definite, "The operator occurrence differs from its bound reference and operation.");
-        return (header, thenDelete, retentionDelete);
+        return (header, thenDelete);
     }
 
     internal static bool ValidOperatorReply(string address, long? expectedDeadline = null) =>

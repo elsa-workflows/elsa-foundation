@@ -51,16 +51,16 @@ internal sealed partial class PostgresRootAdmissionStatements
             SELECT {InboxKey.FoundationOccurrenceScope}, {row.Id}, {row.Partition}, {row.Target}, {row.Kind}, {row.Header}, {row.Due}, {row.KeepUntil}, false, 0, 0, 0, {row.ReplyTo}
             """, token);
 
-    internal override Task<EfStore.RetentionAdmissionTarget?> LockDeleteSelectionAsync(KernelDb db, CreationAddress address,
-        string tenant, string reference, FoundationTerminalStamp mark, bool readHeader, CancellationToken token) =>
-        db.Database.SqlQuery<EfStore.RetentionAdmissionTarget>($"""
-            SELECT CASE WHEN {readHeader} THEN i."Header" END AS "Header", i."Status"
+    internal override async Task<bool> LockDeleteSelectionAsync(KernelDb db, CreationAddress address,
+        string tenant, string reference, FoundationTerminalStamp mark, CancellationToken token) =>
+        (await db.Database.SqlQuery<long>($"""
+            SELECT i."Revision" AS "Value"
             FROM "elsa_engine_actor" i
             WHERE i."Id" = {address.Id} AND i."Tenant" = {tenant} AND i."Reference" = {reference}
                 AND i."Status" <> {(int)InstanceStatus.Running} AND NOT i."Retired"
                 AND i."TerminalRevision" = {mark.Revision} AND i."TerminalAt" = {mark.At}
             FOR SHARE OF i
-            """).SingleOrDefaultAsync(token);
+            """).ToListAsync(token)).Count == 1;
 
     // The checkpoint stays shared-locked until the receipt and occurrence commit, so the Park cannot move underneath them.
     // A parked root carries no terminal mark until it ends.

@@ -1,38 +1,35 @@
+using System.Text.Json;
+
 namespace Kernel.EntityFramework;
 
 internal static partial class RootPublicEventPublications
 {
+    /// <summary>The most publications one pass cleans up.</summary>
+    internal const int CleanupPage = 100;
+
     internal sealed record CleanupKey(string Tenant, string Key, long Ordinal);
 
-    internal static Task<CleanupKey?> FindCleanupAsync(KernelDb db, long now, CancellationToken token) =>
+    internal static Task<List<CleanupKey>> FindCleanupAsync(KernelDb db, long now, CancellationToken token) =>
         PublicationStatements.For(db).FindCleanupAsync(db, now, token);
 
-    // The key lock or the SQLite writer serializes this expiry with registration. A registration
+    // The key locks or the SQLite writer serialize this expiry with registration. A registration
     // entitled to an event before its expiry keeps that payload until delivery or removal.
-    internal static async Task<bool> CleanupAsync(KernelDb db, CleanupKey target, long now, CancellationToken token)
+    internal static async Task<bool> CleanupAsync(KernelDb db, IReadOnlyCollection<CleanupKey> targets, long now, CancellationToken token)
     {
         var statements = PublicationStatements.For(db);
-        var expired = await statements.ReadCleanupAsync(db, target, now, token);
-        if (expired is null) return false;
-        if (expired.ClosedKeepUntil is { } closedKeepUntil)
-        {
-            await AdvanceRetentionAsync(db, target.Tenant, closedKeepUntil, token);
-            if (await statements.PruneLiveReceiptsAsync(db, expired.Occurrence, token) > 0)
-                return true;
-        }
+        var expired = await statements.ReadCleanupAsync(db, targets, now, token);
+        if (expired.Count == 0) return false;
+        var closing = expired.Where(publication => publication.ClosedKeepUntil is not null).GroupBy(publication => publication.Tenant);
+        foreach (var tenant in closing.OrderBy(tenant => tenant.Key, StringComparer.Ordinal))
+            await AdvanceRetentionAsync(db, tenant.Key, tenant.Max(publication => publication.ClosedKeepUntil!.Value), token);
 
-        if (await statements.PruneBoundTargetsAsync(db, target.Tenant, expired.Occurrence, token) > 0)
-            return true;
-
-        var rows = expired.ReceiptUntil >= now
-            ? await statements.CloseAsync(db, target, token)
-            : await statements.DeleteAsync(db, target, expired.Occurrence, token);
-        RequireWritten(rows >= 1);
+        // A publication with many deliveries takes several passes. It stays until its last delivery is gone.
+        var page = JsonSerializer.Serialize(expired.Select(publication =>
+            new object[] { publication.Tenant, publication.Key, publication.Ordinal, publication.Occurrence }));
+        await statements.PruneLiveReceiptsAsync(db, page, token);
+        await statements.PruneBoundTargetsAsync(db, page, token);
+        await statements.CloseAsync(db, page, now, token);
+        await statements.DeleteAsync(db, page, now, token);
         return true;
-    }
-
-    private static void RequireWritten(bool written)
-    {
-        if (!written) throw new StoreFormatException("The public event rows changed under the key lock during cleanup.");
     }
 }

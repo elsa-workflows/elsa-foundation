@@ -38,11 +38,11 @@ internal abstract partial class RootAdmissionStatements
     internal abstract Task<int> EnqueueOperatorAsync(KernelDb db, RootOperatorRow row, CancellationToken token);
 
     /// <summary>
-    /// The ended checkpoint a Delete selection names, locked shared until the transaction ends, or null. With
-    /// <paramref name="readHeader"/>, also its header.
+    /// Whether the root ended at exactly <paramref name="mark"/>. Its checkpoint then stays locked shared until the
+    /// transaction ends.
     /// </summary>
-    internal abstract Task<EfStore.RetentionAdmissionTarget?> LockDeleteSelectionAsync(KernelDb db, CreationAddress address,
-        string tenant, string reference, FoundationTerminalStamp mark, bool readHeader, CancellationToken token);
+    internal abstract Task<bool> LockDeleteSelectionAsync(KernelDb db, CreationAddress address,
+        string tenant, string reference, FoundationTerminalStamp mark, CancellationToken token);
 
     /// <summary>
     /// Whether the root's checkpoint is parked at exactly <paramref name="mark"/> (and not suspended, when

@@ -132,18 +132,6 @@ internal static class SqliteShippedInstallChecks
             UPDATE "elsa_engine_actor" SET "ParkClearing" = 'operation' WHERE "Id" = 'direct'
             """, token), "the Park clearing columns require the paired count and a parked root", CheckConstraint);
 
-        // Both roots are listed before they retire, so the retirement below must remove their rows (the writer's delete).
-        await ProjectRootsAsync();
-        Require(await db.Database.SqlQueryRaw<long>("""
-            SELECT COUNT(*) AS "Value" FROM "elsa_engine_actor_list" WHERE "Reference" IN ('atomic', 'parked')
-            """).SingleAsync(token) == 2, "the running and parked roots are listed before they retire");
-        await RetireAsync("atomic");
-        await RetireAsync("parked");
-        await ProjectRootsAsync();
-        Require(!await db.Database.SqlQueryRaw<bool>("""
-            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor_list" WHERE "Reference" IN ('atomic', 'parked')) AS "Value"
-            """).SingleAsync(token), "retirement removes the running and parked actor projections");
-
         await SeedAsync("projected", InstanceStatus.Running);
         var initial = await ReadProjectionAsync("projected");
         Require(initial is { Status: InstanceStatus.Running, EndedAt: null, TerminalRevision: null, ParkAt: null, ParkFault: null, ParkRevision: null }
@@ -185,13 +173,6 @@ internal static class SqliteShippedInstallChecks
             UPDATE "elsa_engine_actor" SET "Status" = {(int)status}, "Revision" = {revision}, "WriteRevision" = {revision},
                 "TerminalRevision" = {revision}, "TerminalAt" = 300, "ParkAt" = NULL,
                 "ParkRevision" = NULL, "ParkClearing" = NULL, "ParkClearingKind" = NULL, "ParkCleared" = NULL
-            WHERE "Id" = {id}
-            """, token);
-
-        Task<int> RetireAsync(string id) => db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "elsa_engine_actor" SET "Retired" = 1, "Status" = {(int)InstanceStatus.Cancelled}, "Revision" = 2,
-                "WriteRevision" = 2, "TerminalRevision" = 2, "TerminalAt" = 100,
-                "Header" = NULL, "ParkAt" = NULL, "ParkRevision" = NULL
             WHERE "Id" = {id}
             """, token);
 

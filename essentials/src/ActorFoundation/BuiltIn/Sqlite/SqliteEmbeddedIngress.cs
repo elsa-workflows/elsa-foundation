@@ -45,22 +45,6 @@ public static partial class SqliteEmbeddedHosting
         }
     }
 
-    internal static async ValueTask<Contract.Admission> AdmitRetentionDeleteAsync(string databasePath, Contract.BoundScope scope,
-        Contract.ActorRef actor, string selection, TimeSpan deduplicationWindow, CancellationToken token)
-    {
-        try
-        {
-            using var file = AcquireFile(databasePath);
-            var admission = new SqliteRootAdmission(() => KernelDb.ForRoots(file.Options), deduplicationWindow);
-            return await admission.RetentionDeleteAsync(scope.Tenant, actor, selection, token);
-        }
-        catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
-        {
-            token.ThrowIfCancellationRequested();
-            throw new TimeoutException("SQLite retention admission could not acquire its write lock.", error);
-        }
-    }
-
     private static async Task<Contract.IIngress> OpenFoundationCoreAsync(string databasePath, string actorType, SqliteDirectRequests? requests,
         TimeSpan? deduplicationWindow, CancellationToken cancellationToken,
         Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator = null)

@@ -107,17 +107,8 @@ public sealed partial class EfStore
         bool WithheldInputs = false, FoundationSelfIssuer? SelfIssuer = null)
         : QualifiedRootCheckpoint(-1)
     {
-        internal bool? RetentionEligible { get; init; }
-        internal bool IsRetentionDelete => Command.Operator?.RetentionDelete == true;
-
-        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
-        {
-            var running = Current.Status == InstanceStatus.Running;
-            if (Position <= 0 && RetentionEligible != false ||
-                IsRetentionDelete && RetentionEligible is null)
-                return false;
-            return await RootRetirementStatements.For(db).BindRetirementAsync(db, this, token);
-        }
+        internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) =>
+            Position > 0 && await RootRetirementStatements.For(db).BindRetirementAsync(db, this, token);
     }
 
     internal static Task<bool> HasRootRetirementInboxResidueAsync(KernelDb db, WorkerRoot root, CancellationToken token) =>

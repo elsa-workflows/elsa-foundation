@@ -508,8 +508,7 @@ public sealed partial class EfStore
             // The steps of starts use other connections. Give this one back before they begin.
             if (pinned is not null) await pinned.Release();
             Keep(step, landed);
-            // The store wrote no journal row for a retention delete it refused, so the fence did not move for it.
-            current = After(current, step.WithoutActorJournals(landed.RetentionRefusals));
+            current = After(current, step);
         }
 
         var steps = new Stack<InlineRootCheckpoint[]>(shared.Chunk(SharedCommitStarts).Reverse());
@@ -551,7 +550,6 @@ public sealed partial class EfStore
                 continue;
             }
             Keep(step, result);
-            // A step of starts holds no retention delete, so it adds no retention refusals.
             landed = landed is null ? result : landed with
             {
                 RetiredReplies = [.. landed.RetiredReplies, .. result.RetiredReplies],

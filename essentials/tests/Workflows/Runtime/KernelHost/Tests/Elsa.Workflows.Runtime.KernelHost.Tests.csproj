@@ -9,6 +9,7 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../../Testing/Elsa.Testing.csproj" />
     <ProjectReference Include="../../../../../src/Activities/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj" />
     <ProjectReference Include="../../../../../src/Activities/Testing/Elsa.Activities.Testing.csproj" />
     <ProjectReference Include="../../../../../src/Activities/Flowchart/Elsa.Activities.Flowchart.csproj" />

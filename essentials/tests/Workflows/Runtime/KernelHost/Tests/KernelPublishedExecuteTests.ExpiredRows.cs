@@ -48,11 +48,11 @@ public sealed partial class KernelPublishedExecuteTests
         }
     }
 
-    // A store publishes about 80 events a second at 16 callers.
+    // A store publishes about 900 events a second at 16 callers, and this asks for 1,600.
     [SkippableFact]
     public async Task PostgreSql_node_deletes_expired_event_publications_faster_than_a_store_publishes_them()
     {
-        const int expired = 1_000;
+        const int expired = 20_000;
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = deadline.Token;
         await using var host = await OneNodeHost.StartAsync("expired_events", atomicAdmission: true, [ExecutableOf("expired", "expired", Sequence("sequence"))],

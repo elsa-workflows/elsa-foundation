@@ -611,7 +611,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         if (abort is not null) await db.Database.ExecuteSqlRawAsync("SET " + MySqlSessionAbort.IdleLimit(batch.Lease), cancellationToken);
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
         if (db.Database.IsNpgsql() && (db.HoldsRoots || root is not null)) await LockFormatForCommitAsync(db, cancellationToken);
-        (batch, root, var retentionRefusals) = await BindRetentionPoliciesAsync(db, batch, root, cancellationToken);
         var now = 0L;
         if (FenceInBatch)
         {
@@ -746,7 +745,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         await transaction.CommitAsync(cancellationToken);
         return new Committed(true, now, sent.Select(m => m.Seq).ToList())
         {
-            RetiredReplies = db.RetiredReplies ?? [], RetentionRefusals = retentionRefusals
+            RetiredReplies = db.RetiredReplies ?? []
         };
     }
 

@@ -41,12 +41,12 @@ internal static class RetainedRootResponseChecks
             var hosted = new PostgresPreviewHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
                 StartNode = (fault, ct) => PostgresPreviewHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
-                    fault, requests, fenceInBatch, _ => TimeSpan.Zero, new Kernel.WorkflowActor.ScheduleActor())
+                    fault, requests, fenceInBatch, new Kernel.WorkflowActor.ScheduleActor())
             };
             var handoff = PostgresPreviewHosting.BindPreparedRootStartQualification(Open, requests, Scope);
             PendingRootStart accepted;
             await using (hosted)
-                accepted = await CheckAsync(hosted, foundation, foundation, foundation, foundation.AdmitRetentionDeleteAsync, handoff,
+                accepted = await CheckAsync(hosted, foundation, foundation, new(foundation, actor, Scope, Open, token), handoff,
                     PostgresPreviewHosting.BindPreparedRootStartQualification(Open, requests, ContractScopes.Bind("other")),
                     () =>
                     {
@@ -69,9 +69,10 @@ internal static class RetainedRootResponseChecks
                 var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Node, ActorType, Allow);
                 await foundation.InstallAsync(token);
                 var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
-                    _ => TimeSpan.Zero, loop, fenceInBatch);
+                    loop, fenceInBatch);
                 await using (hosted)
-                    await CheckAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(), foundation, foundation.AdmitRetentionDeleteAsync,
+                    await CheckAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
+                        new(foundation, actor, Scope, () => SqliteHostLifetimeChecks.OpenFoundationDb(path), token),
                         foundation.BindPreparedRootStartQualification(Scope),
                         foundation.BindPreparedRootStartQualification(ContractScopes.Bind("other")),
                         () => foundation.BindPreparedRootStartQualification(Scope), token);
@@ -109,7 +110,7 @@ internal static class RetainedRootResponseChecks
     }
 
     private static async Task<PendingRootStart> CheckAsync(IHostedService owner, Contract.IIngress ingress, Contract.IActorReads reads,
-        Contract.IActorRetentionPolicies policies, Func<Contract.BoundScope, Contract.ActorRef, string, CancellationToken, ValueTask<Contract.Admission>> delete,
+        RetentionSweepChecks retention,
         IPreparedRootStartHandoff handoff, IPreparedRootStartHandoff foreign,
         Func<IPreparedRootStartHandoff> reopen, CancellationToken token)
     {
@@ -135,21 +136,16 @@ internal static class RetainedRootResponseChecks
             Require(oversized is { Present: true, Payload: null }, "an oversized first response yields a bounded durable marker");
             var passed = await ingress.SendAsync(Scope, new Contract.Target.Ref(response.Actor), "finish-response", "finish", cancellationToken: token);
             Require(passed.Outcome == Contract.AdmissionOutcome.Accepted, "a second response runs in a later turn");
-            Contract.ActorView? ended;
-            do
-            {
-                ended = await reads.GetAsync(Scope, response.Actor, token);
-                if (ended?.Header.Status == Contract.ActorStatus.Finished) break;
+            while ((await reads.GetAsync(Scope, response.Actor, token))?.Header.Status != Contract.ActorStatus.Finished)
                 await Task.Delay(20, token);
-            } while (true);
-            Require(await policies.TryApplyRetentionPolicyAsync(Scope, 0, new(Finished: TimeSpan.Zero),
+            Require(await retention.Policies.TryApplyRetentionPolicyAsync(Scope, 0, new(Finished: TimeSpan.Zero),
                 long.MaxValue, cancellationToken: token) is { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied },
                 "ordinary retention can retire an actor with an undispatched retained response");
-            Require(ended?.Selection is { } selection &&
-                (await delete(Scope, response.Actor, selection, token)).Outcome == Contract.AdmissionOutcome.Accepted,
-                "normal exact retention targets the authored actor");
             while (await reads.GetAsync(Scope, response.Actor, token) is not null)
+            {
+                await retention.SweepAsync();
                 await Task.Delay(20, token);
+            }
             Require(await handoff.ObserveAsync(response.Actor, response.Issuance, token) == PreparedRootStartDisposition.Accepted,
                 "the exact signed birth survives retirement");
         }

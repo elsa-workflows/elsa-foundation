@@ -28,41 +28,33 @@ internal sealed class PostgresPreviewHostedService : IEngineOwner
     /// <summary>Creates one owner for the primary actor and a distinct auxiliary actor on a qualified store.</summary>
     public static PostgresPreviewHostedService CreateWithAuxiliaryActor(Func<KernelDb> create, string node, IActorType actor,
         IActorType auxiliaryActor, Action<string> endProcess, LoopOptions? options = null,
-        ILogger<PostgresPreviewHostedService>? logger = null, PostgresDirectRequests? requests = null) =>
-        CreateWithAuxiliaryActorAndRetention(create, node, actor, auxiliaryActor, endProcess, null, options, logger, requests);
-
-    /// <summary>Creates the shared owner with the host's current retention policy.</summary>
-    public static PostgresPreviewHostedService CreateWithAuxiliaryActorAndRetention(Func<KernelDb> create, string node, IActorType actor,
-        IActorType auxiliaryActor, Action<string> endProcess, Func<ActorHeader, TimeSpan?>? retentionWindow,
-        LoopOptions? options = null, ILogger<PostgresPreviewHostedService>? logger = null, PostgresDirectRequests? requests = null)
+        ILogger<PostgresPreviewHostedService>? logger = null, PostgresDirectRequests? requests = null)
     {
         Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return new(create, node, actor, endProcess, options, logger, requests, auxiliaryActor) { RetentionWindow = retentionWindow };
+        return new(create, node, actor, endProcess, options, logger, requests, auxiliaryActor);
     }
 
     /// <summary>Creates an owner that protects every prepared child birth before committing its parent checkpoint.</summary>
     public static PostgresPreviewHostedService CreateWithChildBirthProtection(Func<KernelDb> create, string node, IActorType actor,
         ProtectChildBirthsAsync protectChildBirths, Action<string> endProcess,
-        Func<ActorHeader, TimeSpan?>? retentionWindow = null, LoopOptions? options = null,
+        LoopOptions? options = null,
         ILogger<PostgresPreviewHostedService>? logger = null, PostgresDirectRequests? requests = null, IActorType? auxiliaryActor = null)
     {
         ArgumentNullException.ThrowIfNull(protectChildBirths);
         if (auxiliaryActor is not null) Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return new(create, node, actor, endProcess, options, logger, requests, auxiliaryActor, protectChildBirths)
-            { RetentionWindow = retentionWindow };
+        return new(create, node, actor, endProcess, options, logger, requests, auxiliaryActor, protectChildBirths);
     }
 
     /// <summary>Creates the PostgreSQL owner with inline start promotion.</summary>
     internal static PostgresPreviewHostedService CreateInlineQualification(Func<KernelDb> create, string node, IActorType actor,
         IActorType? auxiliaryActor, PostgresDirectRequests requests, ProtectChildBirthsAsync protectChildren, InlineRootRequests inlineStarts,
-        Action<string> endProcess, Func<ActorHeader, TimeSpan?> retentionWindow, ILogger<PostgresPreviewHostedService> logger)
+        Action<string> endProcess, ILogger<PostgresPreviewHostedService> logger)
     {
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(protectChildren);
         ArgumentNullException.ThrowIfNull(inlineStarts);
         if (auxiliaryActor is not null) Kernel.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return new(create, node, actor, endProcess, null, logger, requests, auxiliaryActor, protectChildren, inlineStarts)
-            { RetentionWindow = retentionWindow };
+        return new(create, node, actor, endProcess, null, logger, requests, auxiliaryActor, protectChildren, inlineStarts);
     }
 
     /// <summary>Confirms an exact protected child using the same installed store as the owner.</summary>
@@ -85,13 +77,10 @@ internal sealed class PostgresPreviewHostedService : IEngineOwner
                 Kernel.Durable.IReplyTransport? replies = requests;
                 if (replies is not null && ObserveReplies is { } observe) replies = observe(replies);
                 return PostgresPreviewHosting.StartAsync(create, node, actor, escalate, options, token, fault, replies,
-                    retentionWindow: RetentionWindow, auxiliaryActor: auxiliaryActor, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts,
+                    auxiliaryActor: auxiliaryActor, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts,
                     localRequests: requests, jobWorkers: JobWorkers);
             }, logger);
     }
-
-    /// <summary>Evaluates the host's current policy when the owner handles a retention command.</summary>
-    public Func<ActorHeader, TimeSpan?>? RetentionWindow { get; init; }
 
     internal Func<Action<Exception>, CancellationToken, Task<RuntimeNode>>? StartNode { get; init; }
     /// <summary>Runs the background jobs of this store. Set it before the start.</summary>

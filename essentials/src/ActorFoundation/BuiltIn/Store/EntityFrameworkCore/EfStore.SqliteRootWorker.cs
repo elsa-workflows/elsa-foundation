@@ -64,8 +64,7 @@ public sealed partial class EfStore
         AND (({columnPrefix}"Kind" = '{Kinds.Terminate}' AND
                 ({wire} GLOB '{PostgresRootAdmission.OperatorPrefix}*' OR {wire} GLOB '{PostgresRootAdmission.TerminateThenDeletePrefix}*'))
             OR ({columnPrefix}"Kind" = '{Kinds.Delete}' AND
-                ({wire} GLOB '{PostgresRootAdmission.OperatorPrefix}*' OR
-                    ({address} IS NULL AND {wire} GLOB '{PostgresRootAdmission.RetentionDeletePrefix}*'))){recover})
+                {wire} GLOB '{PostgresRootAdmission.OperatorPrefix}*'){recover})
         AND json_valid({payload})
         """;
     }
