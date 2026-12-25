@@ -2,11 +2,15 @@ import {afterEach,describe,expect,it,vi} from "vitest";
 import {initializeStudioModules,registerStudioModuleInstances} from "../app/loader";
 import {ConfiguredBackendConnection} from "../app/connection";
 import {createStudioRegistry} from "../app/registry";
-import {StudioBackendConnection,anonymousAuthSession,createEndpointContext,createDialogController,type StudioModuleHostContext,type StudioModuleManifest,type StudioConnectionController} from "../sdk";
+import {StudioBackendConnection,StudioHttpError,studioConnectionError,anonymousAuthSession,createEndpointContext,createDialogController,type StudioModuleHostContext,type StudioModuleManifest,type StudioConnectionController} from "../sdk";
 const host:StudioModuleHostContext={host:createEndpointContext("http://localhost:3000"),identity:anonymousAuthSession,authManager:null,dialogs:createDialogController().api,configuration:{},signal:new AbortController().signal};
 const manifest=(id:string):StudioModuleManifest=>({id,displayName:id,entry:`/${id}.js`,version:"1",styles:[],requiredHostVersion:"*",requiredSdkVersion:"*",capabilities:["host-initialization"]});
 const options={hostVersion:"1",sdkVersion:"1"};
 afterEach(()=>{vi.unstubAllGlobals();window.history.replaceState({},"","/");});
+it("says in words why a backend could not be reached",()=>{
+ expect(studioConnectionError(new StudioHttpError(404,"Request failed with 404."))).toBe("There is no Elsa server at this address.");
+ expect(studioConnectionError(new TypeError("Failed to fetch"))).toContain("The server did not answer.");
+});
 describe("document-owned connection providers",()=>{
  it("keeps core's fixed backend gated by real discovery with no profile request or selection storage",async()=>{
   sessionStorage.setItem("elsa.studio.backend.selection.v1","foreign");

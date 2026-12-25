@@ -96,7 +96,7 @@ export function BackendsPage({ connections, navigate, notifications, path: expli
           const status = backendStatus(snapshot, item);
           return <StatusChip tone={status.tone}>{status.label}</StatusChip>;
         } },
-        { id: "address", header: "Address", render: item => new URL(item.baseUrl).host },
+        { id: "address", header: "Address", render: item => item.baseUrl.replace(/^https?:\/\/|\/$/g, "") },
         { id: "environment", header: "Environment", render: item => item.environment },
         { id: "managedBy", header: "Managed by", priority: "low", render: managedBy }
       ]} />
