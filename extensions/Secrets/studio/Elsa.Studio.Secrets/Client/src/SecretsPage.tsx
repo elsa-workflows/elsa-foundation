@@ -30,7 +30,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     const list = await listSecrets(context, browse, page).catch(cause => {
       throw isDenied(cause) ? cause : new Error("Check your connection and try again.");
     });
-    setSeenScopes(previous => [...new Set([...previous, ...list.items.flatMap(secret => secret.scope || [])])].sort());
+    setSeenScopes(previous => [...new Set([...previous, ...list.items.flatMap(secret => secret.scope || [])])]);
     return { ...list, next: (page + 1) * secretPageSize < list.totalCount ? String(page + 1) : null };
   });
   const descriptorQuery = useQuery({ queryKey: ["secret-descriptors", context.baseUrl], queryFn: () => getSecretDescriptors(context) });
@@ -39,7 +39,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
   const descriptorsFailed = descriptorQuery.isError || descriptorQuery.isFetched && !descriptors;
 
   const rotating = secrets.items.find(secret => secret.name === rotatingName);
-  const scopes = browse.scope && !seenScopes.includes(browse.scope) ? [...seenScopes, browse.scope] : seenScopes;
+  const scopes = [...new Set([...seenScopes, ...secrets.items.map(secret => secret.scope), browse.scope].flatMap(scope => scope || []))].sort();
 
   // The list shows a result that arrives after the user left this tab; a message would then be out of place.
   const visit = useRef(0);
@@ -93,8 +93,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     const announce = announceInThisVisit();
     if (!await dialogs.confirm({ message: `Revoke secret "${secret.name}"? Existing references keep the name, but the secret can no longer be used as active material.`, confirmLabel: "Revoke", tone: "danger" })) return;
     await run(secret, "Secret could not be revoked.", async () => {
-      await revokeSecret(context, secret.name);
-      lists.replace({ ...secret, status: "revoked" });
+      lists.replace(await revokeSecret(context, secret.name));
       announce("Secret revoked.");
       await lists.refresh();
     });

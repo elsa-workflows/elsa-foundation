@@ -215,7 +215,7 @@ describe("secrets page", () => {
     const work = new Promise(resolve => { finish = resolve; });
     let revoked = false;
     const postJson = vi.fn().mockImplementationOnce(async () => {
-      const result = await work; revoked = action === "Revoke"; return result;
+      const result = await work; revoked = action === "Revoke"; return revoked ? paymentSecret({ status: "revoked" }) : result;
     }).mockResolvedValue({ succeeded: true, code: "resolved" });
     let holdList = false;
     let listCalls = 0;
@@ -243,7 +243,7 @@ describe("secrets page", () => {
   it.each(["success", "failure"] as const)("reconciles an owned revoke %s after the resumed list read precedes its result", async outcome => {
     let finish!: () => void; let revoked = false;
     const delayed = new Promise<void>(resolve => { finish = resolve; });
-    const postJson = vi.fn(async () => { await delayed; if (outcome === "failure") throw new Error("Revoke refused."); revoked = true; return {}; });
+    const postJson = vi.fn(async () => { await delayed; if (outcome === "failure") throw new Error("Revoke refused."); revoked = true; return paymentSecret({ status: "revoked" }); });
     const { container, setVisible, listRequests } = render({ postJson, getItems: () => [paymentSecret({ status: revoked ? "revoked" : "active" })] });
     await waitForText(container, "Payments API"); await clickSecretAction(container, "payments.api", "Revoke");
     await waitFor(() => postJson.mock.calls.length === 1);
@@ -263,7 +263,7 @@ describe("secrets page", () => {
     const work = new Promise<boolean>(resolve => { finish = resolve; });
     const confirm = vi.fn(() => work);
     let accepted = false;
-    const mutation = vi.fn(async () => { accepted = true; return {}; });
+    const mutation = vi.fn(async () => { accepted = true; return paymentSecret({ status: "revoked" }); });
     const view = render({ confirm, postJson: mutation, deleteJson: mutation,
       getItems: () => action === "Delete" && accepted ? [] : [paymentSecret({ status: accepted ? "revoked" : "active" })] });
     await waitForText(view.container, "Payments API");
@@ -297,7 +297,8 @@ describe("secrets page", () => {
 
   it.each(["Revoke", "Delete"] as const)("shows the result of %s when the refresh after it fails", async action => {
     let accepted = false;
-    const accept = vi.fn(async () => { accepted = true; return {}; });
+    // Someone renamed the secret since the list was loaded.
+    const accept = vi.fn(async () => { accepted = true; return paymentSecret({ status: "revoked", displayName: "Renamed API" }); });
     const { container } = render({ postJson: accept, deleteJson: accept, getItems: () => {
       if (accepted) throw new Error("temporary network failure");
       return [paymentSecret({ status: "active" }), secret({ id: "other", name: "other", displayName: "Other" })];
@@ -305,8 +306,10 @@ describe("secrets page", () => {
     await waitForText(container, "Payments API");
     await clickSecretAction(container, "payments.api", action);
     await waitForText(container, "Secrets could not be loaded");
-    if (action === "Revoke") expect(container.querySelector(".studio-status-chip")?.textContent).toBe("Revoked");
-    else {
+    if (action === "Revoke") {
+      expect(container.querySelector(".studio-status-chip")?.textContent).toBe("Revoked");
+      expect(container.textContent).toContain("Renamed API");
+    } else {
       expect(container.textContent).not.toContain("Payments API");
       expect(document.activeElement).toBe(container.querySelector("[role=group][tabindex='-1']"));
     }
@@ -405,6 +408,34 @@ describe("secrets page", () => {
     container.querySelector<HTMLButtonElement>("button[aria-label='Refresh secrets']")!.click();
     await waitFor(() => listRequests.length === before + 2 && container.querySelector<HTMLButtonElement>("button[aria-label='Refresh secrets']")?.disabled === false);
     expect(container.querySelectorAll("tbody tr")).toHaveLength(101);
+  });
+
+  it("counts a deleted secret once when two parts of the list hold it", async () => {
+    let deleted = false;
+    const moved = inventoryPage()[99] as { name: string };
+    const { container } = render({ totalCount: 101, deleteJson: vi.fn(async () => { deleted = true; }), getItems: url => {
+      if (deleted) throw new Error("temporary network failure");
+      return url.includes("page=1") ? [moved, secret({ id: "101", name: "last.secret", displayName: "Last secret" })] : inventoryPage();
+    } });
+    await waitForText(container, "100 of 101 secrets");
+    clickButton(container, "Load more");
+    await waitForText(container, "Last secret");
+    await clickSecretAction(container, moved.name, "Delete");
+    await waitForText(container, "100 secrets");
+  });
+
+  it("offers the scopes of the kept list when its refresh fails", async () => {
+    let lists = 0;
+    const { container } = render({ getItems: () => {
+      if (++lists > 1) throw new Error("temporary network failure");
+      return [paymentSecret({ scope: "scope.A" })];
+    } });
+    await waitForText(container, "Payments API");
+    clickButton(container, "New secret");
+    await waitFor(() => container.querySelector(".secrets-create-form") !== null);
+    clickButton(container, "Cancel");
+    await waitForText(container, "Secrets could not be loaded");
+    expect([...filter(container, "Scope").options].map(option => option.value)).toEqual(["", "scope.A"]);
   });
 
   it("offers the scopes seen so far and keeps the selected one", async () => {

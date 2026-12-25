@@ -12,16 +12,18 @@ export const secretListKey = (context: StudioEndpointContext) => ["secrets", con
 export function useSecretLists(context: StudioEndpointContext) {
   const client = useQueryClient();
   const queryKey = secretListKey(context);
-  const change = (name: string, apply: (secret: SecretMetadata) => SecretMetadata[]) =>
+  const change = (apply: (page: ListSecretsResponse, list: SecretMetadata[]) => ListSecretsResponse) =>
     client.setQueriesData<InfiniteData<ListSecretsResponse>>({ queryKey }, data => {
-      if (!data) return data;
-      const items = data.pages.map(page => page.items.flatMap(item => item.name === name ? apply(item) : item));
-      const removed = data.pages.flatMap(page => page.items).length - items.flat().length;
-      return { ...data, pages: data.pages.map((page, index) => ({ ...page, items: items[index], totalCount: page.totalCount - removed })) };
+      const list = data?.pages.flatMap(page => page.items) ?? [];
+      return data && { ...data, pages: data.pages.map(page => apply(page, list)) };
     });
   return {
-    replace: (secret: SecretMetadata) => change(secret.name, () => [secret]),
-    remove: (name: string) => change(name, () => []),
+    replace: (secret: SecretMetadata) => change(page => ({ ...page, items: page.items.map(item => item.name === secret.name ? secret : item) })),
+    remove: (name: string) => change((page, list) => ({
+      items: page.items.filter(item => item.name !== name),
+      // Two pages can hold the same secret after another change shifted their boundaries; it still counts once.
+      totalCount: page.totalCount - (list.some(item => item.name === name) ? 1 : 0)
+    })),
     refresh: () => client.invalidateQueries({ queryKey })
   };
 }
