@@ -366,7 +366,10 @@
 
 @media (pointer: coarse) {
   .shell-pages a, .shell-search-dialog li { min-height: 44px; }
+}
 
+/* A narrower phone needs the room to keep the link back readable. */
+@media (pointer: coarse) and (min-width: 360px) {
   .topbar-actions > :is(a, button, button:not(.shell-search)) {
     min-width: 44px;
     height: 44px;
