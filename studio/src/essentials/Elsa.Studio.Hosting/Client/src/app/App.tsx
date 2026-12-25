@@ -695,7 +695,7 @@ function ConnectionApplication({authManager,connections,modules,manifest}:{authM
  </>}
  </ShellFrame>;
  const content=<SelectedBackendApplication authManager={authManager} backendSession={snapshot.active} connections={connections} modules={modules} manifest={manifest}/>;
- return <HostAuthContext.Provider value={hostAuth}>{snapshot.active.manager===authManager ? content : snapshot.active.manager?<AuthProvider manager={snapshot.active.manager}><SessionEndedNotice manager={snapshot.active.manager}/>{content}</AuthProvider>:<AnonymousAuthProvider>{content}</AnonymousAuthProvider>}</HostAuthContext.Provider>;
+ return <HostAuthContext.Provider value={hostAuth}>{snapshot.active.manager===authManager ? content : snapshot.active.manager?<AuthProvider manager={snapshot.active.manager}><SessionEndedNotice manager={snapshot.active.manager} backendName={snapshot.active.profile.name}/>{content}</AuthProvider>:<AnonymousAuthProvider>{content}</AnonymousAuthProvider>}</HostAuthContext.Provider>;
 }
 
 function SelectedBackendApplication(props:ConnectionApplicationProps) {

@@ -1,9 +1,36 @@
+/* A notice about Studio as a whole stands above the frame, which gets the height that is left. */
+:has(> .studio-shell) {
+  display: flex;
+  height: 100dvh;
+  flex-direction: column;
+}
+
+:has(> .studio-shell) > .studio-alert {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--studio-space-3);
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
+:has(> .studio-shell) > .studio-alert > .studio-button {
+  flex: none;
+}
+
+@media (pointer: coarse) {
+  :has(> .studio-shell) > .studio-alert > .studio-button {
+    min-height: 44px;
+  }
+}
+
 /* The application frame: areas and their pages, the top bar, the content and the dock. */
 .studio-shell {
   display: grid;
+  flex: 1;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
-  height: 100dvh;
   min-height: 0;
   overflow: hidden;
 }
