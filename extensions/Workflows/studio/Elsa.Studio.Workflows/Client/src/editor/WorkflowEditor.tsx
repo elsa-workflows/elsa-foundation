@@ -199,7 +199,7 @@ export function WorkflowEditor({
 }: {
   context: StudioEndpointContext;
   definitionId: string;
-  requestedPanel?: "artifacts" | null;
+  requestedPanel?: "versions" | null;
   documentAdapter?: WorkflowEditorDocumentAdapter;
   ai: StudioWeaverRegistry;
   weaver?: WorkflowWeaverController;
@@ -270,7 +270,7 @@ export function WorkflowEditor({
   const [operation, setOperation] = useState<WorkflowEditorOperation>("idle");
   const [expandedPaletteCategories, setExpandedPaletteCategories] = useState<Set<string>>(() => new Set());
   const [paletteSearch, setPaletteSearch] = useState("");
-  const [activeRightPanelId, setActiveRightPanelId] = useState(requestedPanel === "artifacts" ? "artifacts" : "inspector");
+  const [activeRightPanelId, setActiveRightPanelId] = useState("inspector");
   const [testDriveSetup, setTestDriveSetup] = useState<WorkflowTestDriveSetupState | null>(null);
   const [inspectorView, setInspectorView] = useState<"configuration" | "run-data">("configuration");
   const [activeInspectorTabId, setActiveInspectorTabId] = useState<ActivityInspectorTabId>("inputs");
@@ -377,10 +377,10 @@ export function WorkflowEditor({
     setActiveRightPanelId(id);
     workspaceRef.current?.openInspector();
   }, []);
-  const ready = Boolean(details && draft);
+  const showVersions = useCallback(() => setCanvasView("versions"), []);
   useEffect(() => {
-    if (ready && requestedPanel === "artifacts") showPanel("artifacts");
-  }, [ready, requestedPanel, showPanel]);
+    if (requestedPanel === "versions") showVersions();
+  }, [requestedPanel, showVersions]);
   useEffect(() => {
     setActiveInspectorTabId(current =>
       resolveActivityInspectorTabId(current, inspectedSupportsScopedVariables, inspectedSlots.length > 0
@@ -832,6 +832,7 @@ export function WorkflowEditor({
     setStatus,
     setError,
     showPanel,
+    showVersions,
     setAutosavePaused,
     onPublicationPlacementRefused,
     collectLocalValidation
@@ -1536,26 +1537,10 @@ export function WorkflowEditor({
         />
       )
     },
-    {
-      id: "artifacts",
-      label: "Artifacts",
-      order: 10,
-      content: whileOpen("artifacts",
-        <WorkflowArtifactsPanel
-          context={context}
-          ai={ai}
-          runInputEditors={runInputEditors}
-          definitionId={details.definition.id}
-          definitionName={details.definition.name}
-          publishedArtifactId={publishedArtifactId}
-          onPublicationChanged={reloadPublicationStatus}
-        />
-      )
-    },
     ...availableDesignerPanels.map(({ id, title, order = 500, component: ContributedPanel }) => ({
       id, label: title, order, content: panelContext && whileOpen(id, <ContributedPanel context={panelContext} />)
     }))
-  ].filter(tab => !documentAdapter || !["runtime", "test-drive", "artifacts"].includes(tab.id))
+  ].filter(tab => !documentAdapter || !["runtime", "test-drive"].includes(tab.id))
     .sort((left, right) => left.order - right.order || left.label.localeCompare(right.label));
   const activeInspectorTab = inspectorTabs.some(tab => tab.id === activeRightPanelId) ? activeRightPanelId : "inspector";
 
@@ -1911,6 +1896,19 @@ export function WorkflowEditor({
                   weaver={documentAdapter ? undefined : versionWeaver}
                 />
               </section>
+              {/* Mounted again on every visit, so it shows what is published now. */}
+              {!documentAdapter && canvasView === "versions" ? <section className="wf-properties-section">
+                <h3>Published</h3>
+                <WorkflowArtifactsPanel
+                  context={context}
+                  ai={ai}
+                  runInputEditors={runInputEditors}
+                  definitionId={details.definition.id}
+                  definitionName={details.definition.name}
+                  publishedArtifactId={publishedArtifactId}
+                  onPublicationChanged={reloadPublicationStatus}
+                />
+              </section> : null}
             </div>
           ) },
           { id: "code", label: "Code", content: (

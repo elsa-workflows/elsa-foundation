@@ -76,6 +76,7 @@ interface WorkflowOperationsParams {
   setError(value: WorkflowErrorInput): void;
   /** Opens the panel beside the canvas on one of its tabs. */
   showPanel(id: string): void;
+  showVersions(): void;
   setAutosavePaused(paused: boolean): void;
   onPublicationPlacementRefused?(snapshot: WorkflowDraft, errors: ValidationError[]): void;
   collectLocalValidation?(draft: WorkflowDraft): Promise<ValidationError[]>;
@@ -102,6 +103,7 @@ export function useWorkflowOperations({
   setStatus,
   setError,
   showPanel,
+  showVersions,
   setAutosavePaused,
   onPublicationPlacementRefused,
   collectLocalValidation
@@ -583,8 +585,8 @@ export function useWorkflowOperations({
 
   const openPublishedExecutable = useCallback(() => {
     dismissPublicationReview();
-    showPanel("artifacts");
-  }, [dismissPublicationReview, showPanel]);
+    showVersions();
+  }, [dismissPublicationReview, showVersions]);
 
   const dispatchTestRun = useCallback(async (
     draftSnapshot: WorkflowDraft,

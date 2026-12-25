@@ -560,15 +560,12 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it("opens the artifacts of a link that asks for them, also when the inspector was closed before", async () => {
-    window.localStorage.setItem("elsa-studio-workflow-inspector-collapsed", "true");
+  it("opens the Versions view for a link that asks for it", async () => {
     stubWorkflowEditorFetch();
-    const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1&panel=artifacts");
+    const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1&panel=versions");
     await waitForEditor(container);
-    await vi.waitFor(() => expect(container.querySelector(".studio-editor-workspace")?.getAttribute("data-inspector")).toBe("open"));
-    expect(buttonByText(container, "Artifacts")?.getAttribute("aria-selected")).toBe("true");
+    expect(buttonByText(container, "Versions")?.getAttribute("aria-selected")).toBe("true");
     await unmount();
-    window.localStorage.removeItem("elsa-studio-workflow-inspector-collapsed");
   });
 
   it("says why a workflow can't be run, published or checked on a server without those services", async () => {
@@ -725,7 +722,7 @@ describe("workflows module", () => {
 
     try {
       await waitForText(container, "Write Line");
-      await click(buttonByText(container, "Artifacts"));
+      await click(buttonByText(container, "Versions"));
       await waitForText(container, "artifact-current");
 
       expect(container.textContent).toContain("Version 2.0.0");
@@ -2117,7 +2114,7 @@ describe("workflows module", () => {
       try {
         if (scenario.surface === "artifacts") {
           await waitForEditor(container);
-          await click(buttonByText(container, "Artifacts"));
+          await click(buttonByText(container, "Versions"));
         }
         if (scenario.surface === "list") {
           await waitForExecutableRow(container);
@@ -2480,8 +2477,8 @@ describe("workflows module", () => {
     expect(window.location.pathname).toBe("/workflows/definitions");
     expect(new URLSearchParams(window.location.search).get("backend")).toBe("selected");
     expect(new URLSearchParams(window.location.search).get("definition")).toBe(definitionId);
-    expect(new URLSearchParams(window.location.search).get("panel")).toBe("artifacts");
-    expect(container.querySelector('[aria-label="Inspector"] [role="tab"][aria-selected="true"]')?.textContent).toContain("Artifacts");
+    expect(new URLSearchParams(window.location.search).get("panel")).toBe("versions");
+    expect(buttonByText(container, "Versions")?.getAttribute("aria-selected")).toBe("true");
 
     await unmount();
   });
@@ -3859,7 +3856,7 @@ async function renderArtifactsPanel(slots: ActivationSlotFixture[], capabilities
   vi.stubGlobal("fetch", fetchMock);
   const rendered = await renderRegisteredRoute("/workflows/definitions?definition=definition-1", undefined, false, capabilities);
   await waitForEditor(rendered.container);
-  await click(buttonByText(rendered.container, "Artifacts"));
+  await click(buttonByText(rendered.container, "Versions"));
   return { ...rendered, fetchMock };
 }
 

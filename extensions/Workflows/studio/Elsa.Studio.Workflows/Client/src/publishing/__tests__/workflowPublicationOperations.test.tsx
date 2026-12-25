@@ -122,6 +122,7 @@ describe("workflow publication operations", () => {
 
     flushSync(() => fixture.current().openPublishedExecutable());
 
+    expect(fixture.showVersions).toHaveBeenCalledOnce();
     expect(fixture.current().publicationReview).toBeNull();
     expect(fixture.setStatus).toHaveBeenLastCalledWith(expect.any(Function));
     const clearFeedback = fixture.setStatus.mock.lastCall![0] as (status: string) => string;
@@ -129,11 +130,12 @@ describe("workflow publication operations", () => {
     expect(clearFeedback("Autosaving...")).toBe("Autosaving...");
   });
 
-  it("opens Artifacts from a recovery action without reporting a cancelled review", () => {
+  it("opens Versions from a recovery action without reporting a cancelled review", () => {
     const fixture = renderOperations();
 
     flushSync(() => fixture.current().openPublishedExecutable());
 
+    expect(fixture.showVersions).toHaveBeenCalledOnce();
     expect(fixture.setStatus).not.toHaveBeenCalled();
   });
 
@@ -1375,6 +1377,7 @@ function renderOperations(options: {
     setStatus: vi.fn(),
     setError: vi.fn(),
     showPanel: vi.fn(),
+    showVersions: vi.fn(),
     setAutosavePaused: vi.fn(),
     onPublicationPlacementRefused: vi.fn()
   };

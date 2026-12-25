@@ -156,14 +156,14 @@ describe("WorkflowExecutables", () => {
 
     flushSync(() => manageChoices[0].click());
     expect(window.location.pathname).toBe("/workflows/definitions");
-    expect(new URLSearchParams(window.location.search)).toEqual(new URLSearchParams("?backend=selected&definition=workflow%2Fopaque+%3F%23&panel=artifacts"));
+    expect(new URLSearchParams(window.location.search)).toEqual(new URLSearchParams("?backend=selected&definition=workflow%2Fopaque+%3F%23&panel=versions"));
   });
 
   it("preserves backend selection and removes the panel request for ordinary definition navigation", () => {
     const source = new URL("https://studio.example/workflows/definitions?backend=selected&definition=old#canvas");
-    const managed = updateWorkflowDefinitionIdInUrl(source, "workflow/opaque ?#", "artifacts");
+    const managed = updateWorkflowDefinitionIdInUrl(source, "workflow/opaque ?#", "versions");
     expect(`${managed.pathname}${managed.search}${managed.hash}`).toBe(
-      "/workflows/definitions?backend=selected&definition=workflow%2Fopaque+%3F%23&panel=artifacts#canvas"
+      "/workflows/definitions?backend=selected&definition=workflow%2Fopaque+%3F%23&panel=versions#canvas"
     );
 
     const ordinary = updateWorkflowDefinitionIdInUrl(managed, "another-definition");

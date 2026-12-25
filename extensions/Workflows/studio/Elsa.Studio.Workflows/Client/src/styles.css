@@ -2275,8 +2275,12 @@
   padding-block: 0;
 }
 
-.wf-versions-view > .wf-properties-section {
-  margin-block: 20px;
+.wf-versions-view > .wf-properties-section:first-child {
+  margin-top: 20px;
+}
+
+.wf-versions-view > .wf-properties-section:last-child {
+  margin-bottom: 20px;
 }
 
 .wf-versions-view .studio-version-history-entry {
@@ -3384,7 +3388,6 @@
 .wf-artifacts-panel {
   display: grid;
   gap: 10px;
-  padding: 12px;
 }
 
 .wf-artifacts-toolbar {
@@ -3398,26 +3401,6 @@
   color: var(--wf-muted-text);
   font-size: var(--studio-label-size);
   font-weight: var(--studio-title-weight, 700);
-}
-
-.wf-artifacts-toolbar button {
-  display: inline-flex;
-  min-height: 28px;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
-  background: var(--wf-panel);
-  color: var(--wf-text);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--studio-label-size);
-  padding: 0 8px;
-  white-space: nowrap;
-}
-
-.wf-artifacts-toolbar button:hover {
-  background: var(--wf-panel-muted);
 }
 
 .wf-artifact-list {

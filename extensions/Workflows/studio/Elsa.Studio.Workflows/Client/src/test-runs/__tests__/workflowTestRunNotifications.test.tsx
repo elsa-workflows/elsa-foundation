@@ -25,7 +25,7 @@ beforeEach(() => {
   function Probe() {
     operations = useWorkflowOperations({ context: {} as StudioEndpointContext, draft, details: null, catalog: [], busy: false,
       saveDraft: vi.fn(), flushPendingSave: vi.fn(), reload: vi.fn(), startTestRun, setPublishedArtifact: vi.fn(),
-      setOperation: vi.fn(), setStatus, setError, showPanel, setAutosavePaused: vi.fn() });
+      setOperation: vi.fn(), setStatus, setError, showPanel, showVersions: vi.fn(), setAutosavePaused: vi.fn() });
     return null;
   }
   flushSync(() => root.render(<Probe />));

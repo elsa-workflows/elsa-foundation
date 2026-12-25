@@ -59,7 +59,7 @@ export function WorkflowManagementPage({
         window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
       }
       setDefinitionId(selectedDefinitionId);
-      setRequestedPanel(selectedDefinitionId && url.searchParams.get("panel") === "artifacts" ? "artifacts" : null);
+      setRequestedPanel(selectedDefinitionId && url.searchParams.get("panel") === "versions" ? "versions" : null);
       setCreateRequested(shouldCreate && !selectedDefinitionId);
     };
     syncFromLocation();
@@ -210,9 +210,9 @@ function readDefinitionIdFromUrl() {
   return new URLSearchParams(window.location.search).get("definition");
 }
 
-function readWorkflowEditorPanelFromUrl(): "artifacts" | null {
+function readWorkflowEditorPanelFromUrl(): "versions" | null {
   const params = new URLSearchParams(window.location.search);
-  return params.get("definition") && params.get("panel") === "artifacts" ? "artifacts" : null;
+  return params.get("definition") && params.get("panel") === "versions" ? "versions" : null;
 }
 
 function readExecutableBrowseLocation(): ExecutableBrowseLocation {

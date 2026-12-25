@@ -1,4 +1,4 @@
-export function updateWorkflowDefinitionIdInUrl(source: URL, definitionId: string | null, requestedPanel: "artifacts" | null = null) {
+export function updateWorkflowDefinitionIdInUrl(source: URL, definitionId: string | null, requestedPanel: "versions" | null = null) {
   const url = new URL(source.toString());
   if (definitionId) url.searchParams.set("definition", definitionId);
   else url.searchParams.delete("definition");

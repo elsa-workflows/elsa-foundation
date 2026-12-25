@@ -642,6 +642,7 @@ function renderOperations(options: {
     setStatus: vi.fn(),
     setError: vi.fn(),
     showPanel: vi.fn(),
+    showVersions: vi.fn(),
     setAutosavePaused: vi.fn()
   };
 
