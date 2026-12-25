@@ -52,9 +52,9 @@ export const agentEditorContributions: StudioActivityDefinitionImplementationEdi
  */
 export function register(api: ElsaStudioModuleApi) {
   api.featureAreas.add({
-    id: "agents", title: "Agents", navGroup: "Workspace", order: 25,
+    id: "agents", title: "Agents", order: 25,
     description: "Define agents with a model, instructions and typed inputs and results, and use them in workflows.",
-    ownedPaths: ["/agents"], required: false, defaultEnabled: true,
+    ownedPaths: ["/agents"],
     nav: { icon: Bot, title: "Agents", path: "/agents", placement: "build", order: 25, requiresBackend: activityDesign },
     routes: [
       { id: "agents", path: "/agents", label: "Agents", requiresBackend: activityDesign,

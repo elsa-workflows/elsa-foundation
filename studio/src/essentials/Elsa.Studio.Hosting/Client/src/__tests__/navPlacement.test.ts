@@ -2,28 +2,23 @@ import { describe, expect, it } from "vitest";
 import {
   filterAccessibleNavigation,
   getChildNavigationItems,
-  getNavigationOrder,
-  getNavigationPlacement,
   getTopLevelNavigationItemsByPlacement,
   isNavigationItemAccessible,
-  resolveNavigationPlacement,
-  navigationGroupsStorageKey,
-  readNavigationGroups,
-  writeNavigationGroups
+  resolveNavigationPlacement
 } from "../app/navigation/placement";
 import type { StudioNavigationContribution } from "../sdk";
 
-const home: StudioNavigationContribution = { id: "home", label: "Home", path: "/dashboard", placement: "main", order: 10 };
-const workflows: StudioNavigationContribution = { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "main", order: 20 };
+const home: StudioNavigationContribution = { id: "home", label: "Home", path: "/dashboard", placement: "home", order: 10 };
+const workflows: StudioNavigationContribution = { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "home", order: 20 };
 const weather: StudioNavigationContribution = { id: "weather", label: "Weather", path: "/weather" };
-const modules: StudioNavigationContribution = { id: "modules", label: "Modules", path: "/modules" };
+const modules: StudioNavigationContribution = { id: "modules", label: "Modules", path: "/modules", placement: "admin" };
 const diagnostics: StudioNavigationContribution = { id: "diagnostics", label: "Diagnostics", path: "/diagnostics", placement: "build" };
 const logs: StudioNavigationContribution = { id: "structured-logs", label: "Structured logs", path: "/diagnostics/structured-logs", parentId: "diagnostics" };
 const tasks: StudioNavigationContribution = {
   id: "tasks",
   label: "Tasks",
   path: "/tasks",
-  placement: "main",
+  placement: "home",
   order: 40,
   requiresFeature: "user-tasks"
 };
@@ -44,13 +39,9 @@ describe("navigation placement", () => {
     const cycle = [{ ...child, parentId: grandchild.id }, grandchild];
     expect(resolveNavigationPlacement(grandchild, cycle)).toBeUndefined();
   });
-  it("keeps undeclared contributions unplaced and honours explicit placement", () => {
-    expect(getNavigationPlacement(weather)).toBeUndefined();
-    expect(getNavigationPlacement(home)).toBe("main");
-    expect(getNavigationPlacement(modules)).toBe("admin");
-    expect(getNavigationPlacement({ id: "tools", path: "/tools", section: "settings" })).toBe("admin");
-    expect(getNavigationOrder(weather)).toBe(1000);
-    expect(getNavigationOrder(home)).toBe(10);
+  it("keeps undeclared contributions unplaced instead of guessing from their path", () => {
+    expect(resolveNavigationPlacement(weather)).toBeUndefined();
+    expect(resolveNavigationPlacement({ id: "modules", parentId: "missing" })).toBeUndefined();
   });
 
   it("hides feature-gated items when the feature is not enabled and keeps them when it is", () => {
@@ -66,19 +57,19 @@ describe("navigation placement", () => {
     expect(isNavigationItemAccessible(modules, { canReadAdmin: false })).toBe(false);
   });
 
-  it("groups today's entries into main, named groups and admin without nesting lifted children", () => {
+  it("groups entries by placement without nesting lifted children", () => {
     const navigation = filterAccessibleNavigation(
       [home, workflows, weather, modules, diagnostics, logs, tasks],
       { enabledFeatures: ["user-tasks"], canReadAdmin: true }
     );
 
-    expect(getTopLevelNavigationItemsByPlacement(navigation, "main").map(item => item.id)).toEqual(["home", "workflows", "tasks"]);
+    expect(getTopLevelNavigationItemsByPlacement(navigation, "home").map(item => item.id)).toEqual(["home", "workflows", "tasks"]);
     expect(getTopLevelNavigationItemsByPlacement(navigation, "build").map(item => item.id)).toEqual(["diagnostics"]);
     expect(getTopLevelNavigationItemsByPlacement(navigation, "admin").map(item => item.id)).toEqual(["modules"]);
   });
 
   it("lifts a child whose placement differs from its parent and keeps unset children nested", () => {
-    const parent: StudioNavigationContribution = { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "main" };
+    const parent: StudioNavigationContribution = { id: "workflows", label: "Workflows", path: "/workflows/definitions", placement: "home" };
     const nested: StudioNavigationContribution = { id: "definitions", label: "Definitions", path: "/workflows/definitions/list", parentId: "workflows" };
     const lifted: StudioNavigationContribution = {
       id: "executables",
@@ -89,7 +80,7 @@ describe("navigation placement", () => {
     };
     const navigation = [parent, nested, lifted];
 
-    expect(getTopLevelNavigationItemsByPlacement(navigation, "main").map(item => item.id)).toEqual(["workflows"]);
+    expect(getTopLevelNavigationItemsByPlacement(navigation, "home").map(item => item.id)).toEqual(["workflows"]);
     expect(getChildNavigationItems(navigation, parent).map(item => item.id)).toEqual(["definitions"]);
     expect(getTopLevelNavigationItemsByPlacement(navigation, "build").map(item => item.id)).toEqual(["executables"]);
     expect(getChildNavigationItems(navigation, parent).map(item => item.id)).not.toContain("executables");
@@ -117,27 +108,4 @@ describe("navigation placement", () => {
     expect(isNavigationItemAccessible(appearance, { canReadAdmin: true })).toBe(true);
     expect(isNavigationItemAccessible(modules, { canReadAdmin: false })).toBe(false);
   });
-
-  it("remembers independent group choices and tolerates malformed storage", () => {
-    const storage = memoryStorage();
-    expect(readNavigationGroups(storage)).toEqual({});
-    writeNavigationGroups({ build: false, operate: true }, storage);
-    expect(readNavigationGroups(storage)).toEqual({ build: false, operate: true });
-    storage.setItem(navigationGroupsStorageKey, '{"build":"false","unknown":false,"integrations":false}');
-    expect(readNavigationGroups(storage)).toEqual({ integrations: false });
-    storage.setItem(navigationGroupsStorageKey, 'broken');
-    expect(readNavigationGroups(storage)).toEqual({});
-    writeNavigationGroups({}, storage);
-    expect(storage.getItem(navigationGroupsStorageKey)).toBeNull();
-  });
 });
-
-function memoryStorage(initial: Record<string, string> = {}) {
-  const data = new Map(Object.entries(initial));
-  return {
-    data,
-    getItem: (key: string) => data.get(key) ?? null,
-    setItem: (key: string, value: string) => { data.set(key, value); },
-    removeItem: (key: string) => { data.delete(key); }
-  };
-}

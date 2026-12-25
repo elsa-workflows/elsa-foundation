@@ -25,7 +25,12 @@ public sealed record RecordableStep(IReadOnlyList<RecordableValue> Inputs, IRead
 /// <param name="SensitiveVariables">Those of the variables that are marked sensitive or that a protected value flows through.</param>
 /// <param name="SensitiveInputs">The same for the run's own inputs, by name.</param>
 public sealed record RecordableValues(IReadOnlyDictionary<string, RecordableStep> Steps, IReadOnlyDictionary<string, RecordableValue> Variables,
-    IReadOnlySet<string> SensitiveVariables, IReadOnlySet<string> SensitiveInputs);
+    IReadOnlySet<string> SensitiveVariables, IReadOnlySet<string> SensitiveInputs)
+{
+    /// <summary>Whether the workflow has any value that is not recorded.</summary>
+    internal bool HoldsWithheld { get; } = SensitiveVariables.Count != 0 || SensitiveInputs.Count != 0 ||
+        Variables.Values.Concat(Steps.Values.SelectMany(step => step.Inputs.Concat(step.Outputs))).Any(value => value.Withheld);
+}
 
 /// <summary>The choice a published workflow makes to record its values.</summary>
 /// <param name="RetentionDays">How long the values are kept, or null for the host's period.</param>

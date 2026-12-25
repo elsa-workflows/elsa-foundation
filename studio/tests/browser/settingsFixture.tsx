@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
+import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
+import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { SettingsRoute } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/SettingsRoute";
 import type { StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import { createNotificationController, type StudioNotificationController } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import { StudioDetailPage, StudioField, StudioPageSection } from "@elsa-workflows/studio-ui";
 import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
-import { useCompactNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/useCompactNavigation";
+import { observeFocusedContent } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/focusedContentVisibility";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
@@ -18,9 +19,12 @@ const largeFrame = searchParams.has("large-frame");
 const shortFocus = searchParams.has("short-focus");
 const saveBar = searchParams.has("save-bar");
 
-/** Isolated layout contract using the real shell, nested content hooks and notification controller. */
+function observeContent(element: HTMLDivElement | null) {
+  return element ? observeFocusedContent(element) : undefined;
+}
+
+/** Isolated layout contract using the real shell, nested focus observers and notification controller. */
 function FocusedSettingsFields({ controller }: { controller: StudioNotificationController }) {
-  const { contentRef } = useCompactNavigation();
   const supportingText = searchParams.get("supporting-text");
   const [invalid, setInvalid] = useState(supportingText === "error");
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -32,7 +36,7 @@ function FocusedSettingsFields({ controller }: { controller: StudioNotificationC
       : nestedFocus && index === 11 ? <div style={{ paddingBlockEnd: 12 }}><input defaultValue={`Draft ${index + 1}`} /></div>
       : <input defaultValue={`Draft ${index + 1}`} />}
   </StudioField>);
-  return <div ref={contentRef}>
+  return <div ref={observeContent}>
     <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => controller.api.notify({
       level: "error", title: "Persistent focus notice",
       message: "A deliberately wrapped notification exercises the real toast stack while the existing field retains keyboard focus and its unsaved value."
@@ -55,9 +59,9 @@ function FocusedSettingsFields({ controller }: { controller: StudioNotificationC
 }
 
 const moduleNavigation: StudioNavigationContribution[] = [
-  { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "main" },
-  { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "main" },
-  { id: "workflows-runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "main" },
+  { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "home" },
+  { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "build" },
+  { id: "workflows-runs", label: "Runs", path: "/workflows/instances", order: 10, placement: "operate" },
   { id: "workflows-executables", label: "Executables", path: "/workflows/executables", order: 10, placement: "build" },
   { id: "feature-management", label: "Features", path: "/features", order: 40, placement: "admin" }
 ];
@@ -88,14 +92,12 @@ export function SettingsFixture() {
       panels={shortFocus ? [{ id: "fixture-dock", title: "Diagnostics", component: () => <p>Dock content</p> }] : []}
       path={path}
       title="Settings"
-      backendBaseUrl="https://backend.example/"
       onNavigate={navigate}
       toastHost={focusNotices ? <ToastHost controller={notifications} navigate={navigate} /> : undefined}
     >
       <SettingsRoute
         path={path}
         navigation={navigation}
-        onNavigate={navigate}
         renderSection={section => (
           <section style={saveBar ? undefined : { padding: 8 }}>
             <h2>{section.label}</h2>

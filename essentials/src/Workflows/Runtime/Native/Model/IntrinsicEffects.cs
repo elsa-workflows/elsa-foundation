@@ -25,8 +25,8 @@ internal sealed partial class Burst
                         $"Finish node '{frame.Node}' computed {Conversions.Text(finish.Outcome)}, which is not one outcome name. Finish ends the workflow with one outcome: return a non-empty name, or null for Done."));
                     return true;
                 }
-                turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, [outcome]);
-                turn.Record($"finish:{frame.Node}:{outcome}");
+                turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, WithoutSensitiveText([outcome]));
+                if (!WithholdsText) turn.Record($"finish:{frame.Node}:{outcome}");
                 Finish();
                 return true;
             default:

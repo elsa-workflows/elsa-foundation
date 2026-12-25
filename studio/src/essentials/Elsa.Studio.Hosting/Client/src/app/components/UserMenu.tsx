@@ -38,8 +38,7 @@ export function UserMenu() {
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
           <button type="button" className="user-menu-button" aria-label={`Account: ${name}`} title={name}>
-            <span className="user-menu-avatar" aria-hidden="true">{initials(name)}</span>
-            <span className="user-menu-name">{name}</span>
+            <span aria-hidden="true">{initials(name)}</span>
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>

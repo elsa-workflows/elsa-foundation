@@ -100,10 +100,44 @@ public sealed class RegisteredWaitEffectKeyTests
         });
     }
 
+    [Fact]
+    public async Task An_Ephemeral_run_that_faults_after_an_event_keeps_the_receipt_of_that_event()
+    {
+        var descriptor = new Activities.ActivityDescriptor(Child, "1.0.0", Activities.ActivityKind.Waiting, [], [], ["Done"], [],
+            null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Child"));
+        var registry = new KernelActivityRegistry(
+            [new Activities.ActivityRegistration(descriptor, _ => new FaultingWait(), keyPrefix: Prefix)], []);
+        var collection = new ServiceCollection().AddSingleton<Activities.IActivityRegistry>(registry);
+        Activities.ActivityServiceCollectionExtensions.AddActivityKeys(collection, Prefix, tracksResumption: true);
+        using var services = collection.BuildServiceProvider();
+        var workflow = NativeExecutableMapper.Map(Executable(Node("wait", Child, descriptorType: Activities.ActivityRegistry.CatalogConsumer)),
+            KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var invoker = new RegisteredLeafInvocation();
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(services, call, token)
+        });
+
+        var waiting = await NativeTurn.StartAsync(model, workflow, mode: Native.Modes.Ephemeral);
+        var faulted = await waiting.DeliverAsync(model, Event(waiting, "answered"));
+
+        Assert.Equal(Contract.ActorStatus.Faulted, faulted.Status);
+        Assert.Equal("answered", Assert.Single(faulted.Native.RegisteredWaitReceipts!).Value.EventId);
+    }
+
     private static Contract.Message Event(NativeTurn turn, string id)
     {
         var (key, wait) = Assert.Single(turn.Subscribed);
         return new(id, Contract.Kinds.Event, JsonSerializer.Serialize(id), Event: new(key, id, wait));
+    }
+
+    private sealed class FaultingWait : Activities.StatefulActivity<string, int, string>
+    {
+        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context, string? start) =>
+            new(Suspend(0, Activities.Wait.On(Prefix + ":first")));
+
+        protected override ValueTask<Activities.ActivityTransition> ResumeAsync(Activities.ActivityExecutionContext context, int state, string? payload) =>
+            new(Fault("tests.fault", "after the event"));
     }
 
     private sealed class IterationOwner(bool reopened, bool unreadable, string answer) : Activities.CompositeActivity

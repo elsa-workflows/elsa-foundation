@@ -8,7 +8,7 @@ async function open(page: Page, screen: string, width: number, extra = "") {
 test.describe("definitions table width", () => {
   // UTC gives the fixture a 12-hour time with two digits, the widest one-line date.
   test.use({ timezoneId: "UTC" });
-  test("fits beside the sidebar at 1440px", async ({ page }) => {
+  test("fits beside the page list at 1440px", async ({ page }) => {
     await open(page, "list", 1440, "&saved-version=1");
     const boundary = page.getByRole("region", { name: "Workflow definitions table", exact: true });
     await expect(boundary.getByText("Oct 20, 2026, 12:00:00 AM UTC+00:00", { exact: true }).first()).toBeVisible();
