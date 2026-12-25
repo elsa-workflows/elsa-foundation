@@ -24,6 +24,9 @@ public sealed class StepTests(StepTests.App app) : IClassFixture<StepTests.App>
     public Task Switch_can_match_an_empty_value() => ReturnsAsync<SwitchWorkflow>("no address", Basket with { To = new Address("") });
 
     [Fact]
+    public Task A_workflow_goes_on_after_an_empty_case() => ReturnsAsync<AddressWorkflow>("no address, no delivery", Basket with { To = new Address("") });
+
+    [Fact]
     public Task While_reads_what_its_body_changed() => ReturnsAsync<WhileWorkflow>("counted to 3");
 
     [Fact]
@@ -94,6 +97,7 @@ public sealed class StepTests(StepTests.App app) : IClassFixture<StepTests.App>
                 .AddActivity<PriceOrder>()
                 .AddWorkflow<IfWorkflow>()
                 .AddWorkflow<SwitchWorkflow>()
+                .AddWorkflow<AddressWorkflow>()
                 .AddWorkflow<WhileWorkflow>()
                 .AddWorkflow<DoWhileWorkflow>()
                 .AddWorkflow<ForWorkflow>()

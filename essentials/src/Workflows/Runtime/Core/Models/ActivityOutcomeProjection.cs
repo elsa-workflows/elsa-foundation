@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Workflows.Runtime.Core.Constants;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 
@@ -11,7 +12,8 @@ public static class ActivityOutcomeProjection
         if (structure is { Kind: "elsa.switch.structure" } && structure.Payload.TryGetProperty("cases", out var cases))
             foreach (var item in cases.EnumerateArray())
                 if (item.TryGetProperty("match", out var match) && match.GetString() is { } value)
-                    yield return value;
+                    // A case with a blank label has no name to select, so its Switch completes as Done.
+                    yield return string.IsNullOrWhiteSpace(value) ? ActivityOutcomes.Done : value;
 
         if (structure is { Kind: "elsa.bpmn.structure" } && structure.Payload.TryGetProperty("isTransaction", out var transaction) &&
             transaction.ValueKind == JsonValueKind.True)

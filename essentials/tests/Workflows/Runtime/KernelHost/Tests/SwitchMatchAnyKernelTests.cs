@@ -137,8 +137,22 @@ public sealed class SwitchMatchAnyKernelTests
     }
 
     [Fact]
-    public void A_case_with_an_empty_label_is_a_declared_outcome() =>
-        Assert.Equal(["", "a"], ActivityOutcomeProjection.ForStructure(
+    public async Task A_connection_can_start_at_a_case_with_an_empty_label()
+    {
+        var @switch = Node("switch", Types.Switch, [Literal("Value", "")],
+            Structure("elsa.switch.structure", new { cases = new[] { new { match = "" } } }, "2.0.0"));
+        var flow = Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
+        {
+            startNodeId = "switch",
+            connections = new[] { new { source = new { nodeId = "switch", port = "" }, target = new { nodeId = "next" } } }
+        }), slots: [Slot("Flowchart.Activities", [@switch, WriteLine("next", Literal("text", "n"))])]);
+
+        Assert.True(Ran(await NativeTurn.StartAsync(MapShipped(Executable(flow))), "next"));
+    }
+
+    [Fact]
+    public void A_case_with_an_empty_label_is_declared_as_done() =>
+        Assert.Equal(["Done", "a"], ActivityOutcomeProjection.ForStructure(
             Structure("elsa.switch.structure", new { cases = new[] { new { match = "" }, new { match = "a" } } }, "2.0.0")));
 
     private static readonly string[] Labels = ["Approved", "Audit", "Notify", "Default"];
