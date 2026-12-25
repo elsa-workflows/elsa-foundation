@@ -25,7 +25,7 @@ public sealed record RecordableStep(IReadOnlyList<RecordableValue> Inputs, IRead
 /// <param name="SensitiveVariables">Those of the variables that are marked sensitive or that a protected value flows through.</param>
 /// <param name="SensitiveInputs">The same for the run's own inputs, by name.</param>
 /// <param name="SensitiveOutputs">The workflow outputs that a step sets to a protected value, by name.</param>
-/// <param name="EveryOutputSensitive">Whether a script that handles a protected value can set outputs. A script does not say which outputs it sets.</param>
+/// <param name="EveryOutputSensitive">Whether a script or an activity that handles a protected value can set outputs. The engine does not look at which ones it sets.</param>
 public sealed record RecordableValues(IReadOnlyDictionary<string, RecordableStep> Steps, IReadOnlyDictionary<string, RecordableValue> Variables,
     IReadOnlySet<string> SensitiveVariables, IReadOnlySet<string> SensitiveInputs,
     IReadOnlySet<string> SensitiveOutputs, bool EveryOutputSensitive)
