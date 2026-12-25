@@ -34,8 +34,6 @@ internal interface IRootReadStore
         int limit, CancellationToken token);
     Task<bool> CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token);
 
-    Task<Contract.ActorRetentionQuote> ReadRootRetentionQuoteAsync(string tenant, string actorType, Contract.ActorRetentionWindows previous,
-        Contract.ActorRetentionWindows proposed, KeyValuePair<string, string>? definitionLabel, long? asOf, CancellationToken token);
     Task<Contract.ActorRetentionPolicy> ReadRootRetentionPolicyAsync(Contract.BoundScope scope, string actorType, CancellationToken token);
     Task<Contract.ActorRetentionPolicyChange> TryApplyRootRetentionPolicyAsync(Contract.BoundScope scope, string actorType, long expectedRevision,
         Contract.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token);

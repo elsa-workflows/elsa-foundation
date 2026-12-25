@@ -81,6 +81,19 @@ internal static class RetentionPolicyChecks
         }
         Require(await policies.ReadRetentionPolicyAsync(tenant, token) == new Contract.ActorRetentionPolicy(2, keep),
             "provider policy reads and writes refuse an unauthenticated committed row without changing the policy");
+
+        var millisecond = TimeSpan.FromMilliseconds(1);
+        Require(RetentionPolicyStore.Cutoff(TimeSpan.Zero, 10) == 10 && RetentionPolicyStore.Cutoff(TimeSpan.FromTicks(1), 10) == 9 &&
+            RetentionPolicyStore.Cutoff(millisecond, 10) == 9 && RetentionPolicyStore.Cutoff(millisecond + TimeSpan.FromTicks(1), 10) == 8,
+            "a part of a millisecond in a window counts as a whole one");
+        Require(await ApplyAsync(2, keep with { Finished = TimeSpan.MaxValue }, 0) is
+            { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied, Quote.NewlyEligible: 0 }, "nothing expires under the longest window");
+        Require(await ApplyAsync(3, keep with { Finished = millisecond }, 1) is
+            { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied, Quote.NewlyEligible: 1 }, "a shorter window counts what it adds");
+        Require(await ApplyAsync(4, expire, 0) is
+            { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied, Quote.NewlyEligible: 0 },
+            "a shorter window does not count what had expired already");
+        Require((await ApplyAsync(5, keep, 0)).Outcome == Contract.ActorRetentionPolicyChangeOutcome.Applied, "the tenant keeps everything again");
     }
 
     private static async Task ExpectUntrustedAsync(Func<Task> operation)

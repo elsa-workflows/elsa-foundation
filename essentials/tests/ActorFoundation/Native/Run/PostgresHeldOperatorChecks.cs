@@ -186,7 +186,7 @@ internal static class PostgresHeldOperatorChecks
                 }
                 Remember(OperatorRows.Decode(following, competing.Id));
                 var key = following.Id;
-                retirement.BeforeScrub = async () =>
+                retirement.BeforeClearingReplies = async () =>
                 {
                     await using var read = Open();
                     var replaceable = await read.Database.SqlQuery<string>($"""
@@ -198,7 +198,7 @@ internal static class PostgresHeldOperatorChecks
                 };
             }
             await Deliver(owner, 8);
-            Check(retirement.BeforeScrub is null && await first is { Item: "deleted" } && await second is { Error: "missing" },
+            Check(retirement.BeforeClearingReplies is null && await first is { Item: "deleted" } && await second is { Error: "missing" },
                 "retirement returns committed missing to a different held command it settles");
 
             await Drive(owner, delayed, InstanceStatus.Running);
@@ -260,7 +260,7 @@ internal static class PostgresHeldOperatorChecks
             var crossingInput = await ReadPending(crossing);
             var markerWritten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            retirement.BeforeScrub = () =>
+            retirement.BeforeClearingReplies = () =>
             {
                 markerWritten.TrySetResult();
                 return finish.Task;
@@ -490,13 +490,14 @@ internal static class PostgresHeldOperatorChecks
 
     private sealed class RetirementRead : DbCommandInterceptor
     {
-        internal Func<Task>? BeforeScrub;
+        internal Func<Task>? BeforeClearingReplies;
 
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("""DELETE FROM "elsa_engine_workflow_output" """.TrimEnd(), StringComparison.Ordinal) &&
-                Interlocked.Exchange(ref BeforeScrub, null) is { } change)
+            if (command.CommandText.Contains("UPDATE elsa_engine_message", StringComparison.Ordinal) &&
+                command.CommandText.Contains("\"ReplyTo\" = NULL", StringComparison.Ordinal) &&
+                Interlocked.Exchange(ref BeforeClearingReplies, null) is { } change)
                 await change();
             return result;
         }
