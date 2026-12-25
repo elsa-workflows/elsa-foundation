@@ -65,8 +65,7 @@ The same checkout retains the classic in-memory run-health aggregation tests.
 )
 ```
 
-The [classic Workbench preservation guidance](../../docs/docker.md#workbench-mixed-preview-compatibility)
-covers the separate earlier Workbench deployment. The archived
+The archived
 [BPMN apphost qualification](https://github.com/elsa-workflows/elsa-foundation/blob/e758c2cc86ccdb4294be0aa63bdfe933060db75e/extensions/Bpmn/tests/Hosting/Tests/README.md)
 uses its own Workbench fixtures. Existing Full deployments that added packages must keep their own
 package closure, feature settings and providers.
