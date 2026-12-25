@@ -27,7 +27,7 @@ public sealed partial class EfStore
         }
         catch (Exception) when (!token.IsCancellationRequested)
         {
-            // A speculative lookup cannot discard the inbox page or decide a malformed/missing lookup. The normal
+            // A speculative lookup cannot discard the inbox page or decide a malformed lookup. The normal
             // load still runs if the worker needs it, under its usual error and retry handling.
             return (poll, null);
         }
@@ -48,6 +48,6 @@ public sealed partial class EfStore
         string[] actors, CancellationToken token)
     {
         var rows = await RootWorkerStatements.For(db).LoadRootsAsync(db, scope.FixedPartition, actors, token);
-        return MaterializeWorkerRoots(scope, rows, actors.Length);
+        return MaterializeWorkerRoots(scope, rows);
     }
 }

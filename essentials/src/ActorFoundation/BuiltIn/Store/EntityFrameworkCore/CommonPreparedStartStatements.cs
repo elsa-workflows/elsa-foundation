@@ -65,7 +65,7 @@ internal sealed class CommonPreparedStartStatements : PreparedStartStatements
             """, token);
 
     // A birth and its creator commit together. The birth provenance remains after creator consumption,
-    // actor retirement and expiry of the ordinary operation receipt.
+    // expiry of the ordinary operation receipt and actor retirement, until the retired actor's last rows go.
     internal override Task<bool> HasAcceptedBirthAsync(KernelDb db, PreparedRootStart stage, CancellationToken token) =>
         db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (

@@ -48,13 +48,17 @@ internal sealed class InstanceEntity
     public long? NextJobGeneration { get; set; }
     public string? CustomHandles { get; set; }
     public long Revision { get; set; }
-    public string? Parent { get; set; }
+    [MaxLength(KeyLength.Actor)] public string? Parent { get; set; }
     public string? Fault { get; set; }
     public int History { get; set; }
     public bool Suspended { get; set; }
     public string? Children { get; set; }
     public int StateVersion { get; set; }
     public bool Retired { get; set; }
+
+    /// <summary>When the last rows of a deleted run may go. Null while it is not deleted, and for a run that a schedule started.</summary>
+    public long? KeepUntil { get; set; }
+
     public string? Reference { get; set; }
     public string? Tenant { get; set; }
     public string? Header { get; set; }

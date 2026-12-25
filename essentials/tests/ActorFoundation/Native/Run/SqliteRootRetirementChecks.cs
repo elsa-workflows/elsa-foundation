@@ -73,10 +73,14 @@ internal static partial class SqliteHostLifetimeChecks
                 Require((await sweeps.Policies.TryApplyRetentionPolicyAsync(scope, 0, new(Finished: TimeSpan.Zero), long.MaxValue,
                     cancellationToken: token)).Outcome == Contract.ActorRetentionPolicyChangeOutcome.Applied, "the store records the retention policy");
                 await sweeps.CheckTwoHostsAsync([expired, aged, .. many]);
+                await sweeps.CheckExpiryAsync(reader, expired);
+                // This run was deleted by a command and not by a sweep.
+                await sweeps.CheckExpiryAsync(reader, finished);
                 Require(await reader.ReadFirstRootAsync(scope.Tenant, protectedActor.Id, token) is { Revision: 1, Status: InstanceStatus.Finished },
                     "a sweep keeps a run that its actor protects");
                 Require(await sweeps.SweepAsync() is { Deleted: 0, Unreadable: 1 } && !await sweeps.IsRetiredAsync(db, broken),
                     "a sweep keeps and reports a run whose actor cannot say whether to protect it");
+                await sweeps.CheckScheduledAsync(await EndAsync("scheduled"));
                 await sweeps.CheckLeftoversAsync(await EndAsync("later"));
                 await host.StopAsync(token);
                 Require(host.LastError is null, "the retirement owner stops cleanly");

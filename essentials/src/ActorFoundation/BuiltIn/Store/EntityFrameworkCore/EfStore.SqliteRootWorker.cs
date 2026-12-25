@@ -89,7 +89,7 @@ public sealed partial class EfStore
         var actors = ids.Distinct(StringComparer.Ordinal).ToArray();
         if (actors.Length == 0) return [];
         // One bounded lookup ties each requested birth to that life's checkpoint. A pending or retired life
-        // still has its birth and returns no checkpoint. A missing birth is a malformed worker request.
+        // still has its birth and returns no checkpoint.
         var rows = await db.Database.SqlQuery<WorkerRootLoad>(UseSqliteRootClock($"""
             SELECT b."Tenant", b."Reference", b."Actor", b."Partition", b."Fingerprint",
                 i."Id", b."Creation", i."State", i."StateWire" AS "Wire", i."StateVersion", i."Revision",
@@ -103,7 +103,7 @@ public sealed partial class EfStore
                 AND i."Reference" = b."Reference" AND i."Tenant" = b."Tenant" AND NOT i."Retired"
             ORDER BY request.key
             """)).ToListAsync(token);
-        return MaterializeWorkerRoots(scope, rows, actors.Length);
+        return MaterializeWorkerRoots(scope, rows);
     }
 
     // The worker's pending creator read, on a context of its own (RootWorkerStatements).

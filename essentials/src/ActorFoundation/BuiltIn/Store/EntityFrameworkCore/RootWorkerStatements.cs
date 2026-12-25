@@ -142,7 +142,7 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
             WHERE ("Tenant", "Reference") IN (SELECT * FROM unnest({tenants}::text[], {references}::text[])) AND "Creation" = 1
             """).ToListAsync(token);
 
-    // Pending and retired actors retain a birth but have no loadable checkpoint. An unknown birth is a malformed worker lookup.
+    // Pending and retired actors retain a birth but have no loadable checkpoint. An actor whose last rows are deleted returns nothing.
     // Seek the checkpoint using the Instances primary-key collation, then require the exact ordinal birth address.
     internal override Task<List<WorkerRootLoad>> LoadRootsAsync(KernelDb db, int? partition, string[] actors,
         CancellationToken token) =>

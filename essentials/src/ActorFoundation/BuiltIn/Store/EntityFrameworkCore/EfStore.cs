@@ -1310,17 +1310,22 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     public async ValueTask<int> SweepAsync(CancellationToken cancellationToken = default)
     {
         await using var db = create();
-        await using var pinned = db.HoldsRoots ? await BeginPinnedRootOperationAsync(db, cancellationToken) : null;
-        if (pinned is null) await RequireStoreVersionsAsync(db, cancellationToken);
         var dialect = RequireDialect();
         var consumed = $""" AND "Done" = {dialect.True}""";
-        string[] deletes = db.HoldsRoots
-            ? [Delete("elsa_engine_message", "KeepUntil", consumed + """ AND "KeptBy" IS NULL"""), Delete("elsa_engine_start_receipt", "Until"),
-                Delete("elsa_engine_direct_receipt", "Until"), Delete("elsa_engine_operator_receipt", "Until")]
-            : [Delete("elsa_engine_message", "KeepUntil", consumed), Delete("Events", "KeepUntil")];
-        var removed = await db.Database.ExecuteSqlRawAsync(Q(string.Join(";\n", deletes)), cancellationToken);
-        if (pinned is not null) await pinned.CommitAsync(cancellationToken);
-        return removed;
+        if (!db.HoldsRoots)
+            return await DeleteAsync(Delete("elsa_engine_message", "KeepUntil", consumed), Delete("Events", "KeepUntil"));
+        var removed = await DeleteAsync(Delete("elsa_engine_message", "KeepUntil", consumed + """ AND "KeptBy" IS NULL"""),
+            Delete("elsa_engine_start_receipt", "Until"), Delete("elsa_engine_direct_receipt", "Until"), Delete("elsa_engine_operator_receipt", "Until"));
+        return removed + await DeleteAsync(RootRetirementStatements.For(db).DeleteExpiredRuns(ExpiredRowSweep.Batch));
+
+        async Task<int> DeleteAsync(params string[] statements)
+        {
+            await using var pinned = db.HoldsRoots ? await BeginPinnedRootOperationAsync(db, cancellationToken) : null;
+            if (pinned is null) await RequireStoreVersionsAsync(db, cancellationToken);
+            var rows = await db.Database.ExecuteSqlRawAsync(Q(string.Join(";\n", statements)), cancellationToken);
+            if (pinned is not null) await pinned.CommitAsync(cancellationToken);
+            return rows;
+        }
 
         string Delete(string table, string until, string and = "") => dialect.DeleteExpired(table, until, ExpiredRowSweep.Batch, and);
     }
