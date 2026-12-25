@@ -95,6 +95,54 @@ public sealed class LiquidExplicitParametersTests
         Assert.Contains("binding-readonly-v1", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("{{ text | base64 }}", "aMOpbGxv")]
+    [InlineData("{{ number | base64 }}", "MS41")]
+    [InlineData("{{ flag | base64 }}", "dHJ1ZQ==")]
+    [InlineData("{{ list | base64 }}", "WzEsImEiXQ==")]
+    [InlineData("{{ customer | base64 }}", "eyJuYW1lIjoiQWRhIiwiYWdlIjozNn0=")]
+    [InlineData("{{ nothing | base64 }}", "")]
+    [InlineData("{{ customer | keys | join: ',' }}", "name,age")]
+    [InlineData("{% assign fields = customer | keys %}{% for field in fields %}[{{ field }}]{% endfor %}", "[name][age]")]
+    public async Task Offers_the_base64_and_keys_filters_of_Elsa_3(string source, string expected)
+    {
+        var request = Request(source, new Dictionary<string, JsonElement>
+        {
+            ["text"] = JsonSerializer.SerializeToElement("héllo"),
+            ["number"] = JsonSerializer.SerializeToElement(1.5m),
+            ["flag"] = JsonSerializer.SerializeToElement(true),
+            ["list"] = JsonSerializer.SerializeToElement(new object[] { 1, "a" }),
+            ["customer"] = JsonSerializer.SerializeToElement(new { name = "Ada", age = 36 }),
+            ["nothing"] = JsonSerializer.SerializeToElement<object?>(null)
+        });
+
+        Assert.Equal(expected, (await Handler().EvaluateAsync(request)).GetString());
+    }
+
+    [Fact]
+    public async Task Refuses_the_keys_of_a_value_that_is_not_an_object()
+    {
+        var request = Request("{{ text | keys }}", new Dictionary<string, JsonElement> { ["text"] = JsonSerializer.SerializeToElement("a") });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () => await Handler().EvaluateAsync(request));
+
+        Assert.Equal("The Liquid filter 'keys' needs an object.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("{{ text | uppercase }}")]
+    [InlineData("{% if false %}{{ text | upcase | uppercase }}{% endif %}")]
+    [InlineData("{% for i in (1..2) %}{% capture copy %}{{ text | uppercase }}{% endcapture %}{% endfor %}")]
+    [InlineData("{% assign copy = text | uppercase %}")]
+    public async Task Refuses_a_filter_that_does_not_exist(string source)
+    {
+        var request = Request(source, new Dictionary<string, JsonElement> { ["text"] = JsonSerializer.SerializeToElement("a") });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () => await Handler().EvaluateAsync(request));
+
+        Assert.Equal("There is no Liquid filter 'uppercase'.", exception.Message);
+    }
+
     [Fact]
     public async Task Local_assignment_cannot_write_back_to_the_parameter_snapshot()
     {
