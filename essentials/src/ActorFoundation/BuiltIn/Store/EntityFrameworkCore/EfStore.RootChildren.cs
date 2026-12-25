@@ -26,57 +26,9 @@ public sealed partial class EfStore
     {
         internal RootChildCascade? Cascade { get; init; }
         internal RootCascadeJobPage? JobPage { get; init; }
-        internal bool BirthsProtected { private get; set; }
 
-        internal async Task<bool> BindAsync(KernelDb db, string tenant, CancellationToken token)
-        {
-            if (PendingBirths is not null && !BirthsProtected) return false;
-            if (Starts.Length != 0)
-            {
-                if (!await BindRootChildStartsAsync(db, tenant, Starts, token)) return false;
-                if (!await RootScheduleLineage.BindChildrenAsync(db, tenant, ParentReference,
-                    Starts.Select(start => start.Reference).ToArray(), token)) return false;
-            }
-            if (JobPage is { } jobs) await EndJobsAsync(db, jobs, token);
-            await BindRootChildInputsAsync(db, tenant, Inputs, token);
-            if (Cascade is { } cascade && !await OpenRootChildCascadeAsync(db, cascade, token)) return false;
-            if (Notice is not { } notice) return true;
-            var final = DurableKeyJson.Read<FoundationChildNotice>(notice.Payload!).Final;
-            var stored = RootChildNoticePrefix + DurableKeyJson.Write(new StoredChildNotice(notice.Id, notice.Payload!, final));
-            if (!RootAdmissionWire.FitsEnvelope(stored, null))
-                throw new StoreException(Failure.Definite, "The child result exceeds its storage budget.");
-            await RootChildStatements.For(db).InsertNoticeAsync(db, tenant, notice, stored, final, token);
-            return true;
-        }
-    }
-
-    private static async Task<bool> BindRootChildStartsAsync(KernelDb db, string tenant, RootChildStart[] starts, CancellationToken token)
-    {
-        var envelopes = Json.Write(starts.Select((start, ordinal) =>
-        {
-            var (reference, creator) = start;
-            var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
-            var (header, payload) = RootAdmissionWire.EncodeCreator(creator);
-            if (!RootAdmissionWire.FitsEnvelope(header, payload))
-                throw new StoreException(Failure.Definite, "The child creator exceeds its storage budget.");
-            return new
-            {
-                Ordinal = ordinal, Reference = reference, Actor = creator.Target.Id, creator.Target.Partition,
-                Creator = creator.InboxKey.Id, Fingerprint = fingerprint, Header = header, Payload = payload, creator.Sender
-            };
-        }));
-        return await RootChildStatements.For(db).InsertStartsAsync(db, tenant, envelopes, starts.Length, token);
-    }
-
-    private static async Task BindRootChildInputsAsync(KernelDb db, string tenant, Message[] inputs, CancellationToken token)
-    {
-        if (inputs.Length == 0) return;
-        var envelopes = Json.Write(inputs.Select((input, ordinal) => new
-        {
-            Ordinal = ordinal, input.InboxKey.Id, Actor = input.Target.Id, input.Target.Partition, input.Sender, input.TargetCreation, input.Kind,
-            Header = EncodeChildInput(input)
-        }));
-        await RootChildStatements.For(db).InsertInputsAsync(db, tenant, envelopes, token);
+        /// <summary>Whether the host still has to protect the workflows that the new children run.</summary>
+        internal bool AwaitsProtection { get; set; } = PendingBirths is not null;
     }
 
     private RootChildEffects? PrepareRootChildEffects(WorkerRoot root, InstanceRow row, IReadOnlyList<Message> sends,
@@ -125,8 +77,7 @@ public sealed partial class EfStore
                     message.TargetCreation != row.ParentCreation || message.Sender != row.Id || message.SenderCreation != row.Creation ||
                     message.Id != CreationProtocol.TerminalNoticeId(row.Id, row.Creation, row.Revision) || message.Payload is null)
                     throw RootShape();
-                notice = message with { StorageId = ChildNoticeOccurrence(reference(root.Tenant, new(row.Parent, row.ParentCreation)),
-                    message.Id, sqlite: !postgres) };
+                notice = message with { StorageId = ChildOccurrence(reference(root.Tenant, new(row.Parent, row.ParentCreation)), message.Id) };
             }
             else throw RootShape();
         }
@@ -179,7 +130,7 @@ public sealed partial class EfStore
         switch (result)
         {
             case ChildBirthProtectionOutcome.Protected:
-                foreach (var children in prepared) children.BirthsProtected = true;
+                foreach (var children in prepared) children.AwaitsProtection = false;
                 return true;
             case ChildBirthProtectionOutcome.Stale:
                 return false;
@@ -209,12 +160,8 @@ public sealed partial class EfStore
     private static bool IsChildOccurrence(WorkerRoot root, InboxKey key) => key.Scope == InboxKey.FoundationOccurrenceScope &&
         key.Id.StartsWith(root.Reference + "/child/", StringComparison.Ordinal);
 
-    private static string ChildOccurrence(string reference, string id) =>
+    internal static string ChildOccurrence(string reference, string id) =>
         reference + "/child/" + FoundationRootCreator.OperationDigest(id);
-
-    // SQLite derives this id in SQL, where it has no digest.
-    private static string ChildNoticeOccurrence(string reference, string id, bool sqlite) =>
-        sqlite ? reference + "/child/notice/" + id : ChildOccurrence(reference, id);
 
     internal static string RootChildNoticePredicate(string alias) =>
         $"""(COALESCE({alias}."Start", '') LIKE '{RootChildNoticePrefix}%' OR COALESCE({alias}."Start", '') LIKE '{RootChildInputPrefix}%' OR COALESCE({alias}."Start", '') = '{RootChildCascadeWire}')""";
@@ -237,12 +184,20 @@ public sealed partial class EfStore
     private static bool IsStoredRootChildInput(string? header) =>
         header?.StartsWith(RootChildInputPrefix, StringComparison.Ordinal) == true;
 
-    private static string EncodeChildInput(Message input)
+    internal static string EncodeChildInput(Message input)
     {
         var storedInput = RootChildInputPrefix + DurableKeyJson.Write(new StoredChildInput(input.Id, input.Kind, input.Payload));
         if (!RootAdmissionWire.FitsEnvelope(storedInput, null))
             throw new StoreException(Failure.Definite, "The child input exceeds its storage budget.");
         return storedInput;
+    }
+
+    internal static string EncodeChildNotice(Message notice, bool final)
+    {
+        var stored = RootChildNoticePrefix + DurableKeyJson.Write(new StoredChildNotice(notice.Id, notice.Payload!, final));
+        if (!RootAdmissionWire.FitsEnvelope(stored, null))
+            throw new StoreException(Failure.Definite, "The child result exceeds its storage budget.");
+        return stored;
     }
 
     private static Message DecodeRootChildInput(MessageEntity row, string reference)
@@ -253,7 +208,7 @@ public sealed partial class EfStore
             !FoundationSelfSend.IsHandle(stored.Id) ||
             row.Sender is null || row.JobGeneration != 0 || row.Due != 0 || row.KeepUntil is not null ||
             row.ReplyTo is not null || row.Payload is not null || row.Id != ChildOccurrence(reference, stored.Id))
-            throw new StoreException(Failure.Definite, "Invalid PostgreSQL child input.");
+            throw new StoreException(Failure.Definite, "Invalid child input.");
         return (new Message(stored.Id, new(row.Target), stored.Kind, stored.Payload, row.Sender, TargetCreation: 1, SenderCreation: 1)
             { ActorAuthored = stored.Kind != Kinds.Terminate, FoundationRootChildInput = true, StorageId = row.Id })
             .WithInboxScope(InboxKey.FoundationOccurrenceScope);
@@ -262,7 +217,7 @@ public sealed partial class EfStore
     private static bool IsStoredRootChildNotice(string? header) =>
         header?.StartsWith(RootChildNoticePrefix, StringComparison.Ordinal) == true;
 
-    private static Message DecodeRootChildNotice(MessageEntity row, string reference, bool sqlite = false)
+    private static Message DecodeRootChildNotice(MessageEntity row, string reference)
     {
         var stored = DurableKeyJson.Read<StoredChildNotice>(row.Start![RootChildNoticePrefix.Length..]);
         var notice = DurableKeyJson.Read<FoundationChildNotice>(stored.Payload);
@@ -271,8 +226,8 @@ public sealed partial class EfStore
             notice.Creation != 1 || notice.Status is not (InstanceStatus.Finished or InstanceStatus.Faulted or InstanceStatus.Cancelled) ||
             stored.Final != notice.Final || !notice.Final && notice.Status != InstanceStatus.Faulted ||
             !CreationProtocol.IsTerminalHandle(stored.Id, CreationProtocol.Origin(notice.Child, 1)) ||
-            row.Id != ChildNoticeOccurrence(reference, stored.Id, sqlite))
-            throw new StoreException(Failure.Definite, "Invalid PostgreSQL child notice.");
+            row.Id != ChildOccurrence(reference, stored.Id))
+            throw new StoreException(Failure.Definite, "Invalid child notice.");
         return (new Message(stored.Id, new(row.Target), Kinds.ChildFinished, stored.Payload,
             row.Sender, TargetCreation: 1, SenderCreation: 1) { FoundationRootChildNotice = true, StorageId = row.Id })
             .WithInboxScope(InboxKey.FoundationOccurrenceScope);

@@ -70,9 +70,9 @@ internal abstract class EngineDialect
         db.Database.SqlQueryRaw<long>($"SELECT {Clock} AS \"Value\"").SingleAsync(token);
 
     /// <summary>
-    /// Gives a message that is about to be added its place behind all others, on a database that does not number them itself.
+    /// Gives messages that are about to be added their place behind all others, on a database that does not number them itself.
     /// </summary>
-    internal virtual Task NumberAsync(ActorFoundationDbContext context, StoredMessage message, CancellationToken token) => Task.CompletedTask;
+    internal virtual Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token) => Task.CompletedTask;
 
     /// <summary>What the list keeps of a workflow's header.</summary>
     internal abstract RootListHeader ReadListHeader(string header);
@@ -138,11 +138,13 @@ internal abstract class EngineDialect
 
         internal override string ForUpdate(params string[] tables) => "";
 
-        internal override async Task NumberAsync(ActorFoundationDbContext context, StoredMessage message, CancellationToken token)
+        internal override async Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
         {
+            if (messages.Count == 0) return;
             var stored = await context.Set<StoredMessage>().MaxAsync(row => (long?)row.Seq, token) ?? 0;
             var added = context.ChangeTracker.Entries<StoredMessage>().Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity.Seq);
-            message.Seq = added.Append(stored).Max() + 1;
+            var last = added.Append(stored).Max();
+            foreach (var message in messages) message.Seq = ++last;
         }
 
         internal override RootListHeader ReadListHeader(string header) => ReadRootListHeader(header);

@@ -95,22 +95,9 @@ public sealed partial class EfStore
         };
     }
 
-    /// <summary>Ends jobs of a workflow that ended. A job that ended before keeps its receipt.</summary>
-    private static async Task EndJobsAsync(KernelDb db, RootCascadeJobPage page, CancellationToken token)
-    {
-        var dialect = EngineDialect.For(db);
-        await using var engine = dialect.Open(db);
-        await new JobMessages(dialect, engine, page.Parent.Actor).DeleteAsync(page.Jobs, token);
-        var generations = Array.ConvertAll(page.Jobs, job => job.Generation);
-        await engine.Set<WorkerAssignmentEntity>()
-            .Where(row => row.Tenant == page.Parent.Tenant && row.Partition == page.Parent.Partition && row.Actor == page.Parent.Actor && row.Creation == 1 &&
-                generations.Contains(row.Generation) && row.ReceiptUntil == null)
-            .ExecuteDeleteAsync(token);
-    }
-
     internal static string ChildCascadePrefix(string reference) => reference + "/child/cascade/";
 
-    private static string ChildCascadeKey(string reference, long revision, int cursor) =>
+    internal static string ChildCascadeKey(string reference, long revision, int cursor) =>
         ChildCascadePrefix(reference) + FormattableString.Invariant($"{revision}.{cursor}");
 
     private static Message DecodeChildCascadeControl(MessageEntity row, string reference)
@@ -118,65 +105,8 @@ public sealed partial class EfStore
         if (row.Kind != Kinds.Cascade || row.Sender != row.Target || row.InboxScope != InboxKey.FoundationOccurrenceScope ||
             !row.Id.StartsWith(ChildCascadePrefix(reference), StringComparison.Ordinal) || row.Due != 0 ||
             row.Payload is not null || row.KeepUntil is not null || row.ReplyTo is not null || row.JobGeneration != 0)
-            throw new StoreException(Failure.Definite, "Invalid PostgreSQL child cascade control.");
+            throw new StoreException(Failure.Definite, "Invalid child cascade control.");
         return new Message(row.Id, new(row.Target), Kinds.Cascade, Sender: row.Sender, TargetCreation: 1, SenderCreation: 1)
             .WithInboxScope(InboxKey.FoundationOccurrenceScope);
-    }
-
-    private static async Task<bool> OpenRootChildCascadeAsync(KernelDb db, RootChildCascade cascade, CancellationToken token)
-    {
-        return await RootChildStatements.For(db).OpenCascadeAsync(db, cascade.Parent.Reference, cascade.Revision, cascade.Cursor,
-                Json.Write(cascade.Children), cascade.Jobs is { } jobs ? Json.Write(jobs) : null, token) == 1 &&
-            await EnqueueRootChildCascadeAsync(db, cascade.Parent, cascade.Revision, cascade.Cursor, token);
-    }
-
-    private static async Task<bool> EnqueueRootChildCascadeAsync(KernelDb db, WorkerRoot parent, long revision, int cursor,
-        CancellationToken token)
-    {
-        return await RootChildStatements.For(db).EnqueueCascadeAsync(db, parent, ChildCascadeKey(parent.Reference, revision, cursor),
-            token) == 1;
-    }
-
-    internal static async Task<bool> DrainRootChildCascadeAsync(KernelDb db, WorkerRoot parent, IReadOnlyList<InboxKey> keys,
-        Func<string, CreationAddress, string>? reference, Func<string, string>? handle, long terminalRevision, CancellationToken token)
-    {
-        var controls = keys.Where(key => key.Scope == InboxKey.FoundationOccurrenceScope &&
-            key.Id.StartsWith(ChildCascadePrefix(parent.Reference), StringComparison.Ordinal)).ToArray();
-        if (controls.Length == 0) return true;
-        if (controls is not [var control] || reference is null || handle is null) return false;
-        var statements = RootChildStatements.For(db);
-        var pending = await statements.ReadCascadeAsync(db, parent.Reference, token);
-        if (pending is null || control.Id != ChildCascadeKey(parent.Reference, pending.Revision, pending.Cursor)) return false;
-        var children = Json.Read<CreationAddress[]>(pending.Children);
-        var jobs = pending.Jobs is null ? null : Json.Read<RootCascadeJobs>(pending.Jobs);
-        var jobCount = jobs?.Entries.Length ?? 0;
-        var total = checked(jobCount + children.Length);
-        if (pending.Cursor <= 0 || pending.Cursor >= total ||
-            jobs is not null && (pending.Revision != terminalRevision || pending.Cursor % CascadeProtocol.PageLimit != 0 || jobCount == 0))
-            return false;
-
-        var count = Math.Min(CascadeProtocol.PageLimit, total - pending.Cursor);
-        var jobsOnPage = Math.Clamp(jobCount - pending.Cursor, 0, count);
-        if (jobsOnPage > 0) await EndJobsAsync(db, new(parent, jobs!.Entries.AsSpan(pending.Cursor, jobsOnPage).ToArray()), token);
-
-        var page = new Message[count - jobsOnPage];
-        var origin = CreationProtocol.Origin(parent.Actor, 1);
-        var firstChild = pending.Cursor + jobsOnPage;
-        for (var index = 0; index < page.Length; index++)
-        {
-            var ordinal = firstChild + index;
-            var child = children[ordinal - jobCount];
-            if (child.Creation != 1) return false;
-            var id = handle(FormattableString.Invariant($"cascade:{origin}#cascade-child:{pending.Revision}:{ordinal}"));
-            page[index] = new Message(id, new(child.Id), Kinds.Terminate, Sender: parent.Actor, TargetCreation: 1, SenderCreation: 1)
-                { StorageId = ChildOccurrence(reference(parent.Tenant, child), id) };
-        }
-        await BindRootChildInputsAsync(db, parent.Tenant, page, token);
-
-        var cursor = pending.Cursor + count;
-        if (cursor == total)
-            return await statements.DeleteCascadeAsync(db, parent.Reference, pending.Revision, pending.Cursor, token) == 1;
-        return await statements.AdvanceCascadeAsync(db, parent.Reference, pending.Revision, pending.Cursor, cursor, token) == 1 &&
-            await EnqueueRootChildCascadeAsync(db, parent, pending.Revision, cursor, token);
     }
 }
