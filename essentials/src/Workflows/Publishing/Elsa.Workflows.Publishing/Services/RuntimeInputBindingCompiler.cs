@@ -517,12 +517,8 @@ public sealed class RuntimeInputBindingCompiler(
     private static ActivityValuePolicy DeclaredPolicy(InputDefinition inputDefinition) =>
         ValuePolicyCombiner.ApplyInputDeclaration(
             ActivityValuePolicy.Default,
-            HidesValue(inputDefinition),
+            inputDefinition.HidesValue(),
             inputDefinition.IsCredential == true);
-
-    // An activity or workflow that takes an input in a password box means it as a secret, whether or not it is also marked as one.
-    internal static bool HidesValue(InputDefinition input) =>
-        input.IsSensitive == true || input.IsCredential == true || string.Equals(input.UiHint, "password", StringComparison.OrdinalIgnoreCase);
 
     // A pinned contract's policy already carries what publication pinned. Its credential flag is applied again from
     // the flag itself, which is read explicitly and never inferred from the policy's RequiresEncryption.

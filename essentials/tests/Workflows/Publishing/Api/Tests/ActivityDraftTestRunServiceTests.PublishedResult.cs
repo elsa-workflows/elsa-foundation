@@ -104,6 +104,30 @@ public sealed partial class ActivityDraftTestRunServiceTests
         Assert.False(kernel.WasCalled);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_run_marks_the_value_of_a_password_input_as_sensitive(bool draft)
+    {
+        var contract = new Elsa.Activities.Design.Core.Models.ActivityContract("1",
+        [
+            new("token", "Token", new("String"), IsRequired: false, IsNullable: true, null, "elsa.json", UiHint: "password"),
+            new("note", "Note", new("String"), IsRequired: false, IsNullable: true, null, "elsa.json")
+        ], [], []);
+        var fixture = await CreateFixture(childTemplate: ValidChildTemplate(), includePublishedVersion: true, publicContract: contract,
+            publishedRuntime: new PublishedTestRuntime());
+        var inputs = new Dictionary<string, ActivityDraftTestRunInput> { ["token"] = new("Present", Json("\"secret\"")), ["note"] = new("Present", Json("\"text\"")) };
+
+        var run = draft
+            ? await fixture.Service.StartAsync(new(fixture.Draft.Id, fixture.Draft.Revision, "password", inputs))
+            : await fixture.Service.StartVersionAsync(new(fixture.PublishedVersion!.DefinitionVersionId, "password", inputs));
+
+        var bindings = (await fixture.Artifacts.FindAsync(run.ArtifactId!))!.RootActivity.InputBindings;
+        Assert.True(bindings["token"].EffectivePolicy.IsSensitive);
+        Assert.True(bindings["token"].Literal!.Policy.IsSensitive);
+        Assert.False(bindings["note"].EffectivePolicy.IsSensitive);
+    }
+
     [Fact]
     public async Task A_version_the_runtime_cannot_run_is_refused_with_its_reason_and_not_offered_again()
     {

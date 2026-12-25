@@ -613,7 +613,7 @@ public sealed class WorkflowExecutableCompiler(
                 throw new ArgumentException($"VF-ACT-014: Workflow input '{input.Name}' has a default but Required is on; set Required off.");
             return new WorkflowDeclaredInput(input.Name, input.Type, input.IsRequired, input.DefaultValue)
             {
-                IsSensitive = RuntimeInputBindingCompiler.HidesValue(input),
+                IsSensitive = input.HidesValue(),
                 StorageDriverKey = inputBindingCompiler.ResolveStorageDriver(input.StorageDriverType, input.Type, $"Workflow input '{input.Name}'")
             };
         }).ToArray();

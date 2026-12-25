@@ -1064,7 +1064,8 @@ internal sealed class ActivityDraftTestRunService(
                 throw Reject("activity.test-run.input-invalid", $"Activity input '{input.ReferenceKey}' cannot be null.");
             var targetType = new ValueTypeDescriptor(input.Type.Alias, input.Type.CollectionKind);
             // The contract driver encodes the boundary snapshot; it is not an external payload profile.
-            var policy = ValueProtectionPolicy.InstanceInline;
+            var policy = ValuePolicyCombiner.ToProtectionPolicy(
+                ValuePolicyCombiner.ApplyInputDeclaration(ActivityValuePolicy.Default, input.HidesValue(), isCredential: false));
             var literal = value.Value.Value.ValueKind == JsonValueKind.Null
                 ? ValueEnvelope.Null(targetType, policy)
                 : ValueEnvelope.Inline(targetType, value.Value.Value, policy);
