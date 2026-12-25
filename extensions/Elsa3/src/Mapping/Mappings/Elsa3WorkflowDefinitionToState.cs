@@ -31,9 +31,12 @@ public sealed class Elsa3WorkflowDefinitionToState(
             rootActivity!,
             inputs,
             outputs,
-            StrategyOptions: nullHandling is null && plan.IncidentStrategy is null
+            StrategyOptions: nullHandling is null && plan.IncidentStrategy is null && plan.ActivationStrategy is null
                 ? null
-                : new WorkflowStrategyOptions { NullHandling = nullHandling, IncidentStrategy = plan.IncidentStrategy }
+                : new WorkflowStrategyOptions
+                {
+                    NullHandling = nullHandling, IncidentStrategy = plan.IncidentStrategy, ActivationStrategyType = plan.ActivationStrategy
+                }
         );
     }
 }

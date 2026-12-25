@@ -26,6 +26,9 @@ public sealed record Elsa3ConvertedDefinition(
     /// (<see cref="Elsa3ConversionRequest.AlsoAsWorkflow"/>). The activity itself has none.
     /// </summary>
     public IncidentStrategyReference? StartedIncidentStrategy { get; init; }
+
+    /// <summary>The alias of the activation strategy of such a run, as <see cref="StartedIncidentStrategy"/>.</summary>
+    public string? StartedActivationStrategy { get; init; }
 }
 
 /// <summary>A graph outcome mapping: when the entry completes with the source outcome, the boundary completes with the target.</summary>

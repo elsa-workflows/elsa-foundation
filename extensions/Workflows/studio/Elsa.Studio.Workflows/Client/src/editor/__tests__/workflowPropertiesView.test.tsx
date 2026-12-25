@@ -492,7 +492,7 @@ describe("properties view", () => {
   it("keeps workflow declarations and version history out of general Properties", () => {
     const container = render(<WorkflowPropertiesView details={details()} draft={draft()} context={rejectingContext} onStateChange={vi.fn()} />);
     const headings = [...container.querySelectorAll("h3")].map(item => item.textContent);
-    expect(headings).toEqual(["Information", "Failure handling", "Persistence", "Recorded values"]);
+    expect(headings).toEqual(["Information", "Activation", "Failure handling", "Persistence", "Recorded values"]);
   });
 
   it("requests variable types only through the Expressions capability", async () => {
@@ -603,6 +603,26 @@ describe("properties view", () => {
     setInputValue(container.querySelector<HTMLInputElement>("input[type='number']")!, "0");
 
     expect(onStateChange).not.toHaveBeenCalled();
+  });
+
+  it("stores the chosen activation strategy and keeps the sibling strategy options", async () => {
+    const workflow = draft();
+    workflow.state.strategyOptions = { persistenceMode: "Durable" };
+    const getJson = vi.fn(async (path: string) => path === "/capabilities"
+      ? { capabilities: [{ id: "elsa.api.runtime", contractVersion: "1", links: [{ rel: "runtime-activation-strategies", href: "strategies" }] }] }
+      : { items: [{ alias: "Singleton", displayName: "Singleton", description: "One run.", requiresCorrelationId: false }] });
+    const context = { baseUrl: "test://activation-strategy", http: { getJson } } as never;
+    const onStateChange = vi.fn();
+    const container = render(<WorkflowPropertiesView details={details()} draft={workflow} context={context} onStateChange={onStateChange} />);
+
+    await vi.waitFor(() => expect(container.querySelector("#wf-activation-strategy")).not.toBeNull());
+    setSelectValue(container.querySelector<HTMLSelectElement>("#wf-activation-strategy")!, "Singleton");
+
+    const producer = onStateChange.mock.calls[0][0] as (state: WorkflowDraft["state"]) => WorkflowDraft["state"];
+    expect(producer(workflow.state)).toEqual({
+      ...workflow.state,
+      strategyOptions: { persistenceMode: "Durable", activationStrategyType: "Singleton" }
+    });
   });
 
   it("pins the exact advertised incident strategy while preserving sibling strategy options", async () => {
@@ -788,7 +808,7 @@ describe("properties view", () => {
     );
 
     await vi.waitFor(() => expect(getJson).toHaveBeenCalledWith("/publishing/incident-strategies"));
-    expect(container.querySelector("[role='status']")?.textContent).toContain("Loading incident strategies");
+    expect(container.textContent).toContain("Loading incident strategies");
     expect(container.textContent).toContain("Acme.Operations.Review / 2026.07");
     expect(onStateChange).not.toHaveBeenCalled();
   });

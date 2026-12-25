@@ -105,7 +105,8 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.RunAsynchronouslyNotCarried] = Patch,
         [Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable] = Patch,
         // Workflow options (#6068): a refused option is changed in Elsa 3 and exported again; for the warnings the author
-        // picks a persistence mode, or republishes consumers to take a newer version.
+        // checks which starts the strategy refuses, picks a persistence mode, or republishes consumers to take a newer version.
+        [Elsa3ActivityDiagnosticCodes.ActivationStrategyLimitsDiffer] = Patch,
         [Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried] = Patch,
         [Elsa3ActivityDiagnosticCodes.LogPersistenceNotCarried] = Patch,
         [Elsa3ActivityDiagnosticCodes.ConsumersPinned] = Patch,

@@ -493,7 +493,10 @@
   color: var(--studio-danger-fg);
   font-size: var(--studio-body-size);
   padding: 10px 12px;
+  overflow-wrap: anywhere;
 }
+
+.wf-alert > svg { flex: none; }
 
 .wf-empty {
   border-color: var(--wf-border);

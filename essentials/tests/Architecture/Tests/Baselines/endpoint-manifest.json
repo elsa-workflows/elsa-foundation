@@ -3363,6 +3363,35 @@
       "contentTypes": [
         "application/json"
       ],
+      "displayName": "HTTP: GET runtime/workflows/activation-strategies",
+      "methods": [
+        "GET"
+      ],
+      "owner": "WorkflowsRuntimeKernelApi",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "Elsa.Workflows.Runtime.KernelApi.KernelActivationStrategies\u002BListing",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        }
+      ],
+      "route": {
+        "value": "/runtime/workflows/activation-strategies"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:s:V09SS0ZMT1dTL1JVTlRJTUU6UkVBRA"
+      },
+      "sourceIdentity": "ListActivationStrategies"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
+        "application/json"
+      ],
       "displayName": "HTTP: GET runtime/workflows/executables",
       "methods": [
         "GET"

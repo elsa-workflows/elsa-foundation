@@ -10,8 +10,8 @@ namespace Elsa3.Mapping.Services;
 /// <summary>
 /// The workflow an import creates for a reusable workflow that callers also start by its id (#6850): one step that runs
 /// the imported activity with the workflow's own inputs and keeps each output in a variable, then a Set Output per
-/// variable. It has the inputs and outputs of the converted reusable, and the incident strategy Elsa 3 applied to a
-/// started run of it.
+/// variable. It has the inputs and outputs of the converted reusable, and the incident and activation strategies
+/// Elsa 3 applied to a started run of it.
 /// </summary>
 internal static class Elsa3WorkflowOfReusable
 {
@@ -28,7 +28,11 @@ internal static class Elsa3WorkflowOfReusable
             sequence(state.Outputs.Select(SetOutput).Prepend(runActivity)),
             state.Inputs,
             state.Outputs,
-            new WorkflowStrategyOptions { NullHandling = state.StrategyOptions?.NullHandling, IncidentStrategy = reusable.StartedIncidentStrategy });
+            new WorkflowStrategyOptions
+            {
+                NullHandling = state.StrategyOptions?.NullHandling, IncidentStrategy = reusable.StartedIncidentStrategy,
+                ActivationStrategyType = reusable.StartedActivationStrategy
+            });
     }
 
     private static ActivityNode SetOutput(OutputDefinition output) => new(

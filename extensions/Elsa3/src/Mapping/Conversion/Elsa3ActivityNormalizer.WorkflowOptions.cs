@@ -11,6 +11,9 @@ internal sealed partial class Elsa3ActivityNormalizer
     /// <summary>The assembly of Elsa 3's built-in incident strategies and of its <c>AllowAlwaysStrategy</c>.</summary>
     private const string Elsa3CoreAssembly = "Elsa.Workflows.Core";
 
+    /// <summary>The assembly of Elsa 3's activation strategies that can refuse a start.</summary>
+    private const string Elsa3RuntimeAssembly = "Elsa.Workflows.Runtime";
+
     /// <summary>The guidance of an incident strategy that is not an Elsa 3 built-in.</summary>
     internal const string IncidentStrategyGuidance =
         "Elsa 4 converts the two built-in strategies only: FaultStrategy becomes Fault and ContinueWithIncidentsStrategy " +
@@ -18,12 +21,26 @@ internal sealed partial class Elsa3ActivityNormalizer
         "your custom strategy should, or clear it so the workflow takes the Elsa 4 host's default, and export again. To " +
         "keep custom incident handling, write it as an Elsa 4 incident strategy and select it on the converted workflow.";
 
-    /// <summary>The guidance of an activation strategy other than Elsa 3's Always.</summary>
+    /// <summary>The guidance of an activation strategy that is not an Elsa 3 built-in.</summary>
     internal const string ActivationStrategyGuidance =
-        "The converter does not carry activation strategies over yet, and without one the converted workflow could run " +
-        "more than once at the same time. Elsa 4 has Singleton, Correlated singleton and Correlation too. In Elsa 3, set the " +
-        "workflow's activation strategy to Always and export again. Then set strategyOptions.activationStrategyType on the " +
-        "converted workflow before you publish it.";
+        "Elsa 4 converts the built-in strategies only: Always, Singleton, Correlated singleton and Correlation. In Elsa 3, set " +
+        "the workflow's activation strategy to the built-in that comes closest, and export again. To keep the custom rule, " +
+        "write it as an Elsa 4 activation strategy and select it on the converted workflow before you publish it.";
+
+    /// <summary>The guidance of an activation strategy, for the runs that another workflow starts.</summary>
+    internal const string DispatchedActivationGuidance =
+        "Check the workflows that dispatch this one. If they need its runs side by side, remove the strategy from the converted workflow.";
+
+    /// <summary>The guidance of an activation strategy that looks at the correlation id, after the one for dispatched runs.</summary>
+    internal const string CorrelatedActivationGuidance =
+        "Give every start of the converted workflow a correlation id. An event passes on the one it was published with. A Timer, a Cron " +
+        "and an HTTP Endpoint have none, so a workflow that starts from one of these cannot be published with this strategy: choose " +
+        "Singleton for it, or no strategy if its runs may overlap.";
+
+    /// <summary>The guidance of Correlation, after the one for correlation ids.</summary>
+    internal const string CorrelationGuidance =
+        "Set Correlation on every workflow whose runs must block this one, but not on a workflow that dispatches this one. A dispatched " +
+        "run has the correlation id of its parent, unless the dispatch sets another, and cannot start while its parent is active.";
 
     /// <summary>The guidance of a commit strategy.</summary>
     internal const string CommitStrategyGuidance =
@@ -56,11 +73,11 @@ internal sealed partial class Elsa3ActivityNormalizer
             return;
 
         var incidentStrategy = IncidentStrategy(plan, options);
+        var activationStrategy = ActivationStrategy(plan, options);
         if (plan.Request.IsReusable)
-            plan.StartedIncidentStrategy = incidentStrategy;
+            (plan.StartedIncidentStrategy, plan.StartedActivationStrategy) = (incidentStrategy, activationStrategy);
         else
-            plan.IncidentStrategy = incidentStrategy;
-        CheckActivationStrategy(plan, options);
+            (plan.IncidentStrategy, plan.ActivationStrategy) = (incidentStrategy, activationStrategy);
         CheckCommitStrategy(plan, options);
     }
 
@@ -97,17 +114,50 @@ internal sealed partial class Elsa3ActivityNormalizer
     }
 
     /// <summary>
-    /// Elsa 3's Always strategy, and no strategy, start a run for every request, as an Elsa 4 workflow without a strategy does. Any
-    /// other strategy is refused, because dropping it would let through a start that Elsa 3 blocked.
+    /// The alias of the Elsa 4 strategy. Elsa 3's Always strategy, and no strategy, start a run for every request, as an Elsa 4
+    /// workflow without a strategy does. A custom strategy is refused, because dropping it would let through a start that Elsa 3
+    /// blocked.
     /// </summary>
-    private static void CheckActivationStrategy(Elsa3ConversionPlan plan, Elsa3WorkflowOptions options)
+    private static string? ActivationStrategy(Elsa3ConversionPlan plan, Elsa3WorkflowOptions options)
     {
         if (string.IsNullOrWhiteSpace(options.ActivationStrategyType) || AllowsEveryStart(options.ActivationStrategyType))
-            return;
+            return null;
 
-        plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
-            WorkflowOptionUnsupported, "The workflow's activation strategy can refuse to start a run, and the converter does not carry it over yet.",
-            Guidance(plan, ActivationStrategyGuidance), "$.options.activationStrategyType"));
+        var (typeName, assembly) = TypeReference(options.ActivationStrategyType);
+        var strategy = !IsAssembly(assembly, Elsa3RuntimeAssembly) ? null : typeName switch
+        {
+            "Elsa.Workflows.Runtime.ActivationValidators.SingletonStrategy" => ActivationStrategyBuiltIns.Singleton,
+            "Elsa.Workflows.Runtime.ActivationValidators.CorrelatedSingletonStrategy" => ActivationStrategyBuiltIns.CorrelatedSingleton,
+            "Elsa.Workflows.Runtime.ActivationValidators.CorrelationStrategy" => ActivationStrategyBuiltIns.Correlation,
+            _ => null
+        };
+        if (strategy is null)
+        {
+            Report(Elsa3MigrationDiagnosticSeverity.Error, WorkflowOptionUnsupported,
+                "The workflow's activation strategy is not an Elsa 3 built-in, so the converter cannot carry it over.", ActivationStrategyGuidance);
+            return null;
+        }
+
+        var message = "Elsa 4 applies the workflow's activation strategy to runs that another workflow dispatches too, and ends a run that " +
+            "may not start as faulted. Elsa 3 let every dispatched run start.";
+        var guidance = DispatchedActivationGuidance;
+        if (strategy != ActivationStrategyBuiltIns.Singleton)
+        {
+            message += " Elsa 4 refuses a start without a correlation id, where in Elsa 3 any active run of the workflow blocked it. Elsa 4 compares the " +
+                "correlation id that a run started with, and Elsa 3 the one it had at that moment.";
+            guidance += $" {CorrelatedActivationGuidance}";
+        }
+        if (strategy == ActivationStrategyBuiltIns.Correlation)
+        {
+            message += " In Elsa 3 the runs of all workflows could block a start; in Elsa 4 only a run of a workflow " +
+                "that also uses Correlation does.";
+            guidance += $" {CorrelationGuidance}";
+        }
+        Report(Elsa3MigrationDiagnosticSeverity.Warning, ActivationStrategyLimitsDiffer, message, guidance);
+        return strategy;
+
+        void Report(Elsa3MigrationDiagnosticSeverity severity, string code, string message, string guidance) => plan.Diagnostics.Add(
+            Elsa3ConversionDiagnostics.ForDefinition(plan, severity, code, message, Guidance(plan, guidance), "$.options.activationStrategyType"));
     }
 
     /// <summary>
@@ -172,6 +222,8 @@ internal sealed partial class Elsa3ActivityNormalizer
         return (parts[0], parts.Length > 1 ? parts[1] : null);
     }
 
-    private static bool IsElsa3Core(string? assembly) =>
-        assembly is null || string.Equals(assembly, Elsa3CoreAssembly, StringComparison.OrdinalIgnoreCase);
+    private static bool IsElsa3Core(string? assembly) => IsAssembly(assembly, Elsa3CoreAssembly);
+
+    private static bool IsAssembly(string? assembly, string expected) =>
+        assembly is null || string.Equals(assembly, expected, StringComparison.OrdinalIgnoreCase);
 }

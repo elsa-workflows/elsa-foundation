@@ -8,6 +8,7 @@ import { getActivityAuthoringCapabilities } from "../activity-definitions/activi
 import { memoryOnlyNote, storageDriverLabel } from "../activity-definitions/contract/activityContractAuthoring";
 import { isJsonTypeName } from "../workflow-model/jsonType";
 import type { ActivityAuthoringCapabilities } from "../activity-definitions/activityDefinitionTypes";
+import { ActivationStrategySection } from "./ActivationStrategySection";
 import { IncidentStrategySection } from "./IncidentStrategySection";
 import { PersistenceModeSection } from "./PersistenceModeSection";
 import { ValueRecordingSection } from "./ValueRecordingSection";
@@ -28,6 +29,7 @@ import {
   readWorkflowInputDefault,
   referenceKeyKeys,
   storageDriverKeys,
+  updateActivationStrategy,
   updateInput,
   updateIncidentStrategyReference,
   updateOutput,
@@ -1072,6 +1074,15 @@ export function WorkflowPropertiesView({ details, draft, context, organization, 
       </fieldset>
       {organization}
       <fieldset className="wf-snapshot-properties" disabled={readOnly}>
+        <ActivationStrategySection
+          context={context}
+          strategyOptions={draft.state.strategyOptions}
+          onChange={alias => onStateChange(state => ({
+            ...state,
+            strategyOptions: updateActivationStrategy(state.strategyOptions, alias)
+          }))}
+        />
+
         <IncidentStrategySection
           strategyOptions={draft.state.strategyOptions}
           context={context}

@@ -7258,6 +7258,7 @@ static Elsa.Workflows.Runtime.Core.Models.JobDelivery.operator !=(Elsa.Workflows
 static Elsa.Workflows.Runtime.Core.Models.JobDelivery.operator ==(Elsa.Workflows.Runtime.Core.Models.JobDelivery? left, Elsa.Workflows.Runtime.Core.Models.JobDelivery? right) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.Alias.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.Description.get -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.DisplayName.get -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.GetExclusiveKey(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext! context) -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.RequiresCorrelationId.get -> bool
@@ -7277,3 +7278,7 @@ override Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.ToString()
 static Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? left, Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? left, Elsa.Workflows.Runtime.Core.Models.WorkflowActivationContext? right) -> bool
 Elsa.Workflows.Runtime.Core.Models.WithheldValueKind.Sensitive = 1 -> Elsa.Workflows.Runtime.Core.Models.WithheldValueKind
+Elsa.Workflows.Runtime.Core.Models.ActivationStrategyBuiltIns
+const Elsa.Workflows.Runtime.Core.Models.ActivationStrategyBuiltIns.Singleton = "Singleton" -> string!
+const Elsa.Workflows.Runtime.Core.Models.ActivationStrategyBuiltIns.CorrelatedSingleton = "CorrelatedSingleton" -> string!
+const Elsa.Workflows.Runtime.Core.Models.ActivationStrategyBuiltIns.Correlation = "Correlation" -> string!
