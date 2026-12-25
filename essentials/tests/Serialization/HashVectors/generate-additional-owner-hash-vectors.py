@@ -116,7 +116,8 @@ def generate():
         [{"objectArray": scalars}], [dict(representation="clr", value=base64.b64encode(value.encode("utf-16-le", errors="surrogatepass")).decode()) for value in scalars])
     projection = dict(rebuildId="rebuild-é", sequence=3, asOf="2026-07-15T09:30:00+00:00", items=[])
     add("dependency-snapshot/owned-fields", ef, "Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores.EfActivityDesignStores", "Fingerprint",
-        [{"json": projection}], projection, uppercase=True)
+        # A page watermark covers the facts, so it holds while only their refresh time moves on.
+        [{"json": projection}], {key: value for key, value in projection.items() if key != "asOf"}, uppercase=True)
     for method, arguments in [("HashElement", [{"json": None}]), ("HashUi", [{"json": None}, {"json": None}])]:
         rows.append(dict(name="absent/" + method, assembly=core, type="Elsa.Activities.Design.Core.Services.ActivityVersionDiffer",
                          method=method, arguments=arguments, expected=None))
