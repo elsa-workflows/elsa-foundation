@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Zap } from "lucide-react";
-import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { useStudioPagedCollection, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioAlert, StudioButton, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import { StudioLink } from "../shared/StudioLink";
-import { usePagedCollection } from "../shared/usePagedCollection";
 import type { TriggerClient } from "./api";
 import { CreateTriggerDialog } from "./CreateTriggerDialog";
 import { Findings, actionReason, allowed, errorMessage, label, triggerPath, triggersPath, useTriggerLoad } from "./shared";
@@ -18,7 +17,7 @@ export function TriggersPage({ api, client, initialCreateOpen, navigate }: {
   const [createOpen, setCreateOpen] = useState(initialCreateOpen);
   const { result: actor, reload: reloadActor } = useTriggerLoad(signal => client.actor(signal), "actor");
   const term = search.trim();
-  const { pages: _, ...triggers } = usePagedCollection(["triggers", api.backend.baseUrl, term], async (cursor, signal) => {
+  const triggers = useStudioPagedCollection(["triggers", api.backend.baseUrl, term], async (cursor, signal) => {
     let page = await client.list({ search: term, after: cursor }, signal);
     // The server leaves out triggers that this user may not see, which can empty a whole part.
     while (!page.items.length && page.next) page = await client.list({ search: term, after: page.next }, signal);

@@ -4,7 +4,7 @@ using Elsa.Activities.Design.Core.Reconciliation.Models;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Activities.Design.Tests.Fixtures;
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Receiving;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;

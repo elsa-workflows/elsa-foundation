@@ -1,6 +1,5 @@
 using System.Reflection;
-using Elsa.Activities.Http.Activities;
-using Elsa.Http.Core;
+using Elsa.Activities.Http.Receiving;
 using Xunit;
 
 namespace Elsa.Activities.Http.Tests;

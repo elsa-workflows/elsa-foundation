@@ -245,6 +245,7 @@ public interface IJob
     long Creation => 0;
     string? AttemptId => null;
     int AttemptNumber => 1;
+    int FailedAttempts => 0;
     long? Deadline => null;
     string Key { get; }
     string? Arguments { get; }

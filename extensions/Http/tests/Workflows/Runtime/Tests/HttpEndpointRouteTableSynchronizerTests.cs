@@ -1,8 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Elsa.Http.Core.Routing;
-using Elsa.Workflows.Runtime.Http.Contracts;
-using Elsa.Workflows.Runtime.Http.Services;
+using Elsa.Workflows.Runtime.Http.Routes;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Http.Tests;

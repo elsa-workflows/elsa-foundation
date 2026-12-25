@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Elsa.Http.Core.Contracts;
+using Elsa.Http.Core.Content;
 using Elsa.Serialization.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

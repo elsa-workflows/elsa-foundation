@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Elsa.Http.Core.Routing;
 
-/// <summary>Canonical route shape shared by manifests and protected endpoint ownership; stimulus wire hashes stay unchanged.</summary>
+/// <summary>The shape of a route template without its parameter names, to find two routes at one address.</summary>
 public static class RouteTemplateIdentity
 {
     /// <summary>Erases parameter names for collision checks while preserving constraints, defaults and catch-all shape.</summary>

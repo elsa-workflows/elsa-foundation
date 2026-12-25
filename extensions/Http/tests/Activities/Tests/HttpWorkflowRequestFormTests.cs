@@ -1,9 +1,8 @@
 using System.Text;
 using System.Text.Json;
-using Elsa.Activities.Http.Activities;
-using Elsa.Activities.Http.Kernel;
-using Elsa.Activities.Http.Models;
-using Elsa.Activities.Http.Services;
+using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.Routing;
+using Elsa.Activities.Http.TestRuns;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Microsoft.AspNetCore.Http;

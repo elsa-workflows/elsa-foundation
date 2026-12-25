@@ -17,8 +17,8 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// Compare the durable receipt before issuing another write on repeat scans.</param>
 /// <param name="AdmitOccurrenceAsync">Admits the exact immutable start. Accepted and Duplicate return the same
 /// durable birth reference, even if the original inbox row has gone.</param>
-/// <param name="ConfirmRetiredAsync">Proves irreversible retirement of the exact birth and release of dependent work.
-/// A missing actor alone is insufficient. False retains the executable pin.</param>
+/// <param name="ConfirmRetiredAsync">Whether the exact acknowledged birth has irreversibly retired and released its dependent work.
+/// A birth that is no longer stored has. False retains the executable pin.</param>
 internal sealed record KernelScheduleProvider(
     Func<RuntimeKernelScheduleControl, ScheduleHeader?, CancellationToken, ValueTask<Admission>> ApplyControlAsync,
     Func<RuntimeKernelScheduleOccurrence, StartSpec, CancellationToken, ValueTask<Admission>> AdmitOccurrenceAsync,
@@ -31,9 +31,12 @@ internal sealed record KernelScheduleProvider(
 internal sealed class KernelScheduleReconciliationWorker
 {
     private const int PageSize = 32;
+    private const int ReceiptPageSize = 100;
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ControlSweep = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan RetirementSweep = TimeSpan.FromMinutes(1);
+    // As long as the engine keeps the last rows of a deleted run. A schedule repeats a delivery only until its own turn records the first.
+    private static readonly TimeSpan ReceiptWindow = TimeSpan.FromDays(7);
     private static readonly TimeSpan OperationBudget = TimeSpan.FromSeconds(5);
 
     private readonly IServiceScopeFactory _scopes;
@@ -113,6 +116,7 @@ internal sealed class KernelScheduleReconciliationWorker
             long? controlsPausedAt = null;
             var pending = _occurrenceScopes.Select(_ => new Scan<RuntimeKernelScheduleOccurrenceCursor>(Tick)).ToArray();
             var retired = _occurrenceScopes.Select(_ => new Scan<RuntimeKernelScheduleOccurrenceCursor>(RetirementSweep)).ToArray();
+            var receiptsPausedAt = new long?[_occurrenceScopes.Length];
             using var timer = new PeriodicTimer(Tick, _clock);
             do
             {
@@ -126,6 +130,8 @@ internal sealed class KernelScheduleReconciliationWorker
                         (after, through, ct) => ReadPendingAsync(scope, after, through, ct), "occurrence delivery scan", token);
                     await ScanPageAsync(retired[i], ct => ReadMaterializedTailAsync(scope, ct),
                         (after, through, ct) => ReadRetirementAsync(scope, after, through, ct), "occurrence retirement scan", token);
+                    if (receiptsPausedAt[i] is not { } pausedAt || _clock.GetElapsedTime(pausedAt) >= RetirementSweep)
+                        receiptsPausedAt[i] = await DeleteReceiptsAsync(scope, token) ? null : _clock.GetTimestamp();
                 }
             } while (await timer.WaitForNextTickAsync(token));
         }
@@ -260,6 +266,22 @@ internal sealed class KernelScheduleReconciliationWorker
             occurrence == item.Occurrence && reference == item.ActorReference && KernelScheduleAuthority.IsReference(reference)
                 ? _provider.ConfirmRetiredAsync(occurrence, new ActorRef(reference), ct)
                 : ValueTask.FromResult(false);
+    }
+
+    /// <summary>Deletes one page of expired receipts. True when more may remain.</summary>
+    private async ValueTask<bool> DeleteReceiptsAsync(TriggerScope scope, CancellationToken token)
+    {
+        try
+        {
+            using var limit = Limit(token);
+            return await WithRuntimeAsync(services => services.GetRequiredService<IRuntimeKernelScheduleOccurrenceRetirementStore>()
+                .DeleteRetiredAsync(scope, _clock.GetUtcNow() - ReceiptWindow, ReceiptPageSize, limit.Token)) == ReceiptPageSize;
+        }
+        catch (Exception error) when (!token.IsCancellationRequested)
+        {
+            _logger.LogWarning(error, "Deleting expired schedule receipts failed for tenant {Tenant}. It will retry.", _actors.Tenant);
+            return false;
+        }
     }
 
     private async ValueTask ScanPageAsync<T>(Scan<T> scan, Func<CancellationToken, ValueTask<T?>> tail,

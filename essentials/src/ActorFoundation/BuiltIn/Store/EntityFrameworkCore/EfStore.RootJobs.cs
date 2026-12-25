@@ -8,7 +8,6 @@ public sealed partial class EfStore
 {
     internal sealed record RootJobState(string? Jobs, long? NextGeneration);
 
-    internal const long RootJobScope = -6;
     internal const long RootTimedJobScope = -7;
     internal Func<string, string>? RootJobHandle { get; private set; }
 
@@ -26,7 +25,7 @@ public sealed partial class EfStore
     internal static string StoredJobId(InboxKey key) =>
         Convert.ToHexString(SHA256.HashData(IssuedMailKey.Encode(key.Id)));
 
-    internal static Message DecodeRootJob(MessageEntity row, bool timed = false)
+    internal static Message DecodeRootJob(MessageEntity row)
     {
         if (row.Kind != Kinds.Job || row.Payload is null || row.EventMatch is not null || row.Start is not null ||
             row.Sender != row.Target || row.Due != 0 || row.KeepUntil is not null || row.ReplyTo is not null ||
@@ -35,7 +34,7 @@ public sealed partial class EfStore
         var key = InboxKey.Ticket(row.Target, ticket.Key, 1, row.JobGeneration);
         var message = (new Message(key.Id, new InstanceRef(row.Target), row.Kind, row.Payload, row.Sender,
             TargetCreation: 1, SenderCreation: 1) { JobGeneration = row.JobGeneration }).WithInboxScope(key.Scope);
-        return row.Id == StoredJobId(key) && RootJobTicket.Read(message, row.Target, ticket.Model, timed) is not null ? message : throw RootShape();
+        return row.Id == StoredJobId(key) && RootJobTicket.Read(message, row.Target, ticket.Model, timed: true) is not null ? message : throw RootShape();
     }
 
     private Message[] EncodeRootFirstSends(WorkerRoot root, InstanceRow row, TurnCommit turn, bool promotingInline = false)
@@ -47,7 +46,7 @@ public sealed partial class EfStore
             ? (row.NextJobGeneration ?? throw RootShape()) - turn.Sent.Count(message => message.Kind == Kinds.Job)
             : 0;
         if (generation < 0) throw RootShape();
-        ValidateRootJobChange(null, row, [], turn.Sent, turn.FoundationRootJobCompletion, generation);
+        ValidateRootJobChange(null, row, turn.Sent, turn.FoundationRootJobCompletion, generation);
         return EncodeRootSends(root, row, turn.Sent, promotingInline);
     }
 
@@ -86,24 +85,14 @@ public sealed partial class EfStore
         (new Message(StoredJobId(message.InboxKey), message.Target, message.Kind, message.Payload, message.Sender, Due: message.Due)
             { JobGeneration = generation }).WithInboxScope(RootTimedJobScope).AsKernelTicket();
 
-    private void ValidateRootJobChange(RootImage? before, InstanceRow row, Message[] inputs, IReadOnlyList<Message> sends,
+    private void ValidateRootJobChange(RootImage? before, InstanceRow row, IReadOnlyList<Message> sends,
         RootJobCompletion? completion, long initialGeneration = 0)
     {
         var previous = JobRegistry.Read(before?.Jobs);
         var current = JobRegistry.Read(row.Jobs);
         var generation = before?.NextJobGeneration ?? initialGeneration;
-        var consumed = inputs.Where(message => message.Kind == Kinds.Job).ToArray();
         var started = sends.Where(message => message.Kind == Kinds.Job).ToArray();
-        if (consumed.Length != 0)
-        {
-            if (inputs is not [var input] || previous is not [var old] ||
-                RootJobTicket.Read(input, row.Id, row.Model)?.Key != old.Key || input.JobGeneration != old.Generation ||
-                completion is not { Original.HasIssuedTicket: true, Result.HasIssuedTicket: true } ||
-                completion.Original.WithoutTicketAuthority() != input ||
-                !RootJobTicket.MatchesCompletion(completion.Original, completion.Result, old.Key)) throw RootShape();
-            previous.Clear();
-        }
-        else if (completion is not null) throw RootShape();
+        if (completion is not null) throw RootShape();
         if (started.Length != 0)
         {
             if (row.Status != InstanceStatus.Running) throw RootShape();

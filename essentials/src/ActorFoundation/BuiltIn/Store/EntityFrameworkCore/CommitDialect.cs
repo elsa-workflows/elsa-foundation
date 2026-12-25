@@ -399,7 +399,7 @@ internal abstract class ReturningDialect(string now, string @true, string @false
 }
 
 /// <summary>PostgreSQL (Npgsql): one command of many statements is one round trip; identity assigns seq.</summary>
-internal sealed class PgCommitDialect() : ReturningDialect("(extract(epoch from clock_timestamp()) * 1000)::bigint", "true", "false")
+internal sealed class PgCommitDialect() : ReturningDialect(EfStore.RootClockMilliseconds, "true", "false")
 {
     /// <summary>
     /// The engine's dialect of the owned commit (COMMIT-SQL.md); every engine has one since round 5 B4. Its small-set

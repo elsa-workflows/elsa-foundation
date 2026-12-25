@@ -72,6 +72,15 @@ internal sealed partial class EfRuntimeKernelScheduleOccurrenceStore
         }
     }
 
+    public async ValueTask<int> DeleteRetiredAsync(TriggerScope scope, DateTimeOffset retiredBefore, int limit, CancellationToken cancellationToken = default)
+    {
+        RequirePageLimit(limit);
+        var before = retiredBefore.UtcTicks;
+        var ids = await TenantOccurrences(scope).Where(row => row.RetiredAtUtcTicks < before).OrderBy(row => row.RetiredAtUtcTicks)
+            .Select(row => row.Id).Take(limit).ToArrayAsync(cancellationToken);
+        return ids.Length == 0 ? 0 : await context.KernelScheduleOccurrences.Where(row => ids.Contains(row.Id)).ExecuteDeleteAsync(cancellationToken);
+    }
+
     private static bool MatchesOccurrence(RuntimeKernelScheduleOccurrenceEntity row, string scope, RuntimeKernelScheduleOccurrence occurrence)
     {
         if (row.RetiredAtUtcTicks is null) return Read(row, scope) == occurrence;

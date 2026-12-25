@@ -40,6 +40,11 @@ public sealed record ActivityFault
 
     public string Code { get; }
     public string Message { get; }
+
+    /// <summary>
+    /// Whether running the same activity again with the same input is safe and may succeed. A <see cref="BackgroundAttribute"/>
+    /// activity that allows more than one attempt then runs again before the workflow sees the fault.
+    /// </summary>
     public bool IsRetryable { get; }
 
     /// <summary>

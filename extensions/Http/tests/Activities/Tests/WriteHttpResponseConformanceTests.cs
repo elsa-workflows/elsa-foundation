@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Responding;
 using Xunit;
 using Elsa.Activities.Testing;
 

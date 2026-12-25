@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using CShells;
+using Elsa.Activities;
 using Elsa.Api.AspNetCore;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Foundation.Identity.Authorization;
@@ -45,9 +46,10 @@ internal static class KernelWorkerClusterNode
 
     /// <param name="Database">Where the Runtime store is.</param>
     /// <param name="HostCapacity">The jobs this host runs at once.</param>
+    /// <param name="ServiceRetryDelay">What the host sets as the first retry delay of <see cref="CallService"/>.</param>
     /// <param name="KernelDatabase">Where the kernel is, when it does not share the Runtime store's database. A path for SQLite.</param>
     internal sealed record Settings(string Name, string Database, int HostCapacity = 2, int? Owners = null,
-        string Provider = "PostgreSql", string? KernelDatabase = null);
+        string Provider = "PostgreSql", string? KernelDatabase = null, int? JobAttempts = null, TimeSpan? ServiceRetryDelay = null);
 
     internal static async Task<int> RunAsync(string settings)
     {
@@ -94,6 +96,7 @@ internal static class KernelWorkerClusterNode
         new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(services);
         var http = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
         http.ConfigureServices(services);
+        services.AddActivity<CallService>();
         // Each outgoing workflow request names the process that made it.
         services.ConfigureHttpClientDefaults(clients => clients.ConfigureHttpClient(client =>
             client.DefaultRequestHeaders.Add(NodeHeader, settings.Name)));
@@ -103,6 +106,8 @@ internal static class KernelWorkerClusterNode
             SqlitePath = settings.Provider == "Sqlite" ? settings.KernelDatabase : null,
             PostgresConnectionString = settings.Provider == "Sqlite" ? null : settings.KernelDatabase,
             JobsPerHost = settings.HostCapacity,
+            JobAttempts = settings.JobAttempts,
+            Jobs = settings.ServiceRetryDelay is { } delay ? new Dictionary<string, JobSettings> { [CallService.Type] = new() { FirstDelay = delay } } : null,
             AtomicFirstTurnOwners = settings.Owners
         };
         hosting.ConfigureServices(services);
@@ -199,6 +204,10 @@ internal static class KernelWorkerClusterNode
     internal static WorkflowExecutable SequentialJobs(string id, string receiver, PersistenceMode mode, params string[] branches) =>
         Jobs(id, receiver, mode, call => Sequence("ordered", branches.Select(call).ToArray()));
 
+    /// <summary>One request by <see cref="CallService"/>, then one by Send HTTP Request.</summary>
+    internal static WorkflowExecutable ServiceCall(string id, string receiver, PersistenceMode mode) =>
+        Jobs(id, receiver, mode, _ => Node("service", CallService.Type, [Literal("url", $"{receiver}/job/{id}/service", "String")]));
+
     private static WorkflowExecutable Jobs(string id, string receiver, PersistenceMode mode, Func<Func<string, ExecutableNode>, ExecutableNode> work)
     {
         ExecutableNode Call(string branch) => SendHttp(branch, [Literal("Url", $"{receiver}/job/{id}/{branch}", "Uri"), Literal("Timeout", "00:00:45", "TimeSpan")]);
@@ -218,6 +227,26 @@ internal static class KernelWorkerClusterNode
     {
         public ValueTask<JsonElement> EvaluateAsync(Elsa.Expressions.Core.Models.ExpressionEvaluationRequest request) =>
             throw new NotSupportedException("The cluster workflows have no expressions.");
+    }
+}
+
+/// <summary>A background activity that reports a busy service as a failure that is safe to retry, and any other refusal as final.</summary>
+[Activity(Type), Elsa.Activities.Version("1.0.0"), Background(MaxAttempts = 3, FirstRetryDelayMilliseconds = 200)]
+public sealed class CallService(IHttpClientFactory clients) : Activity<ActivityUnit>
+{
+    internal const string Type = "Fixture.CallService";
+    internal const string EffectKeyHeader = "Idempotency-Key";
+
+    [ActivityInput(Key = "url")]
+    public string Url { get; set; } = "";
+
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
+    {
+        using var client = clients.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, Url) { Headers = { { EffectKeyHeader, context.EffectKey } } };
+        using var response = await client.SendAsync(request, context.CancellationToken);
+        return response.IsSuccessStatusCode ? Complete(ActivityUnit.Value)
+            : Fault("service." + response.StatusCode, "The service refused the call.", isRetryable: response.StatusCode == HttpStatusCode.ServiceUnavailable);
     }
 }
 

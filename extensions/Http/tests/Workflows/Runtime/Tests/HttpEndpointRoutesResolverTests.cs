@@ -1,5 +1,5 @@
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Elsa.Workflows.Runtime.Http.Services;
+using Elsa.Workflows.Runtime.Http.Routes;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Http.Tests;

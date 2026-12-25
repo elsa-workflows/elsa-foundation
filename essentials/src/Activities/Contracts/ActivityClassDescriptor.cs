@@ -30,6 +30,8 @@ internal static class ActivityClassDescriptor
         var background = type.GetCustomAttribute<BackgroundAttribute>();
         if (background is not null && kind != ActivityKind.Leaf)
             throw new InvalidOperationException($"Activity class '{type.FullName}' declares [Background], which only an activity without children and waits can.");
+        if (background is { MaxAttempts: < 1 } or { FirstRetryDelayMilliseconds: < 0 })
+            throw new InvalidOperationException($"Activity class '{type.FullName}' declares [Background] with fewer than one attempt or a negative retry delay.");
         var caseOutcomes = type.GetCustomAttribute<ActivityCaseOutcomesAttribute>();
         var scriptInput = type.GetCustomAttribute<ActivityScriptOutcomesAttribute>()?.ScriptInputKey;
         foreach (var source in new[] { valueOutcomes?.InputKey, scriptInput })
@@ -43,7 +45,10 @@ internal static class ActivityClassDescriptor
             type.IsDefined(typeof(TriggerActivityAttribute)),
             type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile ?? SideEffectProfile.External,
             type.IsDefined(typeof(EffectFreeAttribute)), type.IsDefined(typeof(WaitsOnTimerOnlyAttribute)),
-            background is null ? null : new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome),
+            background is null ? null : new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome)
+            {
+                MaxAttempts = background.MaxAttempts, FirstRetryDelayMilliseconds = background.FirstRetryDelayMilliseconds
+            },
             new ActivityPresentation(DisplayName(type), Category(type), type.GetCustomAttribute<DescriptionAttribute>()?.Description, declaration.Icon)
             {
                 IsDiscoverable = declaration.IsDiscoverable,

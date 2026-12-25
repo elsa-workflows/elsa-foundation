@@ -72,8 +72,11 @@ internal interface IWorkerAssignmentTransaction
 
     Task RenewLeaseAsync(WorkerJobIdentity job, long until, CancellationToken token);
 
-    /// <summary>Takes the held job from its worker, with the result that the worker may have saved. The job waits again.</summary>
-    Task ReleaseAsync(WorkerJobIdentity job, CancellationToken token);
+    /// <summary>
+    /// Takes the held job from its worker, with the result that the worker may have saved. The job waits again, and no worker may take
+    /// it before <paramref name="availableAt"/>.
+    /// </summary>
+    Task ReleaseAsync(WorkerJobIdentity job, int failedAttempts, long? availableAt, CancellationToken token);
 
     Task SavePendingResultAsync(WorkerJobIdentity job, string payload, CancellationToken token);
 
@@ -134,13 +137,16 @@ internal sealed record StoredJobActor(JobActorState State, string Reference, str
     KeyValuePair<string, string>[] Labels, string? Parent, string? Fault, string? Jobs, string? ParkedJobs, string? ParkedResult);
 
 /// <summary>A job as stored. Without a slot it waits, unless it has a receipt.</summary>
-internal sealed record StoredWorkerJob(WorkerJobOrigin Origin, long Deadline, int AttemptNumber, int? Slot, string? Worker, string? Attempt,
-    long? LeaseUntil, long? EnteredAt, bool HasPendingResult, WorkerResultReceipt? Receipt);
+/// <param name="AttemptNumber">Every attempt that a worker got.</param>
+/// <param name="FailedAttempts">The attempts whose code reported a failure. The others were lost with their worker.</param>
+/// <param name="AvailableAt">Before this time no worker may take the waiting job.</param>
+internal sealed record StoredWorkerJob(WorkerJobOrigin Origin, long Deadline, int AttemptNumber, int FailedAttempts, long? AvailableAt, int? Slot,
+    string? Worker, string? Attempt, long? LeaseUntil, long? EnteredAt, bool HasPendingResult, WorkerResultReceipt? Receipt);
 
 /// <summary>What the store remembers of an accepted result, so that a repeated report gets the same answer.</summary>
 internal sealed record WorkerResultReceipt(long Until, byte[] Digest);
 
-internal sealed record WaitingWorkerJob(WorkerJobIdentity Job, int AttemptNumber, long Deadline, int TakenSlots);
+internal sealed record WaitingWorkerJob(WorkerJobIdentity Job, int AttemptNumber, long Deadline, long? AvailableAt, int TakenSlots);
 
 /// <param name="Actor">Null when the job's actor is gone.</param>
 internal sealed record PendingWorkerResult(WorkerJobGrant Grant, JobActorState? Actor);

@@ -3,7 +3,7 @@ using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Sending;
 using Elsa.Activities.Scripting.Activities;
 using Elsa.Events;
 using Elsa.Expressions.Core.Models;

@@ -1,12 +1,10 @@
-using Elsa.Activities.Http.Kernel;
 using System.Text;
 using System.Text.Json;
-using Elsa.Activities.Http.Activities;
-using Elsa.Activities.Http.Models;
-using Elsa.Activities.Http.Options;
+using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.Responding;
 using Elsa.Activities.Http.StandaloneTriggers;
+using Elsa.Http.Content;
 using Elsa.Http.Core.Routing;
-using Elsa.Http.Services;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;

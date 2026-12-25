@@ -421,6 +421,10 @@ Elsa.Activities.BackgroundAttribute
 Elsa.Activities.BackgroundAttribute.BackgroundAttribute() -> void
 Elsa.Activities.BackgroundAttribute.DefaultTimeoutMilliseconds.get -> long
 Elsa.Activities.BackgroundAttribute.DefaultTimeoutMilliseconds.init -> void
+Elsa.Activities.BackgroundAttribute.FirstRetryDelayMilliseconds.get -> int
+Elsa.Activities.BackgroundAttribute.FirstRetryDelayMilliseconds.init -> void
+Elsa.Activities.BackgroundAttribute.MaxAttempts.get -> int
+Elsa.Activities.BackgroundAttribute.MaxAttempts.init -> void
 Elsa.Activities.BackgroundAttribute.TimeoutInput.get -> string?
 Elsa.Activities.BackgroundAttribute.TimeoutInput.init -> void
 Elsa.Activities.BackgroundAttribute.TimeoutOutcome.get -> string?
@@ -432,6 +436,10 @@ Elsa.Activities.BackgroundPlacement.Deconstruct(out string? TimeoutInput, out lo
 Elsa.Activities.BackgroundPlacement.DefaultTimeoutMilliseconds.get -> long
 Elsa.Activities.BackgroundPlacement.DefaultTimeoutMilliseconds.init -> void
 Elsa.Activities.BackgroundPlacement.Equals(Elsa.Activities.BackgroundPlacement? other) -> bool
+Elsa.Activities.BackgroundPlacement.FirstRetryDelayMilliseconds.get -> int
+Elsa.Activities.BackgroundPlacement.FirstRetryDelayMilliseconds.init -> void
+Elsa.Activities.BackgroundPlacement.MaxAttempts.get -> int
+Elsa.Activities.BackgroundPlacement.MaxAttempts.init -> void
 Elsa.Activities.BackgroundPlacement.TimeoutInput.get -> string?
 Elsa.Activities.BackgroundPlacement.TimeoutInput.init -> void
 Elsa.Activities.BackgroundPlacement.TimeoutOutcome.get -> string?
@@ -1335,7 +1343,7 @@ override Elsa.Activities.ActivityRuntimeCapabilities.Equals(object? obj) -> bool
 override Elsa.Activities.ActivityRuntimeCapabilities.GetHashCode() -> int
 override Elsa.Activities.ActivityRuntimeCapabilities.ToString() -> string!
 override Elsa.Activities.ActivityUnit.GetHashCode() -> int
-static Elsa.Activities.Activity<TResult>.Fault(string! code, string! message, string? category = null, string? faultType = null) -> Elsa.Activities.ActivityTransition!
+static Elsa.Activities.Activity<TResult>.Fault(string! code, string! message, string? category = null, string? faultType = null, bool isRetryable = false) -> Elsa.Activities.ActivityTransition!
 static Elsa.Activities.ActivityCaseOutcomeDescriptor.operator !=(Elsa.Activities.ActivityCaseOutcomeDescriptor? left, Elsa.Activities.ActivityCaseOutcomeDescriptor? right) -> bool
 static Elsa.Activities.ActivityCaseOutcomeDescriptor.operator ==(Elsa.Activities.ActivityCaseOutcomeDescriptor? left, Elsa.Activities.ActivityCaseOutcomeDescriptor? right) -> bool
 static Elsa.Activities.ActivityRuntimeCapabilities.operator !=(Elsa.Activities.ActivityRuntimeCapabilities? left, Elsa.Activities.ActivityRuntimeCapabilities? right) -> bool

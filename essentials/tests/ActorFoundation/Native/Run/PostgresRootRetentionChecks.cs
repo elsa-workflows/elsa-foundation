@@ -75,7 +75,7 @@ internal static class PostgresRootRetentionChecks
         await sweeps.CheckExpiryAsync(cold, remembered);
         var scheduled = await EndAsync(blue, "scheduled");
         Check(true, "an owner goes on after the last rows of a run that it remembers are gone");
-        await sweeps.CheckScheduledAsync(scheduled);
+        await sweeps.CheckScheduledAsync(cold, scheduled);
 
         await sweeps.CheckLeftoversAsync(await EndAsync(blue, "leftovers"));
         var many = new List<Contract.ActorRef>();

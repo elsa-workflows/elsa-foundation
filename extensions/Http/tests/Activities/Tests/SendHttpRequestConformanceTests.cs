@@ -1,5 +1,5 @@
 using System.Net;
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Sending;
 using Xunit;
 using Elsa.Activities.Testing;
 

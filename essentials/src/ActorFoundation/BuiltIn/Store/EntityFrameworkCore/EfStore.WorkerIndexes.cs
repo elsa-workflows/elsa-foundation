@@ -15,7 +15,7 @@ public sealed partial class EfStore
         """("Partition", "Tenant", "Actor", "Creation", "Generation") WHERE "PendingResult" IS NOT NULL""");
 
     private static readonly WorkerIndex QueuedIndex = new("IX_elsa_engine_worker_assignment_Queued",
-        """("Tenant", "Partition", "Actor", "Creation", "Generation") WHERE "Slot" IS NULL AND "ReceiptUntil" IS NULL""");
+        """("Tenant", "Pool", "Partition", "Actor", "Creation", "Generation") WHERE "Slot" IS NULL AND "ReceiptUntil" IS NULL""");
 
     private static readonly WorkerIndex ReceiptDueIndex = new("IX_elsa_engine_worker_assignment_ReceiptDue",
         """("Tenant", "ReceiptUntil") WHERE "ReceiptUntil" IS NOT NULL""");
