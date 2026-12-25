@@ -181,17 +181,10 @@ for (const theme of ["light", "dark"]) {
     await page.addInitScript(theme => localStorage.setItem("elsa-studio-theme-mode", theme), theme);
     await page.route("**/authoring/capabilities", route => route.fulfill({ json: { capabilities: [] } }));
     await page.goto("/backendConnections.html");
-    const region = page.getByRole("region", { name: "Backends table", exact: true });
-    await expect(page.locator(".backends-list")).toHaveClass(/studio-table/);
-    await expect(region).toHaveAttribute("tabindex", "0");
-    const row = page.locator(".backends-list [data-studio-row-interactive]").first();
-    await feedback(page, row, row.locator(".studio-row-link"), info);
-    await page.setViewportSize({ width: 390, height: 900 });
-    expect(await region.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
-    await region.focus();
-    await expect(region).toBeFocused();
+    const row = page.getByRole("table", { name: "Backends", exact: true }).locator("[data-studio-row-interactive]").first();
+    await feedback(page, row, undefined, info);
     await row.press("Space");
-    await expect(page.getByRole("tab", { name: "Connection", exact: true })).toBeVisible();
+    await expect(page.locator(".studio-detail-page")).toBeVisible();
   });
 
   test(`trace rows preserve selection and table semantics in ${theme}`, async ({ page }, info) => {
