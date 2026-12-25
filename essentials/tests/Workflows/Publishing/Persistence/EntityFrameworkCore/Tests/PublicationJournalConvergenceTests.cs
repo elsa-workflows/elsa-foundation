@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Testing;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
@@ -13,7 +13,6 @@ using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;

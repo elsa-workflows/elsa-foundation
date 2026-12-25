@@ -2,7 +2,7 @@ using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Services;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Xunit;
 
@@ -179,11 +179,11 @@ public sealed class HasherTests
             Version: version,
             DefinitionId: def.Id,
             ActivityTypeKey: def.ActivityTypeKey,
-            ProviderKey: "elsa.clr-activity",
+            ProviderKey: "elsa.activity-registry",
             ProviderSchemaVersion: "1",
-            ConsumerKey: WellKnownRuntimeActivityConsumers.ClrActivity,
+            ConsumerKey: "elsa.activity-registry",
             ConsumerSchemaVersion: "1",
-            DescriptorPayload: JsonSerializer.SerializeToElement(new ClrActivityDescriptor("Acme.Pkg.Foo")),
+            DescriptorPayload: JsonSerializer.SerializeToElement(new { type = "Acme.Pkg.Foo" }),
             SourceKind: sourceKind,
             SourceId: sourceId,
             ExecutionType: ActivityExecutionType.Action,

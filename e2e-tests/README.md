@@ -40,8 +40,7 @@ against a running Workbench; its empty OTLP payloads do not prove persisted diag
 
 `file-deployment/Test-FileBasedDeployment.ps1` owns the Workbench process it restarts. Build Workbench
 first. The script copies the committed configuration to a temporary content root and starts Workbench on a
-free loopback port. The previous engine's restart and stimulus workflows use the
-[classic REST checkout](../docs/contributing/workbench-compatibility-tests.md#classic-workflow-rest-journeys).
+free loopback port.
 
 ## Hosted Windows and Linux source journey
 
@@ -70,8 +69,7 @@ Windows acceptance or a .NET support policy. Use the [backend source quickstart]
 for the interactive contributor route.
 
 The opt-in [Activity data selection proof](activity-data-selection/README.md) requires a separate evidence
-directory, Python 3 and **PowerShell 7.3+ (`pwsh`)**, including on Windows. Its runtime probes use the
-[classic REST checkout](../docs/contributing/workbench-compatibility-tests.md#classic-workflow-rest-journeys).
+directory, Python 3 and **PowerShell 7.3+ (`pwsh`)**, including on Windows.
 Its typed fixture is outside default Workbench builds.
 
 ## Running these tests — READ THIS (agents included)
@@ -130,8 +128,6 @@ if ($LASTEXITCODE -ne 0) { throw 'SequenceWorkflow smoke failed.' }
 ```
 
 Run other scenarios individually using the instructions and evidence requirements for that scenario.
-Use the [classic REST checkout](../docs/contributing/workbench-compatibility-tests.md#classic-workflow-rest-journeys)
-for scripts that assert inline activity rows or classic stimuli, bookmarks and incident routes.
 The opt-in `Test-Shared*` journeys need Docker. Rules package qualification and Activity data
 selection have their own package and evidence requirements.
 
@@ -214,8 +210,7 @@ The former `get-endpoints` and `write-endpoints` suites (GET / CRUD status-and-s
 | `file-deployment/Test-JsonSourceComposition.ps1` | fresh owned Workbench: two independent JSON catalogs import at readiness through exactly one workflow reconcile startup pass |
 | `composition/Test-UnknownFeatures.ps1` | owned Workbench with an unknown requested feature: readiness stays lenient and the feature catalog reports its missing runtime descriptor explicitly |
 
-Current Actor hosts support authored `Event` and `PublishEvent`. Replay the previous stimulus HTTP
-endpoint using the [classic REST checkout](../docs/contributing/workbench-compatibility-tests.md#classic-workflow-rest-journeys).
+Current Actor hosts support authored `Event` and `PublishEvent`.
 
 **HTTP finding (resolved):** request-data **echo** now works (`http/Test-HttpEcho.ps1` — request-body,
 route-parameter, query-parameter, and header). This was originally deferred under issue #972: capturing an `HttpEndpoint` output forced a
@@ -325,8 +320,7 @@ does not have. One maps to a Foundation-native equivalent; the other is a genuin
 ### Archived per-activity value capture and diagnostics policy
 
 The previous Foundation engine reproduced Elsa 3 activity capture with a runtime value-capture model
-and a server-wide diagnostics policy. Replay the following contract on the
-[classic REST checkout](../docs/contributing/workbench-compatibility-tests.md#classic-workflow-rest-journeys).
+and a server-wide diagnostics policy.
 
 - Each activity execution captures **value snapshots** (`captureMode` `DiagnosticSnapshot`) for its inputs;
   the activity-execution detail lists them (`name`, `subject`, `evidenceId`, `captureState`) and the full
@@ -347,28 +341,6 @@ Classic Elsa let each variable pick a storage driver (Memory vs WorkflowInstance
 **single durable-value storage driver** (`elsa.json`, `WellKnownRuntimeDurableValueStorageDrivers.Json`) — there
 is no Memory/WorkflowInstance dichotomy to select between, so the classic per-variable-driver tests do not
 reproduce. This is an architecture difference (like the removed flow-activity model), not a bug; no script.
-
-## Classic DispatchWorkflow evidence
-
-The following observations describe the previous runtime. For current Actor child execution, see the [retained kernel tests](../essentials/tests/Workflows/Runtime/KernelHost/Tests/KernelShellChildExecutableTests.cs).
-
-Use the [classic compatibility checkout](../docs/contributing/workbench-compatibility-tests.md#classic-dispatch-and-called-workflow-control)
-for the `ActivitiesDispatchWorkflowRuntime` configuration and replay commands for the classic REST scripts.
-
-Fire-and-forget (`WaitForCompletion=false`, used by the test) works: the parent completes immediately with
-outcome `Dispatched` while the child runs independently.
-
-**Waited path (`WaitForCompletion=true`) works again (re-verified 2026-07-23 @ `3dd732d07`).** The #1006
-hang is gone since the #982 node-scoped resume-target fix (`4c2386551`): the parent suspends at the dispatch
-node, the child runs, and the parent resumes with the child's terminal outcome (`Completed`/`Faulted`) —
-covered end-to-end by the [archived BPMN call-activity witness](../docs/contributing/workbench-compatibility-tests.md#classic-bpmn-direct-execution).
-
-**Historical classic defect (issue #1031):** a dispatched child that faults can be surfaced through a scheduler-poison path — its
-fault-recording checkpoint commit fails, so the child surfaces a
-`Critical`/`SchedulerWorkPoisoned` incident instead of the normal `ActivityReturnedFault` one and the faulted
-activity's state stays uncommitted (`Running`). Dispatched executions only; a directly-executed `Fault`
-workflow records its incident cleanly. Parent-side outcome delivery is unaffected (the waited parent still
-resumes with `Faulted`), as verified by scenario B in the same archived witness.
 
 ## Server fixes made while building these tests
 

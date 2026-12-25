@@ -152,18 +152,18 @@ internal static class PostgresRootTerminateChecks
                   await admission.ReadDueRootOperatorAsync(tenant.Tenant, other.Id, stop) is null,
                 "missing, mismatched and unsupported selections leave both command queues untouched");
 
-            latePause = new CommandPause("""SELECT "Status" AS "Value" FROM "Instances" """.TrimEnd());
+            latePause = new CommandPause("""SELECT "Status" AS "Value" FROM "elsa_engine_actor" """.TrimEnd());
             var delayed = await SelectedRuntime(connection, latePause);
             lateReceipt = contenders.Start(token => delayed.TerminateAsync(tenant, operation, selected, cancellationToken: token));
             await latePause.WaitUntilPausedAsync(lateReceipt, stop);
 
             await using var db = Open();
-            var firstPause = new CommandPause("""INSERT INTO "Messages" """.TrimEnd());
+            var firstPause = new CommandPause("""INSERT INTO "elsa_engine_message" """.TrimEnd());
             var first = await SelectedRuntime(connection, firstPause);
             var original = contenders.Start(token => first.TerminateAsync(tenant, operation, selected, cancellationToken: token));
             await firstPause.WaitUntilPausedAsync(original, stop);
 
-            var otherPause = new CommandPause("""INSERT INTO "FoundationOperatorReceipts" """.TrimEnd());
+            var otherPause = new CommandPause("""INSERT INTO "elsa_engine_operator_receipt" """.TrimEnd());
             var competingRuntime = await SelectedRuntime(connection, otherPause);
             authorized = other;
             var competingOperation = contenders.Start(token => competingRuntime.TerminateAsync(tenant, operation, competing!, cancellationToken: token));
@@ -335,7 +335,7 @@ internal static class PostgresRootTerminateChecks
                 FoundationDispatchHeader = stored.FoundationDispatchHeader! with { Header = change }
             };
             TurnCommit candidate = new(stored.Id, expanded, stored.Revision, [], [command.InboxKey], [], [], [], """["end"]""", Unsubscribe: true)
-                { FoundationRootOperator = command, FoundationHeader = change };
+                { FoundationRootOperator = command, Header = change };
             var commandWire = Json.Write(await HeldRow(command.InboxKey));
             var heldWire = Json.Write(await HeldRow(held.InboxKey));
             var journal = await cold.ReadJournalOfAsync(fence.Partition, stored.Id, 0, stop);
@@ -411,9 +411,9 @@ internal static class PostgresRootTerminateChecks
         {
             await using var db = Open();
             return await db.Database.SqlQuery<EncodedContent>($"""
-                SELECT md5("State") || ':' || md5("FoundationStateWire") AS "StateHash", md5("FoundationHeader") AS "HeaderHash",
-                    octet_length("State") + octet_length("FoundationHeader") + octet_length("FoundationStateWire") AS "Bytes"
-                FROM "Instances" WHERE "Id" = {id}
+                SELECT md5("State") || ':' || md5("StateWire") AS "StateHash", md5("Header") AS "HeaderHash",
+                    octet_length("State") + octet_length("Header") + octet_length("StateWire") AS "Bytes"
+                FROM "elsa_engine_actor" WHERE "Id" = {id}
                 """).SingleAsync(stop);
         }
 

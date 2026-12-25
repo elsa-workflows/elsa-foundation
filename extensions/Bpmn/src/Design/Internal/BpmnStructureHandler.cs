@@ -39,8 +39,7 @@ internal sealed class BpmnStructureHandler : IActivityStructureHandler
 
     private sealed record TimeRelationHolder(BpmnTimeRelationAnalysis? Analysis);
 
-    // The process runtime cancels its live children before it completes (BpmnProcessRuntime requests their subtree
-    // cancellation), so no child commits a write after the process completed.
+    // A process cancels its live children before it completes, so no child commits a write after it completed.
     public bool? CompletesAfterItsChildren(ActivityNode activity) => true;
 
     public IReadOnlyList<string>? ChildrenCompletedBefore(ActivityNode activity, string childNodeId) =>

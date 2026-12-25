@@ -163,9 +163,9 @@ public sealed class JsonReconciliationTests : IDisposable
           "displayName": "Send Email",
           "category": "Communication",
           "description": "Sends an email to a recipient.",
-          "providerKey": "elsa.clr-activity",
+          "providerKey": "elsa.activity-registry",
           "providerSchemaVersion": "1",
-          "consumerKey": "elsa.clr-activity",
+          "consumerKey": "elsa.activity-registry",
           "consumerSchemaVersion": "1",
           "descriptor": {
             "typeInfo": {
@@ -196,9 +196,9 @@ public sealed class JsonReconciliationTests : IDisposable
           "activityTypeKey": "Acme.Activities.WriteLine",
           "displayName": "Write Line",
           "category": "Primitives",
-          "providerKey": "elsa.clr-activity",
+          "providerKey": "elsa.activity-registry",
           "providerSchemaVersion": "1",
-          "consumerKey": "elsa.clr-activity",
+          "consumerKey": "elsa.activity-registry",
           "consumerSchemaVersion": "1",
           "descriptor": {
             "typeInfo": {

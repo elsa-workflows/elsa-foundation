@@ -308,8 +308,7 @@ public static partial class SqliteEmbeddedHosting
                     {
                         DataSource = path,
                         Mode = SqliteOpenMode.ReadWrite,
-                        DefaultTimeout = 2,
-                        ForeignKeys = true
+                        DefaultTimeout = 2
                     }.ToString();
                     var options = HostingOptions(connectionString);
                     file = new(path, connectionString, options, AcquireLock(path + ".host-lock"), identity);

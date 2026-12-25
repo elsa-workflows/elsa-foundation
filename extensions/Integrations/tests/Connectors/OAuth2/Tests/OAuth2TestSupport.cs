@@ -1,14 +1,17 @@
-using Elsa.Activities.Http.Activities;
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Constants;
 using Elsa.Activities.Http.Options;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
-using Elsa.Connections.Extensions;
-using Elsa.Connections.Options;
-using Elsa.Connections.Workflows.Extensions;
+using Elsa.Connections;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Credentials;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.NamedCredentials;
+using Elsa.Connections.Core.OAuth;
+using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Core.Types;
+using Elsa.Connections.Workflows;
 using Elsa.Secrets;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
@@ -22,7 +25,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace Elsa.Integrations.Connectors.OAuth2.Tests;
 
@@ -81,7 +83,6 @@ internal static class OAuth2TestSupport
             return current => ReferenceEquals(current, admission) ? ActivityExecutionId : null;
         });
         services.AddOAuth2Connector();
-        services.AddOptions<HttpActivityOptions>();
         services.AddSingleton<IWorkflowExecutionPartitionAccessor>(_ => new FixedPartition(TenantId));
         services.AddScoped<IRuntimeSecretMask, RecordingMask>();
         if (timeProvider is not null)
@@ -157,20 +158,16 @@ internal static class OAuth2TestSupport
         ClientId = server.ExpectedClientId
     };
 
-    public static async Task<IActivityCompletionTransition<SendHttpRequestResult>> SendAsync(OAuth2Harness harness, Uri url)
+    /// <summary>Sends a request the way a connector does: the bound connection is applied, then the named client sends it.</summary>
+    public static async Task<HttpResponseMessage> SendAsync(OAuth2Harness harness, Uri url, bool refreshCredentials = false)
     {
-        var factory = harness.Services.GetRequiredService<IHttpClientFactory>();
-        var options = harness.Services.GetRequiredService<IOptions<HttpActivityOptions>>();
-        var applicator = harness.Services.GetRequiredService<IHttpConnectionApplicator>();
-        var activity = new SendHttpRequest(factory, options, applicator)
-        {
-            Url = url,
-            Method = "GET",
-            Connection = new ConnectionReference(ConnectionName, ConnectionTypeNames.Http)
-        };
-        var context = new ActivityExecutionContext("wf-1", ActivityExecutionId, "att-1", "node-1", CancellationToken.None);
-        var transition = await ((IActivity)activity).ExecuteAsync(context);
-        return Assert.IsAssignableFrom<IActivityCompletionTransition<SendHttpRequestResult>>(transition);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (refreshCredentials)
+            request.Options.Set(HttpConnectionApplyOptions.RefreshCredentials, true);
+        await harness.Services.GetRequiredService<IHttpConnectionApplicator>()
+            .ApplyAsync(request, new ConnectionReference(ConnectionName, ConnectionTypeNames.Http));
+        return await harness.Services.GetRequiredService<IHttpClientFactory>()
+            .CreateClient(HttpActivityConstants.HttpClientName).SendAsync(request);
     }
 
     public static ValueTask<IResolvedConnection> ResolveAsync(OAuth2Harness harness, bool allowNeedsAuthorization = false) =>

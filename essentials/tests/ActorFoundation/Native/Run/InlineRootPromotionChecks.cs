@@ -28,7 +28,7 @@ internal static class InlineRootPromotionChecks
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
-                    DataSource = Path.Combine(directory!.FullName, "inline-promotion.db"), ForeignKeys = true, Pooling = false
+                    DataSource = Path.Combine(directory!.FullName, "inline-promotion.db"), Pooling = false
                 }.ToString());
             RootPublicEventHost host = new(WorkflowActorType.ActorType, ProtectsStarts: true);
             KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, host)
@@ -52,8 +52,8 @@ internal static class InlineRootPromotionChecks
             var result = await PromoteAsync(creator, turn, fence, async (offer, ct) =>
             {
                 Check(offer.Tenant == scope.Tenant && offer.Actor.Id == selected &&
-                    await CountAsync(creator, "FoundationPreparedRootStarts", "Actor", ct) == 1 &&
-                    await CountAsync(creator, "FoundationRootBirths", "Actor", ct) == 0 &&
+                    await CountAsync(creator, "elsa_engine_prepared_start", "Actor", ct) == 1 &&
+                    await CountAsync(creator, "elsa_engine_root", "Actor", ct) == 0 &&
                     await store.ReadFirstRootAsync(scope.Tenant, selected, ct) is null,
                     "the callback sees committed preparation and no admitted run");
                 return true;
@@ -61,10 +61,10 @@ internal static class InlineRootPromotionChecks
             Check(result is { Landed: true } &&
                 await store.ReadFirstRootAsync(scope.Tenant, selected, token) is { Revision: 1, Status: InstanceStatus.Running } &&
                 await store.ReadFirstRootAsync("other-tenant", selected, token) is null &&
-                await CountAsync(creator, "Subscriptions", "Instance", token) == 1 &&
-                await CountAsync(creator, "Journal", "Instance", token) == 1 &&
-                await CountAsync(creator, "Messages", "Target", token) == 0 &&
-                await CountAsync(creator, "FoundationPreparedRootStarts", "Actor", token) == 0 &&
+                await CountAsync(creator, "elsa_engine_subscription", "Actor", token) == 1 &&
+                await CountAsync(creator, "elsa_engine_journal", "Actor", token) == 1 &&
+                await CountAsync(creator, "elsa_engine_message", "Target", token) == 0 &&
+                await CountAsync(creator, "elsa_engine_prepared_start", "Actor", token) == 0 &&
                 await store.ReadRootSequencedJournalAsync(scope.Tenant, selected, 0, null, 16, token) is
                     { CapturedFromStart: true, RetainedFromSequence: 1, Items.Count: 2 },
                 "the exact actor, revision, wait and journal commit without a replay creator");
@@ -72,17 +72,17 @@ internal static class InlineRootPromotionChecks
             fence = fence with { Position = fence.Position + 1 };
             var (rejected, rejectedTurn) = Sealed("rejected-material", 1);
             Check(await PromoteAsync(rejected, rejectedTurn, fence, (_, _) => ValueTask.FromResult(false)) is { Landed: false } &&
-                await CountAsync(rejected, "FoundationPreparedRootStarts", "Actor", token) == 0 &&
-                await CountAsync(rejected, "FoundationRootBirths", "Actor", token) == 0 &&
-                await CountAsync(rejected, "Instances", "Id", token) == 0,
+                await CountAsync(rejected, "elsa_engine_prepared_start", "Actor", token) == 0 &&
+                await CountAsync(rejected, "elsa_engine_root", "Actor", token) == 0 &&
+                await CountAsync(rejected, "elsa_engine_actor", "Id", token) == 0,
                 "a definitive protector refusal disarms the exact stage without admitting the actor");
 
             var (duplicate, duplicateTurn) = Sealed("selected-operation", 1);
             Check(await PromoteAsync(duplicate, duplicateTurn, fence, (_, _) => ValueTask.FromResult(true)) is { Landed: false } &&
-                await CountAsync(duplicate, "FoundationRootBirths", "Actor", token) == 0 &&
-                await CountAsync(duplicate, "Instances", "Id", token) == 0 &&
-                await CountAsync(duplicate, "Subscriptions", "Instance", token) == 0 &&
-                await CountAsync(duplicate, "Journal", "Instance", token) == 0,
+                await CountAsync(duplicate, "elsa_engine_root", "Actor", token) == 0 &&
+                await CountAsync(duplicate, "elsa_engine_actor", "Id", token) == 0 &&
+                await CountAsync(duplicate, "elsa_engine_subscription", "Actor", token) == 0 &&
+                await CountAsync(duplicate, "elsa_engine_journal", "Actor", token) == 0,
                 "a live competing receipt rolls back every promoted row");
 
             var (stale, staleTurn) = Sealed("stale-owner", 1);
@@ -93,10 +93,10 @@ internal static class InlineRootPromotionChecks
                 fence = await TakeAsync("inline-successor");
                 return true;
             }) is { Landed: false } &&
-                await CountAsync(stale, "FoundationRootBirths", "Actor", token) == 0 &&
-                await CountAsync(stale, "Instances", "Id", token) == 0 &&
-                await CountAsync(stale, "Subscriptions", "Instance", token) == 0 &&
-                await CountAsync(stale, "Journal", "Instance", token) == 0,
+                await CountAsync(stale, "elsa_engine_root", "Actor", token) == 0 &&
+                await CountAsync(stale, "elsa_engine_actor", "Id", token) == 0 &&
+                await CountAsync(stale, "elsa_engine_subscription", "Actor", token) == 0 &&
+                await CountAsync(stale, "elsa_engine_journal", "Actor", token) == 0,
                 "owner movement during executable protection leaves no durable continuation");
             await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
             fence = await TakeAsync("inline-stage-change");
@@ -105,11 +105,11 @@ internal static class InlineRootPromotionChecks
             {
                 await using var db = Open();
                 return await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "FoundationPreparedRootStarts" SET "FirstRevision" = 3 WHERE "Reference" = {offer.Actor.Id}
+                    UPDATE "elsa_engine_prepared_start" SET "FirstRevision" = 3 WHERE "Reference" = {offer.Actor.Id}
                     """, ct) == 1;
             }) is { Landed: false } &&
-                await CountAsync(changed, "Instances", "Id", token) == 0 &&
-                await CountAsync(changed, "Journal", "Instance", token) == 0,
+                await CountAsync(changed, "elsa_engine_actor", "Id", token) == 0 &&
+                await CountAsync(changed, "elsa_engine_journal", "Actor", token) == 0,
                 "a changed physical first revision cannot consume a previously authenticated preparation");
             await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
             await QualifyLaterNativeAsync();
@@ -301,23 +301,20 @@ internal static class InlineRootPromotionChecks
                     var before = await store.ReadRootSequencedJournalAsync(scope.Tenant, reference, 0, null, 64, token);
                     Check(before is { CapturedFromStart: true, RetainedFromSequence: 1 } && owner.PositionOf(0) == firstPosition + 1 &&
                         before.Items.Count > 2 && before.Items.All(entry => entry.Revision == 3) &&
-                        await CountAsync(local, "Journal", "Instance", token) == 1 &&
-                        await CountAsync(local, "Messages", "Target", token) == 0,
+                        await CountAsync(local, "elsa_engine_journal", "Actor", token) == 1 &&
+                        await CountAsync(local, "elsa_engine_message", "Target", token) == 0,
                         "the first physical journal and cursor contain only sealed revision three");
                     var playback = await store.ReadRootPlaybackAsync(scope.Tenant, reference, new(16, null, null, null), token);
                     Check(playback is { Availability: Contract.ActorPlaybackAvailability.Available } &&
                         playback.Items.Count > 0 && playback.Items.All(entry => entry.Revision == 3),
                         "Playback starts at the committed occurrence sequence without pseudo revisions");
                     var listed = await store.ReadRootActorListAsync(scope.Tenant, new(actor.Type, Contract.ActorStatus.Running), default, 16, token);
-                    var history = await store.ReadRootWorkflowHistoryAsync(scope.Tenant, actor.Type, workflow.Definition,
-                        (int)InstanceStatus.Running, null, null, null, null, 16, token);
-                    Check(listed.Items.Any(item => item.Reference == reference) && history.Items.Any(item => item.Reference == reference),
-                        "the normal actor list and workflow history project the exact promoted run");
+                    Check(listed.Items.Any(item => item.Reference == reference), "the normal actor list projects the exact promoted run");
 
                     await using (var db = Open())
                     {
                         Check(await db.Database.SqlQuery<long>($"""
-                            SELECT "FirstRevision" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {reference}
+                            SELECT "FirstRevision" AS "Value" FROM "elsa_engine_root" WHERE "Reference" = {reference}
                             """).SingleAsync(token) == 3, "the birth keeps the authenticated first revision");
                     }
                     var beforeMixed = owner.PositionOf(0);
@@ -334,14 +331,14 @@ internal static class InlineRootPromotionChecks
                     await using (var db = Open())
                     {
                         var written = await db.Database.SqlQuery<long>($"""
-                            SELECT "Position" AS "Value" FROM "Journal" j JOIN "FoundationRootBirths" b ON b."Actor" = j."Instance"
+                            SELECT "Position" AS "Value" FROM "elsa_engine_journal" j JOIN "elsa_engine_root" b ON b."Actor" = j."Actor"
                             WHERE b."Reference" = {acceptedWait}
                             """).SingleAsync(token);
                         var residue = await db.Database.SqlQuery<int>($"""
                             SELECT CAST(count(*) AS integer) AS "Value" FROM (
-                                SELECT "Reference" FROM "FoundationPreparedRootStarts"
-                                UNION ALL SELECT "Reference" FROM "FoundationRootReceipts"
-                                UNION ALL SELECT "Reference" FROM "FoundationRootBirths"
+                                SELECT "Reference" FROM "elsa_engine_prepared_start"
+                                UNION ALL SELECT "Reference" FROM "elsa_engine_start_receipt"
+                                UNION ALL SELECT "Reference" FROM "elsa_engine_root"
                             ) physical WHERE "Reference" = {refusedWait} OR "Reference" = {writeFree.Reference.Id}
                             """).SingleAsync(token);
                         Check(written == owner.PositionOf(0) && residue == 0 && refusedActor is not null &&
@@ -553,7 +550,7 @@ internal static class InlineRootPromotionChecks
                         $"the first durable terminal checkpoint records its output and terminal time in the same commit ({disposition}, row status {row?.Status}, prepared {checkpoint?.Row?.Status})");
                     await using var births = Open();
                     var executable = await births.Database.SqlQuery<string>($"""
-                        SELECT "Executable" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {queued.Reference.Id}
+                        SELECT "Executable" AS "Value" FROM "elsa_engine_root" WHERE "Reference" = {queued.Reference.Id}
                         """).SingleAsync(token);
                     var present = await PresentAsync(terminal.Id);
                     var header = (await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token))?.Labels;
@@ -620,7 +617,7 @@ internal static class InlineRootPromotionChecks
                     var own = stored is null ? null : checkpoints.GetValueOrDefault(stored.Actor.Id);
                     await using var births = Open();
                     var birthFirst = await births.Database.SqlQuery<long?>($"""
-                        SELECT "FirstRevision" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {queued.Reference.Id}
+                        SELECT "FirstRevision" AS "Value" FROM "elsa_engine_root" WHERE "Reference" = {queued.Reference.Id}
                         """).SingleOrDefaultAsync(token);
                     static string Revisions(TurnCommit? prepared) =>
                         string.Join(", ", prepared?.Sent.Select(sent => FoundationSelfSend.AuthoredRevision(sent)) ?? []);
@@ -650,11 +647,11 @@ internal static class InlineRootPromotionChecks
                     var actor = parked!.Actor.Id;
                     await using var db = Open();
                     var kept = await db.Database.SqlQuery<bool>($"""
-                        SELECT (SELECT count(*) = 1 FROM "Messages" WHERE "Target" = {actor})
-                            AND EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {actor} AND "Done"
-                                AND "InboxScope" = {EfStore.RootSelfScope} AND "FoundationKeptBy" = {(short)ParkKeepReason.Arrived})
-                            AND EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Reference" = {queued.Reference.Id} AND "FirstRevision" = 2)
-                            AND (SELECT count(*) = 1 FROM "Journal" WHERE "Instance" = {actor} AND "Revision" = 2) AS "Value"
+                        SELECT (SELECT count(*) = 1 FROM "elsa_engine_message" WHERE "Target" = {actor})
+                            AND EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {actor} AND "Done"
+                                AND "InboxScope" = {EfStore.RootSelfScope} AND "KeptBy" = {(short)ParkKeepReason.Arrived})
+                            AND EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {queued.Reference.Id} AND "FirstRevision" = 2)
+                            AND (SELECT count(*) = 1 FROM "elsa_engine_journal" WHERE "Actor" = {actor} AND "Revision" = 2) AS "Value"
                         """).SingleAsync(token);
                     Check(kept && await physical.ReadRootSequencedJournalAsync(scope.Tenant, queued.Reference.Id, 0, null, 64, token) is
                             { CapturedFromStart: true } history && history.Items.All(entry => entry.Revision == 2) &&
@@ -751,8 +748,8 @@ internal static class InlineRootPromotionChecks
                     await successor.WokenAsync(new InstanceRef(initial.Actor.Id), token);
 
                     while (!await db.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {initial.Actor.Id} AND "Kind" = {NativeKinds.Resume}
-                            AND "Done" AND "FoundationKeptBy" = {(short)ParkKeepReason.Arrived}) AS "Value"
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {initial.Actor.Id} AND "Kind" = {NativeKinds.Resume}
+                            AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Arrived}) AS "Value"
                         """).SingleAsync(token))
                     {
                         await successor.RunAsync(token);
@@ -770,9 +767,9 @@ internal static class InlineRootPromotionChecks
                     } while (current is not { Status: InstanceStatus.Faulted } || current.Revision < retryRevision);
                     Check(current is { ParkAt: > 0, State: null } && current.Revision == retryRevision && FailInitialTurn.Entries == 2 &&
                         await db.Database.SqlQuery<bool>($"""
-                            SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {initial.Actor.Id} AND "Id" = {key.Id}
+                            SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {initial.Actor.Id} AND "Id" = {key.Id}
                                 AND "InboxScope" = {EfStore.RootSelfScope} AND "Done"
-                                AND "FoundationKeptBy" = {(short)ParkKeepReason.Arrived}) AS "Value"
+                                AND "KeptBy" = {(short)ParkKeepReason.Arrived}) AS "Value"
                             """).SingleAsync(token),
                         "the retry faults alone and preserves its original signed input beside the released arrival");
 
@@ -787,13 +784,13 @@ internal static class InlineRootPromotionChecks
                     }
                     if (current?.Status != InstanceStatus.Finished)
                     {
-                        var entries = await db.Journal.AsNoTracking().Where(row => row.Instance == initial.Actor.Id)
+                        var entries = await db.Journal.AsNoTracking().Where(row => row.Actor == initial.Actor.Id)
                             .OrderByDescending(row => row.Revision).Take(4).Select(row => row.Entries).ToArrayAsync(token);
                         var inbox = await db.Database.SqlQuery<string>($"""
                             SELECT "Kind" || ':' || "InboxScope" || ':' || "Done" || ':' ||
-                                coalesce(CAST("FoundationKeptBy" AS text), '') || ':' ||
-                                coalesce(CAST("FoundationReleasedBy" AS text), '') || ':' || "Seen" || ':' || "Attempts" AS "Value"
-                            FROM "Messages" WHERE "Target" = {initial.Actor.Id} ORDER BY "Seq"
+                                coalesce(CAST("KeptBy" AS text), '') || ':' ||
+                                coalesce(CAST("ReleasedBy" AS text), '') || ':' || "Seen" || ':' || "Attempts" AS "Value"
+                            FROM "elsa_engine_message" WHERE "Target" = {initial.Actor.Id} ORDER BY "Seq"
                             """).ToArrayAsync(token);
                         throw new InvalidOperationException($"The combined retry has status {current?.Status}, revision {current?.Revision}, " +
                             $"owned {successor.Owns}. Recent journal entries: {string.Join(" | ", entries)}. Inbox: {string.Join(" | ", inbox)}");
@@ -805,7 +802,7 @@ internal static class InlineRootPromotionChecks
                         $"(revision {current?.Revision}, status {current?.Status}, entries {FailInitialTurn.Entries}, fault {current?.Fault})");
 
                     Task<int> ChangeRetryAsync(string? expected, string? replacement) => db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "Messages" SET "Payload" = {replacement} WHERE "Target" = {initial.Actor.Id}
+                        UPDATE "elsa_engine_message" SET "Payload" = {replacement} WHERE "Target" = {initial.Actor.Id}
                             AND "InboxScope" = {EfStore.RootSelfScope} AND "Id" = {key.Id} AND "Payload" = {expected}
                         """, token);
                 }
@@ -851,12 +848,12 @@ internal static class InlineRootPromotionChecks
                     await using var write = await db.Database.BeginTransactionAsync(ct);
                     if (postgres) await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '1s'", ct);
                     Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "Partitions" SET "Position" = "Position" WHERE "Id" = {issue.Fence().Partition}
+                        UPDATE "elsa_engine_partition" SET "Position" = "Position" WHERE "Id" = {issue.Fence().Partition}
                         """, ct) == 1 && !await HasChildBirthAsync(child.Actor, ct) &&
                         await db.Database.SqlQuery<bool>($"""
-                            SELECT EXISTS (SELECT 1 FROM "FoundationPreparedRootStarts"
+                            SELECT EXISTS (SELECT 1 FROM "elsa_engine_prepared_start"
                                 WHERE "Reference" = {parentReference} AND "FirstRevision" = 2)
-                                AND NOT EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Reference" = {parentReference}) AS "Value"
+                                AND NOT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {parentReference}) AS "Value"
                             """).SingleAsync(ct),
                         "the child protector can lock the owner partition and sees only the exact parent preparation");
                     await write.RollbackAsync(ct);
@@ -875,7 +872,7 @@ internal static class InlineRootPromotionChecks
                 {
                     await using var db = Open();
                     return await db.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Tenant" = {scope.Tenant}
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Tenant" = {scope.Tenant}
                             AND "Reference" = {child.Id}) AS "Value"
                         """).SingleAsync(ct);
                 }
@@ -986,9 +983,9 @@ internal static class InlineRootPromotionChecks
                     {
                         await using var db = Open();
                         return await db.Database.SqlQueryRaw<long>("""
-                            SELECT (SELECT count(*) FROM "FoundationPreparedRootStarts") + (SELECT count(*) FROM "FoundationRootReceipts") +
-                                (SELECT count(*) FROM "FoundationRootBirths") + (SELECT count(*) FROM "Instances") +
-                                (SELECT count(*) FROM "Messages") + (SELECT count(*) FROM "Journal") AS "Value"
+                            SELECT (SELECT count(*) FROM "elsa_engine_prepared_start") + (SELECT count(*) FROM "elsa_engine_start_receipt") +
+                                (SELECT count(*) FROM "elsa_engine_root") + (SELECT count(*) FROM "elsa_engine_actor") +
+                                (SELECT count(*) FROM "elsa_engine_message") + (SELECT count(*) FROM "elsa_engine_journal") AS "Value"
                             """).SingleAsync(token);
                     }
                 }
@@ -1031,7 +1028,7 @@ internal static class InlineRootPromotionChecks
                 {
                     await using var db = Open();
                     return await db.Database.SqlQuery<int>($"""
-                        SELECT CAST(count(*) AS integer) AS "Value" FROM "FoundationPreparedRootStarts"
+                        SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_prepared_start"
                         WHERE "Reference" = {offer.Actor.Id}
                         """).SingleAsync(ct) == 1 && !await db.Messages.AnyAsync(message => message.Target == exactActor, ct) &&
                         await store.ReadFirstRootAsync(scope.Tenant, offer.Actor.Id, ct) is null;
@@ -1055,9 +1052,9 @@ internal static class InlineRootPromotionChecks
                     FoundationDispatchHeader = new(scope.Tenant, reference, header),
                     NextJobGeneration = 0
                 };
-                var wait = new SubscriptionRow(scope.Tenant + "_event", address.Id, "resume", Creation: 1) { FoundationTenant = scope.Tenant };
+                var wait = new SubscriptionRow(scope.Tenant + "_event", address.Id, "resume", Creation: 1) { Tenant = scope.Tenant };
                 return (creator, new(address.Id, row, null, [], [], [], [wait], [], """["start","waiting"]""")
-                    { FoundationHeader = header });
+                    { Header = header });
             }
 
             // The presence read of an executable: the PostgreSQL host's, or the shared read inside a SQLite transaction.

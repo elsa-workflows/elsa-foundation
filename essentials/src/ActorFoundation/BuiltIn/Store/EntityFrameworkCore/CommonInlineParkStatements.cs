@@ -14,8 +14,8 @@ internal abstract class CommonInlineParkStatements : InlineParkStatements
     {
         FormattableString insert = $"""
             WITH arrivals AS MATERIALIZED (/*inline-rows*/)
-            INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Partition", "Kind", "Payload", "Sender",
-                "Due", "Done", "Seen", "Attempts", "Trial", "JobGeneration", "FoundationKeptBy"/*seq-column*/)
+            INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Partition", "Kind", "Payload", "Sender",
+                "Due", "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeptBy"/*seq-column*/)
             SELECT arrivals."Id", {RootSelfScope}, {actor}, {partition}, arrivals."Kind", arrivals."Payload", {actor},
                 arrivals."Due", arrivals."Due" <= {at}, 0, 0, 0, 0, CASE WHEN arrivals."Due" <= {at} THEN {(short)ParkKeepReason.Arrived} END/*inline-seq*/
             FROM arrivals ORDER BY arrivals."Position"
@@ -32,10 +32,10 @@ internal abstract class CommonInlineParkStatements : InlineParkStatements
         CancellationToken token)
     {
         FormattableString read = $"""
-            SELECT * FROM "Messages" WHERE "Target" = {actor} AND "Partition" = {partition}
+            SELECT * FROM "elsa_engine_message" WHERE "Target" = {actor} AND "Partition" = {partition}
                 AND "InboxScope" = {RootSelfScope} AND "EventMatch" IS NULL AND "Trial" = 0
-                AND (("Due" <= {at} AND "Done" AND "FoundationKeptBy" = {(short)ParkKeepReason.Arrived}) OR
-                    ("Due" > {at} AND NOT "Done" AND "FoundationKeptBy" IS NULL))
+                AND (("Due" <= {at} AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Arrived}) OR
+                    ("Due" > {at} AND NOT "Done" AND "KeptBy" IS NULL))
             """;
         return db.Messages.FromSqlInterpolated(read)
             .AsNoTracking().Where(message => ids.Contains(message.Id)).OrderBy(message => message.Seq).ToArrayAsync(token);
@@ -72,7 +72,7 @@ internal sealed class PostgresInlineParkStatements : CommonInlineParkStatements
 }
 
 /// <summary>
-/// The SQLite inline Park statements: the SQLite clock, <c>json_each</c>, explicit sequences and the <c>"Messages"</c> table.
+/// The SQLite inline Park statements: the SQLite clock, <c>json_each</c>, explicit sequences and the <c>"elsa_engine_message"</c> table.
 /// </summary>
 internal sealed class SqliteInlineParkStatements : CommonInlineParkStatements
 {
@@ -90,5 +90,5 @@ internal sealed class SqliteInlineParkStatements : CommonInlineParkStatements
 
     private protected override string SeqColumn => """, "Seq" """;
 
-    private protected override string InlineSeq => """, (SELECT coalesce(max("Seq"), 0) + 1 FROM "Messages") + arrivals."Position" """;
+    private protected override string InlineSeq => """, (SELECT coalesce(max("Seq"), 0) + 1 FROM "elsa_engine_message") + arrivals."Position" """;
 }

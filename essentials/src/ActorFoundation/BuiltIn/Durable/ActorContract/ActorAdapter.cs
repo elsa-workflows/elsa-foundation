@@ -386,7 +386,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         // The logical job remains pending until the actor applies or cancels this recorded result.
         var checkpoint = row with { Revision = turn.Revision };
         var outcome = turn.Outcome(row.Status);
-        outcome.FoundationHeader = row.FoundationInlineHeader;
+        outcome.Header = row.FoundationInlineHeader;
         turn.Seal(outcome, checkpoint, input.State, PendingJournal(input.Pending));
         if (keepCheckpoint)
         {
@@ -440,8 +440,8 @@ internal sealed partial class ActorAdapter : Durable.IActorType
             var nextHeader = header with
             {
                 Status = (Contract.ActorStatus)nextRow.Status,
-                TypeData = outcome.FoundationHeader?.TypeData ?? header.TypeData,
-                Labels = outcome.FoundationHeader?.Labels ?? header.Labels
+                TypeData = outcome.Header?.TypeData ?? header.TypeData,
+                Labels = outcome.Header?.Labels ?? header.Labels
             };
             var growth = ValidateTerminalEnvelope(handler, nextRow, nextHeader);
             if (roots is not null)
@@ -463,7 +463,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
                 store.FirstUnheldRecoveryInput(nextRow, cohort, key =>
                     outcome.Consumed.Exists(input => input.Message.InboxKey == key) || outcome.Cancelled.Contains(key)) is null))
                 outcome.Row = nextRow with { ParkCohort = null };
-            if (nextRow.Status == Durable.InstanceStatus.Running && outcome.FoundationHeader is not null)
+            if (nextRow.Status == Durable.InstanceStatus.Running && outcome.Header is not null)
                 outcome.FoundationWithholds = handler.Withholds(nextHeader);
         }
         if (thenDelete && input.Row is { } prior) return FinishThenDelete(input, delivery, prior, header, outcome);
@@ -479,8 +479,8 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         var updated = header with
         {
             Status = (Contract.ActorStatus)ended.Status,
-            TypeData = outcome.FoundationHeader?.TypeData ?? header.TypeData,
-            Labels = outcome.FoundationHeader?.Labels ?? header.Labels
+            TypeData = outcome.Header?.TypeData ?? header.TypeData,
+            Labels = outcome.Header?.Labels ?? header.Labels
         };
         if (DeletionRefusal(updated, ended.State, input.Services.Now) is null)
             return RetireAfterTerminate(delivery, prior, outcome);
@@ -495,7 +495,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         outcome.Row = Durable.CreationProtocol.Retire(outcome.Row! with { Revision = prior.Revision });
         outcome.Journal = delivery.Message.Operator?.RootThenDelete == true
             ? """["delete"]""" : Durable.Json.Write(new { Outcome = "deleted", Operation = delivery.Message.Id });
-        outcome.FoundationHeader = null;
+        outcome.Header = null;
         outcome.Delete = outcome.Unsubscribe = true;
         return outcome;
     }
@@ -596,14 +596,14 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         result.Journal = pending is List<object> entries
             ? Durable.Json.Write((object[])[.. entries, "parked"])
             : Durable.Json.Write(new[] { "parked" });
-        result.FoundationHeader = next.FoundationInlineHeader ?? (row is null ? InitialHeader(next.Definition, spec!.Labels) : null);
+        result.Header = next.FoundationInlineHeader ?? (row is null ? InitialHeader(next.Definition, spec!.Labels) : null);
         if (roots is not null)
         {
             if (row is null && taken is [{ Durable: false, Message: { FoundationRootBinding: { } binding } }]
                 && next.FoundationInlineBirth is not null)
                 result.Row = next with
                 {
-                    FoundationDispatchHeader = new(binding.Tenant, binding.Reference, result.FoundationHeader!),
+                    FoundationDispatchHeader = new(binding.Tenant, binding.Reference, result.Header!),
                     NextJobGeneration = rootJobHandle is null ? null : 0
                 };
             else if (row is not null && issueSelf is { } issuer && taken is [{ Durable: true, Message: var retry }] &&
@@ -629,7 +629,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     public Durable.TurnOutcome Write(Durable.InstanceRow row, object? state, object? pending) => new(row.Id)
     {
         Row = row, State = state ?? (row.FoundationNullState ? null : row.State), Status = row.Status, Revision = row.Revision,
-        FoundationHeader = row.FoundationInlineHeader ?? InitialHeader(row.Definition, null),
+        Header = row.FoundationInlineHeader ?? InitialHeader(row.Definition, null),
         Journal = PendingJournal(pending)
     };
 

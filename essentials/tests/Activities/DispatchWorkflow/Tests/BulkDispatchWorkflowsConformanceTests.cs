@@ -5,7 +5,6 @@ using System.Text.Json;
 using Elsa.Activities.DispatchWorkflow.Design;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Models;
-using Elsa.Activities.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using BulkActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows;
@@ -38,10 +37,10 @@ public sealed class BulkDispatchWorkflowsConformanceTests
         var services = new ServiceCollection();
         new DispatchWorkflowDesignFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
-        var registration = Assert.Single(provider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == typeof(BulkActivity));
+        var registration = Assert.Single(provider.GetServices<Contract.ActivityRegistration>(), item => item.ImplementationType == typeof(BulkActivity));
         var context = new Contract.ActivityExecutionContext("run", "bulk", "-", 0, "effect");
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<BulkActivity>(
-            () => (BulkActivity)ActivatorUtilities.CreateInstance(provider, registration.ActivityType), run =>
+            () => Assert.IsType<BulkActivity>(registration.Create(provider)), run =>
             {
                 Assert.Null(run.StartComposite(context, inputs));
                 Assert.Equal(window, run.Running.Count);

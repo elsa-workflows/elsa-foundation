@@ -6,7 +6,7 @@ using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Graph.Design.Services;
 using Elsa.Activities.Sequence.Models;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -17,7 +17,6 @@ using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Publishing.Core.Requests;
 using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Publishing.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -39,7 +38,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var executable = await PublishPlacedBodyAsync(BodyRead(conversion: null));
 
         var placedProducer = Assert.Single(executable.RootActivity.DescendantsAndSelf(),
-            node => node.ActivityContract?.ActivityTypeKey == CustomerProducerVersion.Definition.ActivityTypeKey);
+            node => node.ActivityContract?.ActivityTypeKey == CustomerProducerVersion.Id);
         var placedReader = Assert.Single(executable.RootActivity.DescendantsAndSelf(),
             node => node.InputBindings.TryGetValue("Text", out var text) && text.Source == RuntimeInputBindingSource.ActivityResultMember);
         var binding = placedReader.InputBindings["Text"];
@@ -271,7 +270,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             });
 
         var producer = Assert.Single(executable.RootActivity.DescendantsAndSelf(),
-            node => node.ActivityContract?.ActivityTypeKey == CustomerProducerVersion.Definition.ActivityTypeKey);
+            node => node.ActivityContract?.ActivityTypeKey == CustomerProducerVersion.Id);
         var setter = Assert.Single(executable.RootActivity.DescendantsAndSelf(), node => node.IntrinsicKind == WorkflowIntrinsicKind.SetOutput);
         var binding = setter.InputBindings["value"];
         Assert.Equal(RuntimeReadSelectionMode.Known, binding.Selection!.Mode);
@@ -324,7 +323,6 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     {
         var shape = new CustomerIdShape();
         var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(CustomerProducer), TypeAliasConvention.CanonicalAlias(typeof(CustomerProducer)));
         var versions = new List<ActivityDefinitionVersion> { _writeLineActivity, _sequenceActivity, CustomerProducerVersion };
         var versionStore = new FakeActivityVersionStore(versions);
         var publications = new DefaultPublications();
@@ -500,7 +498,6 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var shape = shapeSource ?? new CustomerIdShape();
         void Shape(IServiceCollection services) => services.AddSingleton<IActivitySerializedShapeSource>(shape);
         var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(CustomerProducer), TypeAliasConvention.CanonicalAlias(typeof(CustomerProducer)));
         var versions = new List<ActivityDefinitionVersion> { _writeLineActivity, _sequenceActivity, _flowchartActivity, CustomerProducerVersion };
         var dependencyVersions = new FakeActivityVersionStore(versions);
         var publications = new DefaultPublications();

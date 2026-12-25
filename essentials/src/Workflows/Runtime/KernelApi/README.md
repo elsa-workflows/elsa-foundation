@@ -6,7 +6,6 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
 - The host registers `KernelRuns` with the selected Actor store and tenant. An ordinary Runs list
   shows that tenant's Actor runs, filtered by definition, status, date and run kind. The shared Runtime
   HTTP projection applies paging and per-run authorization.
-- To replay the earlier mixed preview, use the [pinned compatibility source](../../../../../docs/contributing/workbench-compatibility-tests.md).
 - Each run maps to a `WorkflowExecutionState`. Its actor reference is the execution id. The executable it pins comes
   from the shell's executable store, by the workflow the run executes (an artifact on a publishing host); an artifact
   the store does not hold shows no version or hash. Its status
@@ -22,7 +21,7 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
   holds, read from the committed Native state through the foundation's optional `IActorCommittedStateReads`, while the
   run runs, is suspended or has ended. A reader without the sensitive-inspect permission sees each variable redacted, as
   outputs are; a sensitive declaration is redacted for every reader. A run whose state or executable cannot be read
-  (a store read that timed out or failed transiently included), and a published activity's Test Run, carry no
+  (a store read that timed out or failed transiently included), and an activity's Test Run, carry no
   `variables`.
 - Run details list the run's incidents, each on the step that raised it, in the order they were raised. They come from the
   journal the activity timeline reads, so the run and its steps report the same incidents, with the same step names and

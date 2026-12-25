@@ -28,7 +28,7 @@ internal static partial class KernelAuthoredEventChecks
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = stop.Token;
-        var scope = ContractScopes.Bind("authored-events");
+        var scope = ContractScopes.Bind(ContractScopes.LongestTenant("authored-events"));
         var other = ContractScopes.Bind("other");
         const string slot = "published-orders";
         const string eventKey = "event:Order";
@@ -74,13 +74,13 @@ internal static partial class KernelAuthoredEventChecks
                 await using var db = open();
                 var capturedDeadline = await db.Database.SqlQuery<bool>($"""
                     SELECT t."ReceiptUntil" = e."KeepUntil" AS "Value"
-                    FROM "FoundationEventStartTargets" t
-                    JOIN "FoundationPublicEventPublications" e ON e."Tenant" = t."Tenant" AND e."EventId" = {DurableKeyJson.Write(selectedOld.EventId)}
+                    FROM "elsa_engine_event_start_target" t
+                    JOIN "elsa_engine_event_publication" e ON e."Tenant" = t."Tenant" AND e."EventId" = {DurableKeyJson.Write(selectedOld.EventId)}
                     WHERE t."Tenant" = {scope.Tenant} AND t."Id" = {selectedOld.Id}
                     """).SingleAsync(token);
                 Check(capturedDeadline, "the selected target keeps the publisher's exact accepted receipt deadline");
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "FoundationEventStartTargets" SET "ReceiptUntil" = 1
+                    UPDATE "elsa_engine_event_start_target" SET "ReceiptUntil" = 1
                     WHERE "Tenant" = {scope.Tenant} AND "Id" = {selectedOld.Id}
                     """, token);
                 Check(await events.Prune(scope, token) == 0 &&
@@ -175,7 +175,7 @@ internal static partial class KernelAuthoredEventChecks
             {
                 await using var db = open();
                 var partition = await db.Database.SqlQuery<int>($"""
-                    SELECT "Partition" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {newer.Actor!.Value.Id}
+                    SELECT "Partition" AS "Value" FROM "elsa_engine_root" WHERE "Reference" = {newer.Actor!.Value.Id}
                     """).SingleAsync(token);
                 Check(woken.SequenceEqual([partition]), "an accepted Event start tells its partition's owner once");
                 Check((await pressureRelay.AdmitAsync(selectedNew.Id, Unexpected, UnexpectedProtect, token)).Outcome == Contract.AdmissionOutcome.Duplicate &&
@@ -197,10 +197,10 @@ internal static partial class KernelAuthoredEventChecks
             await using (var db = open())
             {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    DELETE FROM "FoundationRootReceipts" WHERE "Tenant" = {scope.Tenant} AND "Reference" = {actor.Id}
+                    DELETE FROM "elsa_engine_start_receipt" WHERE "Tenant" = {scope.Tenant} AND "Reference" = {actor.Id}
                     """, token);
                 var scrubbed = await db.Database.SqlQuery<bool>($"""
-                    SELECT "Authority" IS NULL AND "Payload" IS NULL AS "Value" FROM "FoundationEventStartTargets"
+                    SELECT "Authority" IS NULL AND "Payload" IS NULL AS "Value" FROM "elsa_engine_event_start_target"
                     WHERE "Tenant" = {scope.Tenant} AND "Id" = {selectedOld.Id}
                     """).SingleAsync(token);
                 Check(scrubbed, "settlement scrubs the selected target body while retaining immutable birth identity");
@@ -214,11 +214,8 @@ internal static partial class KernelAuthoredEventChecks
                 Check(await events.Prune(scope, token) == 0, "the late settlement opens a fresh physical replay window");
                 await using var db = open();
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "FoundationEventStartTargets" SET "ReceiptUntil" = 1
+                    UPDATE "elsa_engine_event_start_target" SET "ReceiptUntil" = 1
                     WHERE "Tenant" = {scope.Tenant} AND "Id" = {selectedOld.Id}
-                    """, token);
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    DELETE FROM "Events" WHERE "Id" = {selectedOld.EventId}
                     """, token);
                 Check(await events.Prune(other, token) == 0 && await events.Prune(scope, token) == 1 &&
                       await events.Prune(scope, token) == 0 &&

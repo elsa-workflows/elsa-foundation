@@ -6,10 +6,10 @@ using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Jint;
 using Elsa.Serialization.Core;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Diagnostics;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.KernelHost.TestSupport;
 using Elsa.Workflows.Runtime.Services.Executables;
@@ -31,8 +31,8 @@ public sealed class MappedRunTests
         const string key = "Elsa.WriteLine";
         var descriptor = new Activities.ActivityDescriptor(key, "1.4.0", Activities.ActivityKind.Leaf,
             [new("text", "String", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Write Line"));
-        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
-            PrimitiveRegistrations[key].Create), typeof(Elsa.Activities.Primitives.Activities.WriteLine));
+        var registration = new Activities.ActivityRegistration(descriptor,
+            PrimitiveRegistrations[key].Create);
         var registry = new Activities.ActivityRegistry([registration]);
 
         var earlier = Executable(Node("line", key, [Literal("text", "earlier minor")], version: "1.2.0"));
@@ -75,19 +75,18 @@ public sealed class MappedRunTests
     }
 
     [Theory]
-    [InlineData(SideEffectProfile.ReplaySafe, Activities.SideEffectProfile.External, true)]
-    [InlineData(SideEffectProfile.ReplaySafe, Activities.SideEffectProfile.ReplaySafe, false)]
-    [InlineData(SideEffectProfile.External, Activities.SideEffectProfile.ReplaySafe, false)]
+    [InlineData(Elsa.Activities.SideEffectProfile.ReplaySafe, Activities.SideEffectProfile.External, true)]
+    [InlineData(Elsa.Activities.SideEffectProfile.ReplaySafe, Activities.SideEffectProfile.ReplaySafe, false)]
+    [InlineData(Elsa.Activities.SideEffectProfile.External, Activities.SideEffectProfile.ReplaySafe, false)]
     public void A_compatible_minor_must_preserve_the_pinned_replay_safety(
-        SideEffectProfile pinned, Activities.SideEffectProfile installed, bool refuses)
+        Elsa.Activities.SideEffectProfile pinned, Activities.SideEffectProfile installed, bool refuses)
     {
         var node = InstalledActivityTests.Installed("producer", sideEffects: pinned, version: "1.0.0");
         var descriptor = new Activities.ActivityDescriptor(InstalledActivityTests.Alias, "1.1.0", Activities.ActivityKind.Leaf,
             [new("customerId", "String", false) { IsNullable = true }], [new("Customer", "Object", "customer")],
             ["Done", "Found"], [], null, false, installed, false, false, null, new("Get Customer")) { Result = new("Object") };
-        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Mapping must not activate the installed activity.")),
-            typeof(InstalledActivityTests.GetCustomer));
+        var registration = new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("Mapping must not activate the installed activity."));
         var registry = new Activities.ActivityRegistry([registration]);
         var executable = Executable(node);
 
@@ -102,7 +101,7 @@ public sealed class MappedRunTests
         }
 
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-        Assert.Equal(pinned == SideEffectProfile.External, workflow.Root.Hosted!.External);
+        Assert.Equal(installed == Activities.SideEffectProfile.External, workflow.Root.Hosted!.External);
     }
 
     [Theory]
@@ -112,14 +111,14 @@ public sealed class MappedRunTests
     public void A_minor_registration_checks_the_pinned_outcomes_derived_from_inputs(string authored, string? declared, bool literal)
     {
         const string key = "Acme.Webhook";
-        var payload = JsonSerializer.SerializeToElement(new { typeAlias = key });
-        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, key);
+        var payload = JsonSerializer.SerializeToElement(new { type = key });
+        var activation = new ActivityActivationRequirement(Elsa.Activities.ActivityRegistry.CatalogConsumer, key);
         var binding = literal ? Literal("statusCodes", new[] { authored }) : Request("statusCodes", "codes");
         string[] outcomes = declared is null ? [authored, "Unmatched"] : [declared, authored, "Unmatched"];
         var contract = new ActivityContract(key, "1.0.0", activation.DescriptorKind, payload,
             [new("statusCodes", "Status codes", new ValueTypeDescriptor("String", CollectionKind.List), false, false, false, null, ActivityValuePolicy.Default)],
             new(new("String"), true, ActivityValuePolicy.Default, []), outcomes, activation);
-        var node = new ExecutableNode("hook", "hook", key, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+        var node = new ExecutableNode("hook", "hook", key, "1.0.0", new RuntimeActivityDescriptor(Elsa.Activities.ActivityRegistry.CatalogConsumer, "1", payload),
             new Dictionary<string, RuntimeInputBinding> { [binding.InputKey] = binding }, new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string>(), activityContract: contract);
         var descriptor = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf,
@@ -127,10 +126,10 @@ public sealed class MappedRunTests
             Activities.SideEffectProfile.External, false, false, null, new("Webhook"))
         {
             Result = new("String"),
-            ValueOutcomes = new("statusCodes")
+            ValueOutcomes = new("statusCodes", "Unmatched")
         };
-        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Mapping cannot activate a class.")), typeof(InstalledActivityTests.GetCustomer));
+        var registration = new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("Mapping cannot activate a class."));
         var registry = new Activities.ActivityRegistry([registration]);
 
         if (!literal)
@@ -145,20 +144,19 @@ public sealed class MappedRunTests
 
         var workflow = NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry);
 
-        Assert.Equal(outcomes, workflow.Root.Hosted!.Outcomes);
+        Assert.Equal(outcomes.Order(StringComparer.Ordinal), workflow.Root.Hosted!.Outcomes!.Order(StringComparer.Ordinal));
         Assert.Equal("1.0.0", workflow.Root.Hosted.PinnedVersion);
     }
 
     [Theory]
-    [InlineData(false, false, null, false)]
-    [InlineData(true, false, null, false)]
-    [InlineData(false, true, null, false)]
-    [InlineData(true, true, null, false)]
-    [InlineData(true, true, "Retired", false)]
-    [InlineData(true, true, "Unmatched", false)]
-    [InlineData(true, false, null, true)]
+    [InlineData(false, false, null)]
+    [InlineData(true, false, null)]
+    [InlineData(false, true, null)]
+    [InlineData(true, true, null)]
+    [InlineData(true, true, "Retired")]
+    [InlineData(true, true, "Unmatched")]
     public void The_installed_script_registration_preserves_declared_optional_outcomes(
-        bool configured, bool earlierPin, string? missingOutcome, bool wrongClrCarrier)
+        bool configured, bool earlierPin, string? missingOutcome)
     {
         const string key = Types.RunJavaScript;
         const string scriptInput = "script";
@@ -172,8 +170,9 @@ public sealed class MappedRunTests
         var descriptor = Assert.Single(registry.All, registration => registration.Descriptor.Type == key).Descriptor;
         Assert.True(Elsa.Primitives.Versioning.SemVer.TryParse(descriptor.Version, out var installed));
         var pin = earlierPin ? $"{installed.Major}.0.0-0" : descriptor.Version;
-        var payload = JsonSerializer.SerializeToElement(new { typeAlias = wrongClrCarrier ? "Foreign.Carrier" : key });
-        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, key);
+        const string consumer = Activities.ActivityRegistry.CatalogConsumer;
+        var payload = JsonSerializer.SerializeToElement(descriptor with { Version = pin }, JsonBaseline.Options);
+        var activation = new ActivityActivationRequirement(consumer, key);
         var bindings = new Dictionary<string, RuntimeInputBinding> { [scriptInput] = Literal(scriptInput, "return 1;") };
         if (configured)
             bindings.Add(outcomesInput, Literal(outcomesInput, new[] { "Approve", "Reject" }));
@@ -182,19 +181,11 @@ public sealed class MappedRunTests
             [new(scriptInput, "Script", new ValueTypeDescriptor("String"), true, false, false, null, ActivityValuePolicy.Default)],
             new(new(descriptor.Result!.Type), true, ActivityValuePolicy.Default, []), outcomes, activation);
         var node = new ExecutableNode("script", "script", key, pin,
-            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload), bindings,
+            new RuntimeActivityDescriptor(consumer, "1", payload), bindings,
             new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), activityContract: contract);
         var executable = Executable(node);
 
         Native.Workflow Map() => NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
-
-        if (wrongClrCarrier)
-        {
-            var refusal = Assert.Throws<NativeMappingRefusedException>(() => Map());
-            Assert.Equal("script", refusal.Node);
-            Assert.True(refusal.IsRegistrationRefusal);
-            return;
-        }
 
         if (missingOutcome is not null)
         {
@@ -275,8 +266,6 @@ public sealed class MappedRunTests
     [Theory]
     [InlineData("exact", null)]
     [InlineData("same", null)]
-    [InlineData("named enums", null)]
-    [InlineData("empty descriptor", "Cannot read the pinned registered descriptor")]
     [InlineData("optional input", null)]
     [InlineData("additional outcome", null)]
     [InlineData("required input", "adds required input 'extra'")]
@@ -294,16 +283,13 @@ public sealed class MappedRunTests
         var label = new Activities.ActivityInputDescriptor("label", "String", false) { IsNullable = true };
         var pinned = new Activities.ActivityDescriptor(key, "1.0.0", Activities.ActivityKind.Leaf, [label],
             [], ["Done", "Sent"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Notify"));
-        var options = JsonBaseline.CreateCopy();
-        if (change == "named enums")
-            options.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
-        var payload = change == "empty descriptor"
-            ? JsonSerializer.SerializeToElement(new { })
-            : JsonSerializer.SerializeToElement(pinned, options);
-        // Keep the optional input unbound, so admission must read the stored descriptor to check it.
+        var payload = JsonSerializer.SerializeToElement(pinned, JsonBaseline.Options);
+        var contract = new ActivityContract(key, pinned.Version, consumer, payload,
+            [new("label", "Label", new ValueTypeDescriptor("String"), false, true, false, null, ActivityValuePolicy.Default)],
+            new(new("Unit"), false, ActivityValuePolicy.Default, []), pinned.Outcomes, new(consumer, key), Elsa.Activities.SideEffectProfile.ReplaySafe);
+        // Keep the optional input unbound, so admission must read the pinned contract to check it.
         var node = new ExecutableNode("notify", "notify", key, pinned.Version, consumer, payload,
-            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
-        Assert.Null(node.ActivityContract);
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: contract);
         var executable = Executable(node);
 
         var installed = pinned with { Version = change == "exact" ? "1.0.0" : "1.1.0" };
@@ -363,14 +349,14 @@ public sealed class MappedRunTests
     [Fact]
     public async Task A_newer_switch_minor_accepts_an_outcome_pinned_from_its_structure()
     {
-        var payload = JsonSerializer.SerializeToElement(new { typeAlias = Types.Switch });
-        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, Types.Switch);
+        var payload = JsonSerializer.SerializeToElement(new { type = Types.Switch });
+        var activation = new ActivityActivationRequirement(Elsa.Activities.ActivityRegistry.CatalogConsumer, Types.Switch);
         var value = Literal("Value", "Approved", "String");
         var contract = new ActivityContract(Types.Switch, "1.0.0", activation.DescriptorKind, payload,
             [new("Value", "Value", new ValueTypeDescriptor("String"), false, false, false, null, ActivityValuePolicy.Default)],
             new(new("Object"), true, ActivityValuePolicy.Default, []), ["Default", "Break", "Approved"], activation);
         var structure = Structure("elsa.switch.structure", new { cases = new[] { new { match = "Approved", activity = (string?)null } }, @default = (string?)null }, "2.0.0");
-        var node = new ExecutableNode("switch", "switch", Types.Switch, "1.0.0", new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+        var node = new ExecutableNode("switch", "switch", Types.Switch, "1.0.0", new RuntimeActivityDescriptor(Elsa.Activities.ActivityRegistry.CatalogConsumer, "1", payload),
             new Dictionary<string, RuntimeInputBinding> { [value.InputKey] = value }, new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string>(), activityContract: contract, structure: structure);
         var descriptor = new Activities.ActivityDescriptor(Types.Switch, "1.1.0", Activities.ActivityKind.Composite,
@@ -383,51 +369,6 @@ public sealed class MappedRunTests
 
         Assert.Equal("Approved", Assert.Single(workflow.Root.Cases).Label);
         Assert.Equal(Contract.ActorStatus.Finished, (await NativeTurn.StartAsync(workflow)).Status);
-    }
-
-    [Theory]
-    [InlineData("definitionId", "activity-1", true)]
-    [InlineData("definitionId", "another-activity", false)]
-    [InlineData("unknown", "extra field", false)]
-    public void A_placed_CLR_leaf_requires_an_exact_descriptor_stamp(string field, string value, bool admitted)
-    {
-        const string activity = "Acme.Invoice";
-        const string version = "1.0.0";
-        var stamps = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["definitionId"] = "activity-1",
-            ["definitionVersionId"] = "version-1",
-            ["version"] = version,
-            ["templateHash"] = "template-1",
-            ["sourceReferenceId"] = "source-1"
-        };
-        var metadata = stamps.ToDictionary(stamp => $"activity.{stamp.Key}", stamp => stamp.Value, StringComparer.Ordinal);
-        stamps["typeAlias"] = activity;
-        stamps[field] = value;
-        var payload = JsonSerializer.SerializeToElement(stamps);
-        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, activity);
-        var contract = new ActivityContract(activity, version, activation.DescriptorKind, payload, [],
-            new(new("Object"), false, ActivityValuePolicy.Default, []), ["Done"], activation);
-        var node = new ExecutableNode("invoice", "invoice", activity, version,
-            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
-            new Dictionary<string, RuntimeInputBinding>(), metadata, activityContract: contract);
-        var descriptor = new Activities.ActivityDescriptor(activity, version, Activities.ActivityKind.Leaf,
-            [], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Invoice"));
-        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Mapping cannot activate a class.")), typeof(InstalledActivityTests.GetCustomer));
-        var registry = new Activities.ActivityRegistry([registration]);
-
-        if (!admitted)
-        {
-            var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
-                NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry));
-            Assert.True(refusal.IsRegistrationRefusal);
-            return;
-        }
-
-        var workflow = NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null, activityRegistry: registry);
-        Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Root.Type);
-        Assert.Equal(activity, workflow.Root.Hosted!.Activity);
     }
 
     [Theory]

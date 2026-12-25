@@ -40,23 +40,3 @@ public sealed class RuntimeModelExecutionCommand
         return "model-input:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
     }
 }
-
-/// <summary>Verified physical material and current scoped state supplied to one model decision.</summary>
-public sealed record RuntimeModelExecutionContext(PersistenceScope Scope, RuntimeExecutionMaterial Material,
-    RuntimeModelExecutionState? State, RuntimeModelExecutionCommand Command, RuntimeSchedulerWorkItem WorkItem);
-
-/// <summary>One exact protocol/version's scoped driver contribution; duplicates are refused at startup.</summary>
-public sealed class RuntimeExecutionProtocolRegistration
-{
-    public RuntimeExecutionProtocolRegistration(RuntimeExecutionProtocol protocol, Type driverType)
-    {
-        ArgumentNullException.ThrowIfNull(protocol); ArgumentNullException.ThrowIfNull(driverType);
-        if (driverType.IsAbstract || driverType.IsInterface || driverType.ContainsGenericParameters ||
-            !typeof(IRuntimeExecutionProtocolDriver).IsAssignableFrom(driverType))
-            throw new ArgumentException("A protocol requires a concrete execution driver.", nameof(driverType));
-        Protocol = protocol; DriverType = driverType;
-    }
-    public RuntimeExecutionProtocol Protocol { get; }
-    public Type DriverType { get; }
-    public IReadOnlyCollection<string> InputKinds { get; init; } = [];
-}

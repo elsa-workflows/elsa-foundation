@@ -59,7 +59,7 @@ Retain source/admission evidence, each recipient phase, linked ordinary executio
 
 ## Actual Studio experience
 
-Replay the classic standalone browser matrix from the immutable Workbench checkout in the [compatibility guide](../../docs/contributing/workbench-compatibility-tests.md#standalone-trigger-browser-journeys). The pinned runner refuses a dirty checkout and owns its child hosts, ports and disposable stores. For the independently enrolled SDK consumer, use `--studio-shape coordinated-sdk`.
+Replay the classic standalone browser matrix from the immutable Workbench checkout in the [compatibility guide](https://github.com/elsa-workflows/elsa-foundation/blob/8e0ab0d6382ffc7eee819c4d5716fe16042e9fad/docs/contributing/workbench-compatibility-tests.md#standalone-trigger-browser-journeys). The pinned runner refuses a dirty checkout and owns its child hosts, ports and disposable stores. For the independently enrolled SDK consumer, use `--studio-shape coordinated-sdk`.
 
 Choose a new output path for every run; do not reuse or overwrite failed evidence. The standalone producer requires seven journeys in seven appearances (49 executions), uses the normal development seed and independently composes the SDK consumer's owned store. Its controlled identity/composition setup touches only stopped, token-marked disposable hosts. `--journey` runs all seven appearances of one selected journey and cannot certify the complete feature. Current `run.py` runs the composed Studio journeys against stock Workbench. See [UX acceptance](ux-acceptance.md) for resource/association/input/mode/policy/delivery/permission states and named captures.
 

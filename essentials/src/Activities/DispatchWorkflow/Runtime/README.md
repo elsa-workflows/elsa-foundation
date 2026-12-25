@@ -1,59 +1,25 @@
-# DispatchWorkflow activity
+# DispatchWorkflow activities
 
-This package supplies the authored `DispatchWorkflow` CLR contract. The
-[Design feature](../Design/DispatchWorkflowDesignFeature.cs) provides the Published
-child choices and contributes the exact child executable and provenance pin during
-publication. Actor Foundation executes the pinned child through the Native engine.
+This package holds two activities, each one class written against `Elsa.Activities.Contracts`. The
+[Design feature](../Design/DispatchWorkflowDesignFeature.cs) registers them. The
+[workflow kernel](../../../Workflows/Runtime/KernelHost/README.md) starts, awaits and cancels the child runs.
 
-Use the [classic compatibility instructions](../../../../../docs/contributing/workbench-compatibility-tests.md#classic-dispatch-and-called-workflow-control)
-for the previous checkpoint and resumption runner. The [archived runtime guide](https://github.com/elsa-workflows/elsa-foundation/blob/ef70e5acd7fa8b07cfad4a6c0ca9a229a039f20a/essentials/src/Activities/DispatchWorkflow/Runtime/README.md)
-documents the classic feature, delivery policy and recovery behavior.
+## DispatchWorkflow
 
-## Initiative #3052 additions
+Starts a published workflow as a child run (`Elsa.DispatchWorkflow`). With `WaitForCompletion` off, the step completes
+with `Dispatched` once the start is committed. With it on, the step waits, and its outcome is how the child ended:
+`Completed`, `Faulted`, `Cancelled` or `DispatchFailed`. A waited child is cancelled with its parent.
 
-The sections below describe what initiative #3052 added to this package (specs 1242, 1245 and 1255). They are written against the classic checkpoint and resumption runner. Issue #6664 records which of them the kernel runs.
+- **Target.** `WorkflowDefinitionId` is a workflow reference. A literal is pinned when the parent is published, and the
+  parent keeps that version until it is published again. An expression (spec 1255) starts the version published when the
+  step runs, in the parent's tenant or published without a tenant. If there is not exactly one, the step faults.
+- **Secrets.** The target, `Inputs` and `CorrelationId` are kept with the committed request, so none of them may be a
+  secret reference.
+- **Outputs** (spec 1245). `ChildWorkflowExecutionId`, `Status` (the outcome selected) and `Output` (the completed
+  child's named outputs as one JSON object). `Output` is `{}` when the child did not complete. A dispatch that does not
+  wait has no `Output`, so a capture of it leaves its variable unchanged.
 
-### A target given by an expression (spec 1255)
-
-A node whose compiled metadata carries `Elsa.DispatchWorkflow.ComputedTarget` has no pin. When the step runs, the
-activity trims the value of `WorkflowDefinitionId` and resolves it with `DispatchTargetResolver`, the check publication
-applies to a literal: exactly one live Published executable of that definition, in the parent execution's tenant or
-published without a tenant, carrying the current input contract. The executable found is recorded in the dispatch
-record the step commits, so retries, replay and delivery use that executable and never resolve again.
-
-Example: the expression gives `acme-handle-order`. Version 3 is published when the step runs, so version 3 starts,
-also when the parent was published while version 2 was live.
-
-- **Not eligible.** The step faults with code `dispatch.target-not-eligible` before a dispatch record, start intent or
-  child exists. The message gives the reason (`no-id`, `not-published`, `ambiguous`, `republish-needed`), the id cut to
-  200 characters, and what to do. `not-published` reads the same for an unknown id, an unpublished workflow and one
-  published only in another tenant. A null, or a value that is not text, is refused before the step runs by the value
-  model's rule for a required input (`VF-ACT-004` for null).
-- **Replaced before the child starts.** A computed target has no dependency edge. Its dispatch record carries
-  `runtime.dispatch.targetResolvedAtRunTime`, and `ChildStartExecutor`, when it reads that durable record, starts the
-  child with the start authority `CommittedDispatch` (without a dispatch store the start is an ordinary one and needs
-  a live publication): the start dispatcher accepts it only from the `Pending` or `Started` record that names this
-  child, this executable and this start context (a start delivered again after the child ran is answered from that
-  child). So when the chosen version is replaced or unpublished between the
-  step's commit and the delivery of the child start, the child still starts on the chosen version, and no other
-  version is started. The record also keeps that executable from collection until the dispatch ends (ADR 0040).
-- **Secrets.** `WorkflowDefinitionId` refuses a secret binding with reason `PersistedByActivity`: the id is written to
-  the dispatch record and to fault messages.
-
-### Outputs
-
-Spec 1245 gives the activity three outputs: `ChildWorkflowExecutionId`, `Status` and `Output`. There is no `Result` output.
-
-- `Status` is the outcome the dispatch selected: `Dispatched`, `Completed`, `Faulted`, `Cancelled` or `DispatchFailed`. Several outcomes can lead to the same node, and `Status` says which one ran.
-- `Output` holds the completed child's named outputs as one JSON object (name to value), holding the committed values unchanged. No diagnostics capture setting truncates or redacts them.
-  - It is `{}` after a faulted, cancelled or failed child, so no child data crosses (spec 100), and a member read gives `undefined`.
-  - It is absent on `Dispatched`, so a capture leaves its variable unchanged.
-  - Outputs that are sensitive, require encryption, or carry a redaction mode or a retention policy, and outputs not stored inline, are left out. That loss is declared on the `Output` contract (ADR 0046 V6). Each run that leaves one out reports the `dispatch.child-output-withheld` warning, whose `outputs` detail lists the names in ordinal order and never a value.
-- The terminal status, the allow-listed fault and cancellation diagnostics, and the child-control transport stay in the stored activity result as `Terminal`. It is not an output, but the whole-result read still reaches it.
-
-`BulkDispatchWorkflows` (spec 1242) runs through the registered `Elsa.Activities.CompositeActivity` callbacks. Its existing rescheduling marker remains part of publication metadata.
-
-### BulkDispatchWorkflows
+## BulkDispatchWorkflows
 
 Spec 1242 (`specs/1242-bulk-dispatch-workflows/`) adds `BulkDispatchWorkflows` (runtime type `Elsa.BulkDispatchWorkflows`): start one child workflow per item, optionally wait for all of them, and run a branch per child that ends.
 

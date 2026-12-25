@@ -4,10 +4,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Web;
-using Elsa.Connections.Api;
-using Elsa.Connections.Api.Features;
-using Elsa.Connections.Core.Models;
-using Elsa.Connections.Extensions;
+using Elsa.Connections;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Secrets;
@@ -59,10 +56,11 @@ public sealed class AuthorizeBeginApiTests
         using var response = await client.SendAsync(Authed(HttpMethod.Post, "/connections/http-oauth/oauth/authorize"));
         var errorBody = await response.Content.ReadAsStringAsync();
         Assert.True(response.IsSuccessStatusCode, errorBody);
-        var body = JsonSerializer.Deserialize<OAuthAuthorizeUrlResponse>(errorBody, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-        Assert.False(string.IsNullOrWhiteSpace(body?.AuthorizationUrl));
+        using var body = JsonDocument.Parse(errorBody);
+        var authorizationUrl = body.RootElement.GetProperty("authorizationUrl").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(authorizationUrl));
 
-        var query = HttpUtility.ParseQueryString(new Uri(body!.AuthorizationUrl).Query);
+        var query = HttpUtility.ParseQueryString(new Uri(authorizationUrl).Query);
         Assert.Equal(
             "https://app.example/_elsa/connections/oauth/callback",
             query["redirect_uri"]);
@@ -134,7 +132,7 @@ public sealed class AuthorizeBeginApiTests
         builder.Services.AddSecrets(configuration);
         builder.Services.Configure<SecretsOptions>(options => options.EncryptionKey ??= "oauth2-authorize-api-tests-key");
         builder.Services.AddConnections(configuration);
-        builder.Services.Configure<Elsa.Connections.Options.ConnectionsOptions>(options => options.PublicBaseUrl = publicBaseUrl);
+        builder.Services.Configure<Elsa.Connections.ConnectionsOptions>(options => options.PublicBaseUrl = publicBaseUrl);
         builder.Services.AddOAuth2Connector();
         new ConnectionsApiFeature().ConfigureServices(builder.Services);
 

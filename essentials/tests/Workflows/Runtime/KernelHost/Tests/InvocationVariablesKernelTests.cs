@@ -23,8 +23,7 @@ public sealed class InvocationVariablesKernelTests
     {
         var probe = new Probe();
         var services = new ServiceCollection().AddSingleton(probe);
-        Declared.ActivityServiceCollectionExtensions.AddActivity<VariableConsumer>(services,
-            options => options.UsesInvocationVariables = true);
+        Declared.ActivityServiceCollectionExtensions.AddActivity<VariableConsumer>(services);
         using var provider = services.BuildServiceProvider();
         var metadata = new Dictionary<string, string>
         {
@@ -63,6 +62,7 @@ public sealed class InvocationVariablesKernelTests
     }
 
     [Declared.Activity(VariableConsumer.Key)]
+    [Declared.ActivityScriptOutcomes("action")]
     private sealed class VariableConsumer(Probe probe, Declared.IActivityExecutionSettings settings,
         Declared.IActivityVariables? variables = null, Declared.IActivityWorkflowState? workflowState = null) : Declared.IActivity
     {

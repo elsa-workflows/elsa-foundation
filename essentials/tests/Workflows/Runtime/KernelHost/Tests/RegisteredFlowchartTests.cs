@@ -1,8 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Flowchart;
-using Elsa.Activities.Flowchart.Internal;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,49 +15,6 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class RegisteredFlowchartTests
 {
-    [Fact]
-    public void The_installed_flowchart_keeps_its_descriptor_and_historical_frame_identity()
-    {
-        using var services = RegisteredParallelTests.Host.BuildServices(collection =>
-            new ActivitiesFlowchartFeature().ConfigureServices(collection));
-        using var scope = services.CreateScope();
-        var provider = scope.ServiceProvider;
-        var registration = Assert.Single(provider.GetRequiredService<Activities.IActivityRegistry>().All,
-            entry => entry.Descriptor.Type == Types.Flowchart);
-        var previous = Assert.Single(new LegacyActivitySource([new(typeof(FlowchartActivity))], provider).Activities());
-
-        Assert.Null(LegacyActivitySource.BridgeFor(registration));
-        Assert.DoesNotContain(provider.GetServices<RuntimeActivityRegistration>(), declaration => declaration.ActivityType == typeof(FlowchartActivity));
-        Assert.Contains(registration, provider.GetServices<Activities.ActivityRegistration>());
-        Assert.Equal(typeof(FlowchartActivity), registration.ImplementationType);
-        Assert.Equal(typeof(FlowchartActivity), registration.BindingImplementationType);
-        Assert.Equal(JsonSerializer.Serialize(previous.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
-        Assert.Equal(previous.Unavailable, registration.Unavailable);
-        Assert.IsType<FlowchartActivity>(registration.Create(provider));
-    }
-
-    [Fact]
-    public void The_flowchart_factory_uses_the_current_invocation_scope_for_its_engine()
-    {
-        IServiceProvider? resolvedFrom = null;
-        var probe = new InvalidOperationException("Resolved the Flowchart engine.");
-        using var services = RegisteredParallelTests.Host.BuildServices(collection =>
-        {
-            new ActivitiesFlowchartFeature().ConfigureServices(collection);
-            collection.AddScoped<FlowchartExecutionEngine>(provider =>
-            {
-                resolvedFrom = provider;
-                throw probe;
-            });
-        });
-        using var scope = services.CreateScope();
-        var provider = scope.ServiceProvider;
-        var registration = provider.GetRequiredService<Activities.IActivityRegistry>().Find(Types.Flowchart, BuiltInVersion);
-        Assert.NotNull(registration);
-        Assert.Same(probe, Assert.Throws<InvalidOperationException>(() => registration.Create(provider)));
-        Assert.Same(provider, resolvedFrom);
-    }
-
     [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]

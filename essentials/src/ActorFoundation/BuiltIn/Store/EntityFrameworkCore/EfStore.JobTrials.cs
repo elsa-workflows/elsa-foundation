@@ -15,7 +15,7 @@ public sealed partial class EfStore
             : JsonSerializer.Serialize(physicalKeys.Select(key => new { key.Id, key.InboxScope }));
         var fences = JsonSerializer.Serialize(batch.Fenced.Select(fence => new { fence.Partition, fence.Epoch }));
         const string update = """
-            UPDATE "Messages" SET "Trial" = 0
+            UPDATE "elsa_engine_message" SET "Trial" = 0
             WHERE "Kind" = {0} AND NOT "Done" AND "Trial" > 0 AND "EventMatch" IS NULL
             """;
         const string postgresSql = update + """
@@ -29,7 +29,7 @@ public sealed partial class EfStore
         // These engines store issued ids in a binary column with empty Id. Decode to unbounded
         // binary so an oversized input can never be truncated into a different ticket.
         const string sqlServerSql = """
-            UPDATE m SET Trial = 0 FROM Messages m
+            UPDATE m SET Trial = 0 FROM elsa_engine_message m
             JOIN OPENJSON({1}) WITH (Wire varchar(max), InboxScope bigint) k
               ON m.Id = '' AND m.InboxScope = k.InboxScope AND m.IssuedWire = CONVERT(varbinary(max), k.Wire, 2)
                  AND DATALENGTH(m.IssuedWire) = DATALENGTH(k.Wire) / 2
@@ -39,7 +39,7 @@ public sealed partial class EfStore
             SELECT @@ROWCOUNT AS [Value]
             """;
         const string mySql = """
-            UPDATE Messages m
+            UPDATE elsa_engine_message m
             JOIN JSON_TABLE({1}, '$[*]' COLUMNS (Wire LONGTEXT PATH '$.Wire', InboxScope BIGINT PATH '$.InboxScope')) k
               ON m.Id = '' AND m.InboxScope = k.InboxScope AND m.IssuedWire = UNHEX(k.Wire)
             JOIN JSON_TABLE({2}, '$[*]' COLUMNS ("Partition" INT PATH '$.Partition', Epoch BIGINT PATH '$.Epoch')) f

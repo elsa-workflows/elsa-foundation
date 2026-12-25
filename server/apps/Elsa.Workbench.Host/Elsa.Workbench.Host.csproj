@@ -115,17 +115,13 @@
 		<ProjectReference Include="../../../extensions/Elsa3/src/Activities/Design/Import/Elsa3.Activities.Design.Import/Elsa3.Activities.Design.Import.csproj" />
 		<ProjectReference Include="../../../extensions/Elsa3/src/Activities/Design/Import/Persistence/EntityFrameworkCore/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj" />
 		<ProjectReference Include="../../../extensions/Elsa3/src/Activities/Design/Import/Publishing/Elsa3.Activities.Design.Import.Publishing.csproj" />
-		<!-- The generic human review wait and its decision API, enabled by an explicit shell composition. -->
 		<!-- User-defined agents: agent authoring, its editor API and the model connection types, enabled by an explicit shell composition. -->
 		<ProjectReference Include="../../../extensions/Agent/src/Design/Elsa.Agent.Design.csproj" />
 		<ProjectReference Include="../../../extensions/Agent/src/Api/Elsa.Agent.Api.csproj" />
 		<ProjectReference Include="../../../extensions/Agent/src/Anthropic/Elsa.Agent.Anthropic.csproj" />
 		<ProjectReference Include="../../../extensions/Agent/src/AzureOpenAI/Elsa.Agent.AzureOpenAI.csproj" />
 		<ProjectReference Include="../../../extensions/Agent/src/OpenAI/Elsa.Agent.OpenAI.csproj" />
-		<!-- The agent runtime, its durable turn journal and its evidence reads, so agents can be test-run, inspected and published here. -->
-		<ProjectReference Include="../../../extensions/Agent/src/Elsa.Agent/Elsa.Agent.csproj" />
 		<ProjectReference Include="../../../extensions/Agent/src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj" />
-		<ProjectReference Include="../../../extensions/Agent/src/Inspection/Api/Elsa.Agent.Inspection.Api.csproj" />
 		<!-- ETL is discoverable here and enabled only by an explicit shell composition. -->
 		<ProjectReference Include="../../../extensions/Etl/src/Design/Api/Elsa.Etl.Design.Api.csproj" />
 		<ProjectReference Include="../../../extensions/Etl/src/Runtime/Api/Elsa.Etl.Runtime.Api.csproj" />
@@ -231,7 +227,6 @@
 		<ProjectReference Include="../../../extensions/Secrets/src/Workflows/Elsa.Secrets.Workflows.csproj" />
 		<ProjectReference Include="../../../extensions/Connections/src/Core/Elsa.Connections.Core.csproj" />
 		<ProjectReference Include="../../../extensions/Connections/src/Elsa.Connections/Elsa.Connections.csproj" />
-		<ProjectReference Include="../../../extensions/Connections/src/Api/Elsa.Connections.Api.csproj" />
 		<ProjectReference Include="../../../extensions/Connections/src/Persistence/EntityFrameworkCore/Elsa.Connections.Persistence.EntityFrameworkCore.csproj" />
 		<ProjectReference Include="../../../extensions/Connections/src/Design/Elsa.Connections.Design.csproj" />
 		<ProjectReference Include="../../../extensions/Connections/src/Workflows/Elsa.Connections.Workflows.csproj" />

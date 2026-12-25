@@ -8,10 +8,10 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 internal sealed class KernelPublishedActivityTestRunReader(KernelRunReader runs, KernelActivityTimeline timeline,
     IActivityInspectionContextAsync authorization) : IPublishedActivityTestRunReader
 {
-    public async ValueTask<PublishedActivityTestRunEvidence?> ReadAsync(WorkflowTestScopeRecord scope, string artifactId,
-        string definitionId, string versionId, CancellationToken cancellationToken)
+    public async ValueTask<PublishedActivityTestRunEvidence?> ReadAsync(WorkflowTestScopeRecord scope,
+        ActivityTestRunSource source, CancellationToken cancellationToken)
     {
-        if (await runs.GetPublishedActivityTestAsync(scope, artifactId, definitionId, versionId, cancellationToken) is not { } run ||
+        if (await runs.GetActivityTestAsync(scope, source, cancellationToken) is not { } run ||
             !await authorization.CanInspectStructureAsync(run.State, cancellationToken))
             return null;
 

@@ -1,5 +1,6 @@
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Core.Types;
 
 namespace Elsa.Agent.Connections;
 

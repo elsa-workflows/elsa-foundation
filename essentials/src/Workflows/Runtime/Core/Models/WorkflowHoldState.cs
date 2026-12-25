@@ -317,50 +317,6 @@ public sealed class WorkflowHold
     }
 }
 
-public sealed class SchedulerPauseDecision
-{
-    public SchedulerPauseDecision(
-        bool canAdvance,
-        RuntimePauseBoundary boundary,
-        RuntimePauseContinuationPolicy continuationPolicy,
-        string? holdId,
-        string? reason,
-        IReadOnlyDictionary<string, string>? metadata = null)
-    {
-        if (canAdvance && continuationPolicy != RuntimePauseContinuationPolicy.NotPaused)
-            throw new ArgumentException("Allowed scheduler pause decisions must use the NotPaused continuation policy.", nameof(continuationPolicy));
-
-        if (!canAdvance && continuationPolicy == RuntimePauseContinuationPolicy.NotPaused)
-            throw new ArgumentException("Blocked scheduler pause decisions require a pause continuation policy.", nameof(continuationPolicy));
-
-        if (!canAdvance && string.IsNullOrWhiteSpace(holdId))
-            throw new ArgumentException("Blocked scheduler pause decisions require a hold ID.", nameof(holdId));
-
-        if (!canAdvance && string.IsNullOrWhiteSpace(reason))
-            throw new ArgumentException("Blocked scheduler pause decisions require a reason.", nameof(reason));
-
-        if (canAdvance && holdId is not null && string.IsNullOrWhiteSpace(holdId))
-            throw new ArgumentException("Hold ID cannot be blank when provided.", nameof(holdId));
-
-        if (canAdvance && reason is not null && string.IsNullOrWhiteSpace(reason))
-            throw new ArgumentException("Reason cannot be blank when provided.", nameof(reason));
-
-        CanAdvance = canAdvance;
-        Boundary = boundary;
-        ContinuationPolicy = continuationPolicy;
-        HoldId = holdId;
-        Reason = reason;
-        Metadata = RuntimeModelMetadata.Snapshot(metadata);
-    }
-
-    public bool CanAdvance { get; }
-    public RuntimePauseBoundary Boundary { get; }
-    public RuntimePauseContinuationPolicy ContinuationPolicy { get; }
-    public string? HoldId { get; }
-    public string? Reason { get; }
-    public IReadOnlyDictionary<string, string> Metadata { get; }
-}
-
 public sealed class IngressPausePolicy
 {
     public IngressPausePolicy(
@@ -432,17 +388,6 @@ public enum RuntimePauseContinuationPolicy
     StrictPause,
     DrainInFlight,
     NotPaused
-}
-
-public enum RuntimePauseBoundary
-{
-    BeforeActivityExecutionStart,
-    AfterActivityCompletedPropagationDrains,
-    AfterCheckpointCommit,
-    EnteringDurableSuspension,
-    RegisteringVolatileWait,
-    BeforeGeneratorEmission,
-    BeforePostCommitDispatch
 }
 
 public enum RuntimeIngressSourceKind

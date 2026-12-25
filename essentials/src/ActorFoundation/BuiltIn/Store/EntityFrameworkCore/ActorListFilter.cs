@@ -50,9 +50,9 @@ internal static class ActorListFilter
             });
         return (sql.ToString(), query.Order switch
         {
-            ActorListOrder.OldestFirst => "\"SortAt\", \"Reference\"",
-            ActorListOrder.NewestFirst => "\"SortAt\" DESC, \"Reference\" DESC",
-            _ => "\"Reference\""
+            ActorListOrder.OldestFirst => "l.\"SortAt\", l.\"Reference\"",
+            ActorListOrder.NewestFirst => "l.\"SortAt\" DESC, l.\"Reference\" DESC",
+            _ => "l.\"Reference\""
         });
     }
 

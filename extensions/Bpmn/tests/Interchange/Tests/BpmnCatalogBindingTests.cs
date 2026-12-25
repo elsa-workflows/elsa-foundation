@@ -1,3 +1,4 @@
+using Elsa.Activities.Bpmn.Core;
 using System.Text.Json;
 using Elsa.Activities.Bpmn.Interchange.Contracts;
 using Elsa.Activities.Bpmn.Interchange.Endpoints;
@@ -130,14 +131,14 @@ public sealed class BpmnCatalogBindingTests
     private sealed class MalformedBinder : IBpmnWorkBinder
     {
         public BpmnWorkBindingResult Bind(BpmnWorkBindingRequest request) => new(new ActivityNode(request.BindingRef, "Elsa.BpmnProcess", [], [],
-            new ActivityNodeStructure(Activities.BpmnProcess.StructureKind, Activities.BpmnProcess.StructureSchemaVersion,
+            new ActivityNodeStructure(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion,
                 JsonDocument.Parse("{\"activities\":42}").RootElement.Clone())), BpmnImportCapabilityAvailability.Available, "Malformed provider result");
     }
 
     private sealed class RelabelledBinder(string field) : IBpmnWorkBinder
     {
         public BpmnWorkBindingResult Bind(BpmnWorkBindingRequest request) => new(new ActivityNode(request.BindingRef, "Elsa.BpmnProcess", [], [],
-            new(Activities.BpmnProcess.StructureKind, Activities.BpmnProcess.StructureSchemaVersion,
+            new(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion,
                 JsonSerializer.SerializeToElement(new Dictionary<string, object?> { [field] = "retained source authority" }))),
             BpmnImportCapabilityAvailability.Available, "Relabelled complete source");
     }
@@ -154,7 +155,7 @@ public sealed class BpmnCatalogBindingTests
                 }] }
                 """);
             return new(new ActivityNode(request.BindingRef, "Elsa.BpmnProcess", [], [],
-                new(Activities.BpmnProcess.StructureKind, Activities.BpmnProcess.StructureSchemaVersion, document.RootElement.Clone())),
+                new(BpmnActivityIdentities.StructureKind, BpmnActivityIdentities.StructureSchemaVersion, document.RootElement.Clone())),
                 BpmnImportCapabilityAvailability.Available, "Nested authored process");
         }
     }

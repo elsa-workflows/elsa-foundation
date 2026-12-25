@@ -25,7 +25,7 @@ internal static class RootPublicEventDispatch
         if (row is null) return null;
         if (row.KeepUntil is not { } keepUntil)
             throw new StoreFormatException("The pending publication is missing its payload retention.");
-        SubscriptionPosition? through = row.LiveThroughInstance is { } instance ? new(instance, row.LiveThroughWait!) : null;
+        SubscriptionPosition? through = row.LiveThroughActor is { } instance ? new(instance, row.LiveThroughWait!) : null;
         return new(occurrence, row.Tenant, row.Key, DurableKeyJson.Read<string>(row.EventId), (row.Payload, row.PayloadEscaped), keepUntil,
             new(through, row.LiveComplete, row.StartThrough, row.StartsComplete));
     }

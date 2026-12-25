@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Elsa.Secrets.Core;
 
@@ -11,8 +12,8 @@ public sealed class SecretIsolationTests
         var preview = new MockOAuthServer();
         await using var harness = await OAuth2TestSupport.StartAsync(OAuth2TestSupport.ClientCredentialsScheme(preview));
 
-        var completion = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, completion.Result.StatusCode);
+        var response = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var grantName = OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName);
         var resolved = await harness.SecretValues.ResolveAsync(OAuth2TestSupport.TenantId, new SecretReference(grantName));
@@ -30,7 +31,7 @@ public sealed class SecretIsolationTests
         Assert.Contains(mask.Registrations(OAuth2TestSupport.ActivityExecutionId), entry =>
             entry.Name.EndsWith(":access_token", StringComparison.Ordinal));
 
-        var state = JsonSerializer.Serialize(completion.Result);
+        var state = JsonSerializer.Serialize(response);
         Assert.DoesNotContain(leaked, state, StringComparison.Ordinal);
         Assert.DoesNotContain(MockOAuthServer.CanaryClientSecret, state, StringComparison.Ordinal);
         foreach (var line in harness.Logs.Lines)

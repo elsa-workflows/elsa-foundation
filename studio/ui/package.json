@@ -23,7 +23,7 @@
   },
   "scripts": {
     "build": "tsc --noEmit",
-    "build:lib": "vite build --config vite.lib.config.ts && node scripts/build-tokens.mjs",
+    "build:lib": "vite build --config vite.lib.config.ts && node scripts/build-styles.mjs",
     "test": "vitest run"
   },
   "peerDependencies": {

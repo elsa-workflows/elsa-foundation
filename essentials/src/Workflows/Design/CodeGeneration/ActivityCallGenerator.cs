@@ -22,9 +22,6 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     public const string UnsupportedShapeDiagnosticId = "VFAUTHGEN002";
 
     private const string RegisteredNamespace = "Elsa.Activities";
-    private const string LegacyAttributeNamespace = "Elsa.Activities.Runtime.Core.Attributes";
-    private const string ActivityContractName = "Elsa.Activities.Runtime.Core.Contracts.IActivity";
-    private const string ActivityResultContractName = "Elsa.Activities.Runtime.Core.Contracts.IActivityResult<TResult>";
     private const string InformationalVersionAttributeName = "System.Reflection.AssemblyInformationalVersionAttribute";
 
     private static readonly DiagnosticDescriptor DuplicateFacade = new(
@@ -106,38 +103,20 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
 
     /// <summary>An activity that runs other activities, such as If, has a hand-written method, because the attributes cannot say how its children are written.</summary>
     private static bool HasChildren(INamedTypeSymbol type) =>
-        FindTypeAttribute(type, RegisteredNamespace + ".ActivityChildSlotAttribute") is not null ||
-        FindTypeAttribute(type, LegacyAttributeNamespace + ".ActivityChildSlotAttribute") is not null;
+        FindTypeAttribute(type, RegisteredNamespace + ".ActivityChildSlotAttribute") is not null;
 
     private static ActivityMetadata? ReadActivity(INamedTypeSymbol type)
     {
-        var legacy = type.AllInterfaces.Any(candidate => MetadataName(candidate) == ActivityContractName);
-        var legacyDeclaration = legacy ? FindTypeAttribute(type, LegacyAttributeNamespace + ".ActivityAttribute") : null;
-        var legacyKey = legacyDeclaration?.ConstructorArguments.FirstOrDefault().Value as string ?? MetadataName(type);
         var declaration = FindTypeAttribute(type, RegisteredNamespace + ".ActivityAttribute");
-        var registeredResult = declaration is null || declaration.NamedArguments.Any(argument =>
-            argument.Key == "IsDiscoverable" && argument.Value.Value is false)
-            ? null
-            : RegisteredResultType(type);
-        if (registeredResult is null)
-            return legacy ? ReadActivity(type, LegacyResultType(type), legacyKey, registered: false) : null;
+        if (declaration is null ||
+            declaration.NamedArguments.Any(argument => argument.Key == "IsDiscoverable" && argument.Value.Value is false) ||
+            ResultType(type) is not { } resultType)
+            return null;
 
-        var registered = ReadActivity(type, registeredResult, ReadString(declaration!.ConstructorArguments, 0), registered: true);
-        if (!legacy)
-            return registered;
-
-        var legacyResult = LegacyResultType(type);
-        if (legacyDeclaration is null && legacyResult is null)
-            return registered;
-
-        // A dual class gets one facade only if both declarations agree on the catalog pin and callable shape.
-        var classic = ReadActivity(type, legacyResult, legacyKey, registered: false);
-        if (!HaveSameFacade(registered, classic))
-            registered.DeclarationError = "the public and legacy activity declarations disagree on the catalog pin or callable shape";
-        return registered;
+        return ReadActivity(type, resultType, ReadString(declaration.ConstructorArguments, 0));
     }
 
-    private static ITypeSymbol? RegisteredResultType(INamedTypeSymbol type)
+    private static ITypeSymbol? ResultType(INamedTypeSymbol type)
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {
@@ -154,26 +133,16 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         return null;
     }
 
-    private static ITypeSymbol? LegacyResultType(INamedTypeSymbol type)
+    private static ActivityMetadata ReadActivity(INamedTypeSymbol activityType, ITypeSymbol resultType, string key)
     {
-        var resultContracts = type.AllInterfaces
-            .Where(candidate => candidate.IsGenericType &&
-                                candidate.OriginalDefinition.ToDisplayString() == ActivityResultContractName)
-            .ToArray();
-        return resultContracts.Length == 1 ? resultContracts[0].TypeArguments[0] : null;
-    }
-
-    private static ActivityMetadata ReadActivity(INamedTypeSymbol activityType, ITypeSymbol? resultType, string key, bool registered)
-    {
-        var attributes = registered ? RegisteredNamespace : LegacyAttributeNamespace;
         var inputs = EnumeratePublicProperties(activityType)
-            .Select(property => new { Property = property, Attribute = FindPropertyAttribute(property, attributes + ".ActivityInputAttribute", registered) })
+            .Select(property => new { Property = property, Attribute = FindPropertyAttribute(property, RegisteredNamespace + ".ActivityInputAttribute") })
             .Where(candidate => candidate.Attribute is not null)
-            .Select(candidate => ReadInput(candidate.Property, candidate.Attribute!, attributes + ".RequiredAttribute", registered))
+            .Select(candidate => ReadInput(candidate.Property, candidate.Attribute!))
             .ToImmutableArray();
         var outputs = resultType is INamedTypeSymbol namedResult
             ? EnumeratePublicProperties(namedResult)
-                .Select(property => new { Property = property, Attribute = FindPropertyAttribute(property, attributes + ".OutputAttribute", registered) })
+                .Select(property => new { Property = property, Attribute = FindPropertyAttribute(property, RegisteredNamespace + ".OutputAttribute") })
                 .Where(candidate => candidate.Attribute is not null)
                 .Select(candidate => ReadOutput(candidate.Property, candidate.Attribute!))
                 .ToImmutableArray()
@@ -183,7 +152,7 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         return new ActivityMetadata(
             activityType,
             activityType.Name,
-            ResolveActivityVersionId(key, ResolveActivityVersion(activityType, attributes + ".VersionAttribute", registered)),
+            ResolveActivityVersionId(key, ResolveActivityVersion(activityType)),
             resultType,
             inputs,
             outputs,
@@ -192,20 +161,6 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
 
     private static AttributeData? FindTypeAttribute(INamedTypeSymbol type, string metadataName) =>
         type.GetAttributes().FirstOrDefault(candidate => IsAttribute(candidate, metadataName));
-
-    private static bool HaveSameFacade(ActivityMetadata registered, ActivityMetadata classic)
-    {
-        var types = SymbolEqualityComparer.IncludeNullability;
-        return registered.VersionId == classic.VersionId &&
-               types.Equals(registered.ResultType, classic.ResultType) &&
-               registered.Inputs.Length == classic.Inputs.Length &&
-               OrderInputs(registered.Inputs).Zip(OrderInputs(classic.Inputs), (a, b) =>
-                   a.Name == b.Name && a.Key == b.Key && a.IsRequired == b.IsRequired && types.Equals(a.Type, b.Type)).All(equal => equal) &&
-               registered.Outputs.Length == classic.Outputs.Length &&
-               registered.Outputs.OrderBy(output => output.Name, StringComparer.Ordinal)
-                   .Zip(classic.Outputs.OrderBy(output => output.Name, StringComparer.Ordinal),
-                       (a, b) => a.Name == b.Name && a.Key == b.Key && types.Equals(a.Type, b.Type)).All(equal => equal);
-    }
 
     private static IEnumerable<IPropertySymbol> EnumeratePublicProperties(INamedTypeSymbol type)
     {
@@ -225,47 +180,20 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         return properties.Values;
     }
 
-    private static AttributeData? FindPropertyAttribute(IPropertySymbol property, string metadataName, bool registered)
+    private static AttributeData? FindPropertyAttribute(IPropertySymbol property, string metadataName)
     {
-        foreach (var current in EnumeratePropertyChain(property, registered))
-        {
-            var attribute = current.GetAttributes().FirstOrDefault(candidate => IsAttribute(candidate, metadataName));
-            if (attribute is not null)
+        for (var current = property; current is not null; current = current.OverriddenProperty)
+            if (current.GetAttributes().FirstOrDefault(candidate => IsAttribute(candidate, metadataName)) is { } attribute)
                 return attribute;
-        }
 
         return null;
     }
 
-    private static IEnumerable<IPropertySymbol> EnumeratePropertyChain(IPropertySymbol property, bool registered)
-    {
-        yield return property;
-
-        if (registered)
-        {
-            for (var current = property.OverriddenProperty; current is not null; current = current.OverriddenProperty)
-                yield return current;
-            yield break;
-        }
-
-        for (var current = property.ContainingType.BaseType; current is not null; current = current.BaseType)
-        {
-            var baseProperty = current.GetMembers(property.Name)
-                .OfType<IPropertySymbol>()
-                .FirstOrDefault(candidate =>
-                    !candidate.IsStatic &&
-                    candidate.DeclaredAccessibility == Accessibility.Public);
-            if (baseProperty is not null)
-                yield return baseProperty;
-        }
-    }
-
-    private static InputMetadata ReadInput(IPropertySymbol property, AttributeData attribute, string requiredAttribute, bool registered)
+    private static InputMetadata ReadInput(IPropertySymbol property, AttributeData attribute)
     {
         var key = ReadNamedString(attribute, "Key") ?? property.Name;
         var order = ReadNamedSingle(attribute, "Order");
-        var required = (!registered && EnumeratePropertyChain(property, registered).Any(candidate => candidate.IsRequired)) ||
-            FindPropertyAttribute(property, requiredAttribute, registered) is not null;
+        var required = property.IsRequired || FindPropertyAttribute(property, RegisteredNamespace + ".RequiredAttribute") is not null;
         return new InputMetadata(ToParameterName(property.Name), key, property.Type, order, required);
     }
 
@@ -326,8 +254,6 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
 
     private static string? Validate(ActivityMetadata activity)
     {
-        if (activity.DeclarationError is { } error)
-            return error;
         if (activity.ActivityType.ContainingType is not null || activity.ActivityType.IsGenericType)
             return "activity types must be top-level and non-generic";
         if (!SyntaxFacts.IsValidIdentifier(activity.MethodName))
@@ -536,9 +462,6 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         .OrderByDescending(input => input.IsRequired)
         .ThenBy(input => input.Order);
 
-    private static string MetadataName(INamedTypeSymbol type) =>
-        type.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);
-
     private static bool IsAttribute(AttributeData attribute, string metadataName) =>
         string.Equals(attribute.AttributeClass?.ToDisplayString(), metadataName, StringComparison.Ordinal);
 
@@ -566,14 +489,10 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         return ActivityStableIdFormula.VersionId(activityTypeKey, version);
     }
 
-    private static string ResolveActivityVersion(INamedTypeSymbol activityType, string versionAttribute, bool registered)
+    private static string ResolveActivityVersion(INamedTypeSymbol activityType)
     {
-        for (var current = activityType; current is not null; current = registered ? null : current.BaseType)
-        {
-            var attribute = FindTypeAttribute(current, versionAttribute);
-            if (attribute is not null)
-                return ReadString(attribute.ConstructorArguments, 0);
-        }
+        if (FindTypeAttribute(activityType, RegisteredNamespace + ".VersionAttribute") is { } declared)
+            return ReadString(declared.ConstructorArguments, 0);
 
         var informational = activityType.ContainingAssembly.GetAttributes()
             .FirstOrDefault(candidate => IsAttribute(candidate, InformationalVersionAttributeName));
@@ -644,7 +563,6 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         public INamedTypeSymbol ActivityType { get; }
         public string MethodName { get; }
         public string VersionId { get; }
-        public string? DeclarationError { get; set; }
         public ITypeSymbol? ResultType { get; }
         public ImmutableArray<InputMetadata> Inputs { get; }
         public ImmutableArray<OutputMetadata> Outputs { get; }

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -194,6 +194,22 @@ public sealed class MappingStructureTests
         Assert.Equal(Native.Gateway.Decision, workflow.Root.Gateways["check"]);
     }
 
+    [Theory]
+    [InlineData(IPublishedActivityTestRunReader.ExecutableScope, true)]
+    [InlineData(IPublishedActivityTestRunReader.DraftExecutableScope, true)]
+    [InlineData("workflow-draft-test-run", false)]
+    [InlineData(null, false)]
+    public void Only_an_activity_test_run_returns_its_root_graphs_result(string? scope, bool returns)
+    {
+        var model = Executable(Graph("approve", out _), Variable("v-out", "out"));
+        var metadata = scope is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["runtime.scope"] = scope };
+        var executable = new WorkflowExecutable(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, metadata,
+            model.InputContract, model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy,
+            model.PersistenceMode, model.WorkflowVariables, model.ValuePolicies);
+
+        Assert.Equal(returns, MapPrototype(executable).ReturnRootResult);
+    }
+
     [Fact]
     public void A_graph_activity_descriptor_becomes_a_graph_boundary_whose_body_sees_only_it()
     {
@@ -246,10 +262,10 @@ public sealed class MappingStructureTests
     [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, true, null, null, "protection policy")]
     [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, false, "hidden", null, "protection policy")]
     [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, false, null, "retained", "protection policy")]
-    public void A_scoped_set_output_refuses_unsupported_storage_or_protection(string driver, bool sensitive, string? redaction, string? retention, string reason)
+    public void A_scoped_set_output_refuses_unsupported_storage_or_protection(string driver, bool encrypted, string? redaction, string? retention, string reason)
     {
         var policy = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline,
-            isSensitive: sensitive, redactionMode: redaction, retentionPolicy: retention);
+            requiresEncryption: encrypted, redactionMode: redaction, retentionPolicy: retention);
         var executable = Executable(Sequence("root", Graph("approve", out _, outputDriver: driver, outputPolicy: policy)), Variable("v-out", "out"));
 
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(executable));
@@ -261,7 +277,7 @@ public sealed class MappingStructureTests
     /// <summary>A placed reusable activity: its boundary declares an input, a variable, two outputs and an outcome mapping.</summary>
     internal static ExecutableNode Graph(string id, out string body, string? assignedOutputReference = "result",
         RuntimeInputBinding? amount = null, string outputDriver = WellKnownRuntimeDurableValueStorageDrivers.Json, ValueProtectionPolicy? outputPolicy = null,
-        string outputType = "Int32", RuntimeInputBinding? assigned = null, ExecutableNode? inner = null, string variable = "total", ValueConversionPlan? capturePlan = null, string capture = "out", bool bindsAmount = true)
+        string outputType = "Int32", RuntimeInputBinding? assigned = null, ExecutableNode? inner = null, string variable = "total", ValueConversionPlan? capturePlan = null, string capture = "out", bool bindsAmount = true, bool writesResult = true)
     {
         body = "body";
         var descriptor = new
@@ -272,14 +288,15 @@ public sealed class MappingStructureTests
             outputs = new[] { new { referenceKey = "result", type = new { alias = outputType }, storageDriverKey = outputDriver }, new { referenceKey = "echo", type = new { alias = "Int32" }, storageDriverKey = "json" } },
             outputMappings = new[] { new { outputReferenceKey = "echo", source = new { syntax = "Variable", value = (object)new { referenceKey = "v-total" } } } },
             requiredInputReferenceKeys = new[] { "amount" },
-            requiredOutputReferenceKeys = new[] { "result" },
+            requiredOutputReferenceKeys = writesResult ? new[] { "result" } : [],
             outcomeMappings = new[] { new { sourceOutcomeName = "Done", boundaryOutcomeName = "Approved" } },
             completeOutcomes = Array.Empty<object>(),
         };
         ExecutableNode[] before = inner is null ? [] : [inner];
-        var bodyNode = Sequence("body",
-            [Set("body-set", "v-total", Request("value", "amount")), .. before,
-            ScopedSetOutput(assignedOutputReference, assigned ?? VariableRead("value", "v-total", policy: outputPolicy), outputDriver, outputType)]);
+        ExecutableNode[] after = writesResult
+            ? [ScopedSetOutput(assignedOutputReference, assigned ?? VariableRead("value", "v-total", policy: outputPolicy), outputDriver, outputType)]
+            : [];
+        var bodyNode = Sequence("body", [Set("body-set", "v-total", Request("value", "amount")), .. before, .. after]);
         return Node(id, "Acme.Approve", bindsAmount ? [amount ?? Literal("amount", 7, "Int32")] : [], slots: [Slot("activity-graph", bodyNode)],
             captures: [Capture("result", capture, capturePlan)], descriptorType: "elsa.graph-activity", descriptor: descriptor);
     }
@@ -432,7 +449,7 @@ public sealed class MappingStructureTests
     }
 
     [Fact]
-    public void Registered_http_mapping_preserves_authored_media_type_and_normalizes_the_connection()
+    public void Registered_http_mapping_preserves_the_authored_media_type_and_connection()
     {
         var root = Sequence("root",
             SendHttp("send", [Literal("Url", "https://partner.example/a", "Uri"), Literal("Content", "{\"raw\": 1}", "String"),
@@ -443,7 +460,7 @@ public sealed class MappingStructureTests
         var workflow = MapRegisteredHttp(Executable(root));
 
         Assert.False(workflow.Nodes["send"].Inputs.ContainsKey("ContentType"));
-        Assert.Equal("partner", LiteralOf(workflow.Nodes["send"], "Connection")!.GetValue<string>());
+        Assert.Equal("partner", LiteralOf(workflow.Nodes["send"], "Connection")!["connection"]!.GetValue<string>());
         Assert.False(workflow.Nodes["send"].Inputs.ContainsKey("Method"));
         Assert.Equal("application/json", LiteralOf(workflow.Nodes["typed"], "ContentType")!.GetValue<string>());
         Assert.False(workflow.Nodes["empty"].Inputs.ContainsKey("ContentType"));

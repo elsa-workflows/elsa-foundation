@@ -159,7 +159,7 @@ public sealed class JsonConversionContract
             return value.Deserialize(type, JsonBaseline.Options);
         }
         // An enum value authored by name: the activity catalog records an enum input's default and options by the member
-        // name (ClrAssemblyScanner), and Studio offers those names, so a literal carries "Sync" rather than 1. The baseline
+        // name, and Studio offers those names, so a literal carries "Sync" rather than 1. The baseline
         // writes and reads a plain enum as a number and refuses any string; at the root this also takes the exact name a
         // member declares. An enum with a converter of its own (on the member or on the type) keeps reading through it, so
         // its written form still round-trips. Writing is unchanged.

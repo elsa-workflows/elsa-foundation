@@ -16,14 +16,14 @@ internal sealed class CommonPreparedStartStatements : PreparedStartStatements
     /// </summary>
     internal override Task<bool> RecordAsync(KernelDb db, PreparedRootStart stage, string? executable, CancellationToken token) =>
         ChangeAsync(db, $"""
-            INSERT INTO "FoundationPreparedRootStarts" ("Tenant", "Reference", "Actor", "Partition", "Operation", "Fingerprint", "Executable", "Deadline", "FirstRevision")
+            INSERT INTO "elsa_engine_prepared_start" ("Tenant", "Reference", "Actor", "Partition", "Operation", "Fingerprint", "Executable", "Deadline", "FirstRevision")
             SELECT {stage.Tenant}, {stage.Reference}, {stage.Actor}, {stage.Partition}, {stage.Operation}, {stage.Fingerprint}, {executable}, {stage.Deadline}, {stage.FirstRevision}
             """, token);
 
     /// <summary>Consumes the exact preparation in the transaction that admits its birth.</summary>
     internal override Task<bool> ConsumeAsync(KernelDb db, PreparedRootStart stage, CancellationToken token) =>
         ChangeAsync(db, $"""
-            DELETE FROM "FoundationPreparedRootStarts"
+            DELETE FROM "elsa_engine_prepared_start"
             WHERE "Tenant" = {stage.Tenant} AND "Reference" = {stage.Reference} AND "Actor" = {stage.Actor}
                 AND "Partition" = {stage.Partition} AND "Operation" = {stage.Operation}
                 AND "Fingerprint" = {stage.Fingerprint} AND "Deadline" = {stage.Deadline}
@@ -32,7 +32,7 @@ internal sealed class CommonPreparedStartStatements : PreparedStartStatements
 
     internal override Task<long?> ReadInlineDeadlineAsync(KernelDb db, PreparedRootStart stage, CancellationToken token) =>
         db.Database.SqlQuery<long?>($"""
-            SELECT "Deadline" AS "Value" FROM "FoundationPreparedRootStarts"
+            SELECT "Deadline" AS "Value" FROM "elsa_engine_prepared_start"
             WHERE "Tenant" = {stage.Tenant} AND "Reference" = {stage.Reference} AND "Actor" = {stage.Actor}
                 AND "Partition" = {stage.Partition} AND "Operation" = {stage.Operation} AND "Fingerprint" = {stage.Fingerprint}
                 AND "FirstRevision" IS NOT DISTINCT FROM {stage.FirstRevision}
@@ -41,26 +41,26 @@ internal sealed class CommonPreparedStartStatements : PreparedStartStatements
     internal override Task<bool> ClaimInlineReceiptAsync(KernelDb db, PreparedRootStart stage, long now, long until,
         CancellationToken token) =>
         ChangeAsync(db, $"""
-            INSERT INTO "FoundationRootReceipts" ("Tenant", "Operation", "Reference", "Until")
+            INSERT INTO "elsa_engine_start_receipt" ("Tenant", "Operation", "Reference", "Until")
             VALUES ({stage.Tenant}, {stage.Operation}, {stage.Reference}, {until})
             ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = excluded."Reference", "Until" = excluded."Until"
-                WHERE "FoundationRootReceipts"."Until" < {now}
+                WHERE "elsa_engine_start_receipt"."Until" < {now}
             """, token);
 
     internal override Task<bool> InsertInlineBirthAsync(KernelDb db, PreparedRootStart stage, string? executable, long now,
         CancellationToken token) =>
         ChangeAsync(db, $"""
-            INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable", "FirstRevision")
+            INSERT INTO "elsa_engine_root" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable", "FirstRevision")
             SELECT {stage.Tenant}, {stage.Reference}, {stage.Actor}, {stage.Partition}, 1, {"root:" + stage.Actor}, {stage.Fingerprint}, {executable}, {stage.FirstRevision}
-            WHERE NOT EXISTS (SELECT 1 FROM "FoundationRootReceipts"
+            WHERE NOT EXISTS (SELECT 1 FROM "elsa_engine_start_receipt"
                 WHERE "Tenant" = {stage.Tenant} AND "Operation" = {stage.Operation} AND "Until" >= {now})
             """, token);
 
     internal override Task<int> PruneAsync(KernelDb db, string tenant, long now, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "FoundationPreparedRootStarts"
+            DELETE FROM "elsa_engine_prepared_start"
             WHERE "Reference" IN (
-                SELECT "Reference" FROM "FoundationPreparedRootStarts"
+                SELECT "Reference" FROM "elsa_engine_prepared_start"
                 WHERE "Tenant" = {tenant} AND "Deadline" <= {now} ORDER BY "Deadline", "Reference" LIMIT 32)
             """, token);
 
@@ -69,7 +69,7 @@ internal sealed class CommonPreparedStartStatements : PreparedStartStatements
     internal override Task<bool> HasAcceptedBirthAsync(KernelDb db, PreparedRootStart stage, CancellationToken token) =>
         db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (
-                SELECT 1 FROM "FoundationRootBirths" b
+                SELECT 1 FROM "elsa_engine_root" b
                 WHERE b."Tenant" = {stage.Tenant} AND b."Reference" = {stage.Reference} AND b."Actor" = {stage.Actor}
                     AND b."Partition" = {stage.Partition} AND b."Creation" = 1 AND b."Creator" = {"root:" + stage.Actor}
                     AND b."FirstRevision" = {stage.FirstRevision ?? 1}
@@ -83,11 +83,11 @@ internal sealed class CommonPreparedStartStatements : PreparedStartStatements
     internal override Task<bool> HasLiveExecutableAsync(KernelDb db, string tenant, string executable, CancellationToken token) =>
         db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (
-                SELECT 1 FROM "FoundationRootBirths" b
+                SELECT 1 FROM "elsa_engine_root" b
                 WHERE b."Tenant" = {tenant} AND b."Executable" = {executable}
-                    AND NOT EXISTS (SELECT 1 FROM "Instances" i
+                    AND NOT EXISTS (SELECT 1 FROM "elsa_engine_actor" i
                         WHERE i."Id" = b."Actor" AND i."Partition" = b."Partition" AND i."Retired"))
-                OR EXISTS (SELECT 1 FROM "FoundationPreparedRootStarts" p
+                OR EXISTS (SELECT 1 FROM "elsa_engine_prepared_start" p
                     WHERE p."Tenant" = {tenant} AND p."Executable" = {executable}) AS "Value"
             """).SingleAsync(token);
 
@@ -97,21 +97,21 @@ internal sealed class CommonPreparedStartStatements : PreparedStartStatements
         FormattableString query = $"""
             SELECT CASE
                 WHEN EXISTS (
-                    SELECT 1 FROM "FoundationRootBirths" b
-                    JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                        AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
-                    JOIN "Journal" j ON j."Instance" = i."Id" AND j."Partition" = i."Partition"
+                    SELECT 1 FROM "elsa_engine_root" b
+                    JOIN "elsa_engine_actor" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
+                        AND i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
+                    JOIN "elsa_engine_journal" j ON j."Actor" = i."Id" AND j."Partition" = i."Partition"
                         AND j."Revision" = -1 AND j."Entries" = '["delete"]'
                     WHERE b."Tenant" = {stage.Tenant} AND b."Reference" = {stage.Reference} AND b."Actor" = {stage.Actor}
                         AND b."Partition" = {stage.Partition} AND b."Creation" = 1 AND b."Creator" = {creator}
                         AND b."FirstRevision" = {stage.FirstRevision ?? 1}
                         AND b."Fingerprint" = {stage.Fingerprint} AND i."Retired" AND i."Status" <> {(int)InstanceStatus.Running}
-                        AND i."FoundationTerminalRevision" > 0 AND i."FoundationTerminalAt" IS NOT NULL
-                        AND i."FoundationWriteRevision" = i."Revision") THEN 1
-                WHEN NOT EXISTS (SELECT 1 FROM "FoundationPreparedRootStarts" WHERE "Reference" = {stage.Reference})
-                    AND NOT EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Reference" = {stage.Reference} OR "Actor" = {stage.Actor})
-                    AND NOT EXISTS (SELECT 1 FROM "Instances" WHERE "Partition" = {stage.Partition} AND "Id" = {stage.Actor})
-                    AND NOT EXISTS (SELECT 1 FROM "Messages" WHERE "InboxScope" = 0 AND "Id" = {creator}) THEN 2
+                        AND i."TerminalRevision" > 0 AND i."TerminalAt" IS NOT NULL
+                        AND i."WriteRevision" = i."Revision") THEN 1
+                WHEN NOT EXISTS (SELECT 1 FROM "elsa_engine_prepared_start" WHERE "Reference" = {stage.Reference})
+                    AND NOT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {stage.Reference} OR "Actor" = {stage.Actor})
+                    AND NOT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Partition" = {stage.Partition} AND "Id" = {stage.Actor})
+                    AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "InboxScope" = 0 AND "Id" = {creator}) THEN 2
                 ELSE 0 END AS "Value"
             """;
         return (RootStartProof)await db.Database.SqlQuery<int>(query).SingleAsync(token);

@@ -1,7 +1,14 @@
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Exceptions;
-using Elsa.Connections.Core.Models;
-using Elsa.Connections.Services;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.AuthenticationSchemes;
+using Elsa.Connections.Core.Credentials;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Management;
+using Elsa.Connections.Management.Update;
+using Elsa.Connections.Core.OAuth;
+using Elsa.Connections.Core.Persistence;
+using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Core.Types;
+using Elsa.Connections.Persistence;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Persistence;
@@ -14,6 +21,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Elsa.Connections.Tests;
@@ -25,10 +33,11 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     // Shared arrange for the tests that script secret-store faults and race the connection save.
     private readonly SaveInterceptor _interceptor = new();
     private readonly ScriptedSecretManager _secretHooks = new();
-    private readonly RecordingLogger<DefaultConnectionManager> _logger = new();
+    private readonly RecordingLogger _logger = new();
     private readonly ServiceProvider _provider;
     private readonly AsyncServiceScope _scope;
     private readonly IConnectionManager _manager;
+    private readonly ConnectionOperations _operations;
     private readonly ISecretManager _secrets;
     private readonly IConnectionResolver _resolver;
 
@@ -37,6 +46,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         _provider = CreateInstrumentedProvider(_interceptor, _secretHooks, _logger);
         _scope = _provider.CreateAsyncScope();
         _manager = _scope.ServiceProvider.GetRequiredService<IConnectionManager>();
+        _operations = new(_scope.ServiceProvider);
         _secrets = _scope.ServiceProvider.GetRequiredService<ISecretManager>();
         _resolver = _scope.ServiceProvider.GetRequiredService<IConnectionResolver>();
     }
@@ -58,7 +68,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         Assert.Equal(before, original.Version);
         Assert.False(string.IsNullOrWhiteSpace(original.IncarnationId));
 
-        await _manager.UpdateAsync(Tenant, "versioned", new UpdateConnectionRequest { DisplayName = "Updated" });
+        await _operations.UpdateAsync(Tenant, "versioned", new UpdateConnectionRequest { DisplayName = "Updated" });
         var after = (await repository.FindAsync(Tenant, "versioned"))!.State.Version;
         await using var current = await _resolver.ResolveAsync(new ConnectionResolveRequest { TenantId = Tenant, Name = "versioned" });
         Assert.True(after > before);
@@ -87,13 +97,13 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         Assert.False(string.IsNullOrWhiteSpace(created.IncarnationId));
         Assert.True(created.Version > 0);
         var found = await _manager.FindAsync(Tenant, "observed");
-        var listed = Assert.Single(await _manager.ListAsync(Tenant));
+        var listed = Assert.Single(await _operations.ListAsync(Tenant));
         Assert.Equal(created.IncarnationId, found!.IncarnationId);
         Assert.Equal(created.Version, found.Version);
         Assert.Equal(created.IncarnationId, listed.IncarnationId);
         Assert.Equal(created.Version, listed.Version);
 
-        var updated = await _manager.UpdateAsync(Tenant, "observed", new UpdateConnectionRequest { DisplayName = "Changed" });
+        var updated = await _operations.UpdateAsync(Tenant, "observed", new UpdateConnectionRequest { DisplayName = "Changed" });
         Assert.Equal(created.IncarnationId, updated!.IncarnationId);
         Assert.True(updated.Version > created.Version);
         await using var resolved = await _resolver.ResolveAsync(new ConnectionResolveRequest
@@ -102,7 +112,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         });
         Assert.Equal(updated.IncarnationId, resolved.IncarnationId);
         Assert.Equal(updated.Version, resolved.Version);
-        var revoked = await _manager.RevokeAsync(Tenant, "observed");
+        var revoked = await _operations.RevokeAsync(Tenant, "observed");
         Assert.Equal(updated.IncarnationId, revoked!.IncarnationId);
         Assert.True(revoked.Version > updated.Version);
         Assert.Equal(revoked.Version, (await _manager.FindAsync(Tenant, "observed"))!.Version);
@@ -112,7 +122,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     public async Task Retained_creation_identity_allows_rotation_but_a_stale_preview_revision_refuses()
     {
         var created = await CreateConnectionAsync("retained-mapping");
-        var updated = await _manager.UpdateAsync(Tenant, "retained-mapping", new UpdateConnectionRequest
+        var updated = await _operations.UpdateAsync(Tenant, "retained-mapping", new UpdateConnectionRequest
         {
             Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "rotated.example" }
         });
@@ -173,7 +183,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             await _manager.DeleteAsync(Tenant, "mapping-save-race");
             replacement = await CreateConnectionAsync("mapping-save-race");
         };
-        await Assert.ThrowsAsync<ConnectionConflictException>(() => _manager.UpdateAsync(Tenant, "mapping-save-race",
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, "mapping-save-race",
             new UpdateConnectionRequest { DisplayName = "Stale update" }).AsTask());
         var current = (await _manager.FindAsync(Tenant, "mapping-save-race"))!;
         Assert.Equal(replacement!.IncarnationId, current.IncarnationId);
@@ -319,7 +329,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             [HttpConnectionSecretFields.Token] = new() { Value = "previous-token" }
         });
 
-        await Assert.ThrowsAsync<ArgumentException>(() => _manager.UpdateAsync(Tenant, "update-existing-secret", new UpdateConnectionRequest
+        await Assert.ThrowsAsync<ArgumentException>(() => _operations.UpdateAsync(Tenant, "update-existing-secret", new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -353,7 +363,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             [HttpConnectionSecretFields.Token] = new() { Value = "previous-token" }
         });
 
-        await Assert.ThrowsAsync<ArgumentException>(() => _manager.UpdateAsync(Tenant, "null-update-field-value", new UpdateConnectionRequest
+        await Assert.ThrowsAsync<ArgumentException>(() => _operations.UpdateAsync(Tenant, "null-update-field-value", new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput> { ["token"] = null! }
         }).AsTask());
@@ -384,7 +394,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             [HttpConnectionSecretFields.Token] = new() { Value = "owned-value" }
         });
         await _secrets.CreateAsync(Tenant, new CreateSecretRequest { Name = "replacement-token", Value = "replacement-value" });
-        await _manager.UpdateAsync(Tenant, "retained-owned", new UpdateConnectionRequest
+        await _operations.UpdateAsync(Tenant, "retained-owned", new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -392,7 +402,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             }
         });
 
-        await _manager.UpdateAsync(Tenant, "retained-owned", new UpdateConnectionRequest
+        await _operations.UpdateAsync(Tenant, "retained-owned", new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -412,7 +422,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         {
             [HttpConnectionSecretFields.Token] = new() { Value = "old-value" }
         });
-        await _manager.UpdateAsync(Tenant, "owned-rotation", new UpdateConnectionRequest
+        await _operations.UpdateAsync(Tenant, "owned-rotation", new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -439,7 +449,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         });
 
         await _secrets.CreateAsync(Tenant, new CreateSecretRequest { Name = "owner-replacement-token", Value = "replacement-value" });
-        await _manager.UpdateAsync(Tenant, "reference-owner", new UpdateConnectionRequest
+        await _operations.UpdateAsync(Tenant, "reference-owner", new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -473,7 +483,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             Value = "external-update-value"
         });
         await CreateConnectionAsync("collision-update");
-        await Assert.ThrowsAsync<ArgumentException>(() => _manager.UpdateAsync(Tenant, "collision-update", new UpdateConnectionRequest
+        await Assert.ThrowsAsync<ArgumentException>(() => _operations.UpdateAsync(Tenant, "collision-update", new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -502,7 +512,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             Value = "external-preflight-value"
         });
         await CreateConnectionAsync("collision-preflight-update");
-        await Assert.ThrowsAsync<ArgumentException>(() => _manager.UpdateAsync(Tenant, "collision-preflight-update", new UpdateConnectionRequest
+        await Assert.ThrowsAsync<ArgumentException>(() => _operations.UpdateAsync(Tenant, "collision-preflight-update", new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -524,7 +534,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         Assert.False(missing.IsRetryable);
 
         await CreateConnectionAsync("soon-gone");
-        await _manager.RevokeAsync(Tenant, "soon-gone");
+        await _operations.RevokeAsync(Tenant, "soon-gone");
         var revoked = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => _resolver.ResolveAsync(new ConnectionResolveRequest
         {
             TenantId = Tenant,
@@ -532,7 +542,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         }).AsTask());
         Assert.Contains("Revoked", revoked.Message, StringComparison.Ordinal);
 
-        var test = await _manager.TestAsync(Tenant, "soon-gone");
+        var test = await _operations.TestAsync(Tenant, "soon-gone");
         Assert.False(test.Succeeded);
         Assert.Contains("Revoked", test.Message, StringComparison.Ordinal);
     }
@@ -569,7 +579,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             [HttpConnectionSecretFields.Token] = new() { Value = "value-keep" }
         });
 
-        await _manager.UpdateAsync(Tenant, "keep-fields", new UpdateConnectionRequest
+        await _operations.UpdateAsync(Tenant, "keep-fields", new UpdateConnectionRequest
         {
             DisplayName = "Kept",
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
@@ -639,7 +649,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         }).AsTask());
 
         await CreateConnectionAsync("undeclared-key-on-update");
-        var update = await Assert.ThrowsAsync<ArgumentException>(() => _manager.UpdateAsync(Tenant, "undeclared-key-on-update", new UpdateConnectionRequest
+        var update = await Assert.ThrowsAsync<ArgumentException>(() => _operations.UpdateAsync(Tenant, "undeclared-key-on-update", new UpdateConnectionRequest
         {
             Settings = new Dictionary<string, string>
             {
@@ -685,7 +695,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         }).AsTask());
 
         await CreateConnectionAsync("url-credentials-on-update");
-        var update = await Assert.ThrowsAsync<ArgumentException>(() => _manager.UpdateAsync(Tenant, "url-credentials-on-update", new UpdateConnectionRequest
+        var update = await Assert.ThrowsAsync<ArgumentException>(() => _operations.UpdateAsync(Tenant, "url-credentials-on-update", new UpdateConnectionRequest
         {
             Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.BaseUrl] = "https://bob:update-url-secret-sentinel@api.example/" }
         }).AsTask());
@@ -718,7 +728,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         });
         Assert.Equal(5, created.Settings.Count);
 
-        var updated = await _manager.UpdateAsync(Tenant, "declared-settings", new UpdateConnectionRequest
+        var updated = await _operations.UpdateAsync(Tenant, "declared-settings", new UpdateConnectionRequest
         {
             Settings = new Dictionary<string, string>
             {
@@ -980,7 +990,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         await CreateSecretAsync("connection:freed-name:token", "stale");
         await _secrets.DeleteAsync(Tenant, "connection:freed-name:token");
 
-        await _manager.UpdateAsync(Tenant, "freed-name", new UpdateConnectionRequest
+        await _operations.UpdateAsync(Tenant, "freed-name", new UpdateConnectionRequest
         {
             SecretFields = TokenValue("fresh")
         });
@@ -1004,7 +1014,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         await CreateSecretAsync("connection:raced-update:token", "external-value");
         var updateReads = 0;
         _secretHooks.HideFind = name => name == "connection:raced-update:token" && updateReads++ < 2;
-        var updated = await Record.ExceptionAsync(() => _manager.UpdateAsync(Tenant, "raced-update", new UpdateConnectionRequest
+        var updated = await Record.ExceptionAsync(() => _operations.UpdateAsync(Tenant, "raced-update", new UpdateConnectionRequest
         {
             SecretFields = TokenValue("mine")
         }).AsTask());
@@ -1061,7 +1071,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         _secretHooks.OnCreate = null;
         await CreateConnectionAsync("bug-update");
         _secretHooks.OnCreate = _ => bug;
-        Assert.Same(bug, await Record.ExceptionAsync(() => _manager.UpdateAsync(Tenant, "bug-update", new UpdateConnectionRequest
+        Assert.Same(bug, await Record.ExceptionAsync(() => _operations.UpdateAsync(Tenant, "bug-update", new UpdateConnectionRequest
         {
             SecretFields = TokenValue("value")
         }).AsTask()));
@@ -1093,7 +1103,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             TypeName = SecretTypeNames.Text
         });
 
-        await _manager.UpdateAsync(Tenant, "rebind", new UpdateConnectionRequest
+        await _operations.UpdateAsync(Tenant, "rebind", new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -1118,7 +1128,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             [HttpConnectionSecretFields.Token] = new() { Value = "owned-value" }
         });
 
-        await _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        await _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -1224,7 +1234,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         await CreateSecretAsync("replacement-token", "replacement-value");
 
         _interceptor.BeforeOuterSave = ConcurrentDisplayNameUpdate("rebind-conflict");
-        await Assert.ThrowsAsync<ConnectionConflictException>(() => _manager.UpdateAsync(Tenant, "rebind-conflict", new UpdateConnectionRequest
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, "rebind-conflict", new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -1250,7 +1260,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         });
 
         _interceptor.BeforeOuterSave = ConcurrentDisplayNameUpdate(connectionName);
-        await Assert.ThrowsAsync<ConnectionConflictException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = TokenValue("losing-value")
         }).AsTask());
@@ -1273,7 +1283,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         // already created it, and the rollback deletes it because no stored connection references it; the secrets the
         // stored connection resolves are kept, and rotations of them wait for the save.
         _interceptor.BeforeOuterSave = () => Task.FromException(new InvalidOperationException("Simulated store outage."));
-        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -1300,10 +1310,10 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         var update = new UpdateConnectionRequest { SecretFields = InlineFields(("extra", "extra-value")) };
 
         _interceptor.BeforeOuterSave = ConcurrentDisplayNameUpdate(connectionName);
-        await Assert.ThrowsAsync<ConnectionConflictException>(() => _manager.UpdateAsync(Tenant, connectionName, update).AsTask());
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, connectionName, update).AsTask());
         Assert.Null(await _secrets.FindAsync(Tenant, "connection:lost-new-field:extra"));
 
-        await _manager.UpdateAsync(Tenant, connectionName, update);
+        await _operations.UpdateAsync(Tenant, connectionName, update);
 
         Assert.Contains("extra", (await _manager.FindAsync(Tenant, connectionName))!.SecretFieldNames);
     }
@@ -1315,7 +1325,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         await CreateConnectionAsync(connectionName);
 
         _interceptor.AfterOuterSave = () => Task.FromException(new IOException("Simulated failure after the commit."));
-        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = TokenValue("committed-value")
         }).AsTask());
@@ -1331,7 +1341,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         await CreateConnectionAsync(connectionName, TokenValue("previous-value"));
 
         _interceptor.AfterOuterSave = RotateConcurrently("connection:rotated-after-save:token");
-        await Assert.ThrowsAsync<ConnectionConflictException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = TokenValue("stale-value")
         }).AsTask());
@@ -1347,7 +1357,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         await CreateSecretAsync("conflict-cleanup-replacement", "replacement-value");
 
         _interceptor.AfterOuterSave = RotateConcurrently("connection:conflict-cleanup:token");
-        await Assert.ThrowsAsync<ConnectionConflictException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -1367,7 +1377,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         await CreateConnectionAsync(connectionName, InlineFields((HttpConnectionSecretFields.Token, "previous-value"), ("secondary", "secondary-previous")));
 
         _interceptor.AfterOuterSave = RotateConcurrently("connection:partial-rotation:token");
-        var conflict = await Assert.ThrowsAsync<ConnectionConflictException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var conflict = await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = InlineFields((HttpConnectionSecretFields.Token, "stale-value"), ("secondary", "secondary-new"))
         }).AsTask());
@@ -1388,7 +1398,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         _interceptor.AfterOuterSave = RotateConcurrently("connection:fault-and-conflict:token");
         var simulated = new IOException("Simulated secret store outage.");
         _secretHooks.OnRotate = name => name.EndsWith(":secondary", StringComparison.Ordinal) ? simulated : null;
-        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = InlineFields((HttpConnectionSecretFields.Token, "stale-value"), ("secondary", "secondary-new"))
         }).AsTask());
@@ -1409,7 +1419,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         var tokenFault = new IOException("Simulated token outage.");
         var secondaryFault = new TimeoutException("Simulated secondary outage.");
         _secretHooks.OnRotate = name => name.EndsWith(":secondary", StringComparison.Ordinal) ? secondaryFault : tokenFault;
-        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = InlineFields((HttpConnectionSecretFields.Token, "new-value"), ("secondary", "secondary-new"))
         }).AsTask());
@@ -1429,7 +1439,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         // The same exception type Secrets uses for a vanished secret, but the secret is still there and unchanged.
         var simulated = new InvalidOperationException("Simulated rotation failure.");
         _secretHooks.OnRotate = _ => simulated;
-        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = TokenValue("new-value")
         }).AsTask());
@@ -1453,7 +1463,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             _secretHooks.OnFind = _ => readFault;
             return Task.CompletedTask;
         };
-        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = TokenValue("new-value")
         }).AsTask());
@@ -1477,7 +1487,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             await rotateConcurrently();
             _secretHooks.OnRotate = _ => new InvalidOperationException("Secret changed concurrently.");
         };
-        var conflict = await Assert.ThrowsAsync<ConnectionConflictException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var conflict = await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = TokenValue("stale-value")
         }).AsTask());
@@ -1499,7 +1509,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         var deleteFault = new TimeoutException("Simulated delete outage.");
         _secretHooks.OnRotate = _ => rotationFault;
         _secretHooks.OnDelete = name => name.EndsWith(":first", StringComparison.Ordinal) ? deleteFault : null;
-        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -1530,14 +1540,14 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         await CreateSecretAsync("rebound-replacement", "replacement-value");
 
         // After this update's save has replaced the owned secret, another update binds it again as an existing secret.
-        _interceptor.AfterOuterSave = () => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        _interceptor.AfterOuterSave = () => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
                 [HttpConnectionSecretFields.Token] = new() { ExistingSecretName = ownedSecretName }
             }
         }).AsTask();
-        await _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        await _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -1558,7 +1568,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
 
         var deleteFault = new TimeoutException("Simulated delete outage.");
         _secretHooks.OnDelete = _ => deleteFault;
-        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var failure = await Assert.ThrowsAsync<ConnectionCredentialWriteException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -1580,7 +1590,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         await CreateConnectionAsync(connectionName, TokenValue("previous-value"));
 
         _interceptor.AfterOuterSave = () => _secrets.DeleteAsync(Tenant, "connection:deleted-after-save:token").AsTask();
-        var conflict = await Assert.ThrowsAsync<ConnectionConflictException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var conflict = await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = TokenValue("stale-value")
         }).AsTask());
@@ -1588,7 +1598,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         Assert.Contains($"'{HttpConnectionSecretFields.Token}'", conflict.Message);
 
         // The deleted secret freed its name, so retrying the inline value writes a new owned secret.
-        await _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest { SecretFields = TokenValue("retried-value") });
+        await _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest { SecretFields = TokenValue("retried-value") });
         Assert.Equal("retried-value", await RevealAsync(connectionName));
     }
 
@@ -1600,7 +1610,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
 
         var outage = new InvalidOperationException("Simulated secret create failure.");
         _secretHooks.OnCreate = _ => outage;
-        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = TokenValue("new-value")
         }).AsTask());
@@ -1617,7 +1627,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         await CreateConnectionAsync(connectionName, TokenValue("previous-value"));
 
         _secretHooks.OnFind = _ => new IOException("Secret store unreachable.");
-        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var failure = await Assert.ThrowsAsync<ConnectionStoreException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = TokenValue("new-value")
         }).AsTask());
@@ -1634,7 +1644,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         // The manager reads the owned secret as absent, so it defers a create; by the time that create runs, a concurrent
         // writer has taken the name. Secrets' typed refusal classifies it: the manager never reads the secret back.
         _secretHooks.HideFind = name => name == "connection:create-taken:token";
-        var conflict = await Assert.ThrowsAsync<ConnectionConflictException>(() => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        var conflict = await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = TokenValue("stale-value")
         }).AsTask());
@@ -1654,7 +1664,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
 
         // The save has committed by now, so the update must finish rather than report a cancellation.
         _interceptor.AfterOuterSave = () => cancellation.CancelAsync();
-        await _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
+        await _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest
         {
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
             {
@@ -1672,8 +1682,8 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     {
         await CreateConnectionAsync("raced");
 
-        _interceptor.BeforeOuterSave = () => _manager.RevokeAsync(Tenant, "raced").AsTask();
-        await Assert.ThrowsAsync<ConnectionConflictException>(() => _manager.UpdateAsync(Tenant, "raced", new UpdateConnectionRequest
+        _interceptor.BeforeOuterSave = () => _operations.RevokeAsync(Tenant, "raced").AsTask();
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.UpdateAsync(Tenant, "raced", new UpdateConnectionRequest
         {
             DisplayName = "Hijacked"
         }).AsTask());
@@ -1688,8 +1698,8 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     {
         await CreateConnectionAsync("raced-test");
 
-        _interceptor.BeforeOuterSave = () => _manager.RevokeAsync(Tenant, "raced-test").AsTask();
-        await Assert.ThrowsAsync<ConnectionConflictException>(() => _manager.TestAsync(Tenant, "raced-test").AsTask());
+        _interceptor.BeforeOuterSave = () => _operations.RevokeAsync(Tenant, "raced-test").AsTask();
+        await Assert.ThrowsAsync<ConnectionConflictException>(() => _operations.TestAsync(Tenant, "raced-test").AsTask());
 
         var current = await _manager.FindAsync(Tenant, "raced-test");
         Assert.Equal(ConnectionStatuses.Revoked, current!.Status);
@@ -1706,7 +1716,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         }
     }
 
-    private static ServiceProvider CreateInstrumentedProvider(SaveInterceptor interceptor, ScriptedSecretManager secretHooks, ILogger<DefaultConnectionManager> logger) =>
+    private static ServiceProvider CreateInstrumentedProvider(SaveInterceptor interceptor, ScriptedSecretManager secretHooks, ILogger logger) =>
         ConnectionsTestComposition.CreateProvider(NamedCredentialConfiguration(), configure: services =>
         {
             services.RemoveAll<IConnectionRepository>();
@@ -1718,7 +1728,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
                 secretHooks.Inner = (ISecretManager)ActivatorUtilities.CreateInstance(sp, secretManager);
                 return secretHooks;
             });
-            services.AddSingleton(logger);
+            services.AddLogging(logging => logging.AddProvider(new ConnectionsLoggerProvider(logger)));
             services.AddSingleton<ISecretTypeProvider, ConfigurationOnlyTextType>();
         });
 
@@ -1811,7 +1821,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     }
 
     private Func<Task> ConcurrentDisplayNameUpdate(string connectionName) =>
-        () => _manager.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest { DisplayName = "Concurrent update" }).AsTask();
+        () => _operations.UpdateAsync(Tenant, connectionName, new UpdateConnectionRequest { DisplayName = "Concurrent update" }).AsTask();
 
     private Func<Task> RotateConcurrently(string secretName) =>
         () => _secrets.RotateAsync(Tenant, secretName, new RotateSecretRequest { Value = "concurrent-value" }).AsTask();
@@ -1855,6 +1865,17 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             if (OnDelete?.Invoke(name) is { } fault)
                 throw fault;
             return Inner.DeleteAsync(tenantId, name, cancellationToken);
+        }
+    }
+
+    /// <summary>Sends what the Connections operations log to one logger and drops the rest.</summary>
+    private sealed class ConnectionsLoggerProvider(ILogger logger) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) =>
+            categoryName.StartsWith("Elsa.Connections.", StringComparison.Ordinal) ? logger : NullLogger.Instance;
+
+        public void Dispose()
+        {
         }
     }
 

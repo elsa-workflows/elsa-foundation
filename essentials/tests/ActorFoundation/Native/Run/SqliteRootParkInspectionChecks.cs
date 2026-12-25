@@ -86,7 +86,7 @@ internal static partial class SqliteHostLifetimeChecks
                     { Items: [{ Id: "later", Kind: "continue", State: Contract.DeliveryState.Pending, Due: var due }], Next: null } && due == later,
                     "the next page reports the still-pending delivery with its original due time");
                 await observing.ReadRootInboxAsync(scope.Tenant, actor.Id, 0, "", 1, token);
-                Require(observation.Plan.Any(step => step.Contains("IX_FoundationRootInbox_Inspectable", StringComparison.Ordinal) &&
+                Require(observation.Plan.Any(step => step.Contains("IX_elsa_engine_message_Kept", StringComparison.Ordinal) &&
                     step.Contains("Target=?", StringComparison.Ordinal)),
                     "the qualified inbox performs an actor-scoped seek through its partial index");
                 await ExpectFoundationFailureAsync<ArgumentException>(() => reads.InboxAsync(other, actor, first.Next, token).AsTask(),
@@ -138,7 +138,7 @@ internal static partial class SqliteHostLifetimeChecks
                 var (header, _, _) = RootAdmissionWire.EncodeDirect("later", 1, "continue", null, due: null, held: true);
                 var route = ReplyTo.Of("inspection", new string('r', 1_048_576), 9_000);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Start" = {header}, "Payload" = printf('%.*c', 1048576, 'x'), "ReplyTo" = {route}
+                    UPDATE "elsa_engine_message" SET "Start" = {header}, "Payload" = printf('%.*c', 1048576, 'x'), "ReplyTo" = {route}
                     WHERE "Target" = {physical} AND "Kind" = 'continue' AND NOT "Done"
                     """, token);
                 Require(await reads.InboxAsync(scope, actor, first.Next, token) is { Items: [{ Id: "later", Size: > 1048576 }] },
@@ -150,7 +150,7 @@ internal static partial class SqliteHostLifetimeChecks
                 async Task CheckInvalidRouteAsync(string invalidRoute, string witness)
                 {
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "Messages" SET "ReplyTo" = {invalidRoute}
+                        UPDATE "elsa_engine_message" SET "ReplyTo" = {invalidRoute}
                         WHERE "Target" = {physical} AND "Kind" = 'continue' AND NOT "Done"
                         """, token);
                     await ExpectFoundationFailureAsync<StoreFormatException>(() => reads.InboxAsync(scope, actor, first.Next, token).AsTask(),

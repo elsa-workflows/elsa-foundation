@@ -2,7 +2,7 @@ import type { AuthSession, StudioActivityDefinitionRuntimeSettings, StudioRuntim
 
 export interface StudioRuntimeConfig {
   branding?: StudioBrandingConfig;
-  appearance?: { workspaceStyle?: string; paletteId?: string; mode?: string; navigation?: string };
+  appearance?: { mode?: string };
   backendBaseUrl?: string;
   backendId?: string;
   extensions?: Record<string,unknown>;
@@ -79,6 +79,7 @@ export function getStudioRuntimeSettings(config: StudioRuntimeConfig, session?: 
 export interface StudioBrandingConfig {
   productName?: string;
   subtitle?: string;
+  accentColor?: string;
   logoUrl?: string;
   faviconUrl?: string;
   helpUrl?: string;
@@ -92,6 +93,11 @@ export function safeBrandUrl(value: string | undefined): string | undefined {
     const url = new URL(value);
     return url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) ? value : undefined;
   } catch { return undefined; }
+}
+
+/** A hex color only: the value ends up in a style, so nothing else the browser might parse is accepted. */
+export function safeBrandColor(value: string | undefined): string | undefined {
+  return value && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value) ? value : undefined;
 }
 
 export function getStudioBranding() {

@@ -1,7 +1,7 @@
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
-using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Api.AspNetCore;
 using Elsa.Mediator.Core.Contracts;
 using Elsa.Serialization.Testing;
@@ -12,7 +12,6 @@ using Elsa.Workflows.Publishing.Api.Requests;
 using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Services.Executables;
@@ -384,9 +383,7 @@ public sealed class PublishingHttpContractTests
             new InMemoryExecutableActivityTemplateStore(),
             new RuntimeRequirementChecker(
                 [],
-                new RuntimeDurableValueStorageDriverRegistry([]),
-                TestWellKnownTypeRegistry.Create(),
-                SerializationServices.PayloadSerializer()),
+                new RuntimeDurableValueStorageDriverRegistry([])),
             TimeProvider.System);
         var handler = new RuntimePreflightEndpoint(service);
         var result = await handler.HandleAsync(request, CancellationToken.None);

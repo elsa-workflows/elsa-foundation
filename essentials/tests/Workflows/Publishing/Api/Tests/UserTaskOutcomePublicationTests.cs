@@ -32,7 +32,7 @@ public sealed class UserTaskOutcomePublicationTests
         var value = script ? "return 1;" : "https://example.invalid/";
         var inputs = new List<ArgumentState> { new(key, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(value), "Literal"), null, null, null, null) };
         if (explicitNull) inputs.Add(new(script ? RunJavaScript.PossibleOutcomesInputKey : nameof(SendHttpRequest.ExpectedStatusCodes), ArgumentValue.FromClr(JsonSerializer.SerializeToElement((object?)null), "Literal"), null, null, null, null));
-        var executable = await CompileAsync(Node(activityType, inputs.ToArray()), [activityType], includeDeclaredInputDefaults: true);
+        var executable = await CompileAsync(Node(activityType, inputs.ToArray()), [activityType]);
         Assert.Contains("Done", executable.RootActivity.ActivityContract!.Outcomes);
     }
 
@@ -87,19 +87,9 @@ public sealed class UserTaskOutcomePublicationTests
         foreach (var task in scope.ServiceProvider.GetServices<IStartupTask>())
             await task.ExecuteAsync(CancellationToken.None);
 
-        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
-            NullLogger<ClrAssemblyScanner>.Instance);
-        var options = Options.Create(new ClrReconciliationOptions
-        {
-            RegisteredClrVersions = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [CreateUserTask.ActivityType] = "2.0.2"
-            }
-        });
         var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
-        var source = new ClrActivityReconciliationSource(scanner, options, activityRegistry: registry);
+        var source = new ClrActivityReconciliationSource(Options.Create(new ClrReconciliationOptions()), registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == CreateUserTask.ActivityType);
-        Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ProviderKey);
         Assert.Equal("elsa.activity-registry", entry.ConsumerKey);
         Assert.Equal("Create User Task", entry.DisplayName);
         Assert.Equal("User Tasks", entry.Category);

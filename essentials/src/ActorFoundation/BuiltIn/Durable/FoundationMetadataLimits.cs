@@ -8,10 +8,18 @@ internal static class FoundationMetadataLimits
     internal const int RootContentBytes = 16 * 1024 * 1024 - 24 * 1024;
 
     internal const int MaxTurnSends = 10_000;
-    internal const int NameBytes = 1_024;
+    /// <summary>Names are part of keys, and an index holds at most 1,700 bytes on SQL Server and 3,072 on MySQL.</summary>
+    internal const int NameBytes = 256;
     internal const int KindBytes = 256;
     internal const int TargetBytes = NameBytes + 70;
     internal const int SenderBytes = NameBytes + 160;
+    /// <summary>The most characters in the id of an activity in a run. Playback uses it as a key.</summary>
+    internal const int ActivityIdLength = 64;
+    /// <summary>
+    /// The id of a message that the engine issues: an actor's id, a name and what tells two messages apart. The in-memory store
+    /// needs all of it, since an actor's id holds the caller's key there. A database keeps a digest, so its ids fit in 512.
+    /// </summary>
+    internal const int IssuedIdBytes = 2 * NameBytes + 160;
     internal const int TypeDataBytes = 16 * 1_024;
     internal const int MessageContentBytes = 16 * 1_024 * 1_024 - 2 * 24 * 1_024;
     internal const int StartContentBytes = MessageContentBytes - (TypeDataBytes - NameBytes);
@@ -20,8 +28,9 @@ internal static class FoundationMetadataLimits
 
     // The default UTF-8 fallback counts an unpaired UTF-16 code unit as three bytes. The permitted
     // key paths preserve the original code units separately; ordinary text has to round-trip.
+    // SQL Server and MySQL ignore a space at the end when they compare, so two names must not differ in only that.
     internal static bool FitsName(string value, bool preservesCodeUnits = false) =>
-        Fits(value, NameBytes, preservesCodeUnits);
+        !value.EndsWith(' ') && Fits(value, NameBytes, preservesCodeUnits);
 
     internal static bool FitsLiveWaitName(string value) => FitsName(value) && !value.Contains('\0');
 
@@ -52,9 +61,8 @@ internal static class FoundationMetadataLimits
     {
         var (id, scope, match) = message.InboxKey;
         var issued = message.InboxKey.HasIssuedOrigin;
-        const int issuedIdBytes = 2 * NameBytes + 160;
         return FitsKind(message.Kind) &&
-            Fits(message.Id, scope == 0 ? NameBytes : issuedIdBytes, issued) && Fits(id, issuedIdBytes, issued) &&
+            Fits(message.Id, scope == 0 ? NameBytes : IssuedIdBytes, issued) && Fits(id, IssuedIdBytes, issued) &&
             FitsTarget(message.Target.Id) && FitsSender(message.Sender) && FitsOptional(message.ReplyTo, SenderBytes) &&
             FitsOptional(match, 64) && FitsComposedContent(message);
     }
@@ -91,7 +99,7 @@ internal static class FoundationMetadataLimits
 }
 
 internal sealed class MetadataLimitExceeded(string parameter, int limit) :
-    ArgumentException($"Metadata must be representable in its text encoding and fit in {limit:N0} bytes.", parameter)
+    ArgumentException($"Metadata must be representable in its text encoding and fit in {limit:N0} bytes. A name must not end with a space.", parameter)
 {
     internal int LimitBytes { get; } = limit;
 }

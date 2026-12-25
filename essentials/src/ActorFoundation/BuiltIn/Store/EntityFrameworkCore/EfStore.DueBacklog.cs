@@ -56,7 +56,7 @@ public sealed partial class EfStore
         var now = RootWorkerStatements.For(db).StatementClock;
         return await db.Database.SqlQueryRaw<int>($$"""
             SELECT CAST(count(*) AS integer) AS "Value" FROM (
-                SELECT 1 FROM "Messages"
+                SELECT 1 FROM "elsa_engine_message"
                 WHERE "Partition" = {0} AND "Due" <= {{now}} AND "Done" = {{dialect.False}}
                 LIMIT {1}
             ) AS due
@@ -82,11 +82,11 @@ public sealed partial class EfStore
         var sql = $$"""
             SELECT p."Id" AS "Partition", CASE WHEN {{seed}} THEN p."Backlog" END AS "Published",
                 CAST((SELECT count(*) FROM (
-                    SELECT 1 FROM "Messages" m
+                    SELECT 1 FROM "elsa_engine_message" m
                     WHERE m."Partition" = p."Id" AND m."Due" <= {{statements.StatementClock}} AND m."Done" = {{dialect.False}}
                     LIMIT {2}
                 ) AS due) AS integer) AS "Estimate"
-            FROM "Partitions" p WHERE {{set}}
+            FROM "elsa_engine_partition" p WHERE {{set}}
             """;
         return await db.Database.SqlQuery<DueBacklogSample>(FormattableStringFactory.Create(sql,
             statements.PartitionIds(ids), statements.PartitionIds(seeds), cap)).ToListAsync(cancellationToken);

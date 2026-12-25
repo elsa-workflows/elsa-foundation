@@ -4,10 +4,9 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Connections.Core.Exceptions;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
 
 namespace Elsa.Integrations.Connectors.Microsoft365;
 
@@ -36,7 +35,6 @@ internal sealed class Microsoft365ApiClient(
     public async Task<JsonElement> GetJsonAsync(
         string relativePath,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         string requiredScope,
         bool allowNotFound = false)
@@ -45,7 +43,6 @@ internal sealed class Microsoft365ApiClient(
             () => new HttpRequestMessage(HttpMethod.Get, GraphUri(relativePath)),
             applyConnection: true,
             connection,
-            context,
             cancellationToken,
             requiredScope,
             allowNotFound);
@@ -54,7 +51,6 @@ internal sealed class Microsoft365ApiClient(
     public async Task<JsonElement> GetJsonAbsoluteAsync(
         Uri uri,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         string requiredScope)
     {
@@ -63,7 +59,6 @@ internal sealed class Microsoft365ApiClient(
             () => new HttpRequestMessage(HttpMethod.Get, uri),
             applyConnection: true,
             connection,
-            context,
             cancellationToken,
             requiredScope,
             allowNotFound: false);
@@ -73,7 +68,6 @@ internal sealed class Microsoft365ApiClient(
         string relativePath,
         JsonNode? body,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         string requiredScope)
     {
@@ -87,7 +81,6 @@ internal sealed class Microsoft365ApiClient(
             },
             applyConnection: true,
             connection,
-            context,
             cancellationToken,
             requiredScope,
             allowNotFound: false);
@@ -97,7 +90,6 @@ internal sealed class Microsoft365ApiClient(
         string relativePath,
         JsonNode? body,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         string requiredScope)
     {
@@ -111,7 +103,6 @@ internal sealed class Microsoft365ApiClient(
             },
             applyConnection: true,
             connection,
-            context,
             cancellationToken,
             requiredScope,
             allowNotFound: false);
@@ -122,7 +113,6 @@ internal sealed class Microsoft365ApiClient(
         byte[] content,
         string contentType,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         string requiredScope,
         string? query = null)
@@ -142,7 +132,6 @@ internal sealed class Microsoft365ApiClient(
             },
             applyConnection: true,
             connection,
-            context,
             cancellationToken,
             requiredScope,
             allowNotFound: false);
@@ -151,7 +140,6 @@ internal sealed class Microsoft365ApiClient(
     public async Task<(byte[] Content, string? ContentType, string? FileName)> GetContentAsync(
         string relativePath,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         string requiredScope)
     {
@@ -159,7 +147,6 @@ internal sealed class Microsoft365ApiClient(
                 () => new HttpRequestMessage(HttpMethod.Get, GraphUri(relativePath)),
                 applyConnection: true,
                 connection,
-                context,
                 cancellationToken,
                 requiredScope,
                 allowNotFound: false)
@@ -171,7 +158,6 @@ internal sealed class Microsoft365ApiClient(
         string relativePath,
         int maxItems,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         string requiredScope)
     {
@@ -187,7 +173,7 @@ internal sealed class Microsoft365ApiClient(
             JsonElement root;
             if (first)
             {
-                root = await GetJsonAsync(relativePath, connection, context, cancellationToken, requiredScope)
+                root = await GetJsonAsync(relativePath, connection, cancellationToken, requiredScope)
                     .ConfigureAwait(false);
                 first = false;
             }
@@ -200,7 +186,7 @@ internal sealed class Microsoft365ApiClient(
                     break;
                 }
 
-                root = await GetJsonAbsoluteAsync(nextUri, connection, context, cancellationToken, requiredScope)
+                root = await GetJsonAbsoluteAsync(nextUri, connection, cancellationToken, requiredScope)
                     .ConfigureAwait(false);
             }
 
@@ -229,7 +215,6 @@ internal sealed class Microsoft365ApiClient(
         byte[] content,
         string? conflictBehavior,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         string requiredScope)
     {
@@ -247,7 +232,6 @@ internal sealed class Microsoft365ApiClient(
                     content,
                     "application/octet-stream",
                     connection,
-                    context,
                     cancellationToken,
                     requiredScope,
                     query)
@@ -265,7 +249,6 @@ internal sealed class Microsoft365ApiClient(
                 $"{itemPath}/createUploadSession",
                 sessionBody,
                 connection,
-                context,
                 cancellationToken,
                 requiredScope)
             .ConfigureAwait(false);
@@ -337,7 +320,6 @@ internal sealed class Microsoft365ApiClient(
         Func<HttpRequestMessage> createRequest,
         bool applyConnection,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         string requiredScope,
         bool allowNotFound)
@@ -346,7 +328,6 @@ internal sealed class Microsoft365ApiClient(
                 createRequest,
                 applyConnection,
                 connection,
-                context,
                 cancellationToken,
                 requiredScope,
                 allowNotFound)
@@ -375,7 +356,6 @@ internal sealed class Microsoft365ApiClient(
         Func<HttpRequestMessage> createRequest,
         bool applyConnection,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken,
         string requiredScope,
         bool allowNotFound)
@@ -390,7 +370,6 @@ internal sealed class Microsoft365ApiClient(
                     createRequest,
                     applyConnection,
                     connection,
-                    context,
                     cancellationToken)
                 .ConfigureAwait(false);
 
@@ -442,16 +421,15 @@ internal sealed class Microsoft365ApiClient(
         Func<HttpRequestMessage> createRequest,
         bool applyConnection,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken)
     {
-        var first = await DispatchAsync(createRequest, applyConnection, refresh: false, connection, context, cancellationToken)
+        var first = await DispatchAsync(createRequest, applyConnection, refresh: false, connection, cancellationToken)
             .ConfigureAwait(false);
 
         if ((int)first.Status != 401 || !first.CanRefresh)
             return first;
 
-        return await DispatchAsync(createRequest, applyConnection, refresh: true, connection, context, cancellationToken)
+        return await DispatchAsync(createRequest, applyConnection, refresh: true, connection, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -460,14 +438,13 @@ internal sealed class Microsoft365ApiClient(
         bool applyConnection,
         bool refresh,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken)
     {
         using var request = createRequest();
         if (refresh)
             request.Options.Set(HttpConnectionApplyOptions.RefreshCredentials, true);
         if (applyConnection)
-            await applyBoundConnection(request, connection, context, cancellationToken).ConfigureAwait(false);
+            await applyBoundConnection(request, connection, cancellationToken).ConfigureAwait(false);
 
         var canRefresh = request.Options.TryGetValue(HttpConnectionApplyOptions.HasRefreshableState, out var refreshable)
             && refreshable;
@@ -719,5 +696,4 @@ internal sealed class Microsoft365ApiClient(
 internal delegate ValueTask ApplyMicrosoft365Connection(
     HttpRequestMessage request,
     ConnectionReference? connection,
-    ActivityExecutionContext context,
     CancellationToken cancellationToken);

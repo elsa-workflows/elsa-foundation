@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Serialization.Core;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Releases.Core;
 using Elsa.Workflows.Publishing.Releases.Runtime.Core;
@@ -63,7 +63,7 @@ public sealed class NativePrimitiveOwnerVerificationTests
     [InlineData("accessesWorkflowState", "primitive_contract_mismatch")]
     [InlineData("background", "primitive_contract_mismatch")]
     [InlineData("absent-literal", "primitive_literal_missing")]
-    public async Task Actual_WriteLine_owner_refuses_a_different_frozen_contract_or_absent_required_literal(string change, string code)
+    public async Task Actual_WriteLine_owner_refuses_a_different_frozen_contract_or_absent_literal(string change, string code)
     {
         await WithCaptured("1", true, async (f, original, roots) =>
         {
@@ -75,7 +75,7 @@ public sealed class NativePrimitiveOwnerVerificationTests
             if (changesPayload) payload[change] = change == "background" ? new JsonObject() : true;
             var alteredContract = new ActivityContract(contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind,
                 JsonSerializer.SerializeToElement(payload), contract.Inputs.Values, contract.Result, contract.Outcomes, contract.Activation,
-                changesPayload ? contract.SideEffectProfile : SideEffectProfile.External, contract.SupportsBackgroundExecution);
+                changesPayload ? contract.SideEffectProfile : Elsa.Activities.SideEffectProfile.External, contract.SupportsBackgroundExecution);
             var document = JsonNode.Parse(original.GetPayload(member.Key).Span)!;
             var node = document["content"]!["executable"]!["rootActivity"]!["childSlots"]![0]!["activities"]![0]!;
             if (change == "side-effect")
@@ -98,7 +98,7 @@ public sealed class NativePrimitiveOwnerVerificationTests
             var bytes = System.Text.Encoding.UTF8.GetBytes(document.ToJsonString()); var changed = new Replaced(original, member, bytes);
             // First establish the controlled body is decodable; full artifact hash verification is independently mandatory.
             var changedNode = f.Codec.DecodeWorkflow(changed.GetPayload(member.Key)).Executable.RootActivity.ChildSlots.Single().Activities.Single();
-            if (change == "side-effect") Assert.Equal(SideEffectProfile.External, changedNode.ActivityContract!.SideEffectProfile);
+            if (change == "side-effect") Assert.Equal(Elsa.Activities.SideEffectProfile.External, changedNode.ActivityContract!.SideEffectProfile);
             else if (changesPayload) Assert.True(changedNode.DescriptorPayload.TryGetProperty(change, out _));
             else Assert.Equal(Elsa.Workflows.Runtime.Core.Models.ValuePresence.Absent, changedNode.InputBindings["text"].Literal!.Presence);
             var inspector = f.ServicesOf<IReleaseOccurrenceInspector>().Single(value => value.Identity.Name == "elsa.primitive-release-profile");

@@ -58,7 +58,7 @@ the Break activity module.
 
 The body re-runs as the same executable node with a fresh activity execution per pass. The loop holds no
 mutable state across passes: on each child completion it recovers the just-completed index from the
-completed child's `IterationId` (surfaced on `ActivityChildCompletedContext.CompletedChildIterationId`)
+completed child's `IterationId` (`ChildCompleted.Tag`)
 and computes the next index, so it is safe under the runtime's stateless re-construction of composite
 activities.
 

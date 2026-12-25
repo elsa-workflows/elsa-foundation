@@ -144,8 +144,8 @@ internal static class PostgresTenantStartLoadChecks
             ingress.SendAsync(scope, target, "start-" + index.ToString(CultureInfo.InvariantCulture), Contract.Kinds.Start, cancellationToken: ct);
 
         Task<int> CountFinishedAsync(Contract.BoundScope scope) => observer.Database.SqlQuery<int>($"""
-            SELECT count(*)::integer AS "Value" FROM "Instances"
-            WHERE "FoundationTenant" = {scope.Tenant} AND "Status" = {(int)InstanceStatus.Finished}
+            SELECT count(*)::integer AS "Value" FROM "elsa_engine_actor"
+            WHERE "Tenant" = {scope.Tenant} AND "Status" = {(int)InstanceStatus.Finished}
             """).SingleAsync(token);
     }
 

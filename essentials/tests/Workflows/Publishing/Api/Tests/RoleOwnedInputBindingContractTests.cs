@@ -601,7 +601,7 @@ public sealed class RoleOwnedInputBindingContractTests
             activityType: "Tests.Consumer",
             activityTypeVersion: "1.0.0",
             descriptorType: "clr",
-            descriptorPayload: JsonSerializer.SerializeToElement(new { typeAlias = "Tests.Consumer" }),
+            descriptorPayload: JsonSerializer.SerializeToElement(new { type = "Tests.Consumer" }),
             inputBindings: new Dictionary<string, RuntimeInputBinding> { [binding.InputKey] = binding },
             metadata: new Dictionary<string, string>());
 

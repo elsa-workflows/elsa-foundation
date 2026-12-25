@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Attributes;
 
 namespace Elsa.Activities.Http.Models;
 

@@ -1,7 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences, type ThemeModePreference } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import { SettingsRoute } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/SettingsRoute";
 import type { StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import { createNotificationController, type StudioNotificationController } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
@@ -9,9 +7,10 @@ import { StudioField } from "@elsa-workflows/studio-ui";
 import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
 import { useCompactNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/useCompactNavigation";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
+import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const searchParams = new URLSearchParams(window.location.search);
-const appearance = (searchParams.get("appearance") ?? "light") as ThemeModePreference | "dark";
+const appearance = searchParams.get("appearance");
 const requestedPath = window.location.pathname.startsWith("/settings") ? window.location.pathname : "/settings/appearance";
 const focusNotices = searchParams.has("focus-notices");
 const nestedFocus = searchParams.has("nested-focus");
@@ -59,12 +58,8 @@ const moduleNavigation: StudioNavigationContribution[] = [
 ];
 
 export function SettingsFixture() {
-  writeAppearancePreferences({
-    themeId: "classic",
-    mode: appearance === "system" ? "system" : appearance === "dark" ? "dark" : "light",
-    navigation: "left"
-  });
-  const navigation = getStudioNavigation(moduleNavigation, { includeThemeBuilder: true });
+  setAppearanceMode(isAppearanceMode(appearance) ? appearance : "light");
+  const navigation = getStudioNavigation(moduleNavigation);
   const [path, setPath] = useState(requestedPath);
   const notifications = useMemo(() => createNotificationController(), []);
 
@@ -83,28 +78,26 @@ export function SettingsFixture() {
   };
 
   return (
-    <ThemeProvider>
-      <ShellFrame
-        navigation={navigation}
-        panels={shortFocus ? [{ id: "fixture-dock", title: "Diagnostics", component: () => <p>Dock content</p> }] : []}
+    <ShellFrame
+      navigation={navigation}
+      panels={shortFocus ? [{ id: "fixture-dock", title: "Diagnostics", component: () => <p>Dock content</p> }] : []}
+      path={path}
+      title="Settings"
+      backendBaseUrl="https://backend.example/"
+      onNavigate={navigate}
+      toastHost={focusNotices ? <ToastHost controller={notifications} navigate={navigate} /> : undefined}
+    >
+      <SettingsRoute
         path={path}
-        title="Settings"
-        backendBaseUrl="https://backend.example/"
+        navigation={navigation}
         onNavigate={navigate}
-        toastHost={focusNotices ? <ToastHost controller={notifications} navigate={navigate} /> : undefined}
-      >
-        <SettingsRoute
-          path={path}
-          navigation={navigation}
-          onNavigate={navigate}
-          renderSection={section => (
-            <section style={{ padding: 8 }}>
-              <h2>{section.label}</h2>
-              {focusNotices ? <FocusedSettingsFields controller={notifications} /> : <p>{section.path} host page.</p>}
-            </section>
-          )}
-        />
-      </ShellFrame>
-    </ThemeProvider>
+        renderSection={section => (
+          <section style={{ padding: 8 }}>
+            <h2>{section.label}</h2>
+            {focusNotices ? <FocusedSettingsFields controller={notifications} /> : <p>{section.path} host page.</p>}
+          </section>
+        )}
+      />
+    </ShellFrame>
   );
 }

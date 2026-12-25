@@ -5,15 +5,14 @@ namespace Kernel.Graph.Internal;
 
 public sealed class FlowchartGraph
 {
-    /// <summary>Main's slot name, kept in the messages so that they read as main's.</summary>
+    /// <summary>The child slot named in the messages.</summary>
     private const string ActivitiesSlotName = "Flowchart.Activities";
 
     private readonly IReadOnlyDictionary<string, FlowchartNode> _nodesById;
     private readonly IReadOnlyCollection<FlowchartConnection> _connections;
     // Publish-time routing indexes. The outcome→successor relation is precomputed at graph
     // materialization so per-completion routing is a dictionary lookup on the source node id rather than a linear
-    // scan of every connection. Each group preserves connection declaration order (the scan's order), so the
-    // index is byte-for-byte equivalent to the retained SelectOutboundConnectionsByScan reference walk.
+    // scan of every connection. Each group preserves connection declaration order.
     private readonly IReadOnlyDictionary<string, IReadOnlyList<FlowchartConnection>> _outboundBySource;
     private readonly IReadOnlyDictionary<string, IReadOnlyList<FlowchartConnection>> _inboundByTarget;
     private readonly IReadOnlyDictionary<string, FlowchartNodeMetadata> _nodeMetadata;
@@ -67,8 +66,7 @@ public sealed class FlowchartGraph
     public IReadOnlyCollection<FlowchartConnection> Connections => _connections;
 
     /// <summary>
-    /// Builds the graph of one container. Main reads the children from the executable node's activities slot and the
-    /// structure from its structure payload; here the host passes both. Validation is main's.
+    /// Builds and validates the graph of one container.
     /// </summary>
     public static FlowchartGraph From(IReadOnlyList<FlowchartNode> children, FlowchartStructure? structure)
     {
@@ -138,18 +136,6 @@ public sealed class FlowchartGraph
         return isStartNode || !_inboundByTarget.ContainsKey(triggerNodeId) ? triggerNode : null;
     }
 
-    public IReadOnlyCollection<FlowchartNode> SelectTargets(string completedChildExecutableNodeId, IReadOnlyCollection<string> outcomeNames)
-    {
-        var targetIds = SelectOutboundConnections(completedChildExecutableNodeId, outcomeNames)
-            .Select(connection => connection.Target.NodeId)
-            .ToArray();
-
-        if (targetIds.Distinct(StringComparer.Ordinal).Count() != targetIds.Length)
-            throw new FlowchartExecutionException($"Flowchart completion for child executable node '{completedChildExecutableNodeId}' contains duplicate connection targets.");
-
-        return targetIds.Select(targetId => _nodesById[targetId]).ToArray();
-    }
-
     public FlowchartNode GetRequiredNode(string executableNodeId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executableNodeId);
@@ -163,8 +149,7 @@ public sealed class FlowchartGraph
     /// <summary>
     /// Routes a completed child's outcomes to its outbound connections by an O(1) lookup on the
     /// precomputed <c>source node id → outbound connections</c> index, then filtering to the matching outcome
-    /// ports. Order is the connection declaration order (the index preserves it), identical to
-    /// <see cref="SelectOutboundConnectionsByScan"/>.
+    /// ports. Order is the connection declaration order, which the index preserves.
     /// </summary>
     public IReadOnlyCollection<FlowchartConnection> SelectOutboundConnections(string sourceNodeId, IReadOnlyCollection<string> outcomeNames)
     {
@@ -179,26 +164,6 @@ public sealed class FlowchartGraph
             return [];
 
         return outbound
-            .Where(connection => outcomes.Contains(connection.Source.Port))
-            .ToArray();
-    }
-
-    /// <summary>
-    /// Differential-guardrail reference: the linear scan over the full connection set that the routing index replaced,
-    /// retained callable so the index-backed <see cref="SelectOutboundConnections"/> can be proven byte-for-byte
-    /// equivalent (same connections, same order) across a representative corpus. Not used on the hot path.
-    /// </summary>
-    public IReadOnlyCollection<FlowchartConnection> SelectOutboundConnectionsByScan(string sourceNodeId, IReadOnlyCollection<string> outcomeNames)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sourceNodeId);
-        ArgumentNullException.ThrowIfNull(outcomeNames);
-
-        if (!_nodesById.ContainsKey(sourceNodeId))
-            throw new FlowchartExecutionException($"Completed child executable node '{sourceNodeId}' does not exist in child slot '{ActivitiesSlotName}'.");
-
-        var outcomes = NormalizeOutcomes(outcomeNames);
-        return _connections
-            .Where(connection => StringComparer.Ordinal.Equals(connection.Source.NodeId, sourceNodeId))
             .Where(connection => outcomes.Contains(connection.Source.Port))
             .ToArray();
     }
@@ -233,18 +198,6 @@ public sealed class FlowchartGraph
         GetInboundConnections(targetNodeId)
             .Where(connection => !IsBackwardEdge(connection.Source.NodeId, connection.Target.NodeId))
             .ToArray();
-
-    /// <summary>
-    /// Differential-guardrail reference: the pre-index linear scan for inbound connections, retained
-    /// callable so <see cref="GetInboundConnections"/>'s index path can be proven equivalent.
-    /// </summary>
-    public IReadOnlyCollection<FlowchartConnection> GetInboundConnectionsByScan(string targetNodeId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetNodeId);
-        return _connections
-            .Where(connection => StringComparer.Ordinal.Equals(connection.Target.NodeId, targetNodeId))
-            .ToArray();
-    }
 
     public FlowchartConnection? FindConnection(string sourceNodeId, string targetNodeId, string? sourcePort = null)
     {

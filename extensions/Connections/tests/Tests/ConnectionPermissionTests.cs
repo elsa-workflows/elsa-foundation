@@ -1,12 +1,14 @@
 using System.Security.Claims;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Connections.Api.Authorization;
-using Elsa.Connections.Api.Services;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Exceptions;
-using Elsa.Connections.Core.Models;
-using Elsa.Connections.Core.Permissions;
+using Elsa.Activities;
+using Elsa.Connections.Authorization;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Authorization;
+using Elsa.Connections.Core.Credentials;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Management;
+using Elsa.Connections.Management.Update;
+using Elsa.Connections.Core.Resolution;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Types;
@@ -143,6 +145,7 @@ public sealed class ConnectionPermissionTests
         await using var scope = provider.CreateAsyncScope();
         var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
+        var operations = new ConnectionOperations(scope.ServiceProvider);
 
         await secrets.CreateAsync(Tenant, new CreateSecretRequest
         {
@@ -162,7 +165,7 @@ public sealed class ConnectionPermissionTests
         });
 
         gate.DenyBindSecret = true;
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => manager.UpdateAsync(Tenant, "retarget", new UpdateConnectionRequest
+        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.UpdateAsync(Tenant, "retarget", new UpdateConnectionRequest
         {
             Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "other.example" }
         }).AsTask());
@@ -177,6 +180,7 @@ public sealed class ConnectionPermissionTests
         await using var scope = provider.CreateAsyncScope();
         var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
+        var operations = new ConnectionOperations(scope.ServiceProvider);
         const string secretName = "connection:prefix-retarget:token";
 
         await secrets.CreateAsync(Tenant, new CreateSecretRequest { Name = secretName, Value = "tok" });
@@ -192,7 +196,7 @@ public sealed class ConnectionPermissionTests
         });
 
         gate.DenyBindSecret = true;
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => manager.UpdateAsync(Tenant, "prefix-retarget", new UpdateConnectionRequest
+        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.UpdateAsync(Tenant, "prefix-retarget", new UpdateConnectionRequest
         {
             Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "other.example" }
         }).AsTask());
@@ -207,6 +211,7 @@ public sealed class ConnectionPermissionTests
         await using var scope = provider.CreateAsyncScope();
         var secrets = scope.ServiceProvider.GetRequiredService<ISecretManager>();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
+        var operations = new ConnectionOperations(scope.ServiceProvider);
 
         await secrets.CreateAsync(Tenant, new CreateSecretRequest
         {
@@ -226,7 +231,7 @@ public sealed class ConnectionPermissionTests
         });
 
         gate.DenyBindSecret = true;
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => manager.UpdateAsync(Tenant, "port-retarget", new UpdateConnectionRequest
+        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.UpdateAsync(Tenant, "port-retarget", new UpdateConnectionRequest
         {
             Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.BaseUrl] = "https://api.example:8443/v1" }
         }).AsTask());
@@ -240,9 +245,10 @@ public sealed class ConnectionPermissionTests
         await using var provider = CreateProvider(gate);
         await using var scope = provider.CreateAsyncScope();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
+        var operations = new ConnectionOperations(scope.ServiceProvider);
 
         await manager.CreateAsync(Tenant, BearerRequest("needs-test"));
-        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => manager.TestAsync(Tenant, "needs-test").AsTask());
+        var refused = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.TestAsync(Tenant, "needs-test").AsTask());
         Assert.Equal(ConnectionFaultCodes.Forbidden, refused.Code);
         Assert.Equal([ConnectionsPermissions.Test], gate.TestCalls);
     }
@@ -254,9 +260,10 @@ public sealed class ConnectionPermissionTests
         await using var provider = CreateProvider(gate);
         await using var scope = provider.CreateAsyncScope();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
+        var operations = new ConnectionOperations(scope.ServiceProvider);
 
         var delete = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => manager.DeleteAsync(Tenant, "any").AsTask());
-        var revoke = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => manager.RevokeAsync(Tenant, "any").AsTask());
+        var revoke = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => operations.RevokeAsync(Tenant, "any").AsTask());
         Assert.Equal(ConnectionFaultCodes.Forbidden, delete.Code);
         Assert.Equal(ConnectionFaultCodes.Forbidden, revoke.Code);
     }
@@ -282,6 +289,7 @@ public sealed class ConnectionPermissionTests
         await using var provider = CreateProvider(gate);
         await using var scope = provider.CreateAsyncScope();
         var manager = scope.ServiceProvider.GetRequiredService<IConnectionManager>();
+        var operations = new ConnectionOperations(scope.ServiceProvider);
         await manager.CreateAsync(Tenant, BearerRequest("update-invalid"));
         gate.DenyManage = true;
         var request = invalidPart == "settings"
@@ -289,7 +297,7 @@ public sealed class ConnectionPermissionTests
             ? new UpdateConnectionRequest { Settings = new Dictionary<string, string>() }
             : new UpdateConnectionRequest { SecretFields = InvalidCredentialSources };
 
-        await Assert.ThrowsAsync<ArgumentException>(() => manager.UpdateAsync(Tenant, "update-invalid", request).AsTask());
+        await Assert.ThrowsAsync<ArgumentException>(() => operations.UpdateAsync(Tenant, "update-invalid", request).AsTask());
     }
 
     [Fact]

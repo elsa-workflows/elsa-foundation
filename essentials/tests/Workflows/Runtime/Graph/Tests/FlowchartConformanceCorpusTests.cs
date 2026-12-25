@@ -8,10 +8,8 @@ using static Kernel.Graph.Tests.GraphHarness;
 namespace Kernel.Graph.Tests;
 
 /// <summary>
-/// Main's join conformance corpus (<c>FlowchartConformanceCorpusTests</c>), scenario for scenario, against the
-/// extracted engine. Every scenario asserts the order children ran in and the terminal status, under both join
-/// semantics: one expectation for both rows records that they agree. The scenarios, their graphs and their expected
-/// answers are main's; only the host differs (<see cref="GraphHarness"/> instead of the workflow execution harness).
+/// The join conformance corpus. Every scenario asserts the order children ran in and the terminal status, under both
+/// join semantics: one expectation for both rows records that they agree.
 /// </summary>
 public sealed class FlowchartConformanceCorpusTests
 {

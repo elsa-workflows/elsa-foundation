@@ -1,11 +1,11 @@
 # Company.Connector
 
-An Elsa 4 connector package. CLR reconciliation discovers `IActivity` types from `[Activity]`, `[ActivityInput]`, `[Version]`, and `[TriggerActivity]`. Do not add a second activity catalog.
+An Elsa 4 connector package. `AddConnector` registers each activity class with `AddActivity<T>()`, which reads its key, inputs, version and outcomes from the attributes on the class.
 
 Scaffolded with `dotnet new elsa-connector`.
 
 - Field tiers: `[ActivityInput(Tier = InputTier.Essential|Optional|Setting)]`
-- Icons: `[Activity(Icon = "plug")]`
+- Key and icon: `[Activity("Company.Connector.Ping", Icon = "plug")]`. Workflows store the key, so don't change it once the package is in use
 - Secrets: `[ActivityInput(IsCredential = true)]`, resolved through foundation `ISecretValueResolver` at activation
 - HTTP: the named `Elsa.Activities.Http` client; apply a bound `[ActivityConnection]` through `ApplyConnectionAsync` (`IHttpConnectionApplicator`) before send
 - Activities only: no `IShellFeature`, hosted services, or EF contexts

@@ -21,8 +21,8 @@ const fixtures = [
 ] as const;
 
 const appearances = [
-  { id: "porcelain-light", query: "theme=porcelain&mode=light", theme: "builtin:porcelain", mode: "light" },
-  { id: "graphite-dark", query: "theme=graphite&mode=dark", theme: "builtin:graphite", mode: "dark" }
+  { id: "light", query: "mode=light", mode: "light" },
+  { id: "dark", query: "mode=dark", mode: "dark" }
 ] as const;
 
 const viewports = [
@@ -69,7 +69,6 @@ for (const fixture of fixtures) {
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
         await page.emulateMedia({ colorScheme: appearance.mode, reducedMotion: "no-preference" });
         const { dialog, empty } = await openEmptyCreate(page, fixture, appearance.query);
-        await expect(page.locator("html")).toHaveAttribute("data-theme", appearance.theme);
         await expect(page.locator("html")).toHaveAttribute("data-theme-mode", appearance.mode);
 
         const field = dialog.getByLabel(fixture.field, { exact: true });

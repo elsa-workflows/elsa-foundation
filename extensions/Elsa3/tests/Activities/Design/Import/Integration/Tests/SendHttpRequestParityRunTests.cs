@@ -40,7 +40,7 @@ public sealed class SendHttpRequestParityRunTests
         var published = await ImportPublish(host, source);
         Assert.Equal(timesOut ? TimeSpan.FromSeconds(2) : Timeout.InfiniteTimeSpan, await host.ReadAsync(services =>
         {
-            using var client = services.GetRequiredService<IHttpClientFactory>().CreateClient("Elsa.Activities.Http.GuardedSend");
+            using var client = services.GetRequiredService<IHttpClientFactory>().CreateClient("Elsa.Activities.Http.Send");
             return Task.FromResult(client.Timeout);
         }));
         Check(await host.RunAsync(published));
@@ -53,7 +53,7 @@ public sealed class SendHttpRequestParityRunTests
         void ConfigureTransport(IServiceCollection services)
         {
             if (timesOut)
-                services.PostConfigure<HttpClientFactoryOptions>("Elsa.Activities.Http.GuardedSend",
+                services.PostConfigure<HttpClientFactoryOptions>("Elsa.Activities.Http.Send",
                     options => options.HttpClientActions.Add(client => client.Timeout = TimeSpan.FromSeconds(2)));
         }
 

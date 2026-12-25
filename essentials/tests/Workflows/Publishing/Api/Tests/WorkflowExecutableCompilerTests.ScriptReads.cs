@@ -1,9 +1,8 @@
+using Elsa.Activities;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Abstractions;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
@@ -11,7 +10,6 @@ using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Design.Validations.Services;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using WorkflowArgumentState = Elsa.Workflows.Design.Core.Models.ArgumentState;
 
@@ -117,9 +115,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     {
         // FR-004, FR-033, T049: body targets are never materialized into the input snapshot.
         var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(ScriptProbe), TypeAliasConvention.CanonicalAlias(typeof(ScriptProbe)));
-        var probe = ClrActivityVersion("activity-script-probe", "Test.ScriptProbe", TypeAliasConvention.CanonicalAlias(typeof(ScriptProbe)));
-        probe.Inputs = [new InputDefinition("script", "Script", new TypeReference("String"), null, "Script", null, IsNullable: true)];
+        var probe = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(ScriptProbe), "activity-script-probe");
         var node = new Elsa.Workflows.Design.Core.Models.ActivityNode(
             "script",
             "activity-script-probe",
@@ -207,14 +203,15 @@ public sealed partial class WorkflowExecutableCompilerTests
             };
     }
 
-    // An engine script activity, as Run JavaScript is: its type carries the free-name marker (spec 1231).
+    // A script activity, as Run JavaScript is: its contract carries the free-name marker (spec 1231).
+    [Activity("Tests.ScriptProbe"), Version("1.0.0")]
     [ActivityScriptOutcomes("script")]
-    private sealed class ScriptProbe : Activity, Elsa.Activities.Runtime.Core.Contracts.IStepVariableSessionConsumer
+    private sealed class ScriptProbe : Activity<ActivityUnit>
     {
         [ActivityInput(Key = "script")]
         public string? Script { get; set; }
 
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition<ActivityUnit>.Complete(ActivityUnit.Value));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(ActivityUnit.Value));
     }
 }

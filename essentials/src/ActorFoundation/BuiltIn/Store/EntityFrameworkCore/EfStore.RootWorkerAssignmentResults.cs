@@ -107,7 +107,7 @@ public sealed partial class EfStore
 
             var until = checked(now + ReceiptMs);
             if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "FoundationWorkerAssignments" SET "Slot" = NULL, "LeaseUntil" = NULL, "PendingResult" = NULL, "ReceiptUntil" = {until}, "ReceiptResult" = {digest}
+                UPDATE "elsa_engine_worker_assignment" SET "Slot" = NULL, "LeaseUntil" = NULL, "PendingResult" = NULL, "ReceiptUntil" = {until}, "ReceiptResult" = {digest}
                 WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
                     AND "Generation" = {job.Generation} AND "Attempt" = {Grant.Attempt} AND "ReceiptUntil" IS NULL
                 """, token) != 1) return false;
@@ -131,7 +131,7 @@ public sealed partial class EfStore
     private static Task<WorkerResultReceipt?> ReadWorkerResultReceiptAsync(KernelDb db, WorkerJobIdentity job, CancellationToken token) =>
         db.Database.SqlQuery<WorkerResultReceipt>($"""
             SELECT "Worker", "Attempt", "AttemptNumber", "Deadline", "OriginPartition", "OriginActor", "OriginCreation", "ReceiptUntil", "ReceiptResult"
-            FROM "FoundationWorkerAssignments"
+            FROM "elsa_engine_worker_assignment"
             WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
                 AND "Generation" = {job.Generation} AND "JobKey" = {DurableKeyJson.Write(job.Key)} AND "ReceiptUntil" IS NOT NULL
             """).SingleOrDefaultAsync(token);
@@ -147,7 +147,7 @@ public sealed partial class EfStore
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
         var key = DurableKeyJson.Write(job.Key);
         var removed = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "FoundationWorkerAssignments"
+            DELETE FROM "elsa_engine_worker_assignment"
             WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
                 AND "Generation" = {job.Generation} AND "JobKey" = {key} AND "ReceiptUntil" <= {now}
             """, token);
@@ -162,7 +162,7 @@ public sealed partial class EfStore
         await using var db = create();
         if (db.Database.IsSqlite() && !await ReadSqliteRootSnapshotAsync(db, now =>
             db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS(SELECT 1 FROM "FoundationWorkerAssignments"
+                SELECT EXISTS(SELECT 1 FROM "elsa_engine_worker_assignment"
                 WHERE "Tenant"={tenant} AND "ReceiptUntil"<={now}) AS "Value"
                 """).SingleAsync(token),token)) return 0;
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
@@ -170,17 +170,17 @@ public sealed partial class EfStore
         // SQLite uses the expiry index to select the page and rowid seeks to delete its rows.
         var count = db.Database.IsSqlite()
             ? await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "FoundationWorkerAssignments" NOT INDEXED WHERE "Tenant"={tenant} AND "ReceiptUntil"<={cutoff}
-                AND rowid IN (SELECT rowid FROM "FoundationWorkerAssignments"
+                DELETE FROM "elsa_engine_worker_assignment" NOT INDEXED WHERE "Tenant"={tenant} AND "ReceiptUntil"<={cutoff}
+                AND rowid IN (SELECT rowid FROM "elsa_engine_worker_assignment"
                 WHERE "Tenant"={tenant} AND "ReceiptUntil"<={cutoff} ORDER BY "ReceiptUntil" LIMIT {limit})
                 """,token)
             : await db.Database.ExecuteSqlInterpolatedAsync($"""
-                WITH candidates AS MATERIALIZED (SELECT locator AS ctid FROM (SELECT ctid AS locator FROM "FoundationWorkerAssignments"
+                WITH candidates AS MATERIALIZED (SELECT locator AS ctid FROM (SELECT ctid AS locator FROM "elsa_engine_worker_assignment"
                 WHERE "Tenant"={tenant} AND "ReceiptUntil"<={cutoff}
                 ORDER BY "ReceiptUntil" LIMIT 64) bounded LIMIT {limit}),
-                due AS MATERIALIZED (SELECT t.ctid FROM candidates c JOIN "FoundationWorkerAssignments" t ON t.ctid=c.ctid
+                due AS MATERIALIZED (SELECT t.ctid FROM candidates c JOIN "elsa_engine_worker_assignment" t ON t.ctid=c.ctid
                     FOR UPDATE OF t SKIP LOCKED)
-                DELETE FROM "FoundationWorkerAssignments" a USING due
+                DELETE FROM "elsa_engine_worker_assignment" a USING due
                 WHERE a.ctid=due.ctid AND a."Tenant"={tenant} AND a."ReceiptUntil"<={cutoff}
                 """,token);
         await tx.CommitAsync(token);

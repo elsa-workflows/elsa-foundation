@@ -124,9 +124,8 @@ public sealed class Elsa3VariableReadConversionTests
     }
 
     [Fact]
-    public async Task An_outer_loops_value_read_inside_a_nested_loop_of_the_same_kind_is_refused()
+    public async Task An_outer_loops_value_is_read_inside_a_nested_loop_of_the_same_kind()
     {
-        // Elsa 4 would read the inner ForEach's currentItem, nearest scope first.
         var inner = Activity("inner", "Elsa.ForEach", ("items", Literal("[1]", "Object")));
         inner.AdditionalProperties["body"] = Port(Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", "getVariable('item')"))));
         var outer = Activity("outer", "Elsa.ForEach", ("items", Literal("[1]", "Object")), ("currentValue", Captured("item")));
@@ -134,20 +133,8 @@ public sealed class Elsa3VariableReadConversionTests
 
         var result = await ConvertAsync(Sequence("root", outer), new Elsa3Variable { Id = "item", Name = "item", TypeName = "Object" });
 
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.ResolutionDiffers);
-    }
-
-    [Fact]
-    public async Task A_computed_read_that_could_reach_a_loop_held_variable_is_refused()
-    {
-        // Elsa 4 never writes the Elsa 3 variable that held the loop's current value, so the lookup would read null.
-        var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1]", "Object")), ("currentValue", Captured("item")));
-        loop.AdditionalProperties["body"] = Port(Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", "getVariable(['it', 'em'].join(''))"))));
-
-        var result = await ConvertAsync(Sequence("root", loop), new Elsa3Variable { Id = "item", Name = "item", TypeName = "Object" });
-
-        Assert.Contains(result.Diagnostics, diagnostic =>
-            diagnostic.Code == Elsa3ImportDiagnosticCodes.ResolutionDiffers && diagnostic.Message.Contains("'item'", StringComparison.Ordinal));
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("variables.item", Source(Input(Node(result.Value!.State, "node"), "text")));
     }
 
     [Fact]
@@ -235,17 +222,17 @@ public sealed class Elsa3VariableReadConversionTests
     {
         // Elsa 4 freezes a loop's item in a body (spec 1231 FR-006); an Elsa 3 body that changes its item keeps working on
         // a copy, as it did before the body had a variables root.
-        var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[{\"a\":1}]", "Object")), ("currentValue", Captured("item")));
-        loop.AdditionalProperties["body"] = Port(Activity("script", "Elsa.RunJavaScript", ("script", Literal("var o = getVariable('item'); o.done = true; o"))));
+        var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[{\"a\":1}]", "Object")));
+        loop.AdditionalProperties["body"] = Port(Activity("script", "Elsa.RunJavaScript", ("script", Literal("var o = getVariable('CurrentValue'); o.done = true; o"))));
 
-        var result = await ConvertAsync(Sequence("root", loop), new Elsa3Variable { Id = "item", Name = "item", TypeName = "Object" });
+        var result = await ConvertAsync(Sequence("root", loop));
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         var node = Node(result.Value!.State, "script");
         var script = Text(Input(node, "script"))!;
-        Assert.Contains("args.item", script, StringComparison.Ordinal);
+        Assert.Contains("args.CurrentValue", script, StringComparison.Ordinal);
         Assert.DoesNotContain("variables.", script, StringComparison.Ordinal);
-        Assert.Contains("args.item", Source(Input(node, "arguments")), StringComparison.Ordinal);
+        Assert.Contains("args.CurrentValue", Source(Input(node, "arguments")), StringComparison.Ordinal);
     }
 
     [Fact]

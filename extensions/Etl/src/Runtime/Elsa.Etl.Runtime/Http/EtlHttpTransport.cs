@@ -1,9 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
 using Elsa.Etl.Core;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Core.Types;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Runtime.Bindings;
 

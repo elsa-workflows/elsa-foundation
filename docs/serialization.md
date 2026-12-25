@@ -84,7 +84,7 @@ The guard also pins these semantic roles separately:
 | `ActivityExecutionInspectionView.WorkflowStateEffects` / `.WorkflowStateEffectReceipts`, `ActivityExecutionInspectionSummaryView.WorkflowStateEffects` / `.WorkflowStateEffectReceipts`, `StepWorkflowStateEffectReceipt` | Accepted-effect kinds and value-free evaluation attribution: engine attempt/time, transition and known kinds. Nested arbitrary data is not admitted by this classification. |
 | `WorkflowInstanceSummaryView.InstanceName` | Owned instance identity scalar, disclosed under the same sensitive-value permission as correlation identity. |
 | `WorkflowInstanceDetailsView.Outputs`, `WorkflowOutputView.Value` | A named map of owned output records; the member converter preserves authored output names and each record's data remains JSON. `WorkflowOutputView` is also an explicit owner-context root. |
-| `WorkflowInstanceDetailsView.Variables`, `WorkflowVariableView.Value` | A list of owned current-value records (spec 1266), ordered by variable name; each record's value is carried JSON, as an output's is, and is omitted when redacted or when the variable holds `null` or no value. |
+| `WorkflowInstanceDetailsView.Variables` / `.Inputs`, `WorkflowValueView.Value` | Lists of owned value records (spec 1266), ordered by name: the current workflow variables and the inputs the run was started with. Each record's value is carried JSON, as an output's is, and is omitted when redacted or when it is `null` or absent. |
 | `WeaverContextAttachment.Content`, `WeaverActionProposal.Operations[*]` | Detached JSON data. Proposal operation roots are objects. |
 | `WeaverStreamEvent.Payload` | Owned event protocol alternatives described by `WeaverSseJsonContext`; their nested carried data remains JSON. It is not an arbitrary workflow-data slot. |
 | `WeaverToolCallOutcome.Result` | The owned `WeaverToolResult` protocol projection; its payload data remains JSON. |
@@ -102,8 +102,8 @@ structural controls; shape inspection alone does not prove data passes through u
 
 Type identity is alias-based, everywhere. A workflow Variable/Input/Output persists its type as a
 `TypeReference { Alias, CollectionKind }` (plain data, serialized natively); the compiled-Type path
-(`TypeJsonConverter`) is alias-only too; and a CLR activity's construction descriptor is a
-`ClrActivityDescriptor { TypeAlias }`. Every alias resolves to a CLR type via `IWellKnownTypeRegistry`
+(`TypeJsonConverter`) is alias-only too. An activity is stored by its registered type key and version, never by a CLR
+type name. Every alias resolves to a CLR type via `IWellKnownTypeRegistry`
 under the shared `TypeAliasConvention` (a reserved bare alias for BCL primitives, otherwise the dotted
 `Type.FullName`). No persisted shape carries an assembly name or version — the former decomposed
 `TypeInformation` (namespace/assembly/version) has been removed, so a package bump never breaks

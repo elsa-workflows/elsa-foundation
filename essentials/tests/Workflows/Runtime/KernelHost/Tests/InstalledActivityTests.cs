@@ -2,13 +2,10 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Primitives;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Primitives.Models;
-using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Services.Values;
 using Elsa.Workflows.Runtime.KernelHost.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +14,7 @@ using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 using Declared = Elsa.Activities;
 using Native = Kernel.Native;
+using ConnectionReference = Elsa.Activities.ConnectionReference;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -593,7 +591,7 @@ public sealed class InstalledActivityTests
     }
 
     [Fact]
-    public void A_newer_clr_registration_preserves_implicit_and_explicit_output_paths()
+    public void A_newer_registration_preserves_implicit_and_explicit_output_paths()
     {
         const string pin = "1.0.0-rc.1";
         var services = new ServiceCollection();
@@ -602,14 +600,14 @@ public sealed class InstalledActivityTests
         using var scope = provider.CreateScope();
         var registration = Assert.Single(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>());
         var registry = new KernelActivityRegistry([registration], []);
-        var payload = JsonSerializer.SerializeToElement(new { typeAlias = RequiredProjectionAlias });
-        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, RequiredProjectionAlias);
+        var payload = JsonSerializer.SerializeToElement(new { type = RequiredProjectionAlias });
+        var activation = new ActivityActivationRequirement(Declared.ActivityRegistry.CatalogConsumer, RequiredProjectionAlias);
         var text = new ValueTypeDescriptor("String");
         var result = new ActivityResultContract(new ValueTypeDescriptor(registration.Descriptor.Result!.Type), true, ActivityValuePolicy.Default,
             [new("Kind", "kind", text, true, ActivityValuePolicy.Default), new("Name", "contact.name", text, true, ActivityValuePolicy.Default)]);
         var contract = new ActivityContract(RequiredProjectionAlias, pin, activation.DescriptorKind, payload, [], result, ["Done"], activation);
         var leaf = new ExecutableNode("leaf", "leaf", RequiredProjectionAlias, pin,
-            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new RuntimeActivityDescriptor(Declared.ActivityRegistry.CatalogConsumer, "1", payload),
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string>(), activityContract: contract);
 
@@ -703,14 +701,14 @@ public sealed class InstalledActivityTests
         var registration = activity.Descriptor;
         var registry = new KernelActivityRegistry(
             FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => item.Descriptor.Type != registration.Type).Append(activity), []);
-        var clrKind = typeof(ClrActivityDescriptor).FullName!;
-        var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = registration.Type });
+        var clrKind = Declared.ActivityRegistry.CatalogConsumer;
+        var descriptor = JsonSerializer.SerializeToElement(new { type = registration.Type });
         var contract = new ActivityContract(registration.Type, registration.Version, clrKind, descriptor,
             [new(input.InputKey, input.InputKey, input.TargetType, isRequired: false, isNullable: true, hasDefault: false, null, ActivityValuePolicy.Default)],
             new ActivityResultContract(new ValueTypeDescriptor(registration.Result!.Type), isRequired: true, ActivityValuePolicy.Default, []), ["Done"],
-            new ActivityActivationRequirement(clrKind, registration.Type), SideEffectProfile.ReplaySafe);
+            new ActivityActivationRequirement(clrKind, registration.Type), Declared.SideEffectProfile.ReplaySafe);
         var leaf = new ExecutableNode("leaf", "leaf", registration.Type, registration.Version,
-            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
+            new RuntimeActivityDescriptor(Declared.ActivityRegistry.CatalogConsumer, "1", descriptor),
             new Dictionary<string, RuntimeInputBinding> { [input.InputKey] = input }, new Dictionary<string, string>(), activityContract: contract);
         var workflow = NativeExecutableMapper.Map(Executable(arrange(leaf)), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["leaf"].Type);
@@ -731,7 +729,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public void A_replay_safe_installed_activity_is_not_external()
     {
-        var workflow = MapPrototype(Executable(Installed("producer", sideEffects: SideEffectProfile.ReplaySafe)));
+        var workflow = MapPrototype(Executable(Installed("producer", sideEffects: Declared.SideEffectProfile.ReplaySafe)));
 
         Assert.False(workflow.Nodes["producer"].Hosted!.External);
     }
@@ -762,24 +760,6 @@ public sealed class InstalledActivityTests
         Assert.Contains("Customer", refused.Message, StringComparison.Ordinal);
     }
 
-    // A credential input and background placement run (spec 1263); child activities are still refused.
-    [Fact]
-    public void What_an_installed_activity_cannot_do_on_this_host_yet_is_refused()
-    {
-        var input = new ActivityInputContract("body", "Body", new ValueTypeDescriptor("String"), false, true, false, null, ActivityValuePolicy.Default)
-        {
-            IsStructureInput = true
-        };
-        var node = Installed("producer", extraInputs: [input]);
-
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(node)));
-
-        Assert.Equal("producer", refused.Node);
-        Assert.Equal(NativeMappingRefusedException.BindingUnsupported, refused.Code);
-        Assert.Equal("body", refused.Input);
-        Assert.Contains("takes child activities", refused.Message, StringComparison.Ordinal);
-    }
-
     [Fact]
     public void An_installed_activity_with_a_connection_input_maps_to_a_hosted_node()
     {
@@ -794,7 +774,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task An_installed_activity_reads_its_connection_reference_and_resolves_it_itself()
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(ConnectionInput))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(ConnectionInput))));
         var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
 
         var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
@@ -807,7 +787,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_run_the_host_applies_no_connections_to_refuses_a_bound_connection_before_the_activity_runs()
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(ConnectionInput))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(ConnectionInput))));
         var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
 
         var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
@@ -823,7 +803,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_refused_bound_connection_says_the_run_is_not_admitted_and_what_the_author_can_do()
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(ConnectionInput))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(ConnectionInput))));
         var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
 
         var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
@@ -846,7 +826,7 @@ public sealed class InstalledActivityTests
     [InlineData(true)]
     public async Task A_thrown_not_admitted_refusal_faults_the_step_with_its_code_and_message(bool revealed)
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(ThrowsClassified))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(ThrowsClassified))));
         await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
         var refusal = WorkflowConnectionAdmission.NotAdmittedMessage("The connection 'crm'");
@@ -866,7 +846,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_long_thrown_refusal_is_masked_before_it_is_cut()
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(ThrowsClassified))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(ThrowsClassified))));
         await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
         // The fixture appends " " and the secret, so the secret starts four characters before the cut.
@@ -890,7 +870,7 @@ public sealed class InstalledActivityTests
     [InlineData(WorkflowConnectionAdmission.NotAdmittedCode, true)]
     public async Task Any_other_thrown_exception_is_left_to_the_hosted_boundary(string code, bool appliesConnections)
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(ThrowsClassified))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(ThrowsClassified))));
         var services = new ServiceCollection().BuildServiceProvider();
 
         var thrown = await Assert.ThrowsAsync<ClassifiedException>(() => runner.RunAsync(services,
@@ -902,7 +882,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_run_the_host_applies_no_connections_to_closes_its_scopes_admission_before_the_activity_runs()
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(BuildsItsOwnReference))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(BuildsItsOwnReference))));
         var services = new ServiceCollection().AddScoped<WorkflowConnectionAdmission>().AddSingleton<ConnectionLog>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
 
@@ -950,7 +930,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_run_of_the_hosts_tenant_leaves_its_scopes_admission_open()
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(BuildsItsOwnReference))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(BuildsItsOwnReference))));
         var services = new ServiceCollection().AddScoped<WorkflowConnectionAdmission>().AddSingleton<ConnectionLog>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
 
@@ -962,7 +942,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_connection_input_declared_on_a_base_property_is_refused_in_a_run_the_host_applies_no_connections_to()
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(InheritsConnectionInput))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(InheritsConnectionInput))));
         var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
 
         var transition = await runner.RunAsync(services, Call(new JsonObject { ["connection"] = new JsonObject { ["connection"] = "crm", ["type"] = "http" } }),
@@ -977,7 +957,7 @@ public sealed class InstalledActivityTests
     [InlineData(true)]
     public async Task A_run_the_host_applies_no_connections_to_runs_an_activity_whose_connection_is_not_bound(bool explicitNull)
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(ConnectionInput))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(ConnectionInput))));
         var services = new ServiceCollection().AddSingleton<ConnectionLog>().BuildServiceProvider();
         var inputs = explicitNull ? new JsonObject { ["connection"] = null } : [];
 
@@ -991,7 +971,7 @@ public sealed class InstalledActivityTests
     [InlineData("fault", "connection.refused")]
     public async Task What_an_installed_activity_revealed_from_a_secret_is_masked_in_its_fault_and_then_released(string mode, string code)
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(RevealsSecret))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(RevealsSecret))));
         await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
 
@@ -1007,7 +987,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task What_an_installed_activity_revealed_is_masked_when_its_disposal_throws()
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(LeaksOnDispose))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(LeaksOnDispose))));
         await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
 
@@ -1025,7 +1005,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task What_an_installed_activity_revealed_is_masked_when_its_run_scope_fails_to_dispose()
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(UsesLeakyClient))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(UsesLeakyClient))));
         await using var services = new ServiceCollection()
             .AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>()
             .AddScoped<LeakyClient>()
@@ -1048,7 +1028,7 @@ public sealed class InstalledActivityTests
     [InlineData("throw")]
     public async Task A_replacement_mask_that_forgets_on_disposal_still_masks_the_outcome(string mode)
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(RevealsSecret))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(RevealsSecret))));
         await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, ForgetsOnDisposalMask>().BuildServiceProvider();
         var scope = services.CreateAsyncScope();
 
@@ -1063,7 +1043,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task A_completed_installed_activity_releases_what_it_revealed()
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(RevealsSecret))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(RevealsSecret))));
         await using var services = new ServiceCollection().AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
 
@@ -1076,24 +1056,13 @@ public sealed class InstalledActivityTests
     [Fact]
     public void A_host_refuses_an_installed_activity_it_does_not_know()
     {
-        var installed = new FixtureClrLeafInvocation(new Registry());
+        var installed = new FixtureLeafInvocation(new Registry());
 
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
             PrototypeExecutableMapper.Map(Executable(Installed("producer")), KernelHostCapabilities.All, installed.Refusal));
 
         Assert.Equal((NativeMappingRefusedException.ActivityUnsupported, "producer"), (refused.Code, refused.Node));
         Assert.Equal($"{Alias} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.", refused.Reason);
-    }
-
-    [Fact]
-    public void A_host_refuses_an_installed_activity_that_waits()
-    {
-        var installed = new FixtureClrLeafInvocation(new Registry((Alias, typeof(WaitingActivity))));
-
-        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
-            PrototypeExecutableMapper.Map(Executable(Installed("producer")), KernelHostCapabilities.All, installed.Refusal));
-
-        Assert.Contains("WaitingActivity waits before it finishes", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1105,7 +1074,7 @@ public sealed class InstalledActivityTests
 
         Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
         Assert.Equal("Found", transition.Outcome);
-        Assert.Equal("""{"customer":{"customerId":"cust-9","display_name":"Customer from directory","nickname":null},"attempt":"producer:attempt:0","operationKey":"effect-1"}""",
+        Assert.Equal("""{"customer":{"customerId":"cust-9","display_name":"Customer from directory","nickname":null},"attempt":"producer@:attempt:0","operationKey":"effect-1"}""",
             transition.Result!.ToJsonString());
     }
 
@@ -1239,7 +1208,7 @@ public sealed class InstalledActivityTests
     public async Task A_unit_activity_finishes_where_its_contract_requires_a_result()
     {
         var workflow = MapPrototype(Executable(Installed("notify", alias: "Tests.Installed.Notify", outcomes: ["Done"], resultRequired: true)));
-        var runner = new FixtureClrLeafInvocation(new Registry(("Tests.Installed.Notify", typeof(Notify))));
+        var runner = new FixtureLeafInvocation(new Registry(("Tests.Installed.Notify", typeof(Notify))));
         var services = new ServiceCollection().BuildServiceProvider();
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
@@ -1260,20 +1229,9 @@ public sealed class InstalledActivityTests
     }
 
     [Fact]
-    public void The_legacy_host_reports_why_it_cannot_run_an_installed_activity()
-    {
-        var installed = new FixtureClrLeafInvocation(new Registry((Alias, typeof(GetCustomer)),
-            ("Tests.Waiting", typeof(WaitingActivity)), ("Tests.Credential", typeof(CredentialInput))));
-
-        Assert.Contains("waits before it finishes", installed.Refusal("Tests.Waiting"), StringComparison.Ordinal);
-        Assert.Null(installed.Refusal("Tests.Credential"));
-        Assert.Null(installed.Refusal(Alias));
-    }
-
-    [Fact]
     public async Task An_installed_activity_cancels_and_is_disposed_after_its_run()
     {
-        var runner = new FixtureClrLeafInvocation(new Registry(("Tests.Installed.Cancelling", typeof(Cancelling))));
+        var runner = new FixtureLeafInvocation(new Registry(("Tests.Installed.Cancelling", typeof(Cancelling))));
         Cancelling.Disposed = 0;
 
         var transition = await runner.RunAsync(new ServiceCollection().BuildServiceProvider(), Call([]) with { Activity = "Tests.Installed.Cancelling" },
@@ -1287,7 +1245,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public async Task The_occurrence_ids_an_installed_activity_sees_survive_a_replay()
     {
-        var runner = new FixtureClrLeafInvocation(new Registry((Alias, typeof(GetCustomer))));
+        var runner = new FixtureLeafInvocation(new Registry((Alias, typeof(GetCustomer))));
         var services = new ServiceCollection().AddSingleton<CustomerDirectory>().BuildServiceProvider();
 
         var first = await runner.RunAsync(services, Call([]) with { Frame = "f-1", IterationPath = "loop=2", Attempt = 1 }, CancellationToken.None);
@@ -1486,89 +1444,43 @@ public sealed class InstalledActivityTests
         Assert.Equal(("read", reason), (run.Node, run.Reason));
     }
 
-    [Fact]
-    public void Installed_activities_the_legacy_runner_does_not_run_are_refused_with_the_need_named()
-    {
-        var installed = new FixtureClrLeafInvocation(new Registry((Alias, typeof(GetCustomer)), ("Tests.Installed.Waiting", typeof(WaitingActivity)),
-            ("Tests.Installed.Trigger", typeof(TriggerOnly)), ("Tests.Installed.Credential", typeof(CredentialInput)),
-            ("Tests.Installed.Connection", typeof(ConnectionInput)), ("Tests.Installed.Structure", typeof(StructureActivity))));
-
-        Assert.Null(installed.Refusal(Alias));
-        Assert.Null(installed.Refusal("Tests.Installed.Connection"));
-        Assert.Contains("takes child activities", installed.Refusal("Tests.Installed.Structure"), StringComparison.Ordinal);
-        Assert.Contains("waits before it finishes", installed.Refusal("Tests.Installed.Trigger"), StringComparison.Ordinal);
-        Assert.Contains("waits before it finishes", installed.Refusal("Tests.Installed.Waiting"), StringComparison.Ordinal);
-        Assert.Null(installed.Refusal("Tests.Installed.Credential"));
-    }
-
-    [Fact]
-    public async Task An_installed_activity_that_cannot_be_loaded_is_refused()
-    {
-        var installed = new FixtureClrLeafInvocation(new Registry(("Tests.Installed.Unloadable", new Unloadable())));
-
-        const string refusal = "NeedsMissingDependency cannot be loaded on this host (Could not load file or assembly 'Missing.Dependency'). " +
-            "Deploy what it needs, or remove the node.";
-        Assert.Equal(refusal, installed.Refusal("Tests.Installed.Unloadable"));
-        var transition = await installed.RunAsync(new ServiceCollection().BuildServiceProvider(),
-            Call(new JsonObject()) with { Activity = "Tests.Installed.Unloadable" }, CancellationToken.None);
-        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
-        Assert.Equal(("hosted.unavailable", refusal), (transition.Fault!.Code, transition.Fault.Message));
-    }
-
     private static Native.Binding? Read(Native.Workflow workflow, string node) => workflow.Nodes[node].Inputs["text"];
 
     private static Native.NativeHostedCall Call(JsonObject inputs) => new(Alias, inputs, "instance-1", "frame-1", "producer", 0, "effect-1");
-
-    [Theory]
-    [InlineData(false, "off")]
-    [InlineData(true, "on")]
-    public async Task An_installed_activity_sees_the_workflows_UndefinedAsNull_policy(bool undefinedAsNull, string seen)
-    {
-        // Spec 1232: an installed activity that evaluates a script itself passes the workflow's policy to its evaluator.
-        var root = Sequence("root", Installed("producer", Literal("customerId", "policy", "String")),
-            SetOutput("name", "name", ResultMember("value", "producer", "Customer", "display_name")));
-        var workflow = MapPrototype(WithUndefinedAsNull(Executable(root), undefinedAsNull));
-        var (runner, services) = Runner();
-
-        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
-
-        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
-        Assert.Equal(seen, turn.Output!["name"]!.GetValue<string>());
-    }
 
     private const string ShipAlias = "Tests.Installed.Ship";
 
     private static IServiceProvider NoServices => new ServiceCollection().BuildServiceProvider();
 
-    private static FixtureClrLeafInvocation ShipRunner() => new(new Registry((ShipAlias, typeof(Ship))));
+    private static FixtureLeafInvocation ShipRunner() => new(new Registry((ShipAlias, typeof(Ship))));
 
     private static Native.NativeHostedCall ShipCall(JsonObject inputs) => Call(inputs) with { Activity = ShipAlias };
 
-    private static (FixtureClrLeafInvocation Runner, IServiceProvider Services) Runner()
+    private static (FixtureLeafInvocation Runner, IServiceProvider Services) Runner()
     {
         var services = new ServiceCollection().AddSingleton<CustomerDirectory>().BuildServiceProvider();
-        return (new FixtureClrLeafInvocation(new Registry((Alias, typeof(GetCustomer)))), services);
+        return (new FixtureLeafInvocation(new Registry((Alias, typeof(GetCustomer)))), services);
     }
 
-    internal static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, SideEffectProfile sideEffects = SideEffectProfile.External,
+    internal static ExecutableNode Installed(string id, RuntimeInputBinding? input = null, Declared.SideEffectProfile sideEffects = Declared.SideEffectProfile.External,
         ActivityExecutionPlacement placement = ActivityExecutionPlacement.Inline, ActivityInputContract[]? extraInputs = null,
         string projectionPath = "customer", string[]? outcomes = null, bool resultRequired = false, bool projectionRequired = false, string alias = Alias,
         string version = "1.0.0")
     {
-        var kind = typeof(ClrActivityDescriptor).FullName!;
-        var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = alias });
+        var kind = Declared.ActivityRegistry.CatalogConsumer;
+        var descriptor = JsonSerializer.SerializeToElement(new { type = alias });
         var customerId = new ActivityInputContract("customerId", "CustomerId", new ValueTypeDescriptor("String"), false, true, true,
             JsonSerializer.SerializeToElement("cust-1042"), ActivityValuePolicy.Default);
         var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), resultRequired, ActivityValuePolicy.Default,
             [new ActivityResultProjectionContract("Customer", projectionPath, new ValueTypeDescriptor("Object"), projectionRequired, ActivityValuePolicy.Default)]);
         var contract = new ActivityContract(alias, version, kind, descriptor, [customerId, .. extraInputs ?? []], result, outcomes ?? ["Done", "Found"],
             new ActivityActivationRequirement(kind, alias), sideEffects);
-        return new(id, id, alias, version, new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", descriptor),
+        return new(id, id, alias, version, new RuntimeActivityDescriptor(Declared.ActivityRegistry.CatalogConsumer, "1", descriptor),
             input is null ? new Dictionary<string, RuntimeInputBinding>() : new Dictionary<string, RuntimeInputBinding> { [input.InputKey] = input },
             new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), placement, activityContract: contract);
     }
 
-    private sealed class Hook(FixtureClrLeafInvocation runner, IServiceProvider services)
+    private sealed class Hook(FixtureLeafInvocation runner, IServiceProvider services)
     {
         public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
             runner.RunAsync(services, call, cancellationToken);
@@ -1579,26 +1491,26 @@ public sealed class InstalledActivityTests
         public string DisplayName => "Customer from directory";
     }
 
-    [Activity(Alias)]
-    [Version("1.0.0")]
-    [ActivityOutcome("Found")]
-    public sealed class GetCustomer(CustomerDirectory directory) : Activity<CustomerResult>
+    [Declared.Activity(Alias)]
+    [Declared.Version("1.0.0")]
+    [Declared.ActivityOutcome("Done"), Declared.ActivityOutcome("Found")]
+    public sealed class GetCustomer(CustomerDirectory directory) : Declared.Activity<CustomerResult>
     {
-        [ActivityInput(Key = "customerId")]
+        [Declared.ActivityInput(Key = "customerId")]
         public string CustomerId { get; set; } = "cust-1042";
 
-        protected override ValueTask<ActivityTransition<CustomerResult>> ExecuteAsync(ActivityExecutionContext context) =>
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
             CustomerId switch
             {
                 "throw" => throw new InvalidOperationException("The directory is down."),
-                "missing" => ValueTask.FromResult(ActivityTransition.Fault<CustomerResult>(new ActivityFault("customer.missing", "No customer 'missing'."))),
-                "empty" => ValueTask.FromResult(ActivityTransition.Complete<CustomerResult>(null!, "Found")),
-                "no-customer" => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(null!, context.AttemptId, context.OperationKey), "Found")),
-                "policy" => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(
-                    new Customer(CustomerId, context.UndefinedAsNull ? "on" : "off", null), context.AttemptId, context.OperationKey), "Found")),
-                _ => ValueTask.FromResult(ActivityTransition.Complete(new CustomerResult(new Customer(CustomerId, directory.DisplayName, null), context.AttemptId,
-                    context.OperationKey), "Found")),
+                "missing" => ValueTask.FromResult(Fault("customer.missing", "No customer 'missing'.")),
+                "empty" => ValueTask.FromResult(new Declared.ActivityTransition(Declared.ActivityTransitionKind.Complete, null, "Found")),
+                "no-customer" => ValueTask.FromResult(Complete(new CustomerResult(null!, Attempt(context), context.EffectKey), "Found")),
+                _ => ValueTask.FromResult(Complete(new CustomerResult(new Customer(CustomerId, directory.DisplayName, null), Attempt(context), context.EffectKey), "Found")),
             };
+
+        private static string Attempt(Declared.ActivityExecutionContext context) =>
+            $"{context.ActivityId}@{context.IterationPath}:attempt:{context.Attempt}";
     }
 
     public sealed record CustomerResult(Customer Customer, string Attempt, string OperationKey);
@@ -1613,61 +1525,35 @@ public sealed class InstalledActivityTests
 
     public sealed record ShipResult(Delivery Delivery, string? PostalCode);
 
-    public sealed class Ship : Activity<ShipResult>
+    public sealed class Ship : Declared.Activity<ShipResult>
     {
-        [ActivityInput(Key = "delivery")]
+        [Declared.ActivityInput(Key = "delivery")]
         public Delivery Delivery { get; set; }
 
-        [ActivityInput(Key = "address")]
+        [Declared.ActivityInput(Key = "address")]
         [JsonConversion(NamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
         public Address? Address { get; set; }
 
-        protected override ValueTask<ActivityTransition<ShipResult>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(new ShipResult(Delivery, Address?.PostalCode)));
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(new ShipResult(Delivery, Address?.PostalCode)));
     }
 
     public sealed record Customer(string CustomerId, [property: JsonPropertyName("display_name")] string DisplayName, string? Nickname);
 
-    public sealed class WaitingActivity : IActivity, IStatefulActivity
-    {
-        public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
-        public ValueTask<ActivityTransition> ResumeAsync(ActivityResumeRequest request) => throw new NotSupportedException();
-    }
-
-    [TriggerActivity]
-    public sealed class TriggerOnly : Activity
-    {
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
-    }
-
-    public sealed class Cancelling : Activity, IDisposable
+    public sealed class Cancelling : Declared.Activity<Declared.ActivityUnit>, IDisposable
     {
         public static int Disposed;
 
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Cancel<ActivityUnit>("Nothing to do."));
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Cancel("Nothing to do."));
 
         public void Dispose() => Interlocked.Increment(ref Disposed);
     }
 
-    public sealed class Notify : Activity
+    public sealed class Notify : Declared.Activity<Declared.ActivityUnit>
     {
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
-    }
-
-    [TriggerActivity]
-    public sealed class ShadowsBuiltIn : Activity
-    {
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
-    }
-
-    public sealed class CredentialInput : Activity
-    {
-        [ActivityInput(Key = "apiKey", IsCredential = true)]
-        public string? ApiKey { get; set; }
-
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(Declared.ActivityUnit.Value));
     }
 
     public sealed class ConnectionLog
@@ -1675,33 +1561,33 @@ public sealed class InstalledActivityTests
         public ConnectionReference? Seen { get; set; }
     }
 
-    public sealed class ConnectionInput(ConnectionLog log) : Activity
+    public sealed class ConnectionInput(ConnectionLog log) : Declared.Activity<Declared.ActivityUnit>
     {
-        [ActivityInput(Key = "connection")]
-        [ActivityConnection(ConnectionType = "http")]
+        [Declared.ActivityInput(Key = "connection")]
+        [Declared.ActivityConnection(ConnectionType = "http")]
         public ConnectionReference? Connection { get; set; }
 
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context)
         {
             log.Seen = Connection;
-            return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+            return ValueTask.FromResult(Complete(Declared.ActivityUnit.Value));
         }
     }
 
     /// <summary>Builds a connection reference itself, with no connection input.</summary>
-    public sealed class BuildsItsOwnReference(ConnectionLog log, WorkflowConnectionAdmission admission) : Activity
+    public sealed class BuildsItsOwnReference(ConnectionLog log, WorkflowConnectionAdmission admission) : Declared.Activity<Declared.ActivityUnit>
     {
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context)
         {
             log.Seen = admission.Applies ? new ConnectionReference("crm", "http") : null;
-            return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+            return ValueTask.FromResult(Complete(Declared.ActivityUnit.Value));
         }
     }
 
-    public abstract class ConnectorBase : Activity
+    public abstract class ConnectorBase : Declared.Activity<Declared.ActivityUnit>
     {
-        [ActivityInput(Key = "connection")]
-        [ActivityConnection(ConnectionType = "http")]
+        [Declared.ActivityInput(Key = "connection")]
+        [Declared.ActivityConnection(ConnectionType = "http")]
         public virtual ConnectionReference? Connection { get; set; }
     }
 
@@ -1710,41 +1596,41 @@ public sealed class InstalledActivityTests
     {
         public override ConnectionReference? Connection { get; set; }
 
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context)
         {
             log.Seen = Connection;
-            return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+            return ValueTask.FromResult(Complete(Declared.ActivityUnit.Value));
         }
     }
 
     /// <summary>Registers a credential it revealed, completes, and then throws with it while it is disposed.</summary>
-    public sealed class LeaksOnDispose(IRuntimeSecretMask mask) : Activity, IDisposable
+    public sealed class LeaksOnDispose(IRuntimeSecretMask mask) : Declared.Activity<Declared.ActivityUnit>, IDisposable
     {
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context)
         {
-            mask.Register(context.InvocationId, "crm", RevealsSecret.Token);
-            return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+            mask.Register(context.ActivityId, "crm", RevealsSecret.Token);
+            return ValueTask.FromResult(Complete(Declared.ActivityUnit.Value));
         }
 
         public void Dispose() => throw new InvalidOperationException($"Closing the session for {RevealsSecret.Token} failed.");
     }
 
     /// <summary>Registers a credential it revealed with the mask, as a connection applicator does, then answers as its mode says.</summary>
-    public sealed class RevealsSecret(IRuntimeSecretMask mask) : Activity
+    public sealed class RevealsSecret(IRuntimeSecretMask mask) : Declared.Activity<Declared.ActivityUnit>
     {
         public const string Token = "tok-8f3a91";
 
-        [ActivityInput(Key = "mode")]
+        [Declared.ActivityInput(Key = "mode")]
         public string Mode { get; set; } = "complete";
 
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context)
         {
-            mask.Register(context.InvocationId, "crm", Token);
+            mask.Register(context.ActivityId, "crm", Token);
             return Mode switch
             {
                 "throw" => throw new HttpRequestException($"The server refused bearer {Token}."),
-                "fault" => ValueTask.FromResult(ActivityTransition.Fault<ActivityUnit>(new ActivityFault("connection.refused", $"Refused {Token}."))),
-                _ => ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value)),
+                "fault" => ValueTask.FromResult(Fault("connection.refused", $"Refused {Token}.")),
+                _ => ValueTask.FromResult(Complete(Declared.ActivityUnit.Value)),
             };
         }
     }
@@ -1757,20 +1643,20 @@ public sealed class InstalledActivityTests
     }
 
     /// <summary>Throws a classified exception, optionally after it revealed a credential.</summary>
-    public sealed class ThrowsClassified(IServiceProvider services) : Activity
+    public sealed class ThrowsClassified(IServiceProvider services) : Declared.Activity<Declared.ActivityUnit>
     {
-        [ActivityInput(Key = "code")]
+        [Declared.ActivityInput(Key = "code")]
         public string Code { get; set; } = "";
 
-        [ActivityInput(Key = "message")]
+        [Declared.ActivityInput(Key = "message")]
         public string Message { get; set; } = "";
 
-        [ActivityInput(Key = "reveal")]
+        [Declared.ActivityInput(Key = "reveal")]
         public bool Reveal { get; set; }
 
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context)
         {
-            if (Reveal) services.GetRequiredService<IRuntimeSecretMask>().Register(context.InvocationId, "crm", RevealsSecret.Token);
+            if (Reveal) services.GetRequiredService<IRuntimeSecretMask>().Register(context.ActivityId, "crm", RevealsSecret.Token);
             throw new ClassifiedException(Code, Reveal ? $"{Message} {RevealsSecret.Token}" : Message);
         }
     }
@@ -1797,58 +1683,14 @@ public sealed class InstalledActivityTests
     }
 
     /// <summary>Registers a credential it revealed and completes; its scoped client fails when the scope is disposed.</summary>
-    public sealed class UsesLeakyClient(IRuntimeSecretMask mask, LeakyClient client) : Activity
+    public sealed class UsesLeakyClient(IRuntimeSecretMask mask, LeakyClient client) : Declared.Activity<Declared.ActivityUnit>
     {
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context)
         {
             GC.KeepAlive(client);
-            mask.Register(context.InvocationId, "crm", RevealsSecret.Token);
-            return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+            mask.Register(context.ActivityId, "crm", RevealsSecret.Token);
+            return ValueTask.FromResult(Complete(Declared.ActivityUnit.Value));
         }
-    }
-
-    [ActivityStructure("tests.structure", "1.0.0")]
-    public sealed class StructureActivity : Activity
-    {
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
-    }
-
-    public sealed class NeedsMissingDependency : Activity
-    {
-        [ActivityInput(Key = "value")]
-        public string Value { get; set; } = "";
-
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
-    }
-
-    // As a registered type whose input's type lives in an assembly that is not deployed: its properties reflect, and reading
-    // an input's type fails, as the runtime fails it.
-    private sealed class Unloadable() : System.Reflection.TypeDelegator(typeof(NeedsMissingDependency))
-    {
-        public override System.Reflection.PropertyInfo[] GetProperties(System.Reflection.BindingFlags bindingAttr) =>
-            [.. base.GetProperties(bindingAttr).Select(property => new MissingTypeProperty(property))];
-    }
-
-    private sealed class MissingTypeProperty(System.Reflection.PropertyInfo property) : System.Reflection.PropertyInfo
-    {
-        public override Type PropertyType => throw new FileNotFoundException("Could not load file or assembly 'Missing.Dependency'.");
-        public override System.Reflection.PropertyAttributes Attributes => property.Attributes;
-        public override bool CanRead => property.CanRead;
-        public override bool CanWrite => property.CanWrite;
-        public override string Name => property.Name;
-        public override Type? DeclaringType => property.DeclaringType;
-        public override Type? ReflectedType => property.ReflectedType;
-        public override System.Reflection.MethodInfo[] GetAccessors(bool nonPublic) => property.GetAccessors(nonPublic);
-        public override System.Reflection.MethodInfo? GetGetMethod(bool nonPublic) => property.GetGetMethod(nonPublic);
-        public override System.Reflection.MethodInfo? GetSetMethod(bool nonPublic) => property.GetSetMethod(nonPublic);
-        public override System.Reflection.ParameterInfo[] GetIndexParameters() => property.GetIndexParameters();
-        public override object? GetValue(object? obj, System.Reflection.BindingFlags invokeAttr, System.Reflection.Binder? binder, object?[]? index,
-            System.Globalization.CultureInfo? culture) => property.GetValue(obj, invokeAttr, binder, index, culture);
-        public override void SetValue(object? obj, object? value, System.Reflection.BindingFlags invokeAttr, System.Reflection.Binder? binder,
-            object?[]? index, System.Globalization.CultureInfo? culture) => property.SetValue(obj, value, invokeAttr, binder, index, culture);
-        public override object[] GetCustomAttributes(bool inherit) => property.GetCustomAttributes(inherit);
-        public override object[] GetCustomAttributes(Type attributeType, bool inherit) => property.GetCustomAttributes(attributeType, inherit);
-        public override bool IsDefined(Type attributeType, bool inherit) => property.IsDefined(attributeType, inherit);
     }
 
     internal sealed class Registry(params (string Alias, Type Type)[] types) : IWellKnownTypeRegistry

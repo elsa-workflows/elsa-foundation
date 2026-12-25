@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Workflows.Runtime;
@@ -18,16 +17,12 @@ public sealed class ActorDecisionRunner(
     ICurrentSubjectPermissionAuthorizer authorization,
     IDecisionEvaluator evaluator)
 {
-    private static readonly JsonSerializerOptions InputJson = new(JsonBaseline.Options)
-    {
-        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
-        MaxDepth = 8
-    };
-    internal async ValueTask<DecisionRunResult> EvaluateAsync(IActivityInvocationIdentity identity,
-        string selection, JsonObject? input, int operationBudget, CancellationToken cancellationToken)
+    /// <summary>Returns the evaluation, or the reason why the decision cannot be evaluated for this invocation.</summary>
+    internal async ValueTask<(DecisionEvaluation? Evaluation, ActivityFault? Refusal)> EvaluateAsync(ActivityInvocationIdentity? identity,
+        string selection, IReadOnlyDictionary<string, DecisionValue> inputs, int operationBudget, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (identity.Current is not { } invocation)
+        if (identity is not { } invocation)
             return Refuse("decisions.authority-unavailable", "This decision requires an authenticated workflow start and an exact executable.");
         if (access.Current is not { AccessPolicy: Elsa.Persistence.Core.Models.PersistenceAccessPolicy.Ordinary,
                 AcrossScopes: false, Scope.Value: var tenant } || tenant != invocation.TenantId)
@@ -56,25 +51,14 @@ public sealed class ActorDecisionRunner(
 
         if (pin.RequiresInputVerification(node))
             return Refuse("decisions.republish-required", "Republish the workflow to verify the decision input sources.");
-        Dictionary<string, DecisionValue>? inputs;
-        try { inputs = (input ?? new JsonObject()).Deserialize<Dictionary<string, DecisionValue>>(InputJson); }
-        catch (JsonException) { return InvalidInputs(); }
-        if (inputs is null || inputs.Values.Any(value => value is null))
-            return InvalidInputs();
 
-        var result = evaluator.Evaluate(pin.Artifact, inputs, operationBudget, cancellationToken);
+        var evaluation = evaluator.Evaluate(pin.Artifact, inputs, operationBudget, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var outcome = result.Status switch { "Success" => "Done", "NoMatch" => "NoMatch", "Cancelled" => "Cancelled", _ => "Refused" };
-        return new(outcome, JsonSerializer.SerializeToNode(result, JsonBaseline.Options));
+        return (evaluation, null);
     }
 
-    private static DecisionRunResult InvalidPin() =>
+    private static (DecisionEvaluation?, ActivityFault?) InvalidPin() =>
         Refuse("decisions.invalid-pin", "The exact published decision or execution scope could not be verified.");
 
-    private static DecisionRunResult InvalidInputs() =>
-        Refuse("decisions.inputs-invalid", "Decision inputs must use the declared typed decision values.");
-
-    private static DecisionRunResult Refuse(string code, string message) => new("Refused", null, new(code, message));
+    private static (DecisionEvaluation?, ActivityFault?) Refuse(string code, string message) => (null, new(code, message));
 }
-
-internal sealed record DecisionRunResult(string Outcome, JsonNode? Value, ActivityFault? Fault = null);

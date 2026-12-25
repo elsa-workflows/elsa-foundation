@@ -8,7 +8,7 @@ public sealed partial class EfStore
     internal const string ParkDeleting = "deleting";
 
     internal static string ParkResolutionSql(string row) => $"""
-        CASE {row}."FoundationParkClearingKind" WHEN '{Kinds.Terminate}' THEN '{ParkTerminating}' WHEN '{Kinds.Delete}' THEN '{ParkDeleting}' END
+        CASE {row}."ParkClearingKind" WHEN '{Kinds.Terminate}' THEN '{ParkTerminating}' WHEN '{Kinds.Delete}' THEN '{ParkDeleting}' END
         """;
 
     internal static string? ParkResolutionFor(string? kind) => kind switch

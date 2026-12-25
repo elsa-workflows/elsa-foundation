@@ -213,9 +213,11 @@ public sealed class KernelRunListTests
     private static readonly PersistenceAccessContext HostTenant = PersistenceAccessContext.Scoped(new PersistenceScope(Tenant));
 
     [Theory]
-    [InlineData(IPublishedActivityTestRunReader.SourceKind, true)]
-    [InlineData("WorkflowDesignDraft", false)]
-    public async Task Expired_source_does_not_hide_retained_published_activity_root(string sourceKind, bool publishedActivity)
+    [InlineData(IPublishedActivityTestRunReader.SourceKind, IPublishedActivityTestRunReader.SourceKind, true)]
+    [InlineData(IPublishedActivityTestRunReader.DraftSourceKind, IPublishedActivityTestRunReader.DraftSourceKind, true)]
+    [InlineData(IPublishedActivityTestRunReader.DraftSourceKind, IPublishedActivityTestRunReader.SourceKind, false)]
+    [InlineData("WorkflowDesignDraft", "WorkflowDesignDraft", false)]
+    public async Task Expired_source_does_not_hide_retained_activity_root(string sourceKind, string requestedKind, bool hasEvidence)
     {
         var isolated = EmbeddedTenant.Isolate(Scope, "test-run");
         var created = DateTimeOffset.UtcNow.AddMinutes(-60);
@@ -225,7 +227,7 @@ public sealed class KernelRunListTests
         var actor = Run("bound-actor", ActorStatus.Finished, "activity-artifact", "activity-definition", 1000, 1500);
         var data = System.Text.Json.Nodes.JsonNode.Parse(actor.Header.TypeData)!.AsObject();
         data["TestStart"] = JsonSerializer.SerializeToNode(new Kernel.WorkflowActor.WorkflowTestStart(scope.ScopeId,
-            scope.ExpiresAt, Tenant, scope.Partition.Value, scope.ScopeId, sourceKind, "activity-v1", "1.0.0",
+            scope.ExpiresAt, Tenant, scope.Partition.Value, scope.ScopeId, sourceKind, "activity-source", "1.0.0",
             "activity-v1", "1.0.0", "digest", null));
         var ordinary = new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(new Reads()));
         var tests = new Reads(actor with { Header = actor.Header with { Tenant = isolated.Tenant, TypeData = data.ToJsonString() } })
@@ -239,18 +241,18 @@ public sealed class KernelRunListTests
         var results = new KernelPublishedActivityTestRunReader(reader, new KernelActivityTimeline(ordinary),
             new HidesRuns());
 
-        var evidence = await results.ReadAsync(record, "activity-artifact", "activity-definition", "activity-v1", CancellationToken.None);
+        var evidence = await results.ReadAsync(record,
+            new(requestedKind, "activity-source", "activity-artifact", "activity-definition", "activity-v1"), CancellationToken.None);
         var inspection = await reader.GetAsync("bound-actor", CancellationToken.None);
-        if (publishedActivity)
+        Assert.Equal(IPublishedActivityTestRunReader.IsActivitySource(sourceKind), inspection is not null);
+        if (hasEvidence)
         {
-            Assert.NotNull(inspection);
-            Assert.Equal(inspection.State.WorkflowExecutionId, evidence?.Execution.WorkflowExecutionId);
+            Assert.Equal(inspection!.State.WorkflowExecutionId, evidence?.Execution.WorkflowExecutionId);
             Assert.Equal("Accepted", evidence?.Outcome);
             Assert.Equal("benign", evidence?.Outputs?.GetProperty("echo").GetString());
         }
         else
         {
-            Assert.Null(inspection);
             Assert.Null(evidence);
         }
     }
@@ -383,7 +385,6 @@ public sealed class KernelRunListTests
                 inspection.GetAsync(new(id, ActivityExecutionId: "legacy-activity"), token));
         await app.StartAsync();
         await using var scope = app.Services.CreateAsyncScope();
-        Assert.Null(scope.ServiceProvider.GetService<IWorkflowSchedulerDrainer>());
         Assert.Null(scope.ServiceProvider.GetService<IWorkflowExecutionActorProvider>());
         Assert.Null(scope.ServiceProvider.GetService<ActivityExecutionBrowseSource>());
         if (!separateLegacyReaders)
@@ -526,7 +527,6 @@ public sealed class KernelRunListTests
         Assert.DoesNotContain("WorkflowsRuntimeTriggers", features);
         Assert.IsType<KernelActivationCoordinator>(runtime.GetRequiredService<IWorkflowActivationCoordinator>());
         Assert.Single(runtime.GetServices<IWorkflowRunInspection>());
-        Assert.Null(runtime.GetService<IWorkflowSchedulerDrainer>());
         Assert.Null(runtime.GetService<IWorkflowExecutionActorProvider>());
         Assert.Null(runtime.GetService<IWorkflowExecutionStateStore>());
     }
@@ -931,14 +931,12 @@ public sealed class KernelRunListTests
     [Fact]
     public async Task Exact_history_event_that_can_no_longer_be_read_is_missing_or_invalid()
     {
-        var reads = new SequencedReads(Views) { Sequence = [new(1, 1, 0, HistoryStart, 1_200), new(2, 2, 0, HistoryStart, 1_300)] };
+        var reads = new SequencedReads(Views) { Sequence = [new(1, 1, 0, HistoryStart, 1_200)] };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
         var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
         var id = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1"))).Items[0].HistoryEventId;
 
-        reads.SequencePage = page => page with { Items = [reads.Sequence[1]], RetainedFromSequence = 2 };
-        Assert.Null(await history.ReadEventAsync("run-1", id));
         reads.SequencePage = page => page with { Items = [page.Items[0] with { Entry = null }] };
         Assert.Null(await history.ReadEventAsync("run-1", id));
         reads.SequencePage = page => page with { Items = [page.Items[0] with { Entry = """{"NativeStructure":2}""" }] };

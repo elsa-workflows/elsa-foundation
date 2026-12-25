@@ -42,33 +42,15 @@ public static class BpmnEventDefinitionProperties
     /// <summary>
     /// The element id a compensate throw/end event targets: compensate only that element's
     /// registrations. Absent → compensate everything registered in this process. Set on a
-    /// <see cref="BpmnEventDefinitionTypes.Compensation"/> definition of a throw/end event.
+    /// <c>compensation</c> definition of a throw/end event.
     /// </summary>
     public const string ActivityRef = "activityRef";
 
     /// <summary>
-    /// The escalation code an <see cref="BpmnEventDefinitionTypes.Escalation"/> definition carries:
+    /// The escalation code an <c>escalation</c> definition carries:
     /// the matching key. <b>Required</b> and non-empty on an escalation throw/end event (a throw must say what
     /// it escalates); <b>optional</b> on an escalation boundary event — a code-less boundary is the code-less
     /// catch-all that matches any escalation whose specific code no other boundary on the host claims.
     /// </summary>
     public const string Code = "code";
-}
-
-public static class BpmnEventDefinitionTypes
-{
-    public const string Terminate = "terminate";
-    public const string Timer = "timer";
-    public const string Message = "message";
-    public const string Signal = "signal";
-    public const string Error = "error";
-    public const string Escalation = "escalation";
-    public const string Compensation = "compensation";
-
-    /// <summary>
-    /// A cancel event definition: on an end event inside a transaction it triggers the transaction
-    /// cancellation (compensate the scope's registered work, then complete with the <c>Cancelled</c> outcome);
-    /// on a boundary event attached to a transaction host it routes the cancellation path in the parent scope.
-    /// </summary>
-    public const string Cancel = "cancel";
 }

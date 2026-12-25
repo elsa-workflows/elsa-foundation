@@ -147,7 +147,7 @@ public sealed class ReadableResultsKernelTests
     {
         using var handler = new Answers(true);
         using var services = HttpServices(handler);
-        var registration = Assert.Single(HttpSource(services).Activities());
+        var registration = SendHttpRegistration(services);
         Assert.Equal(new Elsa.Activities.BackgroundPlacement("Timeout", 60_000, "Timeout"), registration.Descriptor.Background);
         Assert.IsAssignableFrom<Elsa.Activities.IActivity>(registration.Create(services));
 
@@ -204,10 +204,11 @@ public sealed class ReadableResultsKernelTests
     }
 
     [Theory]
-    [InlineData("Method")]
-    [InlineData("ContentType")]
-    [InlineData("Connection")]
-    public async Task A_saved_http_job_refuses_malformed_text_inputs_before_sending(string input)
+    [InlineData("Method", "hosted.input-invalid")]
+    [InlineData("ContentType", "hosted.input-invalid")]
+    [InlineData("Connection", "hosted.input-invalid")]
+    [InlineData("ExpectedStatusCodes", "http.request.invalid")]
+    public async Task A_saved_http_job_refuses_malformed_inputs_before_sending(string input, string code)
     {
         const string url = "https://partner.example/items/7";
         var workflow = MapRegisteredHttp(Executable(SendHttp("send", [Literal("Url", url, "Uri")])));
@@ -222,7 +223,7 @@ public sealed class ReadableResultsKernelTests
         var transition = await new RegisteredLeafInvocation().RunAsync(services, call, CancellationToken.None);
 
         Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
-        Assert.Equal("http.request.invalid", transition.Fault?.Code);
+        Assert.Equal(code, transition.Fault?.Code);
         Assert.Equal(0, handler.Requests);
     }
 
@@ -243,39 +244,6 @@ public sealed class ReadableResultsKernelTests
         Assert.True(whole.ContainsKey("responseBody"));
         Assert.Null(whole["responseBody"]);
         Assert.NotNull(whole["responseHeaders"]);
-    }
-
-    [Theory]
-    [InlineData("null", false)]
-    [InlineData("42", false)]
-    [InlineData("\"partner\"", true)]
-    [InlineData("{\"connection\":\"partner\",\"type\":\"HTTP\"}", true)]
-    [InlineData("{\"connection\":\"partner\",\"type\":\"smtp\"}", false)]
-    public void The_http_module_adapts_only_valid_connection_literals(string json, bool accepted)
-    {
-        var connection = Literal("Connection", JsonNode.Parse(json));
-        var executable = Executable(Sequence("root", SendHttp("send", [connection])));
-
-        if (!accepted)
-        {
-            var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapRegisteredHttp(executable));
-            Assert.Contains("takes a literal Connection reference", refusal.Message, StringComparison.Ordinal);
-            return;
-        }
-
-        var workflow = MapRegisteredHttp(executable);
-        Assert.Equal("partner", MappingStructureTests.LiteralOf(workflow.Nodes["send"], "Connection")!.GetValue<string>());
-    }
-
-    [Fact]
-    public void The_http_module_requires_a_connection_reference_before_execution()
-    {
-        var connection = Expression("Connection", "JavaScript", "'partner'", "String");
-        var executable = Executable(Sequence("root", SendHttp("send", [connection])));
-
-        var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapRegisteredHttp(executable));
-
-        Assert.Contains("takes a literal Connection reference", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

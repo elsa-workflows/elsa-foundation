@@ -12,7 +12,6 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-import zipfile
 
 
 TOOL_DIRECTORY = Path(__file__).resolve().parent
@@ -212,12 +211,9 @@ def restore_graph(directory, pins, roots, config, reviewed_lock):
     return json_data(directory / "obj" / "project.assets.json"), lock
 
 
-def stage_libraries(graph, host, roots, restore_packages, output):
+def stage_libraries(graph, host, restore_packages, output):
     feed = output / FEED_NAME
     feed.mkdir()
-    activities = output / "profile-activities"
-    activities.mkdir()
-    assemblies = {}
     lock_entries = []
     target = graph["targets"]["net10.0"]
     for identity, package_id, version in sorted(package_identities(target), key=lambda package: package[0].lower()):
@@ -246,22 +242,6 @@ def stage_libraries(graph, host, roots, restore_packages, output):
             "hash": f"sha512:{content_hash}",
             "timestamp": PROFILE_TIME,
         })
-        # Scan explicit roots (including third-party activities) and Elsa packages reached through dependencies.
-        if package_key in roots or package_key.startswith(("elsa.", "elsa3.")):
-            with zipfile.ZipFile(archive) as package:
-                for asset in sorted(target[identity].get("runtime", {})):
-                    if not asset.endswith(".dll"):
-                        continue
-                    name = Path(asset).name
-                    content = package.read(asset)
-                    existing = assemblies.get(name.lower())
-                    if existing:
-                        if existing.read_bytes() != content:
-                            raise ValueError(f"Two packages supply different copies of the activity scan assembly {name}")
-                        continue
-                    destination = activities / name
-                    destination.write_bytes(content)
-                    assemblies[name.lower()] = destination
     write_json(output / "nuplane.lock.json", {"schemaVersion": "2.0", "generatedAt": PROFILE_TIME, "packages": lock_entries})
     return len(lock_entries)
 
@@ -340,7 +320,7 @@ def assemble(args):
                 write_json(app / "appsettings.Production.json", production)
             config = args.nuget_config.resolve() if args.nuget_config else default_nuget_config(restore / "NuGet.config")
             graph, lock = restore_graph(restore, {**shared, **versions, **roots}, roots, config, reviewed_lock)
-            count = stage_libraries(graph, host, roots, restore / "packages", app)
+            count = stage_libraries(graph, host, restore / "packages", app)
             runtime_lock = app / "nuplane.lock.json"
             runtime_lock_data = json_data(runtime_lock)
             if args.locked and json_data(reviewed_runtime_lock) != runtime_lock_data:
@@ -379,7 +359,7 @@ def main():
     args = parser.parse_args()
     try:
         assemble(args)
-    except (OSError, ValueError, KeyError, ET.ParseError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, KeyError, ET.ParseError, subprocess.CalledProcessError) as error:
         if isinstance(error, subprocess.CalledProcessError) and error.stderr:
             print(error.stderr.strip(), file=sys.stderr)
         print(f"Profile preparation failed: {error}", file=sys.stderr)

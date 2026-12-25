@@ -65,20 +65,20 @@ internal static class CheckpointByteChecks
             {
                 "sqlserver" => """
                     SELECT DATALENGTH([State]), DATALENGTH([CustomHandles]), DATALENGTH([Model]), DATALENGTH([Definition]), DATALENGTH([Id])
-                    FROM [Instances] WHERE [Id] = @id
+                    FROM [elsa_engine_actor] WHERE [Id] = @id
                     """,
                 "mysql" => """
                     SELECT OCTET_LENGTH(`State`), OCTET_LENGTH(`CustomHandles`), OCTET_LENGTH(`Model`), OCTET_LENGTH(`Definition`), OCTET_LENGTH(`Id`)
-                    FROM `Instances` WHERE `Id` = @id
+                    FROM `elsa_engine_actor` WHERE `Id` = @id
                     """,
                 "postgres" => """
                     SELECT octet_length("State"), octet_length("CustomHandles"), octet_length("Model"), octet_length("Definition"), octet_length("Id")
-                    FROM "Instances" WHERE "Id" = @id
+                    FROM "elsa_engine_actor" WHERE "Id" = @id
                     """,
                 "sqlite" => """
                     SELECT length(CAST("State" AS BLOB)), length(CAST("CustomHandles" AS BLOB)), length(CAST("Model" AS BLOB)),
                            length(CAST("Definition" AS BLOB)), length(CAST("Id" AS BLOB))
-                    FROM "Instances" WHERE "Id" = @id
+                    FROM "elsa_engine_actor" WHERE "Id" = @id
                     """,
                 _ => throw new ArgumentOutOfRangeException(nameof(engine)),
             };

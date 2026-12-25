@@ -535,7 +535,7 @@ public sealed class Elsa3NodeRewriteTests
     [InlineData("Acme.SendInvoice", true)]
     public async Task Alias_outcomes_are_checked_after_catalog_resolution(string type, bool safe)
     {
-        var catalog = RealActivityCatalog.CreateWith(typeof(PossibleBreakAliasActivity).Assembly);
+        var catalog = RealActivityCatalog.CreateWith(ReplacingTestActivities.Register);
         var result = await ConversionServices.ConvertAsync(catalog,
             ConversionServices.Definition(Sequence("root", MatchAnyCase(Activity("body", type)))));
         Assert.Equal(safe, result.Succeeded);
@@ -798,7 +798,7 @@ public sealed class Elsa3NodeRewriteTests
     [Fact]
     public async Task An_activity_of_another_module_warns_that_runAsynchronously_is_not_carried_over()
     {
-        var result = await ConvertInBackgroundAsync(RealActivityCatalog.CreateWith(typeof(RetryOrderActivity).Assembly), "Acme.RetryOrder");
+        var result = await ConvertInBackgroundAsync(RealActivityCatalog.CreateWith(ReplacingTestActivities.Register), "Acme.RetryOrder");
 
         Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics.Select(diagnostic => diagnostic.Message)));
         var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.RunAsynchronouslyNotCarried);

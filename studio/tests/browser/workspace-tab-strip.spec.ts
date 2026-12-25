@@ -109,6 +109,15 @@ for (const width of [320, 360, 390, 768, 1440]) {
   }
 }
 
+for (const width of [320, 390]) {
+  test(`the unsaved changes notice wraps and leaves the workspace tabs usable at ${width}px`, async ({ page }) => {
+    await open(page, width, "light", "notice");
+    const measured = await layout(page);
+    activeTabReadable(measured);
+    fullyWithin(await page.getByRole("status").locator("button").evaluate(element => element.getBoundingClientRect().toJSON() as Box), { ...measured.strip, bottom: Infinity });
+  });
+}
+
 for (const width of [320, 360, 390]) {
   for (const appearance of ["light", "dark"] as const) {
     test(`many workspace tabs stay wide enough to scroll at ${width}px ${appearance}`, async ({ page }) => {

@@ -1,4 +1,3 @@
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scripting;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
@@ -92,6 +91,15 @@ public sealed class RecordableValuePlanTests
             Variable("v-passwords", "Passwords"));
 
         Assert.Equal(["v-passwords"], Withheld(values.Variables.Values));
+    }
+
+    [Fact]
+    public void A_sensitive_value_that_a_reusable_activity_sets_as_its_output_is_withheld_from_its_caller()
+    {
+        var values = Plan(MappingStructureTests.Graph("approve", out _, outputPolicy: Sensitive), Variable("v-out", "out"));
+
+        Assert.Contains("result", Withheld(values.Steps["approve"].Outputs));
+        Assert.Equal(["v-out"], Withheld(values.Variables.Values));
     }
 
     [Fact]

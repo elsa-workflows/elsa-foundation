@@ -58,7 +58,7 @@ internal static class PreparedWaitChecks
             await ProductStore.PrepareAsync(Open, token);
             await using var proof = Open();
             Require(await proof.Database.SqlQueryRaw<long>("""
-                SELECT count(*) AS "Value" FROM "FoundationPreparedWaitReceipts"
+                SELECT count(*) AS "Value" FROM "elsa_engine_prepared_wait_receipt"
                 """)
                 .SingleAsync(token) == 2, "reinstallation preserves both original pinned source receipts");
         }
@@ -110,7 +110,7 @@ internal static class PreparedWaitChecks
             catch (PreparedWaitAuthorityConflictException) { Console.WriteLine("ok a truncated same-template alias probe refuses with no cohort"); }
             await using (var db = open())
                 Require(await db.Database.SqlQuery<long>($"""
-                    SELECT count(*) AS "Value" FROM "FoundationPreparedWaitReceipts"
+                    SELECT count(*) AS "Value" FROM "elsa_engine_prepared_wait_receipt"
                     WHERE "Operation" = {blockedOperation}
                     """).SingleAsync(token) == 0, "oversized probe records no successful source receipt");
             foreach (var untouched in new[] { literal, oversized })
@@ -202,12 +202,12 @@ internal static class PreparedWaitChecks
             WITH RECURSIVE positions(n) AS (
                 VALUES (1) UNION ALL SELECT n + 1 FROM positions WHERE n < {FoundationMetadataLimits.MaxTurnSends + 1}
             )
-            INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition")
-            SELECT base."Key", base."Instance", CAST(n AS text) || {RouteSuffix}, base."Partition"
-            FROM positions CROSS JOIN "Subscriptions" base WHERE base."Key" = {key}
+            INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition")
+            SELECT base."Key", base."Actor", CAST(n AS text) || {RouteSuffix}, base."Partition"
+            FROM positions CROSS JOIN "elsa_engine_subscription" base WHERE base."Key" = {key}
             UNION ALL
-            SELECT base."Key", base."Instance", 'zzz-incompatible', base."Partition"
-            FROM "Subscriptions" base WHERE base."Key" = {key}
+            SELECT base."Key", base."Actor", 'zzz-incompatible', base."Partition"
+            FROM "elsa_engine_subscription" base WHERE base."Key" = {key}
             """, token);
         Require(added == FoundationMetadataLimits.MaxTurnSends + 2, "physical alias range contains a hidden incompatible wait beyond the probe cap");
     }

@@ -1,13 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Serialization.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Activities = Elsa.Activities;
-using Legacy = Elsa.Activities.Runtime.Core.Models;
-using LegacyAttributes = Elsa.Activities.Runtime.Core.Attributes;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -68,15 +66,13 @@ public sealed class RegistrationBindingParityTests
         Assert.Equal(0, otherCalls);
     }
 
-    [Theory]
-    [InlineData(nameof(RenamedInput.Unannotated))]
-    [InlineData("legacy-only")]
-    public async Task An_unregistered_wire_key_cannot_hydrate_a_CLR_property(string missingKey)
+    [Fact]
+    public async Task An_unregistered_wire_key_cannot_hydrate_a_property()
     {
         var registration = new Activities.ActivityRegistration(typeof(RenamedInput), Descriptor("1.0.0"),
             _ => new RenamedInput(RejectCallback));
         var receipt = await InvokeMappedAsync(Empty, new Activities.ActivityRegistry([registration]), registration, TypeNamed,
-            wireKey: missingKey);
+            wireKey: nameof(RenamedInput.Unannotated));
         Assert.Equal("hosted.input-unknown", receipt.Fault?.Code);
     }
 
@@ -131,84 +127,6 @@ public sealed class RegistrationBindingParityTests
         var receipt = await InvokeMappedAsync(Empty, new Activities.ActivityRegistry([registration]), registration, Renamed);
         Assert.Equal("exception", receipt.Fault?.Code);
         Assert.Contains("did not create its declared implementation", receipt.Fault?.Message ?? "", StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(typeof(KeyedDeclaration), false, TypeNamed, null, 1)]
-    [InlineData(typeof(KeyedDeclaration), true, TypeNamed, "hosted.input-conversion-unbound", 1)]
-    [InlineData(typeof(KeyedDeclarationWithPolicy), false, TypeNamed, "hosted.input-conversion-unbound", 0)]
-    [InlineData(typeof(KeyedDeclarationWithPolicy), false, "null", "hosted.input-conversion-unbound", 0)]
-    public async Task Legacy_keyed_factories_cannot_borrow_the_declaration_or_adapter_member_rule(Type declaration,
-        bool customAdapter, string input, string? failure, int expectedFactoryCalls)
-    {
-        var calls = 0;
-        var services = new ServiceCollection().AddKeyedSingleton<ObjectFactory<Activities.IActivity>>(declaration,
-            (_, _) => (_, _) =>
-            {
-                calls++;
-                return customAdapter ? new RenamedInput(RejectCallback) : new PlainInput();
-            });
-        using var root = services.BuildServiceProvider();
-        using var scope = root.CreateScope();
-
-        var registration = Assert.Single(new LegacyActivitySource([new RuntimeActivityRegistration(declaration)], scope.ServiceProvider).Activities());
-        Assert.Same(declaration, registration.ImplementationType);
-        Assert.False(registration.FactoryBindsDeclaredImplementation);
-        var receipt = await InvokeMappedAsync(scope.ServiceProvider, new Activities.ActivityRegistry([registration]), registration, input);
-        Assert.Equal(expectedFactoryCalls, calls);
-        Assert.Equal(failure, receipt.Fault?.Code);
-        if (failure is null) Assert.Equal("retained", receipt.Result?.GetValue<string>());
-    }
-
-    [Theory]
-    [InlineData(false, Renamed, null)]
-    [InlineData(false, InvalidRenamed, "hosted.input-invalid")]
-    [InlineData(true, Renamed, "exception")]
-    public async Task Keyed_adapter_with_exact_class_uses_its_bound_rule_and_rejects_a_different_class(bool wrongType,
-        string input, string? failure)
-    {
-        var declaration = typeof(KeyedDeclarationWithPolicy);
-        var options = new Activities.ActivityRegistrationOptions();
-        options.BindInvocation<RenamedInput>();
-        var services = new ServiceCollection()
-            .AddKeyedSingleton<Activities.ActivityRegistrationOptions>(declaration, options)
-            .AddKeyedSingleton<ObjectFactory<Activities.IActivity>>(declaration,
-                (_, _) => (_, _) => wrongType ? new PlainInput(RejectCallback) : new RenamedInput());
-        using var root = services.BuildServiceProvider();
-        using var scope = root.CreateScope();
-        var registration = Assert.Single(new LegacyActivitySource([new RuntimeActivityRegistration(declaration)], scope.ServiceProvider).Activities());
-
-        Assert.Null(registration.Unavailable);
-        Assert.Same(declaration, registration.ImplementationType);
-        Assert.Same(typeof(RenamedInput), registration.BindingImplementationType);
-        Assert.Same(typeof(RenamedInput), registration.FindInputMember(Key)?.DeclaringType);
-        var receipt = await InvokeMappedAsync(scope.ServiceProvider, new Activities.ActivityRegistry([registration]), registration, input);
-
-        Assert.Equal(failure, receipt.Fault?.Code);
-        if (wrongType)
-            Assert.Contains("did not create its declared implementation", receipt.Fault!.Message, StringComparison.Ordinal);
-        else if (failure is null)
-            Assert.Equal("retained", receipt.Result?.GetValue<string>());
-    }
-
-    [Fact]
-    public async Task Exact_adapter_cannot_replace_the_catalog_member_rule_with_its_type_default()
-    {
-        var declaration = typeof(KeyedDeclarationWithPolicy);
-        var options = new Activities.ActivityRegistrationOptions();
-        options.BindInvocation<PlainInput>();
-        var services = new ServiceCollection()
-            .AddKeyedSingleton<Activities.ActivityRegistrationOptions>(declaration, options)
-            .AddKeyedSingleton<ObjectFactory<Activities.IActivity>>(declaration,
-                (_, _) => (_, _) => throw new InvalidOperationException("The refused factory ran."));
-        using var root = services.BuildServiceProvider();
-        using var scope = root.CreateScope();
-        var registration = Assert.Single(new LegacyActivitySource([new RuntimeActivityRegistration(declaration)], scope.ServiceProvider).Activities());
-
-        Assert.Contains("member conversion that the declared invocation does not preserve", registration.Unavailable);
-        var refusal = await Assert.ThrowsAsync<NativeMappingRefusedException>(() =>
-            InvokeMappedAsync(scope.ServiceProvider, new Activities.ActivityRegistry([registration]), registration, TypeNamed));
-        Assert.Contains(registration.Unavailable!, refusal.Message, StringComparison.Ordinal);
     }
 
     private static async Task<Native.Transition> InvokeMappedAsync(IServiceProvider provider, Activities.IActivityRegistry registry,
@@ -267,10 +185,6 @@ public sealed class RegistrationBindingParityTests
         [JsonConversion(MemberMappings = ["unannotated_name=Name"], RefuseUnmatchedMembers = true)]
         public Payload? Unannotated { get; set; }
 
-        [LegacyAttributes.ActivityInput(Key = "legacy-only")]
-        [JsonConversion(MemberMappings = ["legacy_name=Name"], RefuseUnmatchedMembers = true)]
-        public Payload? LegacyOnly { get; set; }
-
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context)
         {
             _onCallback?.Invoke();
@@ -288,32 +202,5 @@ public sealed class RegistrationBindingParityTests
             onCallback?.Invoke();
             return ValueTask.FromResult(Complete(Value?.Name ?? ""));
         }
-    }
-
-    [LegacyAttributes.Activity("Tests.KeyedPlain"), LegacyAttributes.Version("1.0.0")]
-    public sealed class KeyedDeclaration : Legacy.Activity<string>, Activities.IActivity
-    {
-        [LegacyAttributes.ActivityInput(Key = Key)]
-        public Payload? Value { get; set; }
-
-        protected override ValueTask<Legacy.ActivityTransition<string>> ExecuteAsync(Legacy.ActivityExecutionContext context) =>
-            throw new InvalidOperationException("The declaration is not the keyed implementation.");
-
-        ValueTask<Activities.ActivityTransition> Activities.IActivity.ExecuteAsync(Activities.ActivityExecutionContext context) =>
-            throw new InvalidOperationException("The declaration is not the keyed implementation.");
-    }
-
-    [LegacyAttributes.Activity("Tests.KeyedWithPolicy"), LegacyAttributes.Version("1.0.0")]
-    public sealed class KeyedDeclarationWithPolicy : Legacy.Activity<string>, Activities.IActivity
-    {
-        [LegacyAttributes.ActivityInput(Key = Key)]
-        [JsonConversion(MemberMappings = ["member_name=Name"], RefuseUnmatchedMembers = true)]
-        public Payload? Value { get; set; }
-
-        protected override ValueTask<Legacy.ActivityTransition<string>> ExecuteAsync(Legacy.ActivityExecutionContext context) =>
-            throw new InvalidOperationException("The declaration is not the keyed implementation.");
-
-        ValueTask<Activities.ActivityTransition> Activities.IActivity.ExecuteAsync(Activities.ActivityExecutionContext context) =>
-            throw new InvalidOperationException("The declaration is not the keyed implementation.");
     }
 }

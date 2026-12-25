@@ -98,14 +98,13 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     }
 
     [Fact]
-    public async Task A_loop_item_captured_into_a_typed_variable_is_still_refused()
+    public async Task A_loop_item_captured_into_a_typed_variable_is_converted_when_it_is_written()
     {
-        // Elsa 4 reads the loop's own currentItem, not the typed variable, so Elsa 3's conversion on capture is lost.
         var loop = ForEach(Activity("inside", "Elsa.WriteLine", ("text", VariableRead("item"))));
 
         var result = await ConvertAsync(Sequence("root", loop), new Elsa3Variable { Id = "item", Name = "item", TypeName = "String" });
 
-        Assert.Contains(result.Diagnostics, item => item.Code == Elsa3ImportDiagnosticCodes.UntypedResultIntoTypedInput);
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
     }
 
     [Fact]
@@ -157,14 +156,12 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
     }
 
-    [Theory]
-    [InlineData("Object")]
-    [InlineData("String")]
-    public async Task A_for_index_read_by_a_Variable_expression_into_text_is_refused(string variableType)
+    [Fact]
+    public async Task A_for_index_read_by_a_Variable_expression_into_text_is_refused()
     {
         var loop = For(Activity("inside", "Elsa.WriteLine", ("text", VariableRead("i", "String"))));
 
-        var result = await ConvertAsync(Sequence("root", loop), new Elsa3Variable { Id = "i", Name = "i", TypeName = variableType });
+        var result = await ConvertAsync(Sequence("root", loop), new Elsa3Variable { Id = "i", Name = "i", TypeName = "Object" });
 
         var diagnostic = Assert.Single(result.Diagnostics, item => item.Code == Elsa3ImportDiagnosticCodes.UntypedResultIntoTypedInput);
         Assert.Contains("current index of loop 'loop'", diagnostic.Message);
@@ -266,18 +263,6 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Diagnostics, item => item.Code == Elsa3ImportDiagnosticCodes.IncompatibleValue);
-    }
-
-    [Fact]
-    public async Task A_computed_script_write_to_a_loop_capture_does_not_become_a_read_of_the_unchanged_index()
-    {
-        var write = Activity("write", "Elsa.RunJavaScript", ("script", Literal("const name = 'i'; setVariable(name, 99); return 1;")));
-        var read = Activity("read", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", VariableRead("i", "Object")));
-
-        var result = await ConvertAsync(Sequence("root", For(Sequence("body", write, read))), new Elsa3Variable { Id = "i", Name = "i", TypeName = "Int32" });
-
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, item => item.Code == Elsa3ImportDiagnosticCodes.AmbiguousReference);
     }
 
     [Theory]

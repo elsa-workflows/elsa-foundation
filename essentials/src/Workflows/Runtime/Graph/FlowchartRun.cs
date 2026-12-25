@@ -2,13 +2,11 @@ using Kernel.Graph.Models;
 
 namespace Kernel.Graph;
 
-// The seam that replaces Elsa's runtime context. On main the engine reads its container from
-// IRuntimeActivityExecutionContext, schedules children through it, and returns a RuntimeStructuralContinuation the
-// runtime applies. Here the host (a native composite, a test harness) passes in what the engine reads and gets back
-// what it decided: a pure step, (graph, state, one callback) -> (state, schedules, continuation). Nothing in this
-// library knows a kernel, a store or an activity.
+// The host (the Flowchart activity, a test harness) passes in what the engine reads and gets back what it decided: a
+// pure step, (graph, state, one callback) -> (state, schedules, continuation). Nothing in this library knows a kernel,
+// a store or an activity.
 
-/// <summary>The outcome names the engine itself reacts to. On main these are <c>ActivityOutcomes</c>.</summary>
+/// <summary>The outcome names the engine itself reacts to.</summary>
 public static class FlowchartOutcomes
 {
     public const string Done = "Done";
@@ -20,16 +18,16 @@ public sealed record FlowchartNode(string NodeId, bool IsTrigger = false);
 
 /// <summary>
 /// One call into the engine: who the container is, which trigger started the run, and what the engine asked the host
-/// to schedule. On main the engine called <c>context.ScheduleChildActivity</c>; here it appends to <see cref="Scheduled"/>.
+/// to schedule, in <see cref="Scheduled"/>.
 /// </summary>
 public sealed class FlowchartRun(string containerExecutionId, string? triggerNodeId = null)
 {
     private readonly List<FlowchartScheduledNode> _scheduled = [];
 
-    /// <summary>The container's own execution id: the producing id of last resort, as main's activity execution id.</summary>
+    /// <summary>The container's own execution id: the producing id of last resort.</summary>
     public string ContainerExecutionId { get; } = containerExecutionId;
 
-    /// <summary>The node whose trigger started the run, if any (main's <c>context.TriggerNodeId</c>).</summary>
+    /// <summary>The node whose trigger started the run, if any.</summary>
     public string? TriggerNodeId { get; } = triggerNodeId;
 
     /// <summary>What the engine asked the host to schedule in this call, in order.</summary>
@@ -40,7 +38,7 @@ public sealed class FlowchartRun(string containerExecutionId, string? triggerNod
 
 /// <summary>
 /// A child the host must run. The host hands <see cref="ExecutionPathId"/> and <see cref="ExecutionScopeId"/> back in
-/// the child's <see cref="FlowchartChildCompletion"/>: on main they travel as the work item's command metadata.
+/// the child's <see cref="FlowchartChildCompletion"/>.
 /// </summary>
 public sealed record FlowchartScheduledNode(
     string NodeId,
@@ -50,7 +48,7 @@ public sealed record FlowchartScheduledNode(
     string SchedulingActivityExecutionId,
     string SchedulingCause);
 
-/// <summary>A child completed (main's <c>ActivityChildCompletedContext</c> plus the command metadata it carried).</summary>
+/// <summary>A child completed.</summary>
 /// <param name="OutcomeNames">The outcomes the child selected; none reads as Done, unless <paramref name="SelectsNone"/>.</param>
 /// <param name="SelectsNone">
 /// The child selected no outcome at all, explicitly (spec 1208 FR-004): no connection is followed, Done's included.
@@ -65,7 +63,7 @@ public sealed record FlowchartChildCompletion(
 
 public enum FlowchartStepKind
 {
-    /// <summary>The container keeps running: children are scheduled or paths wait (main's <c>Defer</c>).</summary>
+    /// <summary>The container keeps running: children are scheduled or paths wait.</summary>
     Defer,
     /// <summary>The container completes with <see cref="FlowchartStep.Outcome"/>.</summary>
     Complete,
@@ -76,8 +74,8 @@ public enum FlowchartStepKind
 public sealed record FlowchartFault(string Code, string Message);
 
 /// <summary>
-/// What one call decided. <see cref="State"/> is what main stages: pruned for persistence (#382). Main reloads the
-/// staged state at the next callback, so a host passes exactly this state back in.
+/// What one call decided. <see cref="State"/> is pruned for persistence (#382); the host passes exactly this state back
+/// in at the next callback.
 /// </summary>
 public sealed record FlowchartStep(
     FlowchartStepKind Kind,

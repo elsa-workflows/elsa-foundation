@@ -13,8 +13,3 @@ This package uses the official Azure OpenAI SDK independently of Weaver's select
 - `IAgentModelCapabilitiesSource` and `IAgentModelClientFactory` are intra-domain Agent
   contributions for the exact `azure-openai` key, registered scoped; their canonical ports are in
   [Agent Core](../Core/EXTENSION_POINTS.md).
-
-The optional `AgentRuntime.StreamResponses` host setting uses the qualified `stream1` profile
-through MAF. Completion/refusal checks precede accepted result/history; partial output and interrupted
-streams remain unaccepted. See the [runtime boundary](../Elsa.Agent/EXTENSION_POINTS.md#optional-streaming-responses)
-and [pinned signal experiment](../../../../tools/agents/research/streaming/README.md).

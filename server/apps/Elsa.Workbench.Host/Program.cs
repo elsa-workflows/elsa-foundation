@@ -20,6 +20,9 @@ using Elsa.Activities.Http;
 using Elsa.Activities.Primitives;
 using Elsa.Activities.Runtime;
 using Elsa.Activities.Sequence;
+using Elsa.Connections;
+using Elsa.Connections.Design;
+using Elsa.Connections.Workflows;
 using Elsa.Weaver;
 using Elsa.Weaver.Api;
 using Elsa.Weaver.GitHubCopilot;
@@ -56,10 +59,6 @@ using Elsa.Modularity.EntityFramework.Extensions;
 using Elsa.Modularity.Nuplane.Extensions;
 using Elsa.Modularity.Nuplane.Services;
 using Elsa.Primitives.Hosting;
-using Elsa.Connections.Api.Features;
-using Elsa.Connections.Design.Features;
-using Elsa.Connections.Features;
-using Elsa.Connections.Workflows.Features;
 using Elsa.Secrets.Attention;
 using Elsa.Serialization.Newtonsoft;
 using Elsa.Serialization.SystemText;
@@ -403,10 +402,8 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Agent.Anthropic.AnthropicAgentsFeature).Assembly,
             typeof(Elsa.Agent.AzureOpenAI.AzureOpenAIAgentsFeature).Assembly,
             typeof(Elsa.Agent.OpenAI.OpenAIAgentsFeature).Assembly,
-            // The agent runtime, its durable turn journal and its evidence reads.
-            typeof(Elsa.Agent.AgentRuntimeFeature).Assembly,
-            typeof(Elsa.Agent.Persistence.EntityFrameworkCore.AgentEntityFrameworkCoreFeature).Assembly,
-            typeof(Elsa.Agent.Inspection.Api.AgentInspectionApiFeature).Assembly,
+            // Agent source storage.
+            typeof(Elsa.Agent.Persistence.EntityFrameworkCore.AgentSourcesEntityFrameworkCoreFeature).Assembly,
             // Opt-in ETL authoring, execution and inspection for standalone ETL applications.
             typeof(Elsa.Etl.Design.EtlDesignFeature).Assembly,
             typeof(Elsa.Etl.Design.Api.EtlDesignApiFeature).Assembly,

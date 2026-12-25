@@ -13,7 +13,6 @@
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
-    <None Include="buildTransitive\Elsa.Integrations.Sdk.targets" Pack="true" PackagePath="buildTransitive\" />
   </ItemGroup>
 
   <ItemGroup>
@@ -25,7 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\Http\src\Activities\Elsa.Activities.Http.csproj" />
-    <ProjectReference Include="..\..\..\..\..\essentials\src\Activities\Runtime\Core\Elsa.Activities.Runtime.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\essentials\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
     <ProjectReference Include="..\..\..\..\..\essentials\src\Primitives\Primitives\Elsa.Primitives.csproj" />
     <ProjectReference Include="..\..\..\..\Secrets\src\Core\Elsa.Secrets.Core.csproj" />
   </ItemGroup>

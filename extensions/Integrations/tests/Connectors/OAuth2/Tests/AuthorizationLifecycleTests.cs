@@ -1,7 +1,6 @@
 using System.Net;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Exceptions;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Persistence;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -38,8 +37,8 @@ public sealed class AuthorizationLifecycleTests
         Assert.Equal(OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName), ready.State.GrantSecretName);
         Assert.True(ready.State.GrantSecretVersion > 0);
 
-        var completion = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, completion.Result.StatusCode);
+        var response = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -106,8 +105,8 @@ public sealed class AuthorizationLifecycleTests
         var ready = await ConnectionAsync(harness);
         Assert.Equal(ConnectionStatuses.Ready, ready.State.Status);
         Assert.Equal(OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName), ready.State.GrantSecretName);
-        var completion = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
-        Assert.Equal(200, completion.Result.StatusCode);
+        var response = await OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]

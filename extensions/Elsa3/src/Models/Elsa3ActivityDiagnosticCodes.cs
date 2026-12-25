@@ -51,7 +51,7 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>A value does not provably fit the narrower Elsa 4 contract.</summary>
     public const string ValueOutsideContract = "ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT";
 
-    /// <summary>SendHttpRequest.Authorization, or an Authorization entry in a fixed RequestHeaders map, holds a literal credential, which is not carried forward (spec 1250 FR-006).</summary>
+    /// <summary>SendHttpRequest.Authorization, or an Authorization entry in a fixed RequestHeaders map, holds a literal credential, which is not carried forward (spec 1250 FR-005).</summary>
     public const string HttpAuthorizationLiteral = "ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL";
 
     /// <summary>SendHttpRequest: the Elsa 3 host's HTTP time-out is not given, and Elsa 4's shorter one can change the outcome (#6341).</summary>
@@ -187,12 +187,6 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string BulkDispatchTargetComputed = "ELS3-BEHAVIOUR-BULK-DISPATCH-TARGET-COMPUTED";
 
-    /// <summary>Retired 2026-12-24 (#6339), never raised: an Authorization is refused, not folded into RequestHeaders. Kept, never reused.</summary>
-    public const string AuthHeaderUnvalidated = "ELS3-BEHAVIOUR-AUTH-HEADER-UNVALIDATED";
-
-    /// <summary>Retired 2026-12-24 (#6339), never raised: a computed SendHttpRequest.Authorization is refused, not folded into RequestHeaders. Kept, never reused.</summary>
-    public const string HttpAuthorizationUseConnection = "ELS3-BEHAVIOUR-HTTP-AUTHORIZATION-CONNECTION";
-
     /// <summary>
     /// SendHttpRequest.ParsedContent captured into an Object variable as ResponseBody parsed as JSON: an empty or non-JSON
     /// response faults where Elsa 3 gave null, text or a file, and JSON under a non-JSON content type is parsed (spec 1250).
@@ -303,16 +297,13 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string ComputedOutcomeUndeclared = "ELS3-BEHAVIOUR-COMPUTED-OUTCOME-UNDECLARED";
 
     /// <summary>
-    /// A loop stores its current value in a workflow variable. Elsa 3 left the last pass's value there; Elsa 4 keeps the value
-    /// in the loop, so the variable is not written (#6932).
-    /// </summary>
-    public const string LoopValueNotKept = "ELS3-BEHAVIOUR-LOOP-VALUE-NOT-KEPT";
-
-    /// <summary>
     /// The workflow, or an activity, names an Elsa 3 commit strategy. Elsa 4 has none: the run saves its state as the workflow's persistence
     /// mode decides (#6068, #6690).
     /// </summary>
     public const string CommitStrategyNotCarried = "ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED";
+
+    /// <summary>The workflow, or an activity, chooses which values the Elsa 3 log keeps. Elsa 4 records none until someone turns it on (#6793).</summary>
+    public const string LogPersistenceNotCarried = "ELS3-BEHAVIOUR-LOG-PERSISTENCE-NOT-CARRIED";
 
     /// <summary>
     /// A reusable workflow whose consuming workflows Elsa 3 moved to its newest version on every publish. Elsa 4 keeps a

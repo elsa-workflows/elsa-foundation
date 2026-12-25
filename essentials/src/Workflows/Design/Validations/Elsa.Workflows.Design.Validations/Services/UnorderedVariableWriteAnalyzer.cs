@@ -124,7 +124,7 @@ internal sealed class UnorderedVariableWriteAnalyzer : IUnorderedVariableWriteAn
         foreach (var node in selfOverlapping)
             text += $" Node '{node}' can run more than once at the same time.";
         foreach (var node in writerNodeIds.Where(id => everyVisible?.Contains(id) == true))
-            text += $" Node '{node}' may write any visible variable (its activity type is marked [AccessesUndeclaredVariables], or its script writes by a computed name), so it counts as a writer of this one.";
+            text += $" Node '{node}' may write any visible variable (its script writes by a computed name), so it counts as a writer of this one.";
         foreach (var structure in undeclared)
             text += structure.Fact == UndeclaredStructureFact.Completion
                 ? $" Structure '{structure.Kind}' (node '{structure.NodeId}') does not declare whether it completes only after its children, so its children's writes are treated as unordered with what follows it."

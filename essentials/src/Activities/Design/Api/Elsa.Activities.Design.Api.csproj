@@ -19,7 +19,6 @@
     <ProjectReference Include="..\..\..\Tasks\Core\Elsa.Tasks.Core.csproj" />
     <ProjectReference Include="..\Core\Elsa.Activities.Design.Core.csproj" />
     <ProjectReference Include="..\..\..\Workflows\Design\Validations\Core\Elsa.Workflows.Design.Validations.Core.csproj" />
-    <ProjectReference Include="..\..\Runtime\Core\Elsa.Activities.Runtime.Core.csproj" />
     <ProjectReference Include="../../Contracts/Elsa.Activities.Contracts.csproj" />
   </ItemGroup>
 

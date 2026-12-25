@@ -15,7 +15,7 @@ namespace Elsa.Activities.Design.Reconciliation;
 /// Activity-design reconciliation feature. Registers the reconciler, its options, the single
 /// startup task that drives a pass, and the universal <see cref="CollectActivityVersions"/>
 /// that resolves every registered <see cref="IActivityReconciliationSource"/> from DI. Source
-/// modules (CLR scanner, JSON catalog, …) contribute by registering their own
+/// modules (installed activities, JSON catalog, …) contribute by registering their own
 /// <see cref="IActivityReconciliationSource"/> via their own feature — this feature
 /// owns none and is no longer extended by inheritance.
 /// </summary>

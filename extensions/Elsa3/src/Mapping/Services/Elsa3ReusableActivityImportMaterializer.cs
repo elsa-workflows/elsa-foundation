@@ -56,7 +56,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference>? published = null;
         return BulkDispatchTargetInputsAsync(sources, sameImport, async (target, token) =>
         {
-            // The live published reference a dispatch would pin for the import's tenant, as DispatchPinSource picks it.
+            // The live published reference a dispatch would pin for the import's tenant, as WorkflowReferencePinSource picks it.
             published ??= await _sourceReferences.ListAllAsync(
                 Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableReferenceScope.Published,
                 liveOnly: true,
@@ -81,7 +81,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
 
     /// <summary>
     /// The live published reference of <paramref name="definitionId"/> a dispatch in <paramref name="tenantId"/> would
-    /// pin, among the publications DispatchPinSource counts (spec 1255 FR-004): those of that tenant and those without a
+    /// pin, among the publications WorkflowReferencePinSource counts (spec 1255 FR-004): those of that tenant and those without a
     /// tenant, newest first. When they name more than one executable, publication refuses the dispatch as ambiguous;
     /// the newest is still read here, so the conversion does not report a published target as unknown. Another
     /// tenant's workflow of the same id is never read.

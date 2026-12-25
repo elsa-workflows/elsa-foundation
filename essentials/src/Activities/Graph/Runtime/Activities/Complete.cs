@@ -1,12 +1,4 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Abstractions;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
-using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Graph.Runtime.Activities;
 
@@ -28,12 +20,9 @@ namespace Elsa.Activities.Graph.Runtime.Activities;
 /// </para>
 /// </remarks>
 [ActivityPalette(ResourceKinds = ["activity-definition-graph"], Description = PlacementDescription)]
-[Contracts.ActivityPalette(ResourceKinds = ["activity-definition-graph"], Description = PlacementDescription)]
 [Activity("Elsa.Complete", Icon = "CircleCheck")]
-[Contracts.Activity("Elsa.Complete", Icon = "CircleCheck")]
 [ActivityOutcome("Done")]
-[Contracts.ActivityOutcome("Done")]
-public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity, Contracts.IActivity
+public sealed class Complete : IActivity
 {
     private const string PlacementDescription = "Complete ends an enclosing reusable activity and belongs inside its graph body.";
     private const string ComputedOutcomeDescription = "An expression returning the outcome to complete with: an outcome name, a list of them, or null for Done. Leave Outcome and Outcomes empty.";
@@ -49,7 +38,6 @@ public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity, C
     /// <see cref="Outcomes"/> to complete with several.
     /// </summary>
     [ActivityInput(Key = "outcome")]
-    [Contracts.ActivityInput(Key = "outcome")]
     public string? Outcome { get; set; }
 
     /// <summary>
@@ -57,7 +45,6 @@ public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity, C
     /// boundary passes every one to its parent; how the paths after it join is the default join's concern.
     /// </summary>
     [ActivityInput(Key = "outcomes")]
-    [Contracts.ActivityInput(Key = "outcomes")]
     public ICollection<string>? Outcomes { get; set; }
 
     /// <summary>The fault code when a computed outcome is not an outcome name, a list of them, or null (spec 1248).</summary>
@@ -72,8 +59,7 @@ public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity, C
     /// faults when the value names one it does not declare. Exclusive with <see cref="Outcome"/> and
     /// <see cref="Outcomes"/>.
     /// </summary>
-    [ActivityInput(Key = ComputedOutcomeInputKey, DisplayName = "Computed outcome", Description = ComputedOutcomeDescription)]
-    [Contracts.ActivityInput(Key = ComputedOutcomeInputKey, DisplayName = "Computed outcome", Description = ComputedOutcomeDescription, OmitNullLiteral = true)]
+    [ActivityInput(Key = ComputedOutcomeInputKey, DisplayName = "Computed outcome", Description = ComputedOutcomeDescription, OmitNullLiteral = true)]
     public object? ComputedOutcome
     {
         get => _computedOutcome;
@@ -90,36 +76,18 @@ public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity, C
     /// <summary>The natural outcome's reference key, which a null computed outcome completes with.</summary>
     private const string DoneReferenceKey = "done";
 
-    /// <summary>The node metadata a display name is carried under, where the compiled node has one.</summary>
-    private const string DisplayNameMetadataKey = "displayName";
-
-    /// <summary>The node metadata a placed node's invocation origin is carried under.</summary>
-    private const string InvocationOriginMetadataKey = "activity.invocationOrigin";
-
-    ValueTask<Contracts.ActivityTransition> Contracts.IActivity.ExecuteAsync(Contracts.ActivityExecutionContext context)
+    public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         var (outcomes, computed, failure) = ReadSelection(_hasComputedOutcome, $"'{context.ActivityId}'");
         return ValueTask.FromResult(failure is { } fault
-            ? new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Fault,
-                Fault: new Contracts.ActivityFault(fault.Code, fault.Message))
-            : new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Complete)
+            ? new ActivityTransition(ActivityTransitionKind.Fault, Fault: fault)
+            : new ActivityTransition(ActivityTransitionKind.Complete)
                 .With([.. outcomes.Select(outcome => computed is { } selection
-                    ? new Contracts.Effect.BodyExit(outcome) { ComputedSelection = selection }
-                    : Contracts.Effect.Exit(outcome))]));
+                    ? new Effect.BodyExit(outcome) { ComputedSelection = selection }
+                    : Effect.Exit(outcome))]));
     }
 
-    public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
-    {
-        ArgumentNullException.ThrowIfNull(runtimeContext);
-        var node = runtimeContext.ExecutableNode;
-        var computed = IsComputed(node);
-        var (outcomes, selection, failure) = ReadSelection(computed, computed ? Describe(node) : $"'{node.ExecutableNodeId}'");
-        return ValueTask.FromResult(failure is { } fault
-            ? RuntimeStructuralContinuation.Faulted(new ActivityFault(fault.Code, fault.Message))
-            : Notify(runtimeContext, outcomes, selection));
-    }
-
-    private (string[] Outcomes, JsonElement? Computed, SelectionFault? Fault) ReadSelection(bool computed, string label)
+    private (string[] Outcomes, JsonElement? Computed, ActivityFault? Fault) ReadSelection(bool computed, string label)
     {
         if (computed) return ReadComputedSelection(label);
         if (!string.IsNullOrWhiteSpace(Outcome) && Outcomes is { Count: > 0 })
@@ -141,7 +109,7 @@ public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity, C
     /// Spec 1248: reads the computed value as outcome names (null → <c>done</c>; a string; a list of strings) and passes
     /// them to the boundary, which matches each against its declared outcomes. Any other value faults this node.
     /// </summary>
-    private (string[] Outcomes, JsonElement? Computed, SelectionFault? Fault) ReadComputedSelection(string label)
+    private (string[] Outcomes, JsonElement? Computed, ActivityFault? Fault) ReadComputedSelection(string label)
     {
         if (!string.IsNullOrWhiteSpace(Outcome) || Outcomes is { Count: > 0 })
             return ([], null, new(OutcomeConflictFaultCode, $"Complete node {label} sets both '{ComputedOutcomeInputKey}' and a literal outcome."));
@@ -165,67 +133,4 @@ public sealed class Complete : StructuralActivity, IRuntimeStructuralActivity, C
                 $"Complete node {label} computed {value.GetRawText()}, which is not an outcome: it must be an outcome name, a non-empty list of outcome names, or null for done."))
             : (outcomes, value, null);
     }
-
-    private sealed record SelectionFault(string Code, string Message);
-
-    private static RuntimeStructuralContinuation Notify(IRuntimeActivityExecutionContext runtimeContext, string[] outcomes, JsonElement? computed)
-    {
-        var payload = new Dictionary<string, object>(StringComparer.Ordinal)
-        {
-            [GraphCompleteNotification.OutcomePayloadKey] = outcomes[0]
-        };
-        if (outcomes.Length > 1)
-            payload[GraphCompleteNotification.OutcomesPayloadKey] = outcomes;
-        if (computed is { } value)
-        {
-            payload[GraphCompleteNotification.ComputedValuePayloadKey] = value.ValueKind == JsonValueKind.Undefined ? "null" : value.GetRawText();
-            payload[GraphCompleteNotification.CompleteNamePayloadKey] = Label(runtimeContext.ExecutableNode);
-        }
-        runtimeContext.RequestAncestorNotification(
-            WellKnownRuntimeActivityConsumers.GraphActivity,
-            GraphCompleteNotification.Code,
-            JsonSerializer.SerializeToElement(payload, Elsa.Serialization.Core.JsonBaseline.Options));
-        return RuntimeStructuralContinuation.Complete();
-    }
-
-    /// <summary>
-    /// Whether the node computes its outcome: <see cref="ComputedOutcome"/> is bound to an expression or another runtime
-    /// source. An unbound input arrives as an absent or null literal, so only a present literal counts besides those
-    /// (publication refuses a literal there, spec 1248 FR-001); an expression that evaluates to null still completes
-    /// with <c>done</c>.
-    /// </summary>
-    private static bool IsComputed(ExecutableNode node) =>
-        node.InputBindings.TryGetValue(ComputedOutcomeInputKey, out var binding) &&
-        (binding.Source != RuntimeInputBindingSource.Literal || binding.Literal?.Presence == ValuePresence.Present);
-
-    /// <summary>
-    /// The name an author knows the node by: its display name, else its node id in the reusable activity's body (the
-    /// innermost nested placement of its invocation origin; a placed node's executable id is derived, and its template
-    /// node id is the Complete activity's own root), else its authored activity id.
-    /// </summary>
-    private static string Label(ExecutableNode node)
-    {
-        if (node.Metadata.GetValueOrDefault(DisplayNameMetadataKey) is { Length: > 0 } name)
-            return name;
-        if (node.Metadata.GetValueOrDefault(InvocationOriginMetadataKey) is { Length: > 0 } origin)
-        {
-            try
-            {
-                if (JsonSerializer.Deserialize<ActivityInvocationOriginSegment[]>(origin)?
-                        .LastOrDefault(segment => segment.Kind == ActivityInvocationOriginSegmentKind.NestedPlacement) is { Id.Length: > 0 } placement)
-                    return placement.Id;
-            }
-            catch (JsonException)
-            {
-                // An unreadable origin names nothing; the authored id stands in.
-            }
-        }
-
-        return node.AuthoredActivityId;
-    }
-
-    private static string Describe(ExecutableNode node) =>
-        StringComparer.Ordinal.Equals(Label(node), node.ExecutableNodeId)
-            ? $"'{node.ExecutableNodeId}'"
-            : $"'{Label(node)}' ({node.ExecutableNodeId})";
 }

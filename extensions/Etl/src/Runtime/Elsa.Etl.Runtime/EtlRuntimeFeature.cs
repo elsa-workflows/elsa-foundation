@@ -1,5 +1,8 @@
 using CShells.Features;
-using Elsa.Connections.Core.Contracts;
+using Elsa.Connections.Core.AuthenticationSchemes;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Core.Types;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Runtime.Bindings;
 using Elsa.Etl.Runtime.Execution;

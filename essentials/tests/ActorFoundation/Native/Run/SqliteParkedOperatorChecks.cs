@@ -95,7 +95,7 @@ internal static partial class SqliteHostLifetimeChecks
             var probeFence = (await probe.TakeAsync(0, "park-page-plan", Defaults.Lease, token))!;
             var polled = await probe.PollAsync(0, probeFence.Epoch, TimeSpan.Zero, 20, token);
             Require(polled.Messages.Any(item => item.Message is { Id: "large-delete", Operator.RootParkFacts: { Page: 2, FitsPage: false } }) &&
-                observation.Plan.Any(step => step.Contains("IX_FoundationRootInbox_Kept", StringComparison.Ordinal) &&
+                observation.Plan.Any(step => step.Contains("IX_elsa_engine_message_Kept", StringComparison.Ordinal) &&
                     step.Contains("Target=?", StringComparison.Ordinal)),
                 "SQLite quotes the byte-limited page through its actor-scoped kept-row index");
             await probe.ReleaseAsync(0, probeFence.Epoch, token);
@@ -133,10 +133,10 @@ internal static partial class SqliteHostLifetimeChecks
             Require(await ReadAsync(largeDelete) is { Park.OpenResolution: "deleting", Header.EndedAt: null },
                 "inspection reports the committed Delete clearing while its retry waits");
             Require(await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {largeDeleteActor} AND "FoundationParkClearing" = 'large-delete'
-                    AND "FoundationParkCleared" = 2 AND "FoundationParkAt" IS NOT NULL)
-                    AND (SELECT count(*) FROM "Messages" WHERE "Target" = {largeDeleteActor} AND "FoundationKeptBy" IS NOT NULL) = 1
-                    AND EXISTS (SELECT 1 FROM "Journal" WHERE "Instance" = {largeDeleteActor} AND "Revision" = 4 AND "Entries" =
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" WHERE "Id" = {largeDeleteActor} AND "ParkClearing" = 'large-delete'
+                    AND "ParkCleared" = 2 AND "ParkAt" IS NOT NULL)
+                    AND (SELECT count(*) FROM "elsa_engine_message" WHERE "Target" = {largeDeleteActor} AND "KeptBy" IS NOT NULL) = 1
+                    AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {largeDeleteActor} AND "Revision" = 4 AND "Entries" =
                         {Json.Write(new { Outcome = "refused", Operation = "large-delete", Reason = "unavailable" })}) AS "Value"
                 """).SingleAsync(token), "the byte cut keeps the second large row and persists a retry when final-page protection is unavailable");
             Require(await compoundRetireReply is { Channel: Request.Response, Item: "started" } &&
@@ -148,18 +148,18 @@ internal static partial class SqliteHostLifetimeChecks
                 kept.TerminalRevision == kept.Revision &&
                 await reads.GetAsync(scope, compoundKeep, token) is { Header.Status: Contract.ActorStatus.Cancelled, Park: null, Selection: not null } &&
                 await db.Database.SqlQuery<bool>($"""
-                    SELECT NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" IN ({compoundRetireActor}, {compoundKeepActor})
-                            AND "FoundationKeptBy" IS NOT NULL)
-                        AND (SELECT count(*) FROM "Journal" WHERE "Instance" = {compoundRetireActor}) = 1
-                        AND EXISTS (SELECT 1 FROM "Journal" WHERE "Instance" = {compoundRetireActor} AND "Revision" = -1 AND "Entries" = '["delete"]')
-                        AND EXISTS (SELECT 1 FROM "Journal" WHERE "Instance" = {compoundKeepActor} AND "Revision" = 3
+                    SELECT NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" IN ({compoundRetireActor}, {compoundKeepActor})
+                            AND "KeptBy" IS NOT NULL)
+                        AND (SELECT count(*) FROM "elsa_engine_journal" WHERE "Actor" = {compoundRetireActor}) = 1
+                        AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {compoundRetireActor} AND "Revision" = -1 AND "Entries" = '["delete"]')
+                        AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {compoundKeepActor} AND "Revision" = 3
                             AND "Entries" = {Json.Write(new { Outcome = "clearing", Operation = "compound-keep", Cleared = InMemoryStore.ParkPageLimit })})
-                        AND EXISTS (SELECT 1 FROM "Journal" WHERE "Instance" = {compoundKeepActor} AND "Revision" = {kept.Revision}
+                        AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {compoundKeepActor} AND "Revision" = {kept.Revision}
                             AND "Entries" = {Json.Write(new { Outcome = "protected", Disposition = "terminated", Operation = "compound-keep", Cleared = InMemoryStore.ParkPageLimit + 1 })})
                         AS "Value"
                     """).SingleAsync(token), "the last page retires one compound root and leaves the protected root Cancelled with its two outcomes");
             var leftoverActor = (await store.ReadFirstRootAsync(scope.Tenant, leftovers.Id, token))!.Actor.Id;
-            using (var probed = new SqliteLeftoverProbe(leftoverActor, "i.\"FoundationParkClearing\" IS NOT DISTINCT FROM"))
+            using (var probed = new SqliteLeftoverProbe(leftoverActor, "i.\"ParkClearing\" IS NOT DISTINCT FROM"))
             {
                 Require(await ingress.SendAsync(scope, new Contract.Target.Ref(leftovers), "leftovers", Contract.Kinds.Terminate,
                     Command(leftovers, (await ReadAsync(leftovers)).Selection!), cancellationToken: token) is
@@ -188,11 +188,11 @@ internal static partial class SqliteHostLifetimeChecks
             Require((await FenceAsync(file, token)).Epoch > originalEpoch,
                 "replacement ownership completes the same byte-limited Delete after protection returns");
             Require(await db.Database.SqlQuery<bool>($"""
-                SELECT NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" IN ({largeActor}, {largeDeleteActor}) AND "FoundationKeptBy" IS NOT NULL)
-                    AND EXISTS (SELECT 1 FROM "Journal" WHERE "Instance" = {largeActor} AND "Revision" = 4 AND "Entries" =
+                SELECT NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" IN ({largeActor}, {largeDeleteActor}) AND "KeptBy" IS NOT NULL)
+                    AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {largeActor} AND "Revision" = 4 AND "Entries" =
                         {Json.Write(new { Outcome = "terminated", Operation = "large", Cleared = InMemoryStore.ParkPageLimit + 1 })})
-                    AND (SELECT count(*) FROM "Journal" WHERE "Instance" = {largeDeleteActor}) = 1
-                    AND EXISTS (SELECT 1 FROM "Journal" WHERE "Instance" = {largeDeleteActor} AND "Revision" = -1 AND "Entries" = '["delete"]')
+                    AND (SELECT count(*) FROM "elsa_engine_journal" WHERE "Actor" = {largeDeleteActor}) = 1
+                    AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {largeDeleteActor} AND "Revision" = -1 AND "Entries" = '["delete"]')
                     AS "Value"
                 """).SingleAsync(token), "both larger Parks clear every kept row and persist their exact end or deletion journal");
             var remaining = (await ReadAsync(exhausted)).Selection!;
@@ -204,16 +204,16 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 await WaitAsync(successor, exhausted, firstRefusalRevision + refusal);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Messages" SET "Due" = 0
+                    UPDATE "elsa_engine_message" SET "Due" = 0
                     WHERE "Target" = {exhaustedActor} AND "Kind" = {Kinds.Delete} AND NOT "Done"
                     """, token);
             }
             var stopped = await WaitAsync(successor, exhausted, firstRefusalRevision + FoundationRootParkFacts.MaxProtectionRefusals - 1);
             Require(stopped is { Status: InstanceStatus.Faulted, TerminalRevision: null, ParkAt: > 0 } &&
                 await ReadAsync(exhausted) is { Park.OpenResolution: null } && await db.Database.SqlQuery<bool>($"""
-                    SELECT (SELECT count(*) FROM "Messages" WHERE "Target" = {exhaustedActor} AND "FoundationKeptBy" IS NOT NULL) = 1
-                        AND NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {exhaustedActor} AND "Kind" = {Kinds.Delete} AND NOT "Done")
-                        AND EXISTS (SELECT 1 FROM "Journal" WHERE "Instance" = {exhaustedActor} AND "Revision" = {stopped.Revision}
+                    SELECT (SELECT count(*) FROM "elsa_engine_message" WHERE "Target" = {exhaustedActor} AND "KeptBy" IS NOT NULL) = 1
+                        AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {exhaustedActor} AND "Kind" = {Kinds.Delete} AND NOT "Done")
+                        AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {exhaustedActor} AND "Revision" = {stopped.Revision}
                             AND "Entries" = {FoundationRootParkFacts.ProtectionStopped("exhausted-delete", InMemoryStore.ParkPageLimit)}) AS "Value"
                     """).SingleAsync(token), "the retry ceiling stops the clearing, keeps its last page and publishes the exact stopped outcome");
             Volatile.Write(ref protectionRestored, true);
@@ -256,9 +256,9 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 Require(await db.Database.ExecuteSqlInterpolatedAsync($"""
                     WITH RECURSIVE ids(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM ids WHERE n < {count}),
-                        base(seq) AS MATERIALIZED (SELECT coalesce(max("Seq"), 0) FROM "Messages")
-                    INSERT INTO "Messages" ("Id", "InboxScope", "Target", "Partition", "Seq", "Kind", "Due", "Payload", "KeepUntil",
-                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "FoundationKeptBy")
+                        base(seq) AS MATERIALIZED (SELECT coalesce(max("Seq"), 0) FROM "elsa_engine_message")
+                    INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Partition", "Seq", "Kind", "Due", "Payload", "KeepUntil",
+                        "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeptBy")
                     SELECT {actor} || '/retained-test-' || n, {InboxKey.FoundationOccurrenceScope}, {actor}, 0, base.seq + n, 'fail', 0, printf('%.*c', {bytes}, 'x'), 0,
                         1, 0, 0, 0, 0, {(short)ParkKeepReason.Consumed} FROM ids CROSS JOIN base
                     """, token) == count, "the fixture adds retained inputs for a row- or byte-limited Park");

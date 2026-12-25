@@ -8,33 +8,20 @@ using Elsa.Agent.Anthropic;
 using Elsa.Agent.AzureOpenAI;
 using Elsa.Agent.OpenAI;
 using Elsa.Agent.Connections;
-using Elsa.Agent.JsonSchema;
-using Elsa.Agent.Services;
-using Elsa.Agent.Journal;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Agent.Core.Models;
 using Elsa.Agent.Core.Contracts;
-using Elsa.Agent.Persistence.EntityFrameworkCore;
-using Elsa.Agent.Persistence.EntityFrameworkCore.Stores;
-using Elsa.Secrets;
-using Elsa.Secrets.Core.Encryption;
-using Microsoft.EntityFrameworkCore;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Microsoft.Agents.AI;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Agent.Tests.Providers.AgentConnectionProviderTests;
 
 namespace Elsa.Agent.Tests.Providers;
 
-public sealed partial class AgentProviderSocketTests
+public sealed class AgentProviderSocketTests
 {
     [Theory]
     [InlineData("anthropic", "success")]
@@ -46,149 +33,49 @@ public sealed partial class AgentProviderSocketTests
     [InlineData("anthropic", "exhausted")]
     [InlineData("azure-openai", "exhausted")]
     [InlineData("openai", "exhausted")]
-    public async Task Every_actual_SDK_send_requires_a_durable_reservation_and_unknown_usage_keeps_it(string vendor, string mode)
+    public async Task Every_actual_SDK_send_asks_the_dispatch_authority_and_a_refusal_sends_nothing(string vendor, string mode)
     {
         using var certificate = Certificate();
-        await using var server = await Server.StartAsync(certificate, context => mode == "loss" ? Abort(context) : Success(context, vendor, "observed-model"));
+        await using var server = await Server.StartAsync(certificate, context => mode == "loss" ? Abort(context) : Success(context, vendor, "success"));
         var connection = new Resolved(vendor);
         connection.Values["endpoint"] = server.Address;
-        connection.Hosts = Elsa.Connections.Core.Models.AllowedHostsPolicy.Fixed("127.0.0.1");
+        connection.Hosts = Elsa.Connections.Core.Types.AllowedHostsPolicy.Fixed("127.0.0.1");
         AgentConnectionModelProvider provider = Provider(vendor, new Resolver(connection));
         provider.ConfigureTransport = handler => Trust(handler, certificate);
         var descriptor = Request(Model(vendor), await provider.GetCapabilitiesAsync(Model(vendor))).Descriptor;
-        descriptor = descriptor with { Limits = descriptor.Limits with { MaximumModelCalls = 1 } };
-        var contract = new ActivityContract("agent", "1", AgentRuntimeIds.ConsumerKey, JsonSerializer.SerializeToElement(descriptor), [],
-            new(new("System.Text.Json.JsonElement"), true, ActivityValuePolicy.Default, []), ["Done"], new(AgentRuntimeIds.ConsumerKey, AgentRuntimeIds.FacadeCapability));
-        var request = new AgentTurnRequest(Identity(), descriptor, contract, AgentConnectionProviderTests.Json("{}"), "bindings");
-        var directory = Path.Combine(Path.GetTempPath(), "elsa-agent-send-budget-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        try
-        {
-            var connectionString = "Data Source=" + Path.Combine(directory, "journal.db") + ";Pooling=False";
-            var now = DateTimeOffset.UtcNow;
-            var document = new AgentTurnDocument(new string('a', 64), AgentTurnDocument.CalculateOperationKey(Identity()), new string('b', 64), Identity(), "opaque-fixture-request", now.AddMinutes(5));
-            await using (var context = Context())
-            {
-                await context.Database.EnsureCreatedAsync();
-                IAgentTurnStore store = new EfAgentTurnStore(context, new Access());
-                await store.StageAsync(document, CancellationToken.None);
-                var claim = (await store.ClaimAsync(document.Handle, Identity(), "child", "fence", now, CancellationToken.None))!;
-                Assert.True(await store.DispatchAsync(document.Handle, Identity(), new("fence", 1), now, CancellationToken.None));
-                var authority = new AgentTurnBudgetAllocator(store, TimeProvider.System).Create(claim, request);
-                authority.BindOutputLimit(64);
-                if (mode == "exhausted")
-                    await authority.BeforeSendAsync(new(vendor, descriptor.Model.ModelId, connection.IncarnationId!, connection.Version, descriptor.CapabilitiesFingerprint, "fixture-reservation/1"), CancellationToken.None);
-                await using var lease = await provider.OpenAsync(new(descriptor, Identity()) { DispatchAuthority = authority });
-                Assert.True(lease.EnforcesDispatchAuthority);
-                var options = lease.Options.Clone();
-                options.ModelId = descriptor.Model.ModelId;
-                options.MaxOutputTokens = 64;
-                options.ResponseFormat = ChatResponseFormat.ForJsonSchema(descriptor.ResultSchema, "agent_result");
-                ChatResponse? response = null;
-                var first = await Record.ExceptionAsync(async () => response = await lease.Client.GetResponseAsync([new(ChatRole.User, "fixture")], options));
-                if (mode == "success")
-                {
-                    Assert.Null(first);
-                    Assert.NotNull(response);
-                    await authority.CompleteResponseAsync(response.Usage, response.ModelId, CancellationToken.None);
-                }
-                else Assert.NotNull(first);
-                await Assert.ThrowsAnyAsync<Exception>(async () => await lease.Client.GetResponseAsync([new(ChatRole.User, "must not send")], options));
-                Assert.Equal(mode == "exhausted" ? 0 : 1, server.Requests.Count);
-            }
-            await using var restarted = Context();
-            var recovered = await new EfAgentTurnStore(restarted, new Access()).ReadAsync(document.Handle, Identity(), CancellationToken.None);
-            var reservation = Assert.Single(recovered!.ModelRequests!);
-            Assert.Equal(64, reservation.MaximumOutputTokens);
-            Assert.Equal(1, recovered.MaximumModelCalls);
-            Assert.Equal(AgentTurnStatus.Dispatching, recovered.Status);
-            Assert.Null(recovered.ProtectedResult);
-            if (mode == "success")
-            {
-                Assert.True(recovered.ResponseObservation!.UsageAvailable);
-                Assert.Equal(11, recovered.ResponseObservation.InputTokens);
-                Assert.Equal(7, recovered.ResponseObservation.OutputTokens);
-                Assert.Equal("provider-reported-other-model", recovered.ResponseObservation.ObservedModelId);
-                Assert.Equal("fixture-model", reservation.Observation.ConfiguredModelId);
-            }
-            else Assert.Null(recovered.ResponseObservation);
-            if (mode != "exhausted") Assert.Equal(connection.IncarnationId, reservation.Observation.ConnectionIncarnation);
+        var authority = new Budget(mode == "exhausted" ? 0 : 1);
+        await using var lease = await provider.OpenAsync(new(descriptor, Identity()) { DispatchAuthority = authority });
+        Assert.True(lease.EnforcesDispatchAuthority);
+        var options = lease.Options.Clone();
+        options.ModelId = descriptor.Model.ModelId;
+        options.MaxOutputTokens = 64;
+        options.ResponseFormat = ChatResponseFormat.ForJsonSchema(descriptor.ResultSchema, "agent_result");
 
-            AgentSqliteDbContext Context() => new(new DbContextOptionsBuilder<AgentSqliteDbContext>().UseSqlite(connectionString).Options);
-        }
-        finally { Directory.Delete(directory, true); }
+        var first = await Record.ExceptionAsync(() => lease.Client.GetResponseAsync([new(ChatRole.User, "fixture")], options));
+        if (mode == "success") Assert.Null(first);
+        else Assert.NotNull(first);
+        await Assert.ThrowsAnyAsync<Exception>(() => lease.Client.GetResponseAsync([new(ChatRole.User, "must not send")], options));
+
+        Assert.Equal(mode == "exhausted" ? 0 : 1, server.Requests.Count);
+        Assert.Equal(server.Requests.Count, authority.Admitted.Count);
+        Assert.All(authority.Admitted, observation =>
+        {
+            Assert.Equal("fixture-model", observation.ConfiguredModelId);
+            Assert.Equal(connection.IncarnationId, observation.ConnectionIncarnation);
+        });
 
         static Task Abort(HttpContext context) { context.Abort(); return Task.CompletedTask; }
     }
 
-    [Theory]
-    [InlineData("anthropic", "success", null)]
-    [InlineData("azure-openai", "success", null)]
-    [InlineData("openai", "success", null)]
-    [InlineData("anthropic", "refusal", "agent.result.refused")]
-    [InlineData("azure-openai", "refusal", "agent.result.refused")]
-    [InlineData("openai", "refusal", "agent.result.refused")]
-    [InlineData("anthropic", "truncated", "agent.result.truncated")]
-    [InlineData("azure-openai", "truncated", "agent.result.truncated")]
-    [InlineData("openai", "truncated", "agent.result.truncated")]
-    [InlineData("anthropic", "thinking", null)]
-    [InlineData("anthropic", "pause", "agent.result.content")]
-    [InlineData("anthropic", "lowered", null)]
-    [InlineData("azure-openai", "lowered", null)]
-    [InlineData("openai", "lowered", null)]
-    public async Task Production_acceptance_checks_provider_finish_and_visible_result(string vendor, string mode, string? refusal)
+    private sealed class Budget(int sends) : IAgentModelDispatchAuthority
     {
-        using var certificate = Certificate();
-        await using var server = await Server.StartAsync(certificate, context => Success(context, vendor, mode));
-        var connection = new Resolved(vendor);
-        connection.Values["endpoint"] = server.Address;
-        connection.Hosts = Elsa.Connections.Core.Models.AllowedHostsPolicy.Fixed("127.0.0.1");
-        var resolver = new Resolver(connection);
-        AgentConnectionModelProvider provider = Provider(vendor, resolver);
-        provider.ConfigureTransport = handler => Trust(handler, certificate);
-        var descriptor = Request(Model(vendor), await provider.GetCapabilitiesAsync(Model(vendor))).Descriptor;
-        var contract = new ActivityContract("agent", "1.0.0", AgentRuntimeIds.ConsumerKey, JsonSerializer.SerializeToElement(descriptor), [],
-            new(new("System.Text.Json.JsonElement"), true, ActivityValuePolicy.Default, []), ["Done"], new(AgentRuntimeIds.ConsumerKey, AgentRuntimeIds.FacadeCapability));
-        var codecServices = new ServiceCollection();
-        new SecretsFeature { EncryptionKey = "fixture-session-protection" }.ConfigureServices(codecServices);
-        await using var protection = codecServices.BuildServiceProvider();
-        var runner = new AgentModelRunner([provider], new AgentSchemaValidator(),
-            new AgentSessionCodec(protection.GetRequiredService<ISecretValueProtector>(), new Access()));
-        var request = new AgentTurnRequest(Identity(), descriptor, contract, AgentConnectionProviderTests.Json("{}"), "bindings")
-        { EffectiveLimits = mode == "lowered" ? new(1, 10_000, 32) : null };
-        var store = new InMemoryAgentTurnStore(new Access(), new());
-        var journal = new AgentTurnJournal(store, protection.GetRequiredService<ISecretValueProtector>(), new Access());
-        var now = DateTimeOffset.UtcNow;
-        var handle = await journal.StageAsync(request, now, CancellationToken.None);
-        var claim = await journal.ClaimAsync(handle, request.Identity, "child", now, CancellationToken.None);
-        Assert.True(await journal.DispatchAsync(claim, now, CancellationToken.None));
-        var authority = new AgentTurnBudgetAllocator(store, TimeProvider.System).Create(claim, request);
-        if (refusal is not null)
+        internal ConcurrentQueue<AgentModelDispatchObservation> Admitted { get; } = new();
+
+        public ValueTask BeforeSendAsync(AgentModelDispatchObservation observation, CancellationToken cancellationToken)
         {
-            var error = await Assert.ThrowsAsync<AgentTurnException>(async () => await runner.RunAsync(request, CancellationToken.None, authority));
-            Assert.Equal(refusal, error.Code);
-        }
-        else
-        {
-            var result = await runner.RunAsync(request, CancellationToken.None, authority);
-            Assert.Equal("Fixture", result.Result.GetProperty("headline").GetString());
-            Assert.Equal(11, result.InputTokens);
-            Assert.Equal(7, result.OutputTokens);
-            Assert.DoesNotContain("fixture-private-reasoning", JsonSerializer.Serialize(result), StringComparison.Ordinal);
-        }
-        var observed = (await store.ReadAsync(handle, request.Identity, CancellationToken.None))!;
-        Assert.Single(observed.ModelRequests!);
-        Assert.NotNull(observed.ResponseObservation);
-        Assert.Equal(11, observed.ResponseObservation.InputTokens);
-        Assert.Equal(7, observed.ResponseObservation.OutputTokens);
-        Assert.Null(observed.ProtectedResult);
-        var sent = Assert.Single(server.Requests);
-        if (mode == "lowered")
-        {
-            Assert.Equal(64, request.Descriptor.Limits.MaximumOutputTokens);
-            Assert.Equal(32, sent.Body.GetProperty(vendor == "anthropic" ? "max_tokens" : "max_completion_tokens").GetInt32());
-            Assert.Equal(32, Assert.Single(observed.ModelRequests!).MaximumOutputTokens);
-            Assert.Equal(now.AddSeconds(10), observed.Deadline);
+            if (Admitted.Count >= sends) throw new InvalidOperationException("The fixture budget is spent.");
+            Admitted.Enqueue(observation);
+            return ValueTask.CompletedTask;
         }
     }
 
@@ -199,7 +86,7 @@ public sealed partial class AgentProviderSocketTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public async Task Actual_contributor_and_MAF_use_the_authorized_primary_transport(string vendor, string mode)
+    public async Task Actual_contributor_uses_the_authorized_primary_transport(string vendor, string mode)
     {
         using var certificate = Certificate();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(45));
@@ -227,7 +114,7 @@ public sealed partial class AgentProviderSocketTests
         });
         var connection = new Resolved(vendor);
         connection.Values["endpoint"] = origin.Address;
-        connection.Hosts = Elsa.Connections.Core.Models.AllowedHostsPolicy.Fixed("127.0.0.1");
+        connection.Hosts = Elsa.Connections.Core.Types.AllowedHostsPolicy.Fixed("127.0.0.1");
         var resolver = new Resolver(connection);
         AgentConnectionModelProvider provider = Provider(vendor, resolver);
         provider.ConfigureTransport = handler => Trust(handler, certificate);
@@ -239,14 +126,12 @@ public sealed partial class AgentProviderSocketTests
         if (mode == "recreate-after-open") connection.IncarnationId = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
         if (mode == "credential-revoke") connection.CredentialUnavailable = true;
         if (mode == "credential-rotate") connection.Credential = "fixture-new-credential";
-        var observer = new ObservingClient(lease.Client);
-        var agent = new ChatClientAgent(observer, instructions: "Write a fixture headline.");
         var options = lease.Options.Clone();
         options.ModelId = "fixture-model";
         options.MaxOutputTokens = 64;
         options.ResponseFormat = ChatResponseFormat.ForJsonSchema(AgentConnectionProviderTests.Schema, "agent_result");
-        AgentResponse? result = null;
-        var error = await Record.ExceptionAsync(async () => result = await agent.RunAsync("Fixture brief.", options: new ChatClientAgentRunOptions(options), cancellationToken: cancellation.Token));
+        ChatResponse? result = null;
+        var error = await Record.ExceptionAsync(async () => result = await lease.Client.GetResponseAsync([new(ChatRole.User, "Fixture brief.")], options, cancellation.Token));
         if (mode is "cancel-before" or "cancel-after") Assert.IsAssignableFrom<OperationCanceledException>(error);
         else Assert.False(cancellation.IsCancellationRequested);
         if (mode is "cancel-before" or "revoke-after-open" or "revise-after-open" or "recreate-after-open" or "credential-revoke" or "credential-rotate")
@@ -273,35 +158,22 @@ public sealed partial class AgentProviderSocketTests
                 Assert.Equal(11, result.Usage!.InputTokenCount);
                 Assert.Equal(7, result.Usage.OutputTokenCount);
                 if (mode == "success") Assert.Equal("Fixture", AgentConnectionProviderTests.Json(result.Text).GetProperty("headline").GetString());
-                // SDK finish/content evidence is checked again by the production result acceptance path.
-                if (mode == "truncated") Assert.Equal(ChatFinishReason.Length, observer.Last!.FinishReason);
-                if (mode == "refusal") Assert.True(observer.Last!.FinishReason == ChatFinishReason.ContentFilter ||
-                    observer.Last.Messages.SelectMany(x => x.Contents).Any(x => x is ErrorContent));
+                if (mode == "truncated") Assert.Equal(ChatFinishReason.Length, result.FinishReason);
+                if (mode == "refusal") Assert.True(result.FinishReason == ChatFinishReason.ContentFilter ||
+                    result.Messages.SelectMany(x => x.Contents).Any(x => x is ErrorContent));
             }
             else Assert.NotNull(error);
         }
         Assert.Empty(target.Requests);
     }
 
-    private sealed class ObservingClient(IChatClient inner) : DelegatingChatClient(inner)
-    {
-        internal ChatResponse? Last { get; private set; }
-        public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            Last = await base.GetResponseAsync(messages, options, cancellationToken);
-            return Last;
-        }
-    }
-
     private static async Task Success(HttpContext context, string vendor, string mode)
     {
         context.Response.ContentType = "application/json";
-        var content = new List<object>();
-        if (mode == "thinking") content.Add(new { type = "thinking", thinking = "fixture-private-reasoning", signature = "fixture-signature" });
-        content.Add(new { type = "text", text = "{\"headline\":\"Fixture\"}" });
+        var content = new[] { new { type = "text", text = "{\"headline\":\"Fixture\"}" } };
         object body = vendor == "anthropic"
-            ? new { id = "msg-fixture", type = "message", role = "assistant", model = mode == "observed-model" ? "provider-reported-other-model" : "fixture-model", content, stop_reason = mode == "refusal" ? "refusal" : mode == "truncated" ? "max_tokens" : mode == "pause" ? "pause_turn" : "end_turn", stop_sequence = (string?)null, usage = new { input_tokens = 11, output_tokens = 7 } }
-            : new { id = "chatcmpl-fixture", @object = "chat.completion", created = 1700000000, model = mode == "observed-model" ? "provider-reported-other-model" : "fixture-model", choices = new[] { new { index = 0, message = new { role = "assistant", content = mode == "refusal" ? null : "{\"headline\":\"Fixture\"}", refusal = mode == "refusal" ? "Fixture refusal" : null }, finish_reason = mode == "truncated" ? "length" : "stop" } }, usage = new { prompt_tokens = 11, completion_tokens = 7, total_tokens = 18 } };
+            ? new { id = "msg-fixture", type = "message", role = "assistant", model = "fixture-model", content, stop_reason = mode == "refusal" ? "refusal" : mode == "truncated" ? "max_tokens" : "end_turn", stop_sequence = (string?)null, usage = new { input_tokens = 11, output_tokens = 7 } }
+            : new { id = "chatcmpl-fixture", @object = "chat.completion", created = 1700000000, model = "fixture-model", choices = new[] { new { index = 0, message = new { role = "assistant", content = mode == "refusal" ? null : "{\"headline\":\"Fixture\"}", refusal = mode == "refusal" ? "Fixture refusal" : null }, finish_reason = mode == "truncated" ? "length" : "stop" } }, usage = new { prompt_tokens = 11, completion_tokens = 7, total_tokens = 18 } };
         await context.Response.WriteAsync(JsonSerializer.Serialize(body));
     }
 

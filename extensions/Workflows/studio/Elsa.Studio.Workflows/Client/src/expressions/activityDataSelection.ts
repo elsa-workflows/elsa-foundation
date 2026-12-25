@@ -108,7 +108,7 @@ export function offersActivityData(input: StudioActivityInputDescriptor, readOnl
   return readActivityInputOptionsProvider(input) == null;
 }
 
-const connectionReferenceType = "Elsa.Activities.Runtime.Core.Models.ConnectionReference";
+const connectionReferenceType = "Elsa.Activities.ConnectionReference";
 
 function unqualifiedTypeName(typeName: string | null | undefined) {
   return (typeName ?? "").split(",", 1)[0]!.trim();

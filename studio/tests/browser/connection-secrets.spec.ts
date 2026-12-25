@@ -5,7 +5,6 @@ async function openCreate(page: import("@playwright/test").Page, scenario = "def
   const query = new URLSearchParams({ scenario, mode });
   if (expiresAt !== undefined) query.set("expiresAt", String(expiresAt));
   await page.goto(`/connection-secrets.html?${query}`);
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "classic");
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", mode);
   const opener = page.locator(".studio-page-header").getByRole("button", { name: "New connection", exact: true });
   await opener.click();

@@ -1,13 +1,9 @@
 using System.Reflection;
 using Elsa.Activities.Http.Activities;
-using Elsa.Activities.Runtime.Core;
 using Elsa.Http.Core;
-using Elsa.Http.Services;
 using Xunit;
 
 namespace Elsa.Activities.Http.Tests;
-
-using Elsa.Activities.Runtime.Core.Attributes;
 
 public sealed class HttpEndpointMetadataTests
 {
@@ -61,6 +57,6 @@ public sealed class HttpEndpointMetadataTests
                 Assert.Equal("Accept and run in background", option.Label);
                 Assert.Equal(ResponseMode.Async, option.Value);
             });
-        Assert.Equal(ResponseMode.Sync, new HttpEndpoint(new HttpRequestBodyParser()).ResponseMode);
+        Assert.Equal(ResponseMode.Sync, new HttpEndpoint().ResponseMode);
     }
 }

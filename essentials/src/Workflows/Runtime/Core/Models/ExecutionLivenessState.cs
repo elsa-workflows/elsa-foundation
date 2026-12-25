@@ -157,23 +157,6 @@ public enum ExecutionLivenessStateWriteStatus
     RevisionConflict
 }
 
-/// <summary>Outcome of a conditional heartbeat or release transition.</summary>
-public sealed record RuntimeExecutionOwnershipTransitionResult(
-    RuntimeExecutionOwnershipTransitionStatus Status,
-    long? CurrentFencingToken)
-{
-    public bool Succeeded => Status == RuntimeExecutionOwnershipTransitionStatus.Applied;
-}
-
-public enum RuntimeExecutionOwnershipTransitionStatus
-{
-    Applied,
-    AlreadyApplied,
-    NotFound,
-    Stale,
-    Expired
-}
-
 public sealed class RuntimeHeartbeat
 {
     public RuntimeHeartbeat(

@@ -1,8 +1,5 @@
 using System.Net;
-using System.Text.Json;
 using Elsa.Activities.Http.Constants;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Core.Constants;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Activities.Http.Tests.SendHttpRequestTestSupport;
@@ -14,8 +11,7 @@ public sealed class SendHttpRequestExecutionTests
 {
     // Values are built at run time from a Guid so no credential-shaped
     // literal sits in source; the stub answers without repeating any request header.
-    private readonly string _authorizationValue = NewHeaderValue();
-    private readonly string _headersEntryValue = NewHeaderValue("Basic");
+    private readonly string _headerValue = NewHeaderValue();
     private readonly List<IReadOnlyDictionary<string, string[]>> _requests = [];
 
     [Fact]
@@ -25,7 +21,7 @@ public sealed class SendHttpRequestExecutionTests
 
         var run = await SendAsync(host);
 
-        Assert.Equal([ActivityOutcomes.Done], run.Selection.ResolveNames());
+        Assert.Equal("Done", run.Outcome);
     }
 
     [Fact]
@@ -36,7 +32,7 @@ public sealed class SendHttpRequestExecutionTests
         var run = await SendAsync(host, expectedStatusCodes: [201, 202]);
 
         // Issue #926: a matching status branches on the outcome port named after its numeric code.
-        Assert.Equal(["201"], run.Selection.ResolveNames());
+        Assert.Equal("201", run.Outcome);
     }
 
     [Fact]
@@ -46,7 +42,7 @@ public sealed class SendHttpRequestExecutionTests
 
         var run = await SendAsync(host, expectedStatusCodes: [201]);
 
-        Assert.Equal([HttpActivityOutcomes.UnmatchedStatusCode], run.Selection.ResolveNames());
+        Assert.Equal(HttpActivityOutcomes.UnmatchedStatusCode, run.Outcome);
     }
 
     // Spec 1208 FR-002b: with expected codes configured the pinned set has no Done, so every response, matched or not,
@@ -60,18 +56,20 @@ public sealed class SendHttpRequestExecutionTests
 
         var completion = await SendAsync(host, expectedStatusCodes: [201, 202]);
 
-        Assert.Equal(OutcomeSelectionState.Named, completion.Selection.State);
-        Assert.Equal([expected], completion.Selection.ResolveNames());
+        Assert.Equal(expected, completion.Outcome);
     }
 
-    [Fact]
-    public async Task ErrorStatus_WithoutExpectedCodes_EmitsFailedOutcome()
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    public async Task An_error_status_without_expected_codes_selects_Failed_after_one_request(HttpStatusCode status)
     {
-        await using var host = NewHost(_ => Respond(HttpStatusCode.InternalServerError, "boom"));
+        await using var host = NewHost(_ => Respond(status, "boom"));
 
         var run = await SendAsync(host);
 
-        Assert.Equal([HttpActivityOutcomes.Failed], run.Selection.ResolveNames());
+        Assert.Equal(HttpActivityOutcomes.Failed, run.Outcome);
+        Assert.Single(_requests);
     }
 
     [Fact]
@@ -81,59 +79,55 @@ public sealed class SendHttpRequestExecutionTests
 
         var run = await SendAsync(host);
 
-        Assert.Equal([HttpActivityOutcomes.Failed], run.Selection.ResolveNames());
+        Assert.Equal(HttpActivityOutcomes.Failed, run.Outcome);
     }
 
-    [Fact]
-    public async Task UnboundConnection_LeavesTheRequestHeadersEntryUnchanged()
+    [Theory]
+    [InlineData("authorization")]
+    [InlineData("X-Api-Key")]
+    [InlineData("Cookie")]
+    public async Task An_authored_credential_header_is_refused_before_sending(string header)
     {
         await using var host = NewHost(_ => Respond(HttpStatusCode.OK, "hello"));
 
-        var run = await SendAsync(host, requestHeaders: new Dictionary<string, string[]> { ["authorization"] = [_headersEntryValue] });
+        var run = await SendAsync(host, requestHeaders: new Dictionary<string, string[]> { [header] = [_headerValue] });
 
-        Assert.Equal([ActivityOutcomes.Done], run.Selection.ResolveNames());
-        Assert.Equal([_headersEntryValue], Assert.Single(AuthorizationHeaders(Assert.Single(_requests))));
-    }
-
-    [Fact]
-    public async Task BoundConnection_WithoutConnectionsWorkflows_FaultsBeforeSend()
-    {
-        await using var host = NewHost(_ => Respond(HttpStatusCode.OK, "hello"));
-
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            SendAsync(host, connection: new ConnectionReference("acme-api", "http")));
-
-        Assert.Contains("acme-api", failure.Message, StringComparison.Ordinal);
+        Assert.Equal("http.request.invalid", run.Fault?.Code);
+        Assert.DoesNotContain(_headerValue, run.Fault!.Message, StringComparison.Ordinal);
         Assert.Empty(_requests);
     }
 
     [Fact]
-    public async Task Result_HoldsOnlyTheResponse_AndNotRequestHeaderValues()
+    public async Task A_bound_connection_without_a_connection_applier_faults_before_sending()
+    {
+        await using var host = NewHost(_ => Respond(HttpStatusCode.OK, "hello"));
+
+        var run = await SendAsync(host, connection: new ConnectionReference("acme-api", "http"));
+
+        Assert.Equal("http.connection.unavailable", run.Fault?.Code);
+        Assert.Empty(_requests);
+    }
+
+    [Fact]
+    public async Task The_result_holds_only_the_response_and_no_request_header_value()
     {
         await using var host = NewHost(_ =>
         {
             var response = Respond(HttpStatusCode.OK, "stub body");
             response.Headers.Add("X-Stub", "answered");
+            response.Headers.Add("Set-Cookie", "session=1");
             return response;
         });
 
-        var completion = await SendAsync(host, requestHeaders:
-            new Dictionary<string, string[]> { ["authorization"] = [_headersEntryValue], ["X-Trace"] = ["sent"] });
+        var run = await SendAsync(host, requestHeaders: new Dictionary<string, string[]> { ["X-Trace"] = [_headerValue] });
 
-        var result = JsonSerializer.SerializeToElement(completion.Result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        var serialized = result.GetRawText();
-        Assert.DoesNotContain(_authorizationValue, serialized, StringComparison.Ordinal);
-        Assert.DoesNotContain(_headersEntryValue, serialized, StringComparison.Ordinal);
+        var result = run.Result!.Value;
+        Assert.DoesNotContain(_headerValue, result.GetRawText(), StringComparison.Ordinal);
         Assert.Equal("stub body", result.GetProperty("responseBody").GetString());
-        // The stub's own headers only: its X-Stub header and the Content-Length and Content-Type its body carries, no request header.
+        // The stub's own headers only, without the cookie it set, and no request header.
         var responseHeaders = result.GetProperty("responseHeaders").EnumerateObject().Select(header => header.Name).Order(StringComparer.OrdinalIgnoreCase);
-        Assert.Equal(["Content-Length", "Content-Type", "X-Stub"], responseHeaders);
+        Assert.Equal(["Content-Type", "X-Stub"], responseHeaders);
     }
-
-    private static string[][] AuthorizationHeaders(IReadOnlyDictionary<string, string[]> request) =>
-        request.Where(header => string.Equals(header.Key, "Authorization", StringComparison.OrdinalIgnoreCase))
-            .Select(header => header.Value)
-            .ToArray();
 
     private ServiceProvider NewHost(Func<HttpRequestMessage, HttpResponseMessage> responder) =>
         NewServices(StubTransport(request =>

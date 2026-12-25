@@ -3,7 +3,6 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ShellFrame, getStudioNavigation } from "../app/App";
-import { ThemeProvider } from "../app/components/ThemeProvider";
 import { filterAccessibleNavigation, getChildNavigationItems, getNavigationPlacement } from "../app/navigation/placement";
 import { findNavigationViews } from "../app/navigation/NavigationViews";
 import { getSettingsSectionGroups, isSettingsSurfacePath } from "../app/settings/settingsSections";
@@ -80,7 +79,7 @@ describe("grouped navigation", () => {
     const container = document.createElement("div"); document.body.append(container);
     const root = createRoot(container);
     try {
-      await act(() => root.render(<ThemeProvider><ShellFrame navigation={getStudioNavigation(entries)} panels={[]} path={path} title="Workflow tags" backendBaseUrl="https://backend.example" onNavigate={vi.fn()}><p>Workflow tags</p></ShellFrame></ThemeProvider>));
+      await act(() => root.render(<ShellFrame navigation={getStudioNavigation(entries)} panels={[]} path={path} title="Workflow tags" backendBaseUrl="https://backend.example" onNavigate={vi.fn()}><p>Workflow tags</p></ShellFrame>));
       expect(container.querySelector('nav[aria-label="Build"] button')?.getAttribute("aria-expanded")).toBe("true");
       expect(container.querySelector('nav[aria-label="Build"] a[aria-label="Workflows"]')?.getAttribute("aria-current")).toBe("page");
     } finally { await act(() => root.unmount()); container.remove(); }
@@ -94,7 +93,7 @@ describe("grouped navigation", () => {
     ];
     const container = document.createElement("div"); document.body.append(container);
     const root = createRoot(container);
-    const render = (currentPath: string) => act(() => root.render(<ThemeProvider><ShellFrame navigation={getStudioNavigation(entries)} panels={[]} path={currentPath} title="Studio" backendBaseUrl="https://backend.example" onNavigate={vi.fn()}><p>Retained page</p></ShellFrame></ThemeProvider>));
+    const render = (currentPath: string) => act(() => root.render(<ShellFrame navigation={getStudioNavigation(entries)} panels={[]} path={currentPath} title="Studio" backendBaseUrl="https://backend.example" onNavigate={vi.fn()}><p>Retained page</p></ShellFrame>));
     const build = () => container.querySelector<HTMLButtonElement>('nav[aria-label="Build"] button')!;
     try {
       await render(path);
@@ -123,7 +122,7 @@ describe("grouped navigation", () => {
       { id: "connections", label: "Connections", path: "/connections", placement: "integrations" }
     ] as StudioNavigationContribution[];
     try {
-      await act(() => root.render(<ThemeProvider><ShellFrame navigation={getStudioNavigation(entries)} panels={[]} path="/connections" title="Connections" backendBaseUrl="https://backend.example" onNavigate={vi.fn()}><p>Connections page</p></ShellFrame></ThemeProvider>));
+      await act(() => root.render(<ShellFrame navigation={getStudioNavigation(entries)} panels={[]} path="/connections" title="Connections" backendBaseUrl="https://backend.example" onNavigate={vi.fn()}><p>Connections page</p></ShellFrame>));
       for (const label of ["Build", "Operate", "Integrations"]) {
         const group = container.querySelector(`nav[aria-label="${label}"]`);
         expect(group).not.toBeNull();

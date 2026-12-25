@@ -9,15 +9,12 @@ lifecycle anchored at `Elsa.Activities.Design.Reconciliation`; it owns no catalo
 
 ### `IActivityReconciliationSource` *(Core contract — `Elsa.Activities.Design.Core`)*
 - **Implementation:** `ClrActivityReconciliationSource` (`SourceKind => "CLR"`).
-- **What it does:** scans `ClrReconciliationOptions.FolderPath` via `ClrAssemblyScanner` and returns
-  one `ActivityVersionReconciliationModel` per discovered `IActivity` implementation.
+- **What it does:** returns one `ActivityVersionReconciliationModel` per activity installed in the shell's `IActivityRegistry`.
 - **Register:** `services.AddScoped<IActivityReconciliationSource, ClrActivityReconciliationSource>()`
   (done by `ClrActivityReconciliationFeature`).
 - **Consumed by:** `CollectActivityVersions` in `Elsa.Activities.Design.Reconciliation`,
   which injects every `IActivityReconciliationSource` and reconciles the returned versions.
-- **Stable identity:** emits provider key `elsa.clr-activity`, provider schema `1`, consumer key
-  `elsa.clr-activity`, and consumer schema `1`; the CLR descriptor type is only a consumer-owned payload
-  implementation detail.
+- **Stable identity:** provider and consumer key `elsa.activity-registry`, schema `1`; the payload is the serialized `ActivityDescriptor`.
 - **Publication bridge:** when the Publishing API feature is present, its single
   `IActivitySourceVersionPublisher` commits the source-owned catalog and immutable runtime artifacts as
   one persistence operation. Reconciliation remains usable without Publishing for isolated catalog tests.
@@ -71,8 +68,7 @@ conditional member omission and collection kind, with one global returned-member
 depth. A member-path subtree retains conservative nullable/optional prefix facts. Converters,
 including a type-level converter on `Nullable<T>`'s underlying type, polymorphism, extension data,
 unsupported inclusion/platform codecs and unavailable assets remain unknown or unavailable. A
-nullable enum without a type-level converter stays a Known scalar. No DTO, getter, attribute or converter is constructed or invoked. Scanner
-MetadataLoadContext isolation and existing input WriteState contracts remain unchanged.
+nullable enum without a type-level converter stays a Known scalar. No DTO, getter, attribute or converter is constructed or invoked.
 
 Profile, admitted source contract and consulted metadata assets have separate revisions. They do not
 change existing catalog fields or hashes. Resource/disclosure authorization and selection of exactly
@@ -80,42 +76,11 @@ one matching contribution belong to the scoped analysis owner; these facts do no
 After exact source/version/metadata checks, `activity.shape.no-typed-result` means no atomic typed result
 exists. Asset/schema/profile failures remain uncertainty, with final publication admission owned by the compiler.
 
-### Reconciliation collaborators
-
-Every collaborator is registered against a contract and injected as that contract (§2.5), so an
-inheriting feature can replace one in isolation: call `base.ConfigureServices(services)` and
-re-register just the contract afterwards. All three are **scoped** — they execute logic rather than
-holding application-wide static state (§2.5.1).
-
-- **`IActivityTypeVersionResolver` → `ActivityTypeVersionResolver`** — resolves an activity's
-  author-controlled SemVer. Re-register to change the version-precedence policy; the default (FR-020:
-  `[Version]` → `AssemblyInformationalVersion` → 4-part assembly version) is the sanctioned rule.
-- **`IActivityTypeCategoryResolver` → `ActivityTypeCategoryResolver`** — resolves an activity's catalog
-  category. The default uses a nonblank `System.ComponentModel.CategoryAttribute` declared directly
-  on the activity or derives the category from the declaring assembly's last name segment.
-  Re-register for a different convention.
-- **`IClrAssemblyScanner` → `ClrAssemblyScanner`** — the reflection-only folder scanner that produces
-  one `ActivityVersionReconciliationModel` per discovered `IActivity`. Re-register to change the
-  scanning strategy without touching `ClrActivityReconciliationSource`, which depends only on the
-  contract. The scanner is where a credential input declaration (`[ActivityInput(IsCredential = true)]`) is
-  checked to be bindable to a secret reference (spec 188, FR-006), so a replacement that copies the declaration
-  into the catalog must refuse the same unbindable declarations: a default value, a property that is not a
-  `string`, an input named in `[RefusesSecretBinding]`, and a checkpoint participant. A valid
-  `[Activity(Icon = …)]` is copied onto an `elsa.activity-icon` design facet (`ActivityIconName`); an
-  unknown or unsafe value is dropped. The facet is presentation only and is excluded from the
-  descriptor hash, so adding or changing an icon does not throw `ActivityVersionHashMismatchException`.
-  `[ReplacesActivityType]` declarations on the class itself are copied onto an `elsa.replaced-activity-types`
-  design facet (`ClrAssemblyScanner.ReplacedActivityTypesFacetKind`, schema `1`, `{ "typeNames": [...] }`). Unlike the
-  icon, this facet is content: it is part of the version hash, so a replacement scanner must emit it identically or
-  change existing versions' hashes.
-
 ---
 
 ## Options
 
-- **`ClrReconciliationOptions.FolderPath`** — the folder scanned for activity-bearing assemblies.
-- **`ClrReconciliationOptions.SourceId`** — recorded as `SourceId` on every contributed row; defaults
-  to the normalised `FolderPath` (R3).
+- **`ClrReconciliationOptions.SourceId`**: recorded on every contributed row; `installed-activities` by default.
 
 ---
 
@@ -129,6 +94,6 @@ reconciliation feature's handler.
 ## Cross-references
 
 - Reconciliation lifecycle + the source contract: [`Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md`](../Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md).
-- Activity abstractions + `[Version]`: `Elsa.Activities.Runtime.Core`.
+- Activity classes, `AddActivity` and the registry: `Elsa.Activities.Contracts`.
 - Repo-wide index: [`../../EXTENSION_POINTS.md`](../../../../../../EXTENSION_POINTS.md).
-- Constitutional basis: §2.6.1 (DI-source), §E2.2 (Design→Runtime edge), §E2.8 (author semver).
+- Constitutional basis: §2.6.1 (DI-source), §E2.8 (author semver).

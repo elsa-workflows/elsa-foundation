@@ -42,8 +42,8 @@ with portable expression evaluation.
   When `HasReadProtectedValue` is set, the evaluator reports warnings in their protected form. A variable
   `IsReadOnly` reports (a loop's item or index) enters deep-frozen, and assigning it throws, so a change fails where
   the script makes it (spec 1231 FR-006). The implementation
-  is `StepScriptVariables` in `Elsa.Activities.Scripting`, over the step's `IStepVariableSession`; without a session
-  the body has no `variables` root.
+  is in `RunJavaScript` (`Elsa.Activities.Scripting`), over the step's `IActivityVariables`; without it the body has no
+  `variables` root.
 
 - **Built-in `complete(result, outcomes)`** (spec 1208 FR-007): installed for script activities only.
   A script selects outcomes solely by *returning* `complete(result, outcomes)`, where `outcomes` is

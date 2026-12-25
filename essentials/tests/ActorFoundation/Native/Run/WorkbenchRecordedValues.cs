@@ -78,17 +78,17 @@ internal static partial class WorkbenchChecks
                 await using var db = OpenDatabase();
                 Require(await db.Database.SqlQuery<bool>($"""
                     SELECT count(*) = 3 AND min(length("Subject")) > 0 AND min(length("Correlation")) > 0 AS "Value"
-                    FROM "RecordedValueReads" WHERE "Tenant" = 'default' AND "Reference" = {recorded}
+                    FROM "elsa_engine_recorded_value_read" WHERE "Tenant" = 'default' AND "Reference" = {recorded}
                     """).SingleAsync(token), "each value that was read has one audit record with the reader and the request");
 
                 using (var erased = await client.DeleteAsync(PayloadPath(recorded, steps["assign"], input), token))
                     Require(erased.StatusCode == HttpStatusCode.NoContent, "an authorized caller erases one value");
                 // One value becomes due now, so that the check does not wait for the whole retention period.
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "RecordedValues" SET "ExpiresAt" = 0 WHERE "Tenant" = 'default' AND "Reference" = {recorded} AND "Kind" = 1
+                    UPDATE "elsa_engine_recorded_value" SET "ExpiresAt" = 0 WHERE "Tenant" = 'default' AND "Reference" = {recorded} AND "Kind" = 1
                     """, token);
                 while (await db.Database.SqlQuery<bool>($"""
-                    SELECT count(*) > 0 AS "Value" FROM "RecordedValues"
+                    SELECT count(*) > 0 AS "Value" FROM "elsa_engine_recorded_value"
                     WHERE "Tenant" = 'default' AND "Reference" = {recorded} AND "Kind" = 1 AND "Payload" IS NOT NULL
                     """).SingleAsync(token))
                     await Task.Delay(150, token);
@@ -113,14 +113,14 @@ internal static partial class WorkbenchChecks
             var options = new DbContextOptionsBuilder<KernelDb>();
             if (postgres)
                 return KernelDb.ForRoots(options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_WORKBENCH_ACTOR_POSTGRES")).Options);
-            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = sqlite, ForeignKeys = true, Pooling = false }.ToString());
+            options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = sqlite, Pooling = false }.ToString());
             return KernelDb.ForRoots(options.Options);
         }
 
         async Task<long> CountAsync()
         {
             await using var db = OpenDatabase();
-            return await db.Database.SqlQueryRaw<long>("""SELECT count(*) AS "Value" FROM "RecordedValues" """).SingleAsync(token);
+            return await db.Database.SqlQueryRaw<long>("""SELECT count(*) AS "Value" FROM "elsa_engine_recorded_value" """).SingleAsync(token);
         }
 
         // The sequence keeps its value when the transaction rolls back, so only the first write of the turn fails.
@@ -137,7 +137,7 @@ internal static partial class WorkbenchChecks
                     RETURN NEW;
                 END;
                 $$;
-                CREATE TRIGGER fixture_fail_first_write BEFORE INSERT ON "RecordedValues"
+                CREATE TRIGGER fixture_fail_first_write BEFORE INSERT ON "elsa_engine_recorded_value"
                     FOR EACH ROW EXECUTE FUNCTION fixture_fail_first_write();
                 """, token);
         }
@@ -148,7 +148,7 @@ internal static partial class WorkbenchChecks
             Require(await db.Database.SqlQueryRaw<long>("""SELECT last_value AS "Value" FROM fixture_recorded_value_attempt""").SingleAsync(token) >= 2,
                 "a turn whose transaction failed writes its values once, with the retry");
             await db.Database.ExecuteSqlRawAsync("""
-                DROP TRIGGER fixture_fail_first_write ON "RecordedValues";
+                DROP TRIGGER fixture_fail_first_write ON "elsa_engine_recorded_value";
                 DROP FUNCTION fixture_fail_first_write();
                 DROP SEQUENCE fixture_recorded_value_attempt;
                 """, token);
@@ -157,11 +157,11 @@ internal static partial class WorkbenchChecks
         async Task RequireNoReadWithoutAuditAsync(HttpClient client, string path)
         {
             await using var db = OpenDatabase();
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "RecordedValueReads" ADD CONSTRAINT fixture_audit_unavailable CHECK (false) NOT VALID""", token);
+            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_recorded_value_read" ADD CONSTRAINT fixture_audit_unavailable CHECK (false) NOT VALID""", token);
             using (var unavailable = await client.GetAsync(path, token))
                 Require((int)unavailable.StatusCode >= 500 && !(await unavailable.Content.ReadAsStringAsync(token)).Contains(status, StringComparison.Ordinal),
                     "a read that cannot be audited returns no value");
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "RecordedValueReads" DROP CONSTRAINT fixture_audit_unavailable""", token);
+            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_recorded_value_read" DROP CONSTRAINT fixture_audit_unavailable""", token);
         }
 
         async Task<HttpClient> SignInAsync(WorkbenchProcess host)

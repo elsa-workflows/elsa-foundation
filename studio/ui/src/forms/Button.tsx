@@ -7,9 +7,7 @@ export type StudioButtonSize = "sm" | "md";
 /**
  * Thin wrapper over a native `<button>` that applies the shared `.studio-button`
  * treatment. `variant` and `size` are surfaced as data-attributes so all styling stays
- * in `Button.css` against `--studio-*` tokens; under material themes the `primary`
- * variant automatically adopts the per-theme `--studio-material-send-*` recipe. The
- * stylesheet is imported here so designer and fixture entries that never load the
+ * in `Button.css` against `--studio-*` tokens. The stylesheet is imported here so designer and fixture entries that never load the
  * host `styles.css` still get the filled primary.
  */
 export function StudioButton({

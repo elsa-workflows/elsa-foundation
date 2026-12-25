@@ -14,11 +14,7 @@ internal static class SqliteShippedInstallChecks
 {
     private const int SqliteError = 1;
     private const int CheckConstraint = 275;
-    private const int ForeignKeyConstraint = 787;
     private const int TriggerConstraint = 1811;
-    // Since #6350 the owned writer writes the ranges; a second range at one revision breaks the table's unique key.
-    private const string IncreasingJournalRevisions = "UNIQUE constraint failed: FoundationSequencedJournal.Partition, FoundationSequencedJournal.Actor, FoundationSequencedJournal.Revision";
-    private const int UniqueConstraint = 2067;
 
     internal static async Task<int> RunAsync()
     {
@@ -26,10 +22,10 @@ internal static class SqliteShippedInstallChecks
         var token = deadline.Token;
         var folder = Directory.CreateTempSubdirectory("sqlite-shipped-install");
         var path = Path.Combine(folder.FullName, "kernel.db");
-        DbContextOptions<KernelDb> Options(bool foreignKeys = true) =>
+        DbContextOptions<KernelDb> Options() =>
             new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
-            { DataSource = path, ForeignKeys = foreignKeys, Pooling = false }.ToString()).Options;
-        KernelDb New(bool foreignKeys = true) => KernelDb.ForRoots(Options(foreignKeys), publicEventHost: new("workflow", false));
+            { DataSource = path, Pooling = false }.ToString()).Options;
+        KernelDb New() => KernelDb.ForRoots(Options(), publicEventHost: new("workflow", false));
 
         try
         {
@@ -49,7 +45,7 @@ internal static class SqliteShippedInstallChecks
 
             const string invalidTenant = "tenant\0invalid";
             await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
+                INSERT INTO "elsa_engine_root" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
                 VALUES ('tenant-test', {invalidTenant}, 'tenant-test', 0, 1, 'creator', 'fingerprint')
                 """, token), "SQLite refuses an embedded NUL in a tenant name", CheckConstraint);
             await CheckStoredRulesAsync(db, token);
@@ -85,9 +81,6 @@ internal static class SqliteShippedInstallChecks
             await RefusedAsync<StoreFormatException>(() => policy.TryApplyRootRetentionPolicyAsync(tenant, "workflow", 0, new(), 0, confirmation: null, token),
                 "the SQLite retention policy activation refuses the previous shipped protocol");
             await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Shipped.MessageProtocol), token);
-            await using (var uncheckedForeignKeys = New(foreignKeys: false))
-                await RefusedAsync<StoreFormatException>(() => ProductStore.PrepareAsync(uncheckedForeignKeys, token, 2),
-                    "SQLite refuses a connection with foreign keys disabled");
 
             await db.Database.OpenConnectionAsync(token);
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = OFF", token);
@@ -108,12 +101,12 @@ internal static class SqliteShippedInstallChecks
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check refuses disabled CHECK constraints");
             await db.Database.ExecuteSqlRawAsync("PRAGMA ignore_check_constraints = OFF", token);
-            await db.Database.ExecuteSqlRawAsync("""CREATE TEMP TABLE "Instances" ("Id" TEXT)""", token);
+            await db.Database.ExecuteSqlRawAsync("""CREATE TEMP TABLE "elsa_engine_actor" ("Id" TEXT)""", token);
             await RefusedAsync<StoreFormatException>(() => ProductStore.PrepareAsync(db, token, 2),
                 "SQLite refuses temporary objects that can shadow the main schema");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check still refuses temporary objects");
-            await db.Database.ExecuteSqlRawAsync("""DROP TABLE temp."Instances" """, token);
+            await db.Database.ExecuteSqlRawAsync("""DROP TABLE temp."elsa_engine_actor" """, token);
             await db.Database.ExecuteSqlRawAsync("""ATTACH DATABASE ':memory:' AS unexpected""", token);
             await RefusedAsync<StoreFormatException>(() => ProductStore.PrepareAsync(db, token, 2),
                 "SQLite refuses an attached database");
@@ -123,7 +116,7 @@ internal static class SqliteShippedInstallChecks
             return 0;
 
             Task<byte[]> IssuerKeyAsync() => db.Database.SqlQueryRaw<byte[]>("""
-                SELECT "Key" AS "Value" FROM "FoundationRootIssuer" WHERE "Singleton" = 1
+                SELECT "Key" AS "Value" FROM "elsa_engine_reference_issuer" WHERE "Singleton" = 1
                 """).SingleAsync(token);
         }
         finally { folder.Delete(recursive: true); }
@@ -136,31 +129,30 @@ internal static class SqliteShippedInstallChecks
         await SeedAsync("atomic", InstanceStatus.Running);
         await SeedAsync("parked", InstanceStatus.Faulted);
         await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync("""
-            UPDATE "Instances" SET "FoundationParkClearing" = 'operation' WHERE "Id" = 'direct'
+            UPDATE "elsa_engine_actor" SET "ParkClearing" = 'operation' WHERE "Id" = 'direct'
             """, token), "the Park clearing columns require the paired count and a parked root", CheckConstraint);
 
         // Both roots are listed before they retire, so the retirement below must remove their rows (the writer's delete).
         await ProjectRootsAsync();
         Require(await db.Database.SqlQueryRaw<long>("""
-            SELECT COUNT(*) AS "Value" FROM "FoundationActorList" WHERE "Reference" IN ('atomic', 'parked')
+            SELECT COUNT(*) AS "Value" FROM "elsa_engine_actor_list" WHERE "Reference" IN ('atomic', 'parked')
             """).SingleAsync(token) == 2, "the running and parked roots are listed before they retire");
         await RetireAsync("atomic");
         await RetireAsync("parked");
         await ProjectRootsAsync();
         Require(!await db.Database.SqlQueryRaw<bool>("""
-            SELECT EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Reference" IN ('atomic', 'parked')) AS "Value"
+            SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor_list" WHERE "Reference" IN ('atomic', 'parked')) AS "Value"
             """).SingleAsync(token), "retirement removes the running and parked actor projections");
 
         await SeedAsync("projected", InstanceStatus.Running);
         var initial = await ReadProjectionAsync("projected");
         Require(initial is { Status: InstanceStatus.Running, EndedAt: null, TerminalRevision: null, ParkAt: null, ParkFault: null, ParkRevision: null }
-            && initial.Header == ProjectionHeader
             && initial.Type == "\"model\\u0000suffix\\\\escape\""
             && initial.Labels == """[{"Key":"label\u0000key","Value":"value\\escape"}]""",
             "the actor list projects public header fields with their encoded strings intact");
         await db.Database.ExecuteSqlRawAsync("""
-            UPDATE "Instances" SET "Status" = 2, "Revision" = 2, "FoundationWriteRevision" = 2,
-                "FoundationParkAt" = 200, "FoundationParkRevision" = 2, "Fault" = 'opened'
+            UPDATE "elsa_engine_actor" SET "Status" = 2, "Revision" = 2, "WriteRevision" = 2,
+                "ParkAt" = 200, "ParkRevision" = 2, "Fault" = 'opened'
             WHERE "Id" = 'projected'
             """, token);
         Require(await ReadProjectionAsync("projected") is { Status: InstanceStatus.Faulted, ParkAt: 200, ParkFault: "opened", ParkRevision: 2 },
@@ -169,16 +161,13 @@ internal static class SqliteShippedInstallChecks
             await ReadProjectionAsync("projected") is { Status: InstanceStatus.Faulted, EndedAt: 300, TerminalRevision: 3,
                 ParkAt: null, ParkRevision: null, ParkFault: null },
             "the actor list projects the terminal mark and clears the Park metadata");
-        await JournalAsync("projected", revision: 4, """{"Outcome":"terminated","Operation":"operator/test","Cleared":1}""");
-        await RefusedAsync<SqliteException>(() => JournalAsync("projected", revision: 4, """{"Outcome":"refused","Reason":"parked"}"""),
-            "the sequenced journal refuses a second entry at one revision", sqliteCode: UniqueConstraint, sqliteMessage: IncreasingJournalRevisions);
 
         async Task<ActorProjection> ReadProjectionAsync(string reference)
         {
             await ProjectRootsAsync();
             return await db.Database.SqlQuery<ActorProjection>($"""
-                SELECT "Status", "EndedAt", "TerminalRevision", "Header", "Type", "Labels", "ParkAt", "ParkFault", "ParkRevision"
-                FROM "FoundationActorList" WHERE "Tenant" = 'tenant' AND "Reference" = {reference}
+                SELECT "Status", "EndedAt", "TerminalRevision", "Type", "Labels", "ParkAt", "ParkFault", "ParkRevision"
+                FROM "elsa_engine_actor_list" WHERE "Tenant" = 'tenant' AND "Reference" = {reference}
                 """).SingleAsync(token);
         }
 
@@ -187,57 +176,29 @@ internal static class SqliteShippedInstallChecks
         async Task ProjectRootsAsync()
         {
             foreach (var id in await db.Database.SqlQueryRaw<string>("""
-                SELECT "Id" AS "Value" FROM "Instances" WHERE "FoundationReference" IS NOT NULL
+                SELECT "Id" AS "Value" FROM "elsa_engine_actor" WHERE "Reference" IS NOT NULL
                 """).ToListAsync(token))
                 await EfStore.WriteRootListAsync(db, id, null, token);
         }
 
         Task<int> EndParkAsync(string id, long revision, InstanceStatus status) => db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "Status" = {(int)status}, "Revision" = {revision}, "FoundationWriteRevision" = {revision},
-                "FoundationTerminalRevision" = {revision}, "FoundationTerminalAt" = 300, "FoundationParkAt" = NULL,
-                "FoundationParkRevision" = NULL, "FoundationParkClearing" = NULL, "FoundationParkClearingKind" = NULL, "FoundationParkCleared" = NULL
+            UPDATE "elsa_engine_actor" SET "Status" = {(int)status}, "Revision" = {revision}, "WriteRevision" = {revision},
+                "TerminalRevision" = {revision}, "TerminalAt" = 300, "ParkAt" = NULL,
+                "ParkRevision" = NULL, "ParkClearing" = NULL, "ParkClearingKind" = NULL, "ParkCleared" = NULL
             WHERE "Id" = {id}
             """, token);
 
         Task<int> RetireAsync(string id) => db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "Retired" = 1, "Status" = {(int)InstanceStatus.Cancelled}, "Revision" = 2,
-                "FoundationWriteRevision" = 2, "FoundationTerminalRevision" = 2, "FoundationTerminalAt" = 100,
-                "FoundationHeader" = NULL, "FoundationParkAt" = NULL, "FoundationParkRevision" = NULL
+            UPDATE "elsa_engine_actor" SET "Retired" = 1, "Status" = {(int)InstanceStatus.Cancelled}, "Revision" = 2,
+                "WriteRevision" = 2, "TerminalRevision" = 2, "TerminalAt" = 100,
+                "Header" = NULL, "ParkAt" = NULL, "ParkRevision" = NULL
             WHERE "Id" = {id}
             """, token);
-
-        // A raw journal row, and its sequenced range as the owned writer writes it (#6350): both or neither.
-        async Task<int> JournalAsync(string id, long revision, string entries)
-        {
-            var outer = db.Database.CurrentTransaction;
-            await using var own = outer is null ? await db.Database.BeginTransactionAsync(token) : null;
-            if (outer is not null) await outer.CreateSavepointAsync("raw_journal", token);
-            try
-            {
-                var inserted = await InsertAsync();
-                await db.Database.ExecuteSqlRawAsync(WorkflowHistoryStatements.For(db).JournalRanges("""
-                    (SELECT 0 AS "vPartition", (SELECT max("Position") FROM "Journal") AS "vPosition", {0} AS "vCount") r
-                    """), [EfStore.SequencedJournalEntryCount(entries)], token);
-                if (own is not null) await own.CommitAsync(token);
-                else await outer!.ReleaseSavepointAsync("raw_journal", token);
-                return inserted;
-            }
-            catch
-            {
-                if (outer is not null) await outer.RollbackToSavepointAsync("raw_journal", token);
-                throw;
-            }
-
-            Task<int> InsertAsync() => db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")
-                VALUES (0, (SELECT coalesce(max("Position"), 0) + 1 FROM "Journal"), {id}, {revision}, {entries})
-                """, token);
-        }
 
         async Task SeedAsync(string id, InstanceStatus status, bool qualified = true, string? jobs = null)
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
+                INSERT INTO "elsa_engine_root" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
                 VALUES ({id}, 'tenant', {id}, 0, 1, {id}, 'fingerprint')
                 """, token);
             db.Instances.Add(new InstanceEntity
@@ -257,16 +218,16 @@ internal static class SqliteShippedInstallChecks
             var terminalRevision = status == InstanceStatus.Finished ? (long?)1 : null;
             var terminalAt = terminalRevision.HasValue ? (long?)100 : null;
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Instances" SET "FoundationReference" = {id}, "FoundationTenant" = 'tenant', "FoundationHeader" = {ProjectionHeader},
-                    "FoundationParkAt" = {parkedAt}, "FoundationParkRevision" = {parkRevision},
-                    "FoundationTerminalRevision" = {terminalRevision}, "FoundationTerminalAt" = {terminalAt} WHERE "Id" = {id}
+                UPDATE "elsa_engine_actor" SET "Reference" = {id}, "Tenant" = 'tenant', "Header" = {ProjectionHeader},
+                    "ParkAt" = {parkedAt}, "ParkRevision" = {parkRevision},
+                    "TerminalRevision" = {terminalRevision}, "TerminalAt" = {terminalAt} WHERE "Id" = {id}
                 """, token);
         }
     }
 
     private const string ProjectionHeader = """{"Model":"model\u0000suffix\\escape","Definition":"definition","TypeData":"","Labels":[{"Key":"label\u0000key","Value":"value\\escape"}],"EscapedState":false}""";
 
-    private sealed record ActorProjection(InstanceStatus Status, long? EndedAt, long? TerminalRevision, string Header,
+    private sealed record ActorProjection(InstanceStatus Status, long? EndedAt, long? TerminalRevision,
         string Type, string Labels, long? ParkAt, string? ParkFault, long? ParkRevision);
 
     // A pooled connection keeps the level a previous user set. The hosting options set FULL again at every open.

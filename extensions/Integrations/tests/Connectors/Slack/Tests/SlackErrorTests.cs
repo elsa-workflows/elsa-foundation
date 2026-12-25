@@ -1,12 +1,11 @@
 using System.Net;
-using Elsa.Connections.Core.Exceptions;
-using Elsa.Connections.Core.Models;
 using Elsa.Integrations.Connectors.Slack;
+using Elsa.Connections.Core;
 using Elsa.Integrations.Connectors.Slack.Activities;
 using Elsa.Integrations.Sdk.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
 
 namespace Elsa.Integrations.Connectors.Slack.Tests;
@@ -27,7 +26,7 @@ public sealed class SlackErrorTests
             send.Text = "hello";
         });
 
-        var fault = SlackTestSupport.Fault(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal(error, fault.Code);
         Assert.Contains(error, fault.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(SlackTestSupport.Token, fault.Message, StringComparison.Ordinal);
@@ -44,7 +43,7 @@ public sealed class SlackErrorTests
             send.Text = "hello";
         });
 
-        var fault = SlackTestSupport.Fault(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("missing_scope", fault.Code);
         Assert.Contains("chat:write", fault.Message, StringComparison.Ordinal);
     }
@@ -64,7 +63,7 @@ public sealed class SlackErrorTests
         });
 
         var exception = await Assert.ThrowsAsync<ConnectionUnavailableException>(
-            () => activity.ExecuteForTestsAsync(SlackTestSupport.Context()).AsTask());
+            () => activity.RunAsync());
         Assert.Equal(ConnectionFaultCodes.Unavailable, exception.Code);
         Assert.Equal(SlackTestSupport.ConnectionName, exception.ConnectionName);
         Assert.Contains(error, exception.Message, StringComparison.Ordinal);
@@ -82,7 +81,7 @@ public sealed class SlackErrorTests
             send.Text = "hello";
         });
 
-        var result = SlackTestSupport.Complete(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal("C1", result.Channel);
         Assert.Contains(harness.LogMessages, message => message.Contains("missing_charset", StringComparison.Ordinal));
     }
@@ -112,7 +111,7 @@ public sealed class SlackErrorTests
             };
         });
 
-        var result = SlackTestSupport.Complete(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var result = await activity.CompleteAsync();
         Assert.Equal("C1", result.Channel);
         Assert.Equal(2, harness.Http.Recorded.Count);
         Assert.Equal([TimeSpan.Zero], delays);
@@ -141,7 +140,7 @@ public sealed class SlackErrorTests
             };
         });
 
-        var fault = SlackTestSupport.Fault(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("rate_limited", fault.Code);
         Assert.True(fault.IsRetryable);
         Assert.Equal(3, harness.Http.Recorded.Count);
@@ -168,7 +167,7 @@ public sealed class SlackErrorTests
             };
         });
 
-        var fault = SlackTestSupport.Fault(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("rate_limited", fault.Code);
         Assert.Single(harness.Http.Recorded);
     }
@@ -185,7 +184,7 @@ public sealed class SlackErrorTests
             send.Text = "hello";
         });
 
-        var fault = SlackTestSupport.Fault(await activity.ExecuteForTestsAsync(SlackTestSupport.Context()));
+        var fault = await activity.FaultAsync();
         Assert.Equal("http_error", fault.Code);
         Assert.True(fault.IsRetryable);
         Assert.DoesNotContain(SlackTestSupport.Token, fault.Message, StringComparison.Ordinal);
@@ -210,7 +209,7 @@ public sealed class SlackErrorTests
         });
 
         var thrown = await Assert.ThrowsAsync<ConnectionUnavailableException>(
-            () => activity.ExecuteForTestsAsync(SlackTestSupport.Context()).AsTask());
+            () => activity.RunAsync());
 
         Assert.Same(refusal, thrown);
         Assert.Equal("ConnectionNotAdmitted", thrown.Code);

@@ -2,14 +2,13 @@ import React, { useEffect } from "react";
 import { AnonymousAuthProvider, AuthProvider, type AuthProviderManager, type AuthSession, type ElsaStudioModuleApi, type StudioDashboardWidgetContribution, type StudioSettingEditorContribution } from "@elsa-workflows/studio-sdk";
 import { StatusChip } from "@elsa-workflows/studio-ui";
 import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import { HomePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/HomePage";
 import { homeLayoutLocalStoragePrefix } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/homeLayout";
 import { HomeTaskGroup } from "../../../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/HomeTaskGroup";
 import type { StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/home.css";
+import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const searchParams = new URLSearchParams(window.location.search);
 const edit = searchParams.get("edit") === "1";
@@ -18,7 +17,7 @@ const requestedTheme = searchParams.get("theme");
 const dark = requestedTheme === "dark";
 const themeId = dark ? "classic" : requestedTheme ?? "classic";
 const requestedAppearance = searchParams.get("appearance");
-const appearance = dark ? "dark" : requestedAppearance === "dark" || requestedAppearance === "dim" || requestedAppearance === "high-contrast" ? requestedAppearance : "light";
+const appearance = dark ? "dark" : isAppearanceMode(requestedAppearance) ? requestedAppearance : "light";
 const runtimeAccess = searchParams.get("runtimeAccess");
 const fixtureSession: AuthSession = {
   status: "authenticated", subject: "home-access-fixture", tenantId: "fixture", roles: [],
@@ -261,16 +260,13 @@ function installCurrentDraftFixture(api: ElsaStudioModuleApi, scenario: string) 
 }
 
 export function HomeFixture() {
-  writeAppearancePreferences({ themeId, mode: appearance, navigation: "left" });
+  setAppearanceMode(appearance);
   const navigation = getStudioNavigation(moduleNavigation);
   const api = before ? createEmptyHomeApi() : createHomeApi();
   const draftScenario = searchParams.get("drafts");
   if (draftScenario) installCurrentDraftFixture(api, draftScenario);
 
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", themeId);
-    document.documentElement.setAttribute("data-theme-mode", appearance === "light" ? "light" : "dark");
-    document.documentElement.setAttribute("data-theme-appearance", appearance);
     if (edit) {
       const editButton = [...document.querySelectorAll("button")].find(item => item.textContent?.includes("Edit home"));
       editButton?.click();
@@ -283,10 +279,10 @@ export function HomeFixture() {
     </ShellFrame>
   );
   return (
-    <ThemeProvider>
+    <>
       {runtimeAccess === "allowed" || runtimeAccess === "denied"
         ? <AuthProvider manager={fixtureManager}>{content}</AuthProvider>
         : <AnonymousAuthProvider>{content}</AnonymousAuthProvider>}
-    </ThemeProvider>
+    </>
   );
 }

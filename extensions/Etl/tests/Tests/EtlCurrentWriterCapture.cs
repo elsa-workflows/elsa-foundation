@@ -29,7 +29,7 @@ public sealed partial class EtlCurrentContinuousFixtureCaptureTests : EtlJourney
             return new CurrentEtlCaptureWriter(Path.GetFileName(path), Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path))), version);
         }).ToArray();
         foreach (var required in new[] { "Elsa.Etl.Core.dll", "Elsa.Etl.Runtime.dll", "Elsa.Etl.Persistence.EntityFrameworkCore.dll",
-                     "Elsa.Serialization.Core.dll", "Elsa.Workflows.Runtime.Core.dll", "Elsa.Activities.Runtime.Core.dll" })
+                     "Elsa.Serialization.Core.dll", "Elsa.Workflows.Runtime.Core.dll", "Elsa.Activities.Contracts.dll" })
             Assert.Contains(writers, writer => writer.Name == required);
         return writers;
     }

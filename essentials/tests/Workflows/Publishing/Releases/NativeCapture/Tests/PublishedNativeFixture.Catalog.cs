@@ -17,7 +17,7 @@ using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Primitives.Activities;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Serialization.Core;
 using Elsa.Primitives.Models;
@@ -34,7 +34,6 @@ using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Publishing.SourceCapture;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.EntityFrameworkCore;
@@ -75,7 +74,6 @@ internal sealed partial class PublishedNativeFixture
         const string id = "actual-write-line-version"; var types = Service<IWellKnownTypeRegistry>();
         await using var module = new ServiceCollection().AddActivity<WriteLine>().BuildServiceProvider();
         var row = Assert.Single(await new ClrActivityReconciliationSource(
-            new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(), NullLogger<ClrAssemblyScanner>.Instance),
             Options.Create(new ClrReconciliationOptions()), module.GetRequiredService<IActivityRegistry>()).Read(CancellationToken.None));
         var output = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
         var nodes = new ExecutableNodeCompiler(Service<IActivityStructureService>(), types, new RuntimeInputBindingCompiler(types), output);

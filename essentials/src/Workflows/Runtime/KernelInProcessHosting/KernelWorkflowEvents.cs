@@ -113,6 +113,6 @@ internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.
     private void RequireRegistered(string key)
     {
         if (keys.Find(key) is null)
-            throw new ArgumentException("The event key must use a registered namespace and fit within 1,024 UTF-8 bytes.", nameof(key));
+            throw new ArgumentException($"The event key must use a registered namespace, fit within {ActivityKeyRegistry.MaxKeyBytes} UTF-8 bytes and not end with a space.", nameof(key));
     }
 }

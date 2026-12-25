@@ -1,14 +1,13 @@
 import React, { useState } from "react";
 import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { NavigationViews, findNavigationViews } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/NavigationViews";
 import { filterAccessibleNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/placement";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import type { StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import { createEndpointContext } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import { createStudioRegistry } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/registry";
 import { register as registerEtl } from "../../../extensions/Etl/studio/Elsa.Studio.Etl/Client/src/module";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const moduleNavigation: StudioNavigationContribution[] = [
   { id: "home", label: "Home", path: "/dashboard", order: 10, placement: "main" },
@@ -33,7 +32,7 @@ const moduleNavigation: StudioNavigationContribution[] = [
 export function NavPlacementFixture() {
   const params = new URLSearchParams(window.location.search);
   const [path, setPath] = useState("/security/connections");
-  writeAppearancePreferences({ themeId: params.get("theme") ?? "classic", mode: params.get("appearance") === "dark" ? "dark" : "light", navigation: params.get("navigation") === "top" ? "top" : "left" });
+  setAppearanceMode(params.get("appearance") === "dark" ? "dark" : "light");
   const overflowNavigation: StudioNavigationContribution[] = params.has("menuOverflow") ? [
     { id: "overflow-parent", label: "Long navigation", path: "/navigation-overflow", placement: "build", order: 100 },
     ...Array.from({ length: 24 }, (_, index) => ({ id: `overflow-${index + 1}`, label: `Overflow destination ${index + 1}`,
@@ -43,11 +42,11 @@ export function NavPlacementFixture() {
   // Composed proof separately enables the real design API and its private SQLite store.
   const registry = createStudioRegistry({ hostVersion: "1", sdkVersion: "1", ...createEndpointContext("https://backend.example/") });
   if (params.has("etlNavigation")) registerEtl(registry);
-  const navigation = filterAccessibleNavigation(getStudioNavigation([...moduleNavigation, ...overflowNavigation, ...registry.navigation.list()], { includeThemeBuilder: true }));
+  const navigation = filterAccessibleNavigation(getStudioNavigation([...moduleNavigation, ...overflowNavigation, ...registry.navigation.list()]));
   const views = findNavigationViews(path, navigation);
   const title = navigation.find(item => item.path === path && item.childDisplay !== "views")?.label ?? "Studio";
-  return <ThemeProvider><ShellFrame navigation={navigation} panels={[]} path={path} title={title} backendBaseUrl="https://backend.example/" onNavigate={setPath}>
+  return <ShellFrame navigation={navigation} panels={[]} path={path} title={title} backendBaseUrl="https://backend.example/" onNavigate={setPath}>
     {views ? <NavigationViews {...views} path={path} onNavigate={setPath} /> : null}
     <section className="studio-page"><h2>{title}</h2><p>Navigation composition fixture.</p></section>
-  </ShellFrame></ThemeProvider>;
+  </ShellFrame>;
 }

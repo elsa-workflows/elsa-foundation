@@ -2,8 +2,8 @@ using System.Text.Json;
 using Elsa.Activities.Compensation.Activities;
 using Elsa.Activities.Compensation.Internal;
 using Elsa.Activities.Compensation.Models;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
@@ -11,7 +11,7 @@ using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using RuntimeSideEffectProfile = Elsa.Activities.Runtime.Core.Models.SideEffectProfile;
+using RuntimeSideEffectProfile = Elsa.Activities.SideEffectProfile;
 
 namespace Elsa.Activities.Compensation.Tests;
 

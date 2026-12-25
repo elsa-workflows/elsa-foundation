@@ -31,7 +31,6 @@ public sealed class ScheduleTestDriveTests
             settings.EnabledFeatures.Order(StringComparer.Ordinal));
         Assert.IsType<RecurringScheduleCalculator>(provider.GetRequiredService<IRecurringScheduleCalculator>());
         Assert.Null(provider.GetService<IRecurringTriggerScheduleStore>());
-        Assert.Null(provider.GetService<IWorkflowSchedulerDrainer>());
         Assert.Null(provider.GetService<IStimulusRouter>());
         Assert.Empty(provider.GetServices<IRecurringTriggerScheduleProvider>());
         Assert.Single(provider.GetServices<IActivityTriggerStimulusProvider>(),

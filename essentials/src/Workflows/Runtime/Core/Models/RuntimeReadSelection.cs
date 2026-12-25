@@ -1,4 +1,4 @@
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
 using Elsa.Primitives.Models;

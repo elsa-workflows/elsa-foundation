@@ -3,17 +3,14 @@ extern alias PublicationValues;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Services;
 using Native = Kernel.Native;
-using RegisteredDescriptor = Elsa.Activities.ActivityDescriptor;
 using Registration = Elsa.Activities.ActivityRegistration;
 using RuntimeVariableDeclarationProjector = PublicationValues::Elsa.Workflows.Runtime.Services.Values.RuntimeVariableDeclarationProjector;
 
@@ -41,7 +38,11 @@ public static partial class NativeExecutableMapper
         PrototypeRegistrations.TryGetValue(registration, out var shape) ? shape : null;
 
     private static bool UnsupportedOutputPolicy(ValueProtectionPolicy policy) =>
-        policy.HidesValue() || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
+        policy.IsSensitive || NeedsMoreThanWithholding(policy);
+
+    // The host keeps a sensitive value out of recordings and run details. It has no way to honour these.
+    private static bool NeedsMoreThanWithholding(ValueProtectionPolicy policy) =>
+        policy.RequiresEncryption || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
         policy.Storage is DurableValueStorage.External or DurableValueStorage.Custom;
 
     internal static bool RequiresProtectedValue(RuntimeInputBinding binding) =>
@@ -81,6 +82,9 @@ public static partial class NativeExecutableMapper
     /// <exception cref="NativeMappingRefusedException">The executable holds an activity or a binding this host does not run.</exception>
     public static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities) =>
         Map(executable, capabilities, definition: null);
+
+    /// <summary>The Native variable that holds the inputs a run was started with, as one object.</summary>
+    internal const string InputVariable = "input";
 
     /// <summary>The name the run's state keeps a workflow variable under: its declared name, or that name with a prefix when Native uses it itself (#6797).</summary>
     internal static string NativeVariableName(string declaredName) => Mapping.NativeName(declaredName);
@@ -169,14 +173,6 @@ public static partial class NativeExecutableMapper
         }
     }
 
-    private static string? RefusalForRun(Registration registration, KernelHostCapabilities capabilities)
-    {
-        if (LegacyActivitySource.BridgeFor(registration) is { } bridge)
-            return bridge.RunAvailability is { } availability ? availability(capabilities) : registration.Unavailable;
-
-        return registration.UnavailableFor(capabilities.ForActivities);
-    }
-
     private static Dictionary<string, Registration> ResolveRegistrations(WorkflowExecutable executable,
         Elsa.Activities.IActivityRegistry activityRegistry, KernelHostCapabilities? capabilities)
     {
@@ -191,7 +187,7 @@ public static partial class NativeExecutableMapper
             if (registration is null)
                 throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
                     $"Install a compatible registration for {node.ActivityType} at pinned version {node.ActivityTypeVersion}, or republish the workflow from source.");
-            var refusal = capabilities is null ? registration.Unavailable : RefusalForRun(registration, capabilities);
+            var refusal = capabilities is null ? registration.Unavailable : registration.UnavailableFor(capabilities.ForActivities);
             if (refusal is { } reason)
                 throw NativeMappingRefusedException.Registration(node.ExecutableNodeId, reason);
             // A registered worker pins its declaration in the catalog payload, even when the authored placement is Inline.
@@ -213,10 +209,7 @@ public static partial class NativeExecutableMapper
     private static bool SupportsStructure(Registration registration, ExecutableActivityStructure structure) =>
         registration.Descriptor.Structure is { } current && current.Kind == structure.Kind &&
         (current.SchemaVersion == structure.SchemaVersion ||
-            ReadCompositeCompatibility(registration)?.ReadsVersion(structure.SchemaVersion) == true);
-
-    internal static CompositeCompatibility? ReadCompositeCompatibility(Registration registration) =>
-        CompositeCompatibility.ForRegistration(registration);
+            CompositeCompatibility.ForRegistration(registration)?.ReadsVersion(structure.SchemaVersion) == true);
 
     private static void RequireCompatibleDescriptor(ExecutableNode node, Registration registration)
     {
@@ -226,8 +219,7 @@ public static partial class NativeExecutableMapper
                 node.ActivityContract?.Inputs.GetValueOrDefault(key)?.IsStructureInput != true) is { } unknownInput)
             throw Refused($"input '{unknownInput}'");
         var contract = node.ActivityContract;
-        var pinned = contract is null ? ReadResultlessRegisteredDescriptor(node) : null;
-        if ((contract?.SideEffectProfile == SideEffectProfile.ReplaySafe || pinned?.SideEffects == Elsa.Activities.SideEffectProfile.ReplaySafe) &&
+        if (contract?.SideEffectProfile == Elsa.Activities.SideEffectProfile.ReplaySafe &&
             descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
             throw Refused("replay-safe guarantee");
 
@@ -236,7 +228,8 @@ public static partial class NativeExecutableMapper
             foreach (var input in contract.Inputs.Values.Where(input => !input.IsStructureInput))
                 RequireInput(input.Key, input.Type.Alias, input.Type.CollectionKind.ToString(), input.Type.Element, input.IsNullable,
                     input.IsRequired, input.IsCredential, input.ConnectionType);
-            RequireNoNewRequiredInput(contract.Inputs.ContainsKey);
+            if (inputs.Values.FirstOrDefault(input => input.Required && !contract.Inputs.ContainsKey(input.Key)) is { } newRequired)
+                throw Refused($"input contract, because it adds required input '{newRequired.Key}'");
 
             if (descriptor.Result is { } result
                     ? !SameType(contract.Result.Type, result.Type, result.CollectionKind, result.Element)
@@ -247,21 +240,11 @@ public static partial class NativeExecutableMapper
                 if (!outputs.TryGetValue(output.Key, out var current) || !SameType(output.Type, current.Type, current.CollectionKind, current.Element) ||
                     (current.Path ?? "$") != output.Path || output.IsRequired && !current.IsRequired)
                     throw Refused($"output '{output.Key}'");
-        }
-        else if (pinned is not null)
-        {
-            foreach (var input in pinned.Inputs)
-                RequireInput(input.Key, input.Type, input.CollectionKind, input.Element, input.IsNullable,
-                    input.Required, input.IsCredential, input.ConnectionType);
-            RequireNoNewRequiredInput(key => pinned.Inputs.Any(input => input.Key == key));
-        }
-        if (contract is not null || pinned is not null)
-        {
+
             try
             {
                 var outcomes = ResolveOutcomes(node, registration);
-                var pinnedOutcomes = contract?.Outcomes ?? ProjectOutcomes(node, pinned!, hasDeclaredValueOutcomes: true);
-                if (pinnedOutcomes.FirstOrDefault(outcome => !outcomes.Contains(outcome)) is { } missingOutcome)
+                if (contract.Outcomes.FirstOrDefault(outcome => !outcomes.Contains(outcome)) is { } missingOutcome)
                     throw Refused($"outcome '{missingOutcome}'");
             }
             catch (ArgumentException error)
@@ -285,12 +268,6 @@ public static partial class NativeExecutableMapper
                 throw Refused($"input '{key}'");
         }
 
-        void RequireNoNewRequiredInput(Func<string, bool> wasDeclared)
-        {
-            if (inputs.Values.FirstOrDefault(input => input.Required && !wasDeclared(input.Key)) is { } newRequired)
-                throw Refused($"input contract, because it adds required input '{newRequired.Key}'");
-        }
-
         NativeMappingRefusedException Refused(string member) => NativeMappingRefusedException.Registration(node.ExecutableNodeId,
             $"{descriptor.Type} {descriptor.Version} does not preserve pinned {member}. Install a compatible version or republish the workflow from source.");
 
@@ -300,64 +277,15 @@ public static partial class NativeExecutableMapper
             : string.Equals(old.CollectionKind.ToString(), shape, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static readonly JsonSerializerOptions RegisteredDescriptorOptions = new(JsonBaseline.Options)
+    private static HashSet<string> ResolveOutcomes(ExecutableNode node, Registration registration)
     {
-        Converters = { new JsonStringEnumConverter() }
-    };
-
-    private static RegisteredDescriptor? ReadResultlessRegisteredDescriptor(ExecutableNode node)
-    {
-        // The compiler retains the registry descriptor even when it has no typed result contract.
-        if (node.DescriptorType != Elsa.Activities.ActivityRegistry.CatalogConsumer)
-            return null;
-
-        if (node.DescriptorSchemaVersion == RuntimeActivityDescriptor.InitialSchemaVersion &&
-            node.DescriptorPayload.ValueKind == JsonValueKind.Object)
-        {
-            try
-            {
-                if (node.DescriptorPayload.Deserialize<RegisteredDescriptor>(RegisteredDescriptorOptions) is
-                    { Result: null, Inputs: not null, Outputs.Count: 0, Outcomes: not null } pinned &&
-                    pinned.Type == node.ActivityType && pinned.Version == node.ActivityTypeVersion)
-                    return pinned;
-            }
-            catch (JsonException)
-            {
-                // Refuse unreadable descriptor metadata without disclosing its contents.
-            }
-        }
-
-        throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
-            $"Cannot read the pinned registered descriptor for {node.ActivityType} {node.ActivityTypeVersion}. Republish the workflow from source.");
-    }
-
-    private static HashSet<string> ResolveOutcomes(ExecutableNode node, Registration registration) =>
-        ProjectOutcomes(node, registration.Descriptor, node.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer ||
-            LegacyActivitySource.BridgeFor(registration)?.Declaration is not null || UsesClrAuthoredAdapter(registration));
-
-    // A module may retain its authored CLR activity and bind a separate, exact invocation class.
-    // These registrations still serve the same CLR publications and use their pinned leaf shape.
-    private static bool UsesClrAuthoredAdapter(Registration registration) => registration is
-        {
-            FactoryBindsDeclaredImplementation: true,
-            ImplementationType: { IsClass: true, IsAbstract: false } declaration,
-            BindingImplementationType: not null,
-            Descriptor.Kind: Elsa.Activities.ActivityKind.Leaf
-        } &&
-        typeof(Elsa.Activities.Runtime.Core.Contracts.IActivity).IsAssignableFrom(declaration) &&
-        !typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(declaration);
-
-    private static HashSet<string> ProjectOutcomes(ExecutableNode node, Elsa.Activities.ActivityDescriptor descriptor,
-        bool hasDeclaredValueOutcomes)
-    {
+        var descriptor = registration.Descriptor;
         var outcomes = descriptor.Outcomes.ToHashSet(StringComparer.Ordinal);
         outcomes.UnionWith(ActivityOutcomeProjection.ForStructure(node.Structure));
         if (descriptor.ValueOutcomes is { } values)
         {
-            // Catalog descriptors and CLR declarations carry both choices explicitly. Older descriptor-only CLR nodes can leave them unspecified.
-            var unmatched = hasDeclaredValueOutcomes ? values.UnmatchedOutcome : values.UnmatchedOutcome ?? "Unmatched";
-            bool? selects = hasDeclaredValueOutcomes || values.SelectsOnEveryCompletion ? values.SelectsOnEveryCompletion : null;
-            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, node.InputBindings, values.InputKey, unmatched, selects);
+            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, node.InputBindings, values.InputKey, values.UnmatchedOutcome,
+                values.SelectsOnEveryCompletion);
         }
         if (outcomes.Count == 0)
             outcomes.Add("Done");
@@ -420,7 +348,6 @@ public static partial class NativeExecutableMapper
         private const string WorkflowVariableValueIdPrefix = RuntimeOutputCapture.WorkflowVariableValueIdPrefix;
         private const string GraphVariableValueIdPrefix = "graph-variable:";
         private const string WholeResult = "$result";
-        private const string InputVariable = "input";
         private const string OutputVariable = "output";
 
         private IPrototypeExecutableShape? PrototypeShape(Type type, string node) =>
@@ -535,25 +462,10 @@ public static partial class NativeExecutableMapper
                 var registration = registrations[id];
                 if (FindPrototype(registration) is { } fixtureShape)
                     return fixtureShape.ActivityType;
-                if (ReadCompositeCompatibility(registration) is not null)
+                if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Composite)
                     return typeof(Native.HostedComposite);
-                if (LegacyActivitySource.BridgeFor(registration) is { } bridge)
-                {
-                    if (typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType) || ClrAlias(node) is not null)
-                        return typeof(Native.RegisteredLeaf);
-                }
-                else if (UsesClrAuthoredAdapter(registration))
-                {
-                    if (ClrAlias(node) is not null)
-                        return typeof(Native.RegisteredLeaf);
-                }
-                else
-                {
-                    if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Composite)
-                        return typeof(Native.HostedComposite);
-                    if (registration.Descriptor.Kind is Elsa.Activities.ActivityKind.Leaf or Elsa.Activities.ActivityKind.Waiting)
-                        return typeof(Native.RegisteredLeaf);
-                }
+                if (registration.Descriptor.Kind is Elsa.Activities.ActivityKind.Leaf or Elsa.Activities.ActivityKind.Waiting)
+                    return typeof(Native.RegisteredLeaf);
                 throw NativeMappingRefusedException.Registration(id,
                     $"This host does not run the implementation registered for {node.ActivityType} {registration.Descriptor.Version} yet.");
             }
@@ -565,7 +477,6 @@ public static partial class NativeExecutableMapper
             if (prototypeActivities is null)
                 throw NativeMappingRefusedException.Registration(id,
                     $"Install a compatible registration for {node.ActivityType} at pinned version {node.ActivityTypeVersion}, or republish the workflow from source.");
-            // Simulator fixtures bind explicitly supplied callbacks for their compiled CLR leaves.
             if (HostedRef(node) is not null)
                 return typeof(Native.RegisteredLeaf);
 
@@ -573,66 +484,20 @@ public static partial class NativeExecutableMapper
                 $"{node.ActivityType} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
         }
 
-        // Older compiled CLR contracts retain their result and outcome shape. An alias describes that
-        // shape. Execution requires the factory from an installed registration.
-        private static Native.HostedActivityRef? HostedRef(ExecutableNode node, Elsa.Activities.ActivityDescriptor? descriptor = null) =>
-            ClrAlias(node) is { } alias
-                ? new(alias, External: node.ActivityContract!.SideEffectProfile != SideEffectProfile.ReplaySafe)
+        // The leaf a simulator fixture runs with the callback it supplies: its shape comes from the pinned contract alone.
+        private static Native.HostedActivityRef? HostedRef(ExecutableNode node) =>
+            node is { DescriptorType: Elsa.Activities.ActivityRegistry.CatalogConsumer, ActivityContract: { } contract }
+                ? new(node.ActivityType, External: contract.SideEffectProfile != Elsa.Activities.SideEffectProfile.ReplaySafe)
                 {
-                    Outcomes = [.. node.ActivityContract.Outcomes],
-                    ResultRequired = node.ActivityContract.Result.IsRequired,
-                    RequiredResultPaths = [.. node.ActivityContract.Result.Projections.Values.Where(projection => projection.IsRequired)
+                    Outcomes = [.. contract.Outcomes],
+                    ResultRequired = contract.Result.IsRequired,
+                    RequiredResultPaths = [.. contract.Result.Projections.Values.Where(projection => projection.IsRequired)
                         .OrderBy(projection => projection.Key, StringComparer.Ordinal)
-                        .Select(projection => new Native.RequiredResultPath(projection.Path == "$" ? "" : projection.Path,
-                            IsNullable: IsNullableProjection(projection, descriptor)))],
+                        .Select(projection => new Native.RequiredResultPath(projection.Path == "$" ? "" : projection.Path, IsNullable: false))],
                     ProtectedInputs = node.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
                         .Order(StringComparer.Ordinal).ToArray() is { Length: > 0 } protectedInputs ? protectedInputs : null
                 }
                 : null;
-
-        // Legacy publications record required presence and the wire type. For nullable reference outputs,
-        // only the registered CLR descriptor records whether a present JSON null is a valid value.
-        private static bool IsNullableProjection(ActivityResultProjectionContract projection, Elsa.Activities.ActivityDescriptor? descriptor) =>
-            descriptor?.Outputs.Any(output => output.Key == projection.Key && output.Path == projection.Path && output.IsNullable &&
-                TypeAliasConvention.ReadAlias(output.Type) == projection.Type.Alias &&
-                string.Equals(output.CollectionKind ?? nameof(CollectionKind.Single), projection.Type.CollectionKind.ToString(),
-                    StringComparison.OrdinalIgnoreCase)) == true;
-
-        // The type alias of a CLR node whose descriptor, pinned contract and activation agree on it; null for any other node.
-        private static string? ClrAlias(ExecutableNode node)
-        {
-            var kind = typeof(ClrActivityDescriptor).FullName;
-            if (node.DescriptorType != WellKnownRuntimeActivityConsumers.ClrActivity ||
-                node.DescriptorSchemaVersion != RuntimeActivityDescriptor.InitialSchemaVersion ||
-                node.ActivityContract is not { } contract || contract.ActivityTypeKey != node.ActivityType ||
-                contract.ContractVersion != node.ActivityTypeVersion ||
-                contract.DescriptorKind != kind || contract.Activation.DescriptorKind != kind ||
-                node.DescriptorPayload.ValueKind != JsonValueKind.Object ||
-                !node.DescriptorPayload.TryGetProperty("typeAlias", out var value) ||
-                value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: > 0 } alias ||
-                alias != node.ActivityType || contract.Activation.Capability != alias ||
-                !JsonElement.DeepEquals(contract.DescriptorPayload, node.DescriptorPayload) ||
-                !HasClrPayloadShape(node))
-                return null;
-
-            return alias;
-        }
-
-        // A placed CLR activity carries the exact provenance stamped by ActivityTemplatePlacer, as well as its alias.
-        // Match every stamp field to the executable metadata and reject additional descriptor members.
-        private static bool HasClrPayloadShape(ExecutableNode node)
-        {
-            var count = node.DescriptorPayload.EnumerateObject().Count();
-            return count == 1 || count == 6 &&
-                Matches("definitionId") && Matches("definitionVersionId") && Matches("version", node.ActivityTypeVersion) &&
-                Matches("templateHash") && Matches("sourceReferenceId");
-
-            bool Matches(string property, string? expected = null) =>
-                node.Metadata.TryGetValue($"activity.{property}", out var stamp) &&
-                !string.IsNullOrWhiteSpace(stamp) && (expected is null || stamp == expected) &&
-                node.DescriptorPayload.TryGetProperty(property, out var value) &&
-                value.ValueKind == JsonValueKind.String && value.GetString() == stamp;
-        }
 
         // ---- nodes -----------------------------------------------------------------------------------------------
 
@@ -653,9 +518,6 @@ public static partial class NativeExecutableMapper
             var workflowState = source.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer &&
                 source.DescriptorPayload.ValueKind == JsonValueKind.Object &&
                 source.DescriptorPayload.TryGetProperty("accessesWorkflowState", out var state) && state.ValueKind == JsonValueKind.True;
-            // The legacy adapter retains the already-published CLR capability. Script consumers carry body-specific plans.
-            workflowState |= source.ActivityContract?.AccessesWorkflowState == true && descriptor?.AccessesWorkflowState == true &&
-                registration is not null && LegacyActivitySource.BridgeFor(registration) is not null;
             if (workflowState)
             {
                 if (leaf is null || descriptor is not { AccessesWorkflowState: true, Kind: Elsa.Activities.ActivityKind.Leaf, IsTrigger: false })
@@ -823,26 +685,15 @@ public static partial class NativeExecutableMapper
 
         private Native.HostedActivityRef LeafRef(ExecutableNode source, Registration? registration, bool defaultOnNull)
         {
-            RequireHostedShape(source);
-            var bridge = registration is null ? null : LegacyActivitySource.BridgeFor(registration);
             var descriptor = registration?.Descriptor;
-            if (bridge is not null ? !typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType)
-                : registration is not null && UsesClrAuthoredAdapter(registration))
-                descriptor = null;
             if (descriptor is not null && source.Structure is not null)
                 throw NativeMappingRefusedException.Activity(source.ExecutableNodeId, $"The leaf '{descriptor.Type}' declares no structure.");
-            var nullPolicyClass = bridge?.ActivityType;
-            if (nullPolicyClass is null && registration is
-                {
-                    FactoryBindsDeclaredImplementation: true,
-                    ImplementationType: { IsClass: true, IsAbstract: false } implementation
-                } && registration.BindingImplementationType == implementation &&
-                !typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(implementation))
+            Type? nullPolicyClass = null;
+            if (registration is { ImplementationType: { } implementation } && !typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(implementation))
             {
                 var waiting = typeof(Elsa.Activities.IStatefulActivity).IsAssignableFrom(implementation);
                 if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting && waiting ||
-                    registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Leaf && !waiting &&
-                    typeof(Elsa.Activities.IActivity).IsAssignableFrom(implementation))
+                    registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Leaf && !waiting)
                     nullPolicyClass = implementation;
             }
 
@@ -859,11 +710,11 @@ public static partial class NativeExecutableMapper
                     ProtectedInputs = source.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
                         .Order(StringComparer.Ordinal).ToArray()
                 }
-                : HostedRef(source, registration?.Descriptor)!;
+                : HostedRef(source)!;
 
             return leaf with
             {
-                PreserveAbsentCaptures = bridge?.Declaration?.PreserveAbsentCaptures,
+                PreserveAbsentCaptures = registration?.PreservingResultPaths,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
                 ActivationRegistration = registration,
                 Waiting = registration?.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting,
@@ -873,19 +724,8 @@ public static partial class NativeExecutableMapper
                 UsesScripts = source.Metadata.ContainsKey(RuntimeMetadataKeys.ScriptResultInputKey),
                 Secrets = CredentialSecrets(source, descriptor),
                 Background = BackgroundPlacement(source, registration),
-                UsesInvocationVariables = registration is { UsesInvocationVariables: true, Descriptor.Kind: Elsa.Activities.ActivityKind.Leaf }
+                UsesInvocationVariables = registration is { Descriptor: { ScriptInput: not null, Kind: Elsa.Activities.ActivityKind.Leaf } }
             };
-        }
-
-        // A structure input on the old activity contract is refused here, naming the node: an installed
-        // composite runs through Elsa.Activities.CompositeActivity (spec 1265).
-        private static void RequireHostedShape(ExecutableNode source)
-        {
-            var id = source.ExecutableNodeId;
-            if (source.ActivityContract?.Inputs.Values.Where(input => input.IsStructureInput).MinBy(input => input.Key, StringComparer.Ordinal) is { } structure)
-                throw NativeMappingRefusedException.Binding(id, structure.Key,
-                    $"This activity {RegisteredLeafInvocation.Describe(InstalledActivityGap.StructureInput)} ('{structure.Key}') on the old activity contract, which has " +
-                    "no callbacks for its children. Derive it from Elsa.Activities.CompositeActivity and register it with AddActivity to run it on this host.");
         }
 
         // Spec 1263: a secret bound to a credential input of an installed activity stays a reference on the node, and the host
@@ -908,11 +748,9 @@ public static partial class NativeExecutableMapper
                 return new(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome);
             if (source.ExecutionPlacement != ActivityExecutionPlacement.Background)
                 return null;
-            if (source.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer)
-                throw NativeMappingRefusedException.Registration(source.ExecutableNodeId,
-                    $"The installed activity does not declare background placement. Register an activity that declares [Background].");
-            // Legacy CLR publications pinned the workflow author's placement separately from the activity declaration.
-            return new();
+            if (registration is null) return new();
+            throw NativeMappingRefusedException.Registration(source.ExecutableNodeId,
+                "The installed activity does not declare background placement. Register an activity that declares [Background].");
         }
 
         /// <summary>
@@ -957,12 +795,10 @@ public static partial class NativeExecutableMapper
         private IReadOnlyDictionary<string, Native.ChildSelection> ReadWorkflowReferencePins(ExecutableNode source,
             Registration? registration)
         {
-            var previous = registration is null ? null : LegacyActivitySource.BridgeFor(registration)?.Declaration?.LegacyWorkflowReferenceMetadata;
             var pins = new Dictionary<string, Native.ChildSelection>(StringComparer.Ordinal);
             foreach (var input in registration?.Descriptor.Inputs.Where(input => input.WorkflowReference) ?? [])
             {
-                if (!source.Metadata.TryGetValue(WorkflowReferencePin.MetadataPrefix + input.Key, out var saved) &&
-                    (previous?.GetValueOrDefault(input.Key) is not { } oldKey || !source.Metadata.TryGetValue(oldKey, out saved)))
+                if (!source.Metadata.TryGetValue(WorkflowReferencePin.MetadataPrefix + input.Key, out var saved))
                     continue;
                 try
                 {
@@ -1017,7 +853,7 @@ public static partial class NativeExecutableMapper
             {
                 if (source.Structure?.ScopeDeclarations is { } declared)
                     return DeclarationProjector.ProjectDeclarations(declared);
-                return ReadCompositeCompatibility(registration)?.ReadsPayloadDeclarations == true
+                return CompositeCompatibility.ForRegistration(registration)?.ReadsPayloadDeclarations == true
                     ? DeclarationProjector.ProjectDeclarations(source)
                     : null;
             }
@@ -1248,7 +1084,7 @@ public static partial class NativeExecutableMapper
                     $"This Set Output requires the '{WellKnownRuntimeDurableValueStorageDrivers.Json}' storage driver. Change the reusable output's storage driver.");
 
             var value = source.InputBindings[WorkflowIntrinsicInputKeys.Value];
-            if (UnsupportedOutputPolicy(value.EffectivePolicy) || value.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy))
+            if (NeedsMoreThanWithholding(value.EffectivePolicy) || value.Literal is { } literal && NeedsMoreThanWithholding(literal.Policy))
                 throw NativeMappingRefusedException.Binding(id, WorkflowIntrinsicInputKeys.Value,
                     "This Set Output cannot preserve its value's protection policy. Bind a value that can be stored inline.");
 
@@ -1279,9 +1115,7 @@ public static partial class NativeExecutableMapper
             {
                 // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
                 var bindings = source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal);
-                var registration = registrations?.GetValueOrDefault(id);
-                var inputs = registration?.Descriptor.Inputs;
-                var literalAdapters = registration is null ? null : LegacyActivitySource.BridgeFor(registration)?.Declaration?.LegacyLiteralInputAdapters;
+                var inputs = registrations?.GetValueOrDefault(id)?.Descriptor.Inputs;
                 foreach (var (key, binding) in bindings)
                 {
                     // A credential's secret is the host's to resolve when the activity runs (spec 1263), never a Native input.
@@ -1290,12 +1124,6 @@ public static partial class NativeExecutableMapper
                     if (mapped is Native.LiteralBinding { Value: null } &&
                         inputs?.Any(input => input.Key == key && input.OmitNullLiteral) == true)
                         continue;
-                    if (literalAdapters?.GetValueOrDefault(key) is { } adapter)
-                    {
-                        if (mapped is not Native.LiteralBinding literal || adapter.Normalize(literal.Value) is not { } normalized)
-                            throw NativeMappingRefusedException.Binding(id, key, adapter.Refusal);
-                        mapped = new Native.LiteralBinding(normalized);
-                    }
                     if (!node.Inputs.TryAdd(key, mapped))
                         throw NativeMappingRefusedException.Binding(id, key,
                             $"Two inputs of this activity are named '{key}' apart from case, which this host does not tell apart. Rename one of them.");
@@ -1572,7 +1400,7 @@ public static partial class NativeExecutableMapper
                 throw NativeMappingRefusedException.Activity(node,
                     "The composite's published iteration declarations cannot be read. Republish the workflow.");
             }
-            var visibility = ReadCompositeCompatibility(registrations![node])?.IterationVisibilityRules(names) ?? [];
+            var visibility = CompositeCompatibility.ForRegistration(registrations![node])?.IterationVisibilityRules(names) ?? [];
             var hidden = visibility
                 .Where(rule => HasFalseLiteral(node, rule.Input))
                 .Select(rule => rule.Name).ToHashSet(StringComparer.Ordinal);
@@ -1646,7 +1474,7 @@ public static partial class NativeExecutableMapper
         {
             if (segments is { Count: > 0 } && _types.GetValueOrDefault(producer) == typeof(Native.RegisteredLeaf) &&
                 registrations?.GetValueOrDefault(producer) is { } registered &&
-                LegacyActivitySource.BridgeFor(registered)?.Declaration?.LowercaseResultMapKeys is { Count: > 0 } maps)
+                registered.LowercaseResultMaps is { Count: > 0 } maps)
             {
                 var (path, _) = ResultPath(producer, projection, null, node, input);
                 List<string> parts = string.IsNullOrEmpty(path) ? [] : [.. path.Split('.')];

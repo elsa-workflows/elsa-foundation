@@ -52,7 +52,7 @@ internal sealed record Elsa3ResolvedActivity(
     public Elsa3ActivityOutcomes Outcomes { get; init; } = Elsa3ActivityOutcomes.DoneOnly;
 
     /// <summary>
-    /// Whether the catalog activity is a trigger (<see cref="Elsa3ActivityTriggerRule"/>). Read for a node without a map
+    /// Whether the catalog activity is a trigger (its execution type). Read for a node without a map
     /// entry (alias, catalog key), where the entry's <c>canStartWorkflow</c> rule cannot say (#6312).
     /// </summary>
     public bool IsTrigger { get; init; }

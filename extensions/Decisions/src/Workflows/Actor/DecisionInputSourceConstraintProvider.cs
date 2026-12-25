@@ -1,4 +1,4 @@
-using System.Text.Json;
+using Elsa.Activities;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Decisions.Workflows.Runtime.Activities;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
@@ -32,38 +32,8 @@ internal sealed class DecisionInputSourceConstraintProvider : IActivityInputSour
         return ValueTask.FromResult(constraint);
     }
 
-    // Catalog FindVersion often returns the version row without the definition navigation. Identify
-    // Evaluate Decision from the loaded definition when present, otherwise from the CLR descriptor.
-    private static bool IsEvaluateDecision(IActivityDefinitionVersion version)
-    {
-        if (TryActivityTypeKey(version) is { } key)
-            return StringComparer.Ordinal.Equals(key, EvaluateDecision.ActivityType);
-        return HasTypeAlias(version.DescriptorPayload, EvaluateDecision.ActivityType);
-    }
-
-    private static string? TryActivityTypeKey(IActivityDefinitionVersion version)
-    {
-        try
-        {
-            return version.Definition.ActivityTypeKey;
-        }
-        catch (ArgumentNullException)
-        {
-            return null;
-        }
-    }
-
-    private static bool HasTypeAlias(JsonElement payload, string typeAlias)
-    {
-        if (payload.ValueKind != JsonValueKind.Object)
-            return false;
-        foreach (var property in payload.EnumerateObject())
-        {
-            if (property.Value.ValueKind == JsonValueKind.String &&
-                (property.NameEquals("typeAlias") ||
-                 string.Equals(property.Name, "TypeAlias", StringComparison.OrdinalIgnoreCase)))
-                return StringComparer.Ordinal.Equals(property.Value.GetString(), typeAlias);
-        }
-        return false;
-    }
+    // A catalog read can return the version without its definition, so read the type that the row's descriptor names.
+    private static bool IsEvaluateDecision(IActivityDefinitionVersion version) =>
+        version.ConsumerKey == ActivityRegistry.CatalogConsumer &&
+        version.DescriptorPayload.TryGetProperty("type", out var type) && type.ValueEquals(EvaluateDecision.ActivityType);
 }

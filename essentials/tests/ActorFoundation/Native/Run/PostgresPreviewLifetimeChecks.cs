@@ -445,7 +445,7 @@ internal static class PostgresPreviewLifetimeChecks
                 var first = service.DisposeAsync().AsTask();
                 await Task.Delay(300, token);
                 // A sibling takes the partition while the entered turn drains: the drain loses its fence.
-                await observer.Database.ExecuteSqlRawAsync("UPDATE \"Partitions\" SET \"Owner\" = 'dispose-thief', \"Epoch\" = \"Epoch\" + 1", token);
+                await observer.Database.ExecuteSqlRawAsync("UPDATE \"elsa_engine_partition\" SET \"Owner\" = 'dispose-thief', \"Epoch\" = \"Epoch\" + 1", token);
                 try { await first.WaitAsync(token); }
                 catch (Exception error) when (!token.IsCancellationRequested) { reported = error; }
                 try { await service.DisposeAsync().AsTask().WaitAsync(token); }

@@ -4,6 +4,5 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../../essentials/src/Expressions/Core/Elsa.Expressions.Core.csproj" />
-    <ProjectReference Include="../../../../essentials/src/Workflows/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
   </ItemGroup>
 </Project>

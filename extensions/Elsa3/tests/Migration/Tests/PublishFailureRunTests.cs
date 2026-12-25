@@ -67,6 +67,36 @@ public sealed class PublishFailureRunTests
         Assert.Equal("Workflow output 'Result' must target a declared workflow variable.", uncoded.GetProperty("message").GetString());
     }
 
+    // A host that reads the exported workflows skips one that breaks a design rule, so the run may not call it published.
+    [Fact]
+    public async Task A_workflow_that_breaks_a_design_rule_is_reported_as_not_published()
+    {
+        using var host = new TestHostFolder();
+        var export = Path.Combine(host.Root, "export");
+        Directory.CreateDirectory(export);
+        Write(export, Definition("invalid", WriteLine()));
+        Write(export, Definition("blank-line", Activity("Write", "Elsa.WriteLine")));
+        host.WriteLocalSettings("""
+            { "CShells": { "Shells": { "default": { "Features": { "AcmeElsa3MigrationFixture": { "InvalidDefinition": "invalid" } } } } } }
+            """);
+
+        var (result, output) = await FixtureRun.RunAsync(host, MigrationCommand.Assess, export: export);
+
+        Assert.Null(result.Refusal);
+        using var report = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "report.json")));
+        var definitions = report.RootElement.GetProperty("definitions").EnumerateArray()
+            .ToDictionary(definition => definition.GetProperty("definitionId").GetString()!, definition => definition);
+
+        Assert.False(definitions["invalid"].GetProperty("published").GetBoolean());
+        var error = Assert.Single(Errors(definitions["invalid"]));
+        Assert.Equal(("Acme/Refused", "publish", "Workflow1:Write"), (error.GetProperty("code").GetString(), error.GetProperty("stage").GetString(), error.GetProperty("nodeId").GetString()));
+        Assert.StartsWith("Acme refuses this text.", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+
+        // Elsa 3 wrote an empty line for a Write Line without text, and Elsa 4 does too.
+        Assert.Empty(Errors(definitions["blank-line"]));
+        Assert.True(definitions["blank-line"].GetProperty("published").GetBoolean());
+    }
+
     // One rule for a target of this run that did not convert: a Bulk Dispatch Workflows of it is blocked by the target at
     // publication, as a Dispatch Workflow is, and is not told that the target is unknown.
     [Fact]

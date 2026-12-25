@@ -322,89 +322,6 @@ public sealed class VolatileWaitRegistration
     public IReadOnlyDictionary<string, string> Metadata { get; }
 }
 
-public sealed class RuntimeVolatileWaitPolicyRequest
-{
-    public RuntimeVolatileWaitPolicyRequest(
-        string workflowExecutionId,
-        string activityExecutionId,
-        string? branchId,
-        string awaitableKind,
-        TimeSpan? requestedDuration,
-        bool hostSupportsInMemoryContinuation,
-        VolatileWaitHostShutdownBehavior requestedHostShutdownBehavior,
-        VolatileWaitCancellationBehavior requestedCancellationBehavior,
-        VolatileWaitDurableFallbackPolicy durableFallbackPolicy,
-        IReadOnlyDictionary<string, string>? metadata = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(workflowExecutionId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(activityExecutionId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(awaitableKind);
-
-        if (branchId is not null && string.IsNullOrWhiteSpace(branchId))
-            throw new ArgumentException("Branch ID cannot be blank when provided.", nameof(branchId));
-
-        if (requestedDuration is not null && requestedDuration <= TimeSpan.Zero)
-            throw new ArgumentException("Requested volatile wait duration must be positive when provided.", nameof(requestedDuration));
-
-        WorkflowExecutionId = workflowExecutionId;
-        ActivityExecutionId = activityExecutionId;
-        BranchId = branchId;
-        AwaitableKind = awaitableKind;
-        RequestedDuration = requestedDuration;
-        HostSupportsInMemoryContinuation = hostSupportsInMemoryContinuation;
-        RequestedHostShutdownBehavior = requestedHostShutdownBehavior;
-        RequestedCancellationBehavior = requestedCancellationBehavior;
-        DurableFallbackPolicy = durableFallbackPolicy;
-        Metadata = RuntimeModelMetadata.Snapshot(metadata);
-    }
-
-    public string WorkflowExecutionId { get; }
-    public string ActivityExecutionId { get; }
-    public string? BranchId { get; }
-    public string AwaitableKind { get; }
-    public TimeSpan? RequestedDuration { get; }
-    public bool HostSupportsInMemoryContinuation { get; }
-    public VolatileWaitHostShutdownBehavior RequestedHostShutdownBehavior { get; }
-    public VolatileWaitCancellationBehavior RequestedCancellationBehavior { get; }
-    public VolatileWaitDurableFallbackPolicy DurableFallbackPolicy { get; }
-    public IReadOnlyDictionary<string, string> Metadata { get; }
-}
-
-public sealed class RuntimeVolatileWaitPolicyDecision
-{
-    public RuntimeVolatileWaitPolicyDecision(
-        bool isAllowed,
-        VolatileWaitHostShutdownBehavior hostShutdownBehavior,
-        VolatileWaitCancellationBehavior cancellationBehavior,
-        VolatileWaitDurableFallbackPolicy durableFallbackPolicy,
-        TimeSpan? maximumDuration,
-        string? reason,
-        IReadOnlyDictionary<string, string>? metadata = null)
-    {
-        if (!isAllowed && string.IsNullOrWhiteSpace(reason))
-            throw new ArgumentException("A denied volatile wait decision requires a reason.", nameof(reason));
-
-        if (maximumDuration is not null && maximumDuration <= TimeSpan.Zero)
-            throw new ArgumentException("Maximum volatile wait duration must be positive when provided.", nameof(maximumDuration));
-
-        IsAllowed = isAllowed;
-        HostShutdownBehavior = hostShutdownBehavior;
-        CancellationBehavior = cancellationBehavior;
-        DurableFallbackPolicy = durableFallbackPolicy;
-        MaximumDuration = maximumDuration;
-        Reason = reason;
-        Metadata = RuntimeModelMetadata.Snapshot(metadata);
-    }
-
-    public bool IsAllowed { get; }
-    public VolatileWaitHostShutdownBehavior HostShutdownBehavior { get; }
-    public VolatileWaitCancellationBehavior CancellationBehavior { get; }
-    public VolatileWaitDurableFallbackPolicy DurableFallbackPolicy { get; }
-    public TimeSpan? MaximumDuration { get; }
-    public string? Reason { get; }
-    public IReadOnlyDictionary<string, string> Metadata { get; }
-}
-
 public enum RuntimeWaitMode
 {
     DurableSuspension,
@@ -450,11 +367,4 @@ public enum VolatileWaitCancellationBehavior
     CancelWait,
     FaultWorkflow,
     CompleteWithCancellationResult
-}
-
-public enum VolatileWaitDurableFallbackPolicy
-{
-    NotAllowed,
-    AllowedWhenBookmarkDeclared,
-    Required
 }

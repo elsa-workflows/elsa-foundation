@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Elsa.Primitives.Models;
-using RuntimeActivityInputContract = Elsa.Activities.Runtime.Core.Models.ActivityInputContract;
+using RuntimeActivityInputContract = Elsa.Workflows.Runtime.Core.Models.ActivityInputContract;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Contracts;
@@ -8,10 +8,9 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Core.Services;
@@ -454,7 +453,7 @@ public sealed class ActivityTemplateCompiler(
 
             try
             {
-                inputBindingCompiler.EnsureSecretBindingsAdmissible(dependency.OccurrenceId, templateRoot, inputStates);
+                RuntimeInputBindingCompiler.EnsureSecretBindingsAdmissible(dependency.OccurrenceId, templateRoot.Descriptor, inputStates);
             }
             catch (ArgumentException exception) when (exception.Message.StartsWith("VF-ACT-012:", StringComparison.Ordinal))
             {

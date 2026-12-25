@@ -1,8 +1,6 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Contracts = ActivityContracts::Elsa.Activities;
+using Contracts = Elsa.Activities;
 
 namespace Elsa.UserTasks;
 

@@ -54,7 +54,7 @@ internal sealed class EventTriggerIndex(RuntimeTriggerCapabilities? capabilities
             var literal = trigger.LiteralInputs.GetValueOrDefault(nameof(Event.EventName));
             var name = literal.ValueKind == JsonValueKind.String ? literal.GetString() : null;
             if (string.IsNullOrWhiteSpace(name) || name.Contains('\0') ||
-                Encoding.UTF8.GetByteCount(name) + Prefix.Length > 1024 ||
+                !ActivityKeyRegistry.Fits(Key(name)) ||
                 Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(name)) != name)
             {
                 refusals.Add(new("event.start.invalid-name",

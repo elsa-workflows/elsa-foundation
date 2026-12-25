@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -64,11 +63,11 @@ public sealed class InstalledActivityTestRunTests
     }
 
     [Theory]
-    [InlineData(typeof(SendsMail), SideEffectProfile.External)]
-    [InlineData(typeof(WaitsForReply), SideEffectProfile.ReplaySafe)]
+    [InlineData(typeof(SendsMail), Declared.SideEffectProfile.External)]
+    [InlineData(typeof(WaitsForReply), Declared.SideEffectProfile.ReplaySafe)]
     // The published contract decides too: the same version, rebuilt, must not gain a permission it was not published with.
-    [InlineData(typeof(Lookup), SideEffectProfile.External)]
-    public void Only_a_replay_safe_activity_that_does_not_wait_runs_on_its_own(Type activity, SideEffectProfile published)
+    [InlineData(typeof(Lookup), Declared.SideEffectProfile.External)]
+    public void Only_a_replay_safe_activity_that_does_not_wait_runs_on_its_own(Type activity, Declared.SideEffectProfile published)
     {
         using var host = new Host();
 
@@ -77,13 +76,13 @@ public sealed class InstalledActivityTestRunTests
     }
 
     private static WorkflowExecutable Published<T>(string? result, string version = "1.0.0") =>
-        Published(typeof(T), result, version, SideEffectProfile.ReplaySafe);
+        Published(typeof(T), result, version, Declared.SideEffectProfile.ReplaySafe);
 
-    private static WorkflowExecutable Published(Type activity, string? result, string version, SideEffectProfile profile)
+    private static WorkflowExecutable Published(Type activity, string? result, string version, Declared.SideEffectProfile profile)
     {
         var alias = $"Tests.{activity.Name}";
-        var payload = JsonSerializer.SerializeToElement(new { typeAlias = alias });
-        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, alias);
+        var payload = JsonSerializer.SerializeToElement(new { type = alias });
+        var activation = new ActivityActivationRequirement(Declared.ActivityRegistry.CatalogConsumer, alias);
         var text = new ValueTypeDescriptor("String");
         var any = new ValueTypeDescriptor("Any");
         var contract = new ActivityContract(alias, version, activation.DescriptorKind, payload, [],
@@ -94,7 +93,7 @@ public sealed class InstalledActivityTestRunTests
                 new("whole", "$", any, false, ActivityValuePolicy.Default)
             ]), ["Found"], activation, sideEffectProfile: profile);
         var root = new ExecutableNode("activity", "activity", alias, version,
-            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new RuntimeActivityDescriptor(Declared.ActivityRegistry.CatalogConsumer, "1", payload),
             result is null ? new Dictionary<string, RuntimeInputBinding>()
                 : new Dictionary<string, RuntimeInputBinding> { ["Json"] = Literal("Json", result, "String") },
             new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), activityContract: contract);

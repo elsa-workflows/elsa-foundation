@@ -62,13 +62,11 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
     {
         await using var host = await Elsa3ImportHost.StartAsync();
         var parent = await host.PublishWorkflowAsync(await SubmitDispatchAsync(host, TargetExpression, wait));
-        // US1 scenario 1 and US5 scenario 5: the published parent holds the target as an expression, marked as chosen
-        // when the step runs, and lists no dependency.
+        // US1 scenario 1 and US5 scenario 5: the published parent holds the target as an expression and
+        // lists no dependency.
         var executable = await host.ReadAsync(services => services.GetRequiredService<IWorkflowExecutableStore>().FindAsync(parent.ArtifactId).AsTask());
         var step = executable!.NodesById["start-target"];
         Assert.Equal(RuntimeInputBindingSource.Expression, step.InputBindings[nameof(DispatchWorkflowActivity.WorkflowDefinitionId)].Source);
-        Assert.True(step.Metadata.TryGetValue(DispatchWorkflowConstants.ComputedTargetMetadataKey, out var marked) &&
-            marked == DispatchWorkflowConstants.ComputedTargetMetadataValue, string.Join(", ", step.Metadata.Keys));
         Assert.Empty(executable.Dependencies);
         var targetImport = await host.ImportSelectionAsync("import-computed-target", ["dispatch-target"]);
         Assert.True(targetImport.Apply.StatusCode == HttpStatusCode.Created, targetImport.Apply.Body.ToJsonString());
@@ -177,11 +175,13 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
     }
 
     /// <summary>FR-008: a target that computes to no text is refused with its own reason.</summary>
-    [Fact]
-    public async Task A_computed_target_without_text_faults_the_step_with_the_documented_code()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_computed_target_without_text_faults_the_step_with_the_documented_code(bool wait)
     {
         await using var host = await Elsa3ImportHost.StartAsync();
-        var parent = await host.PublishWorkflowAsync(await SubmitDispatchAsync(host, "' ' + ' '", wait: true));
+        var parent = await host.PublishWorkflowAsync(await SubmitDispatchAsync(host, "' ' + ' '", wait));
 
         var run = await host.RunAsync(parent);
 

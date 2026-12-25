@@ -1,10 +1,9 @@
 namespace Elsa.Primitives.Models;
 
 /// <summary>
-/// The single, shared alias convention applied identically by the runtime resolution registry
-/// (<c>Elsa.Serialization.SystemText.WellKnownTypeRegistry</c>) and the reflection-only activity scanner
-/// (<c>Elsa.Activities.Design.Reconciliation.Clr.ClrAssemblyScanner</c>). It is the one place that decides
-/// "what stored token represents this CLR type" so the two call sites cannot drift.
+/// The single, shared alias convention applied identically by the type registry
+/// (<c>Elsa.Serialization.SystemText.WellKnownTypeRegistry</c>), the activity registration and the metadata-only shape
+/// reader. It is the one place that decides "what stored token represents this CLR type" so they cannot drift.
 /// </summary>
 /// <remarks>
 /// <para>

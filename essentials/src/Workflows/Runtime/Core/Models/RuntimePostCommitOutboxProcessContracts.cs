@@ -7,8 +7,7 @@ public static class RuntimePostCommitOutboxProcessing
 {
     /// <summary>
     /// How long a claim taken by the runtime's outbox processor keeps the item from every other deliverer. A deliverer that
-    /// dies holding a claim holds the item this long. <see cref="WorkflowDrainOrchestratorOptions.DefaultContinuationClaimWaitLimit"/>
-    /// is derived from it, so a drain waiting on a dead deliverer's claim outlasts the claim.
+    /// dies holding a claim holds the item this long.
     /// </summary>
     public static readonly TimeSpan ClaimVisibilityTimeout = TimeSpan.FromMinutes(1);
 }

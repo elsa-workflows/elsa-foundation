@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\..\..\..\..\essentials\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\essentials\src\Expressions\Core\Elsa.Expressions.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\essentials\src\Expressions\JavaScript\Core\Elsa.Expressions.JavaScript.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\essentials\src\Workflows\Design\Validations\Core\Elsa.Workflows.Design.Validations.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\essentials\src\Workflows\Publishing\Core\Elsa.Workflows.Publishing.Core.csproj" />
   </ItemGroup>
 
