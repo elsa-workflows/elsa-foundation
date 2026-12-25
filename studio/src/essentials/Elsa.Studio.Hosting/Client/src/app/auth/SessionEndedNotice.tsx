@@ -14,13 +14,21 @@ export function SessionEndedNotice({ manager, backendName }: { manager: AuthProv
   if (session.status !== "authenticated" || current.status !== "anonymous") return null;
 
   // Not the login of the auth context: that one replaces the screens before the browser can ask about unsaved changes.
-  const signIn = () => void manager.login().catch(() => setFailed(true));
+  const signIn = async () => {
+    setFailed(false);
+    try {
+      await manager.login();
+    } catch (error) {
+      console.error("Signing in again failed.", error);
+      setFailed(true);
+    }
+  };
   return (
     <StudioAlert tone={failed ? "danger" : "warning"}>
       {failed
         ? "Unable to sign in. The authentication service may be unavailable. Check the backend, then try again."
-        : `Your session${backendName ? ` on ${backendName}` : ""} has ended. Copy any unsaved changes, then sign in again.`}
-      <StudioButton variant="primary" onClick={signIn}>Sign in</StudioButton>
+        : `Your session${backendName ? ` on ${backendName}` : ""} has ended. Copy any unsaved changes, then sign in again.`}{" "}
+      <StudioButton variant="primary" onClick={() => void signIn()}>Sign in</StudioButton>
     </StudioAlert>
   );
 }

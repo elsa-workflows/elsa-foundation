@@ -221,6 +221,7 @@ describe("studio auth mounting", () => {
     let session: AuthSession = { status: "authenticated", subject: "alice", roles: [], permissions: [] };
     const manager = stubManager(() => session);
     manager.login = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { container, flush, unmount } = renderBoundary(manager);
     session = { status: "anonymous", roles: [], permissions: [] };
     await flush();
