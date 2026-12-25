@@ -21,9 +21,7 @@ public sealed class CountingStore(IKernelStore inner, Action committed, Action<C
     public bool CreationIdentityAvailable => inner.CreationIdentityAvailable;
     public bool PhysicalRetirementAvailable => inner.PhysicalRetirementAvailable;
     public bool CommitClockAvailable => inner.CommitClockAvailable;
-    /// <summary>False presents a store without owned sets, so a node's host keeps a worker per scope.</summary>
-    public bool? OwnedSets { get; init; }
-    public bool OwnedSetsAvailable => OwnedSets ?? inner.OwnedSetsAvailable;
+    public bool OwnedSetsAvailable => inner.OwnedSetsAvailable;
     public async ValueTask<int?> PartitionCountAsync(CancellationToken cancellationToken = default)
     {
         if (beforePartitionCount is not null) await beforePartitionCount();

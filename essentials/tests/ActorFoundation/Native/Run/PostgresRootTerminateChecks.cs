@@ -277,6 +277,9 @@ internal static class PostgresRootTerminateChecks
             return new(ingress, reads);
         }
 
+        bool Selects(string? selection, string scope, string reference, long revision, long at) =>
+            RootSelection.OpenTerminal(cursor, selection, scope, reference) is { } stamp && stamp.Revision == revision && stamp.At == at;
+
         async Task CheckTerminalSelections()
         {
             var mark = (await cold.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop))!;
@@ -285,13 +288,13 @@ internal static class PostgresRootTerminateChecks
             var point = (await reads.GetAsync(tenant, actor, stop))!;
             var listed = (await reads.ListAsync(tenant, new(Status: Contract.ActorStatus.Cancelled), cancellationToken: stop)).Items.Single();
             Check(point.Header.EndedAt == endedAt && listed.Header.EndedAt == endedAt &&
-                  RootSelection.MatchesTerminal(cursor, point.Selection, tenant.Tenant, actor.Id, revision, endedAt) &&
-                  RootSelection.MatchesTerminal(cursor, listed.Selection, tenant.Tenant, actor.Id, revision, endedAt),
+                  Selects(point.Selection, tenant.Tenant, actor.Id, revision, endedAt) &&
+                  Selects(listed.Selection, tenant.Tenant, actor.Id, revision, endedAt),
                 "point and list select the exact committed terminal mark");
-            Check(!RootSelection.MatchesTerminal(cursor, point.Selection, tenant.Tenant, actor.Id, revision + 1, endedAt) &&
-                  !RootSelection.MatchesTerminal(cursor, point.Selection, tenant.Tenant, actor.Id, revision, endedAt + 1) &&
-                  !RootSelection.MatchesTerminal(cursor, point.Selection, "other", actor.Id, revision, endedAt) &&
-                  !RootSelection.MatchesTerminal(cursor, point.Selection, tenant.Tenant, actor.Id + "-other", revision, endedAt) &&
+            Check(!Selects(point.Selection, tenant.Tenant, actor.Id, revision + 1, endedAt) &&
+                  !Selects(point.Selection, tenant.Tenant, actor.Id, revision, endedAt + 1) &&
+                  !Selects(point.Selection, "other", actor.Id, revision, endedAt) &&
+                  !Selects(point.Selection, tenant.Tenant, actor.Id + "-other", revision, endedAt) &&
                   await cold.ReadRootActorAsync("other", actor.Id, stop) is null,
                 "the selection is qualified to the actor, scope and complete terminal mark");
 
@@ -302,8 +305,8 @@ internal static class PostgresRootTerminateChecks
                 var first = (await reads.GetAsync(tenant, instant, stop))!;
                 var firstListed = (await reads.ListAsync(tenant, new(Status: Contract.ActorStatus.Finished), cancellationToken: stop)).Items.Single();
                 Check(ended is { Revision: 1, TerminalRevision: 1, TerminalAt: { } at } &&
-                      RootSelection.MatchesTerminal(cursor, first.Selection, tenant.Tenant, instant.Id, 1, at) &&
-                      RootSelection.MatchesTerminal(cursor, firstListed.Selection, tenant.Tenant, instant.Id, 1, at),
+                      Selects(first.Selection, tenant.Tenant, instant.Id, 1, at) &&
+                      Selects(firstListed.Selection, tenant.Tenant, instant.Id, 1, at),
                     "a run that ends in its first checkpoint selects revision one");
             }
         }
@@ -479,7 +482,6 @@ internal static class PostgresRootTerminateChecks
 
     private sealed class ObserveGrowth(IActorType actor, string reference, IDictionary<long, long> growth) : IActorType
     {
-        public string? SelfReference(Delivery delivery) => actor.SelfReference(delivery);
         bool IActorType.AcceptsFoundationOperator(InstanceRow? row, Message message) => actor.AcceptsFoundationOperator(row, message);
         public bool SelectsAlone(string? model, InstanceRow? row, Delivery delivery) => actor.SelectsAlone(model, row, delivery);
         public bool RevisitsHeld(string? model, InstanceRow row, Delivery delivery) => actor.RevisitsHeld(model, row, delivery);

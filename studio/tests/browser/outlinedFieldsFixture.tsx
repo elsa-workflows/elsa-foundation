@@ -44,7 +44,7 @@ function Fixture() {
       <StudioFieldAdornmentProvider trailing={<button type="button" aria-label="Host action">Syntax</button>}><OwnedEditor /></StudioFieldAdornmentProvider>
       <StudioField label="Options"><label><input type="checkbox" defaultChecked /> Enabled</label><label><input type="radio" name="option" defaultChecked /> Default</label></StudioField>
       <div className="agent-editor"><StudioField label="Agent setting"><input defaultValue="Module style collision" /></StudioField></div>
-      <div className="user-task-detail"><StudioField label="Task response"><input defaultValue="User Tasks collision" /></StudioField></div>
+      <div className="user-tasks user-task-response"><StudioField label="Task response"><input defaultValue="User Tasks collision" /></StudioField></div>
       <div className="decisions-page"><StudioField label="Decision value"><input disabled defaultValue="Decision collision" /></StudioField></div>
       <div className="connections-page"><StudioField label="Connection setting"><input defaultValue="Connection collision" /></StudioField></div>
       <div className="feature-management-setting"><StudioField label="Feature setting"><input type="text" defaultValue="Settings collision" /></StudioField></div>
@@ -52,7 +52,7 @@ function Fixture() {
         <StudioField label="Transparent surface"><input defaultValue="Real legend gap" /></StudioField>
       </div>
     </section>
-    <section aria-label="Completed response" className="user-task-detail" style={{ marginTop: 20 }}>
+    <section aria-label="Completed response" style={{ marginTop: 20 }}>
       <h2>Completed response</h2>
       <div className="user-task-response" data-final>
         <BasicTaskForm form={{ fields: [{ key: "Note", label: "Note", kind: "multiline", required: true }] }} value={{ Note: "Reviewed purchase request" }} readOnly onChange={() => {}} />

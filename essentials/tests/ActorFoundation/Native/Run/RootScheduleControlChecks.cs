@@ -94,10 +94,10 @@ internal static class RootScheduleControlChecks
             "simultaneous different Set bytes share one watermark and one creator");
 
         IHostedService owner = sqlite is not null
-            ? sqlite.CreateHostedServiceWithAuxiliaryActor(primary, schedule, Escalate, fenceInBatch: inBatch)
+            ? sqlite.CreateHostedService(primary, Escalate, fenceInBatch: inBatch, auxiliaryActor: schedule)
                 .WithJobs(scope.Tenant, primary, schedule)
             : inBatch
-                ? PostgresPreviewHostedService.CreateWithAuxiliaryActor(Open, node, primary, schedule, Escalate, requests: requests)
+                ? new PostgresPreviewHostedService(Open, node, primary, Escalate, requests: requests, auxiliaryActor: schedule)
                     .WithJobs(scope.Tenant, primary, schedule)
                 : new PostgresPreviewHostedService(Open, node, primary, Escalate, requests: requests)
                 {

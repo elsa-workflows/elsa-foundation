@@ -241,8 +241,7 @@ internal static partial class KernelAuthoredEventChecks
             await ProductStore.PrepareAsync(OpenPostgres, token);
         }
         var requests = protectsStarts
-            ? PostgresPreviewHosting.CreateRequestsWithRootStartProtection(OpenPostgres, node, model.Type, Protect,
-                deduplicationWindow)
+            ? PostgresPreviewHosting.CreateRequests(OpenPostgres, node, model.Type, deduplicationWindow, protectRootStart: Protect)
             : PostgresPreviewHosting.CreateRequests(OpenPostgres, node, model.Type);
         var foundation = authorizeOperator is null
             ? await PostgresPreviewHosting.OpenFoundationAsync(OpenPostgres, model.Type, requests, cancellationToken: token)

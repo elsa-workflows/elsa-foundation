@@ -363,7 +363,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         (slot.Comparison != 0 && slot.Comparison == _birthComparison ? _previousBirths : _aliasBirths));
     private int LookupPriority(Slot slot) => _store.HasActorAliases && (slot.Busy || slot.Unwritten) ? 2 : Loaded(slot) ? 1 : 0;
 
-    public bool NeedsLoad => _retryAliases || _slots.Values.Any(s => !s.Loaded || s.PendingReferences > 0 ||
+    public bool NeedsLoad => _retryAliases || _slots.Values.Any(s => !s.Loaded ||
         !Loaded(s) && s.Inbox.Exists(i => !i.Taken && (i.Message.Due is not { } due || due <= Now)));
     public bool NeedsFlush => _queue.Count > 0 || _items.Values.Any(Unmarked) || NextTrial().Count > 0 || Outgrown().Any();
     public IEnumerable<string> Trial => TrialItems.Select(i => i.Message.Id);
@@ -1195,7 +1195,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 // A guard expiry during the drain made them pending: they move only through their counting retake.
                 lock (_turnSync) held = [.. held.Where(f => !_pending.ContainsKey(f.Partition))];
                 if (held.Count > 1 && !cancellationToken.IsCancellationRequested)
-                    try { await _store.ReleaseAsync(held, cancellationToken); }     // the epoch guard may make it a no-op: not counted as freed
+                    try { await _store.ReleaseAsync(held, cancellationToken); }     // the epoch guard may make it a no-op
                     catch (Exception) { /* then the leases run out instead */ }
                 return;
             }
@@ -1210,7 +1210,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         {
             if (held.Count == 1) await _store.ReleaseAsync(held[0].Partition, held[0].Epoch, cancellationToken);
             else await _store.ReleaseAsync(held, cancellationToken);
-            _freed?.AddRange(held.Select(f => f.Partition));
         }
         catch (Exception) { /* then the lease runs out instead */ }
     }
@@ -1334,9 +1333,9 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     /// fence. Handing over every partition is a stand-down. During a retake after a reset the Worker holds nothing: the
     /// retake leaves these partitions out and releases them, at the epoch it held them or the one it got back.
     /// </summary>
-    /// <returns>The partitions whose fence the store released in this hand-over: a store release that failed, or never ran
-    /// (a cancellation, a retake in flight that gives them up later), leaves its partitions out.</returns>
-    internal async Task<IReadOnlyList<int>> LoseAsync(IReadOnlyCollection<int> partitions, CancellationToken cancellationToken = default)
+    /// <remarks>Hand-overs do not overlap: the host's release and a pass (an answer's stand-down) take the host's turn
+    /// (<see cref="DurableHost"/>), and the stop's drain rounds start only once the node has joined its passes.</remarks>
+    internal async Task LoseAsync(IReadOnlyCollection<int> partitions, CancellationToken cancellationToken = default)
     {
         // A guard expiry during the hand-over keeps nothing of these partitions pending: the host gave them up.
         lock (_turnSync)
@@ -1344,17 +1343,13 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             WithdrawQualifiedResultOwners(partitions);
             _handingOver.UnionWith(partitions);
         }
-        var (outer, freed) = (_freed, new List<int>());
-        _freed = freed;
         try
         {
             LeaseUsable();      // an idle worker may have expired since the host planned its hand-over
             await HandOverAsync(partitions, cancellationToken);
-            return [.. freed.Where(partitions.Contains).Distinct().Order()];
         }
         finally
         {
-            _freed = outer;
             lock (_turnSync)
             {
                 _handingOver.ExceptWith(partitions);
@@ -1363,11 +1358,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             }
         }
     }
-
-    // During LoseAsync: the partitions its store releases freed. Hand-overs do not overlap: the host's release and a pass
-    // (an answer's stand-down) take the host's turn (DurableHost), and the stop's drain rounds start only once the node
-    // has joined its releases and passes. A nested LoseAsync keeps its own list and restores the outer one.
-    private List<int>? _freed;
 
     private async Task HandOverAsync(IReadOnlyCollection<int> partitions, CancellationToken cancellationToken)
     {
@@ -1432,14 +1422,12 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         }
         // A drain refused down to a reset with no retake holds nothing: give up what was captured, as ReleaseAsync does.
         // The store's epoch guard makes it a no-op for a row that moved or was taken again since.
-        var guarded = leaving.Count == 0;     // then the release may be a no-op by the epoch guard: not counted as freed
-        if (guarded) leaving = captured;
+        if (leaving.Count == 0) leaving = captured;
         lock (_turnSync) leaving = [.. leaving.Where(f => !_pending.ContainsKey(f.Partition))];      // A guard expiry made them pending
         try
         {
             if (leaving.Count == 1) await _store.ReleaseAsync(leaving[0].Partition, leaving[0].Epoch, cancellationToken);
             else if (leaving.Count > 1) await _store.ReleaseAsync(leaving, cancellationToken);
-            if (!guarded) _freed?.AddRange(leaving.Select(f => f.Partition));
         }
         catch (Exception) { /* then the leases run out instead */ }
         if (kept.Count > 0) await RetakeAsync(kept, cancellationToken);
@@ -1459,7 +1447,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     // published for a ticket that goes is dropped with it (ReceiveJobPublications checks the ticket), as at a reset.
     private bool Quiet(Func<string, bool> handedOver) =>
         !_flushing && !_polling && !_loading && !_meeting && _queue.Count == 0
-        && !_slots.Any(s => handedOver(s.Key) && (s.Value.Busy || s.Value.Unwritten || s.Value.PendingReferences > 0))
+        && !_slots.Any(s => handedOver(s.Key) && (s.Value.Busy || s.Value.Unwritten))
         && !_items.Values.Any(i => handedOver(i.Message.Target.Id) && (i.Taken || i.JobDriver is { IsCompleted: false }))
         && !TrialItems.Any(i => handedOver(i.Message.Target.Id));
 
@@ -1690,13 +1678,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         }
     }
 
-    internal Task<InlineRootResult>? TryQueueQualifiedInlineStart(Message creator, object material, object? issuer = null)
-    {
-        ArgumentNullException.ThrowIfNull(material);
-        if (creator.Start is not { } start || !_type.AcceptsQualifiedInlineStart(start, material, issuer)) return null;
-        lock (_turnSync) return QueueQualifiedInlineStart(creator, material, issuer);
-    }
-
     // Only an owner that can commit the first promotion may register a creator. Under _turnSync, keep its receipt
     // and its memory reservation until the disposition, including while the actor waits in memory.
     private Task<InlineRootResult>? QueueQualifiedInlineStart(Message creator, object material, object? issuer, HeldRootRequest? held = null)
@@ -1774,24 +1755,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     }
 
     /// <summary>
-    /// A retryable RPC to an existing actor. Its caller resends a lost request or answer. Each wire attempt has
-    /// a fresh message id and reply address; the actor records the stable operation id with its decision.
-    /// </summary>
-    public bool PostRequest(Message message, string replyAddress)
-    {
-        Kinds.RequireApplicationSend(message.Kind);
-        if (!CreationIdentityAvailable) CreationProtocol.RejectUnsupported(message);
-        message = message.AsOrdinary();
-        var (node, request, _, _) = ReplyTo.Parse(replyAddress);
-        if (message.Start is not null) throw new ArgumentException("A retryable RPC must address an existing actor.", nameof(message));
-        if (message.ReplyTo is not null || string.IsNullOrEmpty(node) || string.IsNullOrEmpty(request))
-            throw new ArgumentException("An RPC needs a single reply address and cannot subscribe to live output.");
-        if (_releasing || !LeaseUsable() || !Holds(message.Target.Partition)) return false;
-        Hold(message, long.MaxValue / 2 + ++_local, durable: false, marked: true, requestAddress: replyAddress);
-        return LeaseUsable();
-    }
-
-    /// <summary>
     /// A message that another owner had marked, or that is on trial already, may be what killed that owner. What this
     /// same process marked in an epoch it held earlier is not: the process is alive.
     /// </summary>
@@ -1845,7 +1808,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     }
 
 
-    private void Hold(Message message, long seq, bool durable, bool marked, bool suspect = false, int attempts = 0, bool fresh = false, bool again = false, string? requestAddress = null, CancellationToken cancellationToken = default, object? starterAmbient = null, bool persistedHold = false, ParkRelease? releasedBy = null, string? replyTenant = null, RootCreatorWitness? rootCreator = null)
+    private void Hold(Message message, long seq, bool durable, bool marked, bool suspect = false, int attempts = 0, bool fresh = false, bool again = false, CancellationToken cancellationToken = default, object? starterAmbient = null, bool persistedHold = false, ParkRelease? releasedBy = null, string? replyTenant = null, RootCreatorWitness? rootCreator = null)
     {
         if (message.ReplyTo is not null && (message.Kind == Kinds.JobFinished ||
             message.InboxScope == 0 && message.Kind is Kinds.Job or Kinds.Meet or Kinds.Publish or Kinds.JobDeadline))
@@ -1887,7 +1850,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         var item = new Delivery(message, seq)
         {
             RootCreator = rootCreator,
-            StarterAmbient = starterAmbient, ReplyTenant = replyTenant, RequestAddress = requestAddress, Durable = durable, Marked = marked, Suspect = suspect, Attempts = attempts,
+            StarterAmbient = starterAmbient, ReplyTenant = replyTenant, Durable = durable, Marked = marked, Suspect = suspect, Attempts = attempts,
             Again = again, RecoveryOrdering = again, Held = persistedHold, ReleasedBy = releasedBy, Taken = _cancelling.Contains(message.InboxKey),
             ObservedOrder = Interlocked.Increment(ref _observed), ObservedAt = Now
         };
@@ -1925,12 +1888,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 AbsentAt = fresh && _store.HasActorAliases ? _aliasBirths : 0
             };
             if (_loading && _store.HasActorAliases && !_retryAliases) _aliasesChangedDuringLoad = true;
-        }
-        if (_store.HasActorAliases && _type.SelfReference(item) is { } reference && reference != message.Target.Id &&
-            reference != slot.Row?.Id && slot.Aliases?.Contains(reference) != true && slot.SelfReferences?.ContainsKey(reference) != true)
-        {
-            item.UncheckedReference = reference;
-            slot.PendingReferences++;
         }
         Insert(slot, item);
         if (item.Key is not null) StartJob(item, cancellationToken);
@@ -1998,7 +1955,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     internal bool RecoveryHandedOff(InboxKey key) => _items.TryGetValue(key, out var item) && item.HeldHere;
 
     private bool PoisonInput(Delivery item, Slot slot) => !item.Taken && !DiscardedAt(item, slot) && !WithheldByDrain(item, slot) &&
-        item.UncheckedReference is null && item.Attempts >= _options.MaxAttempts &&
+        item.Attempts >= _options.MaxAttempts &&
         item.Message.Kind != Kinds.JobFinished && !item.Message.IsControl && CreationError(slot, item.Message) is null;
 
     private void RefreshPoisonBoundary(Slot slot) => Volatile.Write(ref slot.PoisonAt,
@@ -2071,7 +2028,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             // A raw job already converted to terminal/refusal cleanup needs a fence, not physical entry.
             if (skipped.Contains(target) || PoisonPending(slot) &&
                 (suspect.Message.Kind == Kinds.Job && suspect.Ticket || !PrecedesPoison(suspect, slot, control))) continue;
-            if (suspect.UncheckedReference is null && (Loaded(slot) || Has(Flaw.TrialBeforeLoad)) && (!slot.Busy || Has(Flaw.SuspendDuringTrial) || Has(Flaw.TrialBeforeLoad))
+            if ((Loaded(slot) || Has(Flaw.TrialBeforeLoad)) && (!slot.Busy || Has(Flaw.SuspendDuringTrial) || Has(Flaw.TrialBeforeLoad))
                 && (DiscardedAt(suspect, slot) || !Withheld(slot) || CanSettleWhileWithheld(slot, suspect) ||
                     CreationError(slot, suspect.Message) is not null)
                 && (attempts ??= suspect.Attempts) == suspect.Attempts)
@@ -2209,7 +2166,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 selectedOnly = true;
                 continue;
             }
-            if (item.UncheckedReference is not null || Awaits(item)) break;
+            if (Awaits(item)) break;
             if (CohortInput(item, slot) && PoisonInput(item, slot))
             {
                 // Resolve the prefix first. Only already-held predecessors can join the poison turn.
@@ -2248,7 +2205,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     }
 
     private List<Delivery> ReadyControl(Delivery? item) =>
-        item is null || Awaits(item) || item.UncheckedReference is not null ? [] : [item];
+        item is null || Awaits(item) ? [] : [item];
 
     private long HeldCommandStimulus(Slot slot, Delivery held, long now) => slot.Inbox
         .Where(item => !item.Held && !item.Taken && !item.Ticket && !(item.Message.Due > now) &&
@@ -2261,8 +2218,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     {
         foreach (var delivery in _items.Values)
         {
-            if (!delivery.Durable || delivery.Message.Kind != Kinds.Terminate || delivery.Message.Due > now ||
-                delivery.UncheckedReference is not null) continue;
+            if (!delivery.Durable || delivery.Message.Kind != Kinds.Terminate || delivery.Message.Due > now) continue;
             var instance = Canonical(delivery.Message.Target.Id);
             if (!_slots.TryGetValue(instance, out var slot) || !Loaded(slot)) continue;
             var row = slot.CurrentRow;
@@ -2278,7 +2234,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     }
 
     private bool NeedsActorLookup(Slot slot) => !slot.Loaded || slot.Row is null ||
-        _store.HasActorAliases && slot.Unwritten || slot.PendingReferences > 0;
+        _store.HasActorAliases && slot.Unwritten;
 
     // The slots a lookup names. A root this owner is about to create has no row and no birth until its first commit.
     // There is nothing to look up for it. A store with actor aliases still compares such a name with the persisted ones.
@@ -2289,7 +2245,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             lock (_turnSync)
                 if (_pendingInlineRoots.Count > 0) unborn = [.. _pendingInlineRoots.Keys];
         return _slots.Where(s => NeedsActorLookup(s.Value) &&
-            !(unborn?.Contains(s.Key) == true && s.Value is { Loaded: true, Row: null, PendingReferences: 0 }));
+            !(unborn?.Contains(s.Key) == true && s.Value is { Loaded: true, Row: null }));
     }
 
     public async Task LoadAsync(CancellationToken cancellationToken = default) => await LoadAsync(null, cancellationToken);
@@ -2301,10 +2257,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         var requested = SlotsToLookUp()
             .OrderByDescending(s => LookupPriority(s.Value)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal);
         var targets = requested.Keys;
-        var pending = _slots.Where(s => s.Value.PendingReferences > 0)
-            .SelectMany(s => s.Value.Inbox.Where(i => i.UncheckedReference is not null).Select(i => (Target: s.Key, Item: i, Reference: i.UncheckedReference!))).ToArray();
-        IReadOnlyCollection<string> ids = pending.Length == 0 ? targets : targets.Concat(pending.Select(p => p.Reference)).Distinct(StringComparer.Ordinal).ToArray();
-        if (ids.Count == 0) { _retryAliases = false; return; }
+        if (targets.Count == 0) { _retryAliases = false; return; }
         var generation = _generation;
         var aliasRead = _store.HasActorAliases ? ++_aliasRead : 0;
         _aliasesChangedDuringLoad = false;
@@ -2312,7 +2265,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         IReadOnlyList<ActorLookup> rows;
         try
         {
-            if (lookups is not null && aliasRead == 0 && pending.Length == 0 && !cancellationToken.IsCancellationRequested &&
+            if (lookups is not null && aliasRead == 0 && !cancellationToken.IsCancellationRequested &&
                 lookups.Generation == generation && lookups.Fences.SequenceEqual(Fences) &&
                 targets.All(id => lookups.Candidates.TryGetValue(id, out var candidate) && candidate.Matches(requested[id])))
             {
@@ -2320,7 +2273,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 rows = targets.Select(id => projected[id]).ToArray();
             }
             else
-                rows = await _store.LoadActorsAsync(ids, cancellationToken);
+                rows = await _store.LoadActorsAsync(targets, cancellationToken);
         }
         catch (Exception)
         {
@@ -2331,7 +2284,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         _loading = false;
         // The database may return a canonical spelling outside the requested slot set.
         // A new or evicted spelling can even invalidate a miss whose two names were identical.
-        // Resolve the aliases and pending self-references against the new set of candidates.
+        // Resolve the aliases against the new set of candidates.
         if (_aliasesChangedDuringLoad)
         {
             _aliasesChangedDuringLoad = false;
@@ -2360,7 +2313,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 if (slot.DeferredFresh && !requested.ContainsKey(name))
                     (slot.Loaded, slot.DeferredFresh) = (true, false);
         _retryAliases = retry is not null;
-        var byName = pending.Length > 0 ? rows.ToDictionary(r => r.Requested, StringComparer.Ordinal) : null;
         foreach (var match in rows)
         {
             // A new delivery can recreate an evicted slot at the same name in the same lease.
@@ -2393,9 +2345,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     lock (slot)
                     {
                         foreach (var delivery in source.Inbox) Insert(slot, delivery);
-                        slot.PendingReferences += source.PendingReferences;
-                        if (source.SelfReferences is { } references)
-                            foreach (var (name, same) in references) (slot.SelfReferences ??= [])[name] = same;
                         slot.Replies.UnionWith(source.Replies);
                         if (source.Ambient is not null && source.CurrentRow is { } prior && match.Row is { Retired: false } actual &&
                             prior.Id == actual.Id && prior.Creation == actual.Creation && prior.StartIntent == actual.StartIntent)
@@ -2409,18 +2358,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             slot.AbsentAt = aliasRead != 0 && match.Row is null ? _aliasBirths : 0;
             (slot.Row, slot.Loaded, slot.DeferredFresh, slot.Used) = (match.Row, true, false, ++_used);
             PublishJobEligibility(slot);
-        }
-        foreach (var (target, item, reference) in pending)
-        {
-            if (item.UncheckedReference is null || retry?.Contains(byName![target].Canonical) == true ||
-                retry?.Contains(byName![reference].Canonical) == true || !_slots.TryGetValue(Canonical(target), out var slot)) continue;
-            lock (slot)
-            {
-                (slot.SelfReferences ??= [])[reference] = byName![target].Canonical == byName[reference].Canonical;
-                item.UncheckedReference = null;
-                slot.PendingReferences--;
-                RefreshPoisonBoundary(slot);
-            }
         }
         foreach (var ticket in _items.Values.Where(i => i.Key is not null).ToArray()) StartJob(ticket, cancellationToken);
         Evict();
@@ -3591,7 +3528,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 if (generation != _generation) return Outcome.Lost;
                 if (e.Failure == Failure.WindowExpired)
                 {
-                    // Reread durable deliveries under a fresh take. RPC callers retry their unanswered requests.
+                    // Reread durable deliveries under a fresh take.
                     // The entire batch was rolled back; no stale in-memory decision is applied or parked.
                     Reset();
                     return Outcome.Lost;
@@ -3937,7 +3874,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
 
     /// <summary>Decision 4: an instance kept in memory ended there, and its turn leaves nothing that is a row.</summary>
     private bool EndsInMemory(TurnOutcome unit) =>
-        unit.Slot is { Unwritten: true } && unit.Window is null && !unit.Replied.Exists(r => r.Rpc) && !unit.InMemory && unit.Row is null && unit.Journal is null && !unit.Delete
+        unit.Slot is { Unwritten: true } && unit.Window is null && !unit.InMemory && unit.Row is null && unit.Journal is null && !unit.Delete
         && !unit.Consumed.Exists(i => i.Durable) && unit.Sent.TrueForAll(m => unit.Volatile.Contains(m.InboxKey)) && unit.Cancelled.TrueForAll(InMemoryOnly);
 
     private void ForgetInMemory(string instance)
@@ -4452,7 +4389,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             lock (slot)
             {
                 slot.Inbox.Remove(item);
-                if (item.UncheckedReference is not null) { item.UncheckedReference = null; slot.PendingReferences--; }
                 RefreshPoisonBoundary(slot);
             }
         }
@@ -4505,8 +4441,6 @@ public sealed class TrialGate
 
 internal sealed class Slot
 {
-    public int PendingReferences;
-    public Dictionary<string, bool>? SelfReferences; // exact provider equality only, held for the slot lifetime
     public HashSet<string>? Aliases; // resolved database spellings, retained only while this slot is cached
     public long PoisonAt = long.MaxValue; // owner-published due boundary; callbacks never scan the mutable inbox
     public int PendingJobRestrictions; // synchronized with physical driver entry by locking this slot

@@ -1,23 +1,7 @@
-.wf-library-control-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
 .wf-organization-dialog label {
   display: grid;
   gap: 5px;
   min-width: 0;
-}
-
-.wf-library-control-row { align-items: end; }
-
-.wf-organization-dialog .wf-library-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .wf-organization-dialog button:not(.studio-button):not(.wf-tag-chip-remove),
@@ -45,21 +29,6 @@
   opacity: .6;
 }
 
-.wf-library-preview,
-.wf-tag-value-editor {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-
-.wf-tag-value-editor > legend {
-  font-weight: 600;
-  padding: 0 0 6px;
-}
-
 .wf-library-help {
   margin: 0;
   color: var(--studio-text-muted);
@@ -77,6 +46,9 @@
 }
 
 .wf-library-preview {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
   border-top: 1px solid var(--studio-border);
   padding-top: 12px;
 }
