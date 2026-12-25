@@ -394,8 +394,8 @@ internal interface IDueBacklogStore
 /// membership (<see cref="IMembership"/>): the node rows and which partitions nobody holds.
 /// </summary>
 /// <remarks>
-/// Experimental in Elsa 4.0: the storage contract may change in a minor release. A commit may still write to several
-/// partitions at once, which a store that spreads partitions over several databases cannot keep.
+/// Experimental in Elsa 4.0: the storage contract may change in a minor release. A commit may write to several partitions
+/// at once, which a store that spreads partitions over several databases cannot keep.
 /// </remarks>
 [Experimental("ELSAEXP001")]
 public interface IKernelStore : IMembership

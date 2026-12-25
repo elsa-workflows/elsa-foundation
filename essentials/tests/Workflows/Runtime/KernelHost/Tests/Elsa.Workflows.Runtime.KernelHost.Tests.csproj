@@ -6,6 +6,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- KernelWorkerClusterTests starts this assembly as a process per host. -->
     <GenerateProgramFile>false</GenerateProgramFile>
+    <!-- This project hosts the engine store, whose contract is experimental (docs/architecture/storage-model.md). -->
+    <NoWarn>$(NoWarn);ELSAEXP001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Elsa.Workflows.Runtime.KernelHost.TestSupport" />
