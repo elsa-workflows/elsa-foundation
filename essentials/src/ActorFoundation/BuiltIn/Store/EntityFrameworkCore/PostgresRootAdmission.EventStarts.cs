@@ -30,14 +30,8 @@ internal sealed partial class PostgresRootAdmission
 
     internal Task<Contract.Admission> AdmitEventStartAsync(string tenant, string target,
         Func<EventStartTarget, Contract.StartSpec> start, ProtectRootStartAsync protect, CancellationToken caller) =>
-        RootEventStarts.RelayAsync(target, start,
-            token => ReadEventStartsAsync(db => RootEventStarts.ReadWorkAsync(db, tenant, target, token), token),
-            async (spec, token) =>
-            {
-                var result = await AdmitProtectedRootAsync(tenant, target, spec, null, null, protect, token, caller, eventTarget: target);
-                return result is null ? null : new(result.Duplicate ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted,
-                    new Contract.ActorRef(result.Reference));
-            }, caller);
+        ProtectedStarts.AdmitEventAsync(tenant, target, start,
+            token => ReadEventStartsAsync(db => RootEventStarts.ReadWorkAsync(db, tenant, target, token), token), protect, caller, WakeOwner);
 
     internal Task<bool> ConfirmEventStartRegistrationDrainedAsync(string tenant, string slot, long revision, CancellationToken token) =>
         ReadEventStartsAsync(db => RootEventStarts.ConfirmDrainedAsync(db, tenant, slot, revision, token), token);

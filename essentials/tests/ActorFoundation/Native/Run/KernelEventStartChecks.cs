@@ -106,12 +106,16 @@ internal static partial class KernelAuthoredEventChecks
             static ValueTask<bool> UnexpectedProtect(PendingRootStart _, CancellationToken __) =>
                 throw new InvalidOperationException("No executable pin may be requested.");
             IEventStartAdmissions? pressureRelay = null;
+            List<int> woken = [];
             if (provider == "postgres")
             {
                 var pressure = RootAdmissionPressure.CreateDefault();
                 var requests = PostgresPreviewHosting.CreateRequests(open, "event-pressure", PublicWorkflow.ActorType,
                     deduplicationWindow: null, pressure, (_, _) => ValueTask.FromResult(true));
                 pressureRelay = PostgresPreviewHosting.BindEventStarts(open, scope, requests);
+                var signal = new InProcessWakeSignal();
+                signal.Listen(target => woken.Add(target.Partition));
+                requests.Wake!.Attach(signal);
                 await using var db = open();
                 var keys = await db.Partitions.Select(partition => partition.Id).ToArrayAsync(token);
                 pressure.Refresh(keys.ToDictionary(partition => partition, _ => pressure.Backlog.HighWater + 1), 1);
@@ -167,6 +171,16 @@ internal static partial class KernelAuthoredEventChecks
                 ? await events.Start(scope, selectedNew.Id, Compose, (_, _) => ValueTask.FromResult(true), token)
                 : await pressureRelay.AdmitAsync(selectedNew.Id, Compose, (_, _) => ValueTask.FromResult(true), token);
             Check(newer is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the replacement's independent target is admitted");
+            if (pressureRelay is not null)
+            {
+                await using var db = open();
+                var partition = await db.Database.SqlQuery<int>($"""
+                    SELECT "Partition" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {newer.Actor!.Value.Id}
+                    """).SingleAsync(token);
+                Check(woken.SequenceEqual([partition]), "an accepted Event start tells its partition's owner once");
+                Check((await pressureRelay.AdmitAsync(selectedNew.Id, Unexpected, UnexpectedProtect, token)).Outcome == Contract.AdmissionOutcome.Duplicate &&
+                    woken.Count == 1, "a repeated Event start wakes no owner");
+            }
             await OutputAsync(newer.Actor!.Value, "new payload");
 
             await PublishAsync("null-publisher");

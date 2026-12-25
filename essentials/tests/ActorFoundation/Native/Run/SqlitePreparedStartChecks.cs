@@ -52,7 +52,7 @@ internal static class SqlitePreparedStartChecks
                 throw new InvalidOperationException("The one-way call completed before material protection.");
             var oneWayOffer = await oneWayPrepared.Task;
             Require(await foundation.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) == RootStartProof.Unresolved &&
-                    !await foundation.HasAcceptedPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) &&
+                    !await foundation.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token) &&
                     await foundation.CreateReads().GetAsync(scope, oneWayOffer.Actor, token) is null,
                 "a committed preparation alone provides no positive birth proof");
             allowOneWay.SetResult();
@@ -60,14 +60,14 @@ internal static class SqlitePreparedStartChecks
             Require(ordinary is { Outcome: Contract.AdmissionOutcome.Accepted } && ordinary.Actor != oneWayOffer.Actor &&
                     accepted is { Outcome: Contract.AdmissionOutcome.Accepted } && accepted.Actor == oneWayOffer.Actor &&
                     await HasOneWayCreatorAsync(path, oneWayOffer, token) &&
-                    await foundation.HasAcceptedPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token),
+                    await foundation.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "one-way start returns its own durable creator without a held reply or a running owner");
             await using (var proof = Open(path))
             {
                 var wrongDigest = await PreparedBirthProofWitness.DifferentDigestAsync(proof, scope, oneWayOffer, token);
-                Require(!await foundation.HasAcceptedPreparedStartAsync(scope, oneWayOffer.Actor, wrongDigest, token) &&
-                        !await foundation.HasAcceptedPreparedStartAsync(ContractScopes.Bind("other"), oneWayOffer.Actor, oneWayOffer.Issuance, token) &&
-                        !await foundation.HasAcceptedPreparedStartAsync(scope, ordinary.Actor!.Value, oneWayOffer.Issuance, token),
+                Require(!await foundation.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, wrongDigest, token) &&
+                        !await foundation.Proofs(ContractScopes.Bind("other")).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token) &&
+                        !await foundation.Proofs(scope).HasStartedAsync(ordinary.Actor!.Value, oneWayOffer.Issuance, token),
                     "positive birth proof requires the signed fingerprint, actor and tenant of the accepted birth");
             }
             Require(await oneWay.StartAsync(oneWayOperation, oneWaySpec, token) is
@@ -117,9 +117,9 @@ internal static class SqlitePreparedStartChecks
                 "a prepared start that selected an executable is present while only its preparation exists, before its birth");
             Require(await BirthExecutableAsync(path, labelled["finish"].Id, token) == "exe-finish" &&
                     await BirthExecutableAsync(path, oneWayOffer.Actor.Id, token) is null &&
-                    await foundation.HasLiveExecutableAsync(scope, "exe-finish", token) == true &&
-                    await foundation.HasLiveExecutableAsync(scope, "exe-other", token) == false &&
-                    await foundation.HasLiveExecutableAsync(ContractScopes.Bind("other"), "exe-finish", token) == false,
+                    await foundation.Proofs(scope).HasLiveExecutableAsync("exe-finish", token) == true &&
+                    await foundation.Proofs(scope).HasLiveExecutableAsync("exe-other", token) == false &&
+                    await foundation.Proofs(ContractScopes.Bind("other")).HasLiveExecutableAsync("exe-finish", token) == false,
                 "a labelled birth records its executable, and a birth that has not turned is present in its own tenant only");
             Require(await oneWay.StartAsync("labelled-finish", new(ActorType, "labelled-finish", Labels: new Dictionary<string, string>
                         { ["definition"] = "labelled", ["executable"] = "exe-other" }), token) is
@@ -154,7 +154,7 @@ internal static class SqlitePreparedStartChecks
             var second = await refused.Task.WaitAsync(token);
             Require(refusalReply.RefusalReason == Contract.RefusalReason.TargetMismatch &&
                     await foundation.ConfirmPreparedStartAsync(scope, second.Actor, second.Issuance, token) == RootStartProof.PreparationDisarmed &&
-                    !await foundation.HasAcceptedPreparedStartAsync(scope, second.Actor, second.Issuance, token),
+                    !await foundation.Proofs(scope).HasStartedAsync(second.Actor, second.Issuance, token),
                 "a definitive protection refusal disarms the exact preparation without an actor birth");
 
             var competing = CallAsync("competing-operation", "loses", 2_500);
@@ -177,7 +177,7 @@ internal static class SqlitePreparedStartChecks
             expiredProtection.TrySetResult(true);
             while (await foundation.PrunePreparedStartsAsync(scope, token) == 0) await Task.Delay(20, token);
             Require(await foundation.ConfirmPreparedStartAsync(scope, late.Actor, late.Issuance, token) == RootStartProof.PreparationDisarmed &&
-                    !await foundation.HasAcceptedPreparedStartAsync(scope, late.Actor, late.Issuance, token),
+                    !await foundation.Proofs(scope).HasStartedAsync(late.Actor, late.Issuance, token),
                 "pruning durably disarms an expired preparation before reporting absence");
 
             var policy = await ((Contract.IActorRetentionPolicies)foundation).TryApplyRetentionPolicyAsync(
@@ -197,13 +197,13 @@ internal static class SqlitePreparedStartChecks
                 "the one-way creator finishes on the owner and remains protected until retirement");
             await using (var proof = Open(path))
                 await PreparedBirthProofWitness.ExpireReceiptAsync(proof, scope, oneWayOffer, token);
-            Require(await foundation.HasAcceptedPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token),
+            Require(await foundation.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "the exact birth still proves commitment after its ordinary operation receipt expires and is removed");
             Require((await foundation.AdmitRetentionDeleteAsync(scope, oneWayOffer.Actor, oneWayTerminal!.Selection!, token)).Outcome ==
                     Contract.AdmissionOutcome.Accepted, "ordinary retention admits deletion of the exact one-way root");
             while (await foundation.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) != RootStartProof.BirthRetired)
                 await Task.Delay(25, token);
-            Require(await foundation.HasAcceptedPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token),
+            Require(await foundation.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "the retained birth survives terminal actor retirement and receipt removal");
 
             var reads = foundation.CreateReads();
@@ -222,18 +222,18 @@ internal static class SqlitePreparedStartChecks
                     views["park"] is { Header.Status: Contract.ActorStatus.Faulted, Park: not null },
                 "the first header carries the birth labels, a creator park included");
             foreach (var kind in labelled.Keys)
-                Require(await foundation.HasLiveExecutableAsync(scope, "exe-" + kind, token) == true,
+                Require(await foundation.Proofs(scope).HasLiveExecutableAsync("exe-" + kind, token) == true,
                     $"a non-retired root keeps its executable present ({kind})");
             Require((await foundation.AdmitRetentionDeleteAsync(scope, views["finish"].Header.Ref, views["finish"].Selection!, token)).Outcome ==
                     Contract.AdmissionOutcome.Accepted, "retention admits deletion of the finished labelled root");
-            while (await foundation.HasLiveExecutableAsync(scope, "exe-finish", token) != false) await Task.Delay(25, token);
-            Require(await foundation.HasLiveExecutableAsync(scope, "exe-wait", token) == true,
+            while (await foundation.Proofs(scope).HasLiveExecutableAsync("exe-finish", token) != false) await Task.Delay(25, token);
+            Require(await foundation.Proofs(scope).HasLiveExecutableAsync("exe-wait", token) == true,
                 "retiring the only root of an executable leaves it absent, and other executables stay present");
             await owner.StopAsync(token);
             Require(owner.LastError is null, "the SQLite owner stops cleanly with prepared starts installed");
             var reopened = OpenFoundation();
             await reopened.InstallAsync(token);
-            Require(await reopened.HasAcceptedPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token),
+            Require(await reopened.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "a fresh SQLite Foundation can prove the same retired birth after the owner stops");
             return 0;
 
@@ -245,7 +245,7 @@ internal static class SqlitePreparedStartChecks
                 if (start.TypeData.StartsWith("labelled-", StringComparison.Ordinal))
                 {
                     if (start.TypeData == "labelled-finish" && presenceReader is { } reader)
-                        preparedPresence = await reader.HasLiveExecutableAsync(scope, "exe-finish", ct);
+                        preparedPresence = await reader.Proofs(scope).HasLiveExecutableAsync("exe-finish", ct);
                     return true;
                 }
                 Interlocked.Increment(ref calls);
@@ -323,12 +323,15 @@ internal static class SqlitePreparedStartChecks
         var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1));
         var caller = new Requests().OpenBound("deadline-during-enqueue", deadline, scope.Tenant, null);
         var request = new HeldRootRequest(scope.Tenant, "prepared-start-owner", caller, ReleaseBeforeCommit: false, KeepFor: null);
-        var spec = new StartSpec(ActorType, "deadline");
-        var prepared = await admission.PrepareProtectedStartAsync(request.Tenant, caller.Id, spec, request, null, token);
-        var stage = prepared.Stage ?? throw new InvalidOperationException("The deadline witness did not prepare an exact root.");
-        var offer = prepared.Offer ?? throw new InvalidOperationException("The deadline witness did not issue a protection offer.");
-        var result = await admission.StartProtectedAsync(request.Tenant, caller.Id, spec, request, token, null, stage);
+        PendingRootStart? offered = null;
+        var starts = new ProtectedRootAdmission(new BareStartStore(admission), TimeSpan.FromHours(1), pressure: null);
+        var result = await starts.AdmitAsync(new(request.Tenant, caller.Id, new StartSpec(ActorType, "deadline"),
+            Reply: new(request.Address, deadline)), (start, _) => { offered = start; return ValueTask.FromResult(true); }, token, token);
+        var offer = offered ?? throw new InvalidOperationException("The deadline witness did not issue a protection offer.");
         await using var db = Open();
+        var key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
+        var stage = PreparedStartRules.Verify(key, scope, offer.Actor, offer.Issuance)
+            ?? throw new InvalidOperationException("The deadline witness did not prepare an exact root.");
         var rolledBack = await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "FoundationPreparedRootStarts" WHERE "Reference" = {stage.Reference})
                 AND NOT EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Reference" = {stage.Reference})
@@ -339,6 +342,18 @@ internal static class SqlitePreparedStartChecks
             "a protected held start crossing the SQLite deadline after enqueue rolls back the birth, receipt, creator and stage consumption");
         Require(await foundation.ConfirmPreparedStartAsync(scope, offer.Actor, offer.Issuance, token) == RootStartProof.PreparationDisarmed,
             "the expired preparation can subsequently be disarmed and durably proved absent");
+    }
+
+    private sealed class BareStartStore(SqliteRootAdmission admission) : IProtectedStartStore
+    {
+        public Task<T> ReadAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
+            admission.InStartTransactionAsync(work, writing: false, token);
+
+        public Task<T> WriteAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token,
+            CancellationToken caller) => admission.InStartTransactionAsync(work, writing: true, token);
+
+        public Task<T> ProveAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, bool writing,
+            CancellationToken token) => admission.InStartTransactionAsync(work, writing, token);
     }
 
     private sealed class WaitForEnqueueDeadline(long deadline) : DbCommandInterceptor

@@ -1,7 +1,6 @@
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type {
   CreateSecretRequest,
-  ListSecretsRequest,
   ListSecretsResponse,
   RotateSecretRequest,
   SecretDescriptorsResponse,
@@ -11,18 +10,17 @@ import type {
   SecretTestResponse,
   UpdateSecretRequest
 } from "./secretTypes";
+import type { SecretBrowse } from "./secretNavigation";
 
 // Paths match the module-owned routes in Elsa.Secrets.Api.
 const basePath = "/secrets";
 
-export async function listSecrets(context: StudioEndpointContext, request: ListSecretsRequest | string = {}) {
-  const normalized = typeof request === "string" ? { search: request } : request;
-  const parameters = new URLSearchParams({
-    activeOnly: String(normalized.activeOnly ?? false),
-    pageSize: String(normalized.pageSize ?? 100)
-  });
-  const search = normalized.search ?? "";
-  if (search.trim()) parameters.set("search", search.trim());
+export const secretPageSize = 100;
+
+export async function listSecrets(context: StudioEndpointContext, browse: SecretBrowse, page: number) {
+  const parameters = new URLSearchParams({ page: String(page), pageSize: String(secretPageSize) });
+  const filters = { search: browse.search.trim(), typeName: browse.type, storeName: browse.store, scope: browse.scope, status: browse.status };
+  for (const [name, value] of Object.entries(filters)) if (value) parameters.set(name, value);
   return context.http.getJson<ListSecretsResponse>(`${basePath}?${parameters.toString()}`);
 }
 

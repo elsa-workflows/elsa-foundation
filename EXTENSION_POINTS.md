@@ -100,7 +100,6 @@ not automatic constitution violations.
 | OpenAI agent connections | [`extensions/Agent/src/OpenAI/EXTENSION_POINTS.md`](extensions/Agent/src/OpenAI/EXTENSION_POINTS.md) |
 | Agent authoring and immutable compilation | [`extensions/Agent/src/Design/EXTENSION_POINTS.md`](extensions/Agent/src/Design/EXTENSION_POINTS.md) |
 | Agent native execution | [`extensions/Agent/src/Elsa.Agent/EXTENSION_POINTS.md`](extensions/Agent/src/Elsa.Agent/EXTENSION_POINTS.md) |
-| Agent human review | [Classic workflow compatibility](docs/contributing/workbench-compatibility-tests.md#classic-reviews-decisions-etl-and-rules-in-workflows) |
 | Agent authoring API | [`extensions/Agent/src/Api/EXTENSION_POINTS.md`](extensions/Agent/src/Api/EXTENSION_POINTS.md) |
 | Agent inspection API | [`extensions/Agent/src/Inspection/Api/EXTENSION_POINTS.md`](extensions/Agent/src/Inspection/Api/EXTENSION_POINTS.md) |
 | Foundation Identity external authentication | [`extensions/Identity/src/Core/EXTENSION_POINTS.md`](extensions/Identity/src/Core/EXTENSION_POINTS.md) |
@@ -228,7 +227,6 @@ not automatic constitution violations.
 | Decision persistence ports | [Decisions persistence](extensions/Decisions/src/Persistence/Core/EXTENSION_POINTS.md) |
 | Decision authoring and completed tests | [Decisions design](extensions/Decisions/src/Design/EXTENSION_POINTS.md) |
 | Decision API and permission contributions | [Decisions API](extensions/Decisions/src/Api/EXTENSION_POINTS.md) |
-| Decisions in workflows | [Classic workflow compatibility](docs/contributing/workbench-compatibility-tests.md#classic-reviews-decisions-etl-and-rules-in-workflows) |
 | Studio authoring and version selection | [Decisions Studio](extensions/Decisions/studio/Elsa.Studio.Decisions/EXTENSION_POINTS.md) |
 
 ### Legacy

@@ -143,6 +143,72 @@
                                 }
                             }
                         ]
+                    },
+                    {
+                        "type": "for",
+                        "name": "Write HTTP Response records 'Headers'; Elsa 3 names it ResponseHeaders",
+                        "items": "{{ $.snapshots[?(@.subject == 'ActivityInput' && @.name == 'Headers' && @.accessState == 'resolutionAvailable')] }}",
+                        "steps": [
+                            {
+                                "type": "http",
+                                "name": "Execute endpoint: value payload (Elsa 4)",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload",
+                                "method": "GET",
+                                "headers": [
+                                    {
+                                        "name": "Authorization",
+                                        "value": "{{$.authHeader}}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.activityState.ResponseHeaders": "{{ $.this.body.payload }}"
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        "type": "for",
+                        "name": "Write HTTP Response records 'Body'; Elsa 3 names it Content",
+                        "items": "{{ $.snapshots[?(@.subject == 'ActivityInput' && @.name == 'Body' && @.accessState == 'resolutionAvailable')] }}",
+                        "steps": [
+                            {
+                                "type": "http",
+                                "name": "Execute endpoint: value payload (Elsa 4)",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload",
+                                "method": "GET",
+                                "headers": [
+                                    {
+                                        "name": "Authorization",
+                                        "value": "{{$.authHeader}}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.activityState.Content": "{{ $.this.body.payload }}"
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        "type": "for",
+                        "name": "HTTP Endpoint records the request headers inside 'Request'; Elsa 3 has a separate Headers output",
+                        "items": "{{ $.snapshots[?(@.subject == 'ActivityOutput' && @.name == 'Request' && @.accessState == 'resolutionAvailable')] }}",
+                        "steps": [
+                            {
+                                "type": "http",
+                                "name": "Execute endpoint: value payload (Elsa 4)",
+                                "url": "{{ $.baseUrl }}/runtime/workflows/instances/{{ $.workflowInstanceId }}/activity-executions/{{ $.activityInstanceId }}/value-evidence/{{ $.item.evidenceId }}/payload",
+                                "method": "GET",
+                                "headers": [
+                                    {
+                                        "name": "Authorization",
+                                        "value": "{{$.authHeader}}"
+                                    }
+                                ],
+                                "save": {
+                                    "$.outputs.Headers": "{{ $.this.body.payload.headers }}"
+                                }
+                            }
+                        ]
                     }
                 ],
                 "output": {

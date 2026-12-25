@@ -1,4 +1,6 @@
-export type SecretStatus = "Active" | "Retired" | "Expired" | "Revoked" | "Deleted";
+export type SecretStatus = "active" | "retired" | "expired" | "revoked" | "deleted";
+
+export const statusLabel = (status: SecretStatus) => status.charAt(0).toUpperCase() + status.slice(1);
 
 export interface SecretMetadata {
   id: string;
@@ -19,12 +21,6 @@ export interface SecretMetadata {
 export interface ListSecretsResponse {
   items: SecretMetadata[];
   totalCount: number;
-}
-
-export interface ListSecretsRequest {
-  search?: string;
-  pageSize?: number;
-  activeOnly?: boolean;
 }
 
 export interface SecretTypeDescriptor {

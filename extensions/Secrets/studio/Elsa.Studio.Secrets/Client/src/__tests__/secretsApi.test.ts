@@ -7,7 +7,7 @@ describe("secrets api", () => {
     const calls: unknown[][] = [];
     const context = api(calls);
 
-    await listSecrets(context, "api key");
+    await listSecrets(context, { search: " api key ", type: "text", store: "", scope: "", status: "active" }, 1);
     await getSecretDescriptors(context);
     await createSecret(context, { name: "payments.api", typeName: "text", storeName: "encrypted", value: "secret" });
     await updateSecret(context, "payments.api", { displayName: "Payments API", description: "Payment provider token" });
@@ -16,7 +16,7 @@ describe("secrets api", () => {
     await deleteSecret(context, "payments/api");
 
     expect(calls).toEqual([
-      ["get", "/secrets?activeOnly=false&pageSize=100&search=api+key"],
+      ["get", "/secrets?page=1&pageSize=100&search=api+key&typeName=text&status=active"],
       ["get", "/secrets/descriptors"],
       ["post", "/secrets", { name: "payments.api", typeName: "text", storeName: "encrypted", value: "secret" }],
       ["put", "/secrets/payments.api", { displayName: "Payments API", description: "Payment provider token" }],

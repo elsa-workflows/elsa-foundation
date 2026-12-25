@@ -33,6 +33,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.studio-collection-results :is(th, td)[data-kind="actions"] {
+  width: 1px;
+  text-align: end;
+}
+
 .studio-collection-results .studio-skeleton {
   display: block;
   width: 60%;
@@ -91,7 +96,16 @@
     inset-inline-end: var(--studio-space-3);
     transform: translateY(-50%);
   }
+  .studio-collection-results td[data-kind="actions"] {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: var(--studio-space-2);
+    width: auto;
+    transform: translateY(-50%);
+  }
+  .studio-collection-results tbody tr:has(> [data-kind="actions"]) { padding-inline-end: 13rem; }
+  .studio-collection-results tr:has(> [data-kind="actions"]) td[data-kind="status"] { inset-inline-end: 3.5rem; }
   .studio-collection-results tr[aria-hidden] td:not(:first-child, :nth-child(2)) { display: none; }
-  .studio-collection-results td:not(:first-child, [data-kind="status"], [data-priority="low"])
-    ~ td:not([data-kind="status"], [data-priority="low"])::before { content: " · "; }
+  .studio-collection-results td:not(:first-child, [data-kind="status"], [data-kind="actions"], [data-priority="low"])
+    ~ td:not([data-kind="status"], [data-kind="actions"], [data-priority="low"])::before { content: " · "; }
 }

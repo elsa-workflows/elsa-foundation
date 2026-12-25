@@ -335,7 +335,7 @@ Gate 3 takes on #2531's M5 rows ([hand-off](https://github.com/elsa-workflows/el
    own budget.
 10. **Elsa 3 conversion acceptance** (owner, 25 November): the initiative's final JTest acceptance (S-15, spec 1235)
     passes on a kernel host, its value-capture suites included.
-    Open: 11 of 40 suites pass (run 65, 24 December). Results and causes per suite:
+    Open: 21 of 40 suites pass (runs 67 and 68, 25 December). Results and causes per suite:
     [suites](../../extensions/Elsa3/tests/JTest/ledger/suites.md).
 
 Also before release, from the answer pages: the `pad=` PostgreSQL run that accepts values by reference; the
