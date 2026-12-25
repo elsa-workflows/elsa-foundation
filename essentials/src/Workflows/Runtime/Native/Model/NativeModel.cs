@@ -1244,10 +1244,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 turn.SendToSelf(NativeKinds.LocalKey, new LocalKeyPublished(published.Key, published.Payload));
                 break;
             case PublishKeyEffect published:
-                turn.Publish(published.Key, published.Payload?.ToJsonString(), options.EventWindow);
-                if (published.Starts is { } starts)
-                    turn.Publish(CorrelatedEventStart.Key(starts.Key),
-                        JsonSerializer.Serialize(new CorrelatedEventStart(starts.CorrelationId, published.Payload)), options.EventWindow);
+                foreach (var (key, payload) in published.Publications()) turn.Publish(key, payload, options.EventWindow);
                 break;
             case DispatchEffect d:
             {

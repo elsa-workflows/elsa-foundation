@@ -79,6 +79,14 @@ internal sealed record PublishKeyEffect(string Key, JsonNode? Payload, bool Loca
 {
     /// <summary>Also starts the workflows that listen on this event, with the correlation id. It resumes none of the event's waits.</summary>
     public (string Key, string CorrelationId)? Starts { get; init; }
+
+    /// <summary>The events this effect publishes, each with its payload as text.</summary>
+    public IEnumerable<(string Key, string? Payload)> Publications()
+    {
+        yield return (Key, Payload?.ToJsonString());
+        if (Starts is { } starts)
+            yield return (CorrelatedEventStart.Key(starts.Key), JsonSerializer.Serialize(new CorrelatedEventStart(starts.CorrelationId, Payload)));
+    }
 }
 /// <summary>A detached start. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.</summary>
 public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect

@@ -287,6 +287,8 @@ public sealed class KernelInstalledEventStartsTests
                 var correlated = ExecutableOf("correlated", "correlated", Send("send", "blue", "exact"));
                 var correlatedWithoutPayload = ExecutableOf("correlated-without-payload", "correlated-without-payload", Send("send", "red", null));
                 var tooLong = ExecutableOf("too-long", "too-long", Send("send", new string('x', 1_025), null));
+                // Fits one event, but not together with the correlation id that the started workflows get.
+                var tooLarge = ExecutableOf("too-large", "too-large", Send("send", "blue", new string('x', 16_621_568 - 2)));
                 var broadcast = ExecutableOf("broadcast", "broadcast", Send("send", null, null));
                 static WorkflowExecutable Local(string id, string? correlation) =>
                     ExecutableOf(id, id, Sequence("body", Node("fork", Types.Parallel,
@@ -325,7 +327,7 @@ public sealed class KernelInstalledEventStartsTests
                     try
                     {
                         await app.StartAsync(token);
-                        foreach (var executable in new[] { first, matching, other, unscoped, expired, invalidDeadline, tooLong, correlated, correlatedWithoutPayload, broadcast, local, localBroadcast })
+                        foreach (var executable in new[] { first, matching, other, unscoped, expired, invalidDeadline, tooLong, tooLarge, correlated, correlatedWithoutPayload, broadcast, local, localBroadcast })
                         {
                             var activated = await PublishAsync(services, executable, 0, null);
                             Assert.True(activated.Succeeded, activated.Failure?.Message);
@@ -337,7 +339,7 @@ public sealed class KernelInstalledEventStartsTests
                         }
 
                         var runs = app.Services.GetRequiredService<KernelRuns>();
-                        foreach (var (invalid, code) in new[] { (invalidDeadline, "event.deadline-invalid"), (tooLong, "workflow.label.refused") })
+                        foreach (var (invalid, code) in new[] { (invalidDeadline, "event.deadline-invalid"), (tooLong, "workflow.label.refused"), (tooLarge, "event.payload-too-large") })
                         {
                             await ExecuteAsync(app, invalid);
                             await UntilAsync(async () =>
