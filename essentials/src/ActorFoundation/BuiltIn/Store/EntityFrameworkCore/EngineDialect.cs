@@ -157,8 +157,7 @@ internal abstract class EngineDialect
         db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
 
     /// <summary>Refuses a store of another format, and keeps the format from changing until the transaction ends.</summary>
-    /// <param name="keepPlans">Whether the queries of the transaction keep one plan, whatever their parameters are.</param>
-    internal abstract Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token, bool keepPlans = false);
+    internal abstract Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token);
 
     /// <summary>Holds names that need not be rows, such as the key of an event, until the transaction ends.</summary>
     internal abstract Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token);
@@ -168,9 +167,10 @@ internal abstract class EngineDialect
         db.Database.SqlQueryRaw<long>($"SELECT {Clock} AS \"Value\"").SingleAsync(token);
 
     /// <summary>
-    /// Gives messages that are about to be added their place behind all others, on a database that does not number them itself.
+    /// Gives messages that are about to be added their place behind all others. A database that numbers rows itself does so in the order in which it
+    /// gets them, and EF sends the rows of one save in any order.
     /// </summary>
-    internal virtual Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token) => Task.CompletedTask;
+    internal abstract Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token);
 
     /// <summary>What the list keeps of a workflow's header.</summary>
     internal RootListHeader ReadListHeader(string header)
@@ -238,6 +238,9 @@ internal abstract class EngineDialect
         internal override ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token) =>
             connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
 
+        // A query that takes keys as an array and seeks each has one good plan, whatever the array holds. But a short array always seems cheaper to
+        // PostgreSQL than the plan it could keep, so it plans the query again on every call. A kept plan can't use a partial index whose condition
+        // names a value that the query passes as a parameter. So only the transactions that need it ask for it.
         protected override string KeepPlans => "SET LOCAL plan_cache_mode = force_generic_plan; ";
 
         protected override string Clock => RootClockMilliseconds;
@@ -246,8 +249,7 @@ internal abstract class EngineDialect
 
         protected override string ForUpdateFree => "FOR UPDATE SKIP LOCKED";
 
-        internal override Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token, bool keepPlans) =>
-            PostgresFormatHold.HoldAsync(db, keepPlans, token);
+        internal override Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token) => PostgresFormatHold.HoldAsync(db, token);
 
         // Every transaction takes its locks in the order of their numbers, also when two names share one.
         internal override Task LockKeysAsync(KernelDb db, string[] keys, CancellationToken token) =>
@@ -257,6 +259,17 @@ internal abstract class EngineDialect
                     FROM unnest({keys}::text[]) AS waits(key)) ordered
                 ORDER BY ordered.lock_id
                 """, token);
+
+        internal override async Task NumberAsync(ActorFoundationDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
+        {
+            // The order between workflows does not matter.
+            if (messages.DistinctBy(message => message.Target).Count() == messages.Count) return;
+            var places = await context.Database.SqlQuery<long>($"""
+                SELECT nextval(pg_get_serial_sequence('elsa_engine_message', 'Seq')) AS "Value" FROM generate_series(1, {messages.Count})
+                """).ToListAsync(token);
+            places.Sort();
+            foreach (var (message, place) in messages.Zip(places)) message.Seq = place;
+        }
 
         internal override bool IsDuplicateKey(DbException error) => error.SqlState == PostgresErrorCodes.UniqueViolation;
 
@@ -337,7 +350,7 @@ internal abstract class EngineDialect
         }
 
         // No other connection can change the format while this one writes.
-        internal override async Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token, bool keepPlans)
+        internal override async Task<StoreHead> HoldFormatAsync(KernelDb db, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             await RequireSqliteOperationalFormatAsync(db, token);

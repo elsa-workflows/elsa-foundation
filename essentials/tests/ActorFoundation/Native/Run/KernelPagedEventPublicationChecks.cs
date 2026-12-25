@@ -208,7 +208,7 @@ internal static partial class KernelAuthoredEventChecks
         var qualified = tenant + "_" + PagedEventActor.Key;
         var occurrence = FoundationRootCreator.OperationDigest(eventId);
         var incarnation = Guid.NewGuid();
-        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var now = HostClock.Now;
         var keepUntil = now + (long)TimeSpan.FromMinutes(5).TotalMilliseconds;
         var ticket = RootPublicEventTicket.Outside(new(qualified, eventId, null, keepUntil), incarnation, occurrence, 1, keepUntil);
         const long trialEpoch = 11;
@@ -326,7 +326,7 @@ internal static partial class KernelAuthoredEventChecks
         var issued = "fixture-publication-" + Guid.NewGuid().ToString("N");
         var material = new EventRow(key, "~" + issued, PagedEventActor.Payload, (long)TimeSpan.FromMinutes(5).TotalMilliseconds)
             { Tenant = tenant };
-        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var now = HostClock.Now;
         var until = now + material.KeepUntil;
         var ticket = RootPublicEventTicket.Authored(material, new(issued, target, Kinds.Publish), now)
             with { Initial = false, Payload = default };

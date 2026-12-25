@@ -1,7 +1,9 @@
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
+using StoredActor = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 
 namespace Kernel.EntityFramework;
 
@@ -26,7 +28,6 @@ public sealed partial class EfStore
         internal bool Suspended { get; init; }
         internal long? TerminalRevision { get; init; }
         internal long? TerminalAt { get; init; }
-        internal long AsOf { get; init; }
     }
 
     internal sealed record RootHeader(string Model, string Definition, string TypeData, KeyValuePair<string, string>[] Labels, bool EscapedState);
@@ -78,7 +79,7 @@ public sealed partial class EfStore
 
     private PreparedRoot PrepareFirstRoot(string tenant, string reference, Message creator,
         PartitionFence fence, string? state, int stateVersion, string typeData,
-        IReadOnlyDictionary<string, string> labels, string journal, RootJobState? jobState = null, InstanceStatus status = InstanceStatus.Running, long terminalGrowth = 0,
+        IReadOnlyDictionary<string, string> labels, string journal, RootJobState jobState, InstanceStatus status = InstanceStatus.Running, long terminalGrowth = 0,
         string? creatorFault = null, long revision = 1)
     {
         RequireQualifiedRootWriter();
@@ -92,8 +93,8 @@ public sealed partial class EfStore
         var wire = state is not null ? RootSelfContent.Encode(state) : null;
         // Model and definition are in the qualified header, including values that PostgreSQL text cannot carry.
         var row = new InstanceRow(creator.Target.Id, "", "", status, "null", revision, null,
-            Fault: creatorFault is null ? null : DurableKeyJson.Write(creatorFault), History: start.History, StateVersion: stateVersion, Jobs: jobState?.Jobs).WithFoundationState(storedState)
-            with { NextJobGeneration = jobState?.NextGeneration };
+            Fault: creatorFault is null ? null : DurableKeyJson.Write(creatorFault), History: start.History, StateVersion: stateVersion, Jobs: jobState.Jobs).WithFoundationState(storedState)
+            with { NextJobGeneration = jobState.NextGeneration };
         // BindCheckpointAsync settles the exact, due creator before this same transaction lands.
         var turn = new TurnCommit(row.Id, null, null, [], [], [], [], [], journal);
         return new(turn, new FirstRootCheckpoint(tenant, reference, creator, row, header, wire, terminalGrowth));
@@ -136,71 +137,48 @@ public sealed partial class EfStore
             (wire?.Length ?? 0) + (jobs is null ? 0 : Encoding.UTF8.GetByteCount(jobs)) + reserve + growth;
     }
 
-    private sealed record PhysicalRoot(string Id, long Creation, string State, byte[]? Wire, int StateVersion, long Revision, string Header,
-        History History, InstanceStatus Status, bool Suspended, long? TerminalRevision, long? TerminalAt, long AsOf,
-        string? Jobs, long? NextJobGeneration, string? Fault, long? ParkAt, string? Parent, string? Children);
-
-    private const string PhysicalRootSql = """
-        SELECT i."Id", b."Creation", i."State", /*root-wire*/ AS "Wire", i."StateVersion", i."Revision", i."Header",
-            i."History", i."Status", i."Suspended", i."TerminalRevision", i."TerminalAt",
-            /*root-read-clock*/ AS "AsOf",
-            i."Jobs", i."NextJobGeneration", i."Fault", /*root-park-at*/ AS "ParkAt", i."Parent", i."Children"
-        FROM "elsa_engine_actor" i JOIN "elsa_engine_root" b ON b."Reference" = i."Reference"
-            AND b."Actor" = i."Id" AND b."Tenant" = i."Tenant" AND b."Partition" = i."Partition"
-        """;
-
     internal async Task<RootImage?> ReadFirstRootAsync(string tenant, string reference,
         CancellationToken cancellationToken = default)
     {
         await using var snapshot = await StoreSnapshot.OpenAsync(create, cancellationToken);
-        return await ReadFirstRootImageAsync(snapshot.Db, tenant, reference, cancellationToken);
+        return await ReadFirstRootAsync(snapshot.Engine, tenant, reference, cancellationToken);
     }
 
-    internal static async Task<RootImage?> ReadFirstRootImageAsync(KernelDb db, string tenant, string reference,
+    private static async Task<RootImage?> ReadFirstRootAsync(ActorFoundationDbContext engine, string tenant, string reference,
         CancellationToken cancellationToken)
     {
-        var query = FormattableStringFactory.Create(PhysicalRootSql + """
-
-            WHERE b."Tenant" = {0} AND b."Reference" = {1} AND NOT i."Retired"
-            """, tenant, reference);
-        var physical = await db.Database.SqlQuery<PhysicalRoot>(WithPhysicalRootColumns(db, query)).SingleOrDefaultAsync(cancellationToken);
-        return physical is null ? null : DecodePhysicalRoot(physical);
+        var workflow = await (
+            from birth in engine.Set<RootBirthEntity>()
+            join row in engine.Set<StoredActor>() on birth.Actor equals row.Id
+            where birth.Tenant == tenant && birth.Reference == reference && !row.Retired
+            select row).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        return workflow is null ? null : DecodeRoot(workflow);
     }
 
-    internal static FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
-        RootCheckpointStatements.For(db).WithPhysicalRootColumns(db, query);
-
-    /// <summary>The workflow in <paramref name="row"/>, read at <paramref name="now"/>.</summary>
-    internal static RootImage DecodeRoot(Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.InstanceEntity row, long now) =>
-        DecodePhysicalRoot(new(row.Id, Creation: 1, row.State, row.StateWire, row.StateVersion, row.Revision, row.Header!, (History)row.History,
-            (InstanceStatus)row.Status, row.Suspended, row.TerminalRevision, row.TerminalAt, now, row.Jobs, row.NextJobGeneration, row.Fault, row.ParkAt,
-            row.Parent, row.Children));
-
-    private static RootImage DecodePhysicalRoot(PhysicalRoot physical)
+    internal static RootImage DecodeRoot(StoredActor row)
     {
         var family = RootState.Prefix;
-        if (!physical.State.StartsWith(family, StringComparison.Ordinal))
+        if (!row.State.StartsWith(family, StringComparison.Ordinal))
             throw new StoreException(Failure.Definite, "Unsupported qualified actor checkpoint.");
-        var header = DurableKeyJson.Read<RootHeader>(physical.Header);
-        var logical = StoredState.Restore(new(physical.Id, header.Model, header.Definition, InstanceStatus.Running,
-            physical.State[family.Length..], physical.Revision, null, Creation: physical.Creation));
+        var header = DurableKeyJson.Read<RootHeader>(row.Header!);
+        var logical = StoredState.Restore(new(row.Id, header.Model, header.Definition, InstanceStatus.Running,
+            row.State[family.Length..], row.Revision, null, Creation: 1));
         string? state;
-        if (header.EscapedState || logical.FoundationNullState != (physical.Wire is null) ||
+        if (header.EscapedState || logical.FoundationNullState != (row.StateWire is null) ||
             !logical.FoundationNullState && logical.State != StableBodyMarker)
-            throw new StoreException(Failure.Definite, "Invalid PostgreSQL stable-body checkpoint.");
-        try { state = physical.Wire is null ? null : RootSelfContent.Decode(physical.Wire); }
+            throw new StoreException(Failure.Definite, "Invalid stable-body checkpoint.");
+        try { state = row.StateWire is null ? null : RootSelfContent.Decode(row.StateWire); }
         catch (Exception error) when (error is FormatException or DecoderFallbackException)
         {
-            throw new StoreException(Failure.Definite, "Invalid PostgreSQL stable-body encoding.", error);
+            throw new StoreException(Failure.Definite, "Invalid stable-body encoding.", error);
         }
-        return new(new(physical.Id, physical.Creation), header.Model, header.Definition, header.TypeData,
-            header.Labels.ToDictionary(StringComparer.Ordinal), state, physical.StateVersion, physical.Revision)
+        return new(new(row.Id, 1), header.Model, header.Definition, header.TypeData,
+            header.Labels.ToDictionary(StringComparer.Ordinal), state, row.StateVersion, row.Revision)
             {
-                History = physical.History, Status = physical.Status, Suspended = physical.Suspended, TerminalRevision = physical.TerminalRevision,
-                Fault = physical.Fault is not null
-                    ? DurableKeyJson.Read<string>(physical.Fault) : null,
-                Parent = physical.Parent, Children = physical.Children, ParkAt = physical.ParkAt,
-                TerminalAt = physical.TerminalAt, AsOf = physical.AsOf, Jobs = physical.Jobs, NextJobGeneration = physical.NextJobGeneration
+                History = (History)row.History, Status = (InstanceStatus)row.Status, Suspended = row.Suspended,
+                TerminalRevision = row.TerminalRevision, TerminalAt = row.TerminalAt,
+                Fault = row.Fault is not null ? DurableKeyJson.Read<string>(row.Fault) : null,
+                Parent = row.Parent, Children = row.Children, ParkAt = row.ParkAt, Jobs = row.Jobs, NextJobGeneration = row.NextJobGeneration
             };
     }
 }

@@ -60,7 +60,7 @@ internal static partial class SqliteHostLifetimeChecks
                 var observing = new EfStore(() => OpenFoundationDb(file, observation), postgres: false, fenceInBatch);
                 var previous = observing.ReadRootActorAsync(scope.Tenant, actor.Id, token);
                 await observation.ClockSampled.Task.WaitAsync(token);
-                var later = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000;
+                var later = HostClock.Now + 60_000;
                 Require(await ingress.SendAsync(scope, target, "poison", "fail", "\"poison\"", cancellationToken: token) is
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "the inspection fixture admits its faulting input");
                 await probe.FaultEntered.Task.WaitAsync(token);

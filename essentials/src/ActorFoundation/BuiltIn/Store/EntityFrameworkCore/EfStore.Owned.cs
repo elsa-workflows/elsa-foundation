@@ -130,8 +130,7 @@ public sealed partial class EfStore
         var exact = Engine is SqlServerEngine or MySqlEngine;      // keys carry IssuedWire
         var rows = new RowGroups(dialect, db.Model, exact)
         {
-            KeepsTenantRuns = KeepsTenantRuns(db),
-            SequencedJournal = db.HoldsRoots ? JournalStatements.For(db) : null
+            KeepsTenantRuns = KeepsTenantRuns(db)
         };
 
         // Every row goes to its group (RowGroups: the order, and one statement over one row set per group), written to the
@@ -178,7 +177,7 @@ public sealed partial class EfStore
                 var position = ++next[home];
                 if (root?.WritesJournal(turn.Instance) != true)
                     rows.Add(RowGroups.Kind.JournalInsert, home, position, turn.Instance, turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0, turn.Journal,
-                        rows.SequencedJournal is null ? 0L : SequencedJournalEntryCount(turn.Journal), JournalBytes(turn.Journal));
+                        rows.KeepsTenantRuns ? SequencedJournalEntryCount(turn.Journal) : 0L, JournalBytes(turn.Journal));
             }
             // The set-based deletes of a terminate and a delete, written last (nothing before the fence held).
             if (turn.Unsubscribe) rows.Add(RowGroups.Kind.UnsubscribeAll, turn.Instance);
@@ -474,10 +473,10 @@ public sealed partial class EfStore
 /// </summary>
 internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
 {
-    /// <summary>The engine's history statements for a store that holds runs, whose journal rows get sequence numbers and Playback rows (EfStore.RootHistoryWriter.cs); null otherwise.</summary>
-    public JournalStatements? SequencedJournal { get; init; }
-
-    /// <summary>Whether the store holds tenants' runs, which only their checkpoint writer changes (EfStore.KeepsTenantRuns).</summary>
+    /// <summary>
+    /// Whether the store holds tenants' runs. Only their checkpoint writer changes them (EfStore.KeepsTenantRuns), and their journal rows get
+    /// sequence numbers and Playback rows (EfStore.RootHistoryWriter.cs).
+    /// </summary>
     public bool KeepsTenantRuns { get; init; }
 
     /// <summary>The journal insert, up to its column list.</summary>
@@ -568,14 +567,14 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                 case Kind.JournalInsert:
                 {
                     var columns = Of<JournalEntity>(["Partition", "Position", "Actor", "Revision", "Entries"]);
-                    if (SequencedJournal is not { } statements)
+                    if (!KeepsTenantRuns)
                     {
                         // In send order: a journal row of an actor follows its earlier ones.
                         dialect.Checked(c, $"{Journal} {InsertRows(columns, ordered: true)}", rows.Count);
                         break;
                     }
                     SetColumn[] sequenced = [.. columns, C<JournalEntity>("Revision", "Count"), C<JournalEntity>("Revision", "Bytes")];
-                    dialect.Checked(c, EfStore.JournalRows(dialect.Set(c, "r", sequenced, rows), statements.Clock), rows.Count);
+                    dialect.Checked(c, EfStore.JournalRows(dialect.Set(c, "r", sequenced, rows), dialect.Now), rows.Count);
                     WritePlayback(c, rows);
                     break;
                 }

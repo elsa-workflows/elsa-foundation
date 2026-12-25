@@ -62,7 +62,7 @@ internal sealed partial class AdmissionStore
             PreparedStarts.HasLiveExecutableAsync(store.Engine, tenant, executable, token);
 
         public Task<PreparedRootResponse?> ReadResponseAsync(PreparedRootStart prepared, string key, CancellationToken token) =>
-            EfStore.ReadRetainedRootResponseAsync(store.Db, prepared, key, token);
+            EfStore.ReadRetainedRootResponseAsync(store.Engine, prepared, key, token);
     }
 
     /// <summary>Writes the birth of a workflow and its first message, together with what else changed in the transaction.</summary>

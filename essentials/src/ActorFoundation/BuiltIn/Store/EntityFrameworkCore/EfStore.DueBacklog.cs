@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using StoredMessage = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity;
+using StoredNode = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.NodeEntity;
 using StoredPartition = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.PartitionEntity;
 
 namespace Kernel.EntityFramework;
@@ -20,10 +21,9 @@ public sealed partial class EfStore
     internal async Task PrimeAdmissionPressureAsync(CancellationToken cancellationToken)
     {
         if (AdmissionPressure is null) return;
-        await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
-        var nodes = await RootWorkerStatements.For(db).CountLiveNodesAsync(db, cancellationToken);
-        await RefreshAdmissionPressureAsync(db, nodes, cancellationToken);
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, cancellationToken);
+        var nodes = await snapshot.Engine.Set<StoredNode>().CountAsync(node => node.LeaseUntil >= snapshot.Now, cancellationToken);
+        await RefreshAdmissionPressureAsync(snapshot.Db, nodes, cancellationToken);
     }
 
     private async Task RefreshAdmissionPressureAsync(KernelDb db, int nodes, CancellationToken cancellationToken)

@@ -32,7 +32,7 @@ public sealed partial class EfStore
         if (ids.Length is 0 or > IOwnerPollLookups.MaximumActors) return (poll, null);
         try
         {
-            return (poll, ActorLookup.Ordinal(ids, await LoadPinnedPostgresWorkerRootsAsync(snapshot.Db, roots, ids, token)));
+            return (poll, ActorLookup.Ordinal(ids, await LoadWorkerRootsAsync(snapshot.Engine, roots, ids, token)));
         }
         catch (Exception) when (!token.IsCancellationRequested)
         {

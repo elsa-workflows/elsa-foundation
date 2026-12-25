@@ -59,6 +59,6 @@ public sealed partial class EfStore
     }
 
     private static SqliteDefinition SqliteWorkerIndex(WorkerIndex index) =>
-        new("index", index.Name, RootWorkerAssignmentsTable,
-            $"""CREATE {(index.Unique ? "UNIQUE " : "")}INDEX "{index.Name}" ON "{RootWorkerAssignmentsTable}" {index.Columns}""");
+        new("index", index.Name, "elsa_engine_worker_assignment",
+            $"""CREATE {(index.Unique ? "UNIQUE " : "")}INDEX "{index.Name}" ON "elsa_engine_worker_assignment" {index.Columns}""");
 }

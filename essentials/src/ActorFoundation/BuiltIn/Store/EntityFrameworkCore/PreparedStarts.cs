@@ -91,32 +91,34 @@ internal static class PreparedStarts
     }
 
     /// <summary>
-    /// Writes the birth and the receipt of a workflow whose first turn already ran. False when the start is late, or when another start of the
-    /// same operation holds the receipt. The transaction must then end without a commit.
+    /// Turns a preparation into the birth and the receipt of a workflow whose first turn already ran. False when the start is late, or when another
+    /// start of the same operation holds the receipt. The transaction must then end without a commit.
     /// </summary>
-    /// <param name="requiresPreparation">Whether the start recorded a preparation.</param>
-    internal static async Task<bool> TryCreateAsync(KernelDb db, PreparedRootStart prepared, string? executable, long now, long until,
-        bool requiresPreparation, CancellationToken token)
+    internal static async Task<bool> TryCreateAsync(EngineDialect dialect, ActorFoundationDbContext engine, PreparedRootStart prepared, string? executable,
+        long now, long until, CancellationToken token)
     {
-        if (now >= prepared.Deadline) return false;
-        var dialect = EngineDialect.For(db);
-        await using var engine = dialect.Open(db);
-        if (requiresPreparation && !await TryRemoveAsync(engine, prepared, token)) return false;
+        if (now >= prepared.Deadline || !await TryRemoveAsync(engine, prepared, token)) return false;
         var receipt = await dialect.Hold<StartReceiptEntity>(engine, "\"Tenant\" = {0} AND \"Operation\" = {1}", prepared.Tenant, prepared.Operation)
             .SingleOrDefaultAsync(token);
         if (receipt?.Until >= now) return false;
 
-        if (receipt is null) engine.Add(receipt = new() { Tenant = prepared.Tenant, Operation = prepared.Operation });
-        (receipt.Reference, receipt.Until) = (prepared.Reference, until);
+        if (receipt is null) AddReceipt(engine, prepared, until);
+        else (receipt.Reference, receipt.Until) = (prepared.Reference, until);
+        AddBirth(engine, prepared, executable);
+        try { await engine.SaveChangesAsync(token); }
+        catch (DbUpdateException error) when (dialect.IsDuplicateKey(error)) { return false; }
+        return true;
+    }
+
+    internal static void AddReceipt(ActorFoundationDbContext engine, PreparedRootStart prepared, long until) =>
+        engine.Add(new StartReceiptEntity { Tenant = prepared.Tenant, Operation = prepared.Operation, Reference = prepared.Reference, Until = until });
+
+    internal static void AddBirth(ActorFoundationDbContext engine, PreparedRootStart prepared, string? executable) =>
         engine.Add(new RootBirthEntity
         {
             Tenant = prepared.Tenant, Reference = prepared.Reference, Actor = prepared.Actor, Partition = prepared.Partition, Creation = 1,
             Creator = CreatorId(prepared), FirstRevision = prepared.FirstRevision ?? 1, Fingerprint = prepared.Fingerprint, Executable = executable
         });
-        try { await engine.SaveChangesAsync(token); }
-        catch (DbUpdateException error) when (dialect.IsDuplicateKey(error)) { return false; }
-        return true;
-    }
 
     private static string CreatorId(PreparedRootStart prepared) => "root:" + prepared.Actor;
 }
