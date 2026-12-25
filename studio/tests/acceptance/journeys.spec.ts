@@ -1,4 +1,5 @@
 import { areaEntry, areaNavigation, expectCurrentPage, expectTabCount, openPage, readActiveTab, searchPage, showAreaPages, switchToTab } from "../areaNavigation";
+import { activationStrategyJourney } from "./activationStrategyJourney";
 import { memoryOnlyStorageJourney } from "./memoryOnlyStorageJourney";
 import { nullPoliciesJourney } from "./nullPoliciesJourney";
 import { standaloneHttpTriggerJourney } from "./standaloneHttpTriggerJourney";
@@ -1106,6 +1107,10 @@ test("workflow state native and imported authoring and inspection", async ({ pag
 
 test("choose memory-only storage", async ({ page }, info) => {
   await memoryOnlyStorageJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("choose an activation strategy and see a refused run", async ({ page }, info) => {
+  await activationStrategyJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("Home counts workflow runs", async ({ page }, info) => {

@@ -379,6 +379,7 @@ public sealed class WorkflowActivationStrategyTests
     {
         public string Alias => "Failing";
         public string DisplayName => "Failing";
+        public string Description => "Failing";
         public bool RequiresCorrelationId => false;
         public string GetExclusiveKey(WorkflowActivationContext context) => throw new InvalidOperationException("no key");
     }

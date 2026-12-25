@@ -96,6 +96,7 @@ CAPTURES = {
     'run error names the step as authored': ['reference', 'published-run-incident', 'published-run-issues', 'published-run-incident-details', 'test-run-inputs', 'test-run-incident'],
     'Log step authored in Studio writes to the host log': ['reference', 'log-step-authored', 'log-step-run', 'log-step-entry'],
     'choose memory-only storage': ['reference', 'memory-only-variable', 'memory-only-output', 'memory-only-run-output', 'memory-only-run-variable'],
+    'choose an activation strategy and see a refused run': ['reference', 'activation-correlated-singleton', 'activation-singleton-reopened', 'activation-second-run-refused'],
     'Home counts workflow runs': ['reference', 'home-run-health', 'home-run-health-failures', 'home-run-health-buckets'],
     'workflow state native and imported authoring and inspection': ['reference', 'native-effects', 'known-effects', 'computed-effects', 'empty-effects', 'native-completed', 'current-state', 'current-outputs', 'accepted-timeline', 'cleared-state', 'imported-effects', 'imported-completed', 'faulted', 'faulted-incidents', 'cancelled', 'protected-state', 'protected'],
 }
@@ -179,6 +180,7 @@ ADDITIONAL_ARTIFACTS = {
     'cancel waiting runs from the run header and the Runs list': {'run-cancellation.json'},
     'Log step authored in Studio writes to the host log': {'log-step.json'},
     'choose memory-only storage': {'memory-only-storage.json'},
+    'choose an activation strategy and see a refused run': {'activation-strategy.json'},
     'Home counts workflow runs': {'home-run-health.json'},
     'run error names the step as authored': {'run-error-step-names.json'},
     'Double activity output binds to text': {'numeric-binding-proof.json'},

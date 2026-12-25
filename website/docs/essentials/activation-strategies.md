@@ -12,7 +12,9 @@ The rule holds across all hosts of a cluster: when two hosts start the same sing
 
 ## Setting the strategy
 
-Set it in the workflow definition:
+In Studio, open the workflow's **Properties** and choose an **Activation strategy**. The list holds the strategies of the host, your own included.
+
+In a workflow definition:
 
 ```json
 "strategyOptions": {
@@ -27,6 +29,8 @@ The choice is part of the published workflow: changing it takes a new published 
 Only runs that started under the same strategy block a new start. Runs from before you switched the strategy on do not count, and neither do test runs.
 
 A run counts until it completes, faults or is cancelled. A run that waits, for example for an event, is active. So is a run that the engine set aside after a failure of its own: resume or cancel it to make room for a new one.
+
+A strategy that uses the correlation id looks at the one that a run started with. Changing it during the run, for example with **Set Correlation Id**, does not change which starts the run blocks.
 
 ## When a start is refused
 
@@ -48,9 +52,11 @@ Pass the correlation id in the body of the Execute request. A strategy that need
 { "inputs": { "orderId": 42 }, "correlationId": "order-42" }
 ```
 
+**Run** in Studio has no field for it, so start such a workflow through the API or with an event.
+
 An event passes on the correlation id that it was published with. One without a correlation id does not start a workflow whose strategy needs one. A dispatched workflow has the correlation id set on **Dispatch Workflow**, or else that of its parent. Without either, its run ends as faulted.
 
-Because of that, do not use `Correlation` for both a workflow and the one it dispatches and waits for: the parent is the active run for their shared id, so the dispatched run is always refused.
+Because of that, do not use `Correlation` for both a workflow and the one it dispatches with the same id. The dispatched run is refused as long as its parent is active, which is always when the parent waits for it.
 
 ## Where a strategy does not apply
 
@@ -71,6 +77,7 @@ public sealed class CustomerStrategy : IWorkflowActivationStrategy
 {
     public string Alias => "Acme.Customer";
     public string DisplayName => "One per customer";
+    public string Description => "Only one run can be active at a time for each customer.";
     public bool RequiresCorrelationId => true;
     public string GetExclusiveKey(WorkflowActivationContext context) => context.CorrelationId!.Split('-')[0];
 }

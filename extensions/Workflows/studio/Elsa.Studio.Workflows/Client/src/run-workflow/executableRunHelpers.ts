@@ -17,10 +17,14 @@ export function describeExecutableRunError(error: unknown): { message: string; o
   const payload = (typeof error === "object" && error && "payload" in error ? (error as { payload?: unknown }).payload : null)
     ?? tryParseJson(message);
   const problem = payload && typeof payload === "object"
-    ? payload as { error?: unknown; persistenceOutcome?: unknown; reason?: unknown }
+    ? payload as { error?: unknown; persistenceOutcome?: unknown; reason?: unknown; activeWorkflowExecutionId?: unknown }
     : null;
   if (problem?.persistenceOutcome === "Unknown" && problem.reason === "InlineStartOutcomeUnknown")
     return { outcomeUnknown: true, message: "The workflow may still run. Check Runs before starting it again." };
+  if (problem?.reason === "AlreadyRunning") {
+    const activeRun = typeof problem.activeWorkflowExecutionId === "string" ? `run ${problem.activeWorkflowExecutionId}` : "another run";
+    return { message: `The workflow's activation strategy allows one active run, and ${activeRun} has not ended. Wait for it or cancel it, then start again.` };
+  }
 
   const backendError = typeof problem?.error === "string" ? problem.error : null;
   if (!backendError) return { message };

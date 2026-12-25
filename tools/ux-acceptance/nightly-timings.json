@@ -19,7 +19,8 @@
     "29291cf592cab63534995bc4db28d8c612f0eb1a": {"journey": "Object variable default starts as structured data", "attempts": 6},
     "df7b1e18ec1c1635fada510f1440d1002e6f8e0f": {"journey": "choose memory-only storage", "attempts": 6},
     "223dee7e26244ec2a6bae444ef913ea68eadc5b4": {"journey": "Log step authored in Studio writes to the host log", "attempts": 6},
-    "8b47f91d088e19849568af74c1288ecdd7e617db": {"journey": "installed activity runs on its own from Studio", "attempts": 6}
+    "8b47f91d088e19849568af74c1288ecdd7e617db": {"journey": "installed activity runs on its own from Studio", "attempts": 6},
+    "194603bf5a2087d506a2899ba862ae898dcb1198": {"journey": "choose an activation strategy and see a refused run", "attempts": 6}
   },
   "journeys": {
     "Double activity output binds to text": {"maxTraceSeconds": 2.944, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
@@ -30,6 +31,7 @@
     "agent authoring and navigation": {"maxTraceSeconds": 120.868, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
     "business decisions authoring and explanations": {"maxTraceSeconds": 24.717, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "cancel waiting runs from the run header and the Runs list": {"maxTraceSeconds": 12.874, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
+    "choose an activation strategy and see a refused run": {"maxTraceSeconds": 14.295, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "choose data for activity outputs": {"maxTraceSeconds": 3.004, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "choose declared and scoped activity data": {"maxTraceSeconds": 58.934, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "choose memory-only storage": {"maxTraceSeconds": 16.995, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},

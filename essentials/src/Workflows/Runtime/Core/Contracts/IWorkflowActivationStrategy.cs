@@ -19,6 +19,9 @@ public interface IWorkflowActivationStrategy
     /// <summary>The name an author sees.</summary>
     string DisplayName { get; }
 
+    /// <summary>Tells an author in one sentence which runs exclude each other.</summary>
+    string Description { get; }
+
     /// <summary>
     /// Whether a start needs a correlation id. Such a start is refused without one, and only an event among the
     /// triggers of a workflow can carry one.

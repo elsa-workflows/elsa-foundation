@@ -22,6 +22,7 @@ using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.KernelHost.ActivationStrategies;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
@@ -368,6 +369,7 @@ public sealed class KernelRunListTests
         builder.Services.AddSingleton(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)));
         builder.Services.AddSingleton<IRuntimeDurableValueStorageDriverRegistry>(new RuntimeDurableValueStorageDriverRegistry([]));
         builder.Services.AddSingleton<IRuntimePersistenceModeResolver>(new KernelPersistenceModeResolver(PersistenceMode.Durable));
+        builder.Services.AddSingleton<IWorkflowActivationStrategy, CorrelatedSingletonStrategy>();
         var feature = new WorkflowsRuntimeKernelRetainedApiFeature();
         feature.ConfigureServices(builder.Services);
         feature.PostConfigureServices(builder.Services);
@@ -404,6 +406,12 @@ public sealed class KernelRunListTests
 
         var mode = Assert.Single(links, link => link.Rel == "runtime-persistence-mode");
         Assert.Equal("Durable", (await client.GetFromJsonAsync<JsonElement>("/" + mode.Href)).GetProperty("persistenceMode").GetString());
+        var strategies = Assert.Single(links, link => link.Rel == "runtime-activation-strategies");
+        var strategy = Assert.Single((await client.GetFromJsonAsync<JsonElement>("/" + strategies.Href)).GetProperty("items").EnumerateArray());
+        Assert.Equal("CorrelatedSingleton", strategy.GetProperty("alias").GetString());
+        Assert.Equal("Correlated singleton", strategy.GetProperty("displayName").GetString());
+        Assert.StartsWith("Only one run of this workflow", strategy.GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.True(strategy.GetProperty("requiresCorrelationId").GetBoolean());
 
         var list = await client.GetFromJsonAsync<WorkflowInstanceListView>("/runtime/workflows/instances/page");
         var row = Assert.Single(list!.Items);

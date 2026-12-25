@@ -1,45 +1,12 @@
 import { StudioField } from "@elsa-workflows/studio-ui";
-import { useEffect, useState } from "react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { ApiCapabilityUnavailableError } from "../shared/capabilities";
+import { UnlistedStrategySection, useHostStrategies } from "./hostStrategies";
 import { listIncidentStrategies } from "../publishing/publishingApi";
 import { readIncidentStrategyReference } from "../workflow-model/workflowProperties";
 import type {
-  IncidentStrategiesResponse,
   IncidentStrategyDescriptor,
   IncidentStrategyReference
 } from "../workflow-model/workflowTypes";
-
-type IncidentStrategiesState =
-  | { status: "loading" }
-  | { status: "ready"; catalog: IncidentStrategiesResponse }
-  | { status: "unavailable" }
-  | { status: "error" };
-
-function useIncidentStrategies(context: StudioEndpointContext) {
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<IncidentStrategiesState>({ status: "loading" });
-
-  useEffect(() => {
-    let cancelled = false;
-    setState({ status: "loading" });
-    listIncidentStrategies(context).then(
-      catalog => {
-        if (!cancelled) setState({ status: "ready", catalog });
-      },
-      error => {
-        if (!cancelled) {
-          setState({ status: error instanceof ApiCapabilityUnavailableError ? "unavailable" : "error" });
-        }
-      }
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [attempt, context]);
-
-  return { state, retry: () => setAttempt(current => current + 1) };
-}
 
 function strategyKey(reference: IncidentStrategyReference): string {
   return JSON.stringify([reference.alias, reference.version]);
@@ -64,28 +31,19 @@ export function IncidentStrategySection({ strategyOptions, context, onChange }: 
   onChange(reference: IncidentStrategyReference | null): void;
 }) {
   const stored = readIncidentStrategyReference(strategyOptions);
-  const { state, retry } = useIncidentStrategies(context);
+  const { state, retry } = useHostStrategies(listIncidentStrategies, context);
   const storedLabel = stored ? `${stored.alias} / ${stored.version}` : "Use host default";
 
   if (state.status !== "ready") {
     return (
-      <section className="wf-properties-section">
-        <h3>Failure handling</h3>
-        <dl className="wf-properties-info">
-          <dt>Incident strategy</dt>
-          <dd><output>{storedLabel}</output></dd>
-        </dl>
-        {state.status === "loading" ? (
-          <p className="wf-properties-strategy-status wf-muted" role="status">Loading incident strategies… The stored selection is unchanged.</p>
-        ) : state.status === "unavailable" ? (
-          <p className="wf-properties-strategy-status wf-muted" role="status">Incident strategy discovery is not available from this host. The stored selection is unchanged.</p>
-        ) : (
-          <p className="wf-properties-strategy-status is-error" role="alert">
-            Incident strategies could not be loaded. The stored selection is unchanged.{" "}
-            <button type="button" onClick={retry}>Retry</button>
-          </p>
-        )}
-      </section>
+      <UnlistedStrategySection
+        heading="Failure handling"
+        label="Incident strategy"
+        labelPlural="Incident strategies"
+        stored={storedLabel}
+        status={state.status}
+        retry={retry}
+      />
     );
   }
 
