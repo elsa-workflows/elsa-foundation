@@ -83,9 +83,9 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
             var a = Scope("A");
             if (kind == "sibling-cancel")
             {
-                var b = Scope("B"); var before = Resources();
+                var b = Scope("B"); var before = Resources(); var ids = Native.Next;
                 Open("foreign-A", b); Drain();
-                Check(Resources() == before, "L5: foreign-scope refusal mutated native values, work or allocation");
+                Check(Resources() == before && Native.Next == ids, "L5: foreign-scope refusal mutated native values, work or allocation");
                 Open("drop-B"); Drain();
                 Check(!Native.Frames.Values.Any(f => f.Node == "B") && !Native.LexicalScopes!.ContainsKey(b), "L9: cancelled sibling retained its resources");
             }
@@ -114,7 +114,15 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
         Check(accepted.Added && accepted.Target == _target, "Scope release missed its registered creation.");
     }
     /// <summary>What a refused scope must leave as it was: the values, the queued work, and every step but the gate that asked.</summary>
-    private string Resources() => Json.Write(new { Native.LexicalScopes, Native.Variables, Native.Agenda, Frames = Native.Frames.Values.Where(f => f.Node != "foreign-A") });
+    private string Resources()
+    {
+        var gate = Native.Frames.Values.SingleOrDefault(f => f.Node == "foreign-A")?.Id;
+        return Json.Write(new
+        {
+            Native.LexicalScopes, Native.Variables, Native.Agenda, Frames = Native.Frames.Values.Where(f => f.Id != gate),
+            Waits = Native.Waits.Where(w => w.Value.Frame != gate), Results = Native.Results.Where(r => r.Key != "foreign-A")
+        });
+    }
     private void Open(string gate, string? value = null) => Add(new("open-" + ++_serial, _target, NativeKinds.Resume, Gate.Open(gate, value), TargetCreation: 1));
     private void Add(Message message) => Apply(new("add", M: message));
     private void Apply(Act action) { _world.Apply(action); if (_world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error); }

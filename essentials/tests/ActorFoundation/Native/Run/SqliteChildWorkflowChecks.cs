@@ -78,8 +78,7 @@ internal static class SqliteChildWorkflowChecks
             var childRef = new Contract.ActorRef(childId!);
             var child = await EventuallyAsync(service, () => store.ReadFirstRootAsync(tenant.Tenant, childRef.Id, token),
                 row => row is { Status: InstanceStatus.Running });
-            var gate = Json.Read<NativeState>(child!.State!).Frames.Values.Single(frame => frame.Node == "gate");
-            Check(waiting!.Revision == 1 && child.Revision == 1 && child.Parent == waiting.Actor.Id,
+            Check(waiting!.Revision == 1 && child!.Revision == 1 && child.Parent == waiting.Actor.Id,
                 "the parent waits at its first committed revision and the child commits its own identity");
 
             var reads = foundation.CreateReads();

@@ -42,9 +42,10 @@ internal static class PostgresMultiRootClient
     {
         var journal = await foundation.TailAsync(scope, own, cancellationToken: token);
         var approvals = journal.Items.Where(e => e.Entry.StartsWith("\"approved:", StringComparison.Ordinal)).Select(e => (e.Revision, Json.Read<string>(e.Entry)));
+        string[] order = scope.Tenant == Primary ? ["approved:first", "approved:second"] : ["approved:second", "approved:first"];
         var inaccessible = await foundation.TailAsync(scope, foreign, cancellationToken: token);
         if (!journal.Items.Select(e => e.Revision).Distinct().SequenceEqual([1L, 2L, 3L]) ||
-            !approvals.SequenceEqual([(2L, "approved:first"), (3L, "approved:second")]) ||
+            !approvals.SequenceEqual([(2L, order[0]), (3L, order[1])]) ||
             journal.Items.Count(e => e.Entry == Json.Write("end")) != 1 || journal.Items[^1].Entry != Json.Write("end") ||
             await foundation.GetAsync(scope, foreign, token) is not null || inaccessible.Items.Count != 0 || inaccessible.Next is not null)
             throw new InvalidOperationException("The public journal or tenant read did not match the two-root fixture.");

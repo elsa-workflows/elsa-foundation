@@ -39,8 +39,6 @@ internal sealed class LegacyTurn : INativeTurn
     public IReadOnlyList<Contract.Message> Items { get; }
     public bool MayHaveRun() => _turn.Inbox.Any(_turn.Redelivered);
 
-    public void Hold(Contract.Message message) => _turn.Hold(_source[message]);
-
     public bool TargetsCurrentLife(Contract.Message message) =>
         _turn.Instance.Creation > 0 && _source[message].TargetCreation == _turn.Instance.Creation;
 

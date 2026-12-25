@@ -162,7 +162,9 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         var current = (await OwnersAsync())[target.Partition];
         Require(await store.FenceAsync([new(current.Id, original.Epoch, current.Position, current.Position)], stop) is null,
             "The old owner epoch accepted a physical fence with the current position.");
-        await SendAsync("approval-1", "replacement", Contract.AdmissionOutcome.Duplicate);
+        // The replay names the gate that is still closed: applied, it would be the second approval.
+        await PostgresMultiRootClient.Send(foundation, scope, reference, "approval-1",
+            Gate.Open(DirectApprovalWorkflow.Second, "replacement"), Contract.AdmissionOutcome.Duplicate, stop);
         if (scenario == "crash") await SendAsync(Second, "Grace", Contract.AdmissionOutcome.Accepted);
         var finished = await WaitImageAsync(store, reference, 3);
         var results = DirectApprovalWorkflow.Approvals(Json.Read<NativeState>(finished.State!));

@@ -80,7 +80,6 @@ internal static class PostgresChildWorkflowChecks
         }
         var childReference = new Contract.ActorRef(childRef);
         var child = await WaitForAsync(childReference, image => image.Status == InstanceStatus.Running, service);
-        var wait = Json.Read<NativeState>(child.State!).Frames.Values.Single(frame => frame.Node == "gate");
         Check(waiting.Revision == 1 && child.Revision == 1 && child.Parent == waiting.Actor.Id,
             "the parent waits at its committed first revision and the child has its own committed identity");
         Check(await foundation.GetAsync(scope, childReference, token) is { Header.Parent: { } parentReference } &&

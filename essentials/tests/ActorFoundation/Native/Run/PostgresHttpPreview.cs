@@ -70,7 +70,7 @@ internal static class PostgresHttpPreview
         builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0));
         await using var app = builder.Build();
         Message pending;
-        Contract.PageToken? before;
+        Contract.PageToken before;
         Task<HttpResponseMessage> request;
         using var client = new HttpClient();
         await using (first)
@@ -78,7 +78,7 @@ internal static class PostgresHttpPreview
             var waiting = await DriveAsync(first, store, actor, tenant.Tenant, 1);
             var otherWaiting = await DriveAsync(first, store, foreignActor, "other", 1);
             var born = await preview.TailAsync(tenant, actor, cancellationToken: stop);
-            before = born.Next;
+            before = born.Next ?? throw new InvalidOperationException("The waiting workflow needs a journal bookmark.");
             Require(waiting.Status == InstanceStatus.Running && born.Items.All(item => item.Revision == 1),
                 "The first HTTP owner must leave a committed approval wait.");
             app.MapPost("/approval", (Delegate)((HttpContext context) => DispatchAsync(context, actor)));

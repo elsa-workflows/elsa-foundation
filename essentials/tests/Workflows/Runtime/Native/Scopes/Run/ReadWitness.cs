@@ -55,14 +55,20 @@ internal static class ReadWitness
         {
             var state = State();
             Frame("A", state).Results!.Remove("probe-A");
-            return Json.Write(new { state.LexicalScopes, state.Variables, state.Agenda, Frames = state.Frames.Values.Where(f => f.Node != "probe-A") });
+            var gate = state.Frames.Values.SingleOrDefault(f => f.Node == "probe-A")?.Id;
+            return Json.Write(new
+            {
+                state.LexicalScopes, state.Variables, state.Agenda, Frames = state.Frames.Values.Where(f => f.Id != gate),
+                Waits = state.Waits.Where(w => w.Value.Frame != gate), Results = state.Results.Where(r => r.Key != "probe-A")
+            });
         }
         Frame Frame(string prefix, NativeState? state = null) => (state ?? State()).Frames.Values.Single(f => f.Node == "probe" + prefix);
         void Signal(string name, string? value = null)
         {
-            var before = Kept();
+            var before = Kept(); var ids = State().Next;
             Apply(new("add", M: new("signal" + ++serial, target, NativeKinds.Resume, Gate.Open("probe-A", new JsonArray(name, value)), TargetCreation: 1))); Drain();
-            Check(Kept() == before, "RS3: refused or invalid read changed native values, work or allocation");
+            Check(Kept() == before && State().Next == ids + 2,     // the gate's new frame and wait
+                "RS3: refused or invalid read changed native values, work or allocation");
         }
         void Release(string prefix)
         {

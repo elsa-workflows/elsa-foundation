@@ -41,7 +41,7 @@ internal static class PostgresHeldDirectChecks
         var transport = new EdgeLink(requests);
         var first = await Take(store, "first");
         EfStore.RootImage waiting;
-        Contract.PageToken? bookmark;
+        Contract.PageToken bookmark;
         Message pending;
         Request request;
         Task<Reply> answer;
@@ -53,7 +53,7 @@ internal static class PostgresHeldDirectChecks
             var history = await api.TailAsync(scope, actor, cancellationToken: stop);
             Check(waiting.Revision == 1 && waiting.Status == InstanceStatus.Running && history.Items.All(e => e.Revision == 1),
                 "The first owner's checkpoint must be waiting for approval.");
-            bookmark = history.Next;
+            bookmark = history.Next ?? throw new InvalidOperationException("Expected a public journal bookmark before approval.");
             var ordinary = new EfStore(() => new KernelDb(options), postgres: true);
             try
             {

@@ -144,7 +144,7 @@ internal static class PostgresClusterChecks
             await Until(async () => await Count(Primary) == partitions);
             var afterDeparture = await Placement(target);
             Check(afterDeparture.Node == Primary && afterDeparture.Epoch > beforeApproval.Epoch, "remaining node assumed the exact root's partition at a later epoch");
-            await Send(target, "approve-1", DirectApprovalWorkflow.First, "changed", Contract.AdmissionOutcome.Duplicate);
+            await Send(target, "approve-1", DirectApprovalWorkflow.Second, "changed", Contract.AdmissionOutcome.Duplicate);
             Check((await api.TailAsync(scope, target.Ref, prefix.Next, stop)).Items.Count == 0, "replay added no public journal entry");
             await Send(target, "approve-2", DirectApprovalWorkflow.Second, "Grace", Contract.AdmissionOutcome.Accepted);
             await Until(async () => await Image(target) is { Status: InstanceStatus.Finished });
