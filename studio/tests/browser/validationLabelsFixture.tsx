@@ -1,11 +1,13 @@
 import React, { useState } from "react";
 import { createEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioEditorPage } from "@elsa-workflows/studio-ui";
 import { useTestRunObservation } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/useTestRunObservation";
-import { ValidationPanel, WorkflowRuntimePanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorPanels";
+import { WorkflowRuntimePanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorPanels";
 import {
   createValidationActivityLabels,
   humanizeValidationErrors
 } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationActivityLabels";
+import { toEditorIssues } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationIssues";
 import { flowchartStructureKind } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/flowchartStartNode";
 import type {
   ActivityCatalogItem,
@@ -96,12 +98,10 @@ const rawErrors: ValidationError[] = warningFooter ? [
 
 const rawReason = `VF-ACT-003: Activity node '${namedId}' omits required input 'text', which has no pinned default. Every published input must lower to exactly one canonical binding.`;
 
-const before = new URLSearchParams(window.location.search).get("mode") === "validation-labels-before";
-
 const context = createEndpointContext(`${window.location.origin}/rejected-fixture-api`);
 
 export function ValidationLabelsFixture() {
-  const errors = before ? rawErrors : humanizeValidationErrors(rawErrors, activityLabels);
+  const errors = humanizeValidationErrors(rawErrors, activityLabels);
   const [testRun, setTestRun] = useState<WorkflowTestRunView>({
     testRunId: "test-run-1",
     definitionId: "definition-1",
@@ -113,17 +113,15 @@ export function ValidationLabelsFixture() {
   const observation = useTestRunObservation({ context, testRun: runState, onRunViewUpdated: setTestRun });
 
   return (
-    <main className="wf-editor validation-labels-fixture" data-testid="validation-labels-fixture" data-copy={before ? "before" : "after"}>
-      <section className="wf-runtime-panel" aria-label="Designer validation">
-        <ValidationPanel draft={draft} errors={errors} activityLabels={before ? undefined : activityLabels} onRepair={() => {}} onSelectNode={() => {}} />
-      </section>
+    <main className="wf-editor validation-labels-fixture" data-testid="validation-labels-fixture">
+      <StudioEditorPage title="Greeting" subject="workflow" issues={toEditorIssues(errors, { activityLabels, onSelectNode: () => {} })} />
       <WorkflowRuntimePanel
         testRun={runState}
         context={context}
         onRunViewUpdated={setTestRun}
         observation={observation}
         onOpenRun={() => {}}
-        activityLabels={before ? undefined : activityLabels}
+        activityLabels={activityLabels}
       />
     </main>
   );

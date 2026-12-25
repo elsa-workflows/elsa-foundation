@@ -2,7 +2,7 @@ import React, { createRef, useRef } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StudioEditorPage, type StudioEditorPageProps } from "../EditorPage";
+import { StudioEditorPage, type StudioEditorPageHandle, type StudioEditorPageProps } from "../EditorPage";
 import { StudioEditorWorkspace, type StudioEditorWorkspaceHandle } from "../EditorWorkspace";
 
 let unmount: (() => void) | null = null;
@@ -37,6 +37,21 @@ describe("StudioEditorPage", () => {
     expect(onAction).toHaveBeenCalledOnce();
     update(page({ primaryAction, issues: [{ id: "key", message: "The field needs a key.", onSelect }] }));
     expect(button(host, "The field needs a key.")).toBeUndefined();
+  });
+
+  it("shows an issue without a place, and corrects one that has a fix", async () => {
+    const onFix = vi.fn(), ref = createRef<StudioEditorPageHandle>();
+    const { host } = mount(page({ ref, issues: [
+      { id: "host", message: "The server refused the form.", detail: "Try again later." },
+      { id: "start", message: "The form has no first page.", onSelect() {}, fix: { label: "Set as first", onFix } }
+    ] }));
+    flushSync(() => ref.current!.showIssues());
+    const list = host.querySelector<HTMLElement>("[aria-label='Issues']")!;
+    expect(document.activeElement).toBe(list);
+    expect(list.querySelector("li")!.textContent).toContain("Try again later.");
+    expect(list.querySelector("li:first-child button")).toBeNull();
+    button(host, "Set as first").click();
+    expect(onFix).toHaveBeenCalledOnce();
   });
 
   it("runs the primary action once while it is busy", () => {
@@ -135,6 +150,12 @@ describe("StudioEditorPage", () => {
     expect(host.querySelector("section")!.contains(document.activeElement)).toBe(true);
   });
 
+  it("offers no other try for a failed save that can't be repeated now", () => {
+    const { host } = mount(page({ save: { state: "failed", message: "The server is not reachable." } }));
+    expect(host.textContent).toContain("The server is not reachable.");
+    expect(button(host, "Try again")).toBeUndefined();
+  });
+
   it("offers another try when the item could not be loaded", () => {
     const onRetry = vi.fn();
     const { host, update } = mount(page({ views: undefined, error: "The server is not reachable.", onRetry }));
@@ -154,6 +175,7 @@ describe("StudioEditorWorkspace (#6383)", () => {
     return <StudioEditorWorkspace ref={workspace} storageId="test" canvasLabel="Canvas" palette={readOnly ? undefined : { title: "Controls", content: <button onClick={() => { workspace.current!.focusInspector(); workspace.current!.showCanvas(); }}>Add field</button> }}
       inspector={{ title: "Properties", content: <input aria-label="Label" /> }}>
       <button onClick={() => workspace.current!.revealInspector()}>Field</button>
+      <button onClick={() => workspace.current!.openInspector()}>News</button>
     </StudioEditorWorkspace>;
   }
   function open(initialWidth: number) {
@@ -198,6 +220,15 @@ describe("StudioEditorWorkspace (#6383)", () => {
     expect(workspace.dataset.maximized).toBe("palette");
     press("Add field");
     expect(workspace.dataset.maximized).toBeUndefined();
+  });
+
+  it("opens a collapsed right panel for news without moving the focus", () => {
+    const { host, press } = open(1200);
+    press("Collapse properties panel");
+    expect(button(host, "Collapse properties panel")).toBeUndefined();
+    press("News");
+    expect(button(host, "Collapse properties panel")).toBeTruthy();
+    expect(document.activeElement).toBe(button(host, "News"));
   });
 
   it("shows the properties of what the user selects, and Escape leads back to it", () => {

@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, type TestInfo } from "@playwright/test
 import { readFileSync } from "node:fs";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runStatus } from "./runStatus";
+import { openInspector } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Definition = { definition: { id: string }; version: { id: string }; draftId: string };
@@ -53,9 +54,7 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
     const node = page.locator(`.wf-sequence-step[data-id="${nodeId}"], .react-flow__node[data-id="${nodeId}"]`).first();
     await expect(node).toBeAttached();
     await node.press("Enter");
-    const inspector = page.getByRole("complementary", { name: "Inspector panel", exact: true });
-    const expand = inspector.getByRole("button", { name: "Expand inspector panel", exact: true });
-    if (await expand.isVisible()) await expand.press("Enter");
+    await openInspector(page);
   }
   const inspector = () => page.getByRole("complementary", { name: "Run details panel", exact: true });
   async function fullyVisibleText(locator: Locator) {

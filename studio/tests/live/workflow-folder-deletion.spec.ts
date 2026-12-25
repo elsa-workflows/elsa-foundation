@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { reviewPublication } from "../workflowEditor";
 import { signIn } from "./support/journey";
 
 test.skip(!process.env.ELSA_STUDIO_URL || !process.env.ELSA_FOLDER_DELETION_API_URL,
@@ -44,8 +45,7 @@ for (const deleteWorkflows of [false, true]) {
     const creation = await creationResponse;
     const initialState = creation.request().postDataJSON().initialState;
     const primary = (await creation.json()).definition;
-    await page.getByRole("button", { name: "Publish options", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
     await review.getByRole("button", { name: "Publish", exact: true }).click();

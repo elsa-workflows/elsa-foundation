@@ -30,6 +30,7 @@ import {
 } from "../workflow-model/workflowAdapter";
 import { resolveActivityIcon, resolveActivityIconTone } from "../activities/activityIcons";
 import { graphFitViewOptions, useGraphViewport } from "./useGraphViewport";
+import { useSelectionInView } from "./useSelectionInView";
 import { computeAutoLayout } from "./workflowLayout";
 import { activityDragDataType, pointerDragThreshold } from "../editor/constants";
 import {
@@ -51,6 +52,7 @@ import { emptyGraphElements, graphElementDragDataType, type GraphPaletteElement 
 import { choosePalettePlacement, estimatedNodeHeight, type PalettePlacement, type PlacementRect } from "./palettePlacement";
 import { defaultNodeWidth } from "./nodeWidth";
 import { graphMinimapSize, shouldShowGraphMinimap } from "./graphMinimap";
+import { focusFallbacks } from "../shared/focusFallbacks";
 
 /** React Flow's default margin around a Panel such as the MiniMap. */
 const reactFlowPanelMargin = 15;
@@ -69,17 +71,17 @@ export interface CanvasFocusIntent {
 
 /** Newer focus takes precedence over a delayed canvas restoration. */
 export function captureCanvasFocusIntent(): CanvasFocusIntent {
-  const origin = document.activeElement;
+  const unmoved = focusFallbacks(document.activeElement);
   let current = true;
   const dispose = () => {
     current = false;
     document.removeEventListener("focusin", laterFocus);
   };
   const laterFocus = (event: FocusEvent) => {
-    if (event.target !== origin && event.target !== document.body) dispose();
+    if (!unmoved.has(event.target)) dispose();
   };
   document.addEventListener("focusin", laterFocus);
-  return { isCurrent: () => current && (document.activeElement === origin || document.activeElement === document.body), dispose };
+  return { isCurrent: () => current && unmoved.has(document.activeElement), dispose };
 }
 
 type PendingCanvasFocus = { nodeId: string; intent: CanvasFocusIntent };
@@ -255,6 +257,7 @@ export function useGraphCanvasInteractions({
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const connectSourceRef = useRef<WorkflowConnectSource | null>(null);
   const { onMoveEnd } = useGraphViewport({ nodes, scopeKey, instance: reactFlowInstance });
+  useSelectionInView(canvasRef, reactFlowInstance, selectedNodeId);
   const pointerDragRef = useRef<{
     item: PaletteDragItem;
     startX: number;

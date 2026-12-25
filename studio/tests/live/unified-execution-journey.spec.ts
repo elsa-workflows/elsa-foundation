@@ -20,7 +20,7 @@ for (const [theme, width] of [["light", 1440], ["dark", 390]] as const) {
     await expect(page.getByRole("button", { name: "1. Event", exact: true })).toBeVisible();
     await startTestRun(page);
 
-    const panel = page.getByRole("complementary", { name: "Inspector panel", exact: true });
+    const panel = page.getByRole("complementary", { name: "Inspector", exact: true });
     const instanceLink = panel.locator(".wf-runtime-meta > div").filter({ has: page.getByText("Run / Instance", { exact: true }) }).getByRole("button");
     const instanceId = (await instanceLink.innerText()).trim();
     await expect(page.getByRole("region", { name: "Test Run controls", exact: true })).toContainText("Execution Waiting");

@@ -87,7 +87,7 @@ test("whole-change Undo retries after leaving a captured read-only Test Run snap
     arrived(); await held; await route.fulfill({ response: original });
   });
   try {
-    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     const runResponse = page.waitForResponse(response => response.url() === runURL && response.request().method() === "POST");
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click(); await reachedOwner;
     await page.getByRole("button", { name: /^Weaver/ }).click(); const dock = page.getByRole("region", { name: "Weaver assistant" });

@@ -228,8 +228,8 @@ export function ActivityExecutionNavigator({ context, workflowExecutionId, execu
     if (!restoreChoiceFocus?.ready || neighbor || request.current !== selected?.execution.activityExecutionId || pageState.status !== "ready") return;
     const origin = intent?.direction === "previous" ? previousRef.current : intent?.direction === "next" ? nextRef.current : triggerRef.current;
     const target = origin?.disabled ? triggerRef.current : origin;
-    // Recover only the initiating control or native focus loss; later owner-observed focus wins.
-    if (target && (document.activeElement === document.body || document.activeElement === origin)) target.focus();
+    // Recover only the initiating control or a lost focus, which rests on the body or a container; later owner-observed focus wins.
+    if (target && (document.activeElement === origin || document.activeElement?.contains(target))) target.focus();
     clearExecutionFocus(request, intent);
   }, [focusIdentity, focusScope, neighbor, neighborState.status, pageState.status, queryIdentity, restoreChoiceFocus, selected, selectedActivityExecutionId]);
   // Keep all reads and resolution effects active: a singleton can become unavailable or gain another occurrence.

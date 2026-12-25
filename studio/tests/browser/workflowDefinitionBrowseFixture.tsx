@@ -167,5 +167,5 @@ export function WorkflowDefinitionBrowseFixture() {
 
   return new URLSearchParams(window.location.search).get("workbench-shell") === "1"
     ? <div className="content">{page}</div>
-    : page;
+    : <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>{page}</div>;
 }

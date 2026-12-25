@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { studioBackendLink } from "./studioBackendLink";
+import { closeSidePanels, editorViews, openInspector, saveWorkflow, setAutosave } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Variable = {
@@ -61,21 +62,14 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
   const editorPath = `/workflows/definitions?definition=${definition.id}`;
   const row = (name: string) => page.locator(".wf-properties-table tbody tr").filter({ has: page.locator(`input[aria-label='Variable name'][value='${name}']`) });
   async function showVariables() {
-    for (const name of ["Collapse activities panel", "Collapse inspector panel"]) {
-      const collapse = page.getByRole("button", { name, exact: true });
-      if (info.project.name.startsWith("narrow") && await collapse.isVisible()) await collapse.click();
-    }
-    await page.getByRole("tablist", { name: "Editor view tabs", exact: true }).getByRole("tab", { name: "Variables", exact: true }).click();
+    if (info.project.name.startsWith("narrow")) await closeSidePanels(page);
+    await editorViews(page).getByRole("tab", { name: "Variables", exact: true }).click();
     await expect(row("Items")).toBeVisible();
   }
   try {
     await page.goto(studioBackendLink(page, editorPath));
     await showVariables();
-    const actions = page.getByRole("button", { name: "More workflow actions", exact: true });
-    await actions.click();
-    const autosave = page.getByRole("menuitemcheckbox", { name: /Autosave/ });
-    if (await autosave.getAttribute("aria-checked") === "true") await autosave.click();
-    await page.keyboard.press("Escape");
+    await setAutosave(page, false);
 
     await expect(row("Items").getByText("No items yet.", { exact: true })).toBeVisible();
     const addItem = row("Items").getByRole("button", { name: "Add Variable default value item", exact: true });
@@ -178,7 +172,7 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await expect.poll(() => jsonItem.evaluate(input => input.scrollHeight - input.clientHeight)).toBeLessThanOrEqual(1);
     await capture(page, info, "collection-json");
 
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await saveWorkflow(page);
     await expect.poll(async () => (await api<{ state: State }>(draftPath)).state.variables.find(item => item.referenceKey === "strings")!.default?.value).toBe(JSON.stringify(["first,second", 'quoted "value"']));
     const saved = await api<{ state: State }>(draftPath);
     expect(saved.state.variables.find(item => item.referenceKey === "numbers")!.default).toEqual({ expressionType: "Literal", value: "[1,3]" });
@@ -230,7 +224,7 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     expect(completed.outputs.Numbers).toMatchObject({ isRedacted: false, value: [1, 3] });
     await info.attach("collection-runtime.json", { body: JSON.stringify(completed, null, 2), contentType: "application/json" });
     // A promoted version URL still opens a working draft. Inspect the captured Test Run after an edit.
-    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     const updateTest = page.getByRole("button", { name: "Update test", exact: true });
     if (await updateTest.isVisible()) await updateTest.click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
@@ -241,8 +235,7 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await showVariables();
     const firstItem = row("Items").getByRole("textbox", { name: "Variable default value item 1", exact: true });
     await firstItem.fill("new draft value");
-    const expandInspector = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-    if (await expandInspector.isVisible()) await expandInspector.click();
+    await openInspector(page);
     await page.getByRole("tab", { name: "Runtime", exact: true }).click();
     await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
     await expect(executionControls).toContainText("Captured snapshot · read only");
@@ -256,9 +249,7 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await expect(firstItem).toBeDisabled();
     await expect(row("Dates").getByLabel("Variable default value item 1", { exact: true })).toBeDisabled();
     await capture(page, info, "collection-read-only");
-    if (await expandInspector.isVisible()) await expandInspector.click();
-    await executionControls.getByRole("button", { name: "Return to editing", exact: true }).click();
-    await showVariables();
+    await page.getByRole("button", { name: "Return to editing", exact: true }).click();
     await expect(firstItem).toHaveValue("new draft value");
     await expect(firstItem).toBeEnabled();
   } finally {

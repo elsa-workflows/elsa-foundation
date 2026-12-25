@@ -3,6 +3,7 @@ import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { blockCommand, blocksMenu, chooseBlockCommand } from "./blockCommands";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { closeSidePanels, expectSaved, saveWorkflow } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } | null };
@@ -39,10 +40,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities, variables: [] } } });
   const row = (id: string) => page.locator(`.wf-sequence-step[data-id="${id}"], .react-flow__node[data-id="${id}"]`).first();
   async function canvas() {
-    if ((page.viewportSize()?.width ?? 1000) <= 600) for (const name of ["Collapse inspector panel", "Collapse activities panel"]) {
-      const button = page.getByRole("button", { name, exact: true });
-      if (await button.isVisible()) await button.click();
-    }
+    if ((page.viewportSize()?.width ?? 1000) <= 600) await closeSidePanels(page);
   }
 
   async function runWorkflow(draftId: string, inputs?: Record<string, string>) {
@@ -150,8 +148,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     const draftId = workflow.draft.id;
     const saved = () => api<WorkflowDraft>(`/design/workflows/drafts/${draftId}`);
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${workflow.definition.id}`)); await canvas();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+    await saveWorkflow(page);
     await expect(row("block")).toBeVisible();
     const reusable = await promote("workflow", `Prepare shipment ${stamp}`);
     const calls = () => (saved().then(draft => draft.state.rootActivity.structure!.payload.activities as Node[]));
@@ -189,7 +186,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect.poll(async () => (await calls())[0]?.structure?.kind ?? null).toBe("elsa.sequence.structure");
     // Open the review on the settled, saved document, as an author would after the Undo.
-    await expect(page.locator(".wf-editor-save-status")).toHaveText(/^(Saved|Autosaved)$/);
+    await expectSaved(page);
     await row("block").click();
     await chooseBlockCommand(page, "Promote to reusable activity…");
     const resume = page.getByRole("dialog", { name: "Promote to reusable activity", exact: true });
@@ -224,8 +221,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     workflowIds.push(opaque.definition.id);
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${opaque.definition.id}`)); await canvas();
     // Opening expands wire inputs; an ordinary save acknowledges their canonical form before the baseline is taken.
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+    await saveWorkflow(page);
     const opaqueBefore = await api(`/design/workflows/drafts/${opaque.draft.id}`);
     await expect(row("block")).toBeVisible();
     await row("block").click();

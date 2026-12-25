@@ -7,10 +7,8 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/?mode=activity-duplicate-editor&host=${host}&run-canvas=repeated&theme=${theme}`);
     if (host === "editor") {
-      await page.getByRole("button", { name: "Test Run", exact: true }).click();
+      await page.getByRole("button", { name: "Test run", exact: true }).click();
       await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
-      // A phone-width inspector is a sheet over the canvas (#4695): return to the canvas to pick a node.
-      if (width <= 600) await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
     }
     const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true })
       : page.getByLabel("Workflow canvas", { exact: true });
@@ -18,7 +16,7 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     await expect(canvas).toBeVisible();
     await canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
     const details = host === "instance" ? page.getByRole("complementary", { name: "Run details panel", exact: true })
-      : page.getByRole("complementary", { name: "Inspector panel", exact: true });
+      : page.getByRole("complementary", { name: "Inspector", exact: true });
     if (host === "editor") await openRunData(page);
     if (host === "editor") await expect(details).toContainText("Choose a recorded execution");
     // No iteration provenance is present: repeated executions must keep execution terminology.
@@ -48,8 +46,9 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     await expect(chooser).toContainText("Execution 2 of 10");
     await expect(details.getByText(/Iteration \d/)).toHaveCount(0);
     const writeLine = canvas.getByRole("button", { name: /^Write Line\. Node ID: write-two/ });
-    if (width === 390) await page.getByRole("button", { name: host === "instance" ? "Back to workflow run canvas" : "Back to canvas", exact: true }).click();
-    else if (host === "instance") {
+    if (host === "editor") await canvas.getByRole("button", { name: "Fit View", exact: true }).click();
+    else if (width === 390) await page.getByRole("button", { name: "Back to workflow run canvas", exact: true }).click();
+    else {
       // Occurrence navigation can zoom in around the previous node.
       await canvas.getByRole("button", { name: "Fit View", exact: true }).click();
       await expect(writeLine).toBeInViewport({ ratio: 0.99 });
@@ -68,11 +67,10 @@ for (const host of ["editor", "instance"]) test(`keeps the occurrence chooser sc
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto(`/?mode=activity-duplicate-editor&host=${host}&run-canvas=repeated&iteration-provenance=1`);
   if (host === "editor") {
-    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
     await openRunData(page);
   }
-  if (host === "editor") await page.getByRole("button", { name: "Collapse inspector panel", exact: true }).click();
   const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true }) : page.getByLabel("Workflow canvas", { exact: true });
   if (host === "instance") await expectRunDiagram(page, "tabs");
   await expect(canvas).toBeVisible();

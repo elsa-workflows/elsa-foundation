@@ -8,7 +8,7 @@ for (const host of ["editor", "instance"]) {
       await page.goto(`/?mode=activity-duplicate-editor&host=${host}&run-canvas=unique&execution-motion=causal&theme=${theme}`);
       const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true }) : page.getByLabel("Workflow canvas", { exact: true });
       if (host === "editor") {
-        await page.getByRole("button", { name: "Test Run", exact: true }).click();
+        await page.getByRole("button", { name: "Test run", exact: true }).click();
         await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
       }
       const source = canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ });
@@ -38,7 +38,7 @@ for (const host of ["editor", "instance"]) {
     await page.goto(`/?mode=activity-duplicate-editor&host=${host}&run-canvas=unique&execution-motion=causal`);
     const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true }) : page.getByLabel("Workflow canvas", { exact: true });
     if (host === "editor") {
-      await page.getByRole("button", { name: "Test Run", exact: true }).click();
+      await page.getByRole("button", { name: "Test run", exact: true }).click();
       await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
     }
     await expect(canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ })).toHaveAccessibleName(/Run state: Completed/);
@@ -57,7 +57,7 @@ for (const host of ["editor", "instance"]) for (const reduced of [false, true]) 
     await page.goto(`/?mode=activity-duplicate-editor&host=${host}&run-canvas=unique&composition=sequence&execution-motion=causal`);
     const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true }) : page.getByLabel("Sequence canvas", { exact: true });
     if (host === "editor") {
-      await page.getByRole("button", { name: "Test Run", exact: true }).click();
+      await page.getByRole("button", { name: "Test run", exact: true }).click();
       await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
     }
     const source = canvas.getByRole("button", { name: "1. Notify buyer", exact: true });
@@ -82,7 +82,7 @@ for (const host of ["editor", "instance"]) {
     await page.goto(`/?mode=activity-duplicate-editor&host=${host}&run-canvas=unique&execution-motion=causal`);
     const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true }) : page.getByLabel("Workflow canvas", { exact: true });
     if (host === "editor") {
-      await page.getByRole("button", { name: "Test Run", exact: true }).click();
+      await page.getByRole("button", { name: "Test run", exact: true }).click();
       await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
     }
     const source = canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ });
@@ -112,7 +112,7 @@ for (const host of ["editor", "instance"]) {
 for (const theme of ["light", "dark"]) {
   test(`shows the first confirmed batch of a fast completed local Test Run (${theme})`, async ({ page }) => {
     await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&theme=${theme}`);
-    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
     await expect(page.getByLabel("Workflow canvas", { exact: true }).locator('[data-execution-pulse="activity"]')).toHaveCount(2);
     await expect(page.getByRole("region", { name: "Test run summary", exact: true }).getByText("Completed", { exact: true })).toBeVisible();

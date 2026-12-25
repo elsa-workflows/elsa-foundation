@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { editorViews } from "../workflowEditor";
 
 test("fills the template designer above the bottom dock and keeps scrolling inside its panes", async ({ page }) => {
   await page.setViewportSize({ width: 1550, height: 720 });
@@ -55,9 +56,9 @@ for (const theme of ["light", "dark"]) {
     await expect(create.getByRole("radio", { name: "Sequence", exact: true })).toBeChecked();
     await create.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.getByRole("link", { name: "Templates", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Review & publish|Test Run/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^(Publish|Test run)$/ })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "Test Run", exact: true })).toHaveCount(0);
-    const views = page.getByRole("tablist", { name: "Editor view tabs" });
+    const views = editorViews(page);
     await views.getByRole("tab", { name: "Variables", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Variables", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Add variable", exact: true }).click();
@@ -65,8 +66,7 @@ for (const theme of ["light", "dark"]) {
     await page.getByRole("button", { name: "Add input", exact: true }).click();
     await views.getByRole("tab", { name: "Outputs", exact: true }).click();
     await page.getByRole("button", { name: "Add output", exact: true }).click();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: /^Saved/ })).toBeVisible();
     await page.screenshot({ path: `/tmp/workflow-template-editor-${theme}.png` });
     await page.getByRole("link", { name: "Templates", exact: true }).click();
     const original = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Order starter", exact: true }) });
@@ -126,7 +126,7 @@ test("reopens a saved template for editing after a page reload", async ({ page }
   const persisted = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Persisted starter", exact: true }) });
   await expect(persisted).toBeVisible();
   await persisted.getByRole("link", { name: "Persisted starter", exact: true }).click();
-  await expect(page.getByRole("tablist", { name: "Editor view tabs" })).toBeVisible();
+  await expect(editorViews(page)).toBeVisible();
   await expect(page.getByRole("link", { name: "Templates", exact: true })).toBeVisible();
 });
 
@@ -134,7 +134,7 @@ for (const theme of ["light", "dark"]) {
   test(`saves the live workflow as a template without creating a workflow publication (${theme})`, async ({ page }) => {
     await page.goto(`/?mode=workflow-templates&source-workflow=1&composition=sequence&theme=${theme}`);
     await page.getByRole("button", { name: "More workflow actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Save as template", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Save as template…", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Save as template", exact: true });
     await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Saved live workflow");
     await dialog.getByRole("button", { name: "Save template", exact: true }).click();
@@ -158,7 +158,7 @@ test("keeps a renamed template open when leaving would lose a failed metadata sa
   await create.getByRole("radio", { name: "Sequence", exact: true }).focus();
   await page.keyboard.press("Space");
   await create.getByRole("button", { name: "Create", exact: true }).click();
-  const views = page.getByRole("tablist", { name: "Editor view tabs" });
+  const views = editorViews(page);
   await views.getByRole("tab", { name: "Variables", exact: true }).click();
   await page.getByRole("button", { name: "Add variable", exact: true }).click();
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
@@ -171,7 +171,7 @@ test("keeps a renamed template open when leaving would lose a failed metadata sa
   await expect(editor).toHaveAttribute("inert", "");
   await expect(editor).toHaveAttribute("aria-busy", "true");
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true })));
-  await expect(page.getByRole("status", { name: "Couldn't save name/description.", exact: true })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "The server did not accept the name and description." })).toBeVisible();
   await expect(editor).not.toHaveAttribute("inert", "");
   await views.getByRole("tab", { name: "Variables", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Variable name", exact: true })).toHaveCount(1);

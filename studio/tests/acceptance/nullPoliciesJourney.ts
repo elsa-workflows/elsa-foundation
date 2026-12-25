@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { editorViews, inspectorCloser } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Member = { referenceKey: string; name: string; type: { alias: string }; isRequired: boolean; default: { syntax: string; value: unknown } | null };
@@ -181,7 +182,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     });
     registerWorkflow(emptyWorkflow.definition.id);
     await page.goto(`/workflows/definitions?definition=${emptyWorkflow.definition.id}&section=editor&draft=${emptyWorkflow.draft.id}`);
-    await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Open empty Test Run");
+    await activate(page.getByRole("button", { name: "Test run", exact: true }), "Open empty Test Run");
     await expect(page.getByRole("button", { name: "Start Test Run", exact: true })).toBeEnabled();
     await capture(page, info, "workflow-empty-test");
     proof.emptyWorkflow = await runWorkflowTest({});
@@ -308,14 +309,10 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     expect(admissionDraft.state.rootActivity.nodeId).toBe("root");
     expect(admissionDraft.state.inputs.map(input => input.referenceKey)).toEqual(["topic", "count", "memo", "payload", "flag"]);
     await page.goto(`/workflows/definitions?definition=${workflow.definition.id}&section=editor&draft=${workflow.draft.id}`);
-    const workflowViews = () => page.getByRole("tablist", { name: "Editor view tabs", exact: true });
+    const workflowViews = () => editorViews(page);
     const workflowSaved = () => api<{ state: { inputs: { referenceKey: string; name: string; type: { alias: string } }[]; outputs: { referenceKey: string; name: string; type: { alias: string } }[] } }>(`/design/workflows/drafts/${workflow.draft.id}`);
     const workflowInputRow = (name: string) => page.locator(".wf-properties-table tbody tr").filter({ has: page.locator(`input[aria-label="Input name"][value="${name}"]`) });
     async function workflowTab(name: "Inputs" | "Outputs") {
-      // On a narrow screen a test run's results cover the editor until the author goes back to the canvas.
-      const canvas = page.getByRole("button", { name: "Back to canvas", exact: true });
-      await expect(workflowViews().or(canvas).first()).toBeVisible();
-      if (await workflowViews().count() === 0) await activate(canvas, "Back to the workflow canvas");
       await activate(workflowViews().getByRole("tab", { name, exact: true }), `Workflow ${name}`);
     }
     async function setWorkflowInputType(name: string, alias: string) {
@@ -340,7 +337,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await outputType().selectOption("String");
     await expect.poll(async () => (await workflowSaved()).state.outputs[0]?.type.alias).toBe("String");
     proof.workflowOutput = { addedRequest: addedOutput.request().postDataJSON(), restored: (await workflowSaved()).state.outputs[0] };
-    await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Open Test Run");
+    await activate(page.getByRole("button", { name: "Test run", exact: true }), "Open Test Run");
     const start = page.getByRole("button", { name: "Start Test Run", exact: true });
     await expect(start).toBeEnabled(); const beforeWorkflow = requests.length;
     await activate(start, "Start workflow test run"); await expect(page.getByRole("alert").filter({ hasText: "Topic is required" })).toBeVisible();
@@ -362,7 +359,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await setWorkflowInputType("count", "String");
     await page.reload(); await workflowTab("Inputs");
     await expect(workflowInputRow("count").getByRole("combobox", { name: "Input type", exact: true })).toHaveValue("String");
-    await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Reopen changed workflow Test Run");
+    await activate(page.getByRole("button", { name: "Test run", exact: true }), "Reopen changed workflow Test Run");
     await activate(page.getByRole("button", { name: "Send null for Topic", exact: true }), "Send null for Topic");
     await activate(page.getByRole("button", { name: "Send null for Count", exact: true }), "Send null for changed Count");
     await activate(page.getByRole("button", { name: "Send null for Payload", exact: true }), "Send null for Any");
@@ -371,7 +368,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     const changedWorkflow = await runWorkflowTest({ topic: null, count: null, payload: null, flag: false });
     await activate(page.getByRole("button", { name: "Return to editing", exact: true }), "Return to workflow editing");
     await setWorkflowInputType("count", "Int32");
-    await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Reopen Int32 Test Run");
+    await activate(page.getByRole("button", { name: "Test run", exact: true }), "Reopen Int32 Test Run");
     await activate(page.getByRole("button", { name: "Refresh setup", exact: true }), "Refresh pinned input setup");
     await captureAt(page.getByRole("textbox", { name: "Count", exact: true }), "workflow-value-type-null");
     const retainedNull = await runWorkflowTest({ topic: null, count: null, payload: null, flag: false });
@@ -383,7 +380,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await expect(page.getByText("Allow null", { exact: true })).toHaveCount(0);
     const persistedWorkflow = await workflowSaved();
     for (const member of [...persistedWorkflow.state.inputs, ...persistedWorkflow.state.outputs]) expect(member).not.toHaveProperty("isNullable");
-    const collapseInspector = page.getByRole("button", { name: "Collapse inspector panel", exact: true });
+    const collapseInspector = inspectorCloser(page);
     if (await collapseInspector.isVisible()) await activate(collapseInspector, "Close runtime pane before contract inspection");
     await captureAt(workflowInputRow("count").getByRole("combobox", { name: "Input type", exact: true }), "workflow-inputs-reopened");
     await captureAt(workflowInputRow("payload").getByRole("combobox", { name: "Input type", exact: true }), "workflow-any-input-reopened");

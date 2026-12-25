@@ -507,10 +507,10 @@ async function workingDraft(name) {
   need(value.definitionId === config.workflow.definitionId && value.state && Array.isArray(value.layout), "Native working-state export does not match the selected workflow.");
   return value;
 }
+function saveStatus() { return page.locator(".studio-editor-state [data-state]"); }
 async function nativeValidation(name) {
-  const panel = page.locator(".wf-validation");
-  await expect(panel).toContainText("No validation errors");
-  await expect(panel).not.toContainText("unavailable");
+  const panel = page.locator(".studio-editor-status-bar");
+  await expect(panel).toHaveText("No issues");
   result.evidence.push(retain(name, { text: await panel.innerText() }));
 }
 function localPath(href) {
@@ -1014,7 +1014,7 @@ async function workflow() {
   // Attribute filtering avoids interpolating an arbitrary activity ID into a CSS selector.
   const activity = page.locator(".react-flow__node").locator("xpath=self::*[@data-id=" + xpathString(activityId) + "]");
   await expect(activity).toBeVisible();
-  await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+  await expect(saveStatus()).not.toHaveAttribute("data-state", "saving");
   const before = await owner("owner-before", definitionPath);
   result.ownerBefore = before.receipt;
   const draftId = before.value.draft?.id;
@@ -1501,7 +1501,7 @@ async function workflowReadOnly() {
   await page.goto(studio + "/workflows/definitions?definition=" + encodeURIComponent(definitionId));
   const activity = page.locator(".react-flow__node").locator("xpath=self::*[@data-id=" + xpathString(activityId) + "]");
   await expect(activity).toBeVisible();
-  await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+  await expect(saveStatus()).not.toHaveAttribute("data-state", "saving");
   const before = await owner("owner-before", definitionPath);
   result.ownerBefore = before.receipt;
   const position = await activity.getAttribute("style");
@@ -1569,7 +1569,7 @@ async function workflowBatch() {
   const commands = {};
   await page.goto(editorUrl);
   for (const id of [nodes.a, nodes.b, nodes.nested]) await expect(node(id)).toBeVisible();
-  await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+  await expect(saveStatus()).not.toHaveAttribute("data-state", "saving");
   const before = await owner("owner-before", definitionPath);
   result.ownerBefore = before.receipt;
   await nativeValidation("validation-before");
@@ -1644,7 +1644,7 @@ async function workflowBatch() {
   // A hand edit's ordinary autosave: the owning write happened and the editor reports no save pending.
   const settledAutosave = async (writesBefore, what) => {
     await expect.poll(() => owningWrites.length, { timeout: 15000, message: "The " + what + " was never autosaved." }).toBeGreaterThan(writesBefore);
-    await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+    await expect(saveStatus()).not.toHaveAttribute("data-state", "saving");
   };
   const sameDraft = async (name, expected) => expect((await owner(name, definitionPath)).value.draft).toEqual(expected);
 
@@ -1668,11 +1668,11 @@ async function workflowBatch() {
   // Control 3: the editor remounts inside the same document; the dock and its proposal survive, the binding does not.
   const remount = await request(batch, "remount");
   // Nothing unsaved may be pending, or the native navigation guard keeps the editor (correctly) and nothing remounts.
-  await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+  await expect(saveStatus()).not.toHaveAttribute("data-state", "saving");
   const writesBeforeRemount = owningWrites.length;
   await page.getByRole("navigation", { name: "Areas", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
   await expect(node(nodes.a), "Studio kept the editor open: its navigation guard refused to leave (unsaved or pending work), "
-    + "save status '" + (await page.locator(".wf-editor-save-status").innerText().catch(() => "")) + "'").toHaveCount(0);
+    + "save status '" + (await saveStatus().innerText().catch(() => "")) + "'").toHaveCount(0);
   need(owningWrites.length === writesBeforeRemount, "Leaving the editor for the remount wrote the owning draft.");
   await page.goBack();
   await expect(node(nodes.a)).toBeVisible();
@@ -1784,13 +1784,16 @@ async function workflowExplain() {
   const commands = {};
   await page.goto(studio + "/workflows/definitions?definition=" + encodeURIComponent(definitionId));
   for (const id of [nodes.a, nodes.b, nodes.nested]) await expect(node(id)).toBeVisible();
-  await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+  await expect(saveStatus()).not.toHaveAttribute("data-state", "saving");
   const before = await owner("owner-before", definitionPath);
   result.ownerBefore = before.receipt;
   // Wait on the editor's own state: the designer's structural checks render at once, the server's draft validations
   // arrive later, and the snapshot discloses whatever the panel shows when the question is sent (observed natively on
   // 04cd44f7c). The seeded unresolved variable is named in the panel only once the server's validations are in.
-  const panel = page.locator(".wf-validation");
+  const panel = page.locator(".studio-editor-status-bar");
+  const issues = panel.locator("button[aria-expanded]");
+  await nativeEnter("issues-open", issues, "Issues");
+  await expect(issues).toHaveAttribute("aria-expanded", "true");
   need(typeof explain.diagnosticMarker === "string" && explain.diagnosticMarker, "The explanation journey needs the seeded diagnostic's marker.");
   await expect(panel).toContainText(explain.diagnosticMarker, { timeout: 30000 });
   result.evidence.push(retain("validation-panel", { text: await panel.innerText() }));
@@ -2012,7 +2015,7 @@ async function workflowTemplates() {
   const node = id => page.locator(".react-flow__node").locator("xpath=self::*[@data-id=" + xpathString(id) + "]");
   await page.goto(studio + "/workflows/templates?template=" + encodeURIComponent(template.id));
   await expect(node(nodes.a)).toBeVisible();
-  await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+  await expect(saveStatus()).not.toHaveAttribute("data-state", "saving");
   const before = await owner("owner-before", template.path);
   result.ownerBefore = before.receipt;
   need(before.value.revision === template.revision, "The template changed before the journey.");
@@ -2038,8 +2041,8 @@ async function workflowTemplates() {
   await expect(node(nodes.a)).toContainText(template.displayName);
   // The user's own Save, with the template's expected revision.
   const saved = page.waitForResponse(response => new URL(response.url()).origin === backend && new URL(response.url()).pathname === template.path && response.request().method() === "PUT");
-  // The toolbar's Save (accessible name "Save", title "Save workflow"), the designer's own explicit save.
-  await nativeEnter("template-save", page.locator("button.wf-save-button"), "Save workflow");
+  // The editor's own explicit save.
+  await nativeEnter("template-save", page.getByRole("button", { name: "Save", exact: true }), "Save");
   const response = await saved;
   need(response.ok(), "The user's template Save failed: " + response.status());
   const body = response.request().postDataJSON();
@@ -2088,7 +2091,7 @@ async function workflowVersionHistory() {
   owningDraftPath = wf.draftPath;
   const commands = {};
   await page.goto(studio + "/workflows/definitions?definition=" + encodeURIComponent(wf.definitionId));
-  await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+  await expect(saveStatus()).not.toHaveAttribute("data-state", "saving");
   const before = await owner("owner-before", version.path);
   result.ownerBefore = before.receipt;
   const definitionBefore = await owner("definition-before", wf.definitionPath);

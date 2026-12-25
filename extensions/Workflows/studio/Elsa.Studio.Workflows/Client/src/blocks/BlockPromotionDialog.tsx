@@ -193,7 +193,7 @@ export function BlockPromotionDialog(props: BlockPromotionDialogProps) {
       const nodeId = replacementNodeId.current;
       if (!nodeId) return;
       event.preventDefault();
-      if (document.activeElement === document.body) current.current.host.focusReplacement(nodeId);
+      current.current.host.focusReplacement(nodeId);
     }}
     footer={<StudioDialogFooter onCancel={close} cancelLabel={created || publishedVersionId ? "Close" : "Cancel"} cancelDisabled={committing || publicationPending}
       confirmType="button" confirmLabel={creating ? busy === "creating" ? "Creating draft…" : "Create reusable activity draft"

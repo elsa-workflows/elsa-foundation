@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 test("publishes directly without opening the review dialog when the target is clear", async ({ page }) => {
   await page.goto("/?mode=workflow-publish-choice");
 
-  await expectDirectPublication(page, () => choosePublishMode(page, "Publish"));
+  await expectDirectPublication(page, () => page.getByRole("button", { name: "Publish", exact: true }).click());
   const calls = await readApiCalls(page);
   expect(calls.filter(call => call.method === "PUT" && call.path.endsWith("/drafts/draft-browser"))).toHaveLength(1);
   expect(calls.filter(call => call.method === "POST" && call.path.endsWith("/promote"))).toHaveLength(1);
@@ -54,57 +54,26 @@ test("returns focus to Review & publish when Close or Escape dismisses the Publi
   await expect(trigger).toBeFocused();
 });
 
-test("lets Run and Test Run work on the first click after Review & publish", async ({ page }) => {
+test("lets another command work on the first click after Review & publish", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?mode=workflow-publish-choice");
 
   await page.getByRole("button", { name: "Review & publish", exact: true }).click();
   await page.getByRole("dialog", { name: "Publish workflow" }).getByRole("button", { name: "Publish", exact: true }).click();
 
-  const success = page.getByRole("dialog", { name: "Published" });
-  await expect(success).toContainText("Version 2.0.0 is active in default.");
-  await expect(page.getByRole("button", { name: "Close", exact: true })).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: /^Version 2\.0\.0 active in default$/ })).toBeVisible();
-  await expect(page.locator(".wf-dialog-backdrop")).toHaveAttribute("data-pass-through", "");
+  await expect(page.getByRole("dialog", { name: "Published" })).toContainText("Version 2.0.0 is active in default.");
   await expect(page.locator(".wf-dialog-backdrop")).toHaveCSS("pointer-events", "none");
 
-  await page.getByRole("button", { name: "Test Run", exact: true }).click();
+  const testRun = page.getByRole("button", { name: "Test run", exact: true });
+  await testRun.click();
   await expect(page.getByText("Started test-run", { exact: true })).toBeVisible();
-
-  await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.getByText("Started run", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeFocused();
-  await expect(page.getByRole("button", { name: "Review & publish", exact: true })).not.toBeFocused();
-});
-
-test("remembers Publish across reload without starting another publication", async ({ page }) => {
-  await page.goto("/?mode=workflow-publish-choice");
-
-  await expectDirectPublication(page, () => choosePublishMode(page, "Publish"));
-  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
-  const mutationCountBeforeReload = (await readApiCalls(page)).filter(isMutationRequest).length;
-
-  await page.reload();
-
-  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect((await readApiCalls(page)).filter(isMutationRequest)).toHaveLength(0);
-  expect(mutationCountBeforeReload).toBe(3);
-
-  const primary = page.getByRole("button", { name: "Publish", exact: true });
-  await expectDirectPublication(page, () => primary.press("Enter"));
-  await expect(primary).toBeFocused();
-  expect((await readApiCalls(page)).filter(isMutationRequest)).toEqual([
-    { method: "PUT", path: "/design/workflows/drafts/draft-browser" },
-    { method: "POST", path: "/design/workflows/drafts/draft-browser/promote" },
-    { method: "POST", path: "/publishing/workflows/version-2/publish" }
-  ]);
+  await expect(testRun).toBeFocused();
 });
 
 test("falls back to review when the direct publication preflight finds a trigger conflict", async ({ page }) => {
   await page.goto("/?mode=workflow-publish-choice&outcome=conflict");
 
-  await choosePublishMode(page, "Publish");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
 
   const review = page.getByRole("dialog", { name: "Publish workflow" });
   await expect(review).toBeVisible();
@@ -125,7 +94,7 @@ test("falls back to review when the direct publication preflight finds a trigger
 test("recovers a failed direct activation by retrying the retained promoted version", async ({ page }) => {
   await page.goto("/?mode=workflow-publish-choice&outcome=publish-failure");
 
-  await choosePublishMode(page, "Publish");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
 
   const recovery = page.getByRole("dialog", { name: "Couldn’t publish" });
   await expect(recovery).toContainText("Version 2.0.0 was retained. Channel default was not activated.");
@@ -158,19 +127,12 @@ async function expectDirectPublication(page: Page, publish: () => Promise<void>)
 
   try {
     await publish();
-    await expect(page.getByRole("status").filter({ hasText: /^Version 2\.0\.0 active in default$/ })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: /^Version 2\.0\.0 is live$/ })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(await stopWatching.evaluate(finish => finish()), "Direct publish never opens a review dialog").toBe(false);
   } finally {
     await stopWatching.dispose();
   }
-}
-
-async function choosePublishMode(page: Page, label: "Publish" | "Review & publish") {
-  await page.getByRole("button", { name: "Publish options", exact: true }).click();
-  await page.getByRole("menu", { name: "Publish action" })
-    .getByRole("menuitemradio", { name: label, exact: true })
-    .click();
 }
 
 async function readApiCalls(page: Page) {
@@ -179,8 +141,4 @@ async function readApiCalls(page: Page) {
     const separator = line.indexOf(" ");
     return { method: line.slice(0, separator), path: line.slice(separator + 1) };
   });
-}
-
-function isMutationRequest(call: { method: string; path: string }) {
-  return call.method === "PUT" || call.path.endsWith("/promote") || call.path.endsWith("/publish");
 }

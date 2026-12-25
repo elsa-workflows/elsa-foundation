@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import axe from "axe-core";
+import { actionMessage } from "../workflowEditor";
 
 test.use({
   screenshot: "only-on-failure",
@@ -93,7 +94,7 @@ test("duplicate in the real editor undoes in a single step", async ({ page }) =>
   await selectNotifyBuyer(page);
   await expect(page.getByRole("complementary", { name: /inspector/i })).toContainText("write-one");
   await dispatchCanvasShortcut(page, "d");
-  await expect(page.locator(".wf-editor-save-status")).toContainText("Duplicated 1 activity.");
+  await expect(actionMessage(page)).toContainText("Duplicated 1 activity.");
   await expect(page.locator(".wf-canvas .wf-node").filter({ hasText: "Notify buyer (copy)" })).toBeVisible();
   await expect(page.locator(".wf-canvas .wf-node")).toHaveCount(startingCount + 1);
 
@@ -138,11 +139,11 @@ test("Ctrl+D does nothing while the designer code editor is focused", async ({ p
   expect(activeAfterPress.inEditor).toBe(true);
 
   await expect.poll(async () => {
-    const duplicated = (await page.locator(".wf-editor-save-status").textContent())?.includes("Duplicated") === true;
+    const duplicated = (await actionMessage(page).textContent())?.includes("Duplicated") === true;
     return { duplicated, count: await nodes.count() };
   }).toEqual({ duplicated: false, count: startingCount });
   await expect(page.locator(".wf-canvas .wf-node").filter({ hasText: "Notify buyer (copy)" })).toHaveCount(0);
-  await expect(page.locator(".wf-editor-save-status")).not.toContainText("Duplicated");
+  await expect(actionMessage(page)).not.toContainText("Duplicated");
 });
 
 test("activity duplicate menu has no critical or serious automated accessibility violations", async ({ page }) => {

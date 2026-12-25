@@ -18,11 +18,10 @@ import { ActivityDefinitionDiagnosticsPanel } from "../../../extensions/Workflow
 import { ActivityDefinitionTestRunDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionTestRunDialog";
 import { ActivityDefinitionAuthoringTabsHostContext } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionAuthoringTabsHost";
 import { WorkflowLazyBoundary } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/WorkflowLazyBoundary";
-import { WorkflowRuntimePanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorPanels";
-import { WorkflowCanvasToolsHostContext, WorkflowEditorToolbar, WorkflowEditorToolbarFrame } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditorToolbar";
+import { WorkflowCanvasToolsHostContext, WorkflowEditorToolbarFrame } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditorToolbar";
 import { StudioBreadcrumbs } from "@elsa-workflows/studio-ui";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
-import { Download, ListTree, Package, PackageOpen, Play, Sparkles, Upload } from "lucide-react";
+import { ListTree, Package, Play } from "lucide-react";
 import { PanelTabList } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/PanelTabList";
 import { WorkflowDefinitions } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowDefinitions";
 import { useWorkflowDefinitionBrowseSession } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/workflowDefinitionBrowseSession";
@@ -48,8 +47,7 @@ import type {
   ActivityCatalogItem,
   ActivityExecutionStateSummary,
   ActivityNode,
-  WorkflowDraft,
-  WorkflowTestRunView
+  WorkflowDraft
 } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { listActivities, listRecommendedActivityDefinitions, useFullActivityDefinitionVersion } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDesignApi";
 import { runExecutable } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/runtimeApi";
@@ -110,8 +108,7 @@ const activityDefinitionsFixture = searchParams.get("mode") === "activity-defini
 const reusableBoundaryFixture = searchParams.get("mode") === "reusable-boundary";
 const versionChangeFixture = searchParams.get("mode") === "version-change";
 const activityInspectorTabsFixture = searchParams.get("mode") === "activity-inspector-tabs";
-const validationLabelsFixture = searchParams.get("mode") === "validation-labels"
-  || searchParams.get("mode") === "validation-labels-before";
+const validationLabelsFixture = searchParams.get("mode") === "validation-labels";
 const publicationReviewFixture = searchParams.get("mode") === "publication-review";
 const workflowPublishChoiceFixture = searchParams.get("mode") === "workflow-publish-choice";
 const activityGraphAuthoringFixture = searchParams.get("mode") === "activity-definition-graph-authoring";
@@ -138,69 +135,6 @@ const endpointContext = createEndpointContext(window.location.origin);
 const DeferredWorkflowPanel = lazy(() => new Promise<{ default: React.ComponentType }>(resolve => {
   window.setTimeout(() => resolve({ default: () => <section aria-label="Deferred workflow designer">Workflow designer ready</section> }), 3_000);
 }));
-
-function WorkflowToolbarFixture() {
-  const [status, setStatus] = useState("");
-  const [autosave, setAutosave] = useState(true);
-  const [runStatus, setRunStatus] = useState("");
-  const [selectedAction, setSelectedAction] = useState("");
-  const selectAction = (label: string) => () => setSelectedAction(label);
-  return (
-    <main className="wf-editor browser-toolbar-workbench">
-      <WorkflowEditorToolbar
-        name={searchParams.get("name") ?? "Policy Renewal"}
-        status={status}
-        saving={status.startsWith("Autosaving")}
-        busy={false}
-        autosaveEnabled={autosave}
-        onAutosaveChange={setAutosave}
-        canUndo
-        canRedo={false}
-        canAutoLayout
-        onUndo={selectAction("Undo")}
-        onRedo={selectAction("Redo")}
-        onAutoLayout={selectAction("Auto-layout")}
-        onBack={selectAction("Definitions")}
-        onSave={selectAction("Save")}
-        onPublish={mode => selectAction(mode === "publish" ? "Publish" : "Review & publish")()}
-        onRun={selectAction("Test Run")}
-        canRun
-        runTitle="Run a transient test of the current design"
-        moreActions={[
-          { label: "Weaver", actions: [
-            { label: "Review risks", icon: <Sparkles size={15} />, disabled: true, title: "Weaver is unavailable", onSelect: selectAction("Review risks") },
-            { label: "Propose update", icon: <Sparkles size={15} />, onSelect: selectAction("Propose update") }
-          ] },
-          { label: "Import & export", actions: [
-            { label: "Export JSON", icon: <Download size={15} />, onSelect: selectAction("Export JSON") },
-            { label: "Export artifact", icon: <PackageOpen size={15} />, disabled: true, title: "Publish this workflow first", onSelect: selectAction("Export artifact") },
-            { label: "Import BPMN", icon: <Upload size={15} />, onSelect: selectAction("Import BPMN") },
-            { label: "Export BPMN", icon: <Download size={15} />, onSelect: selectAction("Export BPMN") }
-          ] }
-        ]}
-      />
-      {runStatus ? <WorkflowRuntimePanel testRun={toolbarTestRun(runStatus)} onOpenRun={selectAction("Open run")} /> : null}
-      <section className="browser-toolbar-controls" aria-label="Toolbar test controls">
-        <label>Save status<select aria-label="Save status" value={status} onChange={event => setStatus(event.target.value)}>
-          {["", "Autosaving...", "Autosaved", "Saving before review...", "Workflow organization updated", "Published to an unusually long publication channel"].map(value => <option key={value} value={value}>{value || "Empty"}</option>)}
-        </select></label>
-        <label>Test Run status<select aria-label="Test Run status" value={runStatus} onChange={event => setRunStatus(event.target.value)}>
-          {["", "accepted", "rejected", "incidents", "runtime-issue", "stale"].map(value => <option key={value} value={value}>{value || "None"}</option>)}
-        </select></label>
-        <p>Selected action: {selectedAction || "None"}</p>
-      </section>
-    </main>
-  );
-}
-
-function toolbarTestRun(state: string): WorkflowTestRunView {
-  return {
-    testRunId: "toolbar-test-run", definitionId: "toolbar-definition", definitionVersionId: "draft:1",
-    status: state === "rejected" ? "Rejected" : "DispatchAccepted",
-    commandDispatchStatus: state === "runtime-issue" ? "AcceptedButFaulted" : "Accepted",
-    incidentCount: state === "incidents" ? 2 : 0
-  };
-}
 
 function ActivityDefinitionRoutesFixture() {
   setDialogs(dialogs);
@@ -2057,9 +1991,7 @@ async function renderRequestedFixture() {
   }
 
   root.render(
-    searchParams.get("mode") === "workflow-toolbar"
-    ? <WorkflowToolbarFixture />
-    : activityIconsFixture
+    activityIconsFixture
     ? <ActivityIconsFixture />
     : publicationReviewFixture
     ? <PublicationReviewFixture />

@@ -28,9 +28,8 @@ code.
    always-visible widget toolbar is the first thing on screen.
 2. **One primary action per view.** `exists` on list and detail pages as the review rule;
    Designer is an exception (see Layout). One filled (`primary`) action per page header;
-   everything else is `default`, `ghost` or in an overflow menu. The Designer header keeps Save,
-   the filled publication split control (Review & publish by default), and outlined Test Run visible.
-   The adjacent publication menu selects the supported publication mode; it is part of that same action.
+   everything else is `default`, `ghost` or in an overflow menu. The workflow editor keeps Publish (filled)
+   and Test run visible; the menu beside each holds its variants, such as Review & publish and Run live version.
 3. **Tokens only.** Colour, radius, shadow, spacing and type come from `--studio-*` tokens.
    `pnpm lint:css` refuses raw colours, unknown `--studio-*` variables and styles on `.studio-*`
    classes in module CSS (`exists`). The same rules are published for other modules, see
@@ -65,8 +64,8 @@ code.
 | Runs | `exists` for the reference implementation | Workflow names lead, with exact execution, artifact, definition and version IDs available as copyable identifiers. Bulk actions appear only after row selection and preserve the host's permission gates. Detail navigation returns to the validated local list query, including page size and cursor. Loading, empty, unsupported and request-error states stay distinct; failed requests offer Retry. |
 | Designer | `exists` | Palette / canvas / inspector. |
 | Designer tabs | `exists` for inspector / Runtime / Artifacts panel tabs (wrap + `title`, no ellipsis); remaining collapse-to-icon is `target, phase 1` | Tab labels never truncate. The inspector panel tabs wrap and keep a `title` plus keyboard access. Below the width they need they should collapse to icon + tooltip. |
-| Designer header | `exists` | Save, the publication split control and Test Run are all visible. These domain controls do not use `StudioButton`. `WorkflowEditorToolbar` fills the publication action; Test Run uses the surface background with an accent border. |
-| Designer header primary | `exists` | The publication split control is the filled action, defaulting to Review & publish. Save is an icon action and Test Run is outlined. |
+| Designer header | `exists` | The workflow editor uses `StudioEditorPage`: the name, the live version, the save status, Test run and Publish stay at the same place on every tab. Save appears only while something is unsaved. The reusable activity editor still has its own toolbar with Save, the publication split control and Test Run. |
+| Designer header primary | `exists` | Publish is the filled action. While there are issues it opens the issue list instead of publishing. |
 
 ## Executable Inspector activity details
 
@@ -273,7 +272,7 @@ completed actions become toasts.
 | Minimap | `exists` | Designer (`GraphAuthoringCanvas`) shows `MiniMap` only when the graph’s unzoomed bounds exceed the canvas pane. Run / executable canvases still render `MiniMap` unconditionally. |
 | Fit / zoom | `exists` | xyflow `Controls` on the same canvases. First-visit and Auto layout `fitView` clamp `maxZoom` to 1 so small graphs stay at their natural size. |
 | Empty-canvas add | `exists` | `.wf-empty-canvas-add`. |
-| Save-state indicator | `exists` | `.wf-editor-save-status` in the Designer header (pending spinner / saved check). |
+| Save-state indicator | `exists` | The `save` property of `StudioEditorPage` (Saving, Saved with the time, Unsaved changes with Save, Not saved with the reason and Try again). |
 | Duplicate / copy-paste | `exists` | In-workflow only. Ctrl/Cmd+C and Ctrl/Cmd+V copy the selected activities; Duplicate is on the node context menu and Ctrl/Cmd+D. Fresh ids and names, offset position, one undo step, nested containers remapped. Cross-workflow clipboard and graph-editor paste are later slices. |
 | Node toolbar | `target, phase 3` | Hover/selection toolbar on the node (not a permanent chrome bar). |
 

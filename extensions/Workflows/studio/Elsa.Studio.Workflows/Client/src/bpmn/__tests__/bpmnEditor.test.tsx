@@ -32,7 +32,7 @@ async function editor(options: { retained?: boolean; organization?: boolean; han
       context: api.backend, identity: { status: "authenticated", subject: "author", roles: [], permissions: [] }, capabilities, disposed: false,
       pendingWrites: 0, refreshCapabilities: async () => capabilities } satisfies StudioBackendSession });
   }, false, capabilities, {}, options.retained);
-  await vi.waitFor(() => expect(rendered.container.querySelector(".wf-editor-toolbar")).not.toBeNull(), { timeout: 5000 });
+  await vi.waitFor(() => expect(rendered.container.querySelector(".wf-editor [role='tab']")).not.toBeNull(), { timeout: 5000 });
   return { ...rendered, calls };
 }
 
@@ -81,12 +81,12 @@ it("keeps a real BPMN download and routes only its completion to shared notifica
   const download = interceptBpmnDownload();
   try {
     const view = await editor({ handle: async url => url.endsWith("interchange/bpmn/export") ? response({ xml: "<definitions />" }) : undefined });
-    const status = view.container.querySelector(".wf-editor-save-status")?.textContent;
+    const status = view.container.querySelector(".wf-action-message")?.textContent;
     await chooseBpmnExport(view);
     await vi.waitFor(() => expect(view.api.notifications!.notify).toHaveBeenCalledWith({ level: "success", title: "Exported BPMN 2.0 XML." }));
     expect(download.downloads).toEqual(["Hello World.bpmn"]);
     expect(download.create.mock.calls[0][0]).toBeInstanceOf(Blob);
-    expect(view.container.querySelector(".wf-editor-save-status")?.textContent).toBe(status);
+    expect(view.container.querySelector(".wf-action-message")?.textContent).toBe(status);
     await view.unmount();
   } finally { download.restore(); }
 });
@@ -147,16 +147,16 @@ it("copies a real editor error trace through shared notifications and keeps fail
     flushSync(() => node.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     const name = await vi.waitFor(() => { const value = view.container.querySelector<HTMLInputElement>('.wf-inspector-content [aria-label="Name"]'); expect(value).not.toBeNull(); return value!; });
     await fill(name, "Renamed task");
-    flushSync(() => view.container.querySelector<HTMLButtonElement>('[title="Save workflow"]')!.click());
+    flushSync(() => editorButton(view.container, "Save").click());
     const copy = await vi.waitFor(() => { const value = view.container.querySelector<HTMLButtonElement>('[aria-label="Copy trace id"]'); expect(value).not.toBeNull(); return value!; });
     flushSync(() => copy.click());
-    await vi.waitFor(() => expect(view.container.querySelector(".wf-editor-save-status")?.textContent).toBe("Could not copy Trace id."));
+    await vi.waitFor(() => expect(view.container.querySelector(".wf-action-message")?.textContent).toBe("Could not copy Trace id."));
     expect(view.api.notifications!.notify).not.toHaveBeenCalled();
     flushSync(() => copy.click());
     await vi.waitFor(() => expect(view.api.notifications!.notify).toHaveBeenCalledWith({ level: "success", title: "Trace id copied." }));
     expect(writeText).toHaveBeenLastCalledWith("trace-copy-proof");
     expect(view.container.querySelector('[role="alert"]')?.textContent).toContain("Save rejected");
-    expect(view.container.querySelector(".wf-editor-save-status")?.textContent).not.toContain("Trace id copied.");
+    expect(view.container.querySelector(".wf-action-message")?.textContent).not.toContain("Trace id copied.");
   } finally {
     if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard); else Reflect.deleteProperty(navigator, "clipboard");
     await view.unmount();
@@ -187,6 +187,6 @@ it("saves real editor organization through the shared notifier and retains rejec
   await vi.waitFor(() => expect(view.api.notifications!.notify).toHaveBeenCalledWith({ level: "success", title: "Workflow organization updated" }));
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(expect.objectContaining({ definitionIds: ["definition-1"], folderId: "folder-target" }));
-  expect(view.container.querySelector(".wf-editor-save-status")?.textContent).not.toContain("Workflow organization updated");
+  expect(view.container.querySelector(".wf-action-message")?.textContent).not.toContain("Workflow organization updated");
   await view.unmount();
 });

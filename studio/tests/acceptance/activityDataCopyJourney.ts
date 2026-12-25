@@ -5,6 +5,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created, type Node, type State, resolvedFeatureClosure, optionalBackendFeatures, type FeatureFact } from "./activityDataJourneySupport";
 import { studioBackendLink } from "./studioBackendLink";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { actionMessage, closeSidePanels, expectSaved, reviewPublication } from "../workflowEditor";
 
 type Execution = { authoredActivityId: string; activityExecutionId: string; status: string };
 type CopyReceipt = { definitionId: string; operation: string; before: unknown; after: unknown; producerId?: string; consumerId: string };
@@ -116,7 +117,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const [first] = Object.keys(consumers);
     const top = state.rootActivity.structure!.payload.activities!.find(child => nodes(child).some(item => item.nodeId === first))!;
     await s.settleContext(); await page.reload(); await expect(node(top.nodeId)).toBeAttached();
-    await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await expectSaved(page);
   }
   async function outputs(instance: string) {
     return (await s.api<{ outputs: Record<string, { value: unknown; isRedacted: boolean }> }>(instance)).outputs;
@@ -124,7 +125,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
   async function publishRun(created: Created, consumerId: string, producerId: string | undefined, expected: string, originalNeverRuns = false, more: Record<string, string> = {}) {
     await observe(created, { [consumerId]: "Observed", ...more });
     const before = (await s.saved(created)).state;
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
     await review.getByRole("button", { name: "Publish", exact: true }).click();
@@ -236,7 +237,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       expect((await savedNodes(created)).find(item => item.nodeId === duplicatedConsumer.nodeId)).toEqual(duplicatedConsumer);
       const beforePaste = (await s.saved(created)).state;
       await selectPair(); await node("consumer").press("ControlOrMeta+c");
-      if (sequencePairs) await expect(page.locator(".wf-editor-save-status")).toContainText("Copied 2 activities.");
+      if (sequencePairs) await expect(actionMessage(page)).toContainText("Copied 2 activities.");
       await node("consumer").press("ControlOrMeta+v");
       await waitCount(created, 7);
       const pasted = (await savedNodes(created)).slice(5);
@@ -403,11 +404,9 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const source = page.locator(".wf-inspector-content .studio-code-editor-preview code");
     await expect(source).toHaveText("args.customer.customerId");
     const narrow = page.viewportSize()!.width <= 600;
-    if (narrow) await page.getByRole("button", { name: "Maximize inspector panel", exact: true }).click();
-    else { await node(copiedProducer.nodeId).scrollIntoViewIfNeeded(); await expect(node(copiedProducer.nodeId)).toBeInViewport(); }
+    if (!narrow) { await node(copiedProducer.nodeId).scrollIntoViewIfNeeded(); await expect(node(copiedProducer.nodeId)).toBeInViewport(); }
     await expect.poll(() => source.evaluate(code => code.scrollWidth <= code.clientWidth), { message: "Portable source is not truncated" }).toBe(true);
     await capture(page, info, "portable-copied-preserved");
-    if (narrow) await page.getByRole("button", { name: "Restore inspector panel", exact: true }).click();
     const minimal = process.env.UX_ACTIVITY_DATA_COMPOSITION === "minimal";
     if (minimal) {
       const descriptors = await s.api<{ items: { type: string }[] }>("/expressions/descriptors");
@@ -448,7 +447,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     if (valid) {
       // Copy while the source is still editable, and observe the native clipboard status.
       await s.select("consumer"); await s.canvas(); await node("consumer").press("ControlOrMeta+c");
-      await expect(page.locator(".wf-editor-save-status")).toContainText("Copied 1 activity.");
+      await expect(actionMessage(page)).toContainText("Copied 1 activity.");
       const sourceUrl = page.url();
       await publishRun(created, copiedConsumer.nodeId, "producer", "00:00:01");
       const publishedStores = JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),
@@ -459,11 +458,10 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       await s.canvas(); await node("consumer").press("ControlOrMeta+v");
       expect((await s.saved(destination)).state).toEqual(before);
       await expect(page.locator(".wf-sequence-step")).toHaveCount(2);
-      // The refusal is announced in the editor's polite status region as a warning, whole at every width (#4694).
-      const refusal = page.locator(".wf-editor-save-status[role=status]");
+      // The refusal is announced in a polite status region above the canvas, whole at every width (#4694).
+      const refusal = actionMessage(page);
       await expect(refusal).toHaveText("Can't paste an activity from another workflow yet.");
-      await expect(refusal).toHaveAttribute("data-attention", "true");
-      await expect.poll(() => refusal.locator("span").evaluate(text => text.scrollWidth <= text.clientWidth),
+      await expect.poll(() => refusal.evaluate(text => text.scrollWidth <= text.clientWidth),
         { message: "The refusal is not truncated" }).toBe(true);
       boundaries.push({ kind: "resource-local", source: created.definition.id, destination: destination.definition.id,
         sameIds: ["producer", "consumer"], clipboardCleared: true, crossResourceTransfer: "future T034/T035 obligation" });
@@ -473,7 +471,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       if (viewport.width > 1100) {
         for (const width of [1280, 1150, 1024, 768]) {
           await page.setViewportSize({ width, height: viewport.height });
-          await expect.poll(() => refusal.locator("span").evaluate(text => text.scrollWidth <= text.clientWidth),
+          await expect.poll(() => refusal.evaluate(text => text.scrollWidth <= text.clientWidth),
             { message: `The refusal is not truncated at ${width}px` }).toBe(true);
           await expect(page.getByRole("button", { name: "More workflow actions", exact: true })).toBeInViewport({ ratio: 1 });
           await capture(page, info, `foreign-resource-refusal-${width}`);
@@ -492,17 +490,13 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
           await tab.goto(url);
           const consumer = tab.locator('.wf-sequence-step[data-id="consumer"],.wf-canvas .react-flow__node[data-id="consumer"]').first();
           await expect(consumer).toBeAttached();
-          await expect(tab.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
-          if (viewport.width <= 600) for (const label of ["Collapse inspector panel", "Collapse activities panel"]) {
-            const collapse = tab.getByRole("button", { name: label, exact: true });
-            if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
-          }
+          await expectSaved(tab);
+          if (viewport.width <= 600) await closeSidePanels(tab);
           const unchanged = (await s.saved(target)).state;
           await consumer.press("ControlOrMeta+v");
-          const refused = tab.locator(".wf-editor-save-status[role=status]");
+          const refused = actionMessage(tab);
           await expect(refused).toHaveText(expected);
-          await expect(refused).toHaveAttribute("data-attention", "true");
-          await expect.poll(() => refused.locator("span").evaluate(text => text.scrollWidth <= text.clientWidth),
+          await expect.poll(() => refused.evaluate(text => text.scrollWidth <= text.clientWidth),
             { message: `${name}: the refusal is not truncated` }).toBe(true);
           expect((await s.saved(target)).state).toEqual(unchanged);
           await capture(tab, info, name);
@@ -532,35 +526,31 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
         await duplicate.goto(sourceUrl);
         const duplicateConsumer = duplicate.locator('.wf-sequence-step[data-id="consumer"],.wf-canvas .react-flow__node[data-id="consumer"]').first();
         await expect(duplicateConsumer).toBeAttached();
-        await expect(duplicate.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+        await expectSaved(duplicate);
         await expect.poll(() => duplicate.evaluate(key => sessionStorage.getItem(key), tabIdKey), { message: "the duplicate takes its own tab ID" })
           .not.toBe(sharedTabId);
-        if (viewport.width <= 600) for (const label of ["Collapse inspector panel", "Collapse activities panel"]) {
-          const collapse = duplicate.getByRole("button", { name: label, exact: true });
-          if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
-        }
+        if (viewport.width <= 600) await closeSidePanels(duplicate);
         await duplicateConsumer.press("Enter");
         await duplicateConsumer.press("ControlOrMeta+c");
-        await expect(duplicate.locator(".wf-editor-save-status")).toHaveText("Copied 1 activity.");
+        await expect(actionMessage(duplicate)).toHaveText("Copied 1 activity.");
       } finally {
         await duplicate.close();
       }
       expect(duplicateErrors, "page errors in the duplicated tab").toEqual([]);
       await s.settleContext(); await page.goto(sourceUrl);
       await expect(node("consumer")).toBeAttached();
-      await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+      await expectSaved(page);
       expect(await page.evaluate(key => sessionStorage.getItem(key), tabIdKey), "a reload keeps this tab's ID").toBe(sharedTabId);
       const sourceBefore = (await s.saved(created)).state;
       await s.canvas(); await node("consumer").press("ControlOrMeta+v");
-      const duplicateRefusal = page.locator(".wf-editor-save-status[role=status]");
+      const duplicateRefusal = actionMessage(page);
       await expect(duplicateRefusal).toHaveText("Can't paste across browser tabs. Copy the activity here.");
-      await expect(duplicateRefusal).toHaveAttribute("data-attention", "true");
       expect((await s.saved(created)).state).toEqual(sourceBefore);
       await capture(page, info, "duplicate-tab-refusal");
       // The latest copy wins (#6404): this tab copies here, another tab then copies in another workflow, and this tab's
       // older copy no longer pastes; the refusal names the newer copy's workflow.
       await s.select("consumer"); await s.canvas(); await node("consumer").press("ControlOrMeta+c");
-      await expect(page.locator(".wf-editor-save-status")).toHaveText("Copied 1 activity.");
+      await expect(actionMessage(page)).toHaveText("Copied 1 activity.");
       const newer = await page.context().newPage();
       const newerErrors: string[] = [];
       newer.on("pageerror", error => newerErrors.push(error.message));
@@ -569,14 +559,11 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
         await newer.goto(destinationUrl);
         const newerConsumer = newer.locator('.wf-sequence-step[data-id="consumer"],.wf-canvas .react-flow__node[data-id="consumer"]').first();
         await expect(newerConsumer).toBeAttached();
-        await expect(newer.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
-        if (viewport.width <= 600) for (const label of ["Collapse inspector panel", "Collapse activities panel"]) {
-          const collapse = newer.getByRole("button", { name: label, exact: true });
-          if (await collapse.isVisible()) await collapse.click({ timeout: 5_000 }).catch(async error => { if (await collapse.isVisible()) throw error; });
-        }
+        await expectSaved(newer);
+        if (viewport.width <= 600) await closeSidePanels(newer);
         await newerConsumer.press("Enter");
         await newerConsumer.press("ControlOrMeta+c");
-        await expect(newer.locator(".wf-editor-save-status")).toHaveText("Copied 1 activity.");
+        await expect(actionMessage(newer)).toHaveText("Copied 1 activity.");
       } finally {
         await newer.close();
       }
@@ -584,7 +571,6 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const sourceBeforeLatest = (await s.saved(created)).state;
       await s.canvas(); await node("consumer").press("ControlOrMeta+v");
       await expect(duplicateRefusal).toHaveText("Can't paste an activity from another workflow yet.");
-      await expect(duplicateRefusal).toHaveAttribute("data-attention", "true");
       expect((await s.saved(created)).state).toEqual(sourceBeforeLatest);
       await capture(page, info, "latest-copy-wins-refusal");
     } else {
@@ -592,7 +578,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const snapshot = () => JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),
         mainHostData(), created.definition.id, root.nodeId], { encoding: "utf8" }));
       const before = snapshot();
-      await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+      await reviewPublication(page);
       await expect(page.getByRole("alert").filter({ hasText: "Could not prepare a trustworthy publication review" }))
         .toContainText("No version was promoted or published");
       await expect(page.getByRole("dialog", { name: "Publish workflow", exact: true })).toHaveCount(0);

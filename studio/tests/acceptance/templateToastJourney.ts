@@ -1,5 +1,6 @@
 import { expect, type Dialog, type Page, type TestInfo } from "@playwright/test";
 import { readActiveTab, switchToTab } from "../areaNavigation";
+import { closeSidePanels, openInspector, setAutosave } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 // Teardown has its own timeout budget (see test.afterEach in journeys.spec.ts); each call is bounded
@@ -8,10 +9,7 @@ const cleanupRequestTimeout = 15_000;
 export async function templateToastJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   async function revealCanvas() {
     if (!info.project.name.startsWith("narrow")) return;
-    for (const name of ["Collapse activities panel", "Collapse inspector panel"]) {
-      const collapse = page.getByRole("button", { name, exact: true });
-      if (await collapse.isVisible()) await collapse.click();
-    }
+    await closeSidePanels(page);
   }
   const base = process.env.ELSA_WORKBENCH_URL!;
   expect(base, "Owned Workbench URL").toBeTruthy();
@@ -55,16 +53,12 @@ export async function templateToastJourney(page: Page, info: TestInfo, capture: 
   await page.goto(`/workflows/definitions?definition=${submitted.definition.id}&backend=default`);
   const actions = page.getByRole("button", { name: "More workflow actions", exact: true });
   await expect(page.locator('.wf-sequence-step[data-id="message"]')).toBeVisible();
-  await actions.click();
-  const autosave = page.getByRole("menuitemcheckbox", { name: /Autosave/ });
-  if (await autosave.getAttribute("aria-checked") === "true") await autosave.click();
-  await page.keyboard.press("Escape");
+  await setAutosave(page, false);
   await page.locator('.wf-sequence-step[data-id="message"]').press("Enter");
-  const expandInspector = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-  if (info.project.name.startsWith("narrow") && await expandInspector.isVisible()) await expandInspector.press("Enter");
+  if (info.project.name.startsWith("narrow")) await openInspector(page);
   const text = page.getByRole("textbox", { name: "Text", exact: true });
   await expect(text).toBeVisible(); await text.fill("Unsaved template text"); await text.press("Tab");
-  await actions.click(); await page.getByRole("menuitem", { name: "Save as template", exact: true }).click();
+  await actions.click(); await page.getByRole("menuitem", { name: "Save as template…", exact: true }).click();
   let dialog = page.getByRole("dialog", { name: "Save as template", exact: true });
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0); await expect(actions).toBeFocused();
@@ -75,7 +69,7 @@ export async function templateToastJourney(page: Page, info: TestInfo, capture: 
   await actions.press("Enter");
   await expect(page.getByRole("menu", { name: "More workflow actions", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitemcheckbox", { name: /Autosave/ })).toBeFocused();
-  const saveAsTemplate = page.getByRole("menuitem", { name: "Save as template", exact: true });
+  const saveAsTemplate = page.getByRole("menuitem", { name: "Save as template…", exact: true });
   await page.keyboard.press("ArrowDown");
   await expect(saveAsTemplate).toBeFocused();
   await page.keyboard.press("Enter");

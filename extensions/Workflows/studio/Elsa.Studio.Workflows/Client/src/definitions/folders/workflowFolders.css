@@ -1,8 +1,3 @@
-.wf-actions button[aria-disabled="true"] {
-  cursor: not-allowed;
-  opacity: 0.62;
-}
-
 .wf-folder-deletion-dialog .wf-folder-mutation-content {
   overflow: auto;
 }

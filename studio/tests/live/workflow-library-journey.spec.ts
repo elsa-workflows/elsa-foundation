@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { reviewPublication } from "../workflowEditor";
 import { signIn } from "./support/journey";
 
 // Run the first journey, restart the same owned Workbench/Studio pair, then run the
@@ -50,8 +51,7 @@ test("organizes and queries a real workflow through folders, tags, publication, 
 
   // An empty Sequence is deliberately triggerless. Its publication must still enter
   // the authority-backed Published query without manufacturing a trigger or tag.
-  await page.getByRole("button", { name: "Publish options", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Review & publish", exact: true }).click();
+  await reviewPublication(page);
   const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
   await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
   await review.getByRole("button", { name: "Publish", exact: true }).click();

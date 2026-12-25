@@ -22,6 +22,8 @@ export interface StudioEditorTabbedPanel {
 export interface StudioEditorWorkspaceHandle {
   /** For a selection with the pointer. A phone shows the right panel; a wider window leaves a collapsed one alone. */
   revealInspector(): void;
+  /** For news in the right panel, such as a test run that started. Opens the panel, also a collapsed one, and leaves the focus where it is. */
+  openInspector(): void;
   /** For a selection with the keyboard, or from a list of issues. Opens the right panel and moves the focus to its first field, or to the first invalid one. */
   focusInspector(): void;
   /** Closes the sheet on a phone and restores a maximized panel, such as after the user chose what to add. */
@@ -76,6 +78,10 @@ export function StudioEditorWorkspace({ ref, storageId, palette, inspector, canv
   };
   useImperativeHandle(ref, () => ({
     revealInspector: () => openSheet("inspector"),
+    openInspector: () => {
+      openSheet("inspector");
+      setInspectorCollapsed(false);
+    },
     focusInspector: () => {
       openSheet("inspector");
       setInspectorCollapsed(false);

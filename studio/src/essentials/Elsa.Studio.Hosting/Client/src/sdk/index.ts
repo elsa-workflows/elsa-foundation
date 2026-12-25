@@ -483,7 +483,6 @@ export interface StudioPanelContribution extends StudioBackendAwareContribution 
   component: ComponentType;
 }
 
-export type StudioWorkflowDesignerPanelSide = "left" | "right";
 export type StudioGraphAuthoringResourceKind = "workflow-definition" | "activity-definition-graph";
 
 export interface StudioWorkflowDesignerPanelProps<TContext = unknown> {
@@ -493,7 +492,6 @@ export interface StudioWorkflowDesignerPanelProps<TContext = unknown> {
 export interface StudioWorkflowDesignerPanelContribution<TContext = unknown> {
   id: string;
   title: string;
-  side: StudioWorkflowDesignerPanelSide;
   order?: number;
   /**
    * Resource hosts this panel supports. Omission preserves the pre-existing workflow-only contract;

@@ -1,5 +1,6 @@
 import type { HTMLAttributes, ReactNode, RefObject } from "react";
-import { Background, Controls, ReactFlow, type Node, type ReactFlowProps } from "@xyflow/react";
+import { Network } from "lucide-react";
+import { Background, ControlButton, Controls, ReactFlow, type Node, type ReactFlowProps } from "@xyflow/react";
 import { GraphOverflowMiniMap } from "./GraphOverflowMiniMap";
 import type { WorkflowEdge, WorkflowNodeAvailabilityLookup } from "../editor/editorTypes";
 import type { WorkflowNodeData } from "../workflow-model/workflowAdapter";
@@ -27,6 +28,8 @@ export interface GraphAuthoringCanvasProps {
   availabilityLookup?: WorkflowNodeAvailabilityLookup | null;
   slotNavigation?: WorkflowSlotNavigation | null;
   collectionAction?: CollectionSlotAction | null;
+  /** Arranges the activities. Leave it out for a canvas that can't be arranged. */
+  onAutoLayout?(): void;
   overlays?: ReactNode;
 }
 
@@ -44,6 +47,7 @@ export function GraphAuthoringCanvas({
   availabilityLookup = null,
   slotNavigation = null,
   collectionAction = null,
+  onAutoLayout,
   overlays
 }: GraphAuthoringCanvasProps) {
   const className = ["wf-canvas", canvasProps?.className].filter(Boolean).join(" ");
@@ -69,7 +73,9 @@ export function GraphAuthoringCanvas({
                 {...reactFlowProps}
               >
                 <Background gap={18} size={1} />
-                <Controls />
+                <Controls orientation="horizontal" showInteractive={false}>
+                  {onAutoLayout ? <ControlButton onClick={onAutoLayout} aria-label="Auto-layout" title="Arrange the activities"><Network aria-hidden="true" /></ControlButton> : null}
+                </Controls>
                 <RetainFlowViewport />
                 <GraphOverflowMiniMap />
               </ReactFlow>

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created } from "./activityDataJourneySupport";
+import { expectSaved } from "../workflowEditor";
 
 type Parameter = { kind: string; [key: string]: unknown };
 type Definition = { language: string; source: string; resultType: { alias: string; collectionKind?: string }; parameters: Record<string, Parameter>;
@@ -50,7 +51,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   const source = async () => { const stored = (await s.stored(created))?.value; return typeof stored === "string" ? stored : (stored as Definition).source; };
   async function settled(expected: string) {
     await expect.poll(source).toBe(expected);
-    await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await expectSaved(page);
   }
   async function openChooser() {
     await button().press("Enter");

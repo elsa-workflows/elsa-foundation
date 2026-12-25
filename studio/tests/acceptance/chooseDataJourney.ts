@@ -3,6 +3,7 @@ import { errors, expect, type Locator, type Page, type TestInfo } from "@playwri
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { expectSaved, openInspector, reviewPublication } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
@@ -93,10 +94,10 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
     await expect(consumer).toBeAttached();
     // Phone authoring starts with the canvas; explicitly open the selected activity's details.
     await consumer.press("Enter");
-    if (page.viewportSize()!.width <= 600) await page.getByRole("button", { name: "Expand inspector panel", exact: true }).click();
+    if (page.viewportSize()!.width <= 600) await openInspector(page);
     await expect(page.locator(".wf-inspector-context h3")).toHaveText("Observe Text");
     // A freshly loaded draft may autosave its normalized form; let that settle so the chooser answers the saved draft.
-    await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await expectSaved(page);
   }
   // The chooser keeps its list while it asks about a newer revision; capture only the settled answer.
   async function settledCapture(name: string) {
@@ -186,7 +187,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   await expect(trigger()).toBeFocused();
   await expect(reference()).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Text expression syntax: (?!Activity output)/ })).toBeVisible();
-  await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expectSaved(page);
   expect(await storedText(loop.draftId)).toBeNull();
 
   // Keyboard-only choice, then Replace and Clear, with focus kept on the row's controls.
@@ -237,7 +238,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   await activityDataCapabilityControl(page, info, capture, registerCleanup);
 
   async function publishAndRun(definitionId: string) {
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     const publish = review.getByRole("button", { name: "Publish", exact: true });
     await expect(publish).toBeEnabled({ timeout: 60_000 });

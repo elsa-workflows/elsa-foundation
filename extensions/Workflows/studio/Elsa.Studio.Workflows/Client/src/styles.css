@@ -258,8 +258,7 @@
 .wf-page-header,
 .wf-toolbar,
 .wf-editor-top,
-.wf-breadcrumb,
-.wf-validation {
+.wf-breadcrumb {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -317,7 +316,6 @@
   white-space: nowrap;
 }
 
-.wf-actions,
 .wf-editor-actions {
   display: flex;
   align-items: center;
@@ -325,7 +323,6 @@
   margin-left: auto;
 }
 
-.wf-actions button:where(:not(.studio-button, .studio-icon-button)),
 .wf-toolbar button:where(:not(.studio-button, .studio-icon-button)),
 .wf-editor-actions button:where(:not(.studio-button, .studio-icon-button)),
 .wf-link-button:where(:not(.studio-button)) {
@@ -355,7 +352,6 @@
 }
 
 /* Shared buttons own their hover recipe, including the primary foreground/background pair. */
-.wf-actions button:where(:not(.studio-button, .studio-icon-button)):hover,
 .wf-toolbar button:where(:not(.studio-button, .studio-icon-button)):hover,
 .wf-editor-actions button:where(:not(.studio-button, .studio-icon-button)):hover,
 .wf-link-button:where(:not(.studio-button)):hover {
@@ -500,14 +496,6 @@
   background: var(--wf-panel-muted);
   color: var(--wf-muted-text);
 }
-
-.wf-page .wf-empty.wf-editor-empty {
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.wf-editor-empty > p { margin: 0; }
 
 .wf-alert-detailed {
   align-items: flex-start;
@@ -3267,20 +3255,6 @@
   font-size: var(--studio-label-size);
 }
 
-.wf-validation {
-  min-height: 34px;
-  flex: 0 0 auto;
-  border-top: 1px solid var(--wf-border);
-  border-bottom: 0;
-  color: var(--wf-warning-text);
-  font-size: var(--studio-label-size);
-  padding: 0 12px;
-}
-
-.wf-validation.ok {
-  color: var(--studio-success-fg);
-}
-
 .wf-editor .react-flow__attribution a,
 .wf-page .react-flow__attribution a,
 .wf-tokens .react-flow__attribution a {
@@ -3302,7 +3276,7 @@
   padding: 12px 12px 10px;
 }
 
-.wf-inspector .wf-inspector-context > dl {
+.wf-inspector-content .wf-inspector-context > dl {
   margin: 0;
 }
 
@@ -3436,24 +3410,23 @@
   margin: 0;
 }
 
-.wf-inspector > .wf-muted,
-.wf-workbench-panel-content > .wf-muted {
+.wf-inspector > .wf-muted {
   margin: 0;
   padding: 12px;
 }
 
-.wf-inspector h3 {
+:is(.wf-inspector, :where(.wf-editor [data-studio-side-panel="inspector"] > .studio-editor-panel-content)) h3 {
   margin: 0;
   font-size: var(--studio-section-title-size);
 }
 
-.wf-inspector dl {
+:is(.wf-inspector, :where(.wf-editor [data-studio-side-panel="inspector"] > .studio-editor-panel-content)) dl {
   display: grid;
   gap: 5px;
   margin: 0 0 16px;
 }
 
-.wf-inspector dt {
+:is(.wf-inspector, :where(.wf-editor [data-studio-side-panel="inspector"] > .studio-editor-panel-content)) dt {
   color: var(--wf-muted-text);
   font-size: var(--studio-label-size);
   font-weight: var(--wf-label-weight, 600);
@@ -3461,7 +3434,7 @@
   letter-spacing: var(--wf-label-tracking, 0);
 }
 
-.wf-inspector dd {
+:is(.wf-inspector, :where(.wf-editor [data-studio-side-panel="inspector"] > .studio-editor-panel-content)) dd {
   margin: 0;
   overflow-wrap: anywhere;
   font-size: var(--studio-label-size);

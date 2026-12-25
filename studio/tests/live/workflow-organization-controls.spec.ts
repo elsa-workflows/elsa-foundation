@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { reviewPublication } from "../workflowEditor";
 import { signIn } from "./support/journey";
 
 // Uses actual independently configured hosts, never page.route API mocks. Run phase "disable",
@@ -168,8 +169,7 @@ test("reviewed organization availability preserves the actual library across dis
       state: authoring.draft.state, layout: authoring.draft.layout, activityPresentation: authoring.draft.activityPresentation
     })).status).toBe(200);
     await page.getByRole("link", { name: definition.name, exact: true }).click();
-    await page.getByRole("button", { name: "Publish options", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
     await expect(review.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
     await review.getByRole("button", { name: "Publish", exact: true }).click();

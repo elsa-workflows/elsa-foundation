@@ -13,13 +13,12 @@ import { historyCaptureDelayMs, autosaveDelayMs } from "../constants";
 
 vi.mock("../../workflow-model/workflowDesignApi", async importOriginal => ({ ...await importOriginal<typeof import("../../workflow-model/workflowDesignApi")>(), updateDraft: vi.fn() }));
 const context = { baseUrl: "https://owned-persistence.example/", http: {} } as unknown as StudioEndpointContext;
-const noop = () => {};
 let doc: WorkflowDocumentApi, history: ReturnType<typeof useDraftHistory>, persistence: ReturnType<typeof useWorkflowPersistence>;
 let root: Root, container: HTMLDivElement;
 function Probe() {
   doc = useWorkflowDocument();
   history = useDraftHistory({ draft: doc.state.draft, restoreDraft: snapshot => doc.editDraft(() => snapshot) });
-  persistence = useWorkflowPersistence({ context, draft: doc.state.draft, editDraft: doc.editDraft, onSaveReconciled: history.acceptSavedDraft, setStatus: noop, setError: noop });
+  persistence = useWorkflowPersistence({ context, draft: doc.state.draft, editDraft: doc.editDraft, onSaveReconciled: history.acceptSavedDraft });
   return null;
 }
 function baseline(): WorkflowDraft {
@@ -52,7 +51,7 @@ afterEach(() => { flushSync(() => root.unmount()); container.remove(); vi.clearA
 it.each([false, true])("save normalization is not another Undo entry (capture already fired: %s)", async captured => {
   extract();
   if (captured) await vi.advanceTimersByTimeAsync(historyCaptureDelayMs + 1);
-  await persistence.saveDraft(doc.state.draft!, "Saved"); await settle();
+  await persistence.saveDraft(doc.state.draft!); await settle();
   expect(firstStep()).toBe("block");
   expect(doc.state.draft!.activityPresentation).toEqual([{ nodeId: "block", displayName: "Prepare shipment" }]);
   flushSync(() => history.undo());
@@ -72,7 +71,7 @@ it("a stale save response cannot replace a newer edit or rebase its history", as
   const extracted = structuredClone(doc.state.draft!);
   let acknowledge!: (saved: WorkflowDraft) => void;
   vi.mocked(updateDraft).mockImplementationOnce(() => new Promise(resolve => { acknowledge = resolve; }));
-  const saving = persistence.saveDraft(extracted, "Saved"); await Promise.resolve(); await Promise.resolve();
+  const saving = persistence.saveDraft(extracted); await Promise.resolve(); await Promise.resolve();
   flushSync(() => doc.editDraft(({ draft }) => ({ ...draft!, activityPresentation: [{ nodeId: "block", displayName: "Later name" }], layout: [{ nodeId: "block", x: 50, y: 60 }] })));
   await vi.advanceTimersByTimeAsync(historyCaptureDelayMs + 1);
   acknowledge(serverCopy(extracted)); await saving; flushSync(() => {});
@@ -85,7 +84,7 @@ it("a stale save response cannot replace a newer edit or rebase its history", as
 
 it("a validation-only save response does not add an author edit", async () => {
   vi.mocked(updateDraft).mockImplementationOnce(async (_context, draft) => ({ ...serverCopy(draft), validationErrors: [{ type: "test-warning", message: "Review this draft", severity: "Warning" }] }));
-  await persistence.saveDraft(doc.state.draft!, "Saved"); await settle();
+  await persistence.saveDraft(doc.state.draft!); await settle();
   expect(doc.state.draft!.validationErrors[0].message).toBe("Review this draft");
   expect(history.canUndoNow).toBe(false);
 });
@@ -93,11 +92,11 @@ it("a validation-only save response does not add an author edit", async () => {
 it("two queued acknowledgements of one snapshot do not create another edit", async () => {
   extract(); await vi.advanceTimersByTimeAsync(historyCaptureDelayMs + 1);
   const snapshot = doc.state.draft!;
-  await Promise.all([persistence.saveDraft(snapshot, "Saved"), persistence.saveDraft(snapshot, "Saved")]);
+  await Promise.all([persistence.saveDraft(snapshot), persistence.saveDraft(snapshot)]);
   await settle();
   flushSync(() => history.undo()); expect(firstStep()).toBe("child");
   const undone = doc.state.draft!;
-  await Promise.all([persistence.saveDraft(undone, "Autosaved"), persistence.saveDraft(undone, "Saved")]);
+  await Promise.all([persistence.saveDraft(undone, { automatic: true }), persistence.saveDraft(undone)]);
   await settle(); expect(history.canRedoNow).toBe(true);
   flushSync(() => history.redo()); expect(firstStep()).toBe("block");
 });

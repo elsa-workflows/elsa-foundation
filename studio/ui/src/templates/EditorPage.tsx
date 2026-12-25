@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, Redo2, RefreshCw, TriangleAlert, Undo2 } from "lucide-react";
 import { formatStudioDateParts, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { OverflowMenu, StudioSplitButton } from "../disclosure/OverflowMenu";
@@ -18,8 +18,8 @@ export type StudioEditorSaveState =
   | { state: "saved"; at?: string }
   /** Nothing saves these changes by itself. Leave out `onSave` when they can't be saved yet. */
   | { state: "unsaved"; onSave?(): void }
-  /** `message` says why, in words for the user. */
-  | { state: "failed"; message: string; onRetry(): void }
+  /** `message` says why, in words for the user. `detail` follows below it, such as a trace id to pass on to support. Leave out `onRetry` when a save can't start now. */
+  | { state: "failed"; message: string; detail?: React.ReactNode; onRetry?(): void }
   /** Someone else saved the item since it was opened. */
   | { state: "conflict"; onReload(): void };
 
@@ -29,8 +29,17 @@ export interface StudioEditorIssue {
   message: string;
   /** Without a tone it is an error. A warning is listed after the errors and does not stop the primary action. */
   tone?: "warning";
-  /** Brings the user to the place of the problem. */
-  onSelect(): void;
+  /** Where the problem is and what to try, in a line below the message. */
+  detail?: string;
+  /** Brings the user to the place of the problem. Leave it out when there is no such place. */
+  onSelect?(): void;
+  /** Corrects the problem at once, such as "Set as start". */
+  fix?: { label: string; onFix(): void };
+}
+
+export interface StudioEditorPageHandle {
+  /** Opens the list of issues and moves the focus to it, such as after the server refused to publish. */
+  showIssues(): void;
 }
 
 export interface StudioEditorAction {
@@ -60,6 +69,7 @@ export interface StudioEditorView {
 }
 
 export interface StudioEditorPageProps {
+  ref?: React.Ref<StudioEditorPageHandle>;
   title: string;
   /** Lower-case name of what is being edited, such as "form". The page words its states with it. */
   subject: string;
@@ -97,7 +107,7 @@ export interface StudioEditorPageProps {
  * the title row, the save status, the tabs, the list of issues, and the loading and error states.
  */
 export function StudioEditorPage({
-  title, subject, breadcrumbs, status, live, save, primaryAction, secondaryAction, history, menu = [], loading = false, error, onRetry, notice, views = [], activeView, onSelectView, issues, checking = false
+  ref, title, subject, breadcrumbs, status, live, save, primaryAction, secondaryAction, history, menu = [], loading = false, error, onRetry, notice, views = [], activeView, onSelectView, issues, checking = false
 }: StudioEditorPageProps) {
   const titleId = useId();
   const tabsId = useId();
@@ -112,10 +122,16 @@ export function StudioEditorPage({
 
   const errors = issues?.filter(issue => !issue.tone) ?? [];
   const warnings = issues?.filter(issue => issue.tone) ?? [];
-  const showIssues = () => {
+  const [focusRequest, requestFocus] = useState(0);
+  const showIssues = useCallback(() => {
     setIssuesOpen(true);
-    requestAnimationFrame(() => issueList.current?.querySelector("button")?.focus());
-  };
+    requestFocus(count => count + 1);
+  }, []);
+  // After the list is on the page. The first issue can be one that leads nowhere.
+  useEffect(() => {
+    if (focusRequest) (issueList.current?.querySelector<HTMLElement>("li:first-child > button") ?? issueList.current)?.focus();
+  }, [focusRequest]);
+  useImperativeHandle(ref, () => ({ showIssues }), [showIssues]);
   const publishing = primaryAction && errors.length ? {
     ...primaryAction, disabledReason: undefined, onAction: showIssues,
     options: primaryAction.options?.map(item => "type" in item ? item : { ...item, onSelect: showIssues })
@@ -155,7 +171,7 @@ export function StudioEditorPage({
           ariaLabel={`${title} views`} baseId={tabsId} compact />
         {/* Below the tabs, so that a message that appears doesn't move a tab away under the pointer. */}
         {save?.state === "failed" ? <StudioAlert tone="danger"><div className="studio-page-alert">
-          <span>Your changes could not be saved. {save.message}</span><StudioButton onClick={save.onRetry}>Try again</StudioButton>
+          <div><span>Your changes could not be saved. {save.message}</span>{save.detail}</div>{save.onRetry ? <StudioButton onClick={save.onRetry}>Try again</StudioButton> : null}
         </div></StudioAlert> : null}
         {save?.state === "conflict" ? <StudioAlert tone="danger"><div className="studio-page-alert">
           <span>Someone else changed this {subject}. Reload it to continue. Your unsaved changes will be lost.</span><StudioButton onClick={save.onReload}>Reload</StudioButton>
@@ -170,8 +186,8 @@ export function StudioEditorPage({
           event.currentTarget.querySelector<HTMLElement>("[aria-expanded]")?.focus();
         }}>
           {issues.length ? <>
-            {issuesOpen ? <ul ref={issueList} aria-label="Issues">
-              {[...errors, ...warnings].map(issue => <li key={issue.id} data-tone={issue.tone ?? "danger"}><button type="button" onClick={issue.onSelect}>{issue.message}</button></li>)}
+            {issuesOpen ? <ul ref={issueList} tabIndex={-1} aria-label="Issues">
+              {[...errors, ...warnings].map(issue => <Issue key={issue.id} {...issue} />)}
             </ul> : null}
             <button type="button" aria-expanded={issuesOpen} data-tone={errors.length ? "danger" : "warning"} onClick={() => setIssuesOpen(open => !open)}>
               {errors.length ? <CircleAlert size={16} aria-hidden="true" /> : <TriangleAlert size={16} aria-hidden="true" />}
@@ -182,6 +198,14 @@ export function StudioEditorPage({
         </footer> : null}
       </div>}
   </StudioPage>;
+}
+
+function Issue({ message, tone, detail, onSelect, fix }: StudioEditorIssue) {
+  const text = <><span>{message}</span>{detail ? <small>{detail}</small> : null}</>;
+  return <li data-tone={tone ?? "danger"}>
+    {onSelect ? <button type="button" onClick={onSelect}>{text}</button> : <div>{text}</div>}
+    {fix ? <StudioButton size="sm" onClick={fix.onFix}>{fix.label}</StudioButton> : null}
+  </li>;
 }
 
 function count(items: number, noun: string) {

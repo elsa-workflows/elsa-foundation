@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { focusFallbacks } from "../../shared/focusFallbacks";
 
 export type ExecutionFocusOperation = { token: unknown; isCurrent(): boolean; isReady?(): boolean; signal?: AbortSignal };
 export type ExecutionFocusIntent = {
@@ -12,6 +13,7 @@ export type ExecutionFocusIntent = {
   from?: string;
   origin: HTMLElement | null;
   operationToken: unknown;
+  unmoved: ReadonlySet<EventTarget | null>;
   isCurrent(): boolean;
   disposeAbort?: () => void;
 };
@@ -30,7 +32,7 @@ export function useExecutionFocusRequest(): ExecutionFocusRequest {
   useEffect(() => {
     const laterFocus = (event: FocusEvent) => {
       const intent = request.intent;
-      if (intent && event.target !== intent.origin && event.target !== document.body) clearExecutionFocus(request, intent);
+      if (intent && !intent.unmoved.has(event.target)) clearExecutionFocus(request, intent);
     };
     document.addEventListener("focusin", laterFocus);
     return () => { clearExecutionFocus(request); document.removeEventListener("focusin", laterFocus); };
@@ -43,7 +45,7 @@ export function requestExecutionFocus(request: ExecutionFocusRequest, targetId: 
   clearExecutionFocus(request);
   if (!targetId) return;
   request.current = targetId;
-  request.intent = { ...details, targetId, ownerBound: false, selectionStarted: false, isReady: () => false, operationToken: operation?.token, isCurrent: operation?.isCurrent ?? (() => true) };
+  request.intent = { ...details, unmoved: focusFallbacks(details.origin), targetId, ownerBound: false, selectionStarted: false, isReady: () => false, operationToken: operation?.token, isCurrent: operation?.isCurrent ?? (() => true) };
 }
 
 /** Call before the existing owner selection callback, then bind its newly started operation. */

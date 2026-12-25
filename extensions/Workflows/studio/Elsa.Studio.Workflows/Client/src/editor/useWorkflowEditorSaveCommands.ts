@@ -19,18 +19,17 @@ type SaveOptions = { lineage?: Iterable<string> };
  * (spec 1193 FR-010). The version change is refused while a pinned test-run snapshot is shown.
  */
 export function useWorkflowEditorSaveCommands({ draft, canEdit, lineage, saveDraft, loadDraft, save, flushDefinitionMeta, onBack,
-  setAutosavePaused, setError, setStatus, setNavigationPending, recommendation }: {
+  setAutosavePaused, setError, setNavigationPending, recommendation }: {
   draft: WorkflowDraft | null;
   canEdit(): boolean;
   lineage(): Iterable<string>;
-  saveDraft(draft: WorkflowDraft, savedStatus: string, options?: SaveOptions): Promise<WorkflowDraft>;
+  saveDraft(draft: WorkflowDraft, options?: SaveOptions): Promise<WorkflowDraft>;
   loadDraft(draft: WorkflowDraft): void;
   save(options?: SaveOptions): Promise<void>;
   flushDefinitionMeta(): Promise<boolean>;
   onBack(): void;
   setAutosavePaused(paused: boolean): void;
   setError(value: string): void;
-  setStatus(value: string): void;
   setNavigationPending(pending: boolean): void;
   recommendation?: RecommendedActivityDefinition | null;
 }) {
@@ -52,7 +51,7 @@ export function useWorkflowEditorSaveCommands({ draft, canEdit, lineage, saveDra
     const next = planActivityVersionChange(draft, request, canEdit());
     // `next` derives from the live editable draft, so it carries the live history line, captured with it.
     const line = [...lineage()];
-    const saved = await saveDraft(next, "Activity version changed", { lineage: line });
+    const saved = await saveDraft(next, { lineage: line });
     const savedOccurrence = findActivityOccurrence(saved.state.rootActivity, request.precondition.occurrenceId);
     if (!savedOccurrence || savedOccurrence.activityVersionId !== request.targetVersionId) {
       throw new Error("The server did not confirm the reviewed exact version change.");
@@ -72,11 +71,10 @@ export function useWorkflowEditorSaveCommands({ draft, canEdit, lineage, saveDra
   const saveAndGoBack = useCallback((snapshot: WorkflowDraft) => {
     const line = [...lineage()];
     setNavigationPending(true);
-    setStatus("Saving…");
     void flushDefinitionMeta().then(async saved => {
-      if (saved) { await saveDraft(snapshot, "Saved", { lineage: line }); onBack(); }
+      if (saved) { await saveDraft(snapshot, { lineage: line }); onBack(); }
     }).catch(() => undefined).finally(() => setNavigationPending(false));
-  }, [flushDefinitionMeta, lineage, onBack, saveDraft, setNavigationPending, setStatus]);
+  }, [flushDefinitionMeta, lineage, onBack, saveDraft, setNavigationPending]);
 
   return { versionChange, openVersionChange, cancelVersionChange, applyVersionChange, saveFromToolbar, saveAndGoBack };
 }

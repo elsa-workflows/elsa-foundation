@@ -139,7 +139,7 @@ test("the workflow editor docks its steps beside the inspector and fits a phone"
   const step = page.getByRole("button", { name: "1. Notify buyer", exact: true });
   await step.click();
   const stepBounds = (await step.boundingBox())!;
-  const inspector = (await page.locator(".wf-inspector").boundingBox())!;
+  const inspector = (await page.getByRole("complementary", { name: "Inspector", exact: true }).boundingBox())!;
   expect(stepBounds.x + stepBounds.width).toBeLessThanOrEqual(inspector.x + 1);
   await page.setViewportSize({ width: 390, height: 960 });
   await expect(page.getByRole("list", { name: "Sequence steps" })).toBeVisible();
