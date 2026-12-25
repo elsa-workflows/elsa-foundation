@@ -79,7 +79,9 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
 
         var mode = ReadMode(retained.Mode);
         var hasNoIncident = HasNoIncident(executable, status, retained);
-        if (retained.Variables is not { } committed || ReadProtection(executable) is not { } protection) return new(mode, null, hasNoIncident);
+        // A faulted Ephemeral run is saved without its values.
+        if (mode == PersistenceMode.Ephemeral && status == ActorStatus.Faulted && run.Header.TestStart is null ||
+            retained.Variables is not { } committed || ReadProtection(executable) is not { } protection) return new(mode, null, hasNoIncident);
 
         var variables = new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal);
         foreach (var declaration in executable.WorkflowVariables)

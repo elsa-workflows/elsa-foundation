@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.KernelHost;
+using Kernel.Foundation.Hosting;
 using Kernel.Native;
 using Kernel.WorkflowActor;
 using Elsa.Activities;
@@ -44,8 +45,9 @@ internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.
             var start = NativeExecutionModel.Start(slot.Workflow.Id, slot.RequestStartMode, null, node,
                 input is null ? null : JsonNode.Parse(input), slot.DefinitionId)
                 with { ExecutableSelection = slot.Workflow.ExecutableSelection };
-            target = new Contract.Target.Start(slot.RequestPublication is { } publication
-                ? WorkflowActor.StartPublished(start, publication) : WorkflowActor.Start(start));
+            var spec = slot.RequestPublication is { } publication ? WorkflowActor.StartPublished(start, publication) : WorkflowActor.Start(start);
+            if (spec.Ephemeral) return await RequestInMemoryAsync(slot, spec, options, cancellationToken);
+            target = new Contract.Target.Start(spec);
             kind = Contract.Kinds.Start;
             input = null;
         }
@@ -68,6 +70,38 @@ internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.
         return DescribeReply(reply);
     }
 
+    private async ValueTask<EventReply> RequestInMemoryAsync(KernelServedSlot slot, Contract.StartSpec start, RequestOptions options,
+        CancellationToken cancellationToken)
+    {
+        if (!await runtime.IsCurrentAsync(slot, cancellationToken)) return new(EventReplyStatus.NoReceiver);
+        if (options.StartWithoutReply)
+        {
+            // The run outlives this request. A start that no owner took is known at once.
+            var run = runtime.StartInlinePublishedAsync(options.EventId, start, slot.Workflow, CancellationToken.None).AsTask();
+            return run.IsCompleted && await run is { Disposition: InlineStartDisposition.Unavailable or InlineStartDisposition.Refused } refused
+                ? DescribeUnanswered(refused) : new(EventReplyStatus.Accepted);
+        }
+        var held = await runtime.StartInlineHeldPublishedAsync(options.EventId, start, slot.Workflow, options.Deadline, cancellationToken);
+        return held.Reply is { } reply ? DescribeReply(reply with { Actor = held.Start.Actor }) : DescribeUnanswered(held.Start);
+    }
+
+    private static EventReply DescribeUnanswered(InlineStartOutcome outcome) => outcome.Disposition switch
+    {
+        InlineStartDisposition.Unavailable => Refused(outcome.RefusalReason ?? Contract.RefusalReason.NodeBusy,
+            outcome.RetryAfter ?? TimeSpan.FromSeconds(1), runId: null),
+        InlineStartDisposition.Refused => Refused(outcome.RefusalReason, outcome.RetryAfter, runId: null),
+        InlineStartDisposition.Volatile => new(EventReplyStatus.Ended, RunStatus: DescribeStatus(outcome.Status)),
+        _ => new(EventReplyStatus.HostLost, RunId: outcome.Actor?.Id)
+    };
+
+    private static EventRunStatus? DescribeStatus(Contract.ActorStatus? status) => status switch
+    {
+        Contract.ActorStatus.Finished => EventRunStatus.Finished,
+        Contract.ActorStatus.Faulted => EventRunStatus.Faulted,
+        Contract.ActorStatus.Cancelled => EventRunStatus.Cancelled,
+        _ => null
+    };
+
     internal static EventReply DescribeReply(Contract.Reply reply)
     {
         var runId = reply.Actor?.Id;
@@ -87,13 +121,7 @@ internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.
         if (reply.RefusalReason is { } refusal)
             return Refused(refusal, reply.RetryAfter, runId);
 
-        var status = reply.Status switch
-        {
-            Contract.ActorStatus.Finished => EventRunStatus.Finished,
-            Contract.ActorStatus.Faulted => EventRunStatus.Faulted,
-            Contract.ActorStatus.Cancelled => EventRunStatus.Cancelled,
-            _ => (EventRunStatus?)null
-        };
+        var status = DescribeStatus(reply.Status);
         return reply.Channel is not null && status != EventRunStatus.Faulted
             ? new(EventReplyStatus.Replied, JsonSerializer.SerializeToElement(reply.Item), runId)
             : new(EventReplyStatus.Ended, RunId: runId, RunStatus: status);

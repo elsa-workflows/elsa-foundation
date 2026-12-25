@@ -625,7 +625,7 @@ public sealed class KernelInstalledEventStartsTests
                     var unsupported = await PublishAsync(services, ephemeral, 0, null);
                     Assert.False(unsupported.Succeeded);
                     Assert.Null(unsupported.Slot.ActiveActivationId);
-                    Assert.Contains("Balanced or Durable persistence", unsupported.Failure!.Message, StringComparison.Ordinal);
+                    Assert.Contains("persistence mode to Balanced or Durable", unsupported.Failure!.Message, StringComparison.Ordinal);
                     foreach (var emitter in new[] { producer, nextProducer, wrongName })
                         Assert.True((await PublishAsync(services, emitter, 0, null)).Succeeded);
                     await ExecuteAsync(firstApp, producer);
@@ -1400,7 +1400,7 @@ public sealed class KernelInstalledEventStartsTests
                 services.AddSingleton<IWorkflowExecutableStartPolicy, FixturePolicy>();
                 services.AddSingleton<IWellKnownTypeRegistry, FixtureTypes>();
                 KernelRuntimeFixture.Add(services, provider, runtime);
-                services.Replace(ServiceDescriptor.Singleton(new KernelDefaultPersistenceMode(gate.DefaultMode)));
+                services.Replace(ServiceDescriptor.Singleton<IRuntimePersistenceModeResolver>(new KernelPersistenceModeResolver(gate.DefaultMode)));
                 services.AddPublishingEntityFrameworkCore(new() { Provider = provider, ConnectionString = runtime });
                 services.AddScoped<PublicationActivator>();
                 services.AddScoped<UnpublishPublicationSlotRequestHandler>();

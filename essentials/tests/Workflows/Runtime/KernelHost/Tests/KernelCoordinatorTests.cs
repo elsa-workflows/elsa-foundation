@@ -319,12 +319,13 @@ public sealed class KernelCoordinatorTests
         /// <summary>Another coordinator over these stores and this host's serving state, as a second shell composes one.</summary>
         public KernelActivationCoordinator NewCoordinator(IWorkflowActivationSwitch activationSwitch, IScheduleActors? schedules = null,
             KernelServing? serving = null, Elsa.Activities.IActivityRegistry? activityRegistry = null, bool useStandaloneMapper = false,
-            IReadOnlyList<Elsa.Activities.ITriggerIndex>? triggerIndexes = null) =>
+            IReadOnlyList<Elsa.Activities.ITriggerIndex>? triggerIndexes = null, PersistenceMode defaultMode = PersistenceMode.Balanced) =>
             new(Authority, activationSwitch, References,
                 new WorkflowExecutableRootWriteLeaseManager(Executables, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), Clock),
                 Executables, Bindings, serving ?? Serving, schedules ?? Schedules, Clock, RecurringSchedules, _channels, [Observer])
             {
                 TriggerIndexes = triggerIndexes ?? [],
+                PersistenceModes = new KernelPersistenceModeResolver(defaultMode),
                 ActivityRegistry = useStandaloneMapper ? null : activityRegistry ?? FixtureActivityRegistry((serving ?? Serving).Capabilities,
                     additional: _installed)
             };
@@ -394,6 +395,26 @@ public sealed class KernelCoordinatorTests
         Assert.Equal("schedule:ticks:tick", scheduleKey);
         Assert.Equal(RuntimeKernelScheduleOccurrence.ReservationKey(scheduleKey), claim.StimulusHash);
         Assert.Empty(await host.Bindings.ListAllByStimulusAsync(claim.StimulusType, claim.StimulusHash));
+    }
+
+    [Theory]
+    [InlineData(PersistenceMode.Ephemeral, PersistenceMode.Balanced)]
+    [InlineData(null, PersistenceMode.Ephemeral)]
+    public async Task A_schedule_that_starts_an_Ephemeral_workflow_is_refused_and_keeps_the_served_version(PersistenceMode? chosen, PersistenceMode hostDefault)
+    {
+        using var host = new Host();
+        var served = await host.ActivateAsync(ExecutableOf("ticks@1", "ticks", HttpWorkflow("ticks", "ok")), "ticks-1");
+        var ticks = Ticks("ticks@2");
+        var ephemeral = new WorkflowExecutable(ticks.Identity, ticks.RootActivity, ticks.ResumeTargets, ticks.CreatedAt, ticks.CompatibilityMetadata,
+            ticks.InputContract, ticks.Dependencies, ticks.RuntimeRequirements, ticks.StorageDriverRequirements, ticks.IncidentStrategy, chosen);
+
+        var refused = await host.ActivateAsync(ephemeral, "ticks-2", coordinator: host.NewCoordinator(host.Switch, defaultMode: hostDefault));
+
+        Assert.Equal(WorkflowActivationOutcome.Failed, refused.Outcome);
+        Assert.Contains(NativeMappingRefusedException.PersistenceModeUnsupported, refused.Diagnostic, StringComparison.Ordinal);
+        Assert.Contains("tick", refused.Diagnostic, StringComparison.Ordinal);
+        Assert.Equal(served.Slot.ActiveActivationId, refused.Slot.ActiveActivationId);
+        Assert.Empty(host.Schedules.Calls);
     }
 
     [Fact]

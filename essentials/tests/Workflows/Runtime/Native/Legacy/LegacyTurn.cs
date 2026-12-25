@@ -34,7 +34,7 @@ internal sealed class LegacyTurn : INativeTurn
     public string OperationOrigin => CreationProtocol.Origin(Actor.Id, _turn.Instance.Creation);
     public long Now => _turn.Now;
     public long StepTime => Now;
-    public NativeState State => (NativeState)_turn.State;
+    public NativeState State { get => (NativeState)_turn.State; set => _turn.State = value; }
     public object? Memory { get; set; }
     public object? Ambient => _turn.Ambient;
     public IReceiptClock Clock { get; }

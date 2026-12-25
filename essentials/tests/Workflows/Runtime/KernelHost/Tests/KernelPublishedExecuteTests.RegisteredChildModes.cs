@@ -319,8 +319,5 @@ public sealed partial class KernelPublishedExecuteTests
     {
         public PersistenceMode Resolve(WorkflowExecutable executable) =>
             executable.PersistenceMode ?? (executable.Identity.ArtifactId == "child-resolver" ? PersistenceMode.Durable : PersistenceMode.Balanced);
-
-        public ValueTask<ResolvedPersistenceMode> ResolveAsync(WorkflowExecutionCommandEnvelope envelope, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("The kernel resolves the mode from the executable at start.");
     }
 }

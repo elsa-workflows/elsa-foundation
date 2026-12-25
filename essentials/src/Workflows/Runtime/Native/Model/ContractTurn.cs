@@ -27,7 +27,7 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
             : null;
     public long Now => turn.Now;
     public long StepTime => stepClock is null ? Now : Now + (long)stepClock.GetElapsedTime(_startedAt).TotalMilliseconds;
-    public NativeState State => (NativeState)turn.State;
+    public NativeState State { get => (NativeState)turn.State; set => turn.State = value; }
     public object? Memory { get => turn.Memory; set => turn.Memory = value; }
     public object? Ambient => turn.Ambient;
     public IReadOnlyList<Contract.Message> Items => turn.Inbox;
