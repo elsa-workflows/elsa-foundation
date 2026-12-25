@@ -4,7 +4,7 @@ By default anyone who can reach the server can call the HTTP Endpoint of a publi
 
 | Setting | Who may call |
 |---|---|
-| **Authorize** | Every caller that is signed in, or that meets the host's own default policy |
+| **Authorize** | Every caller that is signed in. If the host has set its own default authorization policy, the caller must meet that too. |
 | **Policy** | Signed-in callers that meet the named authorization policy |
 
 A policy protects the endpoint on its own, also when **Authorize** is off. Both settings are fixed at publish and cannot be expressions.
