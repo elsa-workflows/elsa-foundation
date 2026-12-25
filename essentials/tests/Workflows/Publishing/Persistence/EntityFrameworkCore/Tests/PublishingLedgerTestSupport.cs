@@ -139,11 +139,12 @@ internal sealed class RefuseSaveInterceptor(Func<DbContext, bool> refuse, Func<E
 /// <summary>
 /// Runs <paramref name="interleave"/> once, before the first query that reads <paramref name="table"/>, on any
 /// provider's identifier quoting (Npgsql leaves lower-case names bare), so a competing commit lands between
-/// two reads of the code under test.
+/// two reads of the code under test. With <paramref name="filteredOn"/>, only a query that compares that column counts.
 /// </summary>
-internal sealed class BeforeFirstReadInterceptor(string table, Func<Task> interleave) : DbCommandInterceptor
+internal sealed class BeforeFirstReadInterceptor(string table, Func<Task> interleave, string? filteredOn = null) : DbCommandInterceptor
 {
     private readonly Regex source = new($"FROM\\s+[\"\\[`]?{Regex.Escape(table)}[\"\\]`]?(\\s|$)", RegexOptions.CultureInvariant);
+    private readonly Regex filter = new(filteredOn is null ? "" : $"{Regex.Escape(filteredOn)}[\"\\]`]?\\s*=", RegexOptions.CultureInvariant);
     private int remaining = 1;
 
     public bool Fired => remaining == 0;
@@ -154,7 +155,7 @@ internal sealed class BeforeFirstReadInterceptor(string table, Func<Task> interl
         InterceptionResult<DbDataReader> result,
         CancellationToken cancellationToken = default)
     {
-        if (source.IsMatch(command.CommandText) && Interlocked.Exchange(ref remaining, 0) == 1)
+        if (source.IsMatch(command.CommandText) && filter.IsMatch(command.CommandText) && Interlocked.Exchange(ref remaining, 0) == 1)
             await interleave();
         return result;
     }

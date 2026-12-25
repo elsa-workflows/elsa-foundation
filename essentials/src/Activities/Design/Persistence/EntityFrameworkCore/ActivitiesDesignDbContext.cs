@@ -303,9 +303,14 @@ public abstract class ActivitiesDesignDbContext(DbContextOptions options) : DbCo
         ? ActivityDefinitions
         : ActivityDefinitions.Where(x => x.TenantId == null || x.TenantId == tenantId);
 
+    /// <summary>Refuses a type key that another activity has. <paramref name="definition"/> itself may be stored already: another host can commit it at any moment.</summary>
     internal async Task EnsureTypeKeyIsFreeAsync(ActivityDefinition definition, CancellationToken cancellationToken)
     {
-        if (await DefinitionsSharingTypeKeysWith(definition.TenantId).AnyAsync(x => x.ActivityTypeKey == definition.ActivityTypeKey, cancellationToken))
+        var tenantKey = NormalizeTenantKey(definition.TenantId);
+        var idHash = ComputeIdentityHash(definition.Id);
+        var others = DefinitionsSharingTypeKeysWith(definition.TenantId)
+            .Where(x => EF.Property<string>(x, "TenantScopeKey") != tenantKey || EF.Property<string>(x, "IdIdentityHash") != idHash);
+        if (await others.AnyAsync(x => x.ActivityTypeKey == definition.ActivityTypeKey, cancellationToken))
             throw new ActivityTypeKeyTakenException(definition.ActivityTypeKey);
     }
 

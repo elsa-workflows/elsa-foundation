@@ -31,7 +31,7 @@ public sealed class Elsa3TopLevelReturnTests
         var result = await ConvertTextAsync(expression);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        var value = await PortableJavaScript.EvaluateAsync(ReadExpression(Input(Node(result.Value!.State, "node"), "text")), undefinedAsNull: result.Value.State.StrategyOptions!.NullHandling!.UndefinedAsNull);
+        var value = await PortableJavaScript.EvaluateAsync(ReadExpression(Input(Node(result.Value!.State, "node"), "Body")), undefinedAsNull: result.Value.State.StrategyOptions!.NullHandling!.UndefinedAsNull);
         Assert.Equal(expected, value.GetRawText());
     }
 
@@ -41,7 +41,7 @@ public sealed class Elsa3TopLevelReturnTests
         var result = await ConvertTextAsync("if (false) { return 1 }\n40 + 2");
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Equal("(function () {\nif (false) { return 1 }\nreturn 40 + 2\n})()", Source(Input(Node(result.Value!.State, "node"), "text")));
+        Assert.Equal("(function () {\nif (false) { return 1 }\nreturn 40 + 2\n})()", Source(Input(Node(result.Value!.State, "node"), "Body")));
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class Elsa3TopLevelReturnTests
         var result = await ConvertTextAsync("return { name: getVariable('o').name }");
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        var expression = ReadExpression(Input(Node(result.Value!.State, "node"), "text"));
+        var expression = ReadExpression(Input(Node(result.Value!.State, "node"), "Body"));
         var value = await PortableJavaScript.EvaluateAsync(expression, new Dictionary<string, JsonElement>
         {
             ["o"] = JsonSerializer.SerializeToElement(new { name = "Ada" }),
@@ -88,7 +88,7 @@ public sealed class Elsa3TopLevelReturnTests
         var result = await ConvertTextAsync("[1, 2].map(function (x) { return x * 2 })[1]");
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Equal("[1, 2].map(function (x) { return x * 2 })[1]", Source(Input(Node(result.Value!.State, "node"), "text")));
+        Assert.Equal("[1, 2].map(function (x) { return x * 2 })[1]", Source(Input(Node(result.Value!.State, "node"), "Body")));
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed class Elsa3TopLevelReturnTests
         .Deserialize<ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!;
 
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertTextAsync(string expression) =>
-        ConvertAsync(Sequence("root", Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", expression)))),
+        ConvertAsync(Sequence("root", Activity("node", "Elsa.WriteHttpResponse", ("content", Expression("JavaScript", expression, "Object")))),
             new Elsa3Variable { Id = "o", Name = "o", TypeName = "Object" });
 
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Elsa3Activity root, params Elsa3Variable[] variables) =>

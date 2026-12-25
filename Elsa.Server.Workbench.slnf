@@ -35,8 +35,6 @@
       "essentials/src/Api/Capabilities/Core/Elsa.Api.Capabilities.Core.csproj",
       "essentials/src/Api/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj",
       "essentials/src/Attention/Core/Elsa.Attention.Core.csproj",
-      "essentials/src/Caching/Core/Elsa.Caching.Core.csproj",
-      "essentials/src/Caching/Memory/Elsa.Caching.Memory.csproj",
       "essentials/src/Cluster/Core/Elsa.Cluster.Core.csproj",
       "essentials/src/Cluster/EntityFrameworkCore/Elsa.Cluster.EntityFrameworkCore.csproj",
       "essentials/src/Cluster/InProcess/Elsa.Cluster.InProcess.csproj",

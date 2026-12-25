@@ -1,7 +1,6 @@
 using System.Data.Common;
 using System.Text.Json;
 using Elsa.ActorFoundation.Hosting;
-using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Persistence.Core.Extensions;
@@ -256,7 +255,6 @@ public sealed class KernelShellHeldExecutableTests
             var services = new ServiceCollection();
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
             services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
-            services.Configure<WorkflowExecutableGarbageCollectionOptions>(options => options.ArtifactCreationGracePeriod = TimeSpan.Zero);
             KernelRuntimeFixture.Add(services, provider, runtime);
             if (provider == "PostgreSql")
                 services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(sourceReads));

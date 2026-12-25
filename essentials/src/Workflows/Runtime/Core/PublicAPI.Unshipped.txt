@@ -150,10 +150,6 @@ Elsa.Workflows.Runtime.Core.Exceptions.WorkflowExecutableSourceReadException.Wor
 Elsa.Workflows.Runtime.Core.Exceptions.WorkflowExecutableSourceReadException.ArtifactId.get -> string!
 Elsa.Workflows.Runtime.Core.Exceptions.WorkflowExecutableSourceReadException.RequiredScope.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableReferenceScope
 Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions
-Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.ArtifactCreationGracePeriod.get -> System.TimeSpan
-Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.ArtifactCreationGracePeriod.set -> void
-Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.DeletionGuardTimeout.get -> System.TimeSpan
-Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.DeletionGuardTimeout.set -> void
 Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.RootWriteLeaseDuration.get -> System.TimeSpan
 Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.RootWriteLeaseDuration.set -> void
 Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.WorkflowExecutableGarbageCollectionOptions() -> void
@@ -2435,6 +2431,8 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.SlotName.get -> string
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.SlotName.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.Source.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSource?
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.Source.init -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.UnpublishedActivationId.get -> string?
+Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.UnpublishedActivationId.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.UpdatedAt.get -> System.DateTimeOffset
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.UpdatedAt.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot.WorkflowActivationSlot(string! SlotId, string! WorkflowDefinitionId, string! SlotName, string? ActiveActivationId, Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSource? Source, long Revision, System.DateTimeOffset UpdatedAt) -> void

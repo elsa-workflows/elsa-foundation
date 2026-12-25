@@ -45,6 +45,24 @@ public sealed partial class HostImageDockerfileTests
         Assert.Matches(AptInstallsTini(), commands);
     }
 
+    /// <summary>A source folder that is deleted or moved while its COPY line stays breaks the image, which no pull request builds.</summary>
+    [Theory]
+    [InlineData("server/apps/Elsa.Workbench.Host/Dockerfile")]
+    [InlineData("server/apps/Elsa.Foundation.Host/Dockerfile")]
+    [InlineData("studio/src/apps/Elsa.Studio.Workbench.Host/Dockerfile")]
+    [InlineData("studio/src/apps/Elsa.Studio.Foundation.Host/Dockerfile")]
+    public void Every_repository_path_an_image_copies_exists(string dockerfile)
+    {
+        var sources = ReadLines(dockerfile)
+            .Where(line => line.StartsWith("COPY ", StringComparison.Ordinal) && !line.Contains(" --from=", StringComparison.Ordinal))
+            .SelectMany(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..^1])
+            .Where(source => !source.StartsWith("--", StringComparison.Ordinal) && !source.Contains('*'))
+            .ToArray();
+
+        Assert.NotEmpty(sources);
+        Assert.DoesNotContain(sources, source => !Path.Exists(Path.Join(RepositoryRoot.Path, source)));
+    }
+
     /// <summary>The Studio images copy the projects they need by name, so a project that moves has to move in the Dockerfile too.</summary>
     [Theory]
     [InlineData("Elsa.Studio.Workbench.Host")]

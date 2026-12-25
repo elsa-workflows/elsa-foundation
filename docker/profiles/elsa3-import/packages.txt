@@ -14,7 +14,6 @@ Elsa.Activities.Runtime.Hosting
 Elsa.Activities.Scheduling
 Elsa.Activities.Sequence
 Elsa.Api.Capabilities
-Elsa.Caching.Memory
 Elsa.Events
 Elsa.Expressions
 Elsa.Expressions.Api

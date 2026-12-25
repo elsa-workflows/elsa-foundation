@@ -226,13 +226,27 @@ function Invoke-Artifact {
 # Observability: fetch instance detail (instance + activity executions + incidents).
 function Get-WorkflowInstance {
     param([Parameter(Mandatory)] $Ctx, [Parameter(Mandatory)][string] $ExecutionId)
-    Invoke-RestMethod "$($Ctx.BaseUrl)/runtime/workflows/instances/$ExecutionId" -WebSession $Ctx.Session
+    $url = "$($Ctx.BaseUrl)/runtime/workflows/instances/$ExecutionId"
+    $detail = Invoke-RestMethod $url -WebSession $Ctx.Session
+    if ($detail.activitiesDeferred) {
+        # The page opens at the tail and its cursor leads towards the start; pages can overlap.
+        $byPosition = @{}
+        $cursor = ''
+        do {
+            $page = Invoke-RestMethod "$url/activity-executions?limit=50$cursor" -WebSession $Ctx.Session
+            foreach ($entry in $page.items) { $byPosition[[int]$entry.position] = $entry.execution }
+            $cursor = "&cursor=$([Uri]::EscapeDataString([string]$page.previousCursor))"
+        } while ($page.previousCursor)
+        $detail.activities = @($byPosition.Keys | Sort-Object | ForEach-Object { $byPosition[$_] })
+        $detail.activitiesDeferred = $false
+    }
+    $detail
 }
 
 # Poll instance detail until the run reaches a terminal status (or timeout). Execution is async,
 # so callers should wait before asserting on the result.
 function Wait-WorkflowInstance {
-    param([Parameter(Mandatory)] $Ctx, [Parameter(Mandatory)][string] $ExecutionId, [int] $TimeoutSeconds = 15, [switch] $AwaitAdmission)
+    param([Parameter(Mandatory)] $Ctx, [Parameter(Mandatory)][string] $ExecutionId, [int] $TimeoutSeconds = 15)
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     $observed = $false
     $status = $null
@@ -241,8 +255,8 @@ function Wait-WorkflowInstance {
         try {
             $inst = Get-WorkflowInstance -Ctx $Ctx -ExecutionId $ExecutionId
         } catch {
-            if (-not $AwaitAdmission -or $observed -or [int]$_.Exception.Response.StatusCode -ne 404 -or
-                (Get-Date) -ge $deadline) { throw }
+            # An accepted run can be asked for before its first commit.
+            if ($observed -or [int]$_.Exception.Response.StatusCode -ne 404 -or (Get-Date) -ge $deadline) { throw }
             continue
         }
         $observed = $true
@@ -255,7 +269,7 @@ function Wait-WorkflowInstance {
 function Show-WorkflowInstance {
     param([Parameter(Mandatory)] $Instance)
     $i = $Instance.instance
-    Write-Host ("  instance   : status={0}  activities={1}  incidents={2}" -f $i.status, $i.activityCount, $i.incidentCount)
+    Write-Host ("  instance   : status={0}  activities={1}  incidents={2}" -f $i.status, @($Instance.activities).Count, @($Instance.incidents).Count)
     foreach ($a in ($Instance.activities | Sort-Object startedAt)) {
         $outcomes = if ($a.outcomeNames) { " -> " + ($a.outcomeNames -join ",") } else { "" }
         Write-Host ("    - {0,-14} [{1}] {2}{3}" -f $a.executableNodeId, $a.status, ($a.activityType -replace '^.*\.', ''), $outcomes)
@@ -264,4 +278,34 @@ function Show-WorkflowInstance {
         Write-Host "  incidents  :" -ForegroundColor Yellow
         $Instance.incidents | ForEach-Object { Write-Host ("    ! {0}" -f ($_ | ConvertTo-Json -Compress)) -ForegroundColor Yellow }
     }
+}
+
+# The value of a workflow output, by name in any casing.
+function Get-WorkflowOutput {
+    param([Parameter(Mandatory)] $Instance, [Parameter(Mandatory)][string] $Name)
+    ($Instance.outputs.PSObject.Properties | Where-Object { $_.Name -ieq $Name } | Select-Object -First 1).Value.value
+}
+
+# Fails the script when the condition does not hold.
+function Assert-That {
+    param([Parameter(Mandatory)][string] $Label, [Parameter(Mandatory)][bool] $Condition, [string] $Detail = '')
+    if (-not $Condition) { throw "FAIL $Label $Detail" }
+    Write-Host "  OK   $Label" -ForegroundColor Green
+}
+
+# The run completed without incidents, and exactly these nodes ran, each to completion. Name a node once per execution.
+function Assert-RunCompleted {
+    param([Parameter(Mandatory)] $Instance, [Parameter(Mandatory)][string[]] $Nodes)
+    Assert-That 'the run completed' ($Instance.instance.status -eq 'Completed') "status = $($Instance.instance.status)"
+    Assert-That 'the run has no incidents' (@($Instance.incidents).Count -eq 0)
+    $ran = @($Instance.activities | ForEach-Object { "$($_.executableNodeId):$($_.status)" } | Sort-Object) -join ' '
+    $expected = @($Nodes | ForEach-Object { "${_}:Completed" } | Sort-Object) -join ' '
+    Assert-That "ran $($Nodes -join ', ')" ($ran -ceq $expected) "ran = $ran"
+}
+
+# The lines a script's workflow printed: those of Expected in the server's log after the given line, in order, once each.
+function Assert-ServerPrinted {
+    param([Parameter(Mandatory)][string] $Path, [int] $AfterLine, [Parameter(Mandatory)][string[]] $Expected)
+    $printed = @(Get-Content -LiteralPath $Path | Select-Object -Skip $AfterLine | Where-Object { $_ -cin $Expected })
+    Assert-That 'the server printed the expected lines in order' (($printed -join "`n") -ceq ($Expected -join "`n")) "printed = $($printed -join ' | ')"
 }

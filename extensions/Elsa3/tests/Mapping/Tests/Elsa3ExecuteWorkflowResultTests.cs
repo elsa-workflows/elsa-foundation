@@ -268,7 +268,7 @@ public sealed class Elsa3ExecuteWorkflowResultTests
     [InlineData("{{ Variables.Credit.Output }}", "{{ variables.Credit }}")]
     public async Task A_liquid_output_read_becomes_the_variable(string read, string expected)
     {
-        var result = await ConvertAsync(Sequence("root", Execute(), Activity("node", "Elsa.WriteLine", ("text", Expression("Liquid", read)))), Credit);
+        var result = await ConvertAsync(Sequence("root", Execute(), Activity("node", "Elsa.WriteHttpResponse", ("content", Expression("Liquid", read, "Object")))), Credit);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.Equal(expected, ReadExpression(result).Source);
@@ -371,7 +371,7 @@ public sealed class Elsa3ExecuteWorkflowResultTests
     [InlineData("{{ Output.execute }}")]
     public async Task Another_liquid_read_is_refused(string read)
     {
-        var result = await ConvertAsync(Sequence("root", Execute(), Activity("node", "Elsa.WriteLine", ("text", Expression("Liquid", read)))), Credit);
+        var result = await ConvertAsync(Sequence("root", Execute(), Activity("node", "Elsa.WriteHttpResponse", ("content", Expression("Liquid", read, "Object")))), Credit);
 
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
     }
@@ -456,7 +456,7 @@ public sealed class Elsa3ExecuteWorkflowResultTests
         Activity("execute", "Elsa.ExecuteWorkflow", ("workflowDefinitionId", Literal("child")), ("result", Captured("credit")));
 
     private static Elsa3Activity Write(string script) =>
-        Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", script)));
+        Activity("node", "Elsa.WriteHttpResponse", ("content", Expression("JavaScript", script, "Object")));
 
     private static Elsa3Activity Script(string body) =>
         Activity("other", "Elsa.RunJavaScript", ("script", Literal(body)));
@@ -474,7 +474,7 @@ public sealed class Elsa3ExecuteWorkflowResultTests
     }
 
     private static ExpressionDefinition ReadExpression(Elsa3MigrationResult<Elsa3ConvertedDefinition> result) =>
-        ExpressionOf(Input(Node(result.Value!.State, "node"), "text"));
+        ExpressionOf(Input(Node(result.Value!.State, "node"), "Body"));
 
     private static ExpressionDefinition ExpressionOf(ArgumentState argument) =>
         (argument.Value.Value is JsonElement element ? element : JsonSerializer.SerializeToElement(argument.Value.Value))
