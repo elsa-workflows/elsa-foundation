@@ -36,7 +36,6 @@
   /* Toggle-switch thumb. A near-white constant (not a raw #fff) that stays lighter than both
      the off track (--wf-muted-text) and the on track (--wf-accent) in light AND dark mode,
      where the former literal #fff had no theme-aware token backing it. */
-  --wf-switch-knob: oklch(0.99 0 0);
 
   /* Shared control and panel radii. */
   --wf-radius-sm: var(--studio-radius-sm);
