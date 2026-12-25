@@ -35,7 +35,7 @@ export async function activationStrategyJourney(page: Page, info: TestInfo, capt
   const strategy = page.getByRole("combobox", { name: "Activation strategy", exact: true });
   const showProperties = async () => {
     await page.goto(editor);
-    await page.getByRole("tablist", { name: "Editor view tabs", exact: true }).getByRole("tab", { name: "Properties", exact: true }).click();
+    await page.getByRole("tab", { name: "Properties", exact: true }).click();
   };
   await showProperties();
   await expect(strategy.locator("option")).toHaveText(["Always start", "Singleton", "Correlated singleton", "Correlation"]);
@@ -56,7 +56,8 @@ export async function activationStrategyJourney(page: Page, info: TestInfo, capt
   await page.goto(editor);
   const start = async () => {
     const starting = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/execute"));
-    await page.getByRole("button", { name: "Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test run options", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^Run live version/ }).click();
     return await starting;
   };
   const { workflowExecutionId: active } = await (await start()).json() as { workflowExecutionId: string };
