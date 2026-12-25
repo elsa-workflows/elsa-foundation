@@ -25,7 +25,6 @@ internal static class PrivateKindsChecks
             await Refused(() => store.AcceptAsync(new KeyRequest("known", "command", kind)).AsTask(), $"legacy keyed add rejects {kind}");
             await Refused(() => Task.FromResult(store.AdmitFoundationKey("scope", "known", "command", kind, null, null, null, null)), $"bound keyed add rejects {kind}");
             await Refused(() => Task.FromResult(turn.Send(new InstanceRef(actor), kind)), $"turn send rejects {kind}");
-            await Refused(() => Task.FromResult(turn.SendFromReceivedAddress(actor, new(actor), kind, null)), $"turn send from a received address rejects {kind}");
             await Refused(() => { turn.Add(message); return Task.CompletedTask; }, $"composed turn send rejects {kind}");
 
             var composed = new TurnCommit(actor, null, null, [], [], [message], [], [], null);

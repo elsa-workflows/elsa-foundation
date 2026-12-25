@@ -1,20 +1,13 @@
+using Kernel.Durable;
 using Kernel.Runtime;
 
-namespace Kernel.Durable;
+namespace Kernel.Foundation.InMemory;
 
-/// <summary>Dispatch by the stored model key (or the start when creating the row).
-/// Existing models and addresses keep their meaning under the host's default actor type.</summary>
+/// <summary>Lets a check run several actor types in one worker: dispatch by the stored model key, or by the start when
+/// the turn creates the row. Any other model goes to the fallback type.</summary>
 public sealed class ActorTypeRouter(IActorType fallback, IReadOnlyDictionary<string, IActorType> types) : IActorType
 {
     private IActorType For(string? model) => model is not null && types.TryGetValue(model, out var type) ? type : fallback;
-
-    public string? SelfReference(Delivery delivery)
-    {
-        if (fallback.SelfReference(delivery) is { } address) return address;
-        foreach (var type in types.Values)
-            if (type.SelfReference(delivery) is { } reference) return reference;
-        return null;
-    }
 
     public bool SupportsFoundationOperator(InstanceRow? row) => For(row?.Model).SupportsFoundationOperator(row);
     bool IActorType.AcceptsFoundationOperator(InstanceRow? row, Message message) => For(row?.Model).AcceptsFoundationOperator(row, message);
