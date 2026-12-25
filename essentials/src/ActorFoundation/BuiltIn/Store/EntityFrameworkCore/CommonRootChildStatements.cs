@@ -42,14 +42,14 @@ internal abstract class CommonRootChildStatements : RootChildStatements
     {
         var target = notice.Target;
         FormattableString insert = $"""
-            INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration"/*seq-column*/)
+            INSERT INTO "elsa_engine_message" ("Id","InboxScope","Target","Partition","Kind","Due","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration"/*seq-column*/)
             SELECT {notice.InboxKey.Id}, {InboxKey.FoundationOccurrenceScope}, b."Actor", b."Partition", {Kinds.ChildFinished}, 0,
                 {stored}, {notice.Sender}, false, 0, 0, 0, 0/*seq*/
-            FROM "FoundationRootBirths" b
-            JOIN "Instances" i ON i."Partition" = b."Partition" AND i."Id" = b."Actor" AND i."FoundationReference" = b."Reference"
+            FROM "elsa_engine_root" b
+            JOIN "elsa_engine_actor" i ON i."Partition" = b."Partition" AND i."Id" = b."Actor" AND i."Reference" = b."Reference"
             WHERE b."Tenant" = {tenant} AND b."Actor" = {target.Id} AND b."Partition" = {target.Partition}
                 AND b."Creation" = {notice.TargetCreation} AND NOT i."Retired"
-                AND (i."FoundationTerminalRevision" IS NULL OR i."Children" IS NOT NULL AND {final})
+                AND (i."TerminalRevision" IS NULL OR i."Children" IS NOT NULL AND {final})
             """;
         return db.Database.ExecuteSqlInterpolatedAsync(Dialect(insert), token);
     }
@@ -58,7 +58,7 @@ internal abstract class CommonRootChildStatements : RootChildStatements
         string? jobs, CancellationToken token)
     {
         FormattableString insert = (FormattableString)$"""
-            INSERT INTO "FoundationRootChildCascades" ("Reference", "Revision", "Cursor", "Children", "Jobs")
+            INSERT INTO "elsa_engine_child_cascade" ("Reference", "Revision", "Cursor", "Children", "Jobs")
             VALUES ({reference}, {revision}, {cursor}, {children}/*json-cast*/, {jobs}/*json-cast*/)
             """;
         return db.Database.ExecuteSqlInterpolatedAsync(Dialect(insert), token);
@@ -67,7 +67,7 @@ internal abstract class CommonRootChildStatements : RootChildStatements
     internal override Task<int> EnqueueCascadeAsync(KernelDb db, EfStore.WorkerRoot parent, string id, CancellationToken token)
     {
         FormattableString insert = $"""
-            INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration"/*seq-column*/)
+            INSERT INTO "elsa_engine_message" ("Id","InboxScope","Target","Partition","Kind","Due","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration"/*seq-column*/)
             VALUES ({id}, {InboxKey.FoundationOccurrenceScope}, {parent.Actor}, {parent.Partition},
                 {Kinds.Cascade}, 0, {EfStore.RootChildCascadeWire}, {parent.Actor}, false, 0, 0, 0, 0/*seq*/)
             """;
@@ -79,21 +79,21 @@ internal abstract class CommonRootChildStatements : RootChildStatements
         var jobs = "\"Jobs\"/*text-cast*/";
         var select = FormattableStringFactory.Create("""
             SELECT "Revision", "Cursor", "Children"/*text-cast*/ AS "Children", /*jobs*/ AS "Jobs"
-            FROM "FoundationRootChildCascades" WHERE "Reference" = {0}/*lock*/
+            FROM "elsa_engine_child_cascade" WHERE "Reference" = {0}/*lock*/
             """.Replace("/*jobs*/", jobs, StringComparison.Ordinal), reference);
         return db.Database.SqlQuery<StoredCascade>(Dialect(select)).SingleOrDefaultAsync(token);
     }
 
     internal override Task<int> DeleteCascadeAsync(KernelDb db, string reference, long revision, int cursor, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM "FoundationRootChildCascades"
+            DELETE FROM "elsa_engine_child_cascade"
             WHERE "Reference" = {reference} AND "Revision" = {revision} AND "Cursor" = {cursor}
             """, token);
 
     internal override Task<int> AdvanceCascadeAsync(KernelDb db, string reference, long revision, int cursor, int next,
         CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationRootChildCascades" SET "Cursor" = {next}
+            UPDATE "elsa_engine_child_cascade" SET "Cursor" = {next}
             WHERE "Reference" = {reference} AND "Revision" = {revision} AND "Cursor" = {cursor}
             """, token);
 
@@ -104,31 +104,31 @@ internal abstract class CommonRootChildStatements : RootChildStatements
             /* root child birth proof */
             SELECT CASE
                 WHEN EXISTS (
-                    SELECT 1 FROM "FoundationRootBirths" b
-                    JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                        AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
-                    JOIN "Journal" j ON j."Instance" = i."Id" AND j."Partition" = i."Partition"
+                    SELECT 1 FROM "elsa_engine_root" b
+                    JOIN "elsa_engine_actor" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
+                        AND i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
+                    JOIN "elsa_engine_journal" j ON j."Actor" = i."Id" AND j."Partition" = i."Partition"
                         AND j."Revision" = -1 AND j."Entries" = '["delete"]'
                     WHERE b."Reference" = {child} AND b."Tenant" = {tenant}
                         AND b."Actor" = {birth.Child} AND b."Partition" = {partition} AND b."Creation" = 1
                         AND b."Creator" = {creator} AND b."Fingerprint" = {birth.ChildFingerprint}
                         AND i."Retired" AND i."Status" <> {(int)InstanceStatus.Running}
-                        AND i."FoundationTerminalRevision" > 0 AND i."FoundationTerminalAt" IS NOT NULL
-                        AND i."FoundationWriteRevision" = i."Revision") THEN 1
-                WHEN NOT EXISTS (SELECT 1 FROM "FoundationRootBirths" b WHERE b."Reference" = {child})
-                    AND NOT EXISTS (SELECT 1 FROM "FoundationRootBirths" b WHERE b."Actor" = {birth.Child})
-                    AND NOT EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = {birth.Child} AND i."Partition" = {partition})
-                    AND NOT EXISTS (SELECT 1 FROM "Messages" m WHERE m."InboxScope" = 0 AND m."Id" = {creator})
-                    AND (EXISTS (SELECT 1 FROM "Partitions" p WHERE p."Id" = {partition} AND p."Epoch" > {epoch})
+                        AND i."TerminalRevision" > 0 AND i."TerminalAt" IS NOT NULL
+                        AND i."WriteRevision" = i."Revision") THEN 1
+                WHEN NOT EXISTS (SELECT 1 FROM "elsa_engine_root" b WHERE b."Reference" = {child})
+                    AND NOT EXISTS (SELECT 1 FROM "elsa_engine_root" b WHERE b."Actor" = {birth.Child})
+                    AND NOT EXISTS (SELECT 1 FROM "elsa_engine_actor" i WHERE i."Id" = {birth.Child} AND i."Partition" = {partition})
+                    AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" m WHERE m."InboxScope" = 0 AND m."Id" = {creator})
+                    AND (EXISTS (SELECT 1 FROM "elsa_engine_partition" p WHERE p."Id" = {partition} AND p."Epoch" > {epoch})
                         OR EXISTS (
-                            SELECT 1 FROM "FoundationRootBirths" b
-                            JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
-                                AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
+                            SELECT 1 FROM "elsa_engine_root" b
+                            JOIN "elsa_engine_actor" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
+                                AND i."Tenant" = b."Tenant" AND i."Reference" = b."Reference"
                             WHERE b."Reference" = {parent} AND b."Tenant" = {tenant}
                                 AND b."Actor" = {birth.Parent} AND b."Partition" = {partition} AND b."Creation" = 1
                                 AND b."Fingerprint" = {birth.ParentFingerprint}
                                 AND i."Revision" >= {birth.ParentRevision}
-                                AND (i."Revision" = 1 OR i."FoundationWriteRevision" = i."Revision"))) THEN 2
+                                AND (i."Revision" = 1 OR i."WriteRevision" = i."Revision"))) THEN 2
                 ELSE 0 END AS "Value"
             """).SingleAsync(token);
 }
@@ -145,19 +145,19 @@ internal sealed partial class PostgresRootChildStatements : CommonRootChildState
 
     internal override Task<InstanceEntity?> ReadEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, CancellationToken token) =>
         db.Instances.FromSqlInterpolated($"""
-            SELECT i.* FROM "Instances" i
+            SELECT i.* FROM "elsa_engine_actor" i
             WHERE i."Id" = {root.Actor} AND i."Partition" = {root.Partition}
-                AND i."FoundationTenant" = {root.Tenant} AND i."FoundationReference" = {root.Reference}
-                AND NOT i."Retired" AND i."FoundationTerminalRevision" = i."Revision" FOR UPDATE
+                AND i."Tenant" = {root.Tenant} AND i."Reference" = {root.Reference}
+                AND NOT i."Retired" AND i."TerminalRevision" = i."Revision" FOR UPDATE
             """).AsNoTracking().SingleOrDefaultAsync(token);
 
     internal override Task<int> WriteEndedRegistryAsync(KernelDb db, EfStore.WorkerRoot root, InstanceEntity actor,
         List<CreationAddress> registry, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "Children" = {ChildRegistry.Write(registry)}
+            UPDATE "elsa_engine_actor" SET "Children" = {ChildRegistry.Write(registry)}
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {actor.Revision}
-                AND "FoundationTenant" = {root.Tenant} AND "FoundationReference" = {root.Reference}
-                AND "Children" IS NOT DISTINCT FROM {actor.Children} AND NOT "Retired" AND "FoundationTerminalRevision" = "Revision"
+                AND "Tenant" = {root.Tenant} AND "Reference" = {root.Reference}
+                AND "Children" IS NOT DISTINCT FROM {actor.Children} AND NOT "Retired" AND "TerminalRevision" = "Revision"
             """, token);
 
     private protected override string SeqColumn => "";
@@ -173,11 +173,11 @@ internal sealed partial class PostgresRootChildStatements : CommonRootChildState
                 SELECT * FROM jsonb_to_recordset({envelopes}::jsonb) AS input("Ordinal" integer, "Reference" text,
                     "Actor" text, "Partition" integer, "Creator" text, "Fingerprint" text, "Header" text, "Payload" text, "Sender" text)
             ), birth AS (
-                INSERT INTO "FoundationRootBirths" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint")
+                INSERT INTO "elsa_engine_root" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint")
                 SELECT {tenant}, "Reference", "Actor", "Partition", 1, "Creator", "Fingerprint" FROM inputs
                 RETURNING "Reference", "Actor", "Partition", "Creator"
             )
-            INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Payload","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration")
+            INSERT INTO "elsa_engine_message" ("Id","InboxScope","Target","Partition","Kind","Due","Payload","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration")
             SELECT birth."Creator", 0, birth."Actor", birth."Partition", {Kinds.Start}, 0, input."Payload", input."Header",
                 input."Sender", false, 0, 0, 0, 0
             FROM birth JOIN inputs input ON input."Reference" = birth."Reference" ORDER BY input."Ordinal"
@@ -186,16 +186,16 @@ internal sealed partial class PostgresRootChildStatements : CommonRootChildState
     // The child may still be a creator. A terminal or retired child no longer needs the input.
     internal override Task<int> InsertInputsAsync(KernelDb db, string tenant, string envelopes, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration")
+            INSERT INTO "elsa_engine_message" ("Id","InboxScope","Target","Partition","Kind","Due","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration")
             SELECT input."Id", {InboxKey.FoundationOccurrenceScope}, b."Actor", b."Partition", input."Kind", 0,
                 input."Header", input."Sender", false, 0, 0, 0, 0
             FROM jsonb_to_recordset({envelopes}::jsonb) AS input("Ordinal" integer, "Id" text, "Actor" text, "Partition" integer,
                 "Sender" text, "TargetCreation" bigint, "Kind" text, "Header" text)
-            JOIN "FoundationRootBirths" b ON b."Tenant" = {tenant} AND b."Actor" = input."Actor"
+            JOIN "elsa_engine_root" b ON b."Tenant" = {tenant} AND b."Actor" = input."Actor"
                 AND b."Partition" = input."Partition" AND b."Creation" = input."TargetCreation"
-            LEFT JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition" AND i."FoundationReference" = b."Reference"
-            WHERE i."Parent" = input."Sender" AND i."FoundationTerminalRevision" IS NULL AND NOT i."Retired"
-                OR i."Id" IS NULL AND EXISTS (SELECT 1 FROM "Messages" creator
+            LEFT JOIN "elsa_engine_actor" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition" AND i."Reference" = b."Reference"
+            WHERE i."Parent" = input."Sender" AND i."TerminalRevision" IS NULL AND NOT i."Retired"
+                OR i."Id" IS NULL AND EXISTS (SELECT 1 FROM "elsa_engine_message" creator
                     WHERE creator."Id" = b."Creator" AND creator."Target" = b."Actor" AND creator."Partition" = b."Partition"
                         AND creator."Sender" = input."Sender" AND creator."InboxScope" = 0 AND NOT creator."Done")
             ORDER BY input."Ordinal"
@@ -226,7 +226,7 @@ internal sealed class SqliteRootChildStatements : CommonRootChildStatements
             await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token)), token);
 
     private protected override string SeqColumn => """, "Seq" """;
-    private protected override string NextSeq => """, (SELECT coalesce(max("Seq"), 0) + 1 FROM "Messages")""";
+    private protected override string NextSeq => """, (SELECT coalesce(max("Seq"), 0) + 1 FROM "elsa_engine_message")""";
     private protected override string JsonCast => "";
     private protected override string TextCast => "";
     private protected override string LockRow => "";
@@ -236,15 +236,15 @@ internal sealed class SqliteRootChildStatements : CommonRootChildStatements
         CancellationToken token)
     {
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationRootBirths" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint")
+            INSERT INTO "elsa_engine_root" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint")
             SELECT {tenant}, json_extract(value, '$.Reference'), json_extract(value, '$.Actor'), json_extract(value, '$.Partition'),
                 1, json_extract(value, '$.Creator'), json_extract(value, '$.Fingerprint')
             FROM json_each({envelopes})
             """, token) != count) return false;
 
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
-            WITH prior(Seq) AS MATERIALIZED (SELECT coalesce(max("Seq"), 0) FROM "Messages")
-            INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Payload","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration","Seq")
+            WITH prior(Seq) AS MATERIALIZED (SELECT coalesce(max("Seq"), 0) FROM "elsa_engine_message")
+            INSERT INTO "elsa_engine_message" ("Id","InboxScope","Target","Partition","Kind","Due","Payload","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration","Seq")
             SELECT json_extract(value, '$.Creator'), 0, json_extract(value, '$.Actor'), json_extract(value, '$.Partition'),
                 {Kinds.Start}, 0, json_extract(value, '$.Payload'), json_extract(value, '$.Header'), json_extract(value, '$.Sender'),
                 false, 0, 0, 0, 0, prior.Seq + key + 1
@@ -260,16 +260,16 @@ internal sealed class SqliteRootChildStatements : CommonRootChildStatements
                     json_extract(value, '$.TargetCreation') AS TargetCreation, json_extract(value, '$.Kind') AS Kind,
                     json_extract(value, '$.Header') AS Header
                 FROM json_each({envelopes})
-            ), prior(Seq) AS MATERIALIZED (SELECT coalesce(max("Seq"), 0) FROM "Messages")
-            INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration","Seq")
+            ), prior(Seq) AS MATERIALIZED (SELECT coalesce(max("Seq"), 0) FROM "elsa_engine_message")
+            INSERT INTO "elsa_engine_message" ("Id","InboxScope","Target","Partition","Kind","Due","Start","Sender","Done","Seen","Attempts","Trial","JobGeneration","Seq")
             SELECT input.Id, {InboxKey.FoundationOccurrenceScope}, b."Actor", b."Partition", input.Kind, 0,
                 input.Header, input.Sender, false, 0, 0, 0, 0, prior.Seq + input.Ordinal + 1
             FROM inputs input CROSS JOIN prior
-            JOIN "FoundationRootBirths" b ON b."Tenant" = {tenant} AND b."Actor" = input.Actor
+            JOIN "elsa_engine_root" b ON b."Tenant" = {tenant} AND b."Actor" = input.Actor
                 AND b."Partition" = input.Partition AND b."Creation" = input.TargetCreation
-            LEFT JOIN "Instances" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition" AND i."FoundationReference" = b."Reference"
-            WHERE i."Parent" = input.Sender AND i."FoundationTerminalRevision" IS NULL AND NOT i."Retired"
-                OR i."Id" IS NULL AND EXISTS (SELECT 1 FROM "Messages" creator
+            LEFT JOIN "elsa_engine_actor" i ON i."Id" = b."Actor" AND i."Partition" = b."Partition" AND i."Reference" = b."Reference"
+            WHERE i."Parent" = input.Sender AND i."TerminalRevision" IS NULL AND NOT i."Retired"
+                OR i."Id" IS NULL AND EXISTS (SELECT 1 FROM "elsa_engine_message" creator
                     WHERE creator."Id" = b."Creator" AND creator."Target" = b."Actor" AND creator."Partition" = b."Partition"
                         AND creator."Sender" = input.Sender AND creator."InboxScope" = 0 AND NOT creator."Done")
             ORDER BY input.Ordinal

@@ -30,10 +30,7 @@ test.describe("settings shell", () => {
     await expect(page.getByRole("navigation", { name: "Administration" })).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Appearance" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
-    await expect(page.getByRole("radiogroup", { name: "Colour mode" }).getByRole("radio", { name: /System/ })).toBeVisible();
-    await page.getByText("Theme presets", { exact: true }).click();
-    await expect(page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: /Classic/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open Theme builder" })).toBeVisible();
+    await expect(page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /System/ })).toBeVisible();
     await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Modules" }).click();
     await expect(page).toHaveURL(/\/settings\/modules/);
     await expect(page.getByRole("heading", { name: "Modules" })).toBeVisible();
@@ -42,7 +39,7 @@ test.describe("settings shell", () => {
   test("follows a live OS colour-scheme change in System mode", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/settings/appearance?mode=settings&appearance=system");
-    await page.getByRole("radiogroup", { name: "Colour mode" }).getByRole("radio", { name: /System/ }).click();
+    await page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /System/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "light");
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
@@ -68,10 +65,10 @@ test.describe("settings shell", () => {
 
   test("moves through Appearance radios with the keyboard", async ({ page }) => {
     await page.goto("/settings/appearance?mode=settings");
-    const system = page.getByRole("radiogroup", { name: "Colour mode" }).getByRole("radio", { name: /System/ });
+    const system = page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /System/ });
     await system.focus();
     await page.keyboard.press("ArrowRight");
-    await expect(page.getByRole("radiogroup", { name: "Colour mode" }).getByRole("radio", { name: "Light" })).toBeFocused();
-    await expect(page.getByRole("radiogroup", { name: "Colour mode" }).getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /^Light/ })).toBeFocused();
+    await expect(page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /^Light/ })).toBeChecked();
   });
 });

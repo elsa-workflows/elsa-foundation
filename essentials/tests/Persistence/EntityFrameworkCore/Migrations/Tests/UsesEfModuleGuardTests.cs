@@ -41,7 +41,6 @@ public sealed class UsesEfModuleGuardTests
     private static readonly (string Feature, string[] Modules, bool DeclaresProvider)[] Inventory =
     [
         ("ActivitiesDesignEntityFrameworkCore", ["Activities.Design"], true),
-        ("AgentEntityFrameworkCore", ["Agent"], true),
         ("AgentSourcesEntityFrameworkCore", ["Agent"], true),
         ("ConnectionsEntityFrameworkCore", ["Connections"], true),
         ("DecisionsEntityFrameworkCore", ["Decisions"], true),

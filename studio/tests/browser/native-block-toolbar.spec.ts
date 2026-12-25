@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 for (const host of ["workflow", "activity"]) for (const width of [360, 390]) for (const mode of ["light", "dark"]) {
   test(`${host} block commands stay inside the phone canvas at ${width} ${mode}`, async ({ page }, info) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto(`/?mode=activity-duplicate-editor&host=${host}&composition=sequence&palette-theme=classic&appearance=${mode}`);
+    await page.goto(`/?mode=activity-duplicate-editor&host=${host}&composition=sequence&appearance=${mode}`);
     await page.locator('.wf-sequence-step[data-id="write-one"]').press("Enter");
     await expect(page.getByRole("button", { name: "Collapse inspector panel", exact: true })).toBeVisible();
     await page.setViewportSize({ width, height: 900 });
@@ -48,7 +48,7 @@ for (const host of ["workflow", "activity"]) for (const width of [360, 390]) for
 for (const appearance of ["light", "dark"]) {
   test(`workflow BPMN history preserves element selection in ${appearance}`, async ({ page }, info) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto(`/?mode=activity-duplicate-editor&host=workflow&composition=bpmn&palette-context&bpmn-decision=legacy&palette-theme=classic&appearance=${appearance}`);
+    await page.goto(`/?mode=activity-duplicate-editor&host=workflow&composition=bpmn&palette-context&bpmn-decision=legacy&appearance=${appearance}`);
     const element = page.locator('.react-flow__node[data-id="decision-element"]');
     await element.click();
     const routing = page.getByRole("region", { name: "BPMN routing", exact: true });

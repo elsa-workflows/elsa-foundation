@@ -43,7 +43,7 @@
     <ProjectReference Include="..\..\..\..\..\src\Activities\Design\Core\Elsa.Activities.Design.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\src\Activities\Design\Api\Elsa.Activities.Design.Api.csproj" />
     <ProjectReference Include="..\..\..\..\..\src\Activities\Design\Persistence\Core\Elsa.Activities.Design.Persistence.Core.csproj" />
-    <ProjectReference Include="..\..\..\..\..\src\Activities\Runtime\Core\Elsa.Activities.Runtime.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\src\Activities\Runtime\Hosting\Elsa.Activities.Runtime.Hosting.csproj" />
     <ProjectReference Include="..\..\..\..\..\src\Activities\Graph\Runtime\Elsa.Activities.Graph.Runtime.csproj" />
     <!-- Exercise genuine provider publication before admitting reusable defaults in a workflow. -->
     <ProjectReference Include="../../../../../src/Activities/Graph/Design/Elsa.Activities.Graph.Design.csproj" />

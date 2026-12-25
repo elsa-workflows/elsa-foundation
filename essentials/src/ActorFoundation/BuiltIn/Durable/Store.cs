@@ -71,7 +71,7 @@ public sealed record SubscriptionRow(
     [property: JsonConverter(typeof(DurableKeyJson))] string Wait, StartSpec? Start = null, long Creation = 0)
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal string? FoundationTenant { get; init; }
+    internal string? Tenant { get; init; }
     internal bool FoundationKeepsEvents { get; init; }
     internal Guid? FoundationIncarnation { get; init; }
     internal long? FoundationRegisteredAt { get; init; }
@@ -82,7 +82,7 @@ public sealed record EventRow(
     [property: JsonConverter(typeof(DurableKeyJson))] string Id, string? Payload, long KeepUntil)
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal string? FoundationTenant { get; init; }
+    internal string? Tenant { get; init; }
 
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     internal long FoundationOccurrence { get; init; }
@@ -184,7 +184,7 @@ public sealed record TurnCommit(
     string Instance, InstanceRow? Row, long? Expected, IReadOnlyList<InboxKey> Consumed, IReadOnlyList<InboxKey> Done, IReadOnlyList<Message> Sent,
     IReadOnlyList<SubscriptionRow> Subscribed, IReadOnlyList<SubscriptionRow> Unsubscribed, string? Journal, bool Unsubscribe = false, IReadOnlyList<InboxKey>? Held = null, bool Delete = false)
 {
-    internal FoundationHeaderChange? FoundationHeader { get; init; }
+    internal FoundationHeaderChange? Header { get; init; }
     internal RootCreatorWitness? RootCreator { get; init; }
     internal InlineParkWitness? FoundationInlinePark { get; init; }
     // The qualified writer compares the exact envelope the owner dispatched with the locked occurrence.
@@ -597,10 +597,10 @@ public sealed class EventDelivery
     internal EventDelivery(Message message, string match, string? foundationTenant = null)
     {
         Message = message.WithInboxScope(InboxKey.EventDeliveryScope, match);
-        FoundationTenant = foundationTenant;
+        Tenant = foundationTenant;
     }
 
-    internal string? FoundationTenant { get; }
+    internal string? Tenant { get; }
     public Message Message { get; }
     public Message At(string unique) => Message.Start is null ? Message : Message with { Target = InstanceRef.ForEvent(Message.Target.Partition, unique) };
 }
@@ -614,8 +614,8 @@ public sealed record EventRoute(EventRow Event, SubscriptionRow Wait)
     // The ordinary constructor and Foundation routes retain their own key comparison.
     internal static EventRoute FromLegacyStoreJoin(EventRow publication, SubscriptionRow registration)
     {
-        if (publication.Key == registration.Key || publication.FoundationTenant is not null ||
-            registration.FoundationTenant is not null || CreationProtocol.Qualified(registration))
+        if (publication.Key == registration.Key || publication.Tenant is not null ||
+            registration.Tenant is not null || CreationProtocol.Qualified(registration))
             return new(publication, registration);
         return new(publication, registration) { StoreJoin = (publication, registration) };
     }
@@ -626,11 +626,11 @@ public sealed record EventRoute(EventRow Event, SubscriptionRow Wait)
     internal EventDelivery Delivery(int partitions, string? replyTo, InboxKey? scopedKey)
     {
         var storedPair = StoreJoin is { } joined && ReferenceEquals(Event, joined.Event) && ReferenceEquals(Wait, joined.Wait);
-        if (Event.FoundationTenant != Wait.FoundationTenant ||
+        if (Event.Tenant != Wait.Tenant ||
             !storedPair && !(FoundationKeyEquality ?? StringComparer.Ordinal).Equals(Event.Key, Wait.Key))
             throw new ArgumentException("The event and wait must share their key and tenant scope.");
         var delivery = Events.Deliver(Event, Wait, partitions) with { ReplyTo = replyTo };
-        if (Event is { FoundationTenant: not null, FoundationIncarnation: { } incarnation })
+        if (Event is { Tenant: not null, FoundationIncarnation: { } incarnation })
         {
             var key = scopedKey ?? new InboxKey(FoundationEventIdentity.DeliveryId(Event, Wait, incarnation),
                 InboxKey.EventDeliveryScope, FoundationEventIdentity.Match(Event, incarnation));
@@ -639,14 +639,14 @@ public sealed record EventRoute(EventRow Event, SubscriptionRow Wait)
                 Id = key.Id,
                 Payload = FoundationEventDelivery.Encode(Event, Wait, incarnation)
             };
-            return new(delivery, key.Match!, Wait.FoundationTenant);
+            return new(delivery, key.Match!, Wait.Tenant);
         }
         var match = new EventMatch(Wait.Key, Event.Id, Wait.Instance, Wait.Wait, Wait.Creation)
         {
-            FoundationTenant = Wait.FoundationTenant,
+            Tenant = Wait.Tenant,
             FoundationOccurrence = Event.FoundationOccurrence
         };
-        return new(delivery, match.Encode(), Wait.FoundationTenant);
+        return new(delivery, match.Encode(), Wait.Tenant);
     }
 }
 
@@ -663,7 +663,7 @@ public sealed record EventMatch(
     long Creation = 0)
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal string? FoundationTenant { get; init; }
+    internal string? Tenant { get; init; }
 
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     internal long FoundationOccurrence { get; init; }

@@ -96,7 +96,7 @@ internal static class PostgresClusterChecks
         {
             var born = roots.Select(r => r.Actor.Id).ToArray();
             var grouped = await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "Journal" WHERE "Revision" = 1 AND "Instance" = ANY({born}) GROUP BY xmin::text
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Revision" = 1 AND "Actor" = ANY({born}) GROUP BY xmin::text
                     HAVING COUNT(DISTINCT "Partition") >= 2) AS "Value"
                 """).SingleAsync(stop);
             Check(grouped, "one fenced PostgreSQL transaction checkpointed generated roots on distinct partitions");
@@ -197,7 +197,7 @@ internal static class PostgresClusterChecks
 
             async Task<string?> Pending(KernelDb db) =>
                 await db.Database.SqlQuery<string>($"""
-                    SELECT m."Id" AS "Value" FROM "Messages" m JOIN "Instances" i
+                    SELECT m."Id" AS "Value" FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i
                          ON i."Id" = m."Target" AND i."Partition" = m."Partition" AND i.xmin = m.xmin
                     WHERE i."Id" = {target.Actor.Id} AND i."Revision" = 1 AND m."InboxScope" = {EfStore.RootSelfScope}
                         AND NOT m."Done" AND m."Sender" = i."Id"
@@ -216,14 +216,14 @@ internal static class PostgresClusterChecks
             {
                 // Hold only the target fence. The child exits at OS level and needs no database cleanup to finish.
                 var held = await guard.Database.SqlQuery<Ownership>($"""
-                    SELECT "Owner" AS "Node", "Epoch" FROM "Partitions" WHERE "Id" = {target.Actor.Partition} FOR UPDATE
+                    SELECT "Owner" AS "Node", "Epoch" FROM "elsa_engine_partition" WHERE "Id" = {target.Actor.Partition} FOR UPDATE
                     """).ToListAsync(stop);
                 Check(held.Single() == before && await Pending(guard) == persisted && !peerProcess.HasExited,
                     "the live peer owns the locked fence with its original continuation pending");
                 await using (var observer = Open())
                 {
                     var available = await observer.Database.SqlQuery<int>($"""
-                        SELECT "Id" AS "Value" FROM "Partitions" WHERE "Id" = {target.Actor.Partition} FOR UPDATE SKIP LOCKED
+                        SELECT "Id" AS "Value" FROM "elsa_engine_partition" WHERE "Id" = {target.Actor.Partition} FOR UPDATE SKIP LOCKED
                         """).ToListAsync(stop);
                     Check(available.Count == 0, "an independent ownership update would have to wait");
                 }
@@ -267,7 +267,7 @@ internal static class PostgresClusterChecks
                 await Placement(target) == after, "stable public result and successor epoch");
             await PostgresMultiRootClient.CallSecondaryAsync(stop, "missing", target.Ref.Id);
             await using var final = Open();
-            var journal = await final.Journal.Where(j => j.Instance == target.Actor.Id).OrderBy(j => j.Position).Select(j => j.Revision).ToListAsync(stop);
+            var journal = await final.Journal.Where(j => j.Actor == target.Actor.Id).OrderBy(j => j.Position).Select(j => j.Revision).ToListAsync(stop);
             var positions = await final.Journal.Where(j => j.Partition == target.Actor.Partition).OrderBy(j => j.Position).Select(j => j.Position).ToListAsync(stop);
             Check(journal is [1L, ..] && journal[^1] == finished.Revision && journal.SequenceEqual(journal.Distinct().Order()) && positions.SequenceEqual(Enumerable.Range(1, positions.Count).Select(i => (long)i)) &&
                 !await final.Messages.AnyAsync(m => m.Target == target.Actor.Id && m.InboxScope == EfStore.RootSelfScope, stop),
@@ -309,7 +309,7 @@ internal static class PostgresClusterChecks
             await using (var transaction = await guard.Database.BeginTransactionAsync(stop))
             {
                 var held = await guard.Database.SqlQuery<Ownership>($"""
-                    SELECT "Owner" AS "Node", "Epoch" FROM "Partitions" WHERE "Id" = {target.Actor.Partition} FOR UPDATE
+                    SELECT "Owner" AS "Node", "Epoch" FROM "elsa_engine_partition" WHERE "Id" = {target.Actor.Partition} FOR UPDATE
                     """).SingleAsync(stop);
                 Check(held == before && !peerProcess.HasExited, "the live peer still owns the locked target fence");
                 peerProcess.Kill();

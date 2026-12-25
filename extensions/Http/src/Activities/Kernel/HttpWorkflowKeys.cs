@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Elsa.Activities;
 
 namespace Elsa.Activities.Http.Kernel;
 
@@ -7,7 +8,6 @@ namespace Elsa.Activities.Http.Kernel;
 internal static class HttpWorkflowKeys
 {
     internal const string Namespace = "http";
-    internal const int MaxReadableKeyBytes = 512;
 
     private static readonly string[] DefaultMethods = ["GET"];
 
@@ -31,12 +31,13 @@ internal static class HttpWorkflowKeys
             ? Resolved(method, template.Resolve(values))
             : Literal(method, template.Text);
 
+    /// <summary>A path too long for a key becomes <c>{#hash}</c>, which cannot be a path itself.</summary>
     private static string Make(string method, char separator, string path)
     {
         var prefix = $"{Namespace}:{method.Trim().ToUpperInvariant()}{separator}";
         var key = prefix + path;
-        return Encoding.UTF8.GetByteCount(key) <= MaxReadableKeyBytes
+        return ActivityKeyRegistry.Fits(key)
             ? key
-            : prefix + "#" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path)));
+            : prefix + "{#" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path))) + "}";
     }
 }

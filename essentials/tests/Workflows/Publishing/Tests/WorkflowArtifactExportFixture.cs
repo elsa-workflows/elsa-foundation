@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
@@ -13,7 +13,6 @@ using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Publishing.Handlers;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Triggers;
@@ -65,8 +64,8 @@ internal sealed class WorkflowArtifactExportFixture
             authoredActivityId: $"authored-{nodeId}",
             activityType: "Elsa.Testing.Probe",
             activityTypeVersion: "1.0.0",
-            descriptorType: WellKnownRuntimeActivityConsumers.ClrActivity,
-            descriptorPayload: JsonSerializer.SerializeToElement(new ClrActivityDescriptor("Elsa.Testing.Probe")),
+            descriptorType: Elsa.Activities.ActivityRegistry.CatalogConsumer,
+            descriptorPayload: JsonSerializer.SerializeToElement(new { type = "Elsa.Testing.Probe" }),
             inputBindings: new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal),
             metadata: new Dictionary<string, string>(StringComparer.Ordinal),
             childSlots: children.Length == 0 ? null : [new ExecutableChildSlot("Body", children)]);

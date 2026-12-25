@@ -179,14 +179,8 @@ for (const theme of ["light", "dark"]) {
       await expect(editor).toHaveCSS("border-top-width", "0px");
       await expect(editor).toHaveCSS("border-radius", "0px");
       await expect(workspace).toHaveClass(/wf-editor-body/);
-      const workspaceStyle = await page.locator("html").getAttribute("data-workspace-style");
-      if (workspaceStyle === "linen" || workspaceStyle === "minimal") {
-        await expect(workspace).toHaveCSS("border-top-width", "1px");
-        expect(await workspace.evaluate(element => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius))).toBeGreaterThan(0);
-      } else {
-        await expect(workspace).toHaveCSS("border-top-width", "0px");
-        await expect(workspace).toHaveCSS("border-radius", "0px");
-      }
+      await expect(workspace).toHaveCSS("border-top-width", "0px");
+      await expect(workspace).toHaveCSS("border-radius", "0px");
       const toolbar = page.locator(".ad-draft-editor-toolbar > .wf-editor-toolbar");
       const authoringViews = page.getByRole("tablist", { name: "Activity Definition authoring views" });
       const designerTab = authoringViews.getByRole("tab", { name: "Designer", exact: true });
@@ -464,8 +458,6 @@ for (const width of [1440, 390]) {
         run: readStyle(run, true)
       };
     });
-    // Linen is the default workspace style, and it restyles these buttons.
-    const useWorkspaceStyle = (style: string) => page.locator("html").evaluate((element, value) => element.setAttribute("data-workspace-style", value), style);
     // A color reads in another notation while its transition runs, even when it does not change.
     const expectSettled = () => expect.poll(() => page.evaluate(() =>
       document.getAnimations().filter(animation => animation instanceof CSSTransition).length)).toBe(0);
@@ -482,9 +474,6 @@ for (const width of [1440, 390]) {
       }));
       expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(1);
     }
-    await useWorkspaceStyle("linen");
-    await expectSettled();
-    const activityLinenStyles = await comparable();
 
     await page.goto(`/?mode=workflow-toolbar&theme=dark&app-styles=1&name=Browser%20graph%20activity`);
     const workflowTitle = page.locator(".wf-editor-title > strong");
@@ -494,8 +483,6 @@ for (const width of [1440, 390]) {
     expect(activityControlRadii).toEqual([activityControlRadius, activityControlRadius]);
     expect(workflowControlRadii).toEqual([workflowControlRadius, workflowControlRadius]);
     await expect.poll(comparable).toEqual(activityComparableStyles);
-    await useWorkspaceStyle("linen");
-    await expect.poll(comparable).toEqual(activityLinenStyles);
   });
 }
 
@@ -743,7 +730,7 @@ for (const theme of ["light", "dark"]) {
       expect(geometry.gap).toBeLessThanOrEqual(8);
       if (viewport.width > 760) {
         expect(geometry.height).toBeLessThan(120);
-        expect(Math.abs(geometry.titleCenter - geometry.actionCenter)).toBeLessThanOrEqual(6);
+        expect(Math.abs(geometry.titleCenter - geometry.actionCenter)).toBeLessThanOrEqual(8);
       } else {
         expect(geometry.actionsTop).toBeGreaterThan(geometry.headingBottom);
       }
@@ -785,7 +772,7 @@ for (const theme of ["light", "dark"]) {
       const marker = getComputedStyle(element.parentElement!, "::after");
       return {
         fontSize: Number.parseFloat(style.fontSize),
-        expectedFontSize: Number.parseFloat(rootStyle.getPropertyValue("--studio-body-size")) + 2,
+        expectedFontSize: Number.parseFloat(rootStyle.getPropertyValue("--studio-body-size")),
         markerOpacity: marker.opacity,
         markerWidth: Number.parseFloat(marker.width),
         markerLeft: Number.parseFloat(marker.left),

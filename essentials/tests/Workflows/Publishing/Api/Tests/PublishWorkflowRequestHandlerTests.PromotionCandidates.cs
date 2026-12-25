@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using Elsa.Activities.Bpmn.Activities;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Entities;
@@ -38,8 +37,6 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     [InlineData("sequence-parameter")]
     [InlineData("flowchart-direct")]
     [InlineData("flowchart-parameter")]
-    [InlineData("bpmn-direct")]
-    [InlineData("bpmn-parameter")]
     public async Task A_reviewed_promotion_candidate_publishes_and_places_two_calls_with_their_own_native_local(string name)
     {
         var fixture = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory,
@@ -48,34 +45,24 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var entry = Assert.Single(fixture["cases"]!.AsArray(), item => item!["name"]!.GetValue<string>() == name)!;
 
         var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(BpmnProcess), TypeAliasConvention.CanonicalAlias(typeof(BpmnProcess)));
-        registry.RegisterType(typeof(Elsa.Activities.Primitives.Activities.WriteLine), TypeAliasConvention.CanonicalAlias(typeof(Elsa.Activities.Primitives.Activities.WriteLine)));
-        var write = SecretBindingCompilerFixture.ClrActivityVersion(typeof(Elsa.Activities.Primitives.Activities.WriteLine));
-        var bpmn = SecretBindingCompilerFixture.ClrActivityVersion(typeof(BpmnProcess));
-        bpmn.DesignFacets = [StructureFacet(BpmnProcess.StructureKind, BpmnProcess.StructureSchemaVersion)];
-        var versions = new List<ActivityDefinitionVersion> { _writeLineActivity, write, _sequenceActivity, _flowchartActivity, bpmn };
+        var write = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(Elsa.Activities.Primitives.Activities.WriteLine));
+        var versions = new List<ActivityDefinitionVersion> { _writeLineActivity, write, _sequenceActivity, _flowchartActivity };
         var dependencyVersions = new FakeActivityVersionStore(versions);
         var publications = new DefaultPublications();
         var templates = new DefaultTemplates();
         var sources = new List<WorkflowExecutableSourceReference>();
-        var bpmnRoot = JsonSerializer.Deserialize<ActivityNode>("""
-            {"nodeId":"process","activityVersionId":"BPMN","inputs":[],"outputs":[],"structure":{"kind":"elsa.bpmn.structure","schemaVersion":"1.0.0","payload":{
-              "activities":[],"elements":[{"elementId":"start","elementType":"startEvent"},{"elementId":"end","elementType":"endEvent"}],
-              "sequenceFlows":[{"flowId":"start-end","sourceRef":"start","targetRef":"end"}]}}}
-            """.Replace("BPMN", bpmn.Id), CandidateOptions)!;
         foreach (var (dependency, root) in new[]
                  {
                      (_writeLineActivity, Node("write", Text("body"))),
                      (write, new ActivityNode("write", write.Id, [new WorkflowArgumentState("text", global::Elsa.Expressions.Core.Models.ArgumentValue.FromClr("body", "Literal"), null, null, null, null)], [])),
                      (_sequenceActivity, SequenceNode("steps", [Node("write", Text("body"))])),
-                     (_flowchartActivity, FlowchartNode("chart", [Node("write", Text("body"))], [], "write")),
-                     (bpmn, bpmnRoot)
+                     (_flowchartActivity, FlowchartNode("chart", [Node("write", Text("body"))], [], "write"))
                  })
             await PublishAuthorableAsync(dependency, root, dependencyVersions, registry, publications, templates, sources, emitsDone: true);
 
         var placeholders = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["sequence"] = _sequenceActivity.Id, ["flowchart"] = _flowchartActivity.Id, ["bpmn"] = bpmn.Id, ["write"] = write.Id,
+            ["sequence"] = _sequenceActivity.Id, ["flowchart"] = _flowchartActivity.Id, ["write"] = write.Id,
             ["set"] = "elsa.intrinsic.set@1", ["set-output"] = "elsa.intrinsic.set-output@1"
         };
         void Remap(JsonNode? value)
@@ -123,7 +110,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var versionStore = new FakeVersionStore(workflow);
         var compiler = TestCompiler.Create(versionStore, dependencyVersions, _activityStructureService, registry, publications, templates,
             new DefaultSourceReferences([.. sources]), dataSelectionAnalyzer: TestCompiler.SourceAuthority(dependencyVersions, _activityStructureService));
-        var published = await Handler(null, compiler, versionStore, triggerProviders: [new Elsa.Activities.Bpmn.Internal.BpmnProcessTriggerStimulusProvider()]).Handle(new PublishWorkflow(workflow.Id), CancellationToken.None);
+        var published = await Handler(null, compiler, versionStore).Handle(new PublishWorkflow(workflow.Id), CancellationToken.None);
         var executable = Assert.IsType<WorkflowExecutable>(await _store.FindAsync(published.ArtifactId));
 
         var nodes = executable.RootActivity.DescendantsAndSelf().ToArray();

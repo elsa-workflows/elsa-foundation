@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -192,6 +192,22 @@ public sealed class MappingStructureTests
             workflow.Root.Connections);
         Assert.Equal(Native.Gateway.Merge, workflow.Root.Gateways["join"]);
         Assert.Equal(Native.Gateway.Decision, workflow.Root.Gateways["check"]);
+    }
+
+    [Theory]
+    [InlineData(IPublishedActivityTestRunReader.ExecutableScope, true)]
+    [InlineData(IPublishedActivityTestRunReader.DraftExecutableScope, true)]
+    [InlineData("workflow-draft-test-run", false)]
+    [InlineData(null, false)]
+    public void Only_an_activity_test_run_returns_its_root_graphs_result(string? scope, bool returns)
+    {
+        var model = Executable(Graph("approve", out _), Variable("v-out", "out"));
+        var metadata = scope is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["runtime.scope"] = scope };
+        var executable = new WorkflowExecutable(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, metadata,
+            model.InputContract, model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy,
+            model.PersistenceMode, model.WorkflowVariables, model.ValuePolicies);
+
+        Assert.Equal(returns, MapPrototype(executable).ReturnRootResult);
     }
 
     [Fact]
@@ -433,7 +449,7 @@ public sealed class MappingStructureTests
     }
 
     [Fact]
-    public void Registered_http_mapping_preserves_authored_media_type_and_normalizes_the_connection()
+    public void Registered_http_mapping_preserves_the_authored_media_type_and_connection()
     {
         var root = Sequence("root",
             SendHttp("send", [Literal("Url", "https://partner.example/a", "Uri"), Literal("Content", "{\"raw\": 1}", "String"),
@@ -444,7 +460,7 @@ public sealed class MappingStructureTests
         var workflow = MapRegisteredHttp(Executable(root));
 
         Assert.False(workflow.Nodes["send"].Inputs.ContainsKey("ContentType"));
-        Assert.Equal("partner", LiteralOf(workflow.Nodes["send"], "Connection")!.GetValue<string>());
+        Assert.Equal("partner", LiteralOf(workflow.Nodes["send"], "Connection")!["connection"]!.GetValue<string>());
         Assert.False(workflow.Nodes["send"].Inputs.ContainsKey("Method"));
         Assert.Equal("application/json", LiteralOf(workflow.Nodes["typed"], "ContentType")!.GetValue<string>());
         Assert.False(workflow.Nodes["empty"].Inputs.ContainsKey("ContentType"));

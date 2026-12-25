@@ -10,7 +10,7 @@ namespace Kernel.EntityFramework;
 internal abstract class EventDispatchStatements
 {
     internal sealed record WorkRow(string Tenant, string Key, string EventId, string? Payload, bool PayloadEscaped,
-        long? KeepUntil, string? LiveThroughInstance, string? LiveThroughWait, bool LiveComplete, string? StartThrough,
+        long? KeepUntil, string? LiveThroughActor, string? LiveThroughWait, bool LiveComplete, string? StartThrough,
         bool StartsComplete);
 
     internal static EventDispatchStatements For(KernelDb db) =>

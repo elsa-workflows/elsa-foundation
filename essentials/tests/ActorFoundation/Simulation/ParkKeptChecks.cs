@@ -1407,7 +1407,7 @@ internal static class ParkKeptChecks
     // These fixtures start with the publisher already settled so an injected step failure targets recovery.
     private static ValueTask StoreMatchedEvent(InMemoryStore store, Contract.BoundScope scope, string correlation,
         string id, string payload, long keepUntil) => store.PublishAsync(new EventRow(scope.Tenant + "_" + correlation, id, payload, keepUntil)
-            { FoundationTenant = scope.Tenant });
+            { Tenant = scope.Tenant });
 
     private static async Task CheckRecoverKeptEvents(int count, bool revoke, Action<bool, string> check, bool byteCut = false,
         bool sweepBackstep = false, bool repeatPublication = false, bool probePageWork = false,

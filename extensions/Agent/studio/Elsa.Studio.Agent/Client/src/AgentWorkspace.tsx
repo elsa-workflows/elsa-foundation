@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, FlaskConical } from "lucide-react";
 import type {
   StudioActivityDefinitionImplementationEditorContribution,
@@ -12,10 +12,11 @@ import {
   type ActivityDefinitionWorkspaceContribution
 } from "@elsa-workflows/studio-workflows/authoring";
 import { StudioButton, StudioPage, StudioPageHeader, StudioResultState, StudioTimestamp } from "@elsa-workflows/studio-ui";
-import { AgentPlayground } from "./AgentPlayground";
 import { agentProviderKey, listActiveAgentDraftChoices, type ActiveAgentDraftChoice, type AgentVersionChoice } from "./agentsApi";
 import { agentWorkspaceDraftPath } from "./agentWorkspaceRoutes";
 import "./styles.css";
+
+const workspaceContribution: ActivityDefinitionWorkspaceContribution = { homeLabel: "Agents", homePath: "/agents" };
 
 type WorkspaceRoute = { definitionId: string; draftId?: string; versionId?: string };
 type Resolution =
@@ -50,13 +51,12 @@ async function listAgentVersions(context: StudioEndpointContext, definitionId: s
   }] : []);
 }
 
-export function AgentWorkspace({ context, navigate, activityEditors, identity, recoverySettings, testRunAvailable = false }: {
+export function AgentWorkspace({ context, navigate, activityEditors, identity, recoverySettings }: {
   context: StudioEndpointContext;
   navigate(path: string): void;
   activityEditors: StudioActivityDefinitionImplementationEditorContribution[];
   identity?: StudioRuntimeIdentity;
   recoverySettings?: StudioActivityDefinitionRecoverySettings;
-  testRunAvailable?: boolean;
 }) {
   const route = readWorkspaceRoute(window.location.pathname);
   const fallbackVersionId = new URLSearchParams(window.location.search).get("fallbackVersion");
@@ -114,16 +114,6 @@ export function AgentWorkspace({ context, navigate, activityEditors, identity, r
   }, [context, fallbackVersionId, navigate, route?.definitionId, route?.draftId, route?.versionId]);
 
   useEffect(() => load(), [load]);
-
-  const workspaceContribution = useMemo<ActivityDefinitionWorkspaceContribution>(() => ({
-    homeLabel: "Agents",
-    homePath: "/agents",
-    ...(testRunAvailable ? { testHost: {
-      label: "Test Run",
-      render: ({ context: hostContext, draftId, expectedRevision, currentRevision, canRun, onClose }) => <AgentPlayground
-        context={hostContext} draftId={draftId} embedded expectedRevision={expectedRevision} currentRevision={currentRevision} canRun={canRun} onClose={onClose} />
-    } } : {})
-  }), [testRunAvailable]);
 
   if (!route) return <StudioPage><StudioResultState tone="danger" icon={<AlertTriangle size={22} aria-hidden />} title="Agent workspace unavailable" description="This Agent workspace link is invalid." actions={<StudioButton onClick={() => navigate("/agents")}>Back to Agents</StudioButton>} /></StudioPage>;
   if (resolution.kind === "loading") return <StudioPage aria-busy="true"><p role="status">Opening the latest Agent draft…</p></StudioPage>;

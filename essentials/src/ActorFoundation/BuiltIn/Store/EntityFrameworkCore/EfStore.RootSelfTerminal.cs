@@ -5,7 +5,7 @@ namespace Kernel.EntityFramework;
 public sealed partial class EfStore
 {
     internal static readonly string UnkeptRootSelf = $"""
-        "InboxScope" = {RootSelfScope} AND "EventMatch" IS NULL AND "FoundationKeptBy" IS NULL
+        "InboxScope" = {RootSelfScope} AND "EventMatch" IS NULL AND "KeptBy" IS NULL
         """;
 
     // End removes this creation's timers. Retirement also removes its immediate private sends. Kept rows stay with the Park.

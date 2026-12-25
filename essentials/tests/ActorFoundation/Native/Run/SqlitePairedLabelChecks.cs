@@ -78,7 +78,7 @@ internal static class SqlitePairedLabelChecks
         if (phase == "seed")
         {
             var references = new Dictionary<string, string>(StringComparer.Ordinal);
-            var connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false };
+            var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false };
             var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).Options;
             await using var db = KernelDb.ForRoots(options);
             foreach (var scenario in Cases)

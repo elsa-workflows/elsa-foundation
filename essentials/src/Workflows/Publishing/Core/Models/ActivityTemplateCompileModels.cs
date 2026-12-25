@@ -1,8 +1,7 @@
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Design.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Core.Models;
 

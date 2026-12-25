@@ -199,31 +199,25 @@ Ordinary edits still follow the coordinator's snapshot semantics; this is not a 
   identities for one node, or multiple hashes for one child artifact fail with deterministically ordered owner
   identities. Unknown nodes, blank claims, null results, and unstamped contributions are rejected before the event
   result is exposed.
-- **Known implementation:** `DispatchPinSource` *(cross-domain — DispatchWorkflow Design)* contributes exact pinned
-  child metadata and dependency claims after tenant/liveness/input-contract validation.
+- **Known implementation:** `WorkflowReferencePinSource` *(this engine)* pins the published workflow that a literal
+  input marked `WorkflowReference` names, as node metadata and an exact dependency claim, after checking tenant and
+  liveness.
+- **Known implementation:** `DispatchInputsCheck` *(cross-domain — DispatchWorkflow Design)* checks literal child inputs
+  against the named workflow's input contract. It contributes no claims.
 - **Known implementation:** `DecisionPinSource` *(cross-domain — `Elsa.Decisions.Workflows.Design`)* resolves a permitted published decision once and contributes its exact frozen artifact/profile/semantics metadata. Decision identity is not a child workflow-executable dependency claim.
 - **Boundary:** Collection occurs after node compilation and before executable hashing. The compiler canonicalizes
   declared workflow inputs and exact direct dependencies into behavioral identity, then validates every reachable
   child graph by full artifact ID/hash before publication can activate the candidate.
 
-### `IExecutableNodeMetadataSource` (compatibility)
-
-- **Kind:** Source, retained for source/binary compatibility while contributors migrate to
-  `IExecutableCompilationSource`. `ExecutableNodeMetadataEnricher` publishes the paired
-  `ExecutableNodeMetadataCollecting` event, and this engine owns the single active `CollectExecutableNodeMetadata`
-  handler. New contributors register the generalized compilation source instead.
-
 ## Design-time side-effect profile
 
-### `IActivitySideEffectProfileReader` *(Core — `Elsa.Activities.Runtime.Core`, spec 261 FR-513)*
+### `IActivitySideEffectProfileReader` *(Core — `Elsa.Workflows.Runtime.Core`, spec 261 FR-513)*
 
 - **Kind:** Replacement contract with one implementation, `ActivitySideEffectProfileReader`, registered by
   `WorkflowsPublishingFeature` (`TryAddScoped`).
 - **Usage:** `ReadAsync(activityVersionId)` returns the `SideEffectProfile` the executable compiler would pin for an
-  activity version: a CLR activity's `[ActivitySideEffectProfile]` (`External` when unmarked) and `External` for any
-  other consumer, such as a reusable graph activity; null when the version does not exist or its CLR type is not loaded.
-  The attribute rule lives in one internal helper, `ActivitySideEffectProfiles`, which `ExecutableNodeCompiler` uses too,
-  so a design-time validator and publication cannot disagree.
+  activity version: a registered activity's `[ActivitySideEffectProfile]` (`External` when unmarked) and `External` for
+  any other consumer, such as a reusable graph activity; null when the version does not exist.
 - **Consumer:** `CompensationReplaySafeValidator` *(cross-domain — Activities.Compensation)*, which treats a missing
   reader as "no warning".
 

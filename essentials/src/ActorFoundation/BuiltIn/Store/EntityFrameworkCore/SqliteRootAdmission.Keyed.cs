@@ -29,7 +29,7 @@ internal sealed partial class SqliteRootAdmission
                 await RootPublicEventHost.ReadAsync(db, ct) is { ProtectsStarts: true })
                 throw new NotSupportedException("Starting a caller-key root requires a host without root start protection.");
             var issuer = await ReadIssuerAsync(db, ct);
-            return await RootKeyedAdmission.ApplyAsync(db, request, issuer.Key, issuer.Partitions, caller,
+            return await RootKeyedAdmission.ApplyAsync(db, request, issuer.Key, issuer.PartitionCount, caller,
                 async (life, readToken) =>
                 {
                     var selected = await ReadTargetAsync(db, tenant, life.Reference, readToken);

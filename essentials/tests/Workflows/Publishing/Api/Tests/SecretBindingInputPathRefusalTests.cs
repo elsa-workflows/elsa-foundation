@@ -1,11 +1,10 @@
+using Elsa.Activities;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Primitives.Activities;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Scheduling.Activities;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Exceptions;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using VariableDefinition = Elsa.Expressions.Core.Models.VariableDefinition;
 using VariableReference = Elsa.Expressions.Core.Models.VariableReference;
@@ -130,16 +129,17 @@ public sealed class SecretBindingInputPathRefusalTests
         Assert.Equal(SecretBindingDiagnostics.VariableDefaultRefused(VariableReference.WorkflowScopeId, "var-token").Message, exception.Message);
     }
 
-    [Elsa.Activities.Activity("Test.RegisteredCredential")]
-    private sealed class RegisteredCredentialActivity : Elsa.Activities.Activity<Elsa.Activities.ActivityUnit>
+    [Activity("Tests.RegisteredCredential"), Version("1.0.0")]
+    private sealed class RegisteredCredentialActivity : Activity<ActivityUnit>
     {
-        [Elsa.Activities.ActivityInput(IsCredential = true)]
+        [ActivityInput(IsCredential = true)]
         public string? Token { get; set; }
 
-        protected override ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context) =>
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
             throw new NotSupportedException();
     }
 
+    [Activity("Tests.SecretDeclaringActivity"), Version("1.0.0")]
     [RefusesSecretBinding(nameof(Persisted), SecretBindingRefusalReason.PersistedByActivity)]
     [RefusesSecretBinding(nameof(Fixed), SecretBindingRefusalReason.FixedAtPublish)]
     [RefusesSecretBinding(nameof(Echoed), SecretBindingRefusalReason.EchoedToOutput)]
@@ -157,7 +157,7 @@ public sealed class SecretBindingInputPathRefusalTests
         [ActivityInput(Key = nameof(Unnamed))]
         public string? Unnamed { get; set; }
 
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(ActivityUnit.Value));
     }
 }

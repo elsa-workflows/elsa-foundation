@@ -2,19 +2,17 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, type AuthCapabilities, type AuthProviderManager, type AuthSession, type ElsaStudioModuleApi, type StudioWeaverRegistry, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import { WorkflowInstances } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
 import { WorkflowExecutables } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutables";
 import { AgentsPage } from "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/AgentsPage";
 import { NamedDashboardsRoute } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/NamedDashboards";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/workspaceStyles.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const params = new URLSearchParams(location.search);
-writeAppearancePreferences({ themeId: params.has("linen") ? "linen" : "classic", mode: params.get("theme") === "dark" ? "dark" : "light", navigation: "left" });
+setAppearanceMode(params.get("theme") === "dark" ? "dark" : "light");
 const context = {
   baseUrl: location.origin,
   http: {
@@ -79,9 +77,9 @@ const dashboardApi = {
 } as unknown as ElsaStudioModuleApi;
 function Fixture() {
   const [filter, setFilter] = useState<string | null>(null);
-  return <ThemeProvider><QueryClientProvider client={queryClient}><main style={{ padding: 24, minWidth: 0 }}>
+  return <QueryClientProvider client={queryClient}><main style={{ padding: 24, minWidth: 0 }}>
     {params.get("view") === "dashboards" || params.get("view") === "questions" ? <AuthProvider manager={dashboardAuthManager}><NamedDashboardsRoute api={dashboardApi} kind={params.get("view") === "questions" ? "question" : "dashboard"} view="list" navigate={path => { history.pushState({}, "", path); }} /></AuthProvider> : params.get("view") === "runs" ? <section className="studio-page wf-page"><WorkflowInstances context={context} navigate={() => undefined} /></section> : params.get("view") === "agents" ? <AgentsPage context={context} navigate={() => undefined} /> :
       <section className="studio-page wf-page"><WorkflowExecutables context={context} ai={ai} runInputEditors={[]} definitionFilter={filter} onDefinitionFilterChange={setFilter} canBrowseDefinitions canManagePublications /></section>}
-  </main></QueryClientProvider></ThemeProvider>;
+  </main></QueryClientProvider>;
 }
 createRoot(document.getElementById("root")!).render(<Fixture />);

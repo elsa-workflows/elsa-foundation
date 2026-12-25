@@ -83,7 +83,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         await using var diagnostics = new NpgsqlConnection(targets.DiagnosticsConnectionString);
         await diagnostics.OpenAsync();
         await using var check = diagnostics.CreateCommand();
-        check.CommandText = "SELECT COUNT(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public' AND tablename IN ('__EFMigrationsHistory_ElsaRuntime', '__EFMigrationsHistory_ElsaWorkflowsDesign', '__EFMigrationsHistory_ElsaActivitiesDesign', '__EFMigrationsHistory_ElsaPublishingSnapshotReview', 'elsa_activity_definitions', 'elsa_workflow_definitions_v2', 'elsa_publication_records', 'FoundationActorList')";
+        check.CommandText = "SELECT COUNT(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public' AND tablename IN ('__EFMigrationsHistory_ElsaRuntime', '__EFMigrationsHistory_ElsaWorkflowsDesign', '__EFMigrationsHistory_ElsaActivitiesDesign', '__EFMigrationsHistory_ElsaPublishingSnapshotReview', 'elsa_activity_definitions', 'elsa_workflow_definitions_v2', 'elsa_publication_records', 'elsa_engine_actor_list')";
         Assert.Equal(0L, await check.ExecuteScalarAsync());
     }
 
@@ -145,7 +145,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         await AssertPhysicalActorAsync(targets.ActorConnectionString, journey.ExecutionId);
         Assert.NotNull(await GetAsync(client, $"design/workflows/versions/{journey.VersionId}"));
         Assert.True(await HasActivityAsync(targets.PrimaryConnectionString, journey.Marker));
-        Assert.False(await HasTableAsync(targets.DiagnosticsConnectionString, "FoundationActorList"));
+        Assert.False(await HasTableAsync(targets.DiagnosticsConnectionString, "elsa_engine_actor_list"));
     }
 
     [SkippableFact]
@@ -388,7 +388,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT count(*) FROM "FoundationActorList"
+            SELECT count(*) FROM "elsa_engine_actor_list"
             WHERE "Tenant" = 'default' AND "Reference" = @reference
               AND "EndedAt" IS NOT NULL AND "TerminalRevision" > 0
             """;

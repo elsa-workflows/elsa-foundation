@@ -16,21 +16,21 @@ internal sealed class SqliteLeftoverProbe : IObserver<DiagnosticListener>, IObse
     /// <summary>What a run cannot have when it ends or retires.</summary>
     internal static readonly string[] Leftovers =
     [
-        """UPDATE "Instances" SET "Jobs" = '[]' WHERE "Id" = $actor""",
-        """UPDATE "Instances" SET "Children" = '[]' WHERE "Id" = $actor""",
-        """UPDATE "Instances" SET "CustomHandles" = '[]' WHERE "Id" = $actor""",
-        """INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition") VALUES ('leftover', $actor, 'wait', 0)"""
+        """UPDATE "elsa_engine_actor" SET "Jobs" = '[]' WHERE "Id" = $actor""",
+        """UPDATE "elsa_engine_actor" SET "Children" = '[]' WHERE "Id" = $actor""",
+        """UPDATE "elsa_engine_actor" SET "CustomHandles" = '[]' WHERE "Id" = $actor""",
+        """INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES ('leftover', $actor, 'wait', 0)"""
     ];
 
     /// <summary>What a running run cannot have either when it is ended and deleted in one step.</summary>
     internal static readonly string[] RunningLeftovers =
     [
         .. Leftovers,
-        """UPDATE "Instances" SET "Parent" = 'leftover' WHERE "Id" = $actor""",
+        """UPDATE "elsa_engine_actor" SET "Parent" = 'leftover' WHERE "Id" = $actor""",
         """
-        INSERT INTO "Messages" ("Id", "InboxScope", "JobGeneration", "Seq", "Partition", "Target", "Kind", "Due", "Seen",
+        INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "JobGeneration", "Seq", "Partition", "Target", "Kind", "Due", "Seen",
             "Attempts", "Trial", "Done")
-        SELECT 'leftover', 0, 0, max("Seq") + 1, 0, $actor, 'leftover', 0, 0, 0, 0, 0 FROM "Messages"
+        SELECT 'leftover', 0, 0, max("Seq") + 1, 0, $actor, 'leftover', 0, 0, 0, 0, 0 FROM "elsa_engine_message"
         """
     ];
 

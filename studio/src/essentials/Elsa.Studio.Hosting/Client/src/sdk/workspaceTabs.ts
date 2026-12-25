@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect, useRef, type DependencyList, type EffectCallback } from "react";
 
 /**
  * How a route's screens take part in Studio workspace tabs. The host derives tab titles, icons and
@@ -83,6 +83,41 @@ export function useStudioWorkspaceWhenActive() {
     heldRef.current = action;
     current.markPendingWork();
   }, []);
+}
+
+/**
+ * An effect that keeps running while this screen's tab is in the background. An ordinary effect runs again
+ * when its tab returns, so one that loads a resource into an editor would replace unsaved edits with the
+ * server copy. This one runs again only when a dependency changes, and cleans up then or when the screen
+ * goes away, also when its tab closes in the background. A dependency that changes in the background takes
+ * effect when the tab returns. `onReturn` runs when the tab returns with the same dependencies, to refresh
+ * read-only data; React can also run it at other times, such as in StrictMode, so it must be safe to repeat.
+ * Timed like `useLayoutEffect`.
+ */
+export function useStudioWorkspaceRetainedEffect(effect: EffectCallback, deps: DependencyList, onReturn?: () => void) {
+  const running = useRef<{ deps: DependencyList; cleanup: ReturnType<EffectCallback> } | null>(null);
+  const removed = useRef(false);
+  const stop = () => {
+    running.current?.cleanup?.();
+    running.current = null;
+  };
+  // Hiding a tab tears down layout effects but not insertion effects, so only this cleanup tells removal from
+  // hiding. React allows no state updates in it: a visible screen stops in the layout cleanup that follows, and
+  // a hidden one, which has none, right after the commit.
+  useInsertionEffect(() => () => {
+    removed.current = true;
+    queueMicrotask(stop);
+  }, []);
+  useLayoutEffect(() => {
+    if (running.current && deps.every((value, index) => Object.is(value, running.current?.deps[index]))) onReturn?.();
+    else {
+      stop();
+      running.current = { deps, cleanup: effect() };
+    }
+    return () => {
+      if (removed.current) stop();
+    };
+  }, deps);
 }
 
 /**

@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Elsa.Activities.Runtime.Tests;
 
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>Spec 1208 FR-001 to FR-006: the three states of an outcome selection and their guards.</summary>
 public sealed class OutcomeSelectionTests
@@ -82,19 +82,6 @@ public sealed class OutcomeSelectionTests
             """{"state":"Empty","names":["A"]}""", new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     }
 
-    [Fact]
-    public void Transition_overloads_carry_each_state()
-    {
-        Assert.Equal(OutcomeSelection.Unspecified, Selection(ActivityTransition.Complete(ActivityUnit.Value)));
-        Assert.Equal(OutcomeSelection.Named("A"), Selection(ActivityTransition.Complete(ActivityUnit.Value, "A")));
-        Assert.Equal(OutcomeSelection.Named("A", "B"), Selection(ActivityTransition.Complete(ActivityUnit.Value, new[] { "A", "B" })));
-        Assert.Equal(OutcomeSelection.Empty, Selection(ActivityTransition.Complete(ActivityUnit.Value, OutcomeSelection.Empty)));
-        Assert.Equal(OutcomeSelection.Empty, Selection(ActivityTransition<ActivityUnit, ActivityUnit>.Complete(ActivityUnit.Value, OutcomeSelection.Empty)));
-    }
-
     public static TheoryData<OutcomeSelection> AllStates() =>
         [OutcomeSelection.Unspecified, OutcomeSelection.Empty, OutcomeSelection.Named("A"), OutcomeSelection.Named("A", "B")];
-
-    private static OutcomeSelection Selection(ActivityTransition transition) =>
-        Assert.IsAssignableFrom<IActivityCompletionTransition>(transition).Selection;
 }

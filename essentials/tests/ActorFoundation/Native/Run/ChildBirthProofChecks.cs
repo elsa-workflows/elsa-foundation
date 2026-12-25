@@ -67,7 +67,7 @@ internal static class ChildBirthProofChecks
 
     private static Task<Birth> ReadAsync(KernelDb db, Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken token) =>
         db.Database.SqlQuery<Birth>($"""
-            SELECT "Actor", "Fingerprint" FROM "FoundationRootBirths"
+            SELECT "Actor", "Fingerprint" FROM "elsa_engine_root"
             WHERE "Tenant" = {scope.Tenant} AND "Reference" = {actor.Id} AND "Creation" = 1
             """).SingleAsync(token);
 

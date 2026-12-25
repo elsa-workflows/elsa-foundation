@@ -8,19 +8,6 @@ namespace Elsa.Workflows.Runtime.Tests.Alterations;
 public sealed class AlterationModelTests
 {
     [Fact]
-    public void Envelope_ClonesPayloadAndRejectsInvalidIdentity()
-    {
-        using var document = JsonDocument.Parse("{\"value\":1}");
-        var envelope = new WorkflowAlterationEnvelope("ModifyVariable", 1, document.RootElement);
-
-        Assert.Equal("ModifyVariable", envelope.Kind);
-        Assert.Equal(1, envelope.SchemaVersion);
-        Assert.Equal("{\"value\":1}", envelope.Payload.GetRawText());
-        Assert.Throws<ArgumentException>(() => new WorkflowAlterationEnvelope(" ", 1, document.RootElement));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new WorkflowAlterationEnvelope("ModifyVariable", 0, document.RootElement));
-    }
-
-    [Fact]
     public void Selector_NormalizesExplicitIdsAndRejectsAmbiguousOrEmptySelectors()
     {
         var selector = WorkflowAlterationTargetSelector.ForExecutionIds([" exec-b ", "exec-a", "exec-b"]);

@@ -2,24 +2,17 @@ import React, { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ConnectionsPage } from "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionsPage";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const fixtureQuery = new URLSearchParams(window.location.search);
 const scenario = fixtureQuery.get("scenario") ?? "default";
-const mode = fixtureQuery.get("mode") === "dark" ? "dark" : "light";
-const themeId = fixtureQuery.get("theme") === "porcelain" ? "builtin:porcelain" : fixtureQuery.get("theme") === "graphite" ? "builtin:graphite" : "classic";
 const requestedExpiry = Number(fixtureQuery.get("expiresAt"));
 const expiringSecret = Number.isFinite(requestedExpiry) && requestedExpiry > 0
   ? new Date(requestedExpiry).toISOString()
   : null;
-writeAppearancePreferences({
-  themeId,
-  mode,
-  ...(themeId.startsWith("builtin:") ? { workspaceStyle: "minimal" as const } : {})
-});
+setAppearanceMode(fixtureQuery.get("mode") === "dark" ? "dark" : "light");
 
 const extraSettings = scenario === "tall-error"
   ? Array.from({ length: 12 }, (_, index) => ({
@@ -75,11 +68,11 @@ function Fixture() {
       deleteJson: async () => { throw new Error("No delete expected"); }
     }
   }), []);
-  return <ThemeProvider><main>
+  return <main>
     <ConnectionsPage context={context} dialogs={{ confirm: async () => true, prompt: async () => null, alert: async () => {} }} />
     {payload ? <output data-testid="last-connection-payload">{JSON.stringify(payload)}</output> : null}
     <button type="button">Outside control</button>
-  </main></ThemeProvider>;
+  </main>;
 }
 
 createRoot(document.getElementById("root")!).render(<Fixture />);

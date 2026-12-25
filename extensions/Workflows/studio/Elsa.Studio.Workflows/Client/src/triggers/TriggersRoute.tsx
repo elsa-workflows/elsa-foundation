@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useState } from "react";
-import { Activity, CalendarClock, Workflow, Zap } from "lucide-react";
+import { Activity, CalendarClock, Workflow } from "lucide-react";
 import { useStudioRouteLocation, useStudioWorkspaceWhenActive, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import {
   CopyableIdentifier,
@@ -8,29 +8,21 @@ import {
   TechnicalDetails,
   StudioAlert,
   StudioButton,
-  StudioCollectionEmptyState,
-  StudioCollectionFooter,
-  StudioCollectionToolbar,
   StudioPage,
   StudioPageHeader,
-  StudioSearchInput,
   StudioTabPanel,
-  StudioTabs,
-  StudioTableContainer,
-  studioRowInteraction,
-  type OverflowMenuItem
+  StudioTabs
 } from "@elsa-workflows/studio-ui";
-import { StudioLink } from "../shared/StudioLink";
 import { triggerClient, type TriggerClient } from "./api";
 import { serializeTriggerPayload } from "./json";
 import { ChangeReviewDialog } from "./ChangeReview";
-import { CreateTriggerDialog } from "./CreateTriggerDialog";
 import { DeliveriesSection, DeliveryDetails } from "./Deliveries";
 import { EditTriggerDialog } from "./EditTriggerDialog";
 import { SubscriptionsSection } from "./Subscriptions";
-import { Findings, Loading, RequestError, ScheduleFailure, actionReason, allowed, label, triggerPath, triggersPath, useTriggerLoad, useTriggerScope } from "./shared";
+import { TriggersPage } from "./TriggersPage";
+import { Findings, Loading, RequestError, ScheduleFailure, actionReason, allowed, label, triggersPath, useTriggerLoad, useTriggerScope } from "./shared";
 import { resolveTriggerTypeSummary, triggerStateTone } from "./triggerTypePresentation";
-import type { ActorView, TriggerCommand, TriggerSchedule, TriggerTypeDescriptor, TriggerView } from "./types";
+import type { ActorView, TriggerCommand, TriggerSchedule, TriggerView } from "./types";
 import "./styles.css";
 
 const StandaloneHttpEntryPoint = lazy(() => import("./HttpEntryPoint").then(module => ({ default: module.StandaloneHttpEntryPoint })));
@@ -47,211 +39,15 @@ export function TriggersRoute({ api, view, navigate }: { api: ElsaStudioModuleAp
 }
 function ScopedTriggerRoute({ api, view, id, initialEdit, navigate }: { api: ElsaStudioModuleApi; view: TriggerRouteView; id: string; initialEdit: boolean; navigate(path: string): void }) {
   const client = useMemo(() => triggerClient(api.backend), [api.backend]);
+  if (view === "delivery") return <DeliveryDetails api={api} client={client} deliveryId={id} navigate={navigate} />;
+  if (view === "details") return <TriggerDetailsRoute api={api} client={client} id={id} initialEdit={initialEdit} navigate={navigate} />;
+  return <TriggersPage api={api} client={client} initialCreateOpen={view === "create"} navigate={navigate} />;
+}
+function TriggerDetailsRoute(props: Omit<Parameters<typeof TriggerDetails>[0], "actor">) {
+  const { client } = props;
   const { result, reload } = useTriggerLoad(signal => client.actor(signal), "actor");
   if (result.state !== "loaded") return <StudioPage className="wf-trigger-page"><StudioPageHeader title="Triggers" />{result.state === "loading" ? <Loading label="Loading trigger access" /> : <RequestError error={result.error} retry={reload} />}</StudioPage>;
-  if (view === "delivery") return <DeliveryDetails api={api} client={client} deliveryId={id} navigate={navigate} />;
-  const actor = result.value;
-  if (view === "details") return <TriggerDetails api={api} client={client} actor={actor} id={id} initialEdit={initialEdit} navigate={navigate} />;
-  return <TriggerCollection api={api} client={client} actor={actor} initialCreateOpen={view === "create"} navigate={navigate} />;
-}
-
-function isTriggerRow(value: unknown): value is TriggerView {
-  return Boolean(value && typeof value === "object" && "id" in value && "name" in value && "origin" in value);
-}
-
-function TriggerCollection({
-  api,
-  client,
-  actor,
-  initialCreateOpen = false,
-  navigate
-}: {
-  api: ElsaStudioModuleApi;
-  client: TriggerClient;
-  actor: ActorView;
-  initialCreateOpen?: boolean;
-  navigate(path: string): void;
-}) {
-  const [search, setSearch] = useState("");
-  const [term, setTerm] = useState("");
-  const [after, setAfter] = useState<string>();
-  const [createOpen, setCreateOpen] = useState(initialCreateOpen);
-  const [typeDescriptors, setTypeDescriptors] = useState<TriggerTypeDescriptor[]>([]);
-  const { result, reload } = useTriggerLoad(signal => client.list({ search: term, after }, signal), JSON.stringify([term, after]));
-  const items = useMemo(() => (result.state === "loaded" ? result.value.items.filter(isTriggerRow) : []), [result]);
-  const hasItems = items.length > 0;
-
-  // Enrich type badges with backend display names when triggers are present without adding extra calls on empty/error collections.
-  useEffect(() => {
-    if (!hasItems || typeDescriptors.length > 0) return;
-    const controller = new AbortController();
-    void client.types(controller.signal)
-      .then(page => { if (!controller.signal.aborted) setTypeDescriptors(page.items); })
-      .catch(() => { /* Type presentations still resolve cleanly from registered Studio contributions and built-in defaults. */ });
-    return () => controller.abort();
-  }, [client, hasItems, typeDescriptors.length]);
-
-  const presentations = api.triggerTypePresentations?.list() ?? [];
-  const editors = api.triggerConfigurationEditors?.list() ?? [];
-
-  function openCreate() {
-    setCreateOpen(true);
-  }
-
-  function closeCreate() {
-    setCreateOpen(false);
-    if (initialCreateOpen) navigate(triggersPath);
-  }
-
-  function created(trigger: TriggerView) {
-    setCreateOpen(false);
-    navigate(triggerPath(trigger.id));
-  }
-
-  const showFooter = result.state === "loaded" && (items.length > 0 || Boolean(result.value.next) || Boolean(after));
-
-  return (
-    <StudioPage className="wf-trigger-page" data-studio-collection aria-labelledby="triggers-title">
-      <StudioPageHeader
-        title="Triggers"
-        titleId="triggers-title"
-        description="Manage shared entry points and the workflows they start."
-        refresh={{
-          id: "standalone-triggers",
-          label: "Refresh",
-          onRefresh: reload,
-          refreshing: result.state === "loading",
-          autoRefresh: true
-        }}
-        actions={actor.canManage ? <StudioButton variant="primary" onClick={openCreate}>Create trigger</StudioButton> : undefined}
-      />
-      <StudioCollectionToolbar>
-        <form
-          className="wf-trigger-search"
-          onSubmit={event => {
-            event.preventDefault();
-            setAfter(undefined);
-            setTerm(search.trim());
-          }}
-        >
-          <StudioSearchInput
-            aria-label="Search triggers"
-            placeholder="Search triggers"
-            value={search}
-            onChange={event => setSearch(event.currentTarget.value)}
-          />
-          <StudioButton type="submit">Search</StudioButton>
-        </form>
-      </StudioCollectionToolbar>
-      {result.state === "loading" ? (
-        <Loading />
-      ) : result.state === "error" ? (
-        <RequestError error={result.error} retry={reload} />
-      ) : !items.length ? (
-        <StudioCollectionEmptyState
-          icon={<Zap size={22} aria-hidden />}
-          title={result.value.next || after ? "No accessible triggers on this page" : term ? "No matching triggers" : "No triggers yet"}
-          description={result.value.next ? "Continue to the next page to find accessible triggers." : term ? "Change your search to see other triggers." : "Create a shared HTTP, Event or schedule entry point, then associate its workflows."}
-          actions={term ? (
-            <StudioButton onClick={() => { setSearch(""); setTerm(""); setAfter(undefined); }}>Clear search</StudioButton>
-          ) : actor.canManage ? (
-            <StudioButton variant="primary" onClick={openCreate}>Create trigger</StudioButton>
-          ) : undefined}
-        />
-      ) : (
-        <StudioTableContainer role="region" aria-label="Triggers table" tabIndex={0}>
-          <table className="studio-table wf-trigger-table">
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Type</th>
-                <th scope="col">State</th>
-                <th scope="col">Eligible / total workflows</th>
-                <th scope="col">Entry point</th>
-                <th scope="col" className="wf-trigger-actions-col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map(trigger => {
-                const detailHref = triggerPath(trigger.id);
-                const typePresentation = resolveTriggerTypeSummary(trigger.typeKey, trigger.schemaVersion, typeDescriptors, presentations, editors);
-                const TypeIcon = typePresentation.icon;
-                const canEditConfiguration = allowed(trigger.actions, "SaveConfiguration");
-                const menuItems: OverflowMenuItem[] = [
-                  { id: "open", label: "Manage trigger & subscriptions", onSelect: () => navigate(detailHref) },
-                  ...(canEditConfiguration ? [{ id: "edit", label: "Edit configuration", onSelect: () => navigate(`${detailHref}?edit=configuration`) }] : [])
-                ];
-                return (
-                  <tr
-                    key={trigger.id}
-                    aria-label={`Open trigger ${trigger.name}`}
-                    {...studioRowInteraction<HTMLTableRowElement>(() => navigate(detailHref))}
-                  >
-                    <th scope="row">
-                      <div className="wf-trigger-cell-stack-tight">
-                        <StudioLink className="studio-row-link wf-trigger-row-title" href={detailHref} navigateToStudioPath={navigate}>
-                          {trigger.name}
-                        </StudioLink>
-                        {trigger.origin.configurationReadOnly ? <small className="wf-trigger-muted">Source-managed</small> : null}
-                      </div>
-                    </th>
-                    <td>
-                      <span className="wf-trigger-type-badge" data-accent={typePresentation.accent}>
-                        <TypeIcon size={14} aria-hidden />
-                        <span>{typePresentation.displayName}</span>
-                      </span>
-                    </td>
-                    <td>
-                      <div className="wf-trigger-cell-stack">
-                        <StatusChip tone={triggerStateTone(trigger.effectiveState)}>{label(trigger.effectiveState)}</StatusChip>
-                        <Findings items={trigger.findings} variant="inline" />
-                      </div>
-                    </td>
-                    <td>{trigger.eligibleSubscriptionCount} / {trigger.subscriptionCount}</td>
-                    <td>
-                      {trigger.http ? (
-                        <div className="wf-trigger-cell-stack-tight">
-                          <span>{trigger.http.proposedEndpoint || "No route"}</span>
-                          <small className="wf-trigger-muted">{label(trigger.http.reservationState)}</small>
-                        </div>
-                      ) : trigger.schedule?.nextDueUtc ? (
-                        <div className="wf-trigger-cell-stack-tight">
-                          <span>{trigger.schedule.nextDueUtc}</span>
-                          <small className="wf-trigger-muted">{trigger.schedule.timezone || "UTC"}</small>
-                        </div>
-                      ) : "—"}
-                    </td>
-                    <td className="wf-trigger-actions-cell" onClick={event => event.stopPropagation()}>
-                      <div className="wf-trigger-row-actions">
-                        <StudioButton size="sm" onClick={() => navigate(detailHref)}>Manage</StudioButton>
-                        <OverflowMenu items={menuItems} ariaLabel={`Actions for ${trigger.name}`} />
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </StudioTableContainer>
-      )}
-      {showFooter ? (
-        <StudioCollectionFooter>
-          <span>{items.length} {items.length === 1 ? "trigger" : "triggers"} shown</span>
-          {result.value.next ? <StudioButton onClick={() => setAfter(result.value.next ?? undefined)}>Next triggers</StudioButton> : null}
-          {after ? <StudioButton onClick={() => setAfter(undefined)}>First triggers</StudioButton> : null}
-        </StudioCollectionFooter>
-      ) : null}
-      {createOpen ? (
-        <CreateTriggerDialog
-          api={api}
-          client={client}
-          actor={actor}
-          onClose={closeCreate}
-          onCreated={created}
-        />
-      ) : null}
-    </StudioPage>
-  );
+  return <TriggerDetails {...props} actor={result.value} />;
 }
 
 function TriggerDetails({

@@ -70,7 +70,7 @@ sealed class Leveled(History? level, int pad)
 /// </summary>
 sealed class PgWrites(string connection)
 {
-    public static readonly string[] Tables = ["Instances", "Journal", "Messages", "Partitions", "Subscriptions", "Events", "Nodes"];
+    public static readonly string[] Tables = ["elsa_engine_actor", "elsa_engine_journal", "elsa_engine_message", "elsa_engine_partition", "elsa_engine_subscription", "Events", "elsa_engine_node"];
 
     public sealed record Table(string Name, long Ins, long Upd, long Hot, long Del, long Live, long Dead, long Vacuums, long AutoVacuums, long Heap, long Index, long Toast);
 
@@ -109,7 +109,7 @@ sealed class PgWrites(string connection)
         await using var c = await OpenAsync();
         await RowsAsync(c, "CREATE EXTENSION IF NOT EXISTS pg_walinspect");
         await RowsAsync(c, "CREATE EXTENSION IF NOT EXISTS pgstattuple");
-        foreach (var table in new[] { "Instances", "Messages" })
+        foreach (var table in new[] { "elsa_engine_actor", "elsa_engine_message" })
         {
             if (fillFactor is > 0 and < 100) await RowsAsync(c, $"""ALTER TABLE "{table}" SET (fillfactor = {fillFactor})""");
             if (fastVacuum) await RowsAsync(c, $"""ALTER TABLE "{table}" SET (autovacuum_vacuum_scale_factor = 0, autovacuum_vacuum_threshold = 500, autovacuum_vacuum_insert_scale_factor = 0, autovacuum_vacuum_insert_threshold = 2000, autovacuum_vacuum_cost_delay = 0)""");
@@ -217,7 +217,7 @@ sealed class PgWrites(string connection)
         await using var c = await OpenAsync();
         var lines = new List<string>();
         // The instance's TOAST table holds every state over about 2 kB: rewritten whole at each commit, so it is where large states bloat.
-        foreach (var (table, relation) in new[] { ("Instances", "'\"Instances\"'::regclass"), ("  its TOAST", "(SELECT reltoastrelid FROM pg_class WHERE relname = 'Instances')"), ("Journal", "'\"Journal\"'::regclass"), ("Messages", "'\"Messages\"'::regclass"), ("Partitions", "'\"Partitions\"'::regclass") })
+        foreach (var (table, relation) in new[] { ("elsa_engine_actor", "'\"elsa_engine_actor\"'::regclass"), ("  its TOAST", "(SELECT reltoastrelid FROM pg_class WHERE relname = 'elsa_engine_actor')"), ("elsa_engine_journal", "'\"elsa_engine_journal\"'::regclass"), ("elsa_engine_message", "'\"elsa_engine_message\"'::regclass"), ("elsa_engine_partition", "'\"elsa_engine_partition\"'::regclass") })
         {
             var r = (await RowsAsync(c, $"SELECT table_len, tuple_count, tuple_len, dead_tuple_count, dead_tuple_len, free_space, free_percent FROM pgstattuple({relation})"))[0];
             lines.Add($"  {table,-11} {L(r[0]),12:N0} {L(r[1]),9:N0} {L(r[2]),12:N0} {L(r[3]),9:N0} {L(r[4]),12:N0} {L(r[5]),12:N0} {Convert.ToDouble(r[6], CultureInfo.InvariantCulture),7:F1}");
@@ -230,9 +230,9 @@ sealed class PgWrites(string connection)
     {
         await using var c = await OpenAsync();
         var r = (await RowsAsync(c, """
-            SELECT (SELECT avg(pg_column_size(i.*))::bigint FROM "Instances" i), (SELECT avg(pg_column_size(i."State"))::bigint FROM "Instances" i), (SELECT max(pg_column_size(i."State")) FROM "Instances" i),
-                   (SELECT avg(octet_length(i."State"))::bigint FROM "Instances" i),
-                   (SELECT avg(pg_column_size(j.*))::bigint FROM "Journal" j), (SELECT avg(pg_column_size(m.*))::bigint FROM "Messages" m)
+            SELECT (SELECT avg(pg_column_size(i.*))::bigint FROM "elsa_engine_actor" i), (SELECT avg(pg_column_size(i."State"))::bigint FROM "elsa_engine_actor" i), (SELECT max(pg_column_size(i."State")) FROM "elsa_engine_actor" i),
+                   (SELECT avg(octet_length(i."State"))::bigint FROM "elsa_engine_actor" i),
+                   (SELECT avg(pg_column_size(j.*))::bigint FROM "elsa_engine_journal" j), (SELECT avg(pg_column_size(m.*))::bigint FROM "elsa_engine_message" m)
             """))[0];
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         return $"  rows at the end, as stored: instance {L(r[0]):N0} B on average (its state {L(r[1]):N0} B stored, {L(r[3]):N0} B of text, largest {L(r[2]):N0} B stored), journal row {L(r[4]):N0} B, message {L(r[5]):N0} B";
@@ -285,8 +285,8 @@ sealed class PgWrites(string connection)
             {
                 Table T(string n) => s.Tables.GetValueOrDefault(n) ?? new Table(n, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
                 long Kb(Table t) => (t.Heap + t.Index + t.Toast) / 1024;
-                var (i, m) = (T("Instances"), T("Messages"));
-                Console.WriteLine($"    {(s.At - before.At).TotalSeconds,5:F0}: {i.Dead,7:N0} {m.Dead,7:N0} {T("Journal").Dead,6:N0} {T("Partitions").Dead,6:N0} | {i.AutoVacuums - (before.Tables.GetValueOrDefault("Instances")?.AutoVacuums ?? 0),3} {m.AutoVacuums - (before.Tables.GetValueOrDefault("Messages")?.AutoVacuums ?? 0),3} | {Kb(i),8:N0} {Kb(m),8:N0}");
+                var (i, m) = (T("elsa_engine_actor"), T("elsa_engine_message"));
+                Console.WriteLine($"    {(s.At - before.At).TotalSeconds,5:F0}: {i.Dead,7:N0} {m.Dead,7:N0} {T("elsa_engine_journal").Dead,6:N0} {T("elsa_engine_partition").Dead,6:N0} | {i.AutoVacuums - (before.Tables.GetValueOrDefault("elsa_engine_actor")?.AutoVacuums ?? 0),3} {m.AutoVacuums - (before.Tables.GetValueOrDefault("elsa_engine_message")?.AutoVacuums ?? 0),3} | {Kb(i),8:N0} {Kb(m),8:N0}");
             }
         }
     }

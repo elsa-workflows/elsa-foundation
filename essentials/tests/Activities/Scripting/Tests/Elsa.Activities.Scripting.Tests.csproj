@@ -15,11 +15,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\src\Activities\Scripting\Elsa.Activities.Scripting.csproj" />
-    <ProjectReference Include="..\..\..\..\src\Activities\Runtime\Core\Elsa.Activities.Runtime.Core.csproj" />
     <ProjectReference Include="..\..\..\..\src\Expressions\JavaScript\Elsa.Expressions.JavaScript\Elsa.Expressions.JavaScript.csproj" />
     <ProjectReference Include="..\..\..\..\src\Expressions\JavaScript\Jint\Elsa.Expressions.JavaScript.Jint.csproj" />
-    <ProjectReference Include="..\..\..\..\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" Aliases="ActivityContracts" />
-    <ProjectReference Include="..\..\..\..\src\Activities\Testing\Elsa.Activities.Testing.csproj" Aliases="ActivityKit" />
+    <ProjectReference Include="..\..\..\..\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Activities\Testing\Elsa.Activities.Testing.csproj" />
   </ItemGroup>
 
 </Project>

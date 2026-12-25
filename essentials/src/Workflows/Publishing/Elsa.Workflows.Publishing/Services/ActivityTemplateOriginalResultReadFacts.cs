@@ -9,7 +9,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Publishing.Services;
 
 internal sealed record ActivityTemplateOriginalResultRead(RuntimeActivityResultReference Source,
-    Elsa.Activities.Runtime.Core.Models.ActivityResultContract? ProducerResult);
+    Elsa.Workflows.Runtime.Core.Models.ActivityResultContract? ProducerResult);
 
 /// <summary>Exact original reads of dependency results by staged graph intrinsics, before dependency placement.</summary>
 internal static class ActivityTemplateOriginalResultReadFacts

@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
@@ -82,14 +82,6 @@ public sealed record ActivityInputSnapshot
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VariableInputReadSet? InputReadSet { get; init; }
-
-    /// <summary>
-    /// The variable reads this materialization's input expressions made by a computed or opaque name (spec 1222 FR-010,
-    /// FR-011), present or absent, in first-read order. The present ones are also in <see cref="InputReadSet"/>. Null
-    /// when no input expression read a variable that way.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<VariableComputedRead>? ComputedVariableReads { get; init; }
 
     /// <summary>
     /// The warnings the input expressions raised while this snapshot was materialized (spec 1228, the shared run-time

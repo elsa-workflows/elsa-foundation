@@ -1,13 +1,14 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 
 /// <summary>The row the actor list shows.</summary>
 internal sealed class ActorListItemEntity
 {
-    public string Tenant { get; set; } = "";
-    public string Reference { get; set; } = "";
+    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
     public int Status { get; set; }
     public long? EndedAt { get; set; }
-    public string Header { get; set; } = "";
     public string Type { get; set; } = "";
     public string Labels { get; set; } = "";
     public long? TerminalRevision { get; set; }
@@ -26,20 +27,11 @@ internal sealed class ActorListItemEntity
     public byte[]? CorrelationKey { get; set; }
 }
 
-/// <summary>When an actor's history last changed.</summary>
-internal sealed class WorkflowHistoryEntity
-{
-    public string Tenant { get; set; } = "";
-    public string Reference { get; set; } = "";
-    public long Revision { get; set; }
-    public long UpdatedAt { get; set; }
-}
-
 /// <summary>The outputs of an ended workflow.</summary>
 internal sealed class TerminalOutputEntity
 {
-    public string Tenant { get; set; } = "";
-    public string Reference { get; set; } = "";
+    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
     public long Revision { get; set; }
     public long CapturedAt { get; set; }
     public string Names { get; set; } = "";
@@ -49,8 +41,8 @@ internal sealed class TerminalOutputEntity
 /// <summary>A value that a turn recorded: a step's input or output, or a write to a workflow variable.</summary>
 internal sealed class RecordedValueEntity
 {
-    public string Tenant { get; set; } = "";
-    public string Reference { get; set; } = "";
+    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
     public long Revision { get; set; }
     public int Ordinal { get; set; }
     public int Kind { get; set; }
@@ -66,9 +58,9 @@ internal sealed class RecordedValueEntity
 /// <summary>Who read a recorded value.</summary>
 internal sealed class RecordedValueReadEntity
 {
-    public string Id { get; set; } = "";
-    public string Tenant { get; set; } = "";
-    public string Reference { get; set; } = "";
+    [MaxLength(KeyLength.Guid)] public string Id { get; set; } = "";
+    [MaxLength(KeyLength.Tenant)] public string Tenant { get; set; } = "";
+    [MaxLength(KeyLength.Digest)] public string Reference { get; set; } = "";
     public long Revision { get; set; }
     public int Ordinal { get; set; }
     public long ReadAt { get; set; }
@@ -76,26 +68,12 @@ internal sealed class RecordedValueReadEntity
     public string Correlation { get; set; } = "";
 }
 
-/// <summary>The numbered journal entry that history reads.</summary>
-internal sealed class SequencedJournalEntryEntity
-{
-    public int Partition { get; set; }
-    public long Position { get; set; }
-    public string Actor { get; set; } = "";
-    public long Revision { get; set; }
-    public long FirstSequence { get; set; }
-    public long LastSequence { get; set; }
-    public long EntryBytes { get; set; }
-    public long RecordedAt { get; set; }
-}
-
 /// <summary>The first observation of one activity.</summary>
 internal sealed class PlaybackActivityEntity
 {
     public int Partition { get; set; }
-    public string Actor { get; set; } = "";
-    public long Position { get; set; }
-    public string Activity { get; set; } = "";
+    [MaxLength(KeyLength.Actor)] public string Actor { get; set; } = "";
+    [MaxLength(KeyLength.Activity)] public string Activity { get; set; } = "";
     public long Ordinal { get; set; }
     public long Sequence { get; set; }
     public long Revision { get; set; }
@@ -105,23 +83,21 @@ internal sealed class PlaybackActivityEntity
     public string? Parent { get; set; }
 }
 
-/// <summary>The activities inside one composite activity.</summary>
+/// <summary>An activity inside a composite activity, at any depth. The scope '' lists activities whose path to the root is unknown.</summary>
 internal sealed class PlaybackScopeEntity
 {
     public int Partition { get; set; }
-    public string Actor { get; set; } = "";
-    public string Scope { get; set; } = "";
-    public string Activity { get; set; } = "";
-    public long Ordinal { get; set; }
+    [MaxLength(KeyLength.Actor)] public string Actor { get; set; } = "";
+    [MaxLength(KeyLength.Activity)] public string Scope { get; set; } = "";
     public long Sequence { get; set; }
-    public int Known { get; set; }
+    /// <summary>The place in the scope, from 1. The composite activity itself comes first and has no row.</summary>
+    public long Ordinal { get; set; }
 }
 
 /// <summary>A journal entry that playback could not read.</summary>
 internal sealed class PlaybackGapEntity
 {
     public int Partition { get; set; }
-    public string Actor { get; set; } = "";
-    public long Position { get; set; }
+    [MaxLength(KeyLength.Actor)] public string Actor { get; set; } = "";
     public long Sequence { get; set; }
 }

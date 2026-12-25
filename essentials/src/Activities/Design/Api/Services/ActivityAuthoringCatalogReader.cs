@@ -1,19 +1,14 @@
 using System.Text.Json;
-using Elsa.Activities.Design.Api.Constants;
 using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Requests;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Design.Core.Options;
 using Elsa.Activities.Design.Core.Stores;
 using Elsa.Activities.Design.Persistence.Core.Filters;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
-using Microsoft.Extensions.Options;
 
 namespace Elsa.Activities.Design.Api.Services;
 
@@ -25,15 +20,8 @@ public sealed class ActivityAuthoringCatalogReader(
     IActivityAvailabilitySettingsStore settingsStore,
     IEnumerable<IBuiltInAuthoringDescriptorProvider> builtInDescriptorProviders,
     IActivityFeatureAttributionResolver featureAttributionResolver,
-    IWellKnownTypeRegistry? wellKnownTypeRegistry = null,
-    IOptions<ActivityAvailabilityOptions>? availability = null,
     IActivityRegistry? activityRegistry = null) : IActivityAuthoringCatalogReader
 {
-    private static readonly JsonSerializerOptions DescriptorOptions = new(JsonBaseline.Options)
-    {
-        AllowOutOfOrderMetadataProperties = true
-    };
-
     public async Task<ActivityAuthoringCatalogView> ListAsync(ListActivityAuthoringCatalog request, CancellationToken cancellationToken)
     {
         var definitions = await definitionStore.ListAsync(new ActivityDefinitionFilter(), cancellationToken);
@@ -60,20 +48,18 @@ public sealed class ActivityAuthoringCatalogReader(
         var persisted = new List<ActivityAuthoringDescriptorView>(persistedItems.Length);
         foreach (var item in persistedItems)
         {
-            var clrType = ResolveClrType(item.Definition.ActivityTypeKey);
             var available = item.RuntimeRefusal is null && addableKeys.Contains(item.Definition.ActivityTypeKey);
             var registration = registry?.Find(item.Definition.ActivityTypeKey, item.Version.Version);
             // Only an activity with a class has a providing feature. Others, such as graph activities, keep source provenance only.
-            var featureId = (registration?.ImplementationType ?? clrType) is { } implementation
+            var featureId = registration?.ImplementationType is { } implementation
                 ? await featureAttributionResolver.ResolveProvidingFeatureAsync(implementation, cancellationToken)
                 : null;
             var result = registration?.Descriptor.Result is { } registeredResult
                 ? new ActivityTypeReferenceView(registeredResult.Type, registeredResult.CollectionKind ?? CollectionKind.Single.ToString())
-                : ResolveResultType(clrType);
+                : null;
             persisted.Add(ToView(item.Version, item.Definition, available, featureId,
                 ReadExecutionType(item.Version, registration?.Descriptor.IsTrigger),
-                clrType is null ? null : ActivityTypeMetadata.GetDeclaredActivityType(clrType),
-                item.RuntimeRefusal ?? availability?.Value.ExclusionReason(item.Definition.ActivityTypeKey)) with { Result = result });
+                item.RuntimeRefusal) with { Result = result });
         }
 
         // Built-in engine intrinsics (Set Variable, Set Output, …) are code-owned and always addable: they
@@ -87,7 +73,7 @@ public sealed class ActivityAuthoringCatalogReader(
 
         string? RuntimeRefusal(string type, string version, string? consumer)
         {
-            if (registry is null || consumer == WellKnownRuntimeActivityConsumers.GraphActivity)
+            if (registry is null || consumer != ActivityRegistry.CatalogConsumer)
                 return null;
 
             return registry.Find(type, version) is { } registered
@@ -96,29 +82,12 @@ public sealed class ActivityAuthoringCatalogReader(
         }
     }
 
-    // Legacy hosts can still expose reflective result metadata for their installed CLR catalog rows.
-    private Type? ResolveClrType(string activityTypeKey) =>
-        wellKnownTypeRegistry is not null && wellKnownTypeRegistry.TryGetTypeOrDefault(activityTypeKey, out var clrType) && clrType != typeof(object)
-            ? clrType
-            : null;
-
-    // The type publication pins for `$result` (ExecutableNodeCompiler): the single IActivityResult<TResult> argument,
-    // aliased by TypeAliasConvention. Clients type a value read from the whole result with it.
-    private static ActivityTypeReferenceView? ResolveResultType(Type? clrType)
-    {
-        if (clrType is null || ActivityTypeMetadata.GetAtomicResultType(clrType) is not { } resultType)
-            return null;
-        var reference = TypeReferenceFactory.FromClrType(resultType, TypeAliasConvention.CanonicalAlias);
-        return new ActivityTypeReferenceView(reference.Alias, reference.CollectionKind.ToString());
-    }
-
     private static ActivityAuthoringDescriptorView ToView(
         Persistence.Core.Entities.ActivityDefinitionVersion version,
         Persistence.Core.Entities.ActivityDefinition definition,
         bool available,
         string? featureId,
         string executionType,
-        string? runtimeActivityType,
         string? exclusionReason)
     {
         if (!ActivityStructureDesignFacetReader.TryReadSingle(version.DesignFacets, out var structureFacet))
@@ -128,16 +97,11 @@ public sealed class ActivityAuthoringCatalogReader(
             ? null
             : new ActivityAuthoringStructureView(structureFacet.Kind, structureFacet.SchemaVersion, structureFacet.Payload.Clone());
         var paletteHints = version.DesignFacets.FirstOrDefault(facet => facet.Kind == "elsa.activity-palette" && facet.SchemaVersion == "1")?.Payload;
-        var displayName = paletteHints is { ValueKind: JsonValueKind.Object } hints &&
-                          hints.TryGetProperty("displayName", out var label) && label.ValueKind == JsonValueKind.String
-            ? label.GetString()
-            : null;
-
         return new ActivityAuthoringDescriptorView(
             version.Id,
             definition.ActivityTypeKey,
             version.Version,
-            string.IsNullOrWhiteSpace(displayName) ? definition.DisplayName ?? definition.ActivityTypeKey : displayName,
+            definition.DisplayName ?? definition.ActivityTypeKey,
             definition.Category,
             definition.Description,
             executionType,
@@ -158,12 +122,11 @@ public sealed class ActivityAuthoringCatalogReader(
         {
             DesignFacets = version.DesignFacets.Select(facet => new ActivityDesignFacet(facet.Kind, facet.SchemaVersion, facet.Payload.Clone())).ToArray(),
             PaletteHints = paletteHints?.Clone(),
-            RuntimeActivityType = runtimeActivityType,
             AccessesUndeclaredVariables = VariableAccessDesignFacet.AccessesUndeclaredVariables(version.DesignFacets)
         };
     }
 
-    private string ReadExecutionType(Persistence.Core.Entities.ActivityDefinitionVersion version, bool? isRegisteredTrigger)
+    private static string ReadExecutionType(Persistence.Core.Entities.ActivityDefinitionVersion version, bool? isRegisteredTrigger)
     {
         var stored = version.ExecutionType.ToString();
         if (isRegisteredTrigger is { } isTrigger)
@@ -171,25 +134,7 @@ public sealed class ActivityAuthoringCatalogReader(
                 ? ActivityExecutionType.Trigger.ToString()
                 : version.ExecutionType == ActivityExecutionType.Trigger ? ActivityExecutionType.Action.ToString() : stored;
 
-        if (wellKnownTypeRegistry is null || version.ConsumerKey != ActivityProvenanceConstants.ClrActivityConsumerKey ||
-            version.DescriptorPayload.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
-            return stored;
-
-        ClrActivityDescriptor? descriptor;
-        try
-        {
-            // Match publication's CLR descriptor semantics; the definition type key is not the descriptor alias.
-            descriptor = version.DescriptorPayload.Deserialize<ClrActivityDescriptor>(DescriptorOptions);
-        }
-        catch (JsonException)
-        {
-            return stored;
-        }
-
-        return descriptor is not null && !string.IsNullOrWhiteSpace(descriptor.TypeAlias) &&
-               ResolveClrType(descriptor.TypeAlias) is { } type && ActivityTypeMetadata.IsTrigger(type)
-            ? ActivityExecutionType.Trigger.ToString()
-            : stored;
+        return stored;
     }
 
     private static ActivityInputDescriptorView ToView(InputDefinition input) =>

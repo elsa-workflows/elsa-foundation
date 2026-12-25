@@ -6,10 +6,8 @@ using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Flowchart;
 using Elsa.Activities.Flowchart.Models;
-using Elsa.Activities.Runtime.Core.Abstractions;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Sequence.Models;
-using Elsa.Activities.Testing;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Testing;
@@ -33,7 +31,6 @@ using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
 
 namespace Elsa.Activities.Behavioral;
 
-using Elsa.Activities.Runtime.Core.Models;
 
 /// <summary>
 /// Pins the publication compiler's member selection in Sequence and Flowchart executables, including typed,
@@ -233,29 +230,17 @@ public sealed class MemberReadPublicationTests
         private readonly IServiceScope _scope;
         private readonly WorkflowExecutableCompiler _compiler;
 
-        public Publication(bool memberReads, bool typed, params (Type Type, string Id, InputDefinition[] Inputs)[] extraVersions)
-            : this(memberReads, typed, false, extraVersions) { }
-
-        public Publication(bool memberReads, bool typed, bool externalResult, params (Type Type, string Id, InputDefinition[] Inputs)[] extraVersions)
+        public Publication(bool memberReads, bool typed, bool externalResult = false)
         {
-            var serializer = SerializationServices.PayloadSerializer();
-            ActivityDefinitionVersion Version(Type type, string id, params InputDefinition[] inputs) => new("1.0.0", "definition:" + id)
-            {
-                Id = id, Definition = new ActivityDefinition { Id = "definition:" + id, ActivityTypeKey = type.FullName!, Category = "Test" },
-                ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity, ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-                ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity, ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-                DescriptorPayload = ClrConstruction.Payload(serializer, type), Inputs = inputs
-            };
-            var producerVersion = Version(typeof(AddressProducer), "producer-version");
+            var producerVersion = Registered<AddressProducer>("producer-version");
             if (externalResult)
                 producerVersion.Outputs = [new("Address", "Address", new TypeReference("Object"), ExternalStorageProfile, "Address", null, IsNullable: false)];
             var catalog = new Catalog([
-                RegisteredSequence(),
-                Version(typeof(FlowchartActivity), "flowchart-version"),
+                Registered<SequenceActivity>("sequence-version"),
+                Registered<FlowchartActivity>("flowchart-version"),
                 producerVersion,
-                Version(typeof(MemberReader), "reader-version",
-                    new InputDefinition(nameof(MemberReader.Value), nameof(MemberReader.Value), new TypeReference("String"), null, "Value", null, IsNullable: false)),
-                .. extraVersions.Select(extra => Version(extra.Type, extra.Id, extra.Inputs))
+                Registered<MemberReader>("reader-version",
+                    new InputDefinition(nameof(MemberReader.Value), nameof(MemberReader.Value), new TypeReference("String"), null, "Value", null, IsNullable: false))
             ]);
             var services = new ServiceCollection();
             services.AddOptions();
@@ -272,7 +257,7 @@ public sealed class MemberReadPublicationTests
             _scope = _provider.CreateScope();
             var structures = _scope.ServiceProvider.GetRequiredService<IActivityStructureService>();
             var analyzer = _scope.ServiceProvider.GetRequiredService<IActivityDataSelectionAnalyzer>();
-            var registry = ClrConstruction.RegistryFor([typeof(FlowchartActivity), typeof(AddressProducer), typeof(MemberReader), .. extraVersions.Select(extra => extra.Type)]);
+            var registry = SerializationServices.TypeRegistry();
             // A host seeds these aliases at startup (SeedWellKnownTypesStartupTask); an alias the registry does not know
             // resolves to object, so a declared String[] would compile as object[].
             registry.RegisterType(typeof(string), "String");
@@ -290,17 +275,17 @@ public sealed class MemberReadPublicationTests
                     _scope.ServiceProvider.GetRequiredService<Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptOutcomeAnalyzer>()));
         }
 
-        private static ActivityDefinitionVersion RegisteredSequence()
+        private static ActivityDefinitionVersion Registered<T>(string id, params InputDefinition[] inputs) where T : class, Elsa.Activities.IActivityImplementation
         {
-            using var module = new ServiceCollection().AddActivity<SequenceActivity>().BuildServiceProvider();
+            using var module = new ServiceCollection().AddActivity<T>().BuildServiceProvider();
             var descriptor = module.GetRequiredService<Elsa.Activities.ActivityRegistration>().Descriptor;
-            return new(descriptor.Version, "definition:sequence-version")
+            return new(descriptor.Version, "definition:" + id)
             {
-                Id = "sequence-version",
-                Definition = new ActivityDefinition { Id = "definition:sequence-version", ActivityTypeKey = descriptor.Type, Category = "Test" },
+                Id = id,
+                Definition = new ActivityDefinition { Id = "definition:" + id, ActivityTypeKey = descriptor.Type, Category = "Test" },
                 ProviderKey = Elsa.Activities.ActivityRegistry.CatalogConsumer, ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
                 ConsumerKey = Elsa.Activities.ActivityRegistry.CatalogConsumer, ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-                DescriptorPayload = JsonSerializer.SerializeToElement(descriptor, Web), Inputs = []
+                DescriptorPayload = JsonSerializer.SerializeToElement(descriptor, Web), Inputs = inputs
             };
         }
 
@@ -373,24 +358,25 @@ public sealed class MemberReadPublicationTests
 
     public sealed record StreetAddress(string Street);
 
-    public sealed record AddressResult(string CustomerId,
-        [property: Elsa.Activities.Runtime.Core.Attributes.Output(Key = "Address", Path = "address")] StreetAddress Address);
+    public sealed record AddressResult(string CustomerId, [property: Output] StreetAddress Address);
 
-    public sealed record ReadValue([property: Elsa.Activities.Runtime.Core.Attributes.Output(Key = "Value", Path = "value")] string? Value);
+    public sealed record ReadValue([property: Output] string? Value);
 
     /// <summary>Produces a customer with an address, whose camelCase members a reader selects from.</summary>
+    [Activity("Tests.AddressProducer"), Version("1.0.0")]
     public sealed class AddressProducer : Activity<AddressResult>
     {
-        protected override ValueTask<ActivityTransition<AddressResult>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(new AddressResult("c-1", new StreetAddress("Main"))));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(new AddressResult("c-1", new StreetAddress("Main"))));
     }
 
     /// <summary>Returns the text its input resolved to.</summary>
+    [Activity("Tests.MemberReader"), Version("1.0.0")]
     public sealed class MemberReader : Activity<ReadValue>
     {
-        [Elsa.Activities.Runtime.Core.Attributes.ActivityInput] public string Value { get; set; } = null!;
+        [ActivityInput] public string Value { get; set; } = null!;
 
-        protected override ValueTask<ActivityTransition<ReadValue>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(new ReadValue(Value)));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(new ReadValue(Value)));
     }
 }

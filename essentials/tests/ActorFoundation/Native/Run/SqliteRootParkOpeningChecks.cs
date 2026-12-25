@@ -37,7 +37,7 @@ internal static partial class SqliteHostLifetimeChecks
             var faultingOperator = await StartAsync("throw-at-terminate");
             var faultingResult = await StartAsync("throw-on-job-result");
             var creatorInput = await initialDb.Messages.FromSqlInterpolated($"""
-                SELECT m.* FROM "Messages" m JOIN "FoundationRootBirths" b
+                SELECT m.* FROM "elsa_engine_message" m JOIN "elsa_engine_root" b
                     ON b."Creator" = m."Id" AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
                 WHERE b."Tenant" = {scope.Tenant} AND b."Reference" = {creator.Id} AND b."Creation" = 1
                     AND m."InboxScope" = 0 AND NOT m."Done"
@@ -90,16 +90,16 @@ internal static partial class SqliteHostLifetimeChecks
                 var terminated = await ImageAsync(faultingOperator, 3, owner);
                 Require(terminated is { Fault: TerminateFault, TerminalRevision: null, ParkAt: > 0, State: ParkState } &&
                     await initialDb.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {operatorRoot.Actor.Id} AND "Kind" = {Kinds.Terminate}
-                            AND "Done" AND "FoundationKeptBy" IS NULL AND "Start" IS NULL) AS "Value"
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {operatorRoot.Actor.Id} AND "Kind" = {Kinds.Terminate}
+                            AND "Done" AND "KeptBy" IS NULL AND "Start" IS NULL) AS "Value"
                         """).SingleAsync(token), "a callback throwing on Terminate opens the Park and the owner settles the command outside the kept set");
                 var jobPark = await ImageAsync(faultingResult, 2, owner);
                 Require(jobPark is { Status: InstanceStatus.Faulted, Fault: JobResultFault, ParkAt: > 0, State: ParkState,
                     NextJobGeneration: 1, TerminalRevision: null } && JobRegistry.Read(jobPark.Jobs) is [{ Key: "faulting-result", Generation: 0 }] &&
                     await initialDb.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {jobPark.Actor.Id} AND "InboxScope" = {EfStore.RootTimedJobScope}
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {jobPark.Actor.Id} AND "InboxScope" = {EfStore.RootTimedJobScope}
                             AND "Kind" = {Kinds.JobFinished} AND "JobGeneration" = 0 AND "Done" AND "Trial" = 0
-                            AND "FoundationKeptBy" = {(int)ParkKeepReason.Consumed}
+                            AND "KeptBy" = {(int)ParkKeepReason.Consumed}
                             AND "Payload" = {Json.Write(new JobFinished("faulting-result", "\"published\"", null))}) AS "Value"
                         """).SingleAsync(token), "a callback throwing on a recorded timed result preserves the result and its registration under the Park");
                 Require(firstActor.CreatorFaults == 1 && firstActor.ContinuationFaults == 1 && firstActor.JobResultFaults == 1,
@@ -161,24 +161,24 @@ internal static partial class SqliteHostLifetimeChecks
                 await using var db = OpenFoundationDb(file);
                 var actor = prior.Actor.Id;
                 Require(await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM "FoundationActorList" p JOIN "Instances" i
-                        ON i."FoundationTenant" = p."Tenant" AND i."FoundationReference" = p."Reference"
+                    SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor_list" p JOIN "elsa_engine_actor" i
+                        ON i."Tenant" = p."Tenant" AND i."Reference" = p."Reference"
                         WHERE i."Id" = {actor} AND p."Tenant" = {scope.Tenant} AND p."Reference" = {reference.Id}
-                            AND p."ParkAt" = {prior.ParkAt} AND i."FoundationParkAt" = p."ParkAt"
-                            AND p."ParkRevision" = {openedAtRevision} AND i."FoundationParkRevision" = p."ParkRevision"
+                            AND p."ParkAt" = {prior.ParkAt} AND i."ParkAt" = p."ParkAt"
+                            AND p."ParkRevision" = {openedAtRevision} AND i."ParkRevision" = p."ParkRevision"
                             AND p."ParkFault" = {DurableKeyJson.Write(prior.Fault!)} AND i."Fault" = p."ParkFault"
                             AND p."Status" = {(int)InstanceStatus.Faulted} AND p."EndedAt" IS NULL
-                            AND EXISTS (SELECT 1 FROM "Journal" j WHERE j."Instance" = i."Id" AND j."Partition" = i."Partition"
+                            AND EXISTS (SELECT 1 FROM "elsa_engine_journal" j WHERE j."Actor" = i."Id" AND j."Partition" = i."Partition"
                                 AND j."Revision" = p."ParkRevision" AND j."Entries" = '["parked"]')) AS "Value"
                     """).SingleAsync(token), "the rooted checkpoint, actor projection and fault journal name the same Park");
                 Require(await db.Database.SqlQuery<bool>($"""
-                    SELECT count(*) = 1 AS "Value" FROM "Messages"
+                    SELECT count(*) = 1 AS "Value" FROM "elsa_engine_message"
                     WHERE "Target" = {actor} AND "Partition" = {original.Partition} AND "InboxScope" = {original.InboxScope}
                         AND "Id" = {original.Id} AND "Seq" = {original.Seq} AND "Kind" = {original.Kind} AND "Due" = {original.Due}
                         AND "Start" IS NOT DISTINCT FROM {original.Start} AND "Payload" IS NOT DISTINCT FROM {original.Payload}
                         AND "ReplyTo" IS NOT DISTINCT FROM {original.ReplyTo} AND "KeepUntil" IS NOT DISTINCT FROM {original.KeepUntil}
                         AND "Sender" IS NOT DISTINCT FROM {original.Sender} AND "JobGeneration" = {original.JobGeneration}
-                        AND "Done" AND "Trial" = 0 AND "FoundationKeptBy" = {(int)ParkKeepReason.Consumed}
+                        AND "Done" AND "Trial" = 0 AND "KeptBy" = {(int)ParkKeepReason.Consumed}
                     """).SingleAsync(token), "the exact fault envelope and reply route are durably retained outside the pending mailbox");
             }
         }

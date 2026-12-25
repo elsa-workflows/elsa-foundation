@@ -1,93 +1,80 @@
-extern alias ActivityContracts;
-
 using System.Globalization;
-using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Serialization;
-using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Constants;
-using Elsa.Activities.Http.Options;
 using Elsa.Activities.Http.Serialization;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
-using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Microsoft.Extensions.Options;
+using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Activities.Http.Activities;
 
-/// <summary>
-/// Sends an outbound HTTP request and captures the response. Ported in spirit from elsa-core's
-/// <c>SendHttpRequest</c> and adapted to this repo's transient typed activity model. A pooled
-/// <see cref="HttpClient"/> is supplied through constructor-injected infrastructure from
-/// <see cref="IHttpClientFactory"/> under the well-known <see cref="HttpActivityConstants.HttpClientName"/>
-/// client, so connection pooling, redirect policy and timeouts are configured once by
-/// <c>KernelActivitiesHttpFeature</c> rather than per activity.
-/// </summary>
+/// <summary>Sends an outbound HTTP request in a background job and returns the response.</summary>
 /// <remarks>
 /// <para>
-/// <b>Error model.</b> The activity does not throw for a completed-but-unsuccessful exchange: a received
-/// response always returns one complete <see cref="SendHttpRequestResult"/>, and the completion
-/// <em>outcome</em> encodes the branch so a workflow can react without faulting.
-/// A transport failure emits <see cref="HttpActivityOutcomes.Failed"/> and a timeout emits
-/// <see cref="HttpActivityOutcomes.Timeout"/>; only a genuine misconfiguration (a missing URL) or an external
-/// cancellation of the workflow faults the activity. A bound http connection that cannot be applied raises
-/// the typed connection fault from the composed applicator.
+/// <b>Error model.</b> A received response always completes the activity with one <see cref="SendHttpRequestResult"/>, and
+/// the <em>outcome</em> encodes the branch, so a workflow can react without faulting. A transport failure completes with
+/// <see cref="HttpActivityOutcomes.Failed"/>, a timeout with <see cref="HttpActivityOutcomes.Timeout"/> and a body over
+/// 256 KiB with <see cref="HttpActivityOutcomes.ResponseTooLarge"/>. An invalid input faults with
+/// <c>http.request.invalid</c> before anything is sent.
 /// </para>
 /// <para>
-/// <b>Outcome mapping.</b> When <see cref="ExpectedStatusCodes"/> is supplied, each configured code becomes an
-/// outcome port named after the numeric status (e.g. <c>"200"</c>, <c>"404"</c>): a matching response branches on
-/// that port and a non-matching response branches on <see cref="HttpActivityOutcomes.UnmatchedStatusCode"/>. The
-/// per-status ports are derived from the authored value via <see cref="ActivityValueOutcomesAttribute"/> and pinned
-/// per node at publish time. When no expected codes are supplied, a 2xx response branches on the default <c>Done</c>
-/// outcome and any other status branches on <see cref="HttpActivityOutcomes.Failed"/> (outputs are still captured in
-/// every case).
+/// <b>Outcomes.</b> Without <see cref="ExpectedStatusCodes"/>, a 2xx response selects <c>Done</c> and any other
+/// <see cref="HttpActivityOutcomes.Failed"/>. With them, each code is an outcome named after it (<c>"200"</c>,
+/// <c>"404"</c>), pinned per node when the workflow is published, and any other response selects
+/// <see cref="HttpActivityOutcomes.UnmatchedStatusCode"/>; <c>Done</c> is then no outcome of the node.
 /// </para>
 /// <para>
-/// <b>Timeout.</b> The optional <see cref="Timeout"/> input, 60 seconds by its declared default as on the kernel (else
-/// <c>HttpActivityOptions.DefaultTimeout</c> for a node published without it),
-/// is enforced with a linked <see cref="CancellationTokenSource"/> around the send so it composes with the
-/// workflow's own cancellation: a timeout cancels only this request, whereas a workflow cancellation
-/// propagates as a normal cancellation.
+/// <b>Credentials.</b> They live on the bound <see cref="Connection"/>, never on this activity: the host resolves the
+/// connection when the job runs, applies it after <see cref="RequestHeaders"/> and masks its secrets in the result.
+/// Redirects are not followed, so a credential reaches only the address the connection admits.
 /// </para>
 /// <para>
-/// <b>Connection.</b> Optional <see cref="Connection"/> is an http service connection. Credentials live on the
-/// connection, never on this activity. The composed <see cref="IHttpConnectionApplicator"/> attaches them at
-/// send time after <see cref="RequestHeaders"/> so the connection wins over an authored Authorization header.
+/// <b>Retries.</b> Every attempt of the job sends the same <c>Idempotency-Key</c>, unless the author sets one.
 /// </para>
 /// </remarks>
-// Static base outcomes. When ExpectedStatusCodes is authored, the compiler adds one outcome per code plus
-// "Unmatched status code" (derived from the input via ActivityValueOutcomes) and drops Done: every response then selects
-// a code or the unmatched status code (the Done rule, spec 1208 FR-012a). Done is the no-codes success branch.
-// ResponseTooLarge is the kernel's: it ends there when the body is larger than the host allows (spec 1256).
 [Activity("Elsa.SendHttpRequest", Icon = "Send")]
-[ActivityContracts::Elsa.Activities.Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = GuardedDefaultTimeoutMilliseconds, TimeoutOutcome = HttpActivityOutcomes.Timeout)]
+[Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = DefaultTimeoutMilliseconds, TimeoutOutcome = HttpActivityOutcomes.Timeout)]
 [ActivityPalette(Description = "Sends an outbound HTTP request and captures the response.")]
-[ActivityOutcome(ActivityOutcomes.Done)]
+[ActivityOutcome("Done")]
 [ActivityOutcome(HttpActivityOutcomes.Failed)]
 [ActivityOutcome(HttpActivityOutcomes.Timeout)]
 [ActivityOutcome(HttpActivityOutcomes.ResponseTooLarge)]
-[ActivityValueOutcomes(nameof(ExpectedStatusCodes), UnmatchedOutcome = HttpActivityOutcomes.UnmatchedStatusCode)]
-public sealed partial class SendHttpRequest(
+[ActivityValueOutcomes(nameof(ExpectedStatusCodes), UnmatchedOutcome = HttpActivityOutcomes.UnmatchedStatusCode, SelectsOnEveryCompletion = true)]
+public sealed class SendHttpRequest(
     IHttpClientFactory httpClientFactory,
-    IOptions<HttpActivityOptions> httpActivityOptions,
-    IHttpConnectionApplicator connectionApplicator,
-    IWorkflowHttpConnectionApplier? guardedConnectionApplier = null,
-    IRuntimeSecretMask? guardedSecretMask = null) : Activity<SendHttpRequestResult>
+    WorkflowConnectionAdmission? connectionAdmission = null,
+    IWorkflowExecutionPartitionAccessor? partition = null,
+    IWorkflowHttpConnectionApplier? connectionApplier = null,
+    IRuntimeSecretMask? secretMask = null) : Activity<SendHttpRequestResult>
 {
+    internal const string ClientName = "Elsa.Activities.Http.Send";
+    private const int DefaultTimeoutMilliseconds = 60_000;
+    private const int MaxResponseBytes = 256 * 1_024;
+    private const string IdempotencyKeyHeader = "Idempotency-Key";
+    private static readonly HashSet<string> CredentialHeaders =
+        new(["authorization", "proxy-authorization", "cookie", "x-api-key"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> ReturnedCredentials =
+        new(["set-cookie", "set-cookie2", "authorization", "proxy-authorization", "x-api-key"], StringComparer.OrdinalIgnoreCase);
+    private static readonly Encoding[] MarkedEncodings = [Encoding.UTF8, Encoding.UTF32, Encoding.Unicode, Encoding.BigEndianUnicode];
+
     /// <summary>The absolute request URL. Required.</summary>
     [ActivityInput(Key = nameof(Url), Tier = InputTier.Essential)]
     [Required]
+    [JsonConverter(typeof(HttpAddressJsonConverter))]
     public Uri Url { get; set; } = null!;
 
-    /// <summary>The HTTP method (verb). Defaults to <c>GET</c> when not set.</summary>
+    /// <summary>The HTTP method (verb). Defaults to <c>GET</c> when blank or not set.</summary>
     [ActivityInput(Key = nameof(Method), DefaultValue = "GET", DefaultSyntax = "Literal", Options = ["GET", "POST", "PUT", "DELETE", "HEAD"], Tier = InputTier.Essential)]
     public string? Method { get; set; } = "GET";
 
-    /// <summary>Optional request body text, encoded with the declared charset or UTF-8. Empty text sends an empty body; null sends none.</summary>
+    /// <summary>
+    /// Optional request body text, encoded with the declared charset or UTF-8. A value that is not text is sent as its
+    /// JSON text. Empty text sends an empty body; null sends none.
+    /// </summary>
     [ActivityInput(Key = nameof(Content), Tier = InputTier.Essential)]
+    [JsonConverter(typeof(HttpBodyTextJsonConverter))]
     public string? Content { get; set; }
 
     /// <summary>Media type and optional charset for the request body. Defaults to <c>text/plain</c> with UTF-8.</summary>
@@ -96,7 +83,8 @@ public sealed partial class SendHttpRequest(
 
     /// <summary>
     /// Optional request headers to add to the outbound request, keyed by header name. Each value is an array of strings or,
-    /// as in Elsa 3, one string; several values of one header are sent as the platform sends them (comma-separated).
+    /// as in Elsa 3, one string; several values of one header are sent as the platform sends them (comma-separated). A
+    /// credential header is refused: bind <see cref="Connection"/>.
     /// </summary>
     [ActivityInput(Key = nameof(RequestHeaders), Tier = InputTier.Optional)]
     [JsonConverter(typeof(HttpHeaderValuesJsonConverter))]
@@ -112,113 +100,105 @@ public sealed partial class SendHttpRequest(
 
     /// <summary>Optional set of status codes that should branch on the matching numeric outcome; others branch on <c>Unmatched</c>.</summary>
     [ActivityInput(Key = nameof(ExpectedStatusCodes), Tier = InputTier.Optional)]
+    [JsonConverter(typeof(HttpStatusCodesJsonConverter))]
     public ICollection<int>? ExpectedStatusCodes { get; set; }
 
-    /// <summary>The per-request timeout: 60 seconds, the kernel's default, unless set.</summary>
+    /// <summary>The per-request timeout as a time span or milliseconds, at most a day: 60 seconds unless set.</summary>
     [ActivityInput(Key = nameof(Timeout), DefaultValue = "00:01:00", DefaultSyntax = "Literal", Tier = InputTier.Optional)]
+    [JsonConverter(typeof(HttpTimeoutJsonConverter))]
     public TimeSpan? Timeout { get; set; }
 
-    protected override async ValueTask<ActivityTransition<SendHttpRequestResult>> ExecuteAsync(ActivityExecutionContext context)
+    protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
-        var url = Url ?? throw new InvalidOperationException("SendHttpRequest requires a non-null Url.");
-        var method = Method;
-        method = string.IsNullOrWhiteSpace(method) ? "GET" : method.Trim();
+        using var request = new HttpRequestMessage();
+        if (ConfigureRequest(request, context.EffectKey) is { } invalid)
+            return Fault(HttpInputException.Code, HttpInputException.Describe(invalid.Input, invalid.Message));
 
-        var requestBody = Content;
-        MediaTypeHeaderValue? mediaType = null;
-        var encoding = Encoding.UTF8;
-        if (requestBody is not null)
-        {
-            if (!MediaTypeHeaderValue.TryParse(string.IsNullOrWhiteSpace(ContentType) ? "text/plain" : ContentType.Trim(), out mediaType))
-                return ActivityTransition.Fault<SendHttpRequestResult>(new("http.request.invalid",
-                    InvalidRequestMessage(nameof(ContentType), "Use a valid media type.")));
-            if (!TryResolveCharset(mediaType, out encoding))
-                return ActivityTransition.Fault<SendHttpRequestResult>(new("http.request.invalid",
-                    InvalidRequestMessage(nameof(ContentType), "Use a charset this host encodes.")));
-        }
-
-        var client = httpClientFactory.CreateClient(HttpActivityConstants.HttpClientName);
-        var effectiveTimeout = Timeout is { } t && t > TimeSpan.Zero ? t : httpActivityOptions.Value.DefaultTimeout;
-
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
-        timeoutCts.CancelAfter(effectiveTimeout);
-
+        var mask = Connection is null ? null : secretMask;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        deadline.CancelAfter(Timeout ?? TimeSpan.FromMilliseconds(DefaultTimeoutMilliseconds));
         try
         {
-            using var first = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: false, timeoutCts.Token);
-            var canRetry = first.Options.TryGetValue(HttpConnectionApplyOptions.HasRefreshableState, out var refreshable) && refreshable;
-            if (canRetry && first.Content is not null)
-                await first.Content.LoadIntoBufferAsync(timeoutCts.Token);
+            if (Connection is not null && !await ApplyConnectionAsync(request, Connection, mask, context.EffectKey, deadline.Token))
+                return Fault("http.connection.unavailable", "The job could not apply its bound HTTP Connection.");
 
-            var response = await client.SendAsync(first, HttpCompletionOption.ResponseContentRead, timeoutCts.Token);
-            if ((int)response.StatusCode == 401 && canRetry)
-            {
-                response.Dispose();
-                using var retry = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: true, timeoutCts.Token);
-                response = await client.SendAsync(retry, HttpCompletionOption.ResponseContentRead, timeoutCts.Token);
-            }
+            deadline.Token.ThrowIfCancellationRequested();
+            using var client = httpClientFactory.CreateClient(ClientName);
+            var sent = request.RequestUri;
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (response.RequestMessage?.RequestUri is { } answered && answered != sent)
+                return Fault("http.client.redirects", "The HTTP client followed a redirect. Use a client that keeps redirects disabled.");
 
-            using (response)
-            {
-                var body = await response.Content.ReadAsStringAsync(timeoutCts.Token);
-                var status = (int)response.StatusCode;
+            var headers = ResponseHeaders(response, mask, context.EffectKey);
+            var status = (int)response.StatusCode;
+            var (body, oversized, charset) = await ReadBodyAsync(response, deadline.Token);
+            if (charset is not null)
+                return Fault("http.response.invalid", mask is null
+                    ? $"The response names the charset '{charset}', which this host cannot read."
+                    : "The response names a charset this host cannot read.");
+            if (oversized)
+                return Complete(new(status, null, headers), HttpActivityOutcomes.ResponseTooLarge);
 
-                return ActivityTransition.Complete(
-                    new SendHttpRequestResult(status, body, CollectHeaders(response)),
-                    DetermineResponseOutcome(status, response.IsSuccessStatusCode));
-            }
+            return Complete(new(status, mask?.Mask(context.EffectKey, body!) ?? body, headers), ResponseOutcome(status, response.IsSuccessStatusCode));
         }
-        catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!context.CancellationToken.IsCancellationRequested)
         {
-            // The workflow itself was cancelled — surface it as a normal cancellation, not a timeout outcome.
-            throw;
+            return Complete(SendHttpRequestResult.NoResponse, HttpActivityOutcomes.Timeout);
         }
-        catch (OperationCanceledException)
+        catch (Exception transport) when (transport is HttpRequestException or IOException or InvalidDataException && !context.CancellationToken.IsCancellationRequested)
         {
-            // Only our linked timeout fired.
-            return ActivityTransition.Complete(SendHttpRequestResult.NoResponse, HttpActivityOutcomes.Timeout);
+            return Complete(SendHttpRequestResult.NoResponse, HttpActivityOutcomes.Failed);
         }
-        catch (HttpRequestException)
+        catch (Exception) when (mask is not null)
         {
-            return ActivityTransition.Complete(SendHttpRequestResult.NoResponse, HttpActivityOutcomes.Failed);
+            context.CancellationToken.ThrowIfCancellationRequested();
+            return Fault("http.connection.response.invalid", "The job could not read a safe bound HTTP response.");
+        }
+        finally
+        {
+            mask?.Release(context.EffectKey);
         }
     }
 
-    private async ValueTask<HttpRequestMessage> CreateRequestAsync(
-        Uri url,
-        string method,
-        string? body,
-        MediaTypeHeaderValue? mediaType,
-        Encoding encoding,
-        bool refreshCredentials,
-        CancellationToken cancellationToken)
+    private string ResponseOutcome(int status, bool succeeded)
     {
-        var request = new HttpRequestMessage(new HttpMethod(method), url);
-        AddHeaders(request);
-        if (body is not null)
+        if (ExpectedStatusCodes is not { Count: > 0 } expected) return succeeded ? "Done" : HttpActivityOutcomes.Failed;
+        return expected.Contains(status) ? status.ToString(CultureInfo.InvariantCulture) : HttpActivityOutcomes.UnmatchedStatusCode;
+    }
+
+    private (string Input, string Message)? ConfigureRequest(HttpRequestMessage request, string effectKey)
+    {
+        request.RequestUri = Url;
+        try { request.Method = string.IsNullOrWhiteSpace(Method) ? HttpMethod.Get : new HttpMethod(Method.Trim()); }
+        catch (FormatException) { return (nameof(Method), "Use a valid HTTP method."); }
+
+        if (Content is not null)
         {
-            request.Content = new StringContent(body, encoding);
+            if (!MediaTypeHeaderValue.TryParse(string.IsNullOrWhiteSpace(ContentType) ? "text/plain" : ContentType.Trim(), out var mediaType))
+                return (nameof(ContentType), "Use a valid media type.");
+            if (!TryResolveCharset(mediaType, out var encoding))
+                return (nameof(ContentType), "Use a charset this host encodes.");
+            request.Content = new StringContent(Content, encoding);
             request.Content.Headers.ContentType = mediaType;
         }
-        if (refreshCredentials)
-            request.Options.Set(HttpConnectionApplyOptions.RefreshCredentials, true);
-        await connectionApplicator.ApplyAsync(request, Connection, cancellationToken);
-        return request;
-    }
 
-    private void AddHeaders(HttpRequestMessage request)
-    {
-        if (RequestHeaders is null)
-            return;
-
-        foreach (var (name, values) in RequestHeaders)
+        foreach (var (name, values) in RequestHeaders ?? new Dictionary<string, string[]>())
         {
-            // A null value is an empty header value, as it was when a header held one string.
-            if (values is null)
-                request.Headers.TryAddWithoutValidation(name, (string?)null);
-            else
-                request.Headers.TryAddWithoutValidation(name, values);
+            if (string.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase))
+                return (nameof(RequestHeaders), "The body's media type is the ContentType input, not a header.");
+            if (CredentialHeaders.Contains(name))
+                return (nameof(RequestHeaders), "A credential header must be supplied by a Connection, which the host resolves when the job runs.");
+
+            // A null value is an empty header value.
+            var sent = values ?? [""];
+            if (sent.Any(value => value is null || value.AsSpan().IndexOfAny('\r', '\n', '\0') >= 0) ||
+                !request.Headers.TryAddWithoutValidation(name, sent) && request.Content?.Headers.TryAddWithoutValidation(name, sent) != true)
+                return (nameof(RequestHeaders), "Use valid request headers with text values.");
         }
+
+        if (!request.Headers.Contains(IdempotencyKeyHeader))
+            request.Headers.TryAddWithoutValidation(IdempotencyKeyHeader, effectKey);
+        return null;
     }
 
     private static bool TryResolveCharset(MediaTypeHeaderValue mediaType, out Encoding encoding)
@@ -241,30 +221,78 @@ public sealed partial class SendHttpRequest(
         }
     }
 
-    private string DetermineResponseOutcome(int status, bool isSuccess)
+    private async ValueTask<bool> ApplyConnectionAsync(HttpRequestMessage request, ConnectionReference connection,
+        IRuntimeSecretMask? mask, string executionId, CancellationToken cancellationToken)
     {
-        // With expected codes authored, branch on the matched code's own outcome port (named after the numeric
-        // status) or the catch-all Unmatched-status-code port. These names match the per-node outcomes the compiler
-        // pins from ExpectedStatusCodes, so the emitted outcome is always a declared branch (#926).
-        if (ExpectedStatusCodes is { Count: > 0 })
-            return ExpectedStatusCodes.Contains(status)
-                ? status.ToString(CultureInfo.InvariantCulture)
-                : HttpActivityOutcomes.UnmatchedStatusCode;
+        if (mask is null || connectionApplier is null || connectionAdmission is not { Applies: true } ||
+            partition?.Current.Value is not { } tenant || string.IsNullOrWhiteSpace(connection.Name))
+            return false;
 
-        return isSuccess ? ActivityOutcomes.Done : HttpActivityOutcomes.Failed;
+        var key = request.Headers.NonValidated[IdempotencyKeyHeader].ToArray();
+        try { await connectionApplier.ApplyAsync(request, connection.Name, tenant, mask, executionId, cancellationToken); }
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+        catch (Exception) { return false; }
+        return request.Headers.NonValidated.TryGetValues(IdempotencyKeyHeader, out var applied) &&
+            key.SequenceEqual(applied, StringComparer.Ordinal);
     }
 
-    private static IDictionary<string, string[]> CollectHeaders(HttpResponseMessage response)
+    private static IDictionary<string, string[]> ResponseHeaders(HttpResponseMessage response, IRuntimeSecretMask? mask, string invocation)
     {
-        var result = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        var headerValues = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, values) in response.Headers.Concat(response.Content.Headers))
+        {
+            var lower = name.ToLowerInvariant();
+            if (ReturnedCredentials.Contains(name) ||
+                mask is not null && (mask.Mask(invocation, name) != name || mask.Mask(invocation, lower) != lower))
+                continue;
 
-        foreach (var (name, values) in response.Headers)
-            result[name] = values.ToArray();
+            if (!headerValues.TryGetValue(name, out var held)) headerValues[name] = held = [];
+            held.AddRange(values.Select(value => mask?.Mask(invocation, value) ?? value));
+        }
 
-        foreach (var (name, values) in response.Content.Headers)
-            result[name] = values.ToArray();
+        return headerValues.ToDictionary(header => header.Key, header => header.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
+    }
 
-        return result;
+    private static async Task<(string? Body, bool Oversized, string? UnknownCharset)> ReadBodyAsync(HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        if (response.Content.Headers.ContentLength is > MaxResponseBytes) return (null, true, null);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8_192];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+        {
+            if (buffer.Length + read > MaxResponseBytes) return (null, true, null);
+            buffer.Write(chunk, 0, read);
+        }
+
+        if (buffer.Length == 0) return ("", false, null);
+        var bytes = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
+        var encoding = Encoding.UTF8;
+        if (response.Content.Headers.ContentType?.CharSet is { Length: > 0 } charset)
+        {
+            try { encoding = Encoding.GetEncoding(charset.Trim('"')); }
+            catch (Exception unknown) when (unknown is ArgumentException or NotSupportedException)
+            {
+                return (null, false, charset);
+            }
+        }
+        else
+        {
+            foreach (var marked in MarkedEncodings)
+                if (bytes.StartsWith(marked.Preamble))
+                {
+                    encoding = marked;
+                    break;
+                }
+        }
+
+        if (bytes.StartsWith(encoding.Preamble)) bytes = bytes[encoding.Preamble.Length..];
+        return (encoding.GetString(bytes), false, null);
     }
 }
 

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Tests.Fixtures;
@@ -100,105 +99,6 @@ public sealed class ReusableActivityRuntimeStoreTests
         Assert.NotNull(first.NextContinuationToken);
         Assert.Equal(["template-c"], second.Items.Select(template => template.TemplateId));
         Assert.Null(second.NextContinuationToken);
-    }
-
-    [Fact]
-    public async Task HierarchyStore_Pins_The_FirstPage_Watermark_Across_Continuation()
-    {
-        var store = new InMemoryActivityExecutionHierarchyStore();
-        store.SaveRoot(new ActivityExecutionHierarchyRoot("wf-1", "scope-1", "scope-1", "version-1", "sha256:template"));
-        await store.SaveAsync(Record(1));
-        await store.SaveAsync(Record(2));
-        await store.SaveAsync(Record(3));
-
-        var first = await store.ReadPageAsync(Query(limit: 2));
-        Assert.NotNull(first);
-        Assert.Equal(3, first!.CommittedThroughSequence);
-        Assert.Equal(["activity-1", "activity-2"], first.Items.Select(item => item.ActivityExecutionId));
-        Assert.NotNull(first.NextCursor);
-
-        await store.SaveAsync(Record(4));
-        var continuation = await store.ReadPageAsync(Query(limit: 2, cursor: first.NextCursor));
-
-        Assert.NotNull(continuation);
-        Assert.Equal(3, continuation!.CommittedThroughSequence);
-        Assert.Equal(["activity-3"], continuation.Items.Select(item => item.ActivityExecutionId));
-        Assert.Null(continuation.NextCursor);
-
-        var fresh = await store.ReadPageAsync(Query(limit: 10));
-        Assert.Equal(4, fresh!.CommittedThroughSequence);
-        Assert.Equal(4, fresh.Items.Count);
-    }
-
-    [Fact]
-    public async Task HierarchyStore_Binds_Cursors_To_QueryShape_And_Reads_Pinned_Layout()
-    {
-        var store = new InMemoryActivityExecutionHierarchyStore();
-        store.SaveRoot(new ActivityExecutionHierarchyRoot("wf-1", "scope-1", "scope-1", "version-1", "sha256:template"));
-        await store.SaveAsync(Record(1));
-        await store.SaveAsync(Record(2));
-        var first = await store.ReadPageAsync(Query(limit: 1));
-
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await store.ReadPageAsync(Query(limit: 1, cursor: first!.NextCursor, authorizationProfile: "values")));
-
-        var layout = new ActivityExecutionLayout(
-            "wf-1",
-            "scope-1",
-            "artifact-1",
-            "source-reference-1",
-            ActivityExecutionLayoutSelection.ExecutedReference,
-            ActivityInvocationOrigin.Empty,
-            "sha256:template",
-            [],
-            [],
-            []);
-        store.SaveLayout(layout);
-
-        Assert.Same(layout, await store.FindLayoutAsync("wf-1", "scope-1"));
-    }
-
-    private static ActivityExecutionHierarchyQuery Query(
-        int limit,
-        string? cursor = null,
-        string authorizationProfile = "structure") =>
-        new(
-            "wf-1",
-            "scope-1",
-            cursor,
-            limit,
-            new HashSet<ActivityExecutionHierarchyInclude> { ActivityExecutionHierarchyInclude.Outcomes },
-            authorizationProfile);
-
-    private static ActivityExecutionHierarchyRecord Record(long sequence)
-    {
-        var id = $"activity-{sequence}";
-        var item = new ActivityExecutionHierarchyItem(
-            id,
-            "wf-1",
-            $"node-{sequence}",
-            $"authored-{sequence}",
-            "test.activity",
-            "1",
-            ActivityExecutionStatus.Completed,
-            null,
-            sequence,
-            DateTimeOffset.UnixEpoch.AddSeconds(sequence),
-            DateTimeOffset.UnixEpoch.AddSeconds(sequence),
-            DateTimeOffset.UnixEpoch.AddSeconds(sequence),
-            sequence == 1 ? "scope-1" : $"activity-{sequence - 1}",
-            sequence == 1 ? "scope-1" : $"activity-{sequence - 1}",
-            (int)sequence,
-            null,
-            null,
-            ["Done"],
-            0,
-            0,
-            0,
-            null,
-            null,
-            new Dictionary<string, string>());
-        return new ActivityExecutionHierarchyRecord("wf-1", "scope-1", id, item.ParentActivityExecutionId, sequence, item);
     }
 
     private static ExecutableActivityTemplate Template(

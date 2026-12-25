@@ -80,27 +80,25 @@ for (const host of ["workflow", "activity"]) {
   });
 }
 
-for (const theme of ["classic", "meridian", "drift", "schematic", "atelier", "elsa-cloud", "signal", "dusk"]) {
-  for (const appearance of ["light", "dark"]) {
-    test(`BPMN elements use shared palette rows in ${theme} ${appearance}`, async ({ page }, testInfo) => {
-      await page.setViewportSize({ width: 1440, height: 1000 });
-      await page.goto(`/?mode=activity-duplicate-editor&composition=bpmn&palette-context&palette-theme=${theme}&appearance=${appearance}`);
-      const search = page.getByRole("searchbox", { name: "Search element palette" });
-      await search.fill("BPMN");
-      const tree = page.getByRole("tree", { name: "Available elements" });
-      await expect(tree.getByRole("treeitem", { level: 2 })).toHaveCount(9);
-      const shape = tree.getByRole("treeitem", { name: "Start event", exact: true });
-      const activity = tree.getByRole("treeitem", { name: /^BPMN Process,/ });
-      for (const item of [shape, activity]) {
-        expect(await item.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(32);
-        expect(await item.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-      }
-      await shape.click();
-      await expect(page.locator(".wf-bpmn-node[data-element-type='startEvent']")).toHaveCount(1);
-      await page.locator(".wf-palette-body").screenshot({ path: testInfo.outputPath(`elements-${theme}-${appearance}.png`) });
-      await expectSingleTaskFrame(page, testInfo.outputPath(`task-${theme}-${appearance}.png`));
-    });
-  }
+for (const appearance of ["light", "dark"]) {
+  test(`BPMN elements use shared palette rows in ${appearance}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`/?mode=activity-duplicate-editor&composition=bpmn&palette-context&appearance=${appearance}`);
+    const search = page.getByRole("searchbox", { name: "Search element palette" });
+    await search.fill("BPMN");
+    const tree = page.getByRole("tree", { name: "Available elements" });
+    await expect(tree.getByRole("treeitem", { level: 2 })).toHaveCount(9);
+    const shape = tree.getByRole("treeitem", { name: "Start event", exact: true });
+    const activity = tree.getByRole("treeitem", { name: /^BPMN Process,/ });
+    for (const item of [shape, activity]) {
+      expect(await item.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(32);
+      expect(await item.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    }
+    await shape.click();
+    await expect(page.locator(".wf-bpmn-node[data-element-type='startEvent']")).toHaveCount(1);
+    await page.locator(".wf-palette-body").screenshot({ path: testInfo.outputPath(`elements-${appearance}.png`) });
+    await expectSingleTaskFrame(page, testInfo.outputPath(`task-${appearance}.png`));
+  });
 }
 
 async function expectSingleTaskFrame(page: Page, screenshotPath: string) {

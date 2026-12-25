@@ -6,7 +6,7 @@ import { CasePanel } from "../CasePanel";
 import { DecisionDiagnostics } from "../DecisionDiagnostics";
 import { DecisionVersionEditor } from "../DecisionVersionEditor";
 import { EvaluationPanel } from "../EvaluationPanel";
-import { createNotificationController, requestStudioNavigation, studioNavigationRequestedEvent, studioWorkspaceTabRequestedEvent, type StudioWorkspaceTabRequest } from "@elsa-workflows/studio-sdk";
+import { createNotificationController, requestStudioNavigation, StudioWorkspaceTabProvider, studioNavigationRequestedEvent, studioWorkspaceTabRequestedEvent, type StudioWorkspaceTabRequest } from "@elsa-workflows/studio-sdk";
 import { editTable, newDecisionXml, parseTable } from "../decisionXml";
 import { decisionFailure, failureMessage } from "../decisionsApi";
 import { decisionDiagnosticMessage } from "../decisionDiagnosticMessage";
@@ -227,13 +227,23 @@ describe("Decisions Studio journeys", () => {
     it("opens the decision without reloading it", async () => {
       const page = await saveNew(); page.finishCreate(); await page.opened();
       expect(page.navigate).toHaveBeenCalledOnce();
-      expect(page.api.backend.http.getJson).not.toHaveBeenCalledWith("/tenant/decisions/approval");
+      expect(page.api.backend.http.getJson).not.toHaveBeenCalledWith("/tenant/decisions/approval", expect.anything());
       expect(button(page.host, "Publish").disabled).toBe(false);
     });
     it("keeps a cell that is open when the create returns", async () => {
       const page = await saveNew(), editor = await typeInFirstCell(page.host, "> 5");
       page.finishCreate(); await page.opened();
       expect(editor.isConnected).toBe(true); expect(editor.value).toBe("> 5");
+    });
+    it("reloads the saved decision after a conflict that comes before it has its own address", async () => {
+      const page = await saveNewAndEdit();
+      page.api.backend.http.putJson.mockRejectedValue(Object.assign(new Error("Conflict"), { status: 409 }));
+      click(button(page.host, "Save"));
+      await vi.waitFor(() => expect(button(page.host, "Reload server draft")).toBeTruthy());
+      click(button(page.host, "Reload server draft"));
+      await vi.waitFor(() => expect(page.navigate).toHaveBeenCalledWith("/decisions?decision=approval"));
+      await vi.waitFor(() => expect(page.api.backend.http.getJson).toHaveBeenCalledWith("/tenant/decisions/approval", expect.anything()));
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
     });
     it("keeps edits made during the create, and a cell that is open when their autosave lands", async () => {
       const page = await saveNewAndEdit(), editor = await typeInFirstCell(page.host, "> 5");
@@ -828,6 +838,93 @@ describe("Decisions Studio journeys", () => {
     complete(operation === "publish" ? published : { ...divergedAsset, revision: "r2" });
     await pending; await Promise.resolve(); await Promise.resolve();
     expect(controller.getEntries()).toEqual([]); expect(navigate).not.toHaveBeenCalled();
+  });
+  describe("in a workspace tab that goes to the background and returns", () => {
+    function mountTab(props: Partial<React.ComponentProps<typeof DecisionsPage>> = { assetId: asset.id }) {
+      const api = stubApi(), navigate = vi.fn(); let active = true;
+      const screen = () => {
+        const visible = active, tab = { id: "decision", active: visible, location: "/decisions", isActive: () => active, markPendingWork() {}, setTitle() {} };
+        return <React.Activity mode={visible ? "visible" : "hidden"}><StudioWorkspaceTabProvider value={tab}><DecisionsPage api={api} navigate={navigate} {...props} /></StudioWorkspaceTabProvider></React.Activity>;
+      };
+      const { host, update } = mount(screen());
+      const show = (visible: boolean) => { active = visible; update(screen()); };
+      return { api, host, navigate, hide: () => show(false), restore: async () => { show(true); await new Promise(resolve => setTimeout(resolve, 0)); } };
+    }
+    const field = (host: HTMLElement, label: string) => Array.from(host.querySelectorAll<HTMLInputElement>("input")).find(input => input.labels?.[0]?.textContent === label)!;
+    const openView = (host: HTMLElement, name: string) => click(Array.from(host.querySelectorAll<HTMLElement>('[role="tab"]')).find(tab => tab.textContent?.startsWith(name))!);
+    const editorOpens = (host: HTMLElement) => vi.waitFor(() => expect(host.querySelector('[role="grid"]')).not.toBeNull());
+
+    it("keeps unsaved edits and an open cell", async () => {
+      const page = mountTab(); await editorOpens(page.host);
+      type(field(page.host, "Name"), "Renamed approval");
+      const cell = page.host.querySelector<HTMLElement>('[role="gridcell"]')!; click(cell);
+      cell.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await vi.waitFor(() => expect(page.host.querySelector('[aria-label="Edit selected cell"]')).not.toBeNull());
+      type(page.host.querySelector<HTMLInputElement>('[aria-label="Edit selected cell"]')!, "> 5");
+
+      page.hide(); await page.restore();
+      expect(field(page.host, "Name")?.value).toBe("Renamed approval");
+      expect(page.host.querySelector<HTMLInputElement>('[aria-label="Edit selected cell"]')?.value).toBe("> 5");
+    });
+    it("keeps a new decision that has not been saved", async () => {
+      const page = mountTab({ isNew: true }); await beginDecision(); await editorOpens(page.host);
+      page.hide(); await page.restore();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(field(page.host, "Name").value).toBe("Named decision");
+    });
+    it("saves against the new revision after a save finished in the background", async () => {
+      const page = mountTab(); await editorOpens(page.host);
+      let finish!: () => void;
+      page.api.backend.http.putJson.mockImplementationOnce((async (_: string, input: object) => { await new Promise<void>(resolve => { finish = resolve; }); return { ...asset, ...input, revision: "r2" }; }) as never);
+      type(field(page.host, "Name"), "Renamed approval"); click(button(page.host, "Save"));
+      await vi.waitFor(() => expect(page.api.backend.http.putJson).toHaveBeenCalledOnce());
+      page.hide(); finish(); await page.restore();
+
+      page.api.backend.http.putJson.mockImplementation((async (_: string, input: object) => ({ ...asset, ...input, revision: "r3" })) as never);
+      type(field(page.host, "Name"), "Renamed again");
+      await vi.waitFor(() => expect(button(page.host, "Save").disabled).toBe(false)); click(button(page.host, "Save"));
+      await vi.waitFor(() => expect(page.api.backend.http.putJson).toHaveBeenCalledTimes(2));
+      expect(JSON.stringify(page.api.backend.http.putJson.mock.calls[1])).toContain('"r2"');
+    });
+    it("waits with navigation until the tab returns", async () => {
+      const page = mountTab(); await editorOpens(page.host);
+      let finish!: () => void; const recycled = new Promise<void>(resolve => { finish = resolve; });
+      page.api.backend.http.postJson.mockImplementation(() => recycled as never);
+      openView(page.host, "Settings"); click(button(page.host, "Move to recycle bin")); await new Promise(resolve => setTimeout(resolve, 0));
+      page.hide(); finish(); await new Promise(resolve => setTimeout(resolve, 0));
+      expect(page.navigate).not.toHaveBeenCalled();
+      await page.restore();
+      expect(page.navigate.mock.calls).toEqual([["/decisions"]]);
+    });
+    it("opens a copy that was saved in the background without asking to discard the edits it holds", async () => {
+      const page = mountTab(); await editorOpens(page.host);
+      page.api.backend.http.putJson.mockRejectedValue(Object.assign(new Error("Conflict"), { status: 409 }));
+      type(field(page.host, "Name"), "Renamed approval"); click(button(page.host, "Save"));
+      await vi.waitFor(() => expect(button(page.host, "Save as a copy")).toBeTruthy());
+      let finish!: () => void; const created = new Promise<object>(resolve => { finish = () => resolve({ ...asset, id: "copy" }); });
+      page.api.backend.http.postJson.mockImplementation(() => created as never);
+      click(button(page.host, "Save as a copy")); await new Promise(resolve => setTimeout(resolve, 0));
+      const guarded: boolean[] = [];
+      page.navigate.mockImplementation(() => { guarded.push(!requestStudioNavigation("/decisions?decision=approval", "/decisions?decision=copy")); });
+      page.hide(); finish(); await new Promise(resolve => setTimeout(resolve, 0)); await page.restore();
+      expect(page.navigate.mock.calls).toEqual([["/decisions?decision=copy"]]);
+      expect(guarded).toEqual([false]);
+    });
+    it("keeps an unsaved test case", async () => {
+      const page = mountTab(); await editorOpens(page.host);
+      openView(page.host, "Tests");
+      await vi.waitFor(() => expect(button(page.host, "Add case").disabled).toBe(false)); click(button(page.host, "Add case"));
+      const caseName = document.querySelector<HTMLInputElement>('[role="dialog"] input')!; type(caseName, "Exact boundary");
+      page.hide(); await page.restore();
+      expect(caseName.isConnected).toBe(true); expect(caseName.value).toBe("Exact boundary");
+      expect(requestStudioNavigation("/decisions?decision=approval", "/decisions", "probe")).toBe(false);
+    });
+    it("refreshes the list", async () => {
+      const page = mountTab({}); await vi.waitFor(() => expect(page.host.textContent).toContain("Approval"));
+      page.api.backend.http.getJson.mockImplementation(async () => ({ items: [{ ...asset, name: "Refund policy" }] }));
+      page.hide(); await page.restore();
+      await vi.waitFor(() => expect(page.host.textContent).toContain("Refund policy"));
+    });
   });
   it("offers latest-at-publication and exact immutable versions to workflow authors", async () => {
     const api = stubApi(), onChange = vi.fn(), published = { id: "v1", assetId: asset.id, number: 1, name: asset.name, xml: asset.xml, sourceHash: "hash1", publishedAt: asset.createdAt };

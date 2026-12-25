@@ -334,7 +334,7 @@ public sealed partial class ArchitectureGuardTests
     public void Activity_construction_runtime_path_has_no_design_reference() =>
         AssertNoForbiddenProjectReferences(
             [
-                "Elsa.Activities.Runtime.Core",
+                "Elsa.Activities.Contracts",
                 "Elsa.Activities.Primitives",
                 "Elsa.Activities.Graph.Runtime",
                 "Elsa.Activities.DispatchWorkflow.Runtime",
@@ -395,9 +395,7 @@ public sealed partial class ArchitectureGuardTests
             .SelectMany(root => ReachableProjects(root).Prepend(root)
                 .SelectMany(project => PackageReferences(project).Prepend(project.Name))
                 .Where(dependency => dependency.StartsWith("Elsa.Activities.", StringComparison.OrdinalIgnoreCase) &&
-                    !dependency.Equals("Elsa.Activities.Contracts", StringComparison.OrdinalIgnoreCase) &&
-                    // The transitional CLR declaration and compiled contract still use Runtime.Core.
-                    !dependency.Equals("Elsa.Activities.Runtime.Core", StringComparison.OrdinalIgnoreCase))
+                    !dependency.Equals("Elsa.Activities.Contracts", StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(dependency => $"{root.Name} reaches {dependency}"))
             .ToArray();
@@ -411,20 +409,8 @@ public sealed partial class ArchitectureGuardTests
         var projects = ProjectFiles().ToDictionary(project => project.Name, StringComparer.Ordinal);
         var runtime = projects["Elsa.Activities.DispatchWorkflow.Runtime"];
         var design = projects["Elsa.Activities.DispatchWorkflow.Design"];
-        var runtimeReferences = ProjectReferences(runtime).Select(reference => reference.Name).ToHashSet(StringComparer.Ordinal);
-        var designReferences = ProjectReferences(design).Select(reference => reference.Name).ToHashSet(StringComparer.Ordinal);
-        var forbiddenReferences = new[]
-        {
-            "Elsa.Activities.Composition.Runtime",
-            "Elsa.Workflows.Design.Core",
-            "Elsa.Studio"
-        };
 
-        Assert.Contains("Elsa.Workflows.Runtime.Core", runtimeReferences);
-        Assert.DoesNotContain("Elsa.Workflows.Runtime", runtimeReferences);
-        Assert.DoesNotContain("Elsa.Workflows.Runtime.Resumption", runtimeReferences);
-        Assert.DoesNotContain(forbiddenReferences, runtimeReferences.Contains);
-        Assert.DoesNotContain("Elsa.Activities.Composition.Runtime", designReferences);
+        Assert.Equal(["Elsa.Activities.Contracts", "Elsa.Serialization.Core"], ProjectReferences(runtime).Select(reference => reference.Name));
         Assert.DoesNotContain(PackageReferences(runtime), package => package.Contains("MassTransit", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(PackageReferences(design), package => package.Contains("MassTransit", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(PackageReferences(runtime), package => package.Contains("Broker", StringComparison.OrdinalIgnoreCase));
@@ -661,10 +647,6 @@ public sealed partial class ArchitectureGuardTests
         ["Elsa.Activities.Http.Tests"] = "extensions/Http/tests/Activities/Tests/Elsa.Activities.Http.Tests.csproj",
         ["Elsa.Workflows.Runtime.Http"] = "extensions/Http/src/Workflows/Runtime/Elsa.Workflows.Runtime.Http.csproj",
         ["Elsa.Workflows.Runtime.Http.Tests"] = "extensions/Http/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Http.Tests.csproj",
-        // The CLR scanner tests read this assembly's name ("Elsa.Activities.Design.Tests.ClrFixture") and its activities' type names.
-        ["Elsa.Activities.Design.Tests.ClrFixture"] = "essentials/tests/Activities/Design/Fixtures/ClrFixture/Elsa.Activities.Design.Tests.ClrFixture.csproj",
-        // Icon fixtures live in their own assembly so CLR reconciliation still counts the original eighteen.
-        ["Elsa.Activities.Design.Tests.ClrIconFixture"] = "essentials/tests/Activities/Design/Fixtures/ClrIconFixture/Elsa.Activities.Design.Tests.ClrIconFixture.csproj",
         // Beside the library it tests, as Elsa.Cluster.Tests sits beside Elsa.Cluster.Testing.
         ["Elsa.Api.Compatibility.Testing.Tests"] = "essentials/tests/Api/Compatibility/Tests/Elsa.Api.Compatibility.Testing.Tests.csproj",
     };

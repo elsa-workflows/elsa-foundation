@@ -1,21 +1,21 @@
-import { OverflowMenu, StudioPageHeader, StudioButton, StudioSearchInput } from "@elsa-workflows/studio-ui";
-import { builtInWorkflowTemplates } from "./builtInWorkflowTemplates";
-import "./WorkflowTemplatesPage.css";
+import { StatusChip, StudioAlert, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps } from "react";
-import { ChevronDown, Plus, Copy } from "lucide-react";
+import { LayoutTemplate } from "lucide-react";
 import { listActivities } from "../activity-definitions/activityDesignApi";
 import { createDefinition } from "../workflow-model/workflowDesignApi";
 import type { ActivityCatalogItem } from "../workflow-model/workflowTypes";
 import { deleteWorkflowTemplate, listWorkflowTemplates, saveWorkflowTemplate, templateAvailabilityReason, type WorkflowTemplate } from "./workflowTemplates";
 import { getCreateInitialState } from "../definitions/create/createWorkflowInitialDocument";
 import type { CreateWorkflowDraft } from "../editor/editorTypes";
-import { getHttpStarterAvailabilityReason } from "../definitions/create/httpWorkflowStarter";
 import { createTemplateDocumentAdapter } from "./templateDocumentAdapter";
 import { getDialogs } from "../shared/dialogs";
 import { applyCreateDialogPrefill, createDialogAttachment, createDialogKind, templateListAttachment, templateListKind } from "../weaver/workflowLibraryWeaver";
 import { useWorkflowPageWeaver } from "../weaver/useWorkflowLibraryWeaver";
+import { describeListError } from "../shared/describeListError";
+import { StudioLink } from "../shared/StudioLink";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 
 const WorkflowEditor = lazy(() => import("../editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
@@ -28,30 +28,42 @@ function TemplateDesigner({ id, onBack, ...props }: Props & { id: string; onBack
   return <WorkflowEditor {...props} definitionId={id} documentAdapter={adapter} onBack={onBack} />;
 }
 
+const nothingLoaded = { templates: [] as WorkflowTemplate[], catalog: [] as ActivityCatalogItem[] };
+const templatePath = (id: string) => `/workflows/templates?template=${encodeURIComponent(id)}`;
+
 export function WorkflowTemplatesPage(props: Props) {
   const { context, ai, navigate } = props;
-  const [templates, setTemplates] = useState<WorkflowTemplate[]>([]), [catalog, setCatalog] = useState<ActivityCatalogItem[]>([]);
-  const [supported, setSupported] = useState(false), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
-  const [error, setError] = useState(""), [search, setSearch] = useState("");
-  const [starterDisclosureOverride, setStarterDisclosureOverride] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [search, setSearch] = useState("");
   const [templateId, setTemplateId] = useState(() => new URLSearchParams(window.location.search).get("template"));
   const [dialog, setDialog] = useState<{ kind: "template" | "workflow"; draft: CreateWorkflowDraft } | null>(null);
-  const generation = useRef(0);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
+  // Another visit, perhaps by another user, must not see what this one loaded.
+  const [queryKey] = useState(() => ["workflow-templates", crypto.randomUUID()]);
+  const library = useQuery({
+    queryKey, enabled: !templateId, staleTime: 0, retry: false,
+    queryFn: async () => {
+      const [templates, activities] = await Promise.all([listWorkflowTemplates(context), listActivities(context)]);
+      if (!templates) throw new Error("This backend does not provide workflow templates.");
+      return { templates, catalog: activities.activities ?? [] };
+    }
+  });
+  const { denied, message: loadError } = describeListError(library.error);
+  const loaded = denied ? undefined : library.data;
+  const { templates, catalog } = loaded ?? nothingLoaded;
   const query = search.trim().toLowerCase();
   const filteredTemplates = useMemo(() => templates.filter(item => `${item.name} ${item.description ?? ""}`.toLowerCase().includes(query)), [query, templates]);
-  const starterDisclosureDefaultOpen = !loading && supported && !templates.length && !query;
-  const starterDisclosureOpen = starterDisclosureOverride ?? starterDisclosureDefaultOpen;
   // Spec 1193 FR-024: the visible template list as Weaver context, by template identity and persisted revision only.
   const listed = useMemo(() => filteredTemplates.map(item => ({ id: item.id, name: item.name, description: item.description, revision: item.revision })), [filteredTemplates]);
   const listGeneration = useRef(globalThis.crypto?.randomUUID?.() ?? `generation-${Date.now()}`);
   useEffect(() => {
-    const library = props.weaver?.library;
-    if (!library || templateId || loading || !supported) return;
+    const snapshots = props.weaver?.library?.snapshots;
+    if (!snapshots || templateId || !loaded) return;
     const attachment = templateListAttachment(query, null, listed, { clientId: ai.clientId, generationId: listGeneration.current });
     const key = `${templateListKind}:${listGeneration.current}`;
-    library.snapshots.set(key, attachment);
-    return () => { if (library.snapshots.get(key) === attachment) library.snapshots.delete(key); };
-  }, [ai.clientId, listed, loading, props.weaver, query, supported, templateId]);
+    snapshots.set(key, attachment);
+    return () => { if (snapshots.get(key) === attachment) snapshots.delete(key); };
+  }, [ai.clientId, loaded, listed, props.weaver, query, templateId]);
   // Spec 1193 FR-023: the open "Use template" dialog's values; a prefill may choose a listed template, and Create stays the user's.
   const dialogTemplates = useMemo(() => templates.map(item => ({ id: item.id, name: item.name, description: item.description, revision: item.revision, content: item.content })), [templates]);
   useWorkflowPageWeaver<CreateWorkflowDraft | null>({
@@ -62,21 +74,10 @@ export function WorkflowTemplatesPage(props: Props) {
     current: () => dialog?.draft ?? null,
     restore: draft => setDialog(current => current && draft ? { ...current, draft } : current)
   });
-  const reload = useCallback(async () => {
-    const request = ++generation.current;
-    setLoading(true); setError("");
-    try {
-      const [values, activities] = await Promise.all([listWorkflowTemplates(context), listActivities(context)]);
-      if (request !== generation.current) return;
-      setSupported(values !== null); setTemplates(values ?? []); setCatalog(activities.activities ?? []);
-    } catch (error) { if (request === generation.current) setError(error instanceof Error ? error.message : String(error)); }
-    finally { if (request === generation.current) setLoading(false); }
-  }, [context]);
-  useEffect(() => { setTemplates([]); setSupported(false); setCatalog([]); void reload(); return () => { generation.current++; }; }, [reload]);
   useEffect(() => { const sync = () => setTemplateId(new URLSearchParams(window.location.search).get("template")); window.addEventListener("popstate", sync); return () => window.removeEventListener("popstate", sync); }, []);
-  const open = (id: string | null) => { setTemplateId(id); navigate(`/workflows/templates${id ? `?template=${encodeURIComponent(id)}` : ""}`); if (!id) void reload(); };
-  const begin = (kind: "template" | "workflow", template?: WorkflowTemplate, starter?: "http") => {
-    setError(""); setDialog({ kind, draft: { name: template ? `${template.name}${kind === "template" ? " copy" : ""}` : starter ? "HTTP request and response" : "", description: template?.description ?? (starter ? builtInWorkflowTemplates.find(item => item.id === starter)!.description : ""), rootActivityVersionId: null, starter,
+  const open = (id: string | null) => { setTemplateId(id); navigate(id ? templatePath(id) : "/workflows/templates"); };
+  const begin = (kind: "template" | "workflow", template?: WorkflowTemplate) => {
+    setError(""); setDialog({ kind, draft: { name: template ? `${template.name}${kind === "template" ? " copy" : ""}` : "", description: template?.description ?? "", rootActivityVersionId: null,
       ...(template ? { templateId: template.id, templateContent: structuredClone(template.content) } : {}) } });
   };
   const submit = async () => {
@@ -99,8 +100,14 @@ export function WorkflowTemplatesPage(props: Props) {
   const remove = async (template: WorkflowTemplate) => {
     if (!await getDialogs().confirm({ title: "Delete template", message: `Delete template “${template.name}”? Workflows already created from it will remain unchanged.`, confirmLabel: "Delete", tone: "danger" })) return;
     setBusy(true); setError("");
-    try { await deleteWorkflowTemplate(context, template); await reload(); }
-    catch (error) { setError(error instanceof Error ? error.message : String(error)); }
+    try {
+      await deleteWorkflowTemplate(context, template);
+      // The refresh can fail, and must not leave the deleted template on screen.
+      queryClient.setQueryData<typeof library.data>(queryKey, current => current && { ...current, templates: current.templates.filter(item => item.id !== template.id) });
+      searchInput.current?.focus();
+      await library.refetch();
+    }
+    catch (error) { setError(`“${template.name}” could not be deleted. ${error instanceof Error ? error.message : String(error)}`); }
     finally { setBusy(false); }
   };
   if (templateId) return (
@@ -112,57 +119,39 @@ export function WorkflowTemplatesPage(props: Props) {
       </WorkflowLazyBoundary>
     </section>
   );
-  return <section className="studio-page wf-page wf-templates-page">
-    <StudioPageHeader title="Workflow templates" description="Create reusable starting points. Workflows created from a template are independent copies."
-      refresh={{ id: "workflow-templates", label: "Refresh workflow templates", onRefresh: reload, refreshing: loading, disabled: busy, autoRefresh: !dialog && !busy }} actions={<>
-      <StudioButton variant="primary" disabled={loading || !supported} onClick={() => begin("template")}><Plus size={15} /> New template</StudioButton>
-    </>} />
-    <div className="studio-collection-toolbar">
-      <StudioSearchInput aria-label="Search templates" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search templates" />
-    </div>
-    {loading ? <p role="status">Loading templates…</p> : null}
-    {!loading && !supported ? <p role="status">Saved template management is unavailable on this server. Built-in starters are still available when creating workflows.</p> : null}
-    {error && !dialog ? <p className="wf-alert" role="alert">{error}</p> : null}
-    {!loading && supported && query && !filteredTemplates.length ? <p className="wf-template-search-empty" role="status">No templates match “{search.trim()}”. Try another search.</p> : null}
-    {!loading && supported && !query && !filteredTemplates.length ? <section className="wf-template-empty" aria-labelledby="first-template-title">
-      <h2 id="first-template-title">Create your first template</h2>
-      <p>Use New template to create a reusable starting point, or choose a built-in starter below.</p>
-    </section> : null}
-    {supported && filteredTemplates.length ? <section className="wf-template-section" aria-labelledby="custom-templates-title">
-      <h2 id="custom-templates-title">Your templates</h2>
-      <div className="wf-template-grid">
-      {filteredTemplates.map(template => {
+  return <>
+    <StudioCollectionPage title="Workflow templates" description="Starting points for new workflows. A workflow made from a template is an independent copy."
+      resource={{ singular: "template", plural: "templates" }} items={filteredTemplates} getKey={template => template.id}
+      loading={library.isFetching} error={loadError} onRefresh={async () => { await library.refetch(); }}
+      create={{ onCreate: () => begin("template"), disabled: !loaded }}
+      search={{ value: search, onChange: setSearch, inputRef: searchInput }}
+      onOpen={template => open(template.id)}
+      rowActions={{ getLabel: template => template.name, getItems: template => {
         const reason = templateAvailabilityReason(template, catalog);
-        const root = template.content.state.rootActivity;
-        const rootName = root ? template.content.activityPresentation?.find(item => item.nodeId === root.nodeId)?.displayName ?? catalog.find(item => item.activityVersionId === root.activityVersionId)?.displayName ?? "Root activity" : "No root activity";
-        return <article key={template.id} className="wf-template-card"><h3><button className="wf-link-button" onClick={() => open(template.id)}>{template.name}</button></h3><p>{template.description || "No description"}</p>{reason ? <p role="status" className="wf-muted">{reason}</p> : null}
-          <div className="wf-template-preview" aria-hidden="true"><span>{rootName}</span></div>
-          <div className="wf-template-actions wf-actions"><StudioButton variant="primary" disabled={loading || !!reason} onClick={() => begin("workflow", template)}>Use template</StudioButton><StudioButton disabled={busy} onClick={() => open(template.id)}>Edit</StudioButton><OverflowMenu ariaLabel={`Actions for ${template.name}`} items={[
-            { id: "copy", label: "Copy", disabled: busy, onSelect: () => begin("template", template) },
-            { id: "delete", label: "Delete", destructive: true, disabled: busy, onSelect: () => void remove(template) }
-          ]} /></div>
-        </article>;
-      })}
-      </div>
-    </section> : null}
-    <section className="wf-template-section wf-template-starters-section" aria-labelledby="builtin-templates-title">
-      <h2 id="builtin-templates-title"><StudioButton variant="ghost" className="wf-template-starters-toggle" aria-expanded={starterDisclosureOpen} aria-controls="workflow-template-starters" onClick={() => setStarterDisclosureOverride(value => !(value ?? starterDisclosureDefaultOpen))}>
-        <ChevronDown size={15} aria-hidden="true" /> Built-in starters ({builtInWorkflowTemplates.length})
-      </StudioButton></h2>
-      <section id="workflow-template-starters" className="wf-template-starters-region" role="region" aria-label="Built-in starters" hidden={!starterDisclosureOpen}>
-        {builtInWorkflowTemplates.map(item => {
-          const reason = item.id === "http" ? getHttpStarterAvailabilityReason(catalog) : undefined;
-          return <article key={item.id} className="wf-template-starter">
-            <div className="wf-template-starter-copy"><h3>{item.name}</h3><p className="wf-template-starter-description">{item.description}</p>{reason ? <p role="status" className="wf-muted">{reason}</p> : null}</div>
-            <div className="wf-template-actions wf-actions"><StudioButton variant="primary" disabled={loading || !!reason} onClick={() => begin("workflow", undefined, item.id === "http" ? "http" : undefined)}>Use</StudioButton><StudioButton disabled={loading || !supported || !!reason} onClick={() => begin("template", undefined, item.id === "http" ? "http" : undefined)}><Copy size={14} /> Copy</StudioButton></div>
-          </article>;
-        })}
-      </section>
-    </section>
-    {dialog ? <Suspense fallback={<p role="status">Loading template dialog…</p>}><CreateWorkflowDialog context={context} title={dialog.kind === "template" ? "Create template" : "New workflow"} submitLabel={dialog.kind === "template" ? "Create template" : "Create"} draft={dialog.draft} catalog={catalog} creating={busy} submitError={error} ai={ai} onChange={draft => setDialog({ ...dialog, draft })} onClose={() => setDialog(null)} onSubmit={() => void submit()} /></Suspense> : null}
-  </section>;
+        return [
+          { id: "use", label: "New workflow from template", disabled: busy || !!reason, title: reason, onSelect: () => begin("workflow", template) },
+          { id: "copy", label: "Copy", disabled: busy, onSelect: () => begin("template", template) },
+          { id: "delete", label: "Delete", destructive: true, disabled: busy, onSelect: () => void remove(template) }
+        ];
+      } }}
+      notice={error && !dialog ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => { setError(""); searchInput.current?.focus(); } }}>{error}</StudioAlert> : null}
+      empty={{ icon: <LayoutTemplate size={20} />, description: "Create a template to reuse a workflow as a starting point." }}
+      columns={[
+        { id: "name", header: "Name", render: template => {
+          const reason = templateAvailabilityReason(template, catalog);
+          return <>
+            <StudioLink className="studio-row-link" href={templatePath(template.id)} navigateToStudioPath={() => open(template.id)}>{template.name}</StudioLink>
+            {reason ? <div><small>{reason}</small></div> : null}
+          </>;
+        } },
+        { id: "description", header: "Description", priority: "low", render: template => template.description },
+        { id: "status", header: "Status", kind: "status", render: template => templateAvailabilityReason(template, catalog)
+          ? <StatusChip tone="warning">Unavailable</StatusChip> : <StatusChip tone="success">Ready</StatusChip> },
+        { id: "modified", header: "Modified", priority: "low", render: template => <StudioTimestamp value={template.lastModifiedAt} format="date-time" /> }
+      ]} />
+    {dialog ? <Suspense fallback={<p role="status">Loading template dialog…</p>}><CreateWorkflowDialog context={context} title={dialog.kind === "template" ? "New template" : "New workflow"} draft={dialog.draft} catalog={catalog} creating={busy} submitError={error} ai={ai} onChange={draft => setDialog({ ...dialog, draft })} onClose={() => setDialog(null)} onSubmit={() => void submit()} /></Suspense> : null}
+  </>;
 }
-
 
 export function WorkflowTemplatesRoute({ api, navigate, weaver, clipboardScope }: { api: ElsaStudioModuleApi; navigate(path: string): void; weaver?: Props["weaver"]; clipboardScope?: Props["clipboardScope"] }) {
   return <WorkflowTemplatesPage key={`${api.backend.baseUrl}:${api.runtime.identity?.tenantId}:${api.runtime.identity?.subject}`} context={api.backend} ai={api.weaver} weaver={weaver} propertyEditors={api.propertyEditors.list()} expressionEditors={api.expressionEditors.list()}

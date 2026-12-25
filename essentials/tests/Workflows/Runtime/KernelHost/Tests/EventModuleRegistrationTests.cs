@@ -23,8 +23,7 @@ public sealed class EventModuleRegistrationTests
         var registration = Registered(scope.ServiceProvider);
 
         Assert.Equal(typeof(EventActivity), registration.ImplementationType);
-        Assert.Equal(typeof(EventActivity), registration.BindingImplementationType);
-        Assert.True(registration.FactoryBindsDeclaredImplementation);
+        Assert.Equal(typeof(EventActivity), registration.ImplementationType);
         Assert.Equal("event", registration.KeyPrefix);
         Assert.Equal(Activities.ActivityKind.Waiting, registration.Descriptor.Kind);
         Assert.Equal(nameof(EventActivity.ExpiresAt), registration.FindInputMember(nameof(EventActivity.ExpiresAt))!.Name);
@@ -110,9 +109,6 @@ public sealed class EventModuleRegistrationTests
         Activities.ActivityRegistration[] unbound =
         [
             new(descriptor, Never, keyPrefix: prefix),
-            new(type, descriptor, Never, keyPrefix: prefix, hasOpaqueFactory: true),
-            new(type, descriptor, Never, keyPrefix: prefix, invocationType: typeof(Publisher)),
-            new(typeof(Publisher), descriptor, Never, keyPrefix: prefix, invocationType: type),
             new(type, descriptor with { Kind = Activities.ActivityKind.Leaf }, Never, keyPrefix: prefix),
         ];
         var executable = Executable(Node("wait", Types.Event, [Literal("EventName", null, "String")]));

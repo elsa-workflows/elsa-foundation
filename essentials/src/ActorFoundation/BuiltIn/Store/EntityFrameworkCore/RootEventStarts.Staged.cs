@@ -53,7 +53,7 @@ internal static partial class RootEventStarts
             bytes += size;
         }
         var material = new EventRow(publication.Key, eventId, body, publication.KeepUntil)
-            { FoundationTenant = publication.Tenant };
+            { Tenant = publication.Tenant };
         await InsertMatchesAsync(db, material, publication.KeepUntil, matches, packed, publication.Occurrence, token);
         var last = matches[^1];
         var removed = await statements.DeleteStagedPageAsync(db, publication.Occurrence, last.Slot, last.Node, token);

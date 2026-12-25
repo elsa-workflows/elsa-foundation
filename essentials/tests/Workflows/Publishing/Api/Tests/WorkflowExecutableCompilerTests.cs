@@ -1,5 +1,5 @@
+using Elsa.Activities;
 using Elsa.Workflows.Testing;
-using Elsa.Workflows.Runtime.Core.Attributes;
 using System.Reflection;
 using System.Text.Json;
 using Elsa.Workflows.Publishing.Handlers;
@@ -8,11 +8,8 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Primitives;
 using Elsa.Activities.Primitives.Activities;
-using Elsa.Activities.Runtime.Contracts;
-using Elsa.Activities.Runtime.Core.Abstractions;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Flowchart;
@@ -41,9 +38,7 @@ using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Events;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.Services.ActivityExecutions;
 using Elsa.Workflows.Runtime.Services.Checkpoints;
@@ -453,35 +448,21 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public void Secret_admission_uses_the_class_for_the_pinned_activity_major()
+    public void Secret_admission_uses_the_descriptor_the_activity_version_pins()
     {
-        const string key = "Fixture.PinnedSecret";
         var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(RefusingSecretVersion), key);
         var structures = ActivityStructureService();
-        var compiler = new ExecutableNodeCompiler(structures, registry, new RuntimeInputBindingCompiler(registry), LeafOutputCompiler(),
-            installedActivities: [new(typeof(AllowingSecretVersion)), new(typeof(RefusingSecretVersion))]);
+        var compiler = new ExecutableNodeCompiler(structures, registry, new RuntimeInputBindingCompiler(registry), LeafOutputCompiler());
         var projector = new ActivityTreeProjector(structures);
 
-        var accepted = Compile("1.0.0");
+        var accepted = Compile(typeof(AllowingSecretVersion));
         Assert.Equal(RuntimeInputBindingSource.SecretRead, accepted.InputBindings["Token"].Source);
-        Assert.Equal(key, accepted.ActivityContract!.Activation.Capability);
-        var refused = Assert.ThrowsAny<ArgumentException>(() => Compile("2.0.0"));
+        var refused = Assert.ThrowsAny<ArgumentException>(() => Compile(typeof(RefusingSecretVersion)));
         Assert.Contains("VF-ACT-012", refused.Message, StringComparison.Ordinal);
 
-        ExecutableNode Compile(string version)
+        ExecutableNode Compile(Type activityType)
         {
-            var catalogVersion = new ActivityDefinitionVersion(version, "secret-definition")
-            {
-                Id = "secret-version",
-                Definition = new ActivityDefinition { Id = "secret-definition", ActivityTypeKey = key },
-                ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
-                ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-                ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
-                ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-                DescriptorPayload = JsonSerializer.SerializeToElement(new { typeAlias = key }),
-                Inputs = [new("Token", "Token", new("String"), null, "Token", null, IsNullable: true)]
-            };
+            var catalogVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(activityType);
             var node = new ActivityNode("secret", catalogVersion.Id, [SecretBindingCompilerFixture.Secret("Token")], []);
             return compiler.CompileRoot(node, projector.Project(node), new Dictionary<string, ActivityDefinitionVersion> { [catalogVersion.Id] = catalogVersion });
         }
@@ -494,7 +475,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         [ActivityInput]
         public string? Token { get; set; }
 
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
             throw new InvalidOperationException("Publication cannot execute an activity.");
     }
 
@@ -508,10 +489,9 @@ public sealed partial class WorkflowExecutableCompilerTests
     {
         // The pinned-contract path (ActivityTemplatePlacer) has no catalog input: it reads the template root's contract.
         var types = TestWellKnownTypeRegistry.Create();
-        types.RegisterType(typeof(DeclaredInputsActivity), TypeAliasConvention.CanonicalAlias(typeof(DeclaredInputsActivity)));
         var compiler = new RuntimeInputBindingCompiler(types);
         var root = new ExecutableNodeCompiler(ActivityStructureService(), types, compiler, LeafOutputCompiler())
-            .CompileSourceOwnedRoot(SecretBindingCompilerFixture.ClrActivityVersion(typeof(DeclaredInputsActivity)));
+            .CompileSourceOwnedRoot(SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(DeclaredInputsActivity)));
 
         var inputs = root.ActivityContract!.Inputs;
         Assert.True(inputs[nameof(DeclaredInputsActivity.ApiKey)].IsCredential);
@@ -580,7 +560,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal((true, true), (unboundCredential.EffectivePolicy.IsSensitive, unboundCredential.EffectivePolicy.RequiresEncryption));
         Assert.StartsWith("VF-ACT-005: Input 'token' on activity node 'node-1' is declared sensitive", downgrade.Message, StringComparison.Ordinal);
 
-        static Elsa.Activities.Runtime.Core.Models.ActivityInputContract PinnedInput(ActivityValuePolicy policy, bool isCredential) =>
+        static Elsa.Workflows.Runtime.Core.Models.ActivityInputContract PinnedInput(ActivityValuePolicy policy, bool isCredential) =>
             new("token", "Token", new ValueTypeDescriptor("String"), false, true, false, null, policy, isCredential: isCredential);
     }
 
@@ -594,10 +574,10 @@ public sealed partial class WorkflowExecutableCompilerTests
             SecretBindingCompilerFixture.Node(typeof(TestWriteLineActivity), new WorkflowArgumentState("Text", ArgumentValue.FromClr(JsonSerializer.SerializeToElement("hello"), "Literal"), null, null, null, null)),
             [typeof(TestWriteLineActivity)]);
 
-        Pin("sha256:eadb27272b5b400e8ba3560cc70e7ae9e545d0ea592efd1df5ec6e61a1051811", unbound.RootActivity.ActivityContract!.SchemaFingerprint);
+        Pin("sha256:aeed4f281b4037bb164b502568ab08598cef1ef5bdee49f8f8c80200567a4f9e", unbound.RootActivity.ActivityContract!.SchemaFingerprint);
         Assert.Equal(unbound.RootActivity.ActivityContract.SchemaFingerprint, literal.RootActivity.ActivityContract!.SchemaFingerprint);
-        Pin("sha256:20dfb2b786da9b7a33db97bc46290644a1fc0e4a4091a4d0872d0ad2305bb6dd", unbound.Identity.ArtifactHash);
-        Pin("sha256:c85b8e878532897f76801ceaf0e28f6c52556ae1c6b8b4c21df866e042fcae70", literal.Identity.ArtifactHash);
+        Pin("sha256:10a588c4c5ddc725f18ab40d86873ebdc8ae33be95b252c56c9e8137381f658a", unbound.Identity.ArtifactHash);
+        Pin("sha256:920bb934db2d0bf9de0b9bef0b0ebca40ef114b0b6143b0a98d3b4876b3cc9c5", literal.Identity.ArtifactHash);
         AssertLegacyHash(unbound, "sha256:0e1f299d066b2d136264598e6b1725ba9a28e974807cd7db0df8a7330b4a67ff");
         AssertLegacyHash(literal, "sha256:7b4d6b3a6d8b5c00b228dcb91f73de2f775839f9adc14beddd0b3639d96adf0d");
 
@@ -620,13 +600,13 @@ public sealed partial class WorkflowExecutableCompilerTests
     {
         Assert.NotEqual(SingleInputContract(isCredential: false).SchemaFingerprint, SingleInputContract(isCredential: true).SchemaFingerprint);
 
-        static Elsa.Activities.Runtime.Core.Models.ActivityContract SingleInputContract(bool isCredential) =>
+        static Elsa.Workflows.Runtime.Core.Models.ActivityContract SingleInputContract(bool isCredential) =>
             new(
                 "test.activity",
                 "1.0.0",
                 "test",
                 JsonSerializer.SerializeToElement(new { type = "test" }),
-                [new Elsa.Activities.Runtime.Core.Models.ActivityInputContract("token", "Token", new ValueTypeDescriptor("String"), false, true, false, null, ActivityValuePolicy.Default, isCredential: isCredential)],
+                [new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract("token", "Token", new ValueTypeDescriptor("String"), false, true, false, null, ActivityValuePolicy.Default, isCredential: isCredential)],
                 new ActivityResultContract(new ValueTypeDescriptor("Elsa.Unit"), true, ActivityValuePolicy.Default, []),
                 [ActivityOutcomes.Done],
                 new ActivityActivationRequirement("test", "test.activity"));
@@ -640,7 +620,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         var inlineJson = JsonSerializer.Serialize(inlineContract, options);
         var backgroundJson = JsonSerializer.Serialize(backgroundContract, options);
-        var restored = JsonSerializer.Deserialize<Elsa.Activities.Runtime.Core.Models.ActivityContract>(backgroundJson, options)!;
+        var restored = JsonSerializer.Deserialize<Elsa.Workflows.Runtime.Core.Models.ActivityContract>(backgroundJson, options)!;
 
         Assert.False(inlineContract.SupportsBackgroundExecution);
         Assert.DoesNotContain("supportsBackgroundExecution", inlineJson, StringComparison.Ordinal);
@@ -650,7 +630,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal(backgroundContract.SchemaFingerprint, restored.SchemaFingerprint);
         Assert.True(restored.SupportsBackgroundExecution);
 
-        static Elsa.Activities.Runtime.Core.Models.ActivityContract BackgroundContract(bool supportsBackgroundExecution) => new(
+        static Elsa.Workflows.Runtime.Core.Models.ActivityContract BackgroundContract(bool supportsBackgroundExecution) => new(
             "test.activity",
             "1.0.0",
             "test",
@@ -663,7 +643,7 @@ public sealed partial class WorkflowExecutableCompilerTests
                 []),
             [ActivityOutcomes.Done],
             new ActivityActivationRequirement("test", "test.activity"),
-            Elsa.Activities.Runtime.Core.Models.SideEffectProfile.External,
+            Elsa.Activities.SideEffectProfile.External,
             supportsBackgroundExecution: supportsBackgroundExecution);
     }
 
@@ -732,23 +712,11 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task Background_placement_refuses_an_outcome_only_consumer_even_when_marked_safe()
-    {
-        var inline = await CompileBackgroundActivityAsync(typeof(BackgroundSafeOutcomeConsumer), "outcome-consumer", ActivityExecutionPlacement.Inline);
-        Assert.Equal(ActivityExecutionPlacement.Inline, inline.RootActivity.ExecutionPlacement);
-
-        var refusal = await AssertBackgroundRefusedAsync(BackgroundCompiler(
-            typeof(BackgroundSafeOutcomeConsumer), "outcome-consumer", ActivityExecutionPlacement.Background));
-        Assert.Contains("VF-BG-001 (C1):", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("structural activities and nodes with children", refusal.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task Background_placement_refuses_unmarked_structural_intrinsic_object_and_sensitive_result_nodes()
     {
         var unmarked = await AssertBackgroundRefusedAsync(
             Compiler(WorkflowVersion(Node("write-one", Text("hello")) with { ExecutionPlacement = ActivityExecutionPlacement.Background })));
-        Assert.Contains("does not declare BackgroundExecutionSafe", unmarked.Message, StringComparison.Ordinal);
+        Assert.Contains("does not declare [Background]", unmarked.Message, StringComparison.Ordinal);
 
         var structuralCompiler = TestCompiler.Create(
             new FakeVersionStore(WorkflowVersion(SequenceNode("sequence", []) with { ExecutionPlacement = ActivityExecutionPlacement.Background })),
@@ -836,26 +804,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition>? variables = null,
         IExecutableNodeMetadataEnricher? metadataEnricher = null)
     {
-        var typeAlias = TypeAliasConvention.CanonicalAlias(activityType);
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(activityType, typeAlias);
-        var activityVersion = ClrActivityVersion(activityVersionId, $"test.{activityType.Name}", typeAlias);
-        if (activityType == typeof(BackgroundSafeResultActivity))
-        {
-            activityVersion.Outputs =
-            [
-                new OutputDefinition(
-                    "value",
-                    "Value",
-                    new TypeReference("String"),
-                    null,
-                    "Value",
-                    null,
-                    IsNullable: false,
-                    IsRequired: true)
-            ];
-        }
-
+        var activityVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(activityType, activityVersionId);
         return TestCompiler.Create(
             new FakeVersionStore(WorkflowVersion(
                 new ActivityNode("background-node", activityVersionId, [], authoredOutputs ?? [])
@@ -865,7 +814,7 @@ public sealed partial class WorkflowExecutableCompilerTests
                 variables: variables)),
             new FakeActivityVersionStore([activityVersion]),
             _activityStructureService,
-            registry,
+            TestWellKnownTypeRegistry.Create(),
             metadataEnricher: metadataEnricher);
     }
 
@@ -891,8 +840,8 @@ public sealed partial class WorkflowExecutableCompilerTests
     private readonly ActivityDefinitionVersion _writeLineActivity = ActivityVersion("activity-write-line", "Text", new TypeReference("String"));
     private readonly ActivityDefinitionVersion _writeLinesActivity = ActivityVersion("activity-write-lines", "Lines", new TypeReference("String", CollectionKind.List));
     private readonly ActivityDefinitionVersion _sequenceActivity = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(SequenceActivity), "activity-sequence");
-    private readonly ActivityDefinitionVersion _flowchartActivity = ActivityVersion("activity-flowchart", typeof(FlowchartActivity).FullName!);
-    private readonly ActivityDefinitionVersion _legacyTriggerActivity = LegacyTriggerActivityVersion();
+    private readonly ActivityDefinitionVersion _flowchartActivity = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(FlowchartActivity), "activity-flowchart");
+    private readonly ActivityDefinitionVersion _triggerActivity = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(TriggerProbe), "activity-trigger");
     private readonly IActivityStructureService _activityStructureService = ActivityStructureService();
 
     [Fact]
@@ -912,7 +861,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.StartsWith("artifact-", executable.Identity.ArtifactId, StringComparison.Ordinal);
         Assert.Equal("write-one", executable.RootActivity.ExecutableNodeId);
         Assert.Equal(
-            new RuntimeRequirement(WellKnownRuntimeActivityConsumers.ClrActivity, RuntimeActivityDescriptor.InitialSchemaVersion),
+            new RuntimeRequirement(Elsa.Activities.ActivityRegistry.CatalogConsumer, RuntimeActivityDescriptor.InitialSchemaVersion),
             Assert.Single(executable.RuntimeRequirements));
     }
 
@@ -1197,17 +1146,17 @@ public sealed partial class WorkflowExecutableCompilerTests
         var external = await PlacedReusableCompiler(authoredInput).CompileAsync(request);
         var replaySafe = await PlacedReusableCompiler(
                 authoredInput,
-                templateRootProfile: Elsa.Activities.Runtime.Core.Models.SideEffectProfile.ReplaySafe)
+                templateRootProfile: Elsa.Activities.SideEffectProfile.ReplaySafe)
             .CompileAsync(request);
         var replaySafeRepeat = await PlacedReusableCompiler(
                 authoredInput,
-                templateRootProfile: Elsa.Activities.Runtime.Core.Models.SideEffectProfile.ReplaySafe)
+                templateRootProfile: Elsa.Activities.SideEffectProfile.ReplaySafe)
             .CompileAsync(request);
 
         Assert.Equal(external.RootActivity.ExecutableNodeId, replaySafe.RootActivity.ExecutableNodeId);
         Assert.Equal(external.RootActivity.DescriptorPayload.GetRawText(), replaySafe.RootActivity.DescriptorPayload.GetRawText());
-        Assert.Equal(Elsa.Activities.Runtime.Core.Models.SideEffectProfile.External, external.RootActivity.ActivityContract!.SideEffectProfile);
-        Assert.Equal(Elsa.Activities.Runtime.Core.Models.SideEffectProfile.ReplaySafe, replaySafe.RootActivity.ActivityContract!.SideEffectProfile);
+        Assert.Equal(Elsa.Activities.SideEffectProfile.External, external.RootActivity.ActivityContract!.SideEffectProfile);
+        Assert.Equal(Elsa.Activities.SideEffectProfile.ReplaySafe, replaySafe.RootActivity.ActivityContract!.SideEffectProfile);
         Assert.NotEqual(external.RootActivity.ActivityContract.SchemaFingerprint, replaySafe.RootActivity.ActivityContract.SchemaFingerprint);
         Assert.NotEqual(external.Identity.ArtifactHash, replaySafe.Identity.ArtifactHash);
         Assert.NotEqual(external.Identity.ArtifactId, replaySafe.Identity.ArtifactId);
@@ -1247,7 +1196,7 @@ public sealed partial class WorkflowExecutableCompilerTests
             () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
 
         Assert.Equal(
-            Elsa.Workflows.Runtime.Core.Exceptions.SecretBindingDiagnostics.NonClrConsumerRefused(
+            Elsa.Workflows.Runtime.Core.Exceptions.SecretBindingDiagnostics.UnregisteredActivityRefused(
                 "use-greet", "value", "test.boundary").Message,
             exception.Message);
     }
@@ -1260,7 +1209,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         var compiler = PlacedReusableCompiler(
             SecretInput("value"),
             "String",
-            Elsa.Activities.Runtime.Core.Models.SideEffectProfile.External,
+            Elsa.Activities.SideEffectProfile.External,
             extraInputs:
             [
                 ("Int32", new WorkflowArgumentState(
@@ -1273,7 +1222,7 @@ public sealed partial class WorkflowExecutableCompilerTests
             () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
 
         Assert.Equal(
-            Elsa.Workflows.Runtime.Core.Exceptions.SecretBindingDiagnostics.NonClrConsumerRefused(
+            Elsa.Workflows.Runtime.Core.Exceptions.SecretBindingDiagnostics.UnregisteredActivityRefused(
                 "use-greet", "value", "test.boundary").Message,
             exception.Message);
     }
@@ -1284,14 +1233,14 @@ public sealed partial class WorkflowExecutableCompilerTests
         var compiler = PlacedReusableCompiler(
             SecretInput("value"),
             "String",
-            Elsa.Activities.Runtime.Core.Models.SideEffectProfile.External,
+            Elsa.Activities.SideEffectProfile.External,
             extraInputs: [("String", SecretInput("beta"))]);
 
         var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
             () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
 
         Assert.Equal(
-            Elsa.Workflows.Runtime.Core.Exceptions.SecretBindingDiagnostics.NonClrConsumerRefused(
+            Elsa.Workflows.Runtime.Core.Exceptions.SecretBindingDiagnostics.UnregisteredActivityRefused(
                 "use-greet", "beta", "test.boundary").Message,
             exception.Message);
     }
@@ -1309,7 +1258,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     private WorkflowExecutableCompiler PlacedReusableCompiler(
         WorkflowArgumentState? authoredInput,
         string valueTypeAlias = "Int32",
-        Elsa.Activities.Runtime.Core.Models.SideEffectProfile templateRootProfile = Elsa.Activities.Runtime.Core.Models.SideEffectProfile.External,
+        Elsa.Activities.SideEffectProfile templateRootProfile = Elsa.Activities.SideEffectProfile.External,
         ActivityExecutionPlacement executionPlacement = ActivityExecutionPlacement.Inline,
         bool primaryInputIsRequired = true,
         bool primaryInputIsNullable = false,
@@ -1345,7 +1294,7 @@ public sealed partial class WorkflowExecutableCompilerTests
                 inputName: primaryInputName,
                 inputIsRequired: primaryInputIsRequired,
                 inputIsNullable: primaryInputIsNullable,
-                additionalInputs: extraInputs.Select(extra => new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
+                additionalInputs: extraInputs.Select(extra => new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(
                     extra.State.ReferenceKey,
                     extra.State.ReferenceKey,
                     new ValueTypeDescriptor(extra.TypeAlias),
@@ -1516,11 +1465,11 @@ public sealed partial class WorkflowExecutableCompilerTests
         var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
 
         Assert.Equal(
-            Elsa.Activities.Runtime.Core.Models.SideEffectProfile.ReplaySafe,
+            Elsa.Activities.SideEffectProfile.ReplaySafe,
             executable.RootActivity.ActivityContract!.SideEffectProfile);
         var writeLine = Assert.Single(executable.RootActivity.ChildSlots).Activities.Single();
         Assert.Equal(
-            Elsa.Activities.Runtime.Core.Models.SideEffectProfile.External,
+            Elsa.Activities.SideEffectProfile.External,
             writeLine.ActivityContract!.SideEffectProfile);
     }
 
@@ -1533,7 +1482,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         var externalRepeat = await Compiler(workflow).CompileAsync(request);
         var replaySafe = await Compiler(
                 workflow,
-                metadataEnricher: new PinnedSideEffectProfileEnricher(Elsa.Activities.Runtime.Core.Models.SideEffectProfile.ReplaySafe))
+                metadataEnricher: new PinnedSideEffectProfileEnricher(Elsa.Activities.SideEffectProfile.ReplaySafe))
             .CompileAsync(request);
 
         var externalContract = external.RootActivity.ActivityContract!;
@@ -1543,8 +1492,8 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal(external.RootActivity.DescriptorType, replaySafe.RootActivity.DescriptorType);
         Assert.Equal(external.RootActivity.DescriptorPayload.GetRawText(), replaySafe.RootActivity.DescriptorPayload.GetRawText());
         Assert.Equal(JsonSerializer.Serialize(external.RootActivity.InputBindings), JsonSerializer.Serialize(replaySafe.RootActivity.InputBindings));
-        Assert.Equal(Elsa.Activities.Runtime.Core.Models.SideEffectProfile.External, externalContract.SideEffectProfile);
-        Assert.Equal(Elsa.Activities.Runtime.Core.Models.SideEffectProfile.ReplaySafe, replaySafeContract.SideEffectProfile);
+        Assert.Equal(Elsa.Activities.SideEffectProfile.External, externalContract.SideEffectProfile);
+        Assert.Equal(Elsa.Activities.SideEffectProfile.ReplaySafe, replaySafeContract.SideEffectProfile);
         Assert.NotEqual(externalContract.SchemaFingerprint, replaySafeContract.SchemaFingerprint);
         // The pinned profile is the only behavioral input changed by the enricher.
         Assert.NotEqual(external.Identity.ArtifactHash, replaySafe.Identity.ArtifactHash);
@@ -1557,7 +1506,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.NotEqual(preFixSharedHash, replaySafe.Identity.ArtifactHash);
         var replaySafeRepeat = await Compiler(
                 workflow,
-                metadataEnricher: new PinnedSideEffectProfileEnricher(Elsa.Activities.Runtime.Core.Models.SideEffectProfile.ReplaySafe))
+                metadataEnricher: new PinnedSideEffectProfileEnricher(Elsa.Activities.SideEffectProfile.ReplaySafe))
             .CompileAsync(request);
         Assert.Equal(replaySafe.Identity.ArtifactHash, replaySafeRepeat.Identity.ArtifactHash);
         Assert.Equal(replaySafe.Identity.ArtifactId, replaySafeRepeat.Identity.ArtifactId);
@@ -1577,7 +1526,7 @@ public sealed partial class WorkflowExecutableCompilerTests
             SecretBindingCompilerFixture.Node(typeof(WriteHttpResponse), input),
             [typeof(WriteHttpResponse)],
             variables: variables,
-            includeDeclaredInputDefaults: true,
+            
             workflowInputs: workflowInputs);
 
         var literal = await CompileAsync(Input(nameof(WriteHttpResponse.Body), "literal-body", "Literal"));
@@ -1608,7 +1557,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.All(
             new[] { literal, objectValue, request, variable, expression, bodyExpression },
             executable => Assert.Equal(
-                Elsa.Activities.Runtime.Core.Models.SideEffectProfile.ReplaySafe,
+                Elsa.Activities.SideEffectProfile.ReplaySafe,
                 executable.RootActivity.ActivityContract!.SideEffectProfile));
         Assert.Equal(RuntimeInputBindingSource.Literal, literal.RootActivity.InputBindings[nameof(WriteHttpResponse.Body)].Source);
         Assert.Equal(RuntimeInputBindingSource.Literal, objectValue.RootActivity.InputBindings[nameof(WriteHttpResponse.Headers)].Source);
@@ -1647,7 +1596,7 @@ public sealed partial class WorkflowExecutableCompilerTests
             [typeof(HttpEndpoint), typeof(WriteHttpResponse)]);
 
         Assert.Equal(
-            Elsa.Activities.Runtime.Core.Models.SideEffectProfile.External,
+            Elsa.Activities.SideEffectProfile.External,
             endpoint.RootActivity.ActivityContract!.SideEffectProfile);
 
         var response = await SecretBindingCompilerFixture.CompileAsync(
@@ -1655,7 +1604,7 @@ public sealed partial class WorkflowExecutableCompilerTests
             [typeof(HttpEndpoint), typeof(WriteHttpResponse)]);
 
         Assert.Equal(
-            Elsa.Activities.Runtime.Core.Models.SideEffectProfile.ReplaySafe,
+            Elsa.Activities.SideEffectProfile.ReplaySafe,
             response.RootActivity.ActivityContract!.SideEffectProfile);
     }
 
@@ -1939,12 +1888,10 @@ public sealed partial class WorkflowExecutableCompilerTests
     [Fact]
     public async Task Leaf_activity_authored_output_compiles_into_a_workflow_scope_variable_capture()
     {
-        // End-to-end wiring: a single leaf CLR activity whose typed result declares an [Output] projection,
+        // End-to-end wiring: a single leaf activity whose typed result declares an [Output] projection,
         // with an authored ActivityNode.Outputs binding, must publish a RuntimeOutputCapture on its node.
         var registry = TestWellKnownTypeRegistry.Create();
-        var alias = TypeAliasConvention.CanonicalAlias(typeof(OutputProducingActivity));
-        registry.RegisterType(typeof(OutputProducingActivity), alias);
-        var activityVersion = ClrActivityVersion("activity-output-producer", "Test.OutputProducer", alias);
+        var activityVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(OutputProducingActivity), "activity-output-producer");
         var outputTarget = new WorkflowArgumentState(
             "Value",
             ArgumentValue.FromClr(
@@ -1975,10 +1922,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     public async Task Intrinsic_activity_result_binding_preserves_explicit_none()
     {
         var registry = TestWellKnownTypeRegistry.Create();
-        var alias = TypeAliasConvention.CanonicalAlias(typeof(OutputProducingActivity));
-        registry.RegisterType(typeof(OutputProducingActivity), alias);
-        var sourceVersion = ClrActivityVersion("activity-output-producer", "Test.OutputProducer", alias);
-        sourceVersion.Outputs = [new("Value", "Value", new TypeReference("String"), null, "Value", null, false)];
+        var sourceVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(OutputProducingActivity), "activity-output-producer");
         var source = new ActivityNode("producer", sourceVersion.Id, [], []);
         var set = DynamicSetIntrinsicNode("set-text", "text", new { producerNodeId = "producer", projectionKey = "Value" }, "ActivityResult");
         set = set with { Inputs = [set.Inputs.Single() with { Conversion = new(AuthoredValueConversionMode.None) }] };
@@ -2001,7 +1945,7 @@ public sealed partial class WorkflowExecutableCompilerTests
 
         var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
 
-        var contract = Assert.IsType<Elsa.Activities.Runtime.Core.Models.ActivityContract>(executable.NodesById["launch"].ActivityContract);
+        var contract = Assert.IsType<Elsa.Workflows.Runtime.Core.Models.ActivityContract>(executable.NodesById["launch"].ActivityContract);
         Assert.Equal("1.2.0", contract.ContractVersion);
         Assert.Equal("elsa.activity-registry", contract.DescriptorKind);
         Assert.Equal("Test.RegistryLaunchResult", contract.Result.Type.Alias);
@@ -2129,10 +2073,11 @@ public sealed partial class WorkflowExecutableCompilerTests
         public string Value { get; init; } = string.Empty;
     }
 
+    [Activity("Tests.OutputProducingActivity"), Version("1.0.0")]
     private sealed class OutputProducingActivity : Activity<OutputProducingResult>
     {
-        protected override ValueTask<ActivityTransition<OutputProducingResult>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(new OutputProducingResult { Value = "produced" }));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(new OutputProducingResult { Value = "produced" }));
     }
 
     [Fact]
@@ -2171,40 +2116,20 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task Clr_node_with_unresolvable_type_alias_fails_publication()
+    public async Task A_catalog_row_without_a_readable_descriptor_fails_publication()
     {
-        var ghost = GhostAliasActivityVersion();
+        var unreadable = SecretBindingCompilerFixture.ActivityVersion("activity-unreadable", ActivityRegistry.CatalogConsumer,
+            JsonSerializer.SerializeToElement(new { type = "Tests.Unreadable" }), []);
         var compiler = TestCompiler.Create(
-            new FakeVersionStore(WorkflowVersion(new ActivityNode("write-ghost", ghost.Id, [], []))),
-            new FakeActivityVersionStore([ghost]),
+            new FakeVersionStore(WorkflowVersion(new ActivityNode("write-unreadable", unreadable.Id, [], []))),
+            new FakeActivityVersionStore([unreadable]),
             _activityStructureService,
             TestWellKnownTypeRegistry.Create());
 
         var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
             () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
 
-        Assert.Contains("VF-ACT-001", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("write-ghost", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("Test.UnregisteredActivity", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Clr_node_without_a_typed_result_fails_publication()
-    {
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(ContractlessActivity), TypeAliasConvention.CanonicalAlias(typeof(ContractlessActivity)));
-        var contractless = ContractlessActivityVersion();
-        var compiler = TestCompiler.Create(
-            new FakeVersionStore(WorkflowVersion(new ActivityNode("run-contractless", contractless.Id, [], []))),
-            new FakeActivityVersionStore([contractless]),
-            _activityStructureService,
-            registry);
-
-        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
-            () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
-
-        Assert.Contains("VF-ACT-001", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("run-contractless", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("The registered activity descriptor is invalid.", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2498,7 +2423,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         var externalChild = await Compiler(childWorkflow).CompileAsync(request);
         var replaySafeChild = await Compiler(
                 childWorkflow,
-                metadataEnricher: new PinnedSideEffectProfileEnricher(Elsa.Activities.Runtime.Core.Models.SideEffectProfile.ReplaySafe))
+                metadataEnricher: new PinnedSideEffectProfileEnricher(Elsa.Activities.SideEffectProfile.ReplaySafe))
             .CompileAsync(request);
         var parentWorkflow = WorkflowVersion(Node("dispatch-child"));
         var externalParent = await CompileWithDependenciesAsync(
@@ -2509,8 +2434,8 @@ public sealed partial class WorkflowExecutableCompilerTests
             [new ExecutableDependencyClaim("dispatch-child", replaySafeChild.Identity.ArtifactId, replaySafeChild.Identity.ArtifactHash)]);
 
         Assert.Equal(externalChild.RootActivity.ExecutableNodeId, replaySafeChild.RootActivity.ExecutableNodeId);
-        Assert.Equal(Elsa.Activities.Runtime.Core.Models.SideEffectProfile.External, externalChild.RootActivity.ActivityContract!.SideEffectProfile);
-        Assert.Equal(Elsa.Activities.Runtime.Core.Models.SideEffectProfile.ReplaySafe, replaySafeChild.RootActivity.ActivityContract!.SideEffectProfile);
+        Assert.Equal(Elsa.Activities.SideEffectProfile.External, externalChild.RootActivity.ActivityContract!.SideEffectProfile);
+        Assert.Equal(Elsa.Activities.SideEffectProfile.ReplaySafe, replaySafeChild.RootActivity.ActivityContract!.SideEffectProfile);
         Assert.NotEqual(externalChild.Identity.ArtifactHash, replaySafeChild.Identity.ArtifactHash);
         Assert.NotEqual(externalChild.Identity.ArtifactId, replaySafeChild.Identity.ArtifactId);
         Assert.Equal(externalParent.RootActivity.ExecutableNodeId, replaySafeParent.RootActivity.ExecutableNodeId);
@@ -2651,9 +2576,9 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task LegacyClrTriggerCatalogRow_CompilesWithDeclaredIdentityAndTriggerExecutionType()
+    public async Task A_trigger_compiles_with_its_declared_identity_and_execution_type()
     {
-        var compiler = Compiler(WorkflowVersion(new ActivityNode("legacy-trigger", "activity-legacy-trigger", [], [])));
+        var compiler = Compiler(WorkflowVersion(new ActivityNode("trigger", "activity-trigger", [], [])));
 
         var executable = await compiler.CompileAsync(new WorkflowExecutableCompileRequest(
             VersionId: "version-1",
@@ -2663,91 +2588,18 @@ public sealed partial class WorkflowExecutableCompilerTests
             ExpiresAt: null,
             ArtifactIdPrefix: "artifact-"));
 
-        Assert.Equal(LegacyTriggerActivity.ActivityType, executable.RootActivity.ActivityType);
+        Assert.Equal("Tests.TriggerProbe", executable.RootActivity.ActivityType);
         Assert.Equal("Trigger", executable.RootActivity.Metadata[TriggerNodeMetadata.ExecutionTypeKey]);
     }
 
-    public static TheoryData<Type, string?> StructuralFaultHandlingCases => new()
-    {
-        { typeof(ChildFaultHandlingProbe), RuntimeMetadataKeys.StructuralFaultHandlingChild },
-        { typeof(DescendantFaultHandlingProbe), RuntimeMetadataKeys.StructuralFaultHandlingDescendant },
-        { typeof(LegacyTriggerActivity), null }
-    };
-
+    // Spec 1221 FR-012 (T022): strict read-modify-write is pinned when the node's setting (set through the design API) asks
+    // for it; the default mode leaves no key.
     [Theory]
-    [MemberData(nameof(StructuralFaultHandlingCases))]
-    public async Task The_node_carries_how_it_handles_faults_below_it_only_when_it_handles_them(Type activityType, string? expected)
+    [InlineData(LostUpdateMode.Default, null)]
+    [InlineData(LostUpdateMode.Fault, RuntimeMetadataKeys.LostUpdateModeFault)]
+    public async Task The_node_pins_its_own_lost_update_mode(LostUpdateMode nodeMode, string? expected)
     {
-        var activityVersion = LegacyTriggerActivityVersion(activityType);
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(activityType, TypeAliasConvention.CanonicalAlias(activityType));
-        var compiler = TestCompiler.Create(
-            new FakeVersionStore(WorkflowVersion(new ActivityNode("node", activityVersion.Id, [], []))),
-            new FakeActivityVersionStore([activityVersion]),
-            _activityStructureService,
-            registry);
-
-        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-
-        // Spec 258 R-3: read by the runtime when a fault passes a composite that does not handle it.
-        Assert.Equal(expected, executable.RootActivity.Metadata.GetValueOrDefault(RuntimeMetadataKeys.StructuralFaultHandling));
-    }
-
-    public static TheoryData<Type, string?> AcceptsRescheduledFaultedChildCases => new()
-    {
-        { typeof(RescheduledFaultedChildProbe), "true" },
-        { typeof(ChildFaultHandlingProbe), null },
-        { typeof(LegacyTriggerActivity), null }
-    };
-
-    [Theory]
-    [MemberData(nameof(AcceptsRescheduledFaultedChildCases))]
-    public async Task The_node_says_it_accepts_a_rescheduled_faulted_child_only_when_its_type_opts_in(Type activityType, string? expected)
-    {
-        var activityVersion = LegacyTriggerActivityVersion(activityType);
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(activityType, TypeAliasConvention.CanonicalAlias(activityType));
-        var compiler = TestCompiler.Create(
-            new FakeVersionStore(WorkflowVersion(new ActivityNode("node", activityVersion.Id, [], []))),
-            new FakeActivityVersionStore([activityVersion]),
-            _activityStructureService,
-            registry);
-
-        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-
-        // #3135: read by the RescheduleActivity preflight for a faulted child this node already evaluated.
-        Assert.Equal(expected, executable.RootActivity.Metadata.GetValueOrDefault(RuntimeMetadataKeys.AcceptsRescheduledFaultedChild));
-    }
-
-    private sealed class RescheduledFaultedChildProbe : IActivityResult<ActivityUnit>, IRuntimeActivityChildCompletionHandler, IRuntimeAcceptsRescheduledFaultedChild
-    {
-        public ValueTask<RuntimeStructuralContinuation> OnChildCompletedAsync(ActivityChildCompletedContext context) =>
-            ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
-    }
-
-    public static TheoryData<Type, LostUpdateMode, string?> LostUpdateModeCases => new()
-    {
-        { typeof(LegacyTriggerActivity), LostUpdateMode.Default, null },
-        { typeof(LegacyTriggerActivity), LostUpdateMode.Fault, RuntimeMetadataKeys.LostUpdateModeFault },
-        { typeof(StrictLostUpdateProbe), LostUpdateMode.Default, RuntimeMetadataKeys.LostUpdateModeFault },
-        { typeof(StrictLostUpdateProbe), LostUpdateMode.Fault, RuntimeMetadataKeys.LostUpdateModeFault }
-    };
-
-    // Spec 1221 FR-012 (T022): strict read-modify-write is pinned when the activity type declares it or the node's setting
-    // (set through the design API) asks for it; a node setting never downgrades a type's declaration, and the default
-    // mode leaves no key.
-    [Theory]
-    [MemberData(nameof(LostUpdateModeCases))]
-    public async Task The_node_pins_the_Fault_lost_update_mode_from_its_type_or_its_own_setting(Type activityType, LostUpdateMode nodeMode, string? expected)
-    {
-        var activityVersion = LegacyTriggerActivityVersion(activityType);
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(activityType, TypeAliasConvention.CanonicalAlias(activityType));
-        var compiler = TestCompiler.Create(
-            new FakeVersionStore(WorkflowVersion(new ActivityNode("node", activityVersion.Id, [], []) { LostUpdateMode = nodeMode })),
-            new FakeActivityVersionStore([activityVersion]),
-            _activityStructureService,
-            registry);
+        var compiler = Compiler(WorkflowVersion(new ActivityNode("node", _triggerActivity.Id, [], []) { LostUpdateMode = nodeMode }));
 
         var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
 
@@ -2761,22 +2613,12 @@ public sealed partial class WorkflowExecutableCompilerTests
     [InlineData(true, RuntimeMetadataKeys.BackgroundInputRefreshOff)]
     public async Task The_node_pins_its_background_input_refresh_opt_out(bool disable, string? expected)
     {
-        var activityVersion = LegacyTriggerActivityVersion(typeof(LegacyTriggerActivity));
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(LegacyTriggerActivity), TypeAliasConvention.CanonicalAlias(typeof(LegacyTriggerActivity)));
-        var compiler = TestCompiler.Create(
-            new FakeVersionStore(WorkflowVersion(new ActivityNode("node", activityVersion.Id, [], []) { DisableBackgroundInputRefresh = disable })),
-            new FakeActivityVersionStore([activityVersion]),
-            _activityStructureService,
-            registry);
+        var compiler = Compiler(WorkflowVersion(new ActivityNode("node", _triggerActivity.Id, [], []) { DisableBackgroundInputRefresh = disable }));
 
         var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
 
         Assert.Equal(expected, executable.RootActivity.Metadata.GetValueOrDefault(RuntimeMetadataKeys.BackgroundInputRefresh));
     }
-
-    [ActivityLostUpdateMode(LostUpdateMode.Fault)]
-    private sealed class StrictLostUpdateProbe : IActivityResult<ActivityUnit>;
 
     // Spec 1231 FR-022, FR-024, FR-026 (T017, T019, T020): a VariableReference<T> input pins the variable it names, never a
     // value; the node's may-write set and the free-name marker are pinned on the published node and its contract.
@@ -2790,7 +2632,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         var node = executable.RootActivity;
         var binding = node.InputBindings["Balance"];
         Assert.Equal(RuntimeInputBindingSource.Literal, binding.Source);
-        Assert.Equal(VariableReferenceTypes.Alias, binding.TargetType.Alias);
+        Assert.Equal(ActivityInputVariableReference.TypeAlias, binding.TargetType.Alias);
         Assert.Equal("workflow", binding.LiteralValue!.Value.GetProperty("scopeId").GetString());
         Assert.Equal("balance", binding.LiteralValue.Value.GetProperty("variableKey").GetString());
         var input = node.ActivityContract!.Inputs["Balance"];
@@ -2812,10 +2654,11 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Contains("'Balance'", failure.ToString(), StringComparison.Ordinal);
     }
 
+    // A script activity resolves names itself, so without a readable body it may write every visible variable.
     [Fact]
-    public async Task A_marked_activity_pins_the_marker_on_its_contract_and_node()
+    public async Task A_script_activity_pins_the_marker_on_its_contract_and_node()
     {
-        var compiler = VariableReferenceCompiler(typeof(MarkedVariableWriterProbe), bound: true);
+        var compiler = VariableReferenceCompiler(typeof(ScriptProbe), bound: true);
 
         var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
 
@@ -2825,15 +2668,13 @@ public sealed partial class WorkflowExecutableCompilerTests
 
     private Elsa.Workflows.Publishing.Services.WorkflowExecutableCompiler VariableReferenceCompiler(Type activityType, bool bound)
     {
-        var activityVersion = LegacyTriggerActivityVersion(activityType);
+        var activityVersion = SecretBindingCompilerFixture.RegisteredActivityVersion(activityType);
         activityVersion.Inputs =
         [
             new InputDefinition("Balance", "Balance", new TypeReference("Decimal"), null, "Balance", null, IsNullable: false,
                 IsRequired: true, UiHint: InputVariableAccess.UiHint, DefaultSyntax: InputVariableAccess.ExpressionType,
                 VariableAccess: InputVariableAccess.ReadWrite)
         ];
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(activityType, TypeAliasConvention.CanonicalAlias(activityType));
         ArgumentState[] inputs = bound
             ?
             [
@@ -2848,112 +2689,14 @@ public sealed partial class WorkflowExecutableCompilerTests
                 variables: [new Elsa.Expressions.Core.Models.VariableDefinition("balance", "balance", new TypeReference("Decimal"), null, null)])),
             new FakeActivityVersionStore([activityVersion]),
             _activityStructureService,
-            registry);
+            TestWellKnownTypeRegistry.Create());
     }
 
-    private sealed class VariableWriterProbe : IActivityResult<ActivityUnit>;
-
-    [AccessesUndeclaredVariables]
-    private sealed class MarkedVariableWriterProbe : IActivityResult<ActivityUnit>;
-
-    // An engine script activity resolves names itself, so it is pinned exactly as the marker is.
-    [Fact]
-    public async Task An_engine_consumer_activity_is_pinned_as_writing_every_visible_variable()
+    [Activity("Tests.VariableWriterProbe"), Version("1.0.0")]
+    private sealed class VariableWriterProbe : Activity<ActivityUnit>
     {
-        var compiler = VariableReferenceCompiler(typeof(EngineConsumerProbe), bound: true);
-
-        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-
-        Assert.True(executable.RootActivity.ActivityContract!.AccessesUndeclaredVariables);
-        Assert.Equal("true", executable.RootActivity.Metadata[RuntimeMetadataKeys.MayWriteEveryVisibleVariable]);
-    }
-
-    private sealed class EngineConsumerProbe : IActivityResult<ActivityUnit>, Elsa.Activities.Runtime.Core.Contracts.IStepVariableSessionConsumer;
-
-    [Theory]
-    [InlineData(typeof(ChildControlProbe), true)]
-    [InlineData(typeof(ChildFaultHandlingProbe), false)]
-    public async Task Child_control_protocol_is_compiled_only_from_an_explicit_structural_declaration(Type activityType, bool declared)
-    {
-        var activityVersion = LegacyTriggerActivityVersion(activityType);
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(activityType, TypeAliasConvention.CanonicalAlias(activityType));
-        var compiler = TestCompiler.Create(
-            new FakeVersionStore(WorkflowVersion(new ActivityNode("node", activityVersion.Id, [], []))),
-            new FakeActivityVersionStore([activityVersion]), _activityStructureService, registry);
-
-        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-
-        Assert.Equal(declared ? "test.control" : null, executable.RootActivity.Metadata.GetValueOrDefault(RuntimeMetadataKeys.ChildControlConsumerKey));
-        Assert.Equal(declared ? "1" : null, executable.RootActivity.Metadata.GetValueOrDefault(RuntimeMetadataKeys.ChildControlConsumerVersion));
-    }
-
-    [Fact]
-    public async Task A_control_declaration_without_the_structural_consumer_marker_cannot_be_published()
-    {
-        var activityType = typeof(InvalidChildControlProbe);
-        var activityVersion = LegacyTriggerActivityVersion(activityType);
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(activityType, TypeAliasConvention.CanonicalAlias(activityType));
-        var compiler = TestCompiler.Create(
-            new FakeVersionStore(WorkflowVersion(new ActivityNode("node", activityVersion.Id, [], []))),
-            new FakeActivityVersionStore([activityVersion]), _activityStructureService, registry);
-
-        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(async () =>
-            await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)));
-        Assert.Contains("control", exception.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [ActivityChildControlConsumer("test.control", 1)]
-    private sealed class ChildControlProbe : IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildControlConsumer
-    {
-        public ChildControlProbe() => throw new InvalidOperationException("Publishing must not activate the declared consumer.");
-        public ValueTask<RuntimeStructuralContinuation> OnChildControlAsync(RuntimeChildControlContext context) => throw new NotSupportedException();
-        public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext context) =>
-            throw new NotSupportedException();
-    }
-
-    [ActivityChildControlConsumer("test.control", 1)]
-    private sealed class InvalidChildControlProbe : IActivityResult<ActivityUnit>;
-
-    private sealed class ChildFaultHandlingProbe : IActivityResult<ActivityUnit>, IRuntimeActivityChildFaultHandler
-    {
-        public ValueTask<RuntimeStructuralContinuation> OnChildFaultedAsync(ActivityChildFaultedContext context) =>
-            ValueTask.FromResult(RuntimeStructuralContinuation.Defer);
-    }
-
-    private sealed class DescendantFaultHandlingProbe : IActivityResult<ActivityUnit>, IRuntimeActivityChildFaultHandler, IRuntimeActivityDescendantFaultHandler
-    {
-        public ValueTask<RuntimeStructuralContinuation> OnChildFaultedAsync(ActivityChildFaultedContext context) =>
-            ValueTask.FromResult(RuntimeStructuralContinuation.Defer);
-
-        public ValueTask<RuntimeStructuralContinuation> OnDescendantFaultedAsync(ActivityDescendantFaultedContext context) =>
-            ValueTask.FromResult(RuntimeStructuralContinuation.Defer);
-    }
-
-    public static TheoryData<Type, string> FirstPartyClrTriggers => new()
-    {
-        { typeof(HttpEndpoint), HttpEndpoint.ActivityType }
-    };
-
-    [Theory]
-    [MemberData(nameof(FirstPartyClrTriggers))]
-    public async Task LegacyFirstPartyClrTriggerCatalogRow_CompilesWithTriggerProjection(Type activityType, string declaredActivityType)
-    {
-        var activityVersion = LegacyTriggerActivityVersion(activityType);
-        var workflowVersion = WorkflowVersion(new ActivityNode("legacy-trigger", activityVersion.Id, [], []));
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(activityType, TypeAliasConvention.CanonicalAlias(activityType));
-        var compiler = TestCompiler.Create(
-            new FakeVersionStore(workflowVersion),
-            new FakeActivityVersionStore([activityVersion]),
-            _activityStructureService,
-            registry);
-
-        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-
-        Assert.Equal(declaredActivityType, executable.RootActivity.ActivityType);
-        Assert.Equal("Trigger", executable.RootActivity.Metadata[TriggerNodeMetadata.ExecutionTypeKey]);
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(ActivityUnit.Value));
     }
 
     [Fact]
@@ -3569,54 +3312,6 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Contains("var-message", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task IndexesResumeTargetHandlerIntoExecutable()
-    {
-        var now = new DateTimeOffset(2026, 6, 24, 12, 0, 0, TimeSpan.Zero);
-        var compiler = ResumeCompiler(WorkflowVersion(ResumeNode("delay-1")), _resumeProbeActivity);
-
-        var executable = await compiler.CompileAsync(NewRequest(now));
-
-        var resumeTarget = Assert.Contains(
-            "delay-1:resume-target:probe",
-            (IReadOnlyDictionary<string, WorkflowExecutableResumeTarget>)executable.ResumeTargets);
-        Assert.Equal("delay-1", resumeTarget.ExecutableNodeId);
-        Assert.Equal("resume-target:probe", resumeTarget.LocalResumeTargetId);
-        Assert.Equal(nameof(ResumeProbeActivity.OnResumeAsync), resumeTarget.HandlerKey);
-    }
-
-    [Fact]
-    public async Task ActivitiesWithoutResumeTargetsProduceEmptyResumeTargetMap()
-    {
-        var now = new DateTimeOffset(2026, 6, 24, 12, 0, 0, TimeSpan.Zero);
-        var compiler = Compiler(WorkflowVersion(Node("write-one", Text("hello"))));
-
-        var executable = await compiler.CompileAsync(NewRequest(now));
-
-        Assert.Empty(executable.ResumeTargets);
-    }
-
-    [Fact]
-    public async Task MultipleInstancesOfAResumeTargetActivityCompileToNodeScopedTargets()
-    {
-        var now = new DateTimeOffset(2026, 6, 24, 12, 0, 0, TimeSpan.Zero);
-        var compiler = ResumeCompiler(
-            WorkflowVersion(SequenceNode("seq", [ResumeNode("delay-1"), ResumeNode("delay-2")])),
-            _resumeProbeActivity,
-            _sequenceActivity);
-
-        var executable = await compiler.CompileAsync(NewRequest(now));
-
-        Assert.Equal(2, executable.ResumeTargets.Count);
-        foreach (var nodeId in new[] { "delay-1", "delay-2" })
-        {
-            var target = Assert.Contains(
-                $"{nodeId}:resume-target:probe",
-                (IReadOnlyDictionary<string, WorkflowExecutableResumeTarget>)executable.ResumeTargets);
-            Assert.Equal(nodeId, target.ExecutableNodeId);
-            Assert.Equal("resume-target:probe", target.LocalResumeTargetId);
-        }
-    }
 
     private sealed class PassThroughRootWriteLeaseManager : IWorkflowExecutableRootWriteLeaseManager
     {
@@ -3678,7 +3373,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     {
         var compiler = TestCompiler.Create(
             new FakeVersionStore(workflow),
-            new FakeActivityVersionStore([_writeLineActivity, _writeLinesActivity, _sequenceActivity, _legacyTriggerActivity]),
+            new FakeActivityVersionStore([_writeLineActivity, _writeLinesActivity, _sequenceActivity, _triggerActivity]),
             _activityStructureService,
             TestWellKnownTypeRegistry.Create(),
             metadataEnricher: MetadataEnricher(new FixedDependencySource(dependencies)));
@@ -3700,10 +3395,10 @@ public sealed partial class WorkflowExecutableCompilerTests
             [new JsonRuntimeDurableValueStorageDriver()]));
         return new WorkflowExecutableCompiler(
             TestCompiler.SourceAuthority(
-                new FakeActivityVersionStore([_writeLineActivity, _writeLinesActivity, _sequenceActivity, _legacyTriggerActivity]),
+                new FakeActivityVersionStore([_writeLineActivity, _writeLinesActivity, _sequenceActivity, _triggerActivity]),
                 _activityStructureService),
             new FakeVersionStore(workflow),
-            new FakeActivityVersionStore([_writeLineActivity, _writeLinesActivity, _sequenceActivity, _legacyTriggerActivity]),
+            new FakeActivityVersionStore([_writeLineActivity, _writeLinesActivity, _sequenceActivity, _triggerActivity]),
             publications,
             templates,
             references,
@@ -3741,82 +3436,54 @@ public sealed partial class WorkflowExecutableCompilerTests
         string definitionVersionId = "version-child") =>
         TestExecutable.Identity(artifactId, artifactHash, definitionId, definitionVersionId);
 
-    private WorkflowExecutableCompiler ResumeCompiler(WorkflowDefinitionVersion workflowVersion, params ActivityDefinitionVersion[] activities)
+    [Activity("Tests.BackgroundSafeUnitActivity"), Version("1.0.0")]
+    [Background]
+    private sealed class BackgroundSafeUnitActivity : Activity<ActivityUnit>
     {
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(ResumeProbeActivity), typeof(ResumeProbeActivity).FullName!);
-
-        return TestCompiler.Create(
-            new FakeVersionStore(workflowVersion),
-            new FakeActivityVersionStore([.. activities]),
-            _activityStructureService,
-            registry);
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(ActivityUnit.Value));
     }
 
-    private static ActivityNode ResumeNode(string nodeId) => new(nodeId, "activity-probe", Inputs: [], Outputs: []);
-
-    private readonly ActivityDefinitionVersion _resumeProbeActivity = ActivityVersion("activity-probe", typeof(ResumeProbeActivity).FullName!);
-
-    [BackgroundExecutionSafe]
-    private sealed class BackgroundSafeOutcomeConsumer : Activity, IRuntimeActivityChildOutcomeHandler
-    {
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition<ActivityUnit>.Complete(ActivityUnit.Value));
-
-        public ValueTask<RuntimeStructuralContinuation> OnChildOutcomeAsync(ActivityChildOutcomeContext context) =>
-            ValueTask.FromResult(RuntimeStructuralContinuation.Defer);
-    }
-
-    [BackgroundExecutionSafe]
-    private sealed class BackgroundSafeUnitActivity : Activity
-    {
-        protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition<ActivityUnit>.Complete(ActivityUnit.Value));
-    }
-
-    [BackgroundExecutionSafe]
+    [Activity("Tests.BackgroundSafeObjectActivity"), Version("1.0.0")]
+    [Background]
     private sealed class BackgroundSafeObjectActivity : Activity<object>
     {
-        protected override ValueTask<ActivityTransition<object>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition<object>.Complete(new object()));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(new object()));
     }
 
-    [BackgroundExecutionSafe]
+    [Activity("Tests.BackgroundSafeScalarActivity"), Version("1.0.0")]
+    [Background]
     private sealed class BackgroundSafeScalarActivity : Activity<int>
     {
-        protected override ValueTask<ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition<int>.Complete(42));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(42));
     }
 
     private sealed record BackgroundSafeResult([property: Output(Key = "value")] string Value);
 
-    [BackgroundExecutionSafe]
+    [Activity("Tests.BackgroundSafeResultActivity"), Version("1.0.0")]
+    [Background]
     private sealed class BackgroundSafeResultActivity : Activity<BackgroundSafeResult>
     {
-        protected override ValueTask<ActivityTransition<BackgroundSafeResult>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition<BackgroundSafeResult>.Complete(new BackgroundSafeResult("result")));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(new BackgroundSafeResult("result")));
     }
 
-    [BackgroundExecutionSafe]
+    [Activity("Tests.BackgroundSafeDtoActivity"), Version("1.0.0")]
+    [Background]
     private sealed class BackgroundSafeDtoActivity : Activity<BackgroundSafeResult>
     {
-        protected override ValueTask<ActivityTransition<BackgroundSafeResult>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition<BackgroundSafeResult>.Complete(new BackgroundSafeResult("result")));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(new BackgroundSafeResult("result")));
     }
 
-    [BackgroundExecutionSafe]
+    [Activity("Tests.BackgroundSafeStreamActivity"), Version("1.0.0")]
+    [Background]
     private sealed class BackgroundSafeStreamActivity : Activity<System.IO.Stream>
     {
-        protected override ValueTask<ActivityTransition<System.IO.Stream>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete<System.IO.Stream>(new System.IO.MemoryStream()));
-    }
-
-    // A minimal type carrying a [ResumeTarget] handler plus the typed-result marker the publish-time
-    // contract gate requires of every resolvable CLR activity.
-    private sealed class ResumeProbeActivity : IActivityResult<ActivityUnit>
-    {
-        [ResumeTarget("resume-target:probe")]
-        public ValueTask OnResumeAsync() => ValueTask.CompletedTask;
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(new System.IO.MemoryStream()));
     }
 
     private WorkflowExecutableCompiler Compiler(
@@ -3824,13 +3491,11 @@ public sealed partial class WorkflowExecutableCompilerTests
         IIncidentStrategyCatalog? incidentStrategyCatalog = null,
         IExecutableNodeMetadataEnricher? metadataEnricher = null)
     {
-        var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(LegacyTriggerActivity), TypeAliasConvention.CanonicalAlias(typeof(LegacyTriggerActivity)));
         return TestCompiler.Create(
             new FakeVersionStore(workflowVersion),
-            new FakeActivityVersionStore([_writeLineActivity, _writeLinesActivity, _sequenceActivity, _legacyTriggerActivity]),
+            new FakeActivityVersionStore([_writeLineActivity, _writeLinesActivity, _sequenceActivity, _triggerActivity]),
             _activityStructureService,
-            registry,
+            TestWellKnownTypeRegistry.Create(),
             metadataEnricher: metadataEnricher,
             incidentStrategyCatalog: incidentStrategyCatalog);
     }
@@ -3964,23 +3629,23 @@ public sealed partial class WorkflowExecutableCompilerTests
         RuntimeRequirements = []
     };
 
-    private static Elsa.Activities.Runtime.Core.Models.ActivityContract BoundaryRuntimeContract(
+    private static Elsa.Workflows.Runtime.Core.Models.ActivityContract BoundaryRuntimeContract(
         bool hasValueInput,
         string valueTypeAlias = "Int32",
-        Elsa.Activities.Runtime.Core.Models.SideEffectProfile sideEffectProfile = Elsa.Activities.Runtime.Core.Models.SideEffectProfile.External,
+        Elsa.Activities.SideEffectProfile sideEffectProfile = Elsa.Activities.SideEffectProfile.External,
         string outputProjectionKey = "Result",
         string inputKey = "value",
         string? inputName = null,
         bool inputIsRequired = true,
         bool inputIsNullable = false,
-        IReadOnlyCollection<Elsa.Activities.Runtime.Core.Models.ActivityInputContract>? additionalInputs = null)
+        IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ActivityInputContract>? additionalInputs = null)
     {
         var descriptor = JsonSerializer.SerializeToElement(new { plan = 1 });
         var valueType = new ValueTypeDescriptor("Object");
         var inputs = (hasValueInput
                 ? new[]
                 {
-                    new Elsa.Activities.Runtime.Core.Models.ActivityInputContract(
+                    new Elsa.Workflows.Runtime.Core.Models.ActivityInputContract(
                         inputKey,
                         inputName ?? "Value",
                         new ValueTypeDescriptor(valueTypeAlias),
@@ -3993,7 +3658,7 @@ public sealed partial class WorkflowExecutableCompilerTests
                 : [])
             .Concat(additionalInputs ?? [])
             .ToArray();
-        return new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+        return new Elsa.Workflows.Runtime.Core.Models.ActivityContract(
             "test.boundary",
             "1",
             "test.boundary",
@@ -4029,7 +3694,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     private static ActivityDefinitionVersion ActivityVersion(string id, string inputName, TypeReference inputType) =>
         ActivityVersion(
             id,
-            "Test.WriteLine",
+            id == "activity-write-lines" ? "Test.WriteLines" : "Test.WriteLine",
             [new InputDefinition(inputName, inputName, inputType, null, inputName, null, IsNullable: true)]);
 
     private static ActivityDefinitionVersion ActivityVersion(string id, string activityTypeKey, IReadOnlyCollection<InputDefinition>? inputs = null) =>
@@ -4042,46 +3707,13 @@ public sealed partial class WorkflowExecutableCompilerTests
                 ActivityTypeKey = activityTypeKey,
                 Category = "Test"
             },
-            ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+            ProviderKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
+            ConsumerKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(
-                id switch
-                {
-                    "activity-probe" => TypeAliasConvention.CanonicalAlias(typeof(ResumeProbeActivity)),
-                    _ => TestActivityAliases.ForActivityVersionId(id)
-                })),
+            DescriptorPayload = TestActivityPayloads.ForActivityVersionId(id),
             Inputs = inputs ?? []
         };
-
-    private static ActivityDefinitionVersion GhostAliasActivityVersion() =>
-        ClrActivityVersion("activity-ghost", "Test.Ghost", "Test.UnregisteredActivity");
-
-    private static ActivityDefinitionVersion ContractlessActivityVersion() =>
-        ClrActivityVersion("activity-contractless", "Test.Contractless", TypeAliasConvention.CanonicalAlias(typeof(ContractlessActivity)));
-
-    private static ActivityDefinitionVersion ClrActivityVersion(string id, string activityTypeKey, string typeAlias) =>
-        new("1.0.0", $"{id}-definition")
-        {
-            Id = id,
-            Definition = new ActivityDefinition
-            {
-                Id = $"{id}-definition",
-                ActivityTypeKey = activityTypeKey,
-                Category = "Test"
-            },
-            ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
-            ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
-            ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(typeAlias)),
-            Inputs = []
-        };
-
-    // Resolvable CLR type that declares no IActivityResult<T>: contract projection yields null, which the
-    // publish-time VF-ACT-001 gate must refuse.
-    private sealed class ContractlessActivity;
 
     private sealed class ContractStrippingEnricher : IExecutableNodeMetadataEnricher
     {
@@ -4119,34 +3751,12 @@ public sealed partial class WorkflowExecutableCompilerTests
         public IReadOnlyCollection<RuntimeVariableDeclaration> Variables { get; init; } = [];
     }
 
-    private static ActivityDefinitionVersion LegacyTriggerActivityVersion() =>
-        LegacyTriggerActivityVersion(typeof(LegacyTriggerActivity));
-
-    private static ActivityDefinitionVersion LegacyTriggerActivityVersion(Type activityType) =>
-        new("1.0.0", "legacy-trigger-definition")
-        {
-            Id = "activity-legacy-trigger",
-            Definition = new ActivityDefinition
-            {
-                Id = "legacy-trigger-definition",
-                ActivityTypeKey = activityType.FullName!,
-                Category = "Test"
-            },
-            ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
-            ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
-            ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = JsonSerializer.SerializeToElement(
-                new ClrActivityDescriptor(TypeAliasConvention.CanonicalAlias(activityType)),
-                new JsonSerializerOptions(JsonSerializerDefaults.Web)),
-            ExecutionType = ActivityExecutionType.Action,
-            Inputs = []
-        };
-
+    [Activity("Tests.TriggerProbe"), Version("1.0.0")]
     [TriggerActivity]
-    private sealed class LegacyTriggerActivity : IActivityResult<ActivityUnit>
+    private sealed class TriggerProbe : Activity<ActivityUnit>
     {
-        public const string ActivityType = "Elsa.Test.LegacyTrigger";
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(ActivityUnit.Value));
     }
 
     private static IActivityStructureService ActivityStructureService()
@@ -4260,7 +3870,7 @@ public sealed partial class WorkflowExecutableCompilerTests
             _handler.Handle(Assert.IsType<ExecutableCompilationCollecting>(@event), cancellationToken);
     }
 
-    private sealed class PinnedSideEffectProfileEnricher(Elsa.Activities.Runtime.Core.Models.SideEffectProfile profile) : IExecutableNodeMetadataEnricher
+    private sealed class PinnedSideEffectProfileEnricher(Elsa.Activities.SideEffectProfile profile) : IExecutableNodeMetadataEnricher
     {
         public ValueTask<ExecutableNode> EnrichAsync(
             WorkflowExecutableCompileRequest request,
@@ -4269,7 +3879,7 @@ public sealed partial class WorkflowExecutableCompilerTests
             CancellationToken cancellationToken = default)
         {
             var contract = rootActivity.ActivityContract ?? throw new InvalidOperationException("The test activity must have a pinned contract.");
-            var replacement = new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+            var replacement = new Elsa.Workflows.Runtime.Core.Models.ActivityContract(
                 contract.ActivityTypeKey,
                 contract.ContractVersion,
                 contract.DescriptorKind,

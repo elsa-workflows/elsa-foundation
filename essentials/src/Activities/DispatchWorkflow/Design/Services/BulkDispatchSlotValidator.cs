@@ -19,7 +19,7 @@ internal sealed class BulkDispatchSlotValidator(
 {
     public const string DispatchSlotType = "BulkDispatch/DispatchSlot";
 
-    private static readonly string BulkDefinitionId = ActivityCatalogStableIds.DefinitionId(BulkDispatchWorkflowsConstants.CatalogTypeKey)!;
+    private static readonly string BulkDefinitionId = ActivityCatalogStableIds.DefinitionId(BulkDispatchWorkflowsConstants.ActivityType)!;
     private static readonly string DispatchDefinitionId = ActivityCatalogStableIds.DefinitionId(DispatchWorkflowConstants.ActivityType)!;
 
     public async ValueTask<IEnumerable<ValidationError>> Validate(IWorkflowDefinitionDraft draft, CancellationToken cancellationToken)

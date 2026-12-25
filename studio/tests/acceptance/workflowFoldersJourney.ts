@@ -84,16 +84,8 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   await page.mouse.move(0, 0);
   await capture(page, info, "folders-recycle-bin");
 
-  // The same table in a minimal look, with the draft explanation open.
-  const look = info.project.use.colorScheme === "dark" ? "builtin:graphite" : "builtin:porcelain";
-  await page.addInitScript(theme => {
-    localStorage.setItem("elsa-studio-theme", theme);
-    localStorage.removeItem("elsa-studio-workspace-style");
-    localStorage.removeItem("elsa-studio-color-scheme");
-  }, look);
+  // Reading why a version is a draft must not widen the table.
   await page.goto(`/workflows/definitions?folderId=${parent.id}`);
-  await expect(page.locator("html")).toHaveAttribute("data-theme", look);
-  await expect(page.locator("html")).toHaveAttribute("data-workspace-style", "minimal");
   await expect(table.getByRole("row", { name: `Open workflow definition ${workflowName}`, exact: true })).toBeVisible();
   if (!phone) {
     await table.locator(".wf-definition-draft-details > summary").click();
@@ -101,5 +93,5 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   }
   await expectTableFits();
   await page.mouse.move(0, 0);
-  await capture(page, info, "folders-definitions-table-minimal");
+  await capture(page, info, "folders-definitions-draft-details");
 }

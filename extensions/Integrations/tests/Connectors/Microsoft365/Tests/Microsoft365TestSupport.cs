@@ -1,7 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities;
 using Elsa.Integrations.Connectors.Microsoft365;
 using Elsa.Integrations.Sdk.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,21 +31,6 @@ internal static class Microsoft365TestSupport
     }
 
     public static ConnectionReference Reference() => new(ConnectionName, "http");
-
-    public static ActivityExecutionContext Context() =>
-        new("wf", "actexec-1", "attempt-1", "node-1", CancellationToken.None);
-
-    public static TResult Complete<TResult>(ActivityTransition<TResult> transition)
-    {
-        var completion = Assert.IsAssignableFrom<IActivityCompletionTransition<TResult>>(transition);
-        return completion.Result;
-    }
-
-    public static ActivityFault Fault<TResult>(ActivityTransition<TResult> transition)
-    {
-        var faulted = Assert.IsAssignableFrom<IActivityFaultTransition>(transition);
-        return faulted.Fault;
-    }
 
     public static JsonElement BodyJson(RecordedHttpRequest request)
     {

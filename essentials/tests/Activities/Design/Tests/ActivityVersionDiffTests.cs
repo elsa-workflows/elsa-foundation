@@ -69,8 +69,8 @@ public sealed class ActivityVersionDiffTests
         ActivityVersionBump bump)
     {
         var result = await new ActivityVersionDiffer().DiffAsync(Request(before, after,
-            fromProvider: _.Contains("nullability") ? new("elsa.clr-activity", "1", Json("{}")) : null,
-            toProvider: _.Contains("nullability") ? new("elsa.clr-activity", "1", Json("{}")) : null));
+            fromProvider: _.Contains("nullability") ? new("elsa.activity-registry", "1", Json("{}")) : null,
+            toProvider: _.Contains("nullability") ? new("elsa.activity-registry", "1", Json("{}")) : null));
 
         Assert.Equal(compatibility, result.Compatibility);
         Assert.Equal(bump, result.RequiredBump);
@@ -107,8 +107,8 @@ public sealed class ActivityVersionDiffTests
         var result = await new ActivityVersionDiffer().DiffAsync(Request(
             Contract(inputs: [ValueMember.Baseline.ToInput()], outputs: [ValueMember.Baseline.ToOutput()]),
             Contract(inputs: [changed.ToInput()], outputs: [changed.ToOutput()]),
-            fromProvider: field == "IsNullable" ? new("elsa.clr-activity", "1", Json("{}")) : null,
-            toProvider: field == "IsNullable" ? new("elsa.clr-activity", "1", Json("{}")) : null));
+            fromProvider: field == "IsNullable" ? new("elsa.activity-registry", "1", Json("{}")) : null,
+            toProvider: field == "IsNullable" ? new("elsa.activity-registry", "1", Json("{}")) : null));
 
         Assert.Equal(
             [$"{area}:input:value:{kind}", $"{area}:output:value:{kind}"],
@@ -120,7 +120,7 @@ public sealed class ActivityVersionDiffTests
     {
         var result = await new ActivityVersionDiffer().DiffAsync(Request(
             Contract(inputs: [Input("value", nullable: true)]),
-            Contract(inputs: [Input("value")]), fromProvider: new("elsa.clr-activity", "1", Json("{}")), toProvider: new("elsa.clr-activity", "1", Json("{}"))));
+            Contract(inputs: [Input("value")]), fromProvider: new("elsa.activity-registry", "1", Json("{}")), toProvider: new("elsa.activity-registry", "1", Json("{}"))));
 
         var change = Assert.Single(result.Changes);
         Assert.Equal("NullabilityChanged", change.Kind);

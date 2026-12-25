@@ -2,7 +2,7 @@ import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import { StudioAlert, StudioPageHeader, StudioButton, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useId, useRef, useState } from "react";
-import { useStudioRouteLocation, useStudioWorkspaceTab, studioNavigationRequestedEvent, type StudioNavigationRequest, type StudioDialogApi, type StudioEndpointContext, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
+import { useStudioRouteLocation, useStudioWorkspaceRetainedEffect, useStudioWorkspaceTab, useStudioWorkspaceWhenActive, studioNavigationRequestedEvent, type StudioNavigationRequest, type StudioDialogApi, type StudioEndpointContext, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
 import { classifyEtlApiError, EtlApiError, invalidateEtlApiCapabilityCache, type EtlApiFailureKind } from "./etlApi";
 import { isValidEtlDefinitionId, sameEtlPipeline } from "./authoringHelpers";
 import { connectorAuthoringProfile, fileAuthoringProfile, type EtlAuthoringProfile } from "./authoringProfiles";
@@ -28,6 +28,7 @@ type EtlDefinitionsPageProps = { context: StudioEndpointContext; dialogs: Studio
 
 export function EtlDefinitionsPage({ context, dialogs, notifications, navigate, profile = "file" }: EtlDefinitionsPageProps) {
   const location = useStudioRouteLocation();
+  const whenActive = useStudioWorkspaceWhenActive();
   const [localDefinition,setLocalDefinition] = useState<string | null>(null);
   const definition = navigate ? location.searchParams.get("definition") : localDefinition;
   const showDefinition = (id: string | null) => {
@@ -35,7 +36,7 @@ export function EtlDefinitionsPage({ context, dialogs, notifications, navigate, 
     const url = new URL(location);
     if (id) url.searchParams.set("definition",id);
     else url.searchParams.delete("definition");
-    navigate(url.pathname + url.search + url.hash);
+    whenActive(() => navigate(url.pathname + url.search + url.hash));
   };
   const view = {definition, showDefinition, routed: Boolean(navigate)};
   return profile === "connector"
@@ -110,7 +111,7 @@ function EtlDefinitionWorkspace<TPipeline extends EtlPipeline | EtlPipelineV2, T
   const canPublish = canValidate && !!validation && validation.revision === visibleDraft?.revision &&
     validation.contentHash !== null && validation.contentHash.length > 0 && validation.diagnostics.length === 0;
 
-  useEffect(() => {
+  useStudioWorkspaceRetainedEffect(() => {
     const generation = ++scopeGeneration.current;
     abortRequests();
     selectedDefinition.current = null;
@@ -148,7 +149,10 @@ function EtlDefinitionWorkspace<TPipeline extends EtlPipeline | EtlPipelineV2, T
       abortRequests();
       if (scopeGeneration.current === generation) scopeGeneration.current++;
     };
-  }, [context]);
+  }, [context], () => {
+    void loadFirstBindings(context, scopeGeneration.current);
+    if (!definition) void loadFirstDefinitions(context, scopeGeneration.current, true);
+  });
 
   function abortRequests() {
     mutationController.current?.abort();

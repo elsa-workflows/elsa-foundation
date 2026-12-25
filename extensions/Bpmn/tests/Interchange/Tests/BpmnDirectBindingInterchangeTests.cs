@@ -7,7 +7,6 @@ using Elsa.Activities.Bpmn.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Activities.Bpmn.Core;
 using Xunit;
-using BpmnProcessActivity = Elsa.Activities.Bpmn.Activities.BpmnProcess;
 
 namespace Elsa.Activities.Bpmn.Interchange.Tests;
 
@@ -139,7 +138,7 @@ public sealed class BpmnDirectBindingInterchangeTests
             new BpmnSequenceFlow("to-end", "human", "end")
         ]);
         return new ActivityNode("process", "Elsa.BpmnProcess", [], [],
-            new ActivityNodeStructure(BpmnProcessActivity.StructureKind,
-                BpmnProcessActivity.StructureSchemaVersion, JsonSerializer.SerializeToElement(structure, Json)));
+            new ActivityNodeStructure(BpmnActivityIdentities.StructureKind,
+                BpmnActivityIdentities.StructureSchemaVersion, JsonSerializer.SerializeToElement(structure, Json)));
     }
 }

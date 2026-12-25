@@ -46,8 +46,6 @@ public sealed class PublicationTriggerFeatureTests
         await using (var scope = shell.ServiceProvider.CreateAsyncScope())
         {
             var provider = scope.ServiceProvider;
-            Assert.Null(provider.GetService<IRuntimeResumptionService>());
-            Assert.Null(provider.GetService<IWorkflowSchedulerDrainer>());
             Assert.Null(provider.GetService<IWorkflowExecutionStateStore>());
             Assert.Null(provider.GetService<IStimulusRouter>());
             Assert.Null(provider.GetService<IBookmarkStimulusIndex>());

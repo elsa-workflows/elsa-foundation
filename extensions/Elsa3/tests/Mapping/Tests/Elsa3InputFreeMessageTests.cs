@@ -146,7 +146,7 @@ public sealed class Elsa3InputFreeMessageTests
     public async Task A_date_literal_on_an_activity_input_is_interpreted_without_quoting_the_literal_its_instant_or_the_zone()
     {
         var order = Activity("order", "Acme.JsonOrder", ("at", Literal(DateLiteral, "DateTime")));
-        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.CreateWith(typeof(JsonOrderImportActivity).Assembly),
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.CreateWith(ReplacingTestActivities.Register),
             ConversionServices.Definition(Sequence("root", order)),
             feature: new Elsa3MappingFeature { DateInterpretation = Elsa3DateInterpretation.SourceTimeZone, SourceTimeZone = Zone });
 

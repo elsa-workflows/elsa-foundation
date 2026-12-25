@@ -3,7 +3,7 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Filters;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Publishing.Api.Contracts;
@@ -14,7 +14,6 @@ using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.ActivityExecutions;
 using Elsa.Workflows.Runtime.Persistence.TestScopes;
 using Elsa.Workflows.Runtime.Services.Executables;
@@ -300,7 +299,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         bool acceptDispatch = false,
         string? publishedVersionTenantId = null,
         Elsa.Activities.Design.Core.Models.ActivityContract? publicContract = null,
-        Elsa.Activities.Runtime.Core.Models.ActivityContract? rootRuntimeContract = null,
+        Elsa.Workflows.Runtime.Core.Models.ActivityContract? rootRuntimeContract = null,
         PublishedTestRuntime? publishedRuntime = null,
         bool cataloguedForShell = false)
     {
@@ -412,6 +411,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
             workflowExecutions: new UnobservedTestRunStore(),
             versionPublications: publications,
             publishedResults: publishedRuntime,
+            inputValidator: publishedRuntime is null ? null : new WorkflowExecutableInputValidator(TestWellKnownTypeRegistry.Create()),
             directTestRuns: publishedRuntime,
             globalClrMaterials: shellCatalog);
         return new(service, draft, new(draft.Id, draft.Revision, "placement-fails"), receipts, dispatcher, templates, sourceReferences, artifacts, clock,
@@ -431,7 +431,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
 
     private static ExecutableActivityTemplate ChildTemplate(bool includeRequiredInput)
     {
-        IReadOnlyCollection<Elsa.Activities.Runtime.Core.Models.ActivityInputContract> inputs = includeRequiredInput
+        IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ActivityInputContract> inputs = includeRequiredInput
             ? [new(
                 "required-value",
                 "Required value",
@@ -442,7 +442,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
                 defaultValue: null,
                 ActivityValuePolicy.Default)]
             : [];
-        var contract = new Elsa.Activities.Runtime.Core.Models.ActivityContract(
+        var contract = new Elsa.Workflows.Runtime.Core.Models.ActivityContract(
             "child-type",
             "1",
             "child-consumer",
@@ -464,7 +464,7 @@ public sealed partial class ActivityDraftTestRunServiceTests
         return Template("child-template", "child-template-hash", root);
     }
 
-    private static ExecutableActivityTemplate GraphTemplate(ExecutableActivityTemplate childTemplate, Elsa.Activities.Runtime.Core.Models.ActivityContract? rootContract = null)
+    private static ExecutableActivityTemplate GraphTemplate(ExecutableActivityTemplate childTemplate, Elsa.Workflows.Runtime.Core.Models.ActivityContract? rootContract = null)
     {
         var graphRoot = new ExecutableNode(
             "graph-root",

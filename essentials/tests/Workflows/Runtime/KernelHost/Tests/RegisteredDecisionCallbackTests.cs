@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Testing;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Workflows.Actor;
@@ -19,34 +18,6 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class RegisteredDecisionCallbackTests
 {
-    [Fact]
-    public void The_installed_decision_is_registered_once_without_the_legacy_bridge()
-    {
-        var services = new ServiceCollection();
-        new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
-        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
-        using var scope = provider.CreateScope();
-        var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
-        var registration = Assert.Single(registry.All, item => item.Descriptor.Type == EvaluateDecision.ActivityType);
-
-        Assert.Same(typeof(EvaluateDecision), registration.ImplementationType);
-        Assert.True(registration.FactoryBindsDeclaredImplementation);
-        Assert.True(registration.UsesInvocationIdentity);
-        Assert.NotNull(registration.BeforeExecution);
-        Assert.Same(registration, registry.Find(EvaluateDecision.ActivityType, Compiled.VersionOf(EvaluateDecision.ActivityType)));
-        Assert.Null(registry.Find(EvaluateDecision.ActivityType, "2.0.0"));
-        Assert.Null(registration.Unavailable);
-        Assert.Null(LegacyActivitySource.BridgeFor(registration));
-        Assert.DoesNotContain(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == typeof(EvaluateDecision));
-        var legacy = Assert.Single(new LegacyActivitySource([new RuntimeActivityRegistration(typeof(EvaluateDecision))],
-            scope.ServiceProvider).Activities());
-        Assert.Equal(JsonSerializer.Serialize(legacy.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
-        Assert.Null(RegisteredLeafInvocation.AdapterBindingRefusal(typeof(EvaluateDecision), registration.BindingImplementationType!));
-        Assert.Contains("registered more than once", Assert.Throws<ArgumentException>(() =>
-            new Activities.ActivityRegistry([legacy, registration])).Message, StringComparison.Ordinal);
-    }
-
     [Theory]
     [InlineData("Success", "Done", Native.TransitionKind.Complete)]
     [InlineData("NullInputs", "Done", Native.TransitionKind.Complete)]
@@ -56,7 +27,7 @@ public sealed class RegisteredDecisionCallbackTests
     [InlineData("Forbidden", null, Native.TransitionKind.Fault)]
     [InlineData("MalformedInput", null, Native.TransitionKind.Fault)]
     [InlineData("WrongArtifact", null, Native.TransitionKind.Fault)]
-    public async Task The_installed_callback_retains_the_legacy_decision_transition(string status, string? outcome, Native.TransitionKind kind)
+    public async Task The_installed_callback_reports_the_decision_transition(string status, string? outcome, Native.TransitionKind kind)
     {
         const string tenant = "tenant";
         var executable = Compiled.Executable(MappingDecisionBindingsTests.AuthorizedDecision(tenant));
@@ -81,7 +52,7 @@ public sealed class RegisteredDecisionCallbackTests
         var runner = new RegisteredLeafInvocation();
         var authored = JsonNode.Parse(
             """{"Decision":"asset@1","Inputs":{"amount":{"kind":"number","value":"9007199254740993"}},"OperationBudget":37}""")!.AsObject();
-        if (status is "Forbidden" or "MalformedInput")
+        if (status == "MalformedInput")
             authored["Inputs"]!["amount"]!["undeclared"] = true;
         if (status == "NullInputs")
             authored["Inputs"] = null;
@@ -94,23 +65,11 @@ public sealed class RegisteredDecisionCallbackTests
             ExactStart = new(executable.Identity.ArtifactId, JsonSerializer.Serialize(identity), tenant, "accepted")
         };
 
-        var registered = await InvokeAsync(call);
-        var legacy = await InvokeAsync(call with
-        {
-            ActivationRegistration = null,
-            CreateActivity = scope => new LegacyActivitySource.LegacyImplementation(ActivatorUtilities.CreateInstance<EvaluateDecision>(scope))
-        });
+        var registered = await runner.RunInScopeAsync(await provider.GetRequiredService<IServiceScopeFactory>()
+            .CreateAsyncScopeAsync(new PersistenceScope(tenant)), call, cancellation.Token, appliesConnections: true, secretTenant: null);
 
-        Assert.True(kind == registered.Kind && registered.Fault?.Code == legacy.Fault?.Code,
-            $"Expected {kind}/{legacy.Fault?.Code}; got {registered.Kind}/{registered.Fault?.Code}: {registered.Fault?.Message}");
+        Assert.True(kind == registered.Kind, $"Expected {kind}; got {registered.Kind}/{registered.Fault?.Code}: {registered.Fault?.Message}");
         if (outcome is not null) Assert.Equal(outcome, registered.Outcome);
-        Assert.Equal(legacy.Outcome, registered.Outcome);
-        Assert.Equal(legacy.Fault, registered.Fault);
-        Assert.Equal(legacy.Result?.ToJsonString(), registered.Result?.ToJsonString());
-        Assert.True(registration.FactoryBindsDeclaredImplementation);
-        Assert.NotNull(registration.BindingImplementationType);
-        Assert.True(typeof(Activities.IActivity).IsAssignableFrom(registration.BindingImplementationType));
-        Assert.Same(registration.BindingImplementationType, registration.FindInputMember(nameof(EvaluateDecision.Inputs))?.DeclaringType);
         if (status == "NoMatch")
         {
             Assert.True(registered.Result!.AsObject().ContainsKey("result"));
@@ -119,12 +78,8 @@ public sealed class RegisteredDecisionCallbackTests
         if (status == "Forbidden") Assert.Equal("decisions.forbidden", registered.Fault?.Code);
         if (status == "MalformedInput") Assert.Equal("decisions.inputs-invalid", registered.Fault?.Code);
         if (status == "WrongArtifact") Assert.Equal("decisions.invalid-pin", registered.Fault?.Code);
-        Assert.Equal(status is "Forbidden" or "MalformedInput" or "WrongArtifact" ? 0 : 2, decision.Calls);
-        Assert.Equal(status == "WrongArtifact" ? 0 : 2, permission.Calls);
-
-        async ValueTask<Native.Transition> InvokeAsync(Native.NativeHostedCall invocation) =>
-            await runner.RunInScopeAsync(await provider.GetRequiredService<IServiceScopeFactory>()
-                .CreateAsyncScopeAsync(new PersistenceScope(tenant)), invocation, cancellation.Token, appliesConnections: true, secretTenant: null);
+        Assert.Equal(status is "Forbidden" or "MalformedInput" or "WrongArtifact" ? 0 : 1, decision.Calls);
+        Assert.Equal(status is "MalformedInput" or "WrongArtifact" ? 0 : 1, permission.Calls);
     }
 
     [Fact]
@@ -135,7 +90,8 @@ public sealed class RegisteredDecisionCallbackTests
         var services = new ServiceCollection().AddPersistenceCore("tenant")
             .AddSingleton<IWorkflowExecutableStore>(new InMemoryWorkflowExecutableStore())
             .AddSingleton<IDecisionEvaluator>(evaluator)
-            .AddSingleton<ICurrentSubjectPermissionAuthorizer>(permission);
+            .AddSingleton<ICurrentSubjectPermissionAuthorizer>(permission)
+            .AddSingleton<Activities.IActivityInvocationIdentity>(new MissingIdentity());
         new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -187,6 +143,11 @@ public sealed class RegisteredDecisionCallbackTests
             Assert.Equal(("tenant", "accepted", "asset"), (request.TenantId, request.SubjectId, request.Resource));
             return ValueTask.FromResult(granted ? CurrentSubjectPermissionResult.Granted : CurrentSubjectPermissionResult.Denied("revoked"));
         }
+    }
+
+    private sealed class MissingIdentity : Activities.IActivityInvocationIdentity
+    {
+        public Activities.ActivityInvocationIdentity? Current => null;
     }
 
     private sealed class UnusableIdentity : Activities.IActivityInvocationIdentity

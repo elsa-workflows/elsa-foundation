@@ -157,16 +157,15 @@ public sealed partial class KernelPublishedExecuteTests
         }
         finally { await shell.StopAsync(CancellationToken.None); }
 
-        // The actor list and workflow history rows of the runs (#6350 moves their projection into the writer), by their labels.
+        // The actor list rows of the runs (#6350 moves their projection into the writer), by their labels.
         await using (var connection = new Npgsql.NpgsqlConnection(database.ConnectionString))
         {
             await connection.OpenAsync(token);
             await using var rows = new Npgsql.NpgsqlCommand("""
                 SELECT row_to_json(r)::text FROM (
-                    SELECT l."Status", l."EndedAt" IS NOT NULL AS "Ended", l."TerminalRevision", l."Header", l."Type"::text AS "Type",
-                        l."Labels"::text AS "Labels", l."ParkAt", l."ParkFault", h."Revision" AS "HistoryRevision",
-                        h."UpdatedAt" IS NOT NULL AS "HistoryUpdated", h."UpdatedAt" = l."EndedAt" AS "HistoryAtEnd"
-                    FROM "FoundationActorList" l LEFT JOIN "FoundationWorkflowHistory" h USING ("Tenant", "Reference")
+                    SELECT l."Status", l."EndedAt" IS NOT NULL AS "Ended", l."TerminalRevision", l."Type"::text AS "Type",
+                        l."Labels"::text AS "Labels", l."ParkAt", l."ParkFault"
+                    FROM "elsa_engine_actor_list" l
                     ORDER BY l."Labels"::text, l."Status") r
                 """, connection);
             await using var reader = await rows.ExecuteReaderAsync(token);

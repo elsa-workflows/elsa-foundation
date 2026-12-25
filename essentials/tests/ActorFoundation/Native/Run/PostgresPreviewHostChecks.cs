@@ -116,7 +116,7 @@ internal static class PostgresPreviewHostChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("""INSERT INTO "Nodes" """, StringComparison.Ordinal) &&
+            if (command.CommandText.Contains("""INSERT INTO "elsa_engine_node" """, StringComparison.Ordinal) &&
                 Interlocked.Exchange(ref _armed, 0) == 1)
             {
                 Entered.TrySetResult();

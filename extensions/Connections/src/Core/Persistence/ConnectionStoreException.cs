@@ -9,8 +9,7 @@ namespace Elsa.Connections.Core.Persistence;
 /// to remove the secrets it created, and a failed create its connection row, keeping what a committed save
 /// references; it logs any step it could not complete. The store's failure travels as
 /// <see cref="Exception.InnerException"/>, so infrastructure exceptions never cross the connection boundary unwrapped.
-/// A failure after the save is a <see cref="ConnectionCredentialWriteException"/> instead, and a lost race is a
-/// <see cref="ConnectionConflictException"/>.
+/// A lost race is a <see cref="ConnectionConflictException"/> instead.
 /// </summary>
 public sealed class ConnectionStoreException : Exception
 {

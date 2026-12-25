@@ -1363,8 +1363,8 @@ describe("Activity Definitions experience", () => {
   });
 
   it("does not offer CLR forks when only another provider advertises the same schema number", async () => {
-    const source = definition({ contentAuthority: { kind: "ProviderSource", authorityKey: "elsa.clr-activity" } }, [{ action: "fork-definition", allowed: true }]);
-    source.lifecycle.recommendation = { ...source.lifecycle.recommendation!, providerKey: "elsa.clr-activity" };
+    const source = definition({ contentAuthority: { kind: "ProviderSource", authorityKey: "elsa.activity-registry" } }, [{ action: "fork-definition", allowed: true }]);
+    source.lifecycle.recommendation = { ...source.lifecycle.recommendation!, providerKey: "elsa.activity-registry" };
     const getJson = vi.fn(async (url: string) => {
       if (url === "/capabilities") return capabilities(true, true);
       if (url === "/design/activities/definitions/definition-1") return source;

@@ -1,13 +1,12 @@
 using System.Text.Json;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Publishing.Releases.Core;
 using Elsa.Workflows.Publishing.Releases.Runtime.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Models;
-using RuntimeSideEffectProfile = Elsa.Activities.Runtime.Core.Models.SideEffectProfile;
+using RuntimeSideEffectProfile = Elsa.Activities.SideEffectProfile;
 
 namespace Elsa.Activities.Primitives.Releases;
 
@@ -30,8 +29,6 @@ internal sealed class PrimitiveReleaseOccurrenceInspector(IReleaseRuntimeSiteRea
             var context = sites.ReadNode(site, content); var node = context.Node;
             if (site.Input is not null || node.IntrinsicKind is not null || node.ChildSlots.Count != 0 || node.Structure is not null || node.OutputCaptures.Count != 0 ||
                 node.ExecutionPlacement != ActivityExecutionPlacement.Inline || node.Descriptor.ConsumerKey != ActivityRegistry.CatalogConsumer ||
-                node.Metadata.ContainsKey(RuntimeMetadataKeys.StructuralFaultHandling) || node.Metadata.ContainsKey(RuntimeMetadataKeys.AcceptsRescheduledFaultedChild) ||
-                node.Metadata.ContainsKey(RuntimeMetadataKeys.ChildControlConsumerKey) || node.Metadata.ContainsKey(RuntimeMetadataKeys.ChildControlConsumerVersion) ||
                 node.Metadata.TryGetValue(TriggerNodeMetadata.ExecutionTypeKey, out var executionType) && executionType != "Action")
                 return ValueTask.FromResult(Failed("primitive_activity_shape_mismatch"));
             var index = Index(context, content);

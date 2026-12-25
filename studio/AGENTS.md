@@ -22,11 +22,8 @@ Before domain-sensitive exploration, follow `docs/agents/domain.md`: read the ro
 
 ### Design tokens
 
-Module CSS styles against the `--studio-*` token contract, never raw colour literals or
-another module's private namespace. The versioned contract — the stable tokens, the
-`--studio-material-*` surface-role ladder, and the module
-rules — is `docs/design-tokens.md`. It is enforced by `elsa/no-raw-color-literal`
-(`pnpm lint:css`, wired into `pnpm lint`).
+Module CSS uses the `--studio-*` variables, never raw color literals or another module's private
+variables. The tokens and the rules are in `docs/design-tokens.md`. `pnpm lint` enforces them.
 
 <!-- SPECKIT START -->
 For additional context about technologies, project structure, contracts, and

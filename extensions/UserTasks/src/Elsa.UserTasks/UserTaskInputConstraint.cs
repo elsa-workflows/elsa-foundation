@@ -53,21 +53,8 @@ internal sealed class UserTaskInputConstraint : IActivityInputSourceConstraintPr
         policy.HidesValue() || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
         policy.Storage is DurableValueStorage.External or DurableValueStorage.Custom;
 
-    private static bool IsTask(IActivityDefinitionVersion version)
-    {
-        static bool Matches(string? type) => type == CreateUserTask.ActivityType || type == typeof(CreateUserTask).FullName;
-
-        try
-        {
-            if (Matches(version.Definition.ActivityTypeKey)) return true;
-        }
-        catch (ArgumentNullException)
-        {
-            // Projected catalog versions can omit the definition navigation.
-        }
-
-        return version.DescriptorPayload is { ValueKind: JsonValueKind.Object } payload &&
-            payload.EnumerateObject().Any(property => property.Name.Equals("typeAlias", StringComparison.OrdinalIgnoreCase) &&
-                property.Value is { ValueKind: JsonValueKind.String } alias && Matches(alias.GetString()));
-    }
+    // A catalog read can return the version without its definition, so read the type that the row's descriptor names.
+    private static bool IsTask(IActivityDefinitionVersion version) =>
+        version.ConsumerKey == Elsa.Activities.ActivityRegistry.CatalogConsumer &&
+        version.DescriptorPayload.TryGetProperty("type", out var type) && type.ValueEquals(CreateUserTask.ActivityType);
 }

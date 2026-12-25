@@ -1,13 +1,12 @@
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Publishing.Services;
-using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
-using RuntimeActivityInputContract = Elsa.Activities.Runtime.Core.Models.ActivityInputContract;
+using RuntimeActivityInputContract = Elsa.Workflows.Runtime.Core.Models.ActivityInputContract;
 using WorkflowArgumentState = Elsa.Workflows.Design.Core.Models.ArgumentState;
 using static Elsa.Workflows.Publishing.Api.Tests.SecretBindingCompilerFixture;
 
@@ -22,7 +21,7 @@ public sealed class ConnectionBindingCompilationTests
     private const string NodeId = "http-1";
     private const string InputKey = "Connection";
     private static readonly string Sentinel = $"Bearer sk-live-{Guid.NewGuid():N}";
-    private const string ConnectionAlias = "Elsa.Activities.Runtime.Core.Models.ConnectionReference";
+    private const string ConnectionAlias = "Elsa.Activities.ConnectionReference";
     private const string OrdinaryValue = "plain fixture text";
 
     private readonly RuntimeInputBindingCompiler _compiler = new(TestWellKnownTypeRegistry.Create());

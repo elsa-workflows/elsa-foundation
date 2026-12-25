@@ -78,9 +78,8 @@ import type {
   ActivityDefinitionDraftView,
   ActivityDefinitionVersionView
 } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
-import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
-import { applyMaterialVariables } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import "../../ui/src/tokens.css";
+import { setAppearanceMode, startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 import "../../ui/src/forms/Field.css";
 import "../../ui/src/disclosure/disclosure.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
@@ -2080,7 +2079,6 @@ async function renderRequestedFixture() {
 
   if (activityDefinitionsFixture || activityGraphAuthoringFixture || searchParams.get("app-styles") === "1") {
     await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css");
-    await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/workspaceStyles.css");
     await import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/workspaceAppearance.css");
     await import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css");
   }

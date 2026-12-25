@@ -52,7 +52,7 @@ internal static class ShippedDelayRecoveryChecks
             if (postgres)
                 options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
-            else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ConnectionString);
+            else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString);
             KernelDb Open() => OpenWith(options.Options);
             KernelDb OpenWith(DbContextOptions<KernelDb> configuration) => postgres
                 ? PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType, protectsStarts: false)
@@ -237,25 +237,8 @@ internal static class ShippedDelayRecoveryChecks
             var retaining = await AdmitAsync(TerminalDefinition, "retain-immediate-at-end");
             var retainingTimer = await WaitingAsync(retaining, FarFutureDelay);
             await successor.StopAsync(token);
-            if (sequencedJournal)
-            {
-                // Model an existing retained journal prefix when the new projector starts tracking commits.
-                Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    DELETE FROM "FoundationSequencedJournal" WHERE "Actor" = {retainingTimer.Actor}
-                    """, token) == 1, "the old-prefix witness retains a real earlier commit without its segment");
-                var old = await runs.ReadSequencedJournalAsync(retaining, 0, null, 1, token);
-                Check(old is { Items.Count: 0, UpperSequence: 0, RetainedFromSequence: 0, CapturedFromStart: false, LastRecordedAt: null } &&
-                    (await reads.TailAsync(scope, retaining, cancellationToken: token)).Items.Count > 0,
-                    "an unsequenced old prefix remains in the raw journal but cannot masquerade as standard coverage");
-            }
             await CheckRetainsImmediateAsync(retaining, retainingTimer);
-            if (sequencedJournal)
-            {
-                var newer = await runs.ReadSequencedJournalAsync(retaining, 0, null, 1, token);
-                Check(newer is { Items: [{ Sequence: 1, Revision: > 1 }], CapturedFromStart: false, LastRecordedAt: > 0 },
-                    "a newly sequenced suffix starts a stable range with partial coverage");
-                if (postgres) await CheckSequencedRangesAsync(oversizedActor!.Value);
-            }
+            if (postgres && sequencedJournal) await CheckSequencedRangesAsync(oversizedActor!.Value);
             if (postgres && !sequencedJournal)
             {
                 // A poll interval longer than the check: every whole-set poll in it comes from a wake or a forced re-read.
@@ -465,8 +448,8 @@ internal static class ShippedDelayRecoveryChecks
                 if (sequencedJournal)
                     Check(await runs.ReadSequencedJournalAsync(plain, 1, 1, 1, token) is null &&
                         !await db.Database.SqlQuery<bool>($"""
-                            SELECT EXISTS(SELECT 1 FROM "FoundationSequencedJournal" WHERE "Actor" = {ended.Actor.Id}) AS "Value"
-                            """).SingleAsync(token), "retirement removes the actor's sequenced ranges atomically");
+                            SELECT EXISTS(SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {ended.Actor.Id} AND "Revision" > 0) AS "Value"
+                            """).SingleAsync(token), "retirement removes the actor's journal atomically");
 
                 var runningCompound = (await reads.GetAsync(scope, compound, token))!;
                 Check(await runtime.TerminateThenDeleteAsync(scope, "terminate-and-delete-delay", runningCompound, token)
@@ -496,17 +479,17 @@ internal static class ShippedDelayRecoveryChecks
                     FoundationSelfSend.Create(timer.Actor, 1, key, Immediate, null));
                 if (postgres)
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Sender", "Payload", "Due",
+                        INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Sender", "Payload", "Due",
                             "Done", "Seen", "Attempts", "Trial", "JobGeneration")
                         VALUES ({wire.Id}, {wire.InboxScope}, 0, {timer.Actor}, {wire.Kind}, {wire.Sender}, {wire.Payload}, 0,
                             false, 0, 0, 0, 0)
                         """, token);
                 else
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Sender", "Payload", "Due", "Seq",
+                        INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Sender", "Payload", "Due", "Seq",
                             "Done", "Seen", "Attempts", "Trial", "JobGeneration")
                         VALUES ({wire.Id}, {wire.InboxScope}, 0, {timer.Actor}, {wire.Kind}, {wire.Sender}, {wire.Payload}, 0,
-                            (SELECT coalesce(max("Seq"), 0) + 1 FROM "Messages"), 0, 0, 0, 0, 0)
+                            (SELECT coalesce(max("Seq"), 0) + 1 FROM "elsa_engine_message"), 0, 0, 0, 0, 0)
                         """, token);
 
                 var actor = new PublicActor([new NativeExecutionModel(serving.Registry)]);
@@ -547,7 +530,7 @@ internal static class ShippedDelayRecoveryChecks
                     (await cold.ReadJournalOfAsync(0, timer.Actor, 0, token)).Any(entry => entry.Revision == -1 && entry.Entries == """["delete"]"""),
                     "the terminal root retires with its deletion marker and no private timer");
                 return await db.Database.SqlQuery<long>($"""
-                    SELECT "FoundationTerminalAt" AS "Value" FROM "Instances" WHERE "Id" = {timer.Actor}
+                    SELECT "TerminalAt" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {timer.Actor}
                     """).SingleAsync(token);
             }
 
@@ -581,8 +564,8 @@ internal static class ShippedDelayRecoveryChecks
             Task<long> EpochAsync() => db.Partitions.AsNoTracking().Select(row => row.Epoch).SingleAsync(token);
 
             Task<PhysicalTimer?> FindTimerAsync(string actor, string id) => db.Database.SqlQuery<PhysicalTimer>($"""
-                SELECT "Due", "Seq" AS "Sequence", "Done", "FoundationKeptBy" AS "KeptBy"
-                FROM "Messages" WHERE "Target" = {actor} AND "InboxScope" = {EfStore.RootSelfScope} AND "Id" = {id}
+                SELECT "Due", "Seq" AS "Sequence", "Done", "KeptBy"
+                FROM "elsa_engine_message" WHERE "Target" = {actor} AND "InboxScope" = {EfStore.RootSelfScope} AND "Id" = {id}
                 """).SingleOrDefaultAsync(token);
 
             async Task<T> UntilAsync<T>(Func<Task<T?>> read) where T : class

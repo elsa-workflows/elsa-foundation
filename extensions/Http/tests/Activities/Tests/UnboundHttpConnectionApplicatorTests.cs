@@ -1,5 +1,4 @@
 using Elsa.Activities.Http.Connections;
-using Elsa.Activities.Runtime.Core.Models;
 using Xunit;
 
 namespace Elsa.Activities.Http.Tests;

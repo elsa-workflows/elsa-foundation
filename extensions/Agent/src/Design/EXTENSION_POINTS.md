@@ -31,8 +31,8 @@ Prompt-only implementation changes use its ordinary implementation compatibility
 labels and descriptions do not become model instructions.
 
 Normal placement supplies exact version/template/source-reference stamps and rewrites child node
-identities. Runtime uses those pins and child slots. See the [model contribution contract](../Core/EXTENSION_POINTS.md)
-and [runtime catalog](../Elsa.Agent/EXTENSION_POINTS.md).
+identities. Runtime uses those pins and child slots. See the [model contribution contract](../Core/EXTENSION_POINTS.md).
+Elsa 4.0 has no agent runtime (#3519), so publication refuses the compiled template with `activity.runtime.consumer-missing`.
 
 ## Explicit continuation contracts
 

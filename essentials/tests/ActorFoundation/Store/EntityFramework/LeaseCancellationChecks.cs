@@ -179,7 +179,7 @@ internal static class LeaseCancellationChecks
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
             DbDataReader result, CancellationToken cancellationToken = default)
         {
-            if (!command.CommandText.Contains("INSERT INTO `Nodes`", StringComparison.Ordinal)) return result;
+            if (!command.CommandText.Contains("INSERT INTO `elsa_engine_node`", StringComparison.Ordinal)) return result;
             try
             {
                 await callback.HoldAsync(cancellationToken);

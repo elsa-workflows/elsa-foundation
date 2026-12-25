@@ -151,11 +151,11 @@ internal static class NativeTerminalJobRecallChecks
     {
         await using var db = open();
         return await db.Database.SqlQuery<Checkpoint>($"""
-            SELECT i."Revision", i."FoundationTerminalRevision" AS "TerminalRevision",
-                CAST((SELECT COUNT(*) FROM "Messages" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition" AND NOT m."Done") AS integer) AS "Pending",
-                CAST((SELECT COUNT(*) FROM "FoundationProtectedTimedJobs" p WHERE p."Actor" = i."Id") AS integer) AS "Protected",
-                CAST((SELECT COUNT(*) FROM "Subscriptions" s WHERE s."Instance" = i."Id") AS integer) AS "Waits"
-            FROM "Instances" i WHERE i."FoundationReference" = {actor.Id} AND i."FoundationTenant" = {scope.Tenant}
+            SELECT i."Revision", i."TerminalRevision",
+                CAST((SELECT COUNT(*) FROM "elsa_engine_message" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition" AND NOT m."Done") AS integer) AS "Pending",
+                CAST((SELECT COUNT(*) FROM "elsa_engine_protected_timed_job" p WHERE p."Actor" = i."Id") AS integer) AS "Protected",
+                CAST((SELECT COUNT(*) FROM "elsa_engine_subscription" s WHERE s."Actor" = i."Id") AS integer) AS "Waits"
+            FROM "elsa_engine_actor" i WHERE i."Reference" = {actor.Id} AND i."Tenant" = {scope.Tenant}
             """).SingleOrDefaultAsync(token) ?? new(0, null, 0, 0, 0);
     }
 

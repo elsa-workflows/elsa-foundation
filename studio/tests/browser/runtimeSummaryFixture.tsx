@@ -1,23 +1,13 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { applyThemeStyleVariables } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
 import { WorkflowRuntimePanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorPanels";
 import type { TestRunObservation } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/useTestRunObservation";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
-const params = new URLSearchParams(window.location.search);
-const mode = params.get("theme") === "dim" ? "dim" : params.get("theme") === "dark" ? "dark" : "light";
-const theme = getTheme(params.get("preset") ?? "classic")!;
-const palette = mode === "dim" ? theme.dim ?? theme.dark : mode === "dark" ? theme.dark : theme.light;
-document.documentElement.dataset.theme = theme.id;
-document.documentElement.dataset.themeMode = mode === "light" ? "light" : "dark";
-document.documentElement.dataset.themeAppearance = mode;
-document.documentElement.dataset.themeLayout = "classic";
-applyThemeStyleVariables(document.documentElement, theme);
-for (const token of themeTokenNames) document.documentElement.style.setProperty(`--${token.replace(/([A-Z])/g, "-$1").toLowerCase()}`, palette[token]);
+setAppearanceMode(new URLSearchParams(window.location.search).get("theme") === "dark" ? "dark" : "light");
 document.body.style.margin = "0";
 
 function RuntimeSummaryFixture() {

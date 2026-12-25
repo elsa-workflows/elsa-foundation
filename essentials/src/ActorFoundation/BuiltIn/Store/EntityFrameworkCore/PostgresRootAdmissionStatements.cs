@@ -13,7 +13,7 @@ internal sealed partial class PostgresRootAdmissionStatements : RootAdmissionSta
     internal static readonly PostgresRootAdmissionStatements Instance = new();
 
     private const string ClaimReceiptSql = """
-        INSERT INTO "FoundationRootReceipts" AS r ("Tenant","Operation","Reference","Until")
+        INSERT INTO "elsa_engine_start_receipt" AS r ("Tenant","Operation","Reference","Until")
         SELECT {0}, {1}, {2}, floor(extract(epoch from clock_timestamp()) * 1000)::bigint + {3}
         ON CONFLICT ("Tenant","Operation") DO UPDATE SET "Reference" = EXCLUDED."Reference",
             "Until" = floor(extract(epoch from clock_timestamp()) * 1000)::bigint + {3}
@@ -44,12 +44,12 @@ internal sealed partial class PostgresRootAdmissionStatements : RootAdmissionSta
 
                 RETURNING "Reference"
             ), birth AS (
-                INSERT INTO "FoundationRootBirths" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint","Executable")
+                INSERT INTO "elsa_engine_root" ("Tenant","Reference","Actor","Partition","Creation","Creator","Fingerprint","Executable")
                 SELECT {0}, receipt."Reference", {4}, {5}, 1, {6}, {7}, {13}
                 FROM receipt
                 RETURNING "Actor", "Partition", "Creator"
             ), creator AS (
-                INSERT INTO "Messages" ("Id","InboxScope","Target","Partition","Kind","Due","Payload","Start","Done","Seen","Attempts","Trial","JobGeneration","ReplyTo")
+                INSERT INTO "elsa_engine_message" ("Id","InboxScope","Target","Partition","Kind","Due","Payload","Start","Done","Seen","Attempts","Trial","JobGeneration","ReplyTo")
                 SELECT birth."Creator", 0, birth."Actor", birth."Partition", {8}, {9}, {10}, {11}, false, 0, 0, 0, 0, {12}
                 FROM birth
                 RETURNING "Id"
@@ -67,12 +67,12 @@ internal sealed partial class PostgresRootAdmissionStatements : RootAdmissionSta
     internal override Task<string?> ReadStartReceiptAsync(KernelDb db, string tenant, string digest, bool liveOnly,
         CancellationToken token) =>
         db.Database.SqlQuery<string>($"""
-            SELECT "Reference" AS "Value" FROM "FoundationRootReceipts" WHERE "Tenant" = {tenant} AND "Operation" = {digest}
+            SELECT "Reference" AS "Value" FROM "elsa_engine_start_receipt" WHERE "Tenant" = {tenant} AND "Operation" = {digest}
                 AND (NOT {liveOnly} OR "Until" >= floor(extract(epoch from clock_timestamp()) * 1000)::bigint)
             """).SingleOrDefaultAsync(token);
 
     internal override Task<string?> ReadBirthFingerprintAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
         db.Database.SqlQuery<string>($"""
-            SELECT "Fingerprint" AS "Value" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
+            SELECT "Fingerprint" AS "Value" FROM "elsa_engine_root" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
             """).SingleOrDefaultAsync(token);
 }

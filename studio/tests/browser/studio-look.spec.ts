@@ -1,0 +1,171 @@
+import { expect, test, type Page } from "@playwright/test";
+import axe from "axe-core";
+
+const modes = ["light", "dark", "high-contrast"] as const;
+
+async function useMode(page: Page, mode: string) {
+  await page.addInitScript(mode => {
+    if (!localStorage.getItem("elsa-studio-theme-mode")) localStorage.setItem("elsa-studio-theme-mode", mode);
+  }, mode);
+}
+
+async function openScreen(page: Page, screen: string, width = 1440) {
+  await page.setViewportSize({ width, height: 960 });
+  await page.goto(`/studio-look.html?screen=${screen}&visual-study=1${screen === "inspection" ? "&composition=sequence&host=instance&run-canvas=unique" : ""}`);
+  if (screen === "appearance") await expect(page.getByRole("radiogroup", { name: "Mode", exact: true })).toBeVisible();
+  if (screen === "list") await expect(page.getByRole("table", { name: "Workflow definitions", exact: true })).toBeVisible();
+  if (screen === "runs") await expect(page.getByRole("table").first()).toBeVisible();
+  if (screen === "templates") await expect(page.getByRole("heading", { name: /^Built-in starters \(\d+\)$/ })).toBeVisible();
+  if (screen === "logs") {
+    await page.getByRole("row", { name: /Select Information structured log/ }).first().click();
+    await expect(page.getByRole("complementary", { name: "Structured log details", exact: true })).toContainText("Request received");
+  }
+  if (screen === "inspection") {
+    await page.getByRole("button", { name: "1. Notify buyer", exact: true }).click();
+    await expect(page.getByRole("complementary", { name: "Run details panel", exact: true })).toContainText("Notify buyer");
+  }
+}
+
+async function contrastViolations(page: Page) {
+  await page.addScriptTag({ content: axe.source });
+  return page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.allSettled(document.getAnimations().filter(animation => animation.effect?.getComputedTiming().endTime !== Infinity).map(animation => animation.finished));
+    const result = await (window as unknown as { axe: typeof axe }).axe.run(document.querySelector(".studio-shell")!, { runOnly: ["color-contrast"] });
+    // axe files text in exactly the color of its background under "incomplete".
+    const invisible = result.incomplete.flatMap(check => check.nodes.filter(node => node.any[0]?.data?.messageKey === "equalRatio"));
+    return [...result.violations.flatMap(violation => violation.nodes), ...invisible].map(node => `${node.target.join(" ")}: ${node.failureSummary}`);
+  });
+}
+
+for (const mode of modes) for (const screen of ["appearance", "list", "runs", "templates", "logs", "inspection"]) {
+  test(`${screen} is readable in ${mode} and stays inside the page at phone width`, async ({ page }, info) => {
+    await useMode(page, mode);
+    await openScreen(page, screen);
+    await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", mode);
+    expect(await contrastViolations(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`${screen}-${mode}.png`) });
+    await openScreen(page, screen, 320);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`${screen}-${mode}-phone.png`) });
+  });
+}
+
+for (const mode of modes) test(`a module's plain fields are readable in ${mode} and show focus`, async ({ page }) => {
+  await useMode(page, mode);
+  await openScreen(page, "appearance");
+  await page.locator(".settings-page").evaluate(element => element.insertAdjacentHTML("beforeend",
+    `<input aria-label="Plain input" value="Typed text"><textarea aria-label="Plain text area">Typed text</textarea>`));
+  expect(await contrastViolations(page)).toEqual([]);
+  await page.getByRole("combobox").focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("input[type=radio]:focus")).toHaveCSS("outline-style", "solid");
+});
+
+for (const brand of ["#0f766e", "#facc15", "#111827", "#f5f5f5"]) for (const mode of modes) {
+  test(`brand color ${brand} keeps ${mode} readable`, async ({ page }) => {
+    await useMode(page, mode);
+    await page.addInitScript(accentColor => { window.__ELSA_STUDIO_RUNTIME__ = { branding: { accentColor } }; }, brand);
+    for (const screen of ["appearance", "templates"]) {
+      await openScreen(page, screen);
+      await expect(page.locator("html")).toHaveAttribute("data-studio-brand", "");
+      await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", mode);
+      expect(await contrastViolations(page)).toEqual([]);
+    }
+  });
+}
+
+test("a chosen mode applies at once and survives a reload", async ({ page }) => {
+  await openScreen(page, "appearance");
+  await page.getByRole("radio", { name: /^Dark/ }).check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "dark");
+  await page.reload();
+  await expect(page.getByRole("radio", { name: /^Dark/ })).toBeChecked();
+  await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "dark");
+});
+
+test("an OS mode change keeps the selected activity and its unsaved property", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/studio-shell.html?composition=sequence");
+  await page.getByRole("button", { name: "1. Notify buyer", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  const name = page.getByRole("textbox", { name: /^Display name/ });
+  await name.fill("Unsaved customer message");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "dark");
+  await expect(name).toHaveValue("Unsaved customer message");
+  await expect(page.getByRole("button", { name: "1. Unsaved customer message", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("confirmations fill the button with the color of the action", async ({ page }) => {
+  await page.goto("/studio-shell.html?screen=dialogs");
+  for (const [action, token] of [["Delete workflow", "--studio-danger"], ["Publish workflow", "--studio-accent"]]) {
+    await page.getByRole("button", { name: action, exact: true }).click();
+    const confirm = page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true });
+    const colors = await confirm.evaluate((element, token) => {
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = `var(${token})`;
+      element.append(probe);
+      const expected = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return { actual: getComputedStyle(element).backgroundColor, expected };
+    }, token);
+    expect(colors.actual).toBe(colors.expected);
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+  }
+});
+
+test("high contrast draws node borders and keyboard focus in the graph", async ({ page }) => {
+  await useMode(page, "high-contrast");
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/studio-shell.html?composition=flowchart");
+  const graphNode = page.locator(".react-flow__node").first();
+  await expect(graphNode).toBeVisible();
+  await page.keyboard.press("Tab");
+  await graphNode.focus();
+  const node = graphNode.locator(".wf-node");
+  await expect(node).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  await expect(node).toHaveCSS("outline-style", "solid");
+  await expect(node).toHaveCSS("outline-width", "2px");
+  const collapse = page.getByRole("button", { name: "Collapse inspector panel", exact: true });
+  await collapse.focus();
+  await expect(collapse).toHaveCSS("outline-style", "solid");
+  await expect(collapse).toHaveCSS("outline-width", "2px");
+});
+
+test("the workflow editor docks its steps beside the inspector and fits a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/studio-shell.html?composition=sequence");
+  const step = page.getByRole("button", { name: "1. Notify buyer", exact: true });
+  await step.click();
+  const stepBounds = (await step.boundingBox())!;
+  const inspector = (await page.locator(".wf-inspector").boundingBox())!;
+  expect(stepBounds.x + stepBounds.width).toBeLessThanOrEqual(inspector.x + 1);
+  await page.setViewportSize({ width: 390, height: 960 });
+  await expect(page.getByRole("list", { name: "Sequence steps" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});
+
+test("live logs keep their pause, details and empty state", async ({ page }) => {
+  await openScreen(page, "logs");
+  const pause = page.getByRole("button", { name: "Pause", exact: true });
+  await pause.click();
+  await expect(pause).toHaveAttribute("aria-pressed", "true");
+  await pause.click();
+  await page.getByRole("button", { name: "Close structured log details", exact: true }).click();
+  await page.getByRole("textbox", { name: "Filter by category", exact: true }).fill("empty");
+  await expect(page.getByRole("row", { name: /Select Information structured log/ })).toHaveCount(0);
+  await expect(page.getByText("No logs match these filters.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reset filters", exact: true })).toBeVisible();
+});
+
+test("a public UI consumer gets the same look without host CSS", async ({ page }) => {
+  await page.route("**/samples/weather-forecast", route => route.fulfill({ json: [{ date: "2026-10-31", summary: "Sunny", temperatureC: 20, temperatureF: 68 }] }));
+  await page.goto("/module-ui.html");
+  await expect(page.locator(".studio-page-header").first().getByRole("heading")).toHaveCSS("font-size", "20px");
+  const row = page.getByRole("region", { name: "Selectable public collection", exact: true }).getByRole("row").nth(1);
+  await expect(row).toHaveCSS("min-height", "36px");
+  await row.focus();
+  await row.press("Enter");
+  await expect(row).toHaveAttribute("aria-selected", "true");
+});

@@ -8,22 +8,15 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
 using Elsa.Activities.Design.Persistence.Core.Services;
 using Elsa.Activities.Design.Reconciliation.Clr;
-using Elsa.Activities.Design.Reconciliation.Clr.Contracts;
-using Elsa.Activities.Design.Reconciliation.Clr.Services;
-using Elsa.Activities.Design.Tests.ClrFixture;
-using Elsa.Activities.Design.Tests.ClrIconFixture;
-using Elsa.Activities.Primitives;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Serialization;
+using Elsa.Activities.Design.Core.Reconciliation;
+using Elsa.Activities.Design.Tests.Fixtures;
+using Elsa.Activities.Design.Core.Services;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
-using Elsa.Primitives.Versioning;
 using Elsa.Serialization.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using ReadLineActivity = Elsa.Activities.Primitives.Activities.ReadLine;
 
 namespace Elsa.Activities.Design.Tests.Unit;
 
@@ -35,8 +28,8 @@ public sealed class ActivitySerializedShapeSourceTests
         var wire = JsonConversionContract.SerializeToElement(new ScopedTypePayload());
         Assert.True(wire.TryGetProperty("external-name", out _));
         Assert.False(wire.TryGetProperty("displayName", out _));
-        using var host = ResultHost(typeof(ScopedTypeResultActivity));
-        var version = host.Version<ScopedTypeResultActivity>();
+        using var host = ResultHost(typeof(ScopedTypePayload));
+        var version = await host.VersionAsync();
         foreach (var path in new[] { Array.Empty<string>(), new[] { "displayName" }, new[] { "external-name" } })
         {
             var shape = (await host.Source.DescribeResultAsync(version, "$result", [.. path], new()))!;
@@ -51,8 +44,8 @@ public sealed class ActivitySerializedShapeSourceTests
     {
         var wire = JsonConversionContract.SerializeToElement(new ScopedMemberPayload());
         Assert.True(wire.GetProperty("value").TryGetProperty("selected-name", out _));
-        using var host = ResultHost(typeof(ScopedMemberResultActivity));
-        var version = host.Version<ScopedMemberResultActivity>();
+        using var host = ResultHost(typeof(ScopedMemberPayload));
+        var version = await host.VersionAsync();
         var root = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
         Assert.Equal(ActivitySerializedShapeState.Known, root.State);
         Assert.Equal("activity.shape.conversion-contract-opaque", Member(root, "value").ReasonCode);
@@ -73,8 +66,6 @@ public sealed class ActivitySerializedShapeSourceTests
         [JsonConversion(MemberMappings = ["selected-name=DisplayName"])]
         public PlainScopedPayload Value { get; set; } = new();
     }
-    public sealed class ScopedTypeResultActivity : MetadataResultActivity<ScopedTypePayload>;
-    public sealed class ScopedMemberResultActivity : MetadataResultActivity<ScopedMemberPayload>;
 
     [Fact]
     public async Task A_member_kept_out_of_the_shape_is_serialized_and_not_offered()
@@ -82,8 +73,8 @@ public sealed class ActivitySerializedShapeSourceTests
         var wire = JsonSerializer.SerializeToElement(new ShapeIgnoredPayload(), ActivityValueJsonProfile.CreateOptions());
         Assert.Equal("on the wire", wire.GetProperty("carried").GetString());
         Assert.Equal("on the wire", wire.GetProperty("inherited").GetString());
-        using var host = ResultHost(typeof(ShapeIgnoredResultActivity));
-        var version = host.Version<ShapeIgnoredResultActivity>();
+        using var host = ResultHost(typeof(ShapeIgnoredPayload));
+        var version = await host.VersionAsync();
 
         var root = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
         var carried = (await host.Source.DescribeResultAsync(version, "$result", ["carried"], new()))!;
@@ -99,9 +90,8 @@ public sealed class ActivitySerializedShapeSourceTests
     public async Task The_HTTP_endpoints_request_offers_its_form_and_not_its_files()
     {
         // #6954: the endpoint gives uploaded files as its Files result and leaves them off its Request.
-        using var host = new Host();
-        host.CopyMetadataAssembly(typeof(Elsa.Activities.Http.Activities.HttpEndpoint).Assembly);
-        var version = host.Version<Elsa.Activities.Http.Activities.HttpEndpoint>();
+        using var host = Host.For<Elsa.Activities.Http.Activities.HttpEndpoint>();
+        var version = await host.VersionAsync();
 
         // As an author picks: below the endpoint's Request output.
         var request = (await host.Source.DescribeResultAsync(version, "Request", [], new()))!;
@@ -127,15 +117,14 @@ public sealed class ActivitySerializedShapeSourceTests
         public string Carried { get; set; } = "on the wire";
         public override string Inherited { get; set; } = "on the wire";
     }
-    public sealed class ShapeIgnoredResultActivity : MetadataResultActivity<ShapeIgnoredPayload>;
 
     [Fact]
     public async Task Scoped_member_conversion_inherits_across_an_ancestor_without_a_declaration()
     {
         var wire = JsonConversionContract.SerializeToElement(new ScopedDerivedPayload());
         Assert.True(wire.GetProperty("value").TryGetProperty("inherited-name", out _));
-        using var host = ResultHost(typeof(ScopedDerivedResultActivity));
-        var version = host.Version<ScopedDerivedResultActivity>();
+        using var host = ResultHost(typeof(ScopedDerivedPayload));
+        var version = await host.VersionAsync();
         var root = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
         Assert.Equal("activity.shape.conversion-contract-opaque", Member(root, "value").ReasonCode);
         var selected = (await host.Source.DescribeResultAsync(version, "$result", ["value", "displayName"], new()))!;
@@ -153,21 +142,20 @@ public sealed class ActivitySerializedShapeSourceTests
     {
         public override PlainScopedPayload Value { get; set; } = new();
     }
-    public sealed class ScopedDerivedResultActivity : MetadataResultActivity<ScopedDerivedPayload>;
 
     [Fact]
     public async Task Nullable_enum_converter_is_opaque_for_whole_and_property_metadata_without_constructing_the_converter()
     {
         ObjectEnumConverter.ResetConstructionCount();
-        using var whole = ResultHost(typeof(NullableConvertedEnumResultActivity));
-        var root = (await whole.Source.DescribeResultAsync(whole.Version<NullableConvertedEnumResultActivity>(), "$result", [], new()))!;
+        using var whole = ResultHost(typeof(ConvertedEnum?));
+        var root = (await whole.Source.DescribeResultAsync(await whole.VersionAsync(), "$result", [], new()))!;
         Assert.Equal(ActivitySerializedShapeState.Unknown, root.State);
         Assert.Equal(ActivitySerializedValueKind.Unknown, root.Kind);
         Assert.Equal("activity.shape.converter-opaque", root.ReasonCode);
         Assert.Empty(root.Members);
 
-        using var properties = ResultHost(typeof(NullableEnumPropertiesResultActivity));
-        var version = properties.Version<NullableEnumPropertiesResultActivity>();
+        using var properties = ResultHost(typeof(NullableEnumProperties));
+        var version = await properties.VersionAsync();
         var payload = (await properties.Source.DescribeResultAsync(version, "$result", [], new()))!;
         var property = Member(payload, "converted");
         Assert.Equal(ActivitySerializedShapeState.Unknown, property.State);
@@ -186,12 +174,12 @@ public sealed class ActivitySerializedShapeSourceTests
     [Fact]
     public async Task Plain_nullable_enum_remains_a_known_scalar_for_whole_and_property_metadata()
     {
-        using var whole = ResultHost(typeof(NullablePlainEnumResultActivity));
-        var root = (await whole.Source.DescribeResultAsync(whole.Version<NullablePlainEnumResultActivity>(), "$result", [], new()))!;
+        using var whole = ResultHost(typeof(PlainEnum?));
+        var root = (await whole.Source.DescribeResultAsync(await whole.VersionAsync(), "$result", [], new()))!;
         Assert.Equal(ActivitySerializedShapeState.Known, root.State);
         Assert.Equal(ActivitySerializedValueKind.Scalar, root.Kind);
-        using var properties = ResultHost(typeof(NullableEnumPropertiesResultActivity));
-        var selected = (await properties.Source.DescribeResultAsync(properties.Version<NullableEnumPropertiesResultActivity>(), "$result", ["plain"], new()))!;
+        using var properties = ResultHost(typeof(NullableEnumProperties));
+        var selected = (await properties.Source.DescribeResultAsync(await properties.VersionAsync(), "$result", ["plain"], new()))!;
         Assert.Equal(ActivitySerializedShapeState.Known, selected.State);
         Assert.Equal(ActivitySerializedValueKind.Scalar, selected.Kind);
         Assert.True(selected.IsNullable);
@@ -217,8 +205,8 @@ public sealed class ActivitySerializedShapeSourceTests
     [Fact]
     public async Task Typed_whole_result_without_output_rows_has_literal_serialized_members_and_unchanged_catalog_hash()
     {
-        using var host = new Host();
-        var version = host.Version<SerializedCustomerFixtureActivity>();
+        using var host = ResultHost(typeof(SerializedCustomer));
+        var version = await host.VersionAsync();
         var originalHash = version.Hash;
         Assert.Empty(version.Outputs);
 
@@ -257,8 +245,8 @@ public sealed class ActivitySerializedShapeSourceTests
     [Fact]
     public async Task Member_query_keeps_optional_nullable_prefixes_and_collection_map_contracts()
     {
-        using var host = new Host();
-        var version = host.Version<SerializedCustomerFixtureActivity>();
+        using var host = ResultHost(typeof(SerializedCustomer));
+        var version = await host.VersionAsync();
         var root = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
         var addresses = Member(root, "addresses");
         Assert.Equal(CollectionKind.List, addresses.Type!.CollectionKind);
@@ -283,8 +271,8 @@ public sealed class ActivitySerializedShapeSourceTests
     [Fact]
     public async Task Override_JSON_attributes_follow_the_actual_declaration_instead_of_inheriting_base_policy()
     {
-        using var host = ResultHost(typeof(OverrideResultActivity));
-        var version = host.Version<OverrideResultActivity>();
+        using var host = ResultHost(typeof(SerializedOverridePayload));
+        var version = await host.VersionAsync();
         var shape = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
         var json = JsonSerializer.SerializeToElement(new SerializedOverridePayload {
             Name = "Ada", Optional = null, Removed = "not emitted", Hidden = "not emitted"
@@ -305,81 +293,23 @@ public sealed class ActivitySerializedShapeSourceTests
     }
 
     [Theory]
-    [InlineData(typeof(RenamedOverrideResultActivity))]
-    [InlineData(typeof(RenamedShadowResultActivity))]
-    [InlineData(typeof(IgnoredShadowResultActivity))]
+    [InlineData(typeof(SerializedRenamedOverride))]
+    [InlineData(typeof(SerializedRenamedShadow))]
+    [InlineData(typeof(SerializedIgnoredShadow))]
     public async Task Unsupported_override_or_shadow_serialized_name_collisions_stay_unknown(Type activityType)
     {
         using var host = ResultHost(activityType);
-        var shape = (await host.Source.DescribeResultAsync(host.Version(activityType), "$result", [], new()))!;
+        var shape = (await host.Source.DescribeResultAsync(await host.VersionAsync(), "$result", [], new()))!;
         Assert.Equal(ActivitySerializedShapeState.Unknown, shape.State);
         Assert.Equal("activity.shape.override-contract-unsupported", shape.ReasonCode);
         Assert.Empty(shape.Members);
     }
 
     [Fact]
-    public async Task A_declared_activity_key_resolves_its_exact_result_metadata()
-    {
-        using var host = ResultHost(typeof(DeclaredKeyResultActivity));
-        var version = host.Version<DeclaredKeyResultActivity>();
-        Assert.Equal("Fixture.DeclaredKey", version.Definition.ActivityTypeKey);
-
-        var shape = await host.Source.DescribeResultAsync(version, "$result", [], new());
-
-        Assert.Equal(ActivitySerializedShapeState.Known, shape!.State);
-        Assert.Equal(new TypeReference("TimeSpan"), shape.Type);
-    }
-
-    [Fact]
-    public async Task A_declared_activity_key_does_not_select_an_older_CLR_class_with_that_full_name()
-    {
-        using var host = ResultHost(typeof(global::Fixture.VersionedResultV2), "2.0.0");
-        var version = host.Version<global::Fixture.VersionedResultV2>();
-        Assert.Equal(typeof(global::Fixture.VersionedResult).FullName, version.Definition.ActivityTypeKey);
-
-        var shape = await host.Source.DescribeResultAsync(version, "$result", [], new());
-
-        Assert.Equal(ActivitySerializedShapeState.Known, shape!.State);
-        Assert.Equal(new TypeReference("Int32"), shape.Type);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_class_backed_result_uses_only_the_installed_CLR_carrier(bool includeInstalledAssembly)
-    {
-        const string key = "Elsa.ReadLine";
-        using var host = new Host(configure: InstallPrimitives);
-        var version = await host.InstalledVersionAsync(key);
-        host.CopyMetadataAssembly(typeof(ReadLineLookalike).Assembly);
-        if (includeInstalledAssembly)
-            host.CopyMetadataAssembly(typeof(ReadLineActivity).Assembly);
-
-        var shape = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
-
-        if (includeInstalledAssembly)
-        {
-            Assert.True(shape.State == ActivitySerializedShapeState.Known, shape.ReasonCode);
-            Assert.Equal(["line"], shape.Members.Select(member => member.SerializedName));
-        }
-        else
-        {
-            Assert.Equal(ActivitySerializedShapeState.Unavailable, shape.State);
-            Assert.Equal("activity.shape.metadata-type-unavailable", shape.ReasonCode);
-        }
-        Assert.Equal(0, host.RuntimeRegistryResolutionCount);
-    }
-
-    [Fact]
     public async Task An_installed_newer_version_cannot_substitute_for_the_admitted_metadata_pin()
     {
-        using var host = new Host(configure: InstallPrimitives);
-        host.CopyMetadataAssembly(typeof(ReadLineActivity).Assembly);
-        var installed = await host.InstalledVersionAsync("Elsa.ReadLine");
-        Assert.True(SemVer.TryParse(installed.Version, out var release));
-        var older = $"{release.Major}.0.0-0";
-        Assert.True(SemVer.TryParse(older, out var pin) && release > pin);
-        var version = installed with { Version = older };
+        using var host = ResultHost(typeof(int));
+        var version = await host.VersionAsync() with { Version = "0.9.0" };
         version = version with { Hash = new DefaultActivityDefinitionHasher().Hash(version.Definition, version) };
 
         var shape = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
@@ -389,67 +319,10 @@ public sealed class ActivitySerializedShapeSourceTests
     }
 
     [Fact]
-    public async Task Folder_only_discovery_still_refuses_duplicate_producers()
-    {
-        using var host = new Host();
-        host.CopyMetadataAssembly(typeof(ReadLineLookalike).Assembly);
-        var version = host.Version<ReadLineLookalike>();
-        host.CopyMetadataAssembly(typeof(ReadLineLookalike).Assembly, "duplicate.dll");
-
-        var shape = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
-
-        Assert.Equal(ActivitySerializedShapeState.Unavailable, shape.State);
-        Assert.Equal("activity.shape.source-version-unavailable", shape.ReasonCode);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task An_installed_CLR_binding_refuses_a_rebuilt_or_duplicate_asset(bool duplicate)
-    {
-        using var host = new Host(configure: InstallPrimitives);
-        var version = await host.InstalledVersionAsync("Elsa.ReadLine");
-        var type = typeof(ReadLineActivity);
-        var asset = host.CopyMetadataAssembly(type.Assembly);
-        if (duplicate)
-            host.CopyMetadataAssembly(type.Assembly, "duplicate.dll");
-        else
-        {
-            // Change the module identifier on a disposable copy while keeping the assembly name, type, and version.
-            var bytes = File.ReadAllBytes(asset);
-            var id = type.Module.ModuleVersionId.ToByteArray();
-            var offset = bytes.AsSpan().IndexOf(id);
-            Assert.True(offset >= 0);
-            Assert.Equal(offset, bytes.AsSpan().LastIndexOf(id));
-            bytes[offset] ^= 0x80;
-            File.WriteAllBytes(asset, bytes);
-            Assert.Equal(type.Assembly.FullName, System.Reflection.AssemblyName.GetAssemblyName(asset).FullName);
-        }
-
-        var shape = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
-
-        Assert.Equal(ActivitySerializedShapeState.Unavailable, shape.State);
-        Assert.Equal("activity.shape.metadata-type-unavailable", shape.ReasonCode);
-    }
-
-    private static void InstallPrimitives(IServiceCollection services)
-    {
-        new ActivitiesPrimitivesFeature().ConfigureServices(services);
-        services.AddSingleton<RuntimeActivityRegistration>(_ =>
-            throw new InvalidOperationException("The CLR metadata source cannot resolve legacy declarations."));
-    }
-
-    [Runtime.Core.Attributes.Activity("Elsa.ReadLine")]
-    public sealed class ReadLineLookalike : MetadataResultActivity<int>
-    {
-        public ReadLineLookalike() => throw new InvalidOperationException("Metadata discovery cannot activate an activity.");
-    }
-
-    [Fact]
     public async Task Named_projection_is_bound_to_the_exact_source_version_and_output_identity()
     {
-        using var host = new Host();
-        var version = host.Version<UnannotatedFixtureActivity>();
+        using var host = Host.For<LabelActivity>();
+        var version = await host.VersionAsync();
         var output = Assert.Single(version.Outputs);
         var shape = await host.Source.DescribeResultAsync(version, output.ReferenceKey, [], new());
         Assert.Equal(new TypeReference("String"), shape!.Type);
@@ -594,34 +467,34 @@ public sealed class ActivitySerializedShapeSourceTests
     [Fact]
     public async Task Discovery_never_constructs_a_dto_attribute_getter_or_converter_and_reports_opaque_contracts()
     {
-        using var host = ResultHost(typeof(MetadataOnlyResultActivity));
-        var safe = (await host.Source.DescribeResultAsync(host.Version<MetadataOnlyResultActivity>(), "$result", [], new()))!;
+        using var host = ResultHost(typeof(MetadataOnlyPayload));
+        var safe = (await host.Source.DescribeResultAsync(await host.VersionAsync(), "$result", [], new()))!;
         Assert.Equal(ActivitySerializedShapeState.Known, safe.State);
         Assert.Contains(safe.Members, x => x.SerializedName == "throwsOnRead");
         foreach (var (activityType, reason) in new[]
                  {
-                     (typeof(ConverterResultActivity), "activity.shape.converter-opaque"), (typeof(ExtensionResultActivity), "activity.shape.extension-data-opaque"),
-                     (typeof(IncludeResultActivity), "activity.shape.include-unsupported"), (typeof(PolymorphicResultActivity), "activity.shape.polymorphic-opaque"),
-                     (typeof(JsonResultActivity), "activity.shape.dynamic-json")
+                     (typeof(ConverterPayload), "activity.shape.converter-opaque"), (typeof(ExtensionDataPayload), "activity.shape.extension-data-opaque"),
+                     (typeof(IncludedFieldPayload), "activity.shape.include-unsupported"), (typeof(PolymorphicPayload), "activity.shape.polymorphic-opaque"),
+                     (typeof(JsonElement), "activity.shape.dynamic-json")
                  })
         {
             using var opaque = ResultHost(activityType);
-            var shape = (await opaque.Source.DescribeResultAsync(opaque.Version(activityType), "$result", [], new()))!;
+            var shape = (await opaque.Source.DescribeResultAsync(await opaque.VersionAsync(), "$result", [], new()))!;
             Assert.Equal(ActivitySerializedShapeState.Unknown, shape.State);
             Assert.Equal(reason, shape.ReasonCode);
             Assert.Empty(shape.Members);
         }
-        using var propertyHost = ResultHost(typeof(PropertyConverterResultActivity));
-        var property = await propertyHost.Source.DescribeResultAsync(propertyHost.Version<PropertyConverterResultActivity>(), "$result", ["value", "anything"], new());
+        using var propertyHost = ResultHost(typeof(PropertyConverterPayload));
+        var property = await propertyHost.Source.DescribeResultAsync(await propertyHost.VersionAsync(), "$result", ["value", "anything"], new());
         Assert.Equal("activity.shape.converter-opaque", property!.ReasonCode);
         Assert.True(property.IsNullable);
 
-        using var convertedEnum = ResultHost(typeof(ConvertedNullableEnumResultActivity));
-        var converted = (await convertedEnum.Source.DescribeResultAsync(convertedEnum.Version<ConvertedNullableEnumResultActivity>(), "$result", [], new()))!;
+        using var convertedEnum = ResultHost(typeof(ConvertedEnum?));
+        var converted = (await convertedEnum.Source.DescribeResultAsync(await convertedEnum.VersionAsync(), "$result", [], new()))!;
         Assert.Equal(ActivitySerializedShapeState.Unknown, converted.State);
         Assert.Equal("activity.shape.converter-opaque", converted.ReasonCode);
-        using var holderHost = ResultHost(typeof(NullableEnumHolderActivity));
-        var holder = (await holderHost.Source.DescribeResultAsync(holderHost.Version<NullableEnumHolderActivity>(), "$result", [], new()))!;
+        using var holderHost = ResultHost(typeof(NullableEnumHolder));
+        var holder = (await holderHost.Source.DescribeResultAsync(await holderHost.VersionAsync(), "$result", [], new()))!;
         Assert.Equal(ActivitySerializedShapeState.Known, holder.State);
         Assert.Equal(ActivitySerializedValueKind.Scalar, Member(holder, "plain").Kind);
         Assert.True(Member(holder, "plain").IsNullable);
@@ -631,8 +504,8 @@ public sealed class ActivitySerializedShapeSourceTests
     [Fact]
     public async Task Member_budget_is_global_and_recursive_depth_is_bounded()
     {
-        using var host = ResultHost(typeof(RecursiveResultActivity));
-        var version = host.Version<RecursiveResultActivity>();
+        using var host = ResultHost(typeof(SerializedRecursive));
+        var version = await host.VersionAsync();
         var bounded = (await host.Source.DescribeResultAsync(version, "$result", [], new(3, 5)))!;
         Assert.Equal(ActivitySerializedShapeState.Truncated, bounded.State);
         Assert.InRange(CountMembers(bounded), 0, 5);
@@ -674,14 +547,14 @@ public sealed class ActivitySerializedShapeSourceTests
     public async Task API_and_endpoint_free_hosts_share_the_same_type_facts_in_either_registration_order(bool apiFirst)
     {
         var descriptors = new[] { Descriptor("shop.address", typeof(SerializedAddress)) };
-        using var headless = new Host(descriptors);
-        using var combined = new Host(descriptors, apiBeforeMetadataFeature: apiFirst);
+        using var headless = new Host(descriptors, install: services => services.AddActivity<ResultActivity<SerializedCustomer>>());
+        using var combined = new Host(descriptors, apiBeforeMetadataFeature: apiFirst, install: services => services.AddActivity<ResultActivity<SerializedCustomer>>());
         Assert.Equal(JsonSerializer.Serialize(headless.Capabilities.Types), JsonSerializer.Serialize(combined.Capabilities.Types));
         var left = await headless.Source.DescribeDeclaredTypeAsync(new("shop.address"), "same-owner", [], new());
         var right = await combined.Source.DescribeDeclaredTypeAsync(new("shop.address"), "same-owner", [], new());
         Assert.Equal(JsonSerializer.Serialize(left), JsonSerializer.Serialize(right));
-        var leftResult = await headless.Source.DescribeResultAsync(headless.Version<SerializedCustomerFixtureActivity>(), "$result", [], new());
-        var rightResult = await combined.Source.DescribeResultAsync(combined.Version<SerializedCustomerFixtureActivity>(), "$result", [], new());
+        var leftResult = await headless.Source.DescribeResultAsync(await headless.VersionAsync(), "$result", [], new());
+        var rightResult = await combined.Source.DescribeResultAsync(await combined.VersionAsync(), "$result", [], new());
         Assert.Equal(ActivitySerializedShapeState.Known, leftResult!.State);
         Assert.Equal(JsonSerializer.Serialize(leftResult), JsonSerializer.Serialize(rightResult));
     }
@@ -728,8 +601,8 @@ public sealed class ActivitySerializedShapeSourceTests
     [Fact]
     public async Task Definitive_absence_of_typed_result_is_distinct_from_missing_metadata_authority()
     {
-        using var host = ResultHost(typeof(UntypedActivity));
-        var version = host.Version<UntypedActivity>();
+        using var host = Host.For<UntypedActivity>();
+        var version = await host.VersionAsync();
         var absent = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
         Assert.Equal("activity.shape.no-typed-result", absent.ReasonCode);
         Assert.StartsWith("sha256:", absent.MetadataRevision);
@@ -740,8 +613,8 @@ public sealed class ActivitySerializedShapeSourceTests
     [Fact]
     public async Task Profile_binary_JSON_scalar_keeps_array_type_reference_and_binary_representation()
     {
-        using var host = ResultHost(typeof(BinaryResultActivity));
-        var shape = (await host.Source.DescribeResultAsync(host.Version<BinaryResultActivity>(), "$result", [], new()))!;
+        using var host = ResultHost(typeof(byte[]));
+        var shape = (await host.Source.DescribeResultAsync(await host.VersionAsync(), "$result", [], new()))!;
         Assert.Equal(ActivitySerializedValueKind.Scalar, shape.Kind);
         Assert.Equal(CollectionKind.Array, shape.Type!.CollectionKind);
         Assert.Equal(ValueRepresentation.BinaryContent, shape.Representation);
@@ -749,62 +622,22 @@ public sealed class ActivitySerializedShapeSourceTests
         Assert.Equal(JsonValueKind.String, JsonSerializer.SerializeToElement(new byte[] { 1, 2 }, ActivityValueJsonProfile.CreateOptions()).ValueKind);
     }
 
-    [Fact]
-    public async Task Inherited_member_metadata_asset_enters_the_revision_even_with_unchanged_assembly_identity()
+    [Activity("Fixture.Result"), Version("1.0.0")]
+    public sealed class ResultActivity<T> : Activity<T>
     {
-        var descriptor = new ClrActivityDescriptor(typeof(InheritedResultActivity).FullName!);
-        var current = new ActivityVersionReconciliationModel(null, "1.0.0", descriptor.TypeAlias, "Inherited result", "Tests", null,
-            "elsa.clr-activity", ClrAssemblyScanner.SchemaVersion, "elsa.clr-activity", "1", descriptor, [], [], []);
-        using var host = new Host(scanner: new FixedScanner(current));
-        host.CopyMetadataAssembly(typeof(InheritedResultActivity).Assembly);
-        var baseAsset = host.CopyMetadataAssembly(typeof(SerializedShapeBasePayload).Assembly);
-        var version = host.Version<InheritedResultActivity>();
-        var before = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
-        Assert.Contains(before.Members, x => x.SerializedName == "inherited.id");
-        // A private copied PE overlay preserves assembly identity and metadata, but changes this
-        // consulted asset's content. It cannot alter the running test assembly or another test's files.
-        using (var overlay = new FileStream(baseAsset, FileMode.Append, FileAccess.Write))
-            overlay.WriteByte(0);
-        var after = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
-        Assert.Equal(before.SourceContractRevision, after.SourceContractRevision);
-        Assert.Equal(before.Members.Select(x => x.SerializedName), after.Members.Select(x => x.SerializedName));
-        Assert.NotEqual(before.MetadataRevision, after.MetadataRevision);
-    }
-
-    public sealed class InheritedResult : SerializedShapeBasePayload;
-    public sealed class InheritedResultActivity : Runtime.Core.Models.Activity<InheritedResult>
-    {
-        protected override ValueTask<Runtime.Core.Models.ActivityTransition<InheritedResult>> ExecuteAsync(Runtime.Core.Models.ActivityExecutionContext context) =>
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
             throw new InvalidOperationException("Metadata discovery cannot execute an activity.");
     }
 
-    public abstract class MetadataResultActivity<T> : Runtime.Core.Models.Activity<T>
-    {
-        protected override ValueTask<Runtime.Core.Models.ActivityTransition<T>> ExecuteAsync(Runtime.Core.Models.ActivityExecutionContext context) =>
-            throw new InvalidOperationException("Metadata discovery cannot execute an activity.");
-    }
-    [Runtime.Core.Attributes.Activity("Fixture.DeclaredKey")]
-    [Runtime.Core.Attributes.Version("1.0.0")]
-    public sealed class DeclaredKeyResultActivity : MetadataResultActivity<TimeSpan>;
+    public sealed record Label([property: Output] string Text);
 
-    public sealed class MetadataOnlyResultActivity : MetadataResultActivity<MetadataOnlyPayload>;
-    public sealed class ConverterResultActivity : MetadataResultActivity<ConverterPayload>;
-    public sealed class ConvertedNullableEnumResultActivity : MetadataResultActivity<ConvertedEnum?>;
-    public sealed class NullableEnumHolderActivity : MetadataResultActivity<NullableEnumHolder>;
-    public sealed class PropertyConverterResultActivity : MetadataResultActivity<PropertyConverterPayload>;
-    public sealed class ExtensionResultActivity : MetadataResultActivity<ExtensionDataPayload>;
-    public sealed class IncludeResultActivity : MetadataResultActivity<IncludedFieldPayload>;
-    public sealed class PolymorphicResultActivity : MetadataResultActivity<PolymorphicPayload>;
-    public sealed class JsonResultActivity : MetadataResultActivity<JsonElement>;
-    public sealed class RecursiveResultActivity : MetadataResultActivity<SerializedRecursive>;
-    public sealed class BinaryResultActivity : MetadataResultActivity<byte[]>;
-    public sealed class OverrideResultActivity : MetadataResultActivity<SerializedOverridePayload>;
-    public sealed class RenamedOverrideResultActivity : MetadataResultActivity<SerializedRenamedOverride>;
-    public sealed class RenamedShadowResultActivity : MetadataResultActivity<SerializedRenamedShadow>;
-    public sealed class IgnoredShadowResultActivity : MetadataResultActivity<SerializedIgnoredShadow>;
-    public sealed class NullableConvertedEnumResultActivity : MetadataResultActivity<ConvertedEnum?>;
-    public sealed class NullablePlainEnumResultActivity : MetadataResultActivity<PlainEnum?>;
-    public sealed class NullableEnumPropertiesResultActivity : MetadataResultActivity<NullableEnumProperties>;
+    [Activity("Fixture.Label"), Version("1.0.0")]
+    public sealed class LabelActivity : Activity<Label>
+    {
+        public LabelActivity() => throw new InvalidOperationException("Metadata discovery cannot create an activity.");
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
     [JsonConverter(typeof(ObjectEnumConverter))]
     public enum ConvertedEnum { Ready = 7 }
     public enum PlainEnum { Ready = 7 }
@@ -827,21 +660,15 @@ public sealed class ActivitySerializedShapeSourceTests
             writer.WriteEndObject();
         }
     }
-    public sealed class UntypedActivity : Runtime.Core.Contracts.IActivity
+    [Activity("Fixture.Untyped"), Version("1.0.0")]
+    public sealed class UntypedActivity : IActivity
     {
-        public ValueTask<Runtime.Core.Models.ActivityTransition> ExecuteAsync(Runtime.Core.Models.ActivityExecutionContext context) =>
+        public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
             throw new InvalidOperationException("Metadata discovery cannot execute an activity.");
     }
 
-    private static Host ResultHost(Type activityType, string version = "1.0.0")
-    {
-        var descriptor = new ClrActivityDescriptor(Runtime.Core.Attributes.ActivityTypeMetadata.GetDeclaredActivityType(activityType) ?? activityType.FullName!);
-        var model = new ActivityVersionReconciliationModel(null, version, descriptor.TypeAlias, "Metadata result", "Tests", null,
-            "elsa.clr-activity", ClrAssemblyScanner.SchemaVersion, "elsa.clr-activity", "1", descriptor, [], [], []);
-        var host = new Host(scanner: new FixedScanner(model));
-        host.CopyMetadataAssembly(activityType.Assembly);
-        return host;
-    }
+    private static Host ResultHost(Type resultType) => (Host)typeof(Host).GetMethod(nameof(Host.For))!
+        .MakeGenericMethod(typeof(ResultActivity<>).MakeGenericType(resultType)).Invoke(null, null)!;
 
     private static ActivitySerializedShape Member(ActivitySerializedShape shape, string name) => Assert.Single(shape.Members, x => x.SerializedName == name).Shape;
     private static int CountMembers(ActivitySerializedShape shape) => shape.Members.Length + shape.Members.Sum(x => CountMembers(x.Shape)) +
@@ -861,10 +688,6 @@ public sealed class ActivitySerializedShapeSourceTests
     {
         public IReadOnlyCollection<string> DriverKeys => ["elsa.json"];
     }
-    private sealed class FixedScanner(ActivityVersionReconciliationModel model) : IClrAssemblyScanner
-    {
-        public IReadOnlyList<ActivityVersionReconciliationModel> Scan(string folderPath) => [model];
-    }
     private sealed class Capabilities(IReadOnlyCollection<ActivityContractTypeCapability> entries) : IActivityContractCapabilityCatalog
     {
         public IReadOnlyCollection<ActivityContractTypeCapability> Types => entries;
@@ -874,18 +697,14 @@ public sealed class ActivitySerializedShapeSourceTests
     {
         private readonly ServiceProvider _provider;
         private readonly IServiceScope _scope;
-        private readonly string _folder = Path.Combine(Path.GetTempPath(), "serialized-shape-" + Guid.NewGuid().ToString("N"));
         public IActivitySerializedShapeSource Source { get; }
         public IActivityContractCapabilityCatalog Capabilities => _scope.ServiceProvider.GetRequiredService<IActivityContractCapabilityCatalog>();
         public IActivityContractCapabilityCatalog? Replacement { get; }
         public int RuntimeRegistryResolutionCount { get; private set; }
 
         public Host(TypeDescriptor[]? descriptors = null, IActivityContractCapabilityCatalog? replacement = null,
-            IClrAssemblyScanner? scanner = null, bool? apiBeforeMetadataFeature = null, Action<IServiceCollection>? configure = null)
+            bool? apiBeforeMetadataFeature = null, Action<IServiceCollection>? install = null)
         {
-            Directory.CreateDirectory(_folder);
-            var assembly = typeof(SerializedCustomerFixtureActivity).Assembly.Location;
-            File.Copy(assembly, Path.Combine(_folder, Path.GetFileName(assembly)));
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddSingleton<IVariableTypeDescriptorCatalog>(new Types(descriptors ?? []));
@@ -901,32 +720,22 @@ public sealed class ActivitySerializedShapeSourceTests
                 services.AddSingleton(replacement);
             if (apiBeforeMetadataFeature == true)
                 new ActivitiesDesignApiFeature().ConfigureServices(services);
-            new ClrActivityReconciliationFeature { Options = { FolderPath = _folder, SourceId = "shape-tests" } }.ConfigureServices(services);
+            new ClrActivityReconciliationFeature { Options = { SourceId = "shape-tests" } }.ConfigureServices(services);
             if (apiBeforeMetadataFeature == false)
                 new ActivitiesDesignApiFeature().ConfigureServices(services);
-            if (scanner is not null)
-                services.AddSingleton(scanner);
-            configure?.Invoke(services);
+            install?.Invoke(services);
             _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             _scope = _provider.CreateScope();
             Source = Assert.Single(_scope.ServiceProvider.GetServices<IActivitySerializedShapeSource>());
             Assert.Same(Capabilities, _scope.ServiceProvider.GetRequiredService<IActivityContractCapabilityCatalog>());
         }
 
-        public ActivityDefinitionVersionModel Version<T>() => Version(typeof(T));
+        public static Host For<TActivity>() where TActivity : class, IActivityImplementation =>
+            new(install: services => services.AddActivity<TActivity>());
 
-        public ActivityDefinitionVersionModel Version(Type activityType)
-        {
-            var key = Runtime.Core.Attributes.ActivityTypeMetadata.GetDeclaredActivityType(activityType) ?? activityType.FullName;
-            var model = _scope.ServiceProvider.GetRequiredService<IClrAssemblyScanner>().Scan(_folder).Single(x => x.ActivityTypeKey == key);
-            return Version(model);
-        }
-
-        public async Task<ActivityDefinitionVersionModel> InstalledVersionAsync(string key)
-        {
-            var source = _scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>();
-            return Version(Assert.Single(await source.Read(default), row => row.ActivityTypeKey == key));
-        }
+        /// <summary>The catalog version of the host's one activity.</summary>
+        public async Task<ActivityDefinitionVersionModel> VersionAsync() =>
+            Version(Assert.Single(await Assert.Single(_scope.ServiceProvider.GetServices<IActivityReconciliationSource>()).Read(default)));
 
         private static ActivityDefinitionVersionModel Version(ActivityVersionReconciliationModel model)
         {
@@ -937,18 +746,10 @@ public sealed class ActivitySerializedShapeSourceTests
             return version with { Hash = new DefaultActivityDefinitionHasher().Hash(definition, version) };
         }
 
-        public string CopyMetadataAssembly(System.Reflection.Assembly assembly, string? fileName = null)
-        {
-            var destination = Path.Combine(_folder, fileName ?? Path.GetFileName(assembly.Location));
-            File.Copy(assembly.Location, destination, overwrite: true);
-            return destination;
-        }
-
         public void Dispose()
         {
             _scope.Dispose();
             _provider.Dispose();
-            Directory.Delete(_folder, recursive: true);
         }
     }
 }

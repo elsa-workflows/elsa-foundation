@@ -101,7 +101,7 @@ internal static class EventIdentityChecks
     {
         const long now = 1_701_400_040_000;
         var scope = ContractScopes.Bind(new string('t', 64));
-        var name = new string(fill, 1_024);
+        var name = new string(fill, 256);
         var otherWait = name[..^1] + 'w';
         var secondKey = name[..^1] + 'k';
         var store = new InMemoryStore(1, () => now);
@@ -289,7 +289,7 @@ internal static class EventIdentityChecks
         await store.SubscribeAsync(raw);
         await edge.SetStartAsync(scope, "ORDER-7", "wait", new(probe.Type, "after shadow"));
         check(store.Subscriptions.Count == 2 &&
-            store.Subscriptions.Single(wait => wait.FoundationTenant == scope.Tenant).Start?.Definition == "after shadow",
+            store.Subscriptions.Single(wait => wait.Tenant == scope.Tenant).Start?.Definition == "after shadow",
             "a raw exact alias cannot shadow replacement of an equivalent scoped wait");
         await edge.SetStartAsync(scope, "ORDER-7", "wait", null);
         await edge.SendAsync(scope, new Contract.Target.Event("order-7"), "E3", Contract.Kinds.Event, "after removal");

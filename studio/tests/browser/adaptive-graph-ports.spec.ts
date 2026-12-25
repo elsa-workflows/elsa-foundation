@@ -27,7 +27,7 @@ async function verticalEdge(page: Page) {
 }
 
 for (const host of ["workflow", "activity"]) {
-  for (const theme of ["classic", "dark"]) {
+  for (const theme of ["light", "dark"]) {
     test(`${host} ports follow dragging, history and reload (${theme})`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width: 1500, height: 950 });
       await page.goto(`/?mode=activity-duplicate-editor&host=${host}&theme=${theme}&adaptive-ports=vertical`);
@@ -59,7 +59,7 @@ for (const host of ["workflow", "activity"]) {
 
 test("named branches choose independent sides and labels follow the actual handles", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1500, height: 950 });
-  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=branches&theme=classic");
+  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=branches");
   await side(source(page, "write-one", "True"), "bottom");
   await side(source(page, "write-one", "False"), "right");
   await side(target(page), "top");
@@ -70,7 +70,7 @@ test("named branches choose independent sides and labels follow the actual handl
 });
 
 test("first measured placement chooses shorter sides before applying movement hysteresis", async ({ page }) => {
-  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=offset&theme=classic");
+  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=offset");
   await side(source(page), "bottom");
   await side(target(page), "top");
   await page.reload();
@@ -79,7 +79,7 @@ test("first measured placement chooses shorter sides before applying movement hy
 });
 
 test("dense outcomes retain distinct handles and readable label slots", async ({ page }) => {
-  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=dense&theme=classic");
+  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=dense");
   const card = node(page, "write-one");
   await expect(card.locator(".source")).toHaveCount(30);
   await expect(card.locator('.source[data-handlepos="bottom"]')).toHaveCount(4);
@@ -94,7 +94,7 @@ test("dense outcomes retain distinct handles and readable label slots", async ({
 });
 
 test("top-facing outcome labels remain clear of selected-node tools at different zooms", async ({ page }, testInfo) => {
-  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=vertical&theme=classic");
+  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=vertical");
   await side(source(page), "bottom");
   await drag(page, node(page, "write-one").locator(".wf-node-content"), 0, 350);
   await side(source(page), "top");
@@ -121,7 +121,7 @@ async function center(locator: Locator) {
 
 test("connection drag next to a node action toolbar reaches the covered handle", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 950 });
-  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=vertical&theme=classic");
+  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=vertical");
   await side(source(page), "bottom");
   await node(page, "write-two").click();
   const duplicate = page.getByRole("toolbar", { name: "Actions for Write Line" }).getByRole("button", { name: "Duplicate Write Line" });
@@ -151,7 +151,7 @@ test("connection drag next to a node action toolbar reaches the covered handle",
 
 test("draws a new connection from an adaptive handle and retains its logical outcome", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 950 });
-  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=vertical&theme=classic");
+  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=vertical");
   await side(source(page), "bottom");
   await source(page).dragTo(target(page, "write-three"));
   await expect(page.locator(".react-flow__edge")).toHaveCount(2);
@@ -166,7 +166,7 @@ test("draws a new connection from an adaptive handle and retains its logical out
 });
 
 test("reconnects an adaptive edge and resets its disconnected input", async ({ page }) => {
-  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=vertical&theme=classic");
+  await page.goto("/?mode=activity-duplicate-editor&adaptive-ports=vertical");
   await side(source(page), "bottom");
   const updater = page.locator('.react-flow__edge[data-id="flow-write-one-write-two"] .react-flow__edgeupdater-target');
   await updater.dragTo(target(page, "write-three"));
@@ -178,7 +178,7 @@ test("reconnects an adaptive edge and resets its disconnected input", async ({ p
   expect(connections).toEqual([expect.objectContaining({ source: { nodeId: "write-one", port: "Done" }, target: { nodeId: "write-three" } })]);
 });
 
-for (const theme of ["classic", "dark"]) {
+for (const theme of ["light", "dark"]) {
   test(`read-only Run uses the same ports and edge geometry (${theme})`, async ({ page }, testInfo) => {
     await page.goto(`/?mode=activity-duplicate-editor&host=instance&run-canvas=unique&adaptive-ports=vertical&theme=${theme}`);
     await side(source(page), "bottom");
@@ -188,9 +188,6 @@ for (const theme of ["classic", "dark"]) {
     await source(page).dragTo(target(page, "write-three"));
     await expect(page.locator(".react-flow__edge")).toHaveCount(1);
     expect(await page.evaluate(() => Object.keys(sessionStorage).some(key => key.startsWith("adaptive-ports:")))).toBe(false);
-    await page.evaluate(() => { document.documentElement.dataset.themeLayout = "floating"; });
-    await verticalEdge(page);
-    await side(source(page), "bottom");
     await page.screenshot({ path: testInfo.outputPath(`runtime-${theme}.png`) });
   });
 }

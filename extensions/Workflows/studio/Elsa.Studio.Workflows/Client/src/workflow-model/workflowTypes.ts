@@ -222,8 +222,6 @@ export interface ActivityCatalogResponse {
 export interface ActivityCatalogItem {
   activityVersionId: string;
   activityTypeKey: string;
-  /** The runtime type a compiled node carries when the CLR activity declares one (e.g. `Elsa.HttpEndpoint`); absent otherwise. */
-  runtimeActivityType?: string | null;
   /** The type publication pins for a CLR activity's whole result (`$result`), e.g. `Object` for `Activity<object?>`; absent when it has none. */
   result?: { alias: string; collectionKind: string } | null;
   version: string;
@@ -237,7 +235,7 @@ export interface ActivityCatalogItem {
   inputs: unknown[];
   outputs: unknown[];
   designFacets?: unknown[];
-  /** The activity type is marked `[AccessesUndeclaredVariables]` (spec 1231 FR-026); absent on older backends. */
+  /** A script activity (spec 1231 FR-026); absent on older backends. */
   accessesUndeclaredVariables?: boolean | null;
   paletteHints?: ActivityPaletteHints | null;
   available?: boolean;

@@ -19,7 +19,8 @@ public static class ActivityServiceCollectionExtensions
         var prefix = options.KeyPrefix;
         var beforeExecution = options.BeforeExecution;
         var usesInvocationIdentity = options.UsesInvocationIdentity;
-        var usesInvocationVariables = options.UsesInvocationVariables;
+        var lowercaseResultMaps = options.LowercaseResultMaps;
+        var preservingResultPaths = options.PreservingResultPaths;
         services.AddScoped(provider =>
         {
             // A refusal by the host's services holds whatever capabilities a run selects.
@@ -30,7 +31,8 @@ public static class ActivityServiceCollectionExtensions
                 CapabilityRefusal = serviceRefusal is null ? capabilityRefusal : null,
                 BeforeExecution = beforeExecution,
                 UsesInvocationIdentity = usesInvocationIdentity,
-                UsesInvocationVariables = usesInvocationVariables
+                LowercaseResultMaps = lowercaseResultMaps,
+                PreservingResultPaths = preservingResultPaths
             };
         });
         return services.AddActivityRegistry();
@@ -67,20 +69,36 @@ public sealed class ActivityRegistrationOptions
     public string? KeyPrefix { get; set; }
     public ActivityPreExecutionCheck? BeforeExecution { get; set; }
     public bool UsesInvocationIdentity { get; set; }
-    public Type? InvocationType { get; private set; }
-
-    /// <summary>Declares the exact implementation returned by an adapter factory.</summary>
-    public void BindInvocation<TActivity>() where TActivity : class, IActivityImplementation =>
-        InvocationType = typeof(TActivity);
-
-    /// <summary>Requests variable access when the published inline invocation declares a compatible access plan.</summary>
-    public bool UsesInvocationVariables { get; set; }
 
     /// <summary>Names the event-key prefix the activity uses.</summary>
     public void UsesKeys(string prefix)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
         KeyPrefix = prefix;
+    }
+
+    internal IReadOnlyList<string> LowercaseResultMaps { get; private set; } = [];
+
+    /// <summary>
+    /// Names the maps of the result, each by its path, whose keys the activity writes in lower case, so that a read of
+    /// one of their keys finds it whatever its case.
+    /// </summary>
+    public void StoresLowercaseKeysIn(params string[] resultPaths)
+    {
+        ArgumentNullException.ThrowIfNull(resultPaths);
+        LowercaseResultMaps = resultPaths;
+    }
+
+    internal IReadOnlyList<string> PreservingResultPaths { get; private set; } = [];
+
+    /// <summary>
+    /// Names the optional outputs, each by its path in the result, whose absence leaves the variables they are stored in
+    /// unchanged. Without this, storing an absent output stores null.
+    /// </summary>
+    public void KeepsVariablesWithout(params string[] resultPaths)
+    {
+        ArgumentNullException.ThrowIfNull(resultPaths);
+        PreservingResultPaths = resultPaths;
     }
 
     /// <summary>

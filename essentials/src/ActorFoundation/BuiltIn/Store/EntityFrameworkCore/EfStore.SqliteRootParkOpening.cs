@@ -23,16 +23,16 @@ public sealed partial class EfStore
             ? await ReadLiveRootJobAsync(db, root.Actor, root.Partition, park.Model, liveJobs, token) : null;
         if (live is not null) await ProtectLiveJobAsync(db, root.Actor, root.Partition, live, token);
         var write = WithParkJobResult(db, $"""
-            UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {park.EncodedFault},
-                "Revision" = {revision}, "FoundationWriteRevision" = {revision}, "FoundationParkAt" = {parkAt}, "FoundationParkRevision" = {openRevision} /*park-job-result*/ /*park-live-job*/
+            UPDATE "elsa_engine_actor" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {park.EncodedFault},
+                "Revision" = {revision}, "WriteRevision" = {revision}, "ParkAt" = {parkAt}, "ParkRevision" = {openRevision} /*park-job-result*/ /*park-live-job*/
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {park.Expected}
                 AND "Status" = {(int)priorStatus} AND NOT "Retired" AND "Suspended" = {park.Suspended}
-                AND "FoundationParkAt" IS NOT DISTINCT FROM {prior?.At} AND "FoundationParkRevision" IS NOT DISTINCT FROM {prior?.Revision}
-                AND "FoundationParkClearing" IS NULL AND ({park.Opening} OR "Fault" = {park.EncodedFault})
-                AND "FoundationTerminalAt" IS NULL AND "FoundationTerminalRevision" IS NULL
+                AND "ParkAt" IS NOT DISTINCT FROM {prior?.At} AND "ParkRevision" IS NOT DISTINCT FROM {prior?.Revision}
+                AND "ParkClearing" IS NULL AND ({park.Opening} OR "Fault" = {park.EncodedFault})
+                AND "TerminalAt" IS NULL AND "TerminalRevision" IS NULL
                 AND "Jobs" IS NOT DISTINCT FROM {park.Jobs} AND "NextJobGeneration" IS NOT DISTINCT FROM {park.NextJobGeneration}
-                AND "FoundationTenant" = {root.Tenant} AND "FoundationReference" = {root.Reference}
-                AND EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition}
+                AND "Tenant" = {root.Tenant} AND "Reference" = {root.Reference}
+                AND EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition}
                     AND "Tenant" = {root.Tenant} AND "Reference" = {root.Reference} AND "Creation" = 1 AND "Fingerprint" = {root.Fingerprint})
             """, consumedId);
         write = WithLiveParkJob(db, write, live?.Proof);
@@ -53,7 +53,7 @@ public sealed partial class EfStore
         if (park.Publication is { } publication && !await publication.KeepAsync(db, root, token)) return false;
 
         if (park.Returned.Length != 0 && await db.Database.ExecuteSqlInterpolatedAsync(WithSqliteOperatorPredicate($"""
-            UPDATE "Messages" SET "Seen" = 0
+            UPDATE "elsa_engine_message" SET "Seen" = 0
             WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
                 AND "EventMatch" IS NULL AND NOT "Done" AND (/*supported-operator*/)
                 AND "Id" IN (SELECT value FROM json_each({Json.Write(park.Returned)}))
@@ -61,18 +61,18 @@ public sealed partial class EfStore
 
         if (!park.Opening)
             await db.Database.ExecuteSqlInterpolatedAsync(WithSqliteOperatorPredicate($"""
-                UPDATE "Messages" SET "Seen" = 0, "Trial" = 0
+                UPDATE "elsa_engine_message" SET "Seen" = 0, "Trial" = 0
                 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
                     AND "EventMatch" IS NULL AND NOT "Done" AND (/*supported-operator*/) AND "Start" LIKE {ParkSelectedOperator}
                 """), token);
         await db.Database.ExecuteSqlRawAsync($"""
-                UPDATE "Messages" AS m SET "Seen" = 0, "Trial" = 0
+                UPDATE "elsa_engine_message" AS m SET "Seen" = 0, "Trial" = 0
                 WHERE m."Target" = {"{0}"} AND m."Partition" = {"{1}"} AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
                     AND m."EventMatch" IS NULL AND NOT m."Done" AND {RootChildNoticePredicate("m")}
                 """, [root.Actor, root.Partition], token);
         if (park.Reason == ParkKeepReason.Consumed)
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "Subscriptions" WHERE "Instance" = {root.Actor} AND "Partition" = {root.Partition}
+                DELETE FROM "elsa_engine_subscription" WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition}
                 """, token);
         return await VerifyRootParkProjectionAsync(db, root.Tenant, root.Reference, openRevision, park.EncodedFault, token) &&
             (park.ChildEffects is null || await park.ChildEffects.BindAsync(db, root.Tenant, token));
@@ -80,9 +80,9 @@ public sealed partial class EfStore
 
     private static async Task<bool> KeepSqliteParkInputsAsync(KernelDb db, string actor, int partition, long scope,
         string[] ids, ParkKeepReason reason, CancellationToken token) => await db.Database.ExecuteSqlInterpolatedAsync($"""
-        UPDATE "Messages" SET "Done" = 1, "Trial" = 0, "FoundationKeptBy" = {(short)reason}
+        UPDATE "elsa_engine_message" SET "Done" = 1, "Trial" = 0, "KeptBy" = {(short)reason}
         WHERE "Target" = {actor} AND "Partition" = {partition} AND "InboxScope" = {scope} AND "EventMatch" IS NULL
-            AND "Id" IN (SELECT value FROM json_each({Json.Write(ids)})) AND NOT "Done" AND "FoundationKeptBy" IS NULL
+            AND "Id" IN (SELECT value FROM json_each({Json.Write(ids)})) AND NOT "Done" AND "KeptBy" IS NULL
         """, token) == ids.Length;
 
 }

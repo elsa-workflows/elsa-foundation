@@ -48,7 +48,7 @@ internal sealed class RuntimeReleaseFixture : IReleaseContentReader
         IReadOnlyCollection<ExecutableActivityTemplateIdentity>? closed = null)
     {
         root ??= Node(); var resume = new Dictionary<string, WorkflowExecutableResumeTarget>();
-        var requirements = root.DescendantsAndSelf().Select(x => new Elsa.Activities.Runtime.Core.Models.RuntimeRequirement(x.Descriptor.ConsumerKey, x.Descriptor.SchemaVersion)).Distinct().ToArray();
+        var requirements = root.DescendantsAndSelf().Select(x => new Elsa.Workflows.Runtime.Core.Models.RuntimeRequirement(x.Descriptor.ConsumerKey, x.Descriptor.SchemaVersion)).Distinct().ToArray();
         if (root.DescendantsAndSelf().Any(x => x.InputBindings.Values.Any(binding => binding.Selection is not null)))
             requirements = requirements.Append(new(RuntimeReadSelection.RequirementKey, RuntimeReadSelection.CurrentSchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray();
         var hash = ActivityTemplateHasher.Compute(root, resume, dependencies ?? [], closed ?? [], requirements, [], "fixture-provider/compiler/1", new Dictionary<string, string>());

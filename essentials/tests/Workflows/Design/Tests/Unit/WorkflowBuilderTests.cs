@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Elsa.Activities;
 using Elsa.Activities.ControlFlow;
 using Elsa.Activities.If.Models;
 using Elsa.Activities.Sequence;
@@ -13,8 +14,6 @@ using Elsa.Workflows.Design.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using IfActivity = Elsa.Activities.If.Activities.If;
-using LegacyInput = Elsa.Activities.Runtime.Core.Attributes.ActivityInputAttribute;
-using RegisteredInput = Elsa.Activities.ActivityInputAttribute;
 
 namespace Elsa.Workflows.Design.Tests.Unit;
 
@@ -126,8 +125,6 @@ public sealed class WorkflowBuilderTests
     [InlineData(typeof(PublicInput), "payload-custom", "member_name")]
     [InlineData(typeof(ImplicitInput), "Payload", "member_name")]
     [InlineData(typeof(InheritedInput), "payload-custom", "member_name")]
-    [InlineData(typeof(LegacyOnlyInput), "legacy-payload", "member_name")]
-    [InlineData(typeof(PublicInput), "legacy-payload", "member_name")]
     [InlineData(typeof(PlainInput), "payload-custom", "name")]
     public void Literal_arguments_use_the_declared_input_member(Type activityType, string inputKey, string wireName)
     {
@@ -462,14 +459,14 @@ public sealed class WorkflowBuilderTests
 
     private class PublicInput
     {
-        [RegisteredInput(Key = "payload-custom"), LegacyInput(Key = "legacy-payload")]
+        [ActivityInput(Key = "payload-custom")]
         [JsonConversion(MemberMappings = ["member_name=Name"], RefuseUnmatchedMembers = true)]
         public virtual Payload Payload { get; set; } = new("");
     }
 
     private sealed class ImplicitInput
     {
-        [RegisteredInput]
+        [ActivityInput]
         [JsonConversion(MemberMappings = ["member_name=Name"], RefuseUnmatchedMembers = true)]
         public Payload Payload { get; set; } = new("");
     }
@@ -477,13 +474,6 @@ public sealed class WorkflowBuilderTests
     private sealed class InheritedInput : PublicInput
     {
         public override Payload Payload { get; set; } = new("");
-    }
-
-    private sealed class LegacyOnlyInput
-    {
-        [LegacyInput(Key = "legacy-payload")]
-        [JsonConversion(MemberMappings = ["member_name=Name"], RefuseUnmatchedMembers = true)]
-        public Payload Payload { get; set; } = new("");
     }
 
     private sealed class PlainInput

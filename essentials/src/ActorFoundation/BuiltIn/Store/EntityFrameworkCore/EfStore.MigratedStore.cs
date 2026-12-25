@@ -36,7 +36,7 @@ public sealed partial class EfStore
                 db.Partitions.AddRange(Enumerable.Range(0, partitions).Select(id => new PartitionEntity { Id = id }));
                 await db.SaveChangesAsync(token);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "FoundationRootIssuer" ("Singleton", "Key", "Partitions")
+                    INSERT INTO "elsa_engine_reference_issuer" ("Singleton", "Key", "PartitionCount")
                     VALUES (true, {RandomNumberGenerator.GetBytes(32)}, {partitions})
                     """, token);
             }

@@ -180,7 +180,6 @@ public sealed class KernelRecoveryIterationPathsTests
     [Theory]
     [InlineData("declared", 2L)]
     [InlineData("dynamic", null)]
-    [InlineData("opaque", null)]
     [InlineData("unavailable", null)]
     [InlineData("other-frame-type", null)]
     public void Only_an_available_registration_that_binds_its_declared_class_projects_without_creating_it(
@@ -199,8 +198,7 @@ public sealed class KernelRecoveryIterationPathsTests
         var registration = registrationKind == "dynamic"
             ? new Elsa.Activities.ActivityRegistration(descriptor, Create)
             : new Elsa.Activities.ActivityRegistration(typeof(ForActivity), descriptor, Create,
-                unavailable: registrationKind == "unavailable" ? "test-unavailable" : null,
-                hasOpaqueFactory: registrationKind == "opaque");
+                unavailable: registrationKind == "unavailable" ? "test-unavailable" : null);
         var state = Nested();
         var owner = state.Frames["f2"];
         if (registrationKind == "other-frame-type")
@@ -210,10 +208,8 @@ public sealed class KernelRecoveryIterationPathsTests
         Assert.Equal(0, creations);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task An_adapted_composite_does_not_project_positions_using_its_declaration(bool adapted)
+    [Fact]
+    public async Task A_composite_projects_its_position_without_a_new_instance()
     {
         const string activityType = "Tests.RecoveryProjectionBoundary";
         using var stock = Open();
@@ -225,16 +221,16 @@ public sealed class KernelRecoveryIterationPathsTests
         };
         var creations = 0;
         var projectorCalls = 0;
-        var registration = new Activities.ActivityRegistration(typeof(DeclaredProjectionComposite), descriptor, _ =>
+        var registration = new Activities.ActivityRegistration(typeof(ProjectionComposite), descriptor, _ =>
         {
             creations++;
-            return adapted ? new AdaptedProjectionComposite() : new DeclaredProjectionComposite();
-        }, invocationType: adapted ? typeof(AdaptedProjectionComposite) : null);
+            return new ProjectionComposite();
+        });
         using var services = RegisteredParallelTests.Host.BuildServices(collection =>
         {
             collection.AddScoped(_ => registration);
             collection.AddKeyedSingleton<Func<int, JsonElement, Activities.ChildActivation, long?>>(
-                typeof(DeclaredProjectionComposite), (version, state, child) =>
+                typeof(ProjectionComposite), (version, state, child) =>
                 {
                     projectorCalls++;
                     return version == 1 && child.Child == "pass" ? state.GetProperty("ordinal").GetInt64() : null;
@@ -253,7 +249,7 @@ public sealed class KernelRecoveryIterationPathsTests
         var state = JsonSerializer.SerializeToElement(waiting.Native).Deserialize<NativeState>()!;
         var owner = Assert.Single(state.Frames.Values, frame => frame.Node == "loop");
         var child = Assert.Single(state.Frames.Values, frame => frame.Node == "pass");
-        Assert.Equal(adapted ? 99 : 2, owner.State!["state"]!["ordinal"]!.GetValue<int>());
+        Assert.Equal(2, owner.State!["state"]!["ordinal"]!.GetValue<int>());
         Assert.Equal(owner.Id, child.Parent);
         var beforeRead = creations;
         Assert.True(beforeRead > 0);
@@ -262,26 +258,21 @@ public sealed class KernelRecoveryIterationPathsTests
         var projected = Assert.Single(new KernelRecoveryIterationPaths(services).Project(Run(executable), state, [retry]));
         Assert.Equal(beforeRead, creations);
         Assert.Equal(retry, projected with { IterationPath = null });
-        if (adapted)
-            Assert.Null(projected.IterationPath);
-        else
-            Assert.Equal([new RecoveryIterationPosition("loop", 2)], projected.IterationPath);
-        Assert.Equal(adapted ? 0 : 1, projectorCalls);
+        Assert.Equal([new RecoveryIterationPosition("loop", 2)], projected.IterationPath);
+        Assert.Equal(1, projectorCalls);
     }
 
-    private abstract class ProjectionComposite(int ordinal) : Activities.CompositeActivity
+    private sealed class ProjectionComposite : Activities.CompositeActivity
     {
         public override void Execute(Activities.CompositeContext context)
         {
-            context.SetState(new { ordinal });
+            context.SetState(new { ordinal = 2 });
             context.Schedule(Assert.Single(context.Children(ForActivity.BodySlotName)));
         }
 
         public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) => context.Complete();
     }
 
-    private sealed class DeclaredProjectionComposite() : ProjectionComposite(2);
-    private sealed class AdaptedProjectionComposite() : ProjectionComposite(99);
 
     [Fact]
     public async Task A_new_descending_For_checkpoints_the_original_ordinal_and_keeps_its_existing_tag()

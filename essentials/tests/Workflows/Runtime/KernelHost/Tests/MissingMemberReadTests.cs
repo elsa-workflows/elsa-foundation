@@ -1,8 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -183,9 +182,7 @@ public sealed class MissingMemberReadTests
         Declared.ActivityServiceCollectionExtensions.AddActivityRegistry(services);       // the registry of the Event's keys, as the host adds it
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var installed = scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()
-            .Concat(new LegacyActivitySource(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), scope.ServiceProvider).Activities())
-            .ToArray();
+        var installed = scope.ServiceProvider.GetServices<Declared.ActivityRegistration>().ToArray();
         var registry = new KernelActivityRegistry(
             [.. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], []);
         var wait = Node("wait", Types.Event, [VariableMember("EventName", "v-order", "customerId"), Literal("CanStartWorkflow", false, "Boolean")]);

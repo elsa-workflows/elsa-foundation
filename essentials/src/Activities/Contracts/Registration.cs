@@ -120,6 +120,10 @@ public sealed record ActivityDescriptor(
     public ActivityResultDescriptor? Result { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AccessesWorkflowState { get; init; }
+
+    /// <summary>The type names from another system that this activity replaces, for example Elsa 3 custom activities.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ReplacedTypes { get; init; }
 }
 
 /// <summary>An activity descriptor and the factory called in the current turn's service scope.</summary>
@@ -134,27 +138,17 @@ public sealed class ActivityRegistration(
 
     /// <summary>Creates a class-backed registration and derives its runtime facts from its declared implementation.</summary>
     public ActivityRegistration(Type implementationType, ActivityDescriptor descriptor,
-        Func<IServiceProvider, IActivityImplementation> create, string? unavailable = null, string? keyPrefix = null,
-        bool hasOpaqueFactory = false, Type? invocationType = null)
+        Func<IServiceProvider, IActivityImplementation> create, string? unavailable = null, string? keyPrefix = null)
         : this(descriptor, create, unavailable, keyPrefix)
     {
         ArgumentNullException.ThrowIfNull(implementationType);
+        if (!typeof(IActivityImplementation).IsAssignableFrom(implementationType))
+            throw new ArgumentException("The implementation type must implement the activity contract.", nameof(implementationType));
         ImplementationType = implementationType;
-        if (invocationType is not null &&
-            (invocationType.IsAbstract || !typeof(IActivityImplementation).IsAssignableFrom(invocationType)))
-            throw new ArgumentException("The invocation type must implement the activity contract.", nameof(invocationType));
-        FactoryBindsDeclaredImplementation = invocationType is not null || !hasOpaqueFactory;
-        BindingImplementationType = invocationType ??
-            (FactoryBindsDeclaredImplementation && typeof(IActivityImplementation).IsAssignableFrom(implementationType) ? implementationType : null);
-        // Keep the disclosed declaration's member policies visible when assessing an opaque factory.
-        var inputType = BindingImplementationType ?? implementationType;
-        if (typeof(IActivityImplementation).IsAssignableFrom(inputType))
-        {
-            _inputMembers = ActivityClassDescriptor.DeclaredInputs(inputType)
-                .Where(input => input.Member.SetMethod is { IsPublic: true })
-                .ToDictionary(input => input.Attribute.Key ?? input.Member.Name, input => input.Member, StringComparer.Ordinal);
-        }
-        if (FactoryBindsDeclaredImplementation && invocationType is null && descriptor.Kind == ActivityKind.Composite &&
+        _inputMembers = ActivityClassDescriptor.DeclaredInputs(implementationType)
+            .Where(input => input.Member.SetMethod is { IsPublic: true })
+            .ToDictionary(input => input.Attribute.Key ?? input.Member.Name, input => input.Member, StringComparer.Ordinal);
+        if (descriptor.Kind == ActivityKind.Composite &&
             implementationType.GetCustomAttribute<RepeatableCompositeInputsAttribute>(inherit: false) is { } retry)
             CompositeInputRetry = (retry.OnStart, retry.OnBodyCompleted);
     }
@@ -162,18 +156,12 @@ public sealed class ActivityRegistration(
     /// <summary>The module-declared callback boundaries for retrying unfinished input evaluation.</summary>
     public (bool OnStart, bool OnBodyCompleted) CompositeInputRetry { get; }
 
-    /// <summary>The declared class used to derive this registration, when registration has a class declaration.</summary>
+    /// <summary>The exact class the factory creates, or null when the registration only has a descriptor and a factory.</summary>
     public Type? ImplementationType { get; }
-
-    /// <summary>The exact modern class whose declared inputs are hydrated at invocation, if known.</summary>
-    public Type? BindingImplementationType { get; }
-
-    /// <summary>Whether the registration identifies the exact class created by the factory.</summary>
-    public bool FactoryBindsDeclaredImplementation { get; }
 
     /// <summary>The CLR types of the inputs, the result and the outputs that the class declares.</summary>
     public IReadOnlyCollection<Type> ValueTypes =>
-        (BindingImplementationType ?? ImplementationType) is { } type ? ActivityClassDescriptor.ValueTypes(type) : [];
+        ImplementationType is { } type ? ActivityClassDescriptor.ValueTypes(type) : [];
 
     /// <summary>Returns the declared writable member behind an ordinary class input key.</summary>
     public PropertyInfo? FindInputMember(string key) => _inputMembers?.GetValueOrDefault(key);
@@ -189,13 +177,16 @@ public sealed class ActivityRegistration(
     public ActivityPreExecutionCheck? BeforeExecution { get; init; }
     public bool UsesInvocationIdentity { get; init; }
 
-    /// <summary>Requests variable access when the published inline invocation declares a compatible access plan.</summary>
-    public bool UsesInvocationVariables { get; init; }
+    /// <summary>The paths of the result's maps whose keys the activity writes in lower case.</summary>
+    public IReadOnlyList<string> LowercaseResultMaps { get; init; } = [];
+
+    /// <summary>The paths of the optional outputs whose absence leaves the variables they are stored in unchanged.</summary>
+    public IReadOnlyList<string> PreservingResultPaths { get; init; } = [];
 
     public IActivityImplementation Create(IServiceProvider services)
     {
         var implementation = create(services);
-        if (BindingImplementationType is { } expected && implementation?.GetType() != expected)
+        if (ImplementationType is { } expected && implementation?.GetType() != expected)
             throw new InvalidOperationException($"The registration for '{Descriptor.Type}' did not create its declared implementation.");
         return implementation!;
     }

@@ -85,8 +85,8 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
 
             var issuer = await transaction.ReadIssuerAsync(ct);
             var name = start.Tenant + "_" + Guid.NewGuid().ToString("N");
-            var preferred = InstanceRef.Spread(name, issuer.Partitions);
-            var actor = InstanceRef.In(attempt?.Place(preferred, issuer.Partitions) ?? preferred, name);
+            var preferred = InstanceRef.Spread(name, issuer.PartitionCount);
+            var actor = InstanceRef.In(attempt?.Place(preferred, issuer.PartitionCount) ?? preferred, name);
             try { attempt?.Require(actor.Partition); }
             catch (RootAdmissionRefused)
             {

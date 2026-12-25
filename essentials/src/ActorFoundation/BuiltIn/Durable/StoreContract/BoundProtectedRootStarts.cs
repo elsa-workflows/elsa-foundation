@@ -17,7 +17,7 @@ internal sealed class BoundProtectedRootStarts(string actorType,
         ArgumentNullException.ThrowIfNull(spec);
         cancellationToken.ThrowIfCancellationRequested();
         if (spec.Type != actorType || spec.Ephemeral || !Enum.IsDefined(spec.History) ||
-            !FoundationMetadataLimits.IsOutsideMessageId(operationId) || !TryEncodeLabels(spec, out var labels))
+            !FoundationMetadataLimits.IsOutsideMessageId(operationId) || !StartLabels.TryEncode(spec.Labels, out var labels))
             return new(Contract.AdmissionOutcome.Refused);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(ProtectedStartRules.OneWayBudget);
@@ -44,12 +44,6 @@ internal sealed class BoundProtectedRootStarts(string actorType,
         }
         catch (RootAdmissionRefused refusal) { return refusal.Admission; }
         catch (MetadataLimitExceeded) { return new(Contract.AdmissionOutcome.Refused); }
-    }
-
-    private static bool TryEncodeLabels(Contract.StartSpec spec, out string? labels)
-    {
-        try { labels = StartLabels.Encode(spec.Labels); return true; }
-        catch (ArgumentException) { labels = null; return false; }
     }
 
     private static Contract.Admission Unavailable() =>

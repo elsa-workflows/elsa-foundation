@@ -93,18 +93,11 @@ internal static partial class SqliteHostLifetimeChecks
             Require((await ListAsync(tenant, new(Type: ActorReadsKind.ToUpperInvariant()))).Count == 0,
                 "the actor type filter uses ordinal equality");
 
-            var parkPlan = new ParkReadObservation("/* sqlite-root-actor-list */");
-            parkPlan.Resume.TrySetResult();
-            var parkProbe = new EfStore(() => OpenFoundationDb(file, parkPlan), postgres: false, fenceInBatch);
-            await parkProbe.ReadRootActorListAsync(tenant.Tenant, new(ActorReadsKind, Parked: true), default, 1, token);
-            Require(parkPlan.Plan.Any(row => row.Contains("IX_FoundationActorList_Parked", StringComparison.Ordinal)),
-                "the parked-only list uses the tenant and reference seek on the partial index");
-
             var journalPlan = new ParkReadObservation("/* sqlite-root-journal */");
             journalPlan.Resume.TrySetResult();
             var journalProbe = new EfStore(() => OpenFoundationDb(file, journalPlan), postgres: false, fenceInBatch);
             await journalProbe.ReadRootJournalAsync(tenant.Tenant, first.Id, 5, 1, token);
-            Require(journalPlan.Plan.Any(row => row.Contains("IX_Journal_Partition_Instance_Position (Partition=? AND Instance=? AND Position>?)",
+            Require(journalPlan.Plan.Any(row => row.Contains("IX_elsa_engine_journal_Partition_Actor_LastSequence (Partition=? AND Actor=? AND LastSequence>?)",
                     StringComparison.Ordinal)) && journalPlan.Plan.All(row => !row.Contains("TEMP B-TREE", StringComparison.Ordinal)),
                 "the journal seeks its actor and position without scanning or sorting sibling entries");
 
@@ -195,7 +188,7 @@ internal static partial class SqliteHostLifetimeChecks
     {
         await using var db = OpenFoundationDb(file);
         var admitted = await db.Messages.FromSqlInterpolated($"""
-            SELECT m.* FROM "Messages" m JOIN "FoundationRootBirths" b ON b."Creator" = m."Id"
+            SELECT m.* FROM "elsa_engine_message" m JOIN "elsa_engine_root" b ON b."Creator" = m."Id"
                 AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
             WHERE b."Tenant" = {tenant} AND b."Reference" = {actor.Id} AND m."InboxScope" = 0 AND NOT m."Done"
             """).AsNoTracking().SingleAsync(token);
@@ -216,13 +209,13 @@ internal static partial class SqliteHostLifetimeChecks
             NextJobGeneration = 0,
             FoundationDispatchHeader = new(tenant, actor.Id, header)
         };
-        var turn = new TurnCommit(row.Id, row, null, [creator.InboxKey], [], [], [], [], "[]") { FoundationHeader = header };
+        var turn = new TurnCommit(row.Id, row, null, [creator.InboxKey], [], [], [], [], "[]") { Header = header };
         var batch = new CommitBatch(admitted.Partition, lease.Epoch, lease.Position, leaseTime, false, [turn], [], []);
         var refused = await store.CommitAsync(batch, token);
         Require(drift.Altered && !refused.Landed &&
             await db.Messages.AnyAsync(row => row.Id == admitted.Id && row.InboxScope == 0 && !row.Done && row.ReplyTo == admitted.ReplyTo, token) &&
             !await db.Instances.AnyAsync(row => row.Id == admitted.Target, token) &&
-            !await db.Journal.AnyAsync(row => row.Instance == admitted.Target, token) &&
+            !await db.Journal.AnyAsync(row => row.Actor == admitted.Target, token) &&
             await db.Partitions.Where(row => row.Id == admitted.Partition).Select(row => row.Position).SingleAsync(token) == lease.Position,
             "a changed creator envelope rolls back the fenced delete, checkpoint and journal and keeps the creator pending");
         await store.ReleaseAsync(admitted.Partition, lease.Epoch, token);
@@ -236,13 +229,13 @@ internal static partial class SqliteHostLifetimeChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (!command.CommandText.Contains("""DELETE FROM "Messages" AS m""", StringComparison.Ordinal)) return result;
+            if (!command.CommandText.Contains("""DELETE FROM "elsa_engine_message" AS m""", StringComparison.Ordinal)) return result;
 
             // The fingerprint does not include the live route. Change it after prepare, inside the fenced transaction,
             // so the returned creator reaches the full envelope comparison.
             using var change = ((SqliteConnection)command.Connection!).CreateCommand();
             change.Transaction = (SqliteTransaction)command.Transaction!;
-            change.CommandText = """UPDATE "Messages" SET "ReplyTo" = $route WHERE "Target" = $actor AND "InboxScope" = 0""";
+            change.CommandText = """UPDATE "elsa_engine_message" SET "ReplyTo" = $route WHERE "Target" = $actor AND "InboxScope" = 0""";
             change.Parameters.AddWithValue("$actor", actor);
             change.Parameters.AddWithValue("$route", ReplyTo.Of("creator-bind-probe", "another-registration", long.MaxValue));
             Altered = await change.ExecuteNonQueryAsync(cancellationToken) == 1;

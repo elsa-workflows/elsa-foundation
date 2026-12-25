@@ -76,7 +76,7 @@ internal static class VersionTakeChecks
                 // Initialize EF's own SQLite functions before the caller opens its reader.
                 _ = writeContext.Database.GetDbConnection();
                 await using var command = connection.CreateCommand();
-                command.CommandText = """SELECT "Id" FROM "Partitions" ORDER BY "Id" """;
+                command.CommandText = """SELECT "Id" FROM "elsa_engine_partition" ORDER BY "Id" """;
                 await using var reader = await command.ExecuteReaderAsync();
                 Check(await reader.ReadAsync(), "the reused SQLite connection has an active reader");
                 var reused = new EfStore(() => writeContext, postgres: false, fenceInBatch: observed.FenceInBatch)
@@ -152,9 +152,9 @@ internal static class VersionTakeChecks
             ((SqliteConnection)connection).CreateFunction("observe_owned_write", () => ++Calls);
             await using var command = connection.CreateCommand();
             command.CommandText = """
-                CREATE TEMP TRIGGER observe_owned_fence BEFORE UPDATE ON "Partitions"
+                CREATE TEMP TRIGGER observe_owned_fence BEFORE UPDATE ON "elsa_engine_partition"
                 BEGIN SELECT observe_owned_write(); END;
-                CREATE TEMP TRIGGER observe_owned_send BEFORE INSERT ON "Messages"
+                CREATE TEMP TRIGGER observe_owned_send BEFORE INSERT ON "elsa_engine_message"
                 BEGIN SELECT observe_owned_write(); END;
                 """;
             await command.ExecuteNonQueryAsync(cancellationToken);

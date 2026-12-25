@@ -43,7 +43,7 @@ internal static class ActorListChecks
         var claimed = source with { Revision = source.Revision + 1, Status = InstanceStatus.Faulted, Fault = "actor-owned outcome" };
         var custom = new Dictionary<string, string> { ["region"] = "west" };
         var headerUpdate = new TurnCommit(source.Id, claimed, source.Revision, [], [], [], [], [], "[\"ended\"]")
-        { FoundationHeader = new("opaque data", custom) };
+        { Header = new("opaque data", custom) };
         var fence = store.Partitions[0];
         var batch = new CommitBatch(0, fence.Epoch, fence.Position, TimeSpan.FromSeconds(10), false, [headerUpdate], [], []);
         check((await store.CommitAsync(batch)).Landed, "the fenced checkpoint stores custom actor header data");
@@ -54,7 +54,7 @@ internal static class ActorListChecks
 
         var tooMany = Enumerable.Range(1, 6).ToDictionary(index => index.ToString(), _ => "value");
         var invalid = headerUpdate with { Expected = claimed.Revision, Row = claimed with { Revision = claimed.Revision + 1 },
-            FoundationHeader = new("uncommitted", tooMany) };
+            Header = new("uncommitted", tooMany) };
         var refused = false;
         try { await store.CommitAsync(batch with { Position = fence.Position, Turns = [invalid] }); }
         catch (StoreException exception) when (exception.Failure == Failure.Definite) { refused = true; }

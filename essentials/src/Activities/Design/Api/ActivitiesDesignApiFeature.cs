@@ -11,7 +11,6 @@ using Elsa.Activities.Design.Core.Options;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Core.Stores;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities.Extensions;
 using Elsa.Api.Capabilities.Contracts;
@@ -63,8 +62,7 @@ public class ActivitiesDesignApiFeature : IWebShellFeature
         services.EnsureReplacementContract<IActivityAuthoringContextAsync, HttpContextActivityDesignAuthorizationContext>();
         services.EnsureReplacementContract<IActivityDependencyContextAsync, HttpContextActivityDesignAuthorizationContext>();
         services.AddOptions<ActivityAvailabilityOptions>()
-            .Configure(options => ApplyFeatureOptions(ActivityAvailability, options))
-            .PostConfigure<IEnumerable<RuntimeActivityExclusion>>(ApplyRuntimeExclusions);
+            .Configure(options => ApplyFeatureOptions(ActivityAvailability, options));
         services.TryAddSingleton<IActivityAvailabilityEvaluator>(sp =>
             new DefaultActivityAvailabilityEvaluator(sp.GetRequiredService<IOptions<ActivityAvailabilityOptions>>().Value));
         services.TryAddSingleton<IActivityAvailabilityDiagnosticsProjector, DefaultActivityAvailabilityDiagnosticsProjector>();
@@ -176,18 +174,6 @@ public class ActivitiesDesignApiFeature : IWebShellFeature
         services.TryAddEnumerable(ServiceDescriptor.Singleton<Elsa.Tasks.Core.IStartupTask>(validator));
     }
 
-    private static void ApplyRuntimeExclusions(ActivityAvailabilityOptions options, IEnumerable<RuntimeActivityExclusion> exclusions)
-    {
-        foreach (var exclusion in exclusions.Where(exclusion => exclusion.ActivityTypeKeys.Count > 0))
-        {
-            options.Sets[exclusion.SetName] = [.. exclusion.ActivityTypeKeys];
-            if (!string.IsNullOrWhiteSpace(exclusion.Reason))
-                options.SetReasons[exclusion.SetName] = exclusion.Reason;
-            if (!options.Exclude.Sets.Contains(exclusion.SetName, StringComparer.Ordinal))
-                options.Exclude.Sets = [.. options.Exclude.Sets, exclusion.SetName];
-        }
-    }
-
     private static void ApplyFeatureOptions(ActivityAvailabilityOptions? source, ActivityAvailabilityOptions target)
     {
         if (source is null)
@@ -195,8 +181,6 @@ public class ActivitiesDesignApiFeature : IWebShellFeature
 
         if (source.Sets is { Count: > 0 })
             target.Sets = new Dictionary<string, string[]>(source.Sets, StringComparer.Ordinal);
-        if (source.SetReasons is { Count: > 0 })
-            target.SetReasons = new Dictionary<string, string>(source.SetReasons, StringComparer.Ordinal);
 
         ApplyRuleSet(source.Include, target.Include);
         ApplyRuleSet(source.Exclude, target.Exclude);

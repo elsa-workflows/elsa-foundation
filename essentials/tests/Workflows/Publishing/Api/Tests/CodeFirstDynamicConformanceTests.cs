@@ -1,3 +1,4 @@
+using Elsa.Activities;
 using System.Text.Json;
 using Elsa.Activities.ControlFlow;
 using Elsa.Activities.Design.Core.Models;
@@ -6,8 +7,7 @@ using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Activities.Http;
-using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Primitives;
 using Elsa.Serialization.Core;
 using Elsa.Activities.Sequence;
@@ -21,10 +21,8 @@ using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Publishing.Core.Models;
-using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHost;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
@@ -33,10 +31,10 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 
 public sealed class CodeFirstDynamicConformanceTests
 {
-    private const string ProducerVersionId = "Elsa.Workflows.Publishing.Api.Tests.GeneratedProducerActivity@1.0.0";
-    private const string ConsumerVersionId = "Elsa.Workflows.Publishing.Api.Tests.GeneratedConsumerActivity@1.0.0";
+    private const string ProducerVersionId = "Tests.GeneratedProducerActivity@1.0.0";
+    private const string ConsumerVersionId = "Tests.GeneratedConsumerActivity@1.0.0";
     private static readonly string SequenceVersionId = ActivityCatalogStableIds.VersionId(
-        "Elsa.Sequence", ActivityTypeMetadata.GetRegisteredVersion(typeof(Elsa.Activities.Sequence.Activities.Sequence)))!;
+        "Elsa.Sequence", SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(Elsa.Activities.Sequence.Activities.Sequence)).Version)!;
     private const string MemberVersionId = "member-scoped@1";
     private static readonly DateTimeOffset CompiledAt = new(2026, 7, 16, 12, 0, 0, TimeSpan.Zero);
 
@@ -47,9 +45,7 @@ public sealed class CodeFirstDynamicConformanceTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
-        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
-            NullLogger<ClrAssemblyScanner>.Instance);
-        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
+        var source = new ClrActivityReconciliationSource(Options.Create(new ClrReconciliationOptions()), registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None));
 
         var state = Compile(new RegisteredNoteWorkflow());
@@ -75,9 +71,7 @@ public sealed class CodeFirstDynamicConformanceTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
-        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
-            NullLogger<ClrAssemblyScanner>.Instance);
-        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), registry);
+        var source = new ClrActivityReconciliationSource(Options.Create(new ClrReconciliationOptions()), registry);
         var versions = (await source.Read(CancellationToken.None)).ToDictionary(entry => entry.ActivityTypeKey, StringComparer.Ordinal);
 
         var state = Compile(new StockActivityWorkflow());
@@ -141,11 +135,8 @@ public sealed class CodeFirstDynamicConformanceTests
         var registry = installed.GetRequiredService<Elsa.Activities.IActivityRegistry>();
         var registration = Assert.Single(registry.All, item => item.Descriptor.Type == key);
         var breakType = typeof(Elsa.Activities.Primitives.Activities.Break);
-        Assert.DoesNotContain(installed.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == breakType);
         Assert.Contains(registration, installed.GetServices<Elsa.Activities.ActivityRegistration>());
         Assert.Equal(breakType, registration.ImplementationType);
-        Assert.Equal(breakType, registration.BindingImplementationType);
-        Assert.True(registration.FactoryBindsDeclaredImplementation);
         var unit = TypeAliasConvention.CanonicalAlias(typeof(Elsa.Activities.ActivityUnit));
         Assert.Equal(unit, registration.Descriptor.Result!.Type);
         Assert.Equal(Elsa.Activities.SideEffectProfile.ReplaySafe, registration.Descriptor.SideEffects);
@@ -155,9 +146,7 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Null(registration.Unavailable);
         Assert.Null(registration.Descriptor.Background);
 
-        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
-            NullLogger<ClrAssemblyScanner>.Instance);
-        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
+        var source = new ClrActivityReconciliationSource(Options.Create(new ClrReconciliationOptions()), registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == key);
         Assert.Equal(Elsa.Activities.ActivityRegistry.CatalogConsumer, entry.ConsumerKey);
         Assert.Equal(registration.Descriptor.Version, entry.Version);
@@ -222,7 +211,6 @@ public sealed class CodeFirstDynamicConformanceTests
         var registry = installed.GetRequiredService<Elsa.Activities.IActivityRegistry>();
         var registration = Assert.Single(registry.All, item => item.Descriptor.Type == key);
         Assert.Equal(type, registration.ImplementationType);
-        Assert.Equal(type, registration.BindingImplementationType);
         Assert.IsType<Elsa.Activities.Primitives.Activities.Inline>(registration.Create(installed));
         var declared = Assert.Single(registration.Descriptor.Inputs);
         Assert.Equal(inputKey, declared.Key);
@@ -236,12 +224,10 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.False(registration.Descriptor.EffectFree);
         Assert.Null(registration.Descriptor.Background);
 
-        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
-            NullLogger<ClrAssemblyScanner>.Instance);
-        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
+        var source = new ClrActivityReconciliationSource(Options.Create(new ClrReconciliationOptions()), registry);
         var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == key);
         Assert.Equal(Elsa.Activities.ActivityRegistry.CatalogConsumer, entry.ConsumerKey);
-        Assert.Equal(ActivityTypeMetadata.GetRegisteredVersion(type), entry.Version);
+        Assert.Equal(registration.Descriptor.Version, entry.Version);
         var versionId = ActivityCatalogStableIds.VersionId(key, entry.Version);
         var version = new ActivityDefinitionVersion(entry.Version, "inline-definition")
         {
@@ -270,7 +256,6 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Equal(SideEffectProfile.ReplaySafe, contract.SideEffectProfile);
         Assert.False(contract.SupportsBackgroundExecution);
 
-        Assert.DoesNotContain(installed.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == type);
         Assert.Contains(registration, installed.GetServices<Elsa.Activities.ActivityRegistration>());
     }
 
@@ -355,9 +340,6 @@ public sealed class CodeFirstDynamicConformanceTests
     {
         var structureService = CreateStructureService();
         var registry = TestWellKnownTypeRegistry.Create();
-        registry.RegisterType(typeof(GeneratedProducerActivity), TypeAliasConvention.CanonicalAlias(typeof(GeneratedProducerActivity)));
-        registry.RegisterType(typeof(GeneratedConsumerActivity), TypeAliasConvention.CanonicalAlias(typeof(GeneratedConsumerActivity)));
-        registry.RegisterType(typeof(MemberScopedActivity), TypeAliasConvention.CanonicalAlias(typeof(MemberScopedActivity)));
         registry.RegisterType(typeof(MemberScopedLiteral), TypeAliasConvention.CanonicalAlias(typeof(MemberScopedLiteral)));
         var compiler = TestCompiler.Create(
             new UnusedWorkflowVersionStore(),
@@ -450,10 +432,10 @@ public sealed class CodeFirstDynamicConformanceTests
     private static IReadOnlyCollection<ActivityDefinitionVersion> ActivityVersions() =>
     [
         SecretBindingCompilerFixture.RegisteredActivityVersion(typeof(Elsa.Activities.Sequence.Activities.Sequence), SequenceVersionId),
-        ActivityVersion(ProducerVersionId, typeof(GeneratedProducerActivity).FullName!, []),
-        ActivityVersion(MemberVersionId, typeof(MemberScopedActivity).FullName!,
+        ActivityVersion(ProducerVersionId, typeof(GeneratedProducerActivity), []),
+        ActivityVersion(MemberVersionId, typeof(MemberScopedActivity),
             [InputDefinition("payload-custom", TypeAliasConvention.CanonicalAlias(typeof(MemberScopedLiteral)))]),
-        ActivityVersion(ConsumerVersionId, typeof(GeneratedConsumerActivity).FullName!,
+        ActivityVersion(ConsumerVersionId, typeof(GeneratedConsumerActivity),
         [
             InputDefinition("request", "String"),
             InputDefinition("retry", "Int32"),
@@ -470,24 +452,13 @@ public sealed class CodeFirstDynamicConformanceTests
 
     private static ActivityDefinitionVersion ActivityVersion(
         string id,
-        string activityTypeKey,
-        IReadOnlyCollection<InputDefinition> inputs) =>
-        new("1.0.0", $"{id}-definition")
-        {
-            Id = id,
-            Definition = new ActivityDefinition
-            {
-                Id = $"{id}-definition",
-                ActivityTypeKey = activityTypeKey,
-                Category = "Tests"
-            },
-            ProviderKey = WellKnownRuntimeActivityConsumers.ClrActivity,
-            ProviderSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            ConsumerKey = WellKnownRuntimeActivityConsumers.ClrActivity,
-            ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
-            DescriptorPayload = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(new ClrActivityDescriptor(activityTypeKey)),
-            Inputs = inputs
-        };
+        Type activityType,
+        IReadOnlyCollection<InputDefinition> inputs)
+    {
+        var version = SecretBindingCompilerFixture.RegisteredActivityVersion(activityType, id);
+        version.Inputs = inputs;
+        return version;
+    }
 
     private static InputDefinition InputDefinition(
         string key,
@@ -575,13 +546,14 @@ public sealed class CodeFirstDynamicConformanceTests
         public string Name { get; set; } = string.Empty;
     }
 
+    [Activity("Tests.MemberScopedActivity"), Version("1.0.0")]
     public sealed class MemberScopedActivity : Activity<string>
     {
         [ActivityInput(Key = "payload-custom")]
         [JsonConversion(MemberMappings = ["member_name=Name"], RefuseUnmatchedMembers = true)]
         public MemberScopedLiteral Payload { get; set; } = new();
-        protected override ValueTask<ActivityTransition<string>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(Payload.Name));
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(Payload.Name));
     }
 
     private sealed class ConformanceWorkflow : WorkflowDefinition<ConformanceRequest>

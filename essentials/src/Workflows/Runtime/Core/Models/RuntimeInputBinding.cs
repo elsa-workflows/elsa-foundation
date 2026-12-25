@@ -376,12 +376,3 @@ public sealed class RuntimeExpressionBinding
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VariableReadFallback? VariableReadFallback { get; }
 }
-
-public sealed record RuntimeResolvedInput(
-    string InputName,
-    RuntimeInputBindingSource Source,
-    RuntimeExpressionBinding? Expression)
-{
-    /// <summary>Canonical materialized source including its effective protection policy and payload location.</summary>
-    public ValueEnvelope? Envelope { get; init; }
-}

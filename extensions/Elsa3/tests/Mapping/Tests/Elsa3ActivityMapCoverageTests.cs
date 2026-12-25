@@ -2,7 +2,6 @@ using System.Reflection;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa3.Mapping.ActivityMap;
 using Elsa3.Mapping.Resolution;
 using Elsa3.Mapping.Tests.Support;
@@ -468,9 +467,7 @@ public sealed class Elsa3ActivityMapCoverageTests
             .Select(anchor => anchor.Assembly).Distinct()
             .SelectMany(assembly => assembly.GetTypes())
             .Single(type => StringComparer.Ordinal.Equals(
-                type.GetCustomAttribute<Elsa.Activities.ActivityAttribute>(inherit: false)?.Type ??
-                    type.GetCustomAttribute<Elsa.Activities.Runtime.Core.Attributes.ActivityAttribute>(inherit: false)?.Type ?? type.FullName,
-                activityTypeKey));
+                type.GetCustomAttribute<Elsa.Activities.ActivityAttribute>(inherit: false)?.Type, activityTypeKey));
         // A registered activity's input is named by its key, "level" for the property Level.
         return type.GetProperty(input.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase) ?? throw new InvalidOperationException($"'{activityTypeKey}' has no property '{input.Name}'.");
     }

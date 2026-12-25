@@ -1,68 +1,66 @@
 using System.Text.Json;
 using CShells.Features;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
-using Registered = Elsa.Activities;
+using Elsa.Activities;
 
 namespace Elsa.Workbench.Acceptance;
 
 // Compiled only by ElsaStepStateAcceptanceProbe=true. These are ordinary native activity bodies, not HTTP fixtures
 // or substituted services: authoring, compilation, activation, checkpointing and inspection remain the source host's.
-[Activity("Elsa.StepStateAcceptanceWriter"), AccessesWorkflowState]
-public sealed class StepStateAcceptanceWriter : Activity<ActivityUnit>
+[Activity("Elsa.StepStateAcceptanceWriter", AccessesWorkflowState = true)]
+public sealed class StepStateAcceptanceWriter(IActivityWorkflowState state) : Activity<ActivityUnit>
 {
     [ActivityInput(DefaultValue = "complete")] public string Mode { get; set; } = "complete";
-    protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         if (Mode == "clear")
         {
-            if (context.WorkflowState.CorrelationId != "order-42" || context.WorkflowState.InstanceName != "Ready for review")
+            if (state.CorrelationId != "order-42" || state.InstanceName != "Ready for review")
                 throw new InvalidOperationException("Clearing requires a previously accepted identity.");
-            context.WorkflowState.CorrelationId = null;
-            context.WorkflowState.InstanceName = " ";
-            return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+            state.CorrelationId = null;
+            state.InstanceName = " ";
+            return ValueTask.FromResult(Complete(ActivityUnit.Value));
         }
-        context.WorkflowState.SetOutput("Count", JsonSerializer.SerializeToElement(42));
-        context.WorkflowState.CorrelationId = "order-42";
-        context.WorkflowState.InstanceName = "Ready for review";
+        state.SetOutput("Count", JsonSerializer.SerializeToElement(42));
+        state.CorrelationId = "order-42";
+        state.InstanceName = "Ready for review";
         return ValueTask.FromResult(Mode switch
         {
-            "cancel" => ActivityTransition.Cancel<ActivityUnit>("Review cancelled"),
-            "fault" => ActivityTransition.Fault<ActivityUnit>(new ActivityFault("test", "Review failed")),
-            _ => ActivityTransition.Complete(ActivityUnit.Value)
+            "cancel" => Cancel("Review cancelled"),
+            "fault" => Fault("test", "Review failed"),
+            _ => Complete(ActivityUnit.Value)
         });
     }
 }
 
-[Activity("Elsa.StepStateAcceptanceProtectedWriter"), AccessesWorkflowState]
-public sealed class StepStateAcceptanceProtectedWriter : Activity<ActivityUnit>
+[Activity("Elsa.StepStateAcceptanceProtectedWriter", AccessesWorkflowState = true)]
+public sealed class StepStateAcceptanceProtectedWriter(IActivityWorkflowState state) : Activity<ActivityUnit>
 {
     [ActivityInput(IsSensitive = true)] public string Secret { get; set; } = string.Empty;
-    protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
+
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
-        context.WorkflowState.SetOutput("ProtectedAttempt", JsonSerializer.SerializeToElement(Secret));
-        context.WorkflowState.CorrelationId = Secret;
-        return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+        state.SetOutput("ProtectedAttempt", JsonSerializer.SerializeToElement(Secret));
+        state.CorrelationId = Secret;
+        return ValueTask.FromResult(Complete(ActivityUnit.Value));
     }
 }
 
 [ShellFeature("StepStateAcceptanceProbe")]
 public sealed class StepStateAcceptanceProbeFeature : IShellFeature
 {
-    public void ConfigureServices(IServiceCollection services)
-    {
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(StepStateAcceptanceWriter)));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(StepStateAcceptanceProtectedWriter)));
-        Registered.ActivityServiceCollectionExtensions.AddActivity<RegisteredStepStateAcceptanceProbe>(services);
-    }
+    public void ConfigureServices(IServiceCollection services) =>
+        services.AddActivity<StepStateAcceptanceWriter>()
+            .AddActivity<StepStateAcceptanceProtectedWriter>()
+            .AddActivity<RegisteredStepStateAcceptanceProbe>();
 }
 
-[Registered.Activity("Elsa.RegisteredStepStateAcceptance", AccessesWorkflowState = true), Registered.ActivityOutcome("Done")]
-public sealed class RegisteredStepStateAcceptanceProbe(Registered.IActivityWorkflowState state) : Registered.Activity<int>
+[Activity("Elsa.RegisteredStepStateAcceptance", AccessesWorkflowState = true), ActivityOutcome("Done")]
+public sealed class RegisteredStepStateAcceptanceProbe(IActivityWorkflowState state) : Activity<int>
 {
-    [Registered.ActivityInput] public string Mode { get; set; } = "write";
+    [ActivityInput] public string Mode { get; set; } = "write";
 
-    protected override ValueTask<Registered.ActivityTransition> ExecuteAsync(Registered.ActivityExecutionContext context)
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)
     {
         if (Mode == "read")
         {

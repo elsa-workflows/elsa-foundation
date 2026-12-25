@@ -1,6 +1,4 @@
 .wf-trigger-page { min-width: 0; }
-.wf-trigger-search { display: flex; align-items: center; gap: var(--studio-space-2, 8px); flex-wrap: wrap; flex: 1 1 16rem; min-width: 0; }
-.wf-trigger-search > .studio-search { flex: 1; }
 .wf-trigger-form,
 .wf-trigger-subscription-editor,
 .wf-trigger-review,
@@ -150,13 +148,6 @@
 .wf-trigger-cell-stack {
   display: grid;
   gap: 6px;
-  justify-items: start;
-  align-content: center;
-  min-width: 0;
-}
-.wf-trigger-cell-stack-tight {
-  display: grid;
-  gap: 2px;
   justify-items: start;
   align-content: center;
   min-width: 0;
@@ -619,7 +610,7 @@
 .wf-trigger-source-pill[aria-pressed="true"] {
   background: var(--studio-surface);
   color: var(--studio-text);
-  box-shadow: var(--studio-shadow-xs);
+  box-shadow: var(--studio-shadow-sm);
 }
 .wf-trigger-source-pill:focus-visible {
   outline: 2px solid var(--studio-focus);

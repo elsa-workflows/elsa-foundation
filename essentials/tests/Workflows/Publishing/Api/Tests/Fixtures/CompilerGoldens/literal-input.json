@@ -3,8 +3,8 @@
   "createdAt": "2026-06-24T12:00:00\u002B00:00",
   "dependencies": [],
   "identity": {
-    "artifactHash": "sha256:dfc036b2882180ed1066b5781311e81ebb942a03d98a8f5d34d5f52fe7f3a0bf",
-    "artifactId": "artifact-dfc036b28821",
+    "artifactHash": "sha256:43d83447ff54ddebf670fff4c089636c4c5e163964edf92c53d11063b6509036",
+    "artifactId": "artifact-43d83447ff54",
     "artifactVersion": "1.0.0",
     "definitionId": "definition-1",
     "definitionVersionId": "version-1"
@@ -20,9 +20,58 @@
     "authoredActivityId": "write-one",
     "childSlots": [],
     "descriptor": {
-      "consumerKey": "elsa.clr-activity",
+      "consumerKey": "elsa.activity-registry",
       "payload": {
-        "typeAlias": "Elsa.Workflows.Publishing.Api.Tests.TestWriteLineActivity"
+        "background": null,
+        "effectFree": false,
+        "inputs": [
+          {
+            "category": null,
+            "collectionKind": "Single",
+            "connectionType": null,
+            "defaultSyntax": null,
+            "defaultValue": null,
+            "description": null,
+            "displayName": "Text",
+            "isCredential": false,
+            "isNullable": true,
+            "isSensitive": false,
+            "key": "Text",
+            "options": [],
+            "optionsProvider": null,
+            "optionsProviderDependencies": [],
+            "order": 0,
+            "required": false,
+            "secretBindingRefusal": null,
+            "tier": null,
+            "type": "String",
+            "uiHint": null,
+            "workflowReference": false
+          }
+        ],
+        "isTrigger": false,
+        "kind": "Leaf",
+        "outcomes": [],
+        "outputs": [],
+        "presentation": {
+          "category": "Tests",
+          "description": null,
+          "icon": null,
+          "isDiscoverable": true,
+          "name": "Test Write Line Activity",
+          "palette": null
+        },
+        "result": {
+          "collectionKind": "Single",
+          "type": "Elsa.Activities.ActivityUnit"
+        },
+        "sideEffects": "External",
+        "slots": [],
+        "structure": null,
+        "type": "Test.WriteLine",
+        "valueOutcomes": null,
+        "version": "1.0.0",
+        "waitsOnTimerOnly": false
       },
       "schemaVersion": "1"
     },
