@@ -49,12 +49,27 @@ public sealed class JobRetry(Func<Exception, bool> isSafe)
     /// <summary>The wait before the second attempt. It doubles with every further attempt.</summary>
     public TimeSpan FirstDelay { get; init; } = TimeSpan.FromMilliseconds(BackgroundPlacement.DefaultFirstRetryDelayMilliseconds);
 
-    internal bool IsSafeAfter(Exception failure) => _isSafe(failure);
+    public bool IsSafeAfter(Exception failure) => _isSafe(failure);
 }
 
-/// <param name="RunAsync">Runs the handler. Reading its result as JSON is a separate step, because it can fail when the job has done its work.</param>
-internal sealed record JobRegistration(string Name, JobRetry? Retry,
-    Func<IServiceProvider, JsonElement?, JobContext, CancellationToken, ValueTask<Func<JsonElement?>>> RunAsync);
+/// <summary>A job that a module registered with <c>AddJob</c>, for the host that runs it.</summary>
+public sealed class JobRegistration
+{
+    private readonly Func<IServiceProvider, JsonElement?, JobContext, CancellationToken, ValueTask<Func<JsonElement?>>> _run;
+
+    internal JobRegistration(string name, JobRetry? retry,
+        Func<IServiceProvider, JsonElement?, JobContext, CancellationToken, ValueTask<Func<JsonElement?>>> run) => (Name, Retry, _run) = (name, retry, run);
+
+    public string Name { get; }
+    public JobRetry? Retry { get; }
+
+    /// <summary>
+    /// Runs the handler from the service scope. Reading its result as JSON is a separate step, because it can fail when the job has
+    /// done its work.
+    /// </summary>
+    public ValueTask<Func<JsonElement?>> RunAsync(IServiceProvider services, JsonElement? arguments, JobContext context,
+        CancellationToken cancellationToken) => _run(services, arguments, context, cancellationToken);
+}
 
 /// <summary>Registers the background jobs of a module.</summary>
 public static class JobServiceCollectionExtensions

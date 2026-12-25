@@ -138,7 +138,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
-        var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]);
+        var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync,
+            (request, timeout) => jobs.ReportFailure(request.Work.Name, request.RunId, timeout))]);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
         var handlers = new KernelJobHandlers(jobs, persistenceScope, tenant, serving, model, actor, auxiliary);
         _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, Environment.FailFast, logs,
@@ -619,7 +620,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         // The cancellation may have caused the failure. A job that its host gives back has not failed.
         catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
         {
-            jobs.ReportFailure(registration, runId, failure);
+            jobs.ReportFailure(registration.Name, runId, failure);
             // A job that has done its work does not run again because its result cannot be saved.
             if (readResult is null && jobs.DelayAfterFailure(registration, failure, job.FailedAttempts) is { } delay)
                 return new RetryableJobFailure(delay, Error: failure);

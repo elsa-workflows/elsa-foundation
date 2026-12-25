@@ -12,8 +12,6 @@
     <InternalsVisibleTo Include="Elsa.Activities.Primitives" />
     <InternalsVisibleTo Include="Elsa.Activities.Scheduling" />
     <InternalsVisibleTo Include="Elsa.Activities.Testing" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelInProcessHosting" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.Tests" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <ProjectReference Include="../../Primitives/Primitives/Elsa.Primitives.csproj" />
   </ItemGroup>

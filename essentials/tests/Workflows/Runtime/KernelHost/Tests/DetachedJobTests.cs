@@ -9,7 +9,7 @@ public sealed class DetachedJobTests
     [Fact]
     public async Task It_does_not_expire_in_the_queue()
     {
-        var model = new DetachedRegisteredWork((_, _, _) => throw new InvalidOperationException("The job is still in the queue."));
+        var model = new DetachedRegisteredWork((_, _, _) => throw new InvalidOperationException("The job is still in the queue."), (_, _) => { });
 
         var turn = await StartAsync(model, TimeSpan.FromMinutes(5));
 
@@ -22,18 +22,20 @@ public sealed class DetachedJobTests
     public async Task It_fails_when_an_attempt_runs_out_of_time()
     {
         var told = new TaskCompletionSource();
+        var reported = new List<string>();
         var model = new DetachedRegisteredWork(async (_, _, token) =>
         {
             using var registration = token.Register(told.SetResult);
             await Task.Delay(Timeout.Infinite, CancellationToken.None);
             return null;
-        });
+        }, (request, timeout) => reported.Add($"{request.RunId}: {timeout.Message}"));
         var turn = await StartAsync(model, TimeSpan.FromMilliseconds(20));
         var (key, arguments) = Assert.Single(turn.Jobs);
 
-        await Assert.ThrowsAsync<TimeoutException>(async () =>
+        var timeout = await Assert.ThrowsAsync<TimeoutException>(async () =>
             await model.ExecuteJobAsync(new NativeTurn.Job(turn.Instance.Ref, key, arguments), CancellationToken.None));
 
+        Assert.Equal([$"run-1: {timeout.Message}"], reported);
         await told.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 

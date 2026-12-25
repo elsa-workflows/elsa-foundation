@@ -618,9 +618,14 @@ Elsa.Activities.JobContext.RunId.get -> string!
 Elsa.Activities.JobContext.RunId.init -> void
 Elsa.Activities.JobContext.WaitId.get -> string?
 Elsa.Activities.JobContext.WaitId.init -> void
+Elsa.Activities.JobRegistration
+Elsa.Activities.JobRegistration.Name.get -> string!
+Elsa.Activities.JobRegistration.Retry.get -> Elsa.Activities.JobRetry?
+Elsa.Activities.JobRegistration.RunAsync(System.IServiceProvider! services, System.Text.Json.JsonElement? arguments, Elsa.Activities.JobContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Func<System.Text.Json.JsonElement?>!>
 Elsa.Activities.JobRetry
 Elsa.Activities.JobRetry.FirstDelay.get -> System.TimeSpan
 Elsa.Activities.JobRetry.FirstDelay.init -> void
+Elsa.Activities.JobRetry.IsSafeAfter(System.Exception! failure) -> bool
 Elsa.Activities.JobRetry.JobRetry(System.Func<System.Exception!, bool>! isSafe) -> void
 Elsa.Activities.JobRetry.MaxAttempts.get -> int
 Elsa.Activities.JobRetry.MaxAttempts.init -> void

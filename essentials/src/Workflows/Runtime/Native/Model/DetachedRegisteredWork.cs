@@ -9,7 +9,8 @@ internal sealed record DetachedRegisteredWorkRequest(string RunId, RegisteredWor
 
 // A detached effect uses an ordinary durable birth. Its job can outlive the authored workflow's terminal commit.
 internal sealed class DetachedRegisteredWork(
-    Func<Contract.IJob, DetachedRegisteredWorkRequest, CancellationToken, ValueTask<object?>> run) : Models.IExecutionModel
+    Func<Contract.IJob, DetachedRegisteredWorkRequest, CancellationToken, ValueTask<object?>> run,
+    Action<DetachedRegisteredWorkRequest, TimeoutException> reportTimeout) : Models.IExecutionModel
 {
     internal const string ModelKey = "registered-work";
     internal const string JobKey = "work";
@@ -66,9 +67,11 @@ internal sealed class DetachedRegisteredWork(
             JsonSerializer.Deserialize<DetachedRegisteredWorkRequest>(json) is not { } request)
             throw new InvalidOperationException("The job does not own detached activity work.");
         // Nothing reads the result of detached work, but it can run again.
-        var work = await TimeLimited.RunAsync(token => run(job, request, token).AsTask(), request.TimeLimit, cancellationToken) ??
-            throw new TimeoutException($"The background job '{request.Work.Name}' ran for more than {request.TimeLimit}.");
-        return await work as Contract.RetryableJobFailure;
+        if (await TimeLimited.RunAsync(token => run(job, request, token).AsTask(), request.TimeLimit, cancellationToken) is { } work)
+            return await work as Contract.RetryableJobFailure;
+        var timeout = new TimeoutException($"The background job '{request.Work.Name}' ran for more than {request.TimeLimit}.");
+        reportTimeout(request, timeout);
+        throw timeout;
     }
 
     public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) =>

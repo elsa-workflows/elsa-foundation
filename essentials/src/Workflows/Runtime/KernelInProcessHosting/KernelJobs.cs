@@ -26,8 +26,8 @@ internal sealed class KernelJobs(KernelJobSettings settings, IEnumerable<JobRegi
     }
 
     /// <summary>The workflow learns only that its job failed, so this is where the cause can be read.</summary>
-    internal void ReportFailure(JobRegistration job, string runId, Exception failure) =>
-        logger.LogWarning(failure, "Background job {Job} of workflow run {RunId} failed.", job.Name, runId);
+    internal void ReportFailure(string job, string runId, Exception failure) =>
+        logger.LogWarning(failure, "Background job {Job} of workflow run {RunId} failed.", job, runId);
 
     /// <summary>The wait before a background activity runs again after a retryable fault, or null when the fault ends it.</summary>
     internal TimeSpan? DelayAfterFault(HostedActivityRef activity, int earlierFaults) =>
