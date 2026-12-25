@@ -264,6 +264,16 @@ describe("ActivityOutputsPanel capture editor", () => {
     }));
   });
 
+  it("marks a captured output as sensitive", () => {
+    const onChange = vi.fn();
+    const target = { referenceKey: "line", declaringScopeId: "workflow" };
+    const container = render(panel({ ...readLineNode, Result: { target } }, onChange));
+
+    click(container.querySelector<HTMLButtonElement>(".wf-output-row .wf-sensitive-toggle")!);
+
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ Result: { target, argumentExtras: { isSensitive: true } } }));
+  });
+
   it("renders no capture picker when the activity exposes no outputs", () => {
     const container = render(panel(readLineNode, vi.fn(), { selectedDescriptor: descriptor({ outputs: [] }) }));
     expect(container.querySelector(".wf-outputs")).toBeNull();

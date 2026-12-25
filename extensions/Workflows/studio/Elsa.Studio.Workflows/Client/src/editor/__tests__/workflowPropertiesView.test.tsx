@@ -6,6 +6,7 @@ import { ScopedVariablesEditor, VariablesEditor, WorkflowDataView, WorkflowPrope
 import { WorkflowRunInputDialog } from "../../run-workflow/WorkflowRunInputDialog";
 import type { WorkflowDefinitionDetails, WorkflowDraft, WorkflowInput } from "../../workflow-model/workflowTypes";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
+import { createInput } from "../../workflow-model/workflowProperties";
 
 let active: { root: Root; container: HTMLElement } | null = null;
 
@@ -430,6 +431,20 @@ describe("properties view", () => {
     await new Promise(resolve => setTimeout(resolve, 20));
     flushSync(() => undefined);
     expect(field()!.value).toBe(formatted);
+  });
+
+  it("marks a workflow input as sensitive", () => {
+    const workflow = draft();
+    workflow.state.inputs = [createInput({ name: "Pin" })];
+    const onStateChange = vi.fn();
+    const container = render(
+      <WorkflowDataView section="inputs" draft={workflow} context={rejectingContext} onStateChange={onStateChange} />
+    );
+
+    flushSync(() => container.querySelector<HTMLInputElement>("input[aria-label='Input sensitive']")!.click());
+
+    const produceState = onStateChange.mock.calls[0][0] as (state: WorkflowDraft["state"]) => WorkflowDraft["state"];
+    expect(produceState(workflow.state).inputs).toEqual([{ ...(workflow.state.inputs[0] as WorkflowInput), isSensitive: true }]);
   });
 
   it("uses the renamed default input display name in the run dialog", () => {

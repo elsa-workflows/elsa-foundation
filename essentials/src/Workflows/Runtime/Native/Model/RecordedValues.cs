@@ -22,7 +22,9 @@ public sealed record RecordableStep(IReadOnlyList<RecordableValue> Inputs, IRead
 /// <summary>Every value a run of one published workflow can record.</summary>
 /// <param name="Steps">The steps by node id.</param>
 /// <param name="Variables">The workflow variables by the name the engine keeps them under.</param>
-public sealed record RecordableValues(IReadOnlyDictionary<string, RecordableStep> Steps, IReadOnlyDictionary<string, RecordableValue> Variables);
+/// <param name="WithheldRunInputs">The names of the run's own inputs that are withheld from every step that reads them.</param>
+public sealed record RecordableValues(IReadOnlyDictionary<string, RecordableStep> Steps, IReadOnlyDictionary<string, RecordableValue> Variables,
+    IReadOnlySet<string> WithheldRunInputs);
 
 /// <summary>The choice a published workflow makes to record its values.</summary>
 /// <param name="RetentionDays">How long the values are kept, or null for the host's period.</param>
@@ -58,9 +60,9 @@ internal sealed partial class Burst
     {
         foreach (var output in StepToRecord(frame)?.Outputs ?? [])
         {
-            // A step that produced nothing, such as a request that timed out, has no members to record.
-            if (missing(output.Source) || result is null && output.Source.Length > 0) continue;
-            RecordValue(ActorRecordedValueKind.Output, output, frame, Values.Path(result, output.Source));
+            // An output the step did not produce is left out; one it produced as null is recorded as null.
+            if (!missing(output.Source) && Values.TryPath(result, output.Source, out var value))
+                RecordValue(ActorRecordedValueKind.Output, output, frame, value);
         }
     }
 

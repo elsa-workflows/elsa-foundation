@@ -99,15 +99,15 @@ public sealed class KernelRunVariablesTests
 
         var suspended = await DetailsAsync(shell, "suspended");
         Assert.Equal("Suspended", suspended.Instance.Status);
-        Assert.Equal(["input=\"mine\"", "Note=null", "Token=redacted:The variable is sensitive.", "Total=15"], Describe(suspended));
+        Assert.Equal(["input=\"mine\"", "Note=null", "Token=redacted:The value is sensitive.", "Total=15"], Describe(suspended));
 
         var finished = await DetailsAsync(shell, "ended");
         Assert.Equal("Completed", finished.Instance.Status);
-        Assert.Equal(["input=\"mine\"", "Note=null", "Token=redacted:The variable is sensitive.", "Total=20"], Describe(finished));
+        Assert.Equal(["input=\"mine\"", "Note=null", "Token=redacted:The value is sensitive.", "Total=20"], Describe(finished));
 
         var faulted = await DetailsAsync(shell, "faulted");
         Assert.Equal("Faulted", faulted.Instance.Status);
-        Assert.Equal(["input=\"mine\"", "Note=null", "Token=redacted:The variable is sensitive.", "Total=15"], Describe(faulted));
+        Assert.Equal(["input=\"mine\"", "Note=null", "Token=redacted:The value is sensitive.", "Total=15"], Describe(faulted));
         Assert.Equal([(Scope, new ActorRef("suspended")), (Scope, new ActorRef("ended")), (Scope, new ActorRef("faulted"))], reads.StateReads);
     }
 
@@ -136,8 +136,63 @@ public sealed class KernelRunVariablesTests
 
         var view = await DetailsAsync(shell, "old");
 
-        Assert.Equal(["input=absent", "Note=null", "Token=redacted:The variable is sensitive.", "Total=3"], Describe(view));
+        Assert.Equal(["input=absent", "Note=null", "Token=redacted:The value is sensitive.", "Total=3"], Describe(view));
         Assert.Equal(("Balanced", "boundary-level"), (view.PersistenceMode, view.InspectionGranularity));
+    }
+
+    [Fact]
+    public async Task A_run_shows_the_inputs_it_was_started_with_beside_a_variable_named_input()
+    {
+        var executable = WithInputs(Orders(), new("Amount", new("Int32"), true), new("Comment", new("String"), false),
+            new("Other", new("String"), false), new("Pin", new("String"), true) { IsSensitive = true });
+        var waiting = await NativeTurn.StartAsync(MapPrototype(executable),
+            input: new() { ["Amount"] = 7, ["Comment"] = null, ["Pin"] = Canary });
+        var reads = new Reads((Run("started", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true), JsonSerializer.Serialize(waiting.Native)));
+
+        using var shell = await ShellAsync(reads, executable, values: true);
+        var view = await DetailsAsync(shell, "started");
+        Assert.Equal(["Amount=7", "Comment=null", "Other=absent", "Pin=redacted:The value is sensitive."], Describe(view.Inputs!));
+        Assert.Contains("input=\"mine\"", Describe(view));
+
+        using var restricted = await ShellAsync(reads, executable, values: false);
+        Assert.All((await DetailsAsync(restricted, "started")).Inputs!, input => Assert.True(input.IsRedacted && input.Value is null));
+    }
+
+    [Fact]
+    public async Task A_variable_and_an_input_that_supply_a_sensitive_value_are_redacted_too()
+    {
+        // Neither Copy nor Password is marked. Copy receives Token, and Password is written to it.
+        var executable = WithInputs(Executable(Sequence("root",
+                Set("copy", "v-copy", VariableRead("value", "v-token")),
+                Set("fill", "v-token", Request("value", "Password")),
+                Node("wait", Types.Event, [Literal("EventName", "acme.paid", "String")])),
+            Variable("v-copy", "Copy"), Variable("v-total", "Total", 3, "Int32"),
+            new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive)),
+            new("Amount", new("Int32"), true), new("Password", new("String"), true));
+        var reads = new Reads((Run("copied", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true),
+            $$$"""{"Variables":{"Copy":"{{{Canary}}}","Token":"{{{Canary}}}","Total":3,"input":{"Amount":7,"Password":"{{{Canary}}}"} } }"""));
+        using var shell = await ShellAsync(reads, executable, values: true);
+
+        var view = await DetailsAsync(shell, "copied");
+
+        Assert.Equal(["Copy=redacted:The value is sensitive.", "Token=redacted:The value is sensitive.", "Total=3"], Describe(view));
+        Assert.Equal(["Amount=7", "Password=redacted:The value is sensitive."], Describe(view.Inputs!));
+        Assert.DoesNotContain(Canary, JsonSerializer.Serialize(view), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_run_whose_activity_is_no_longer_installed_shows_its_mode_but_no_values()
+    {
+        var executable = Executable(Sequence("root", Node("gone", "Acme.Removed", [])), Variable("v-total", "Total", 3, "Int32"));
+        var reads = new Reads((Run("removed", ActorStatus.Finished, executable.Identity.ArtifactId, endedAt: 2_000),
+            """{"Mode":"Durable","Variables":{"Total":3}}"""));
+        using var shell = await ShellAsync(reads, executable, values: true);
+
+        var view = await DetailsAsync(shell, "removed");
+
+        Assert.Null(view.Variables);
+        Assert.Null(view.Inputs);
+        Assert.Equal("Durable", view.PersistenceMode);
     }
 
     [Theory]
@@ -155,6 +210,7 @@ public sealed class KernelRunVariablesTests
         var view = await DetailsAsync(shell, "gone");
 
         Assert.Null(view.Variables);
+        Assert.Null(view.Inputs);
         AssertNoModeFacts(view);
     }
 
@@ -316,7 +372,8 @@ public sealed class KernelRunVariablesTests
         var run = new KernelRunReader.Run(KernelRunStates.From(view, header, executable.Identity, Tenant), header, executable, view,
             new KernelRuns(isolatedScope, _ => ValueTask.FromResult<IActorReads>(isolated)));
 
-        var (_, frame, _) = await new KernelRunInspection(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)))
+        var (_, frame, _, _) = await new KernelRunInspection(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)),
+                FixtureActivityRegistry(KernelHostCapabilities.All))
             .ReadAsync(run, CancellationToken.None);
 
         Assert.Empty(ordinary.StateReads);
@@ -356,10 +413,12 @@ public sealed class KernelRunVariablesTests
         Assert.Equal(read ? [new ActorRef("run")] : [], reads.Tails);
     }
 
-    private static string[] Describe(WorkflowInstanceDetailsView view) => view.Variables!.Select(variable =>
-        variable.IsRedacted ? $"{variable.Name}=redacted:{variable.RedactionReason}"
-        : variable.Presence == WorkflowVariableView.Present ? $"{variable.Name}={variable.Value!.Value.GetRawText()}"
-        : $"{variable.Name}={variable.Presence}").ToArray();
+    private static string[] Describe(WorkflowInstanceDetailsView view) => Describe(view.Variables!);
+
+    private static string[] Describe(IReadOnlyList<WorkflowValueView> values) => values.Select(value =>
+        value.IsRedacted ? $"{value.Name}=redacted:{value.RedactionReason}"
+        : value.Presence == WorkflowValueView.Present ? $"{value.Name}={value.Value!.Value.GetRawText()}"
+        : $"{value.Name}={value.Presence}").ToArray();
 
     private static async Task<WorkflowInstanceDetailsView> DetailsAsync(ServiceProvider shell, string id)
     {
@@ -383,6 +442,7 @@ public sealed class KernelRunVariablesTests
         services.AddSingleton<IPersistenceAccessContextAccessor>(new Access(PersistenceAccessContext.Scoped(new PersistenceScope(Tenant))));
         services.AddSingleton<IActivityInspectionContextAsync>(new Inspection(values));
         services.AddSingleton(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)));
+        services.AddSingleton<Elsa.Activities.IActivityRegistry>(FixtureActivityRegistry(KernelHostCapabilities.All));
         services.AddSingleton(TimeProvider.System);
         services.AddFoundationIdentityAbstractions(options =>
             options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal) { "KernelExecuteFixture" });

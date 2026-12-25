@@ -82,6 +82,9 @@ public static partial class NativeExecutableMapper
     public static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities) =>
         Map(executable, capabilities, definition: null);
 
+    /// <summary>The Native variable that holds the inputs a run was started with, as one object.</summary>
+    internal const string InputVariable = "input";
+
     /// <summary>The name the run's state keeps a workflow variable under: its declared name, or that name with a prefix when Native uses it itself (#6797).</summary>
     internal static string NativeVariableName(string declaredName) => Mapping.NativeName(declaredName);
 
@@ -420,7 +423,6 @@ public static partial class NativeExecutableMapper
         private const string WorkflowVariableValueIdPrefix = RuntimeOutputCapture.WorkflowVariableValueIdPrefix;
         private const string GraphVariableValueIdPrefix = "graph-variable:";
         private const string WholeResult = "$result";
-        private const string InputVariable = "input";
         private const string OutputVariable = "output";
 
         private IPrototypeExecutableShape? PrototypeShape(Type type, string node) =>
