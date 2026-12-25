@@ -28,10 +28,7 @@ internal static partial class SqliteHostLifetimeChecks
                 DataSource = Path.Combine(directory.FullName, "park.db"), Pooling = false
             }.ToString();
             var rollback = new RecoverReleaseFailure();
-            var cohortPlan = new QueryPlanObservation("/* sqlite-cohort-waiting */");
-            var builder = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection).AddInterceptors(rollback);
-            if (authored) builder.AddInterceptors(cohortPlan);
-            var options = builder.Options;
+            var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection).AddInterceptors(rollback).Options;
             KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(fixture));
             await using var db = Open();
             var partitions = recovery ? 2 : 1;
@@ -47,7 +44,7 @@ internal static partial class SqliteHostLifetimeChecks
                 store.RootSelfIssuer, rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
             if (authored)
             {
-                await CheckAuthoredCohortAsync();
+                await CheckWithheldArrivalAsync();
                 return 0;
             }
             var actor = (await admission.StartAsync(scope.Tenant, "start", new(fixture, "{}"), null, null, token)).Actor!.Value;
@@ -135,13 +132,13 @@ internal static partial class SqliteHostLifetimeChecks
                 await using var recoveryOwner = await OwnAsync("recovering");
                 rollback.DelayRelease = true;
                 var recovered = await DriveAsync(recoveryOwner, actor, row => row is { Revision: >= 6, Status: InstanceStatus.Running });
-                Require(recoveryOwner.Owns && recovered is { ParkAt: null, TerminalRevision: null } && executor.Order is ["ordinary", "held"] &&
+                Require(recoveryOwner.Owns && recovered is { ParkAt: null, TerminalRevision: null } && executor.Order is ["held", "ordinary"] &&
                     await db.Database.SqlQuery<bool>($"""
                         SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'ordinary'
-                            AND "Done" AND "ReleasedBy" = 1 AND "KeptBy" IS NULL)
+                            AND "Done" AND "KeptBy" IS NULL)
                         AND EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'fail'
                             AND "Done" AND "Payload" IS NULL AND "Start" IS NULL AND "KeptBy" IS NULL) AS "Value"
-                        """).SingleAsync(token), "the SQLite recovery candidate delivers the released cohort before the older held call");
+                        """).SingleAsync(token), "the SQLite recovery candidate delivers the older held call before the restored arrival");
                 Require(await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" a JOIN "elsa_engine_message" f ON f."Target" = a."Target"
                         WHERE a."Target" = {parked.Actor.Id} AND a."Kind" = 'ordinary' AND f."Kind" = 'fail'
@@ -172,7 +169,7 @@ internal static partial class SqliteHostLifetimeChecks
                     journal.Entries.Contains("\"Reason\":\"page\"", StringComparison.Ordinal) &&
                     await db.Database.SqlQuery<int>($"""
                         SELECT count(*) AS "Value" FROM "elsa_engine_message" WHERE "Target" = {refused.Actor.Id} AND "Done"
-                            AND "KeptBy" IS NOT NULL AND "ReleasedBy" IS NULL AND "Payload" = {large}
+                            AND "KeptBy" IS NOT NULL AND "Payload" = {large}
                         """).SingleAsync(token) == 3, "Recover refuses a second page and preserves all retained envelopes and the checkpoint");
                 await CheckCreatorRecoverAsync(recoveryOwner);
                 await CheckRecordedJobRecoverAsync(recoveryOwner);
@@ -387,9 +384,9 @@ internal static partial class SqliteHostLifetimeChecks
                     "a released SQLite arrival ends the root Faulted and the second Recover settles without another checkpoint");
             }
 
-            async Task CheckAuthoredCohortAsync()
+            async Task CheckWithheldArrivalAsync()
             {
-                var root = (await admission.StartAsync(scope.Tenant, "cohort-start", new(fixture, SqliteArrivalActor.Withheld), null, null, token)).Actor!.Value;
+                var root = (await admission.StartAsync(scope.Tenant, "withheld-start", new(fixture, SqliteArrivalActor.Withheld), null, null, token)).Actor!.Value;
                 EfStore.RootImage restored;
                 long oldEpoch;
                 string observedActor;
@@ -400,10 +397,10 @@ internal static partial class SqliteHostLifetimeChecks
                     var (other, otherImage) = await StartInPartitionAsync(owner, home);
                     observedActor = otherImage.Actor.Id;
                     var running = (await reads.GetAsync(scope, root, token))!.Selection!;
-                    Require(await admission.OperateAsync(scope.Tenant, root, "cohort-fault", Kinds.Terminate, running, null, null, token) is
+                    Require(await admission.OperateAsync(scope.Tenant, root, "withheld-fault", Kinds.Terminate, running, null, null, token) is
                         { Outcome: Contract.AdmissionOutcome.Accepted }, "a running control reaches the actor with authored withholding");
                     await DriveAsync(owner, root, row => row is { Revision: 2, Status: InstanceStatus.Faulted });
-                    Require(await admission.SendAsync(scope.Tenant, root, "cohort-arrival", "cohort-arrival", payload, null, null, token) is
+                    Require(await admission.SendAsync(scope.Tenant, root, "withheld-arrival", "withheld-arrival", payload, null, null, token) is
                         { Outcome: Contract.AdmissionOutcome.Accepted }, "the Park admits an ordinary arrival while authors still withhold");
                     var kept = await DriveAsync(owner, root, row => row is { Revision: 3, Status: InstanceStatus.Faulted });
                     var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
@@ -412,9 +409,9 @@ internal static partial class SqliteHostLifetimeChecks
                         Require(await admission.OperateAsync(scope.Tenant, other, $"observed-{index}", Kinds.Terminate, otherSelection,
                             kept.AsOf + 120_000, null, token) is { Outcome: Contract.AdmissionOutcome.Accepted },
                             "an earlier scheduled control was admitted on another root in the partition");
-                    Require(await admission.OperateAsync(scope.Tenant, root, "cohort-stale", Kinds.Terminate, selection,
+                    Require(await admission.OperateAsync(scope.Tenant, root, "withheld-stale", Kinds.Terminate, selection,
                             kept.AsOf + 120_000, null, token) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
-                        await admission.OperateAsync(scope.Tenant, root, "cohort-recover", Kinds.Recover, selection, null, null, token) is
+                        await admission.OperateAsync(scope.Tenant, root, "withheld-recover", Kinds.Recover, selection, null, null, token) is
                             { Outcome: Contract.AdmissionOutcome.Accepted },
                         "both the future selected control and immediate Recover have stored receipts");
                     restored = await DriveAsync(owner, root, row => row is { Revision: >= 4, Status: InstanceStatus.Running, Suspended: false });
@@ -431,65 +428,15 @@ internal static partial class SqliteHostLifetimeChecks
                     UPDATE "elsa_engine_message" SET "Due" = 0, "Seen" = {epoch}
                     WHERE "Target" = {observedActor} AND "Kind" = {Kinds.Terminate} AND NOT "Done"
                     """, token);
-                var polls = cohortPlan.PlanReads;
                 var settled = await DriveAsync(replacement, root, row => row.Revision > restored.Revision &&
                     row is { Status: InstanceStatus.Running, Suspended: false });
-                Require(cohortPlan.PlanReads - polls <= 8,
-                    "observed predecessors stay outside the SQLite sampler before the selected control settles");
                 var journal = (await store.ReadJournalOfAsync(partition, settled.Actor.Id, 0, token)).Single(row => row.Revision == settled.Revision);
                 Require(replacement.Epoch > oldEpoch && replacement.Owns && executor.Order.Count == 0 &&
                     journal.Entries.Contains("\"Reason\":\"selection\"", StringComparison.Ordinal) &&
                     await db.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {settled.Actor.Id} AND "Kind" = 'cohort-arrival'
-                            AND NOT "Done" AND "KeptBy" IS NULL AND "ReleasedBy" = 1 AND "Payload" = {payload}) AS "Value"
-                        """).SingleAsync(token), "a cold owner settles the stale control with a negative due time and preserves the released arrival");
-                Require(cohortPlan.Plan.Any(step => step.Contains("IX_elsa_engine_message_CohortGroups", StringComparison.Ordinal) &&
-                    step.Contains("Partition=? AND Seen=? AND Due=? AND Seq>? AND Seq<?", StringComparison.Ordinal)),
-                    "the SQLite cohort sampler seeks waiting controls inside the sequence ceiling");
-                await CheckReusedSequencesAsync();
-
-                async Task CheckReusedSequencesAsync()
-                {
-                    var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
-                    const string operation = "control-after-recover";
-                    Require(epoch > 1 && await admission.OperateAsync(scope.Tenant, root, operation, Kinds.Terminate,
-                            selection, 0, null, token) is { Outcome: Contract.AdmissionOutcome.Accepted },
-                        "the replacement admits a fresh control on the authored-withheld root");
-                    await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "elsa_engine_message" SET "Seen" = {epoch - 1}
-                        WHERE "Target" = {settled.Actor.Id} AND "Kind" = {Kinds.Terminate} AND NOT "Done"
-                        """, token);
-                    await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "elsa_engine_message" SET "Seen" = {epoch}
-                        WHERE "Target" = {settled.Actor.Id} AND "Kind" = 'cohort-arrival' AND NOT "Done"
-                        """, token);
-                    await AddControlAsync(0);
-                    await AddControlAsync(1);
-                    var ceiling = await db.Messages.Where(row => row.Partition == partition).MaxAsync(row => row.Seq, token) + 128;
-                    await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Seq", "Due", "Seen", "Attempts", "Trial", "Done")
-                        VALUES ('old-settled-high', 0, {partition}, 'other-source', 'ordinary', {ceiling}, 0, 0, 0, 0, 1)
-                        """, token);
-
-                    var sampler = new EfStore(Open, postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
-                    await sampler.PrepareOwnerAsync(token);
-                    sampler.BindSqliteWorkerNode(executor.Withholds);
-                    Require((await sampler.PollAsync(partition, epoch, TimeSpan.Zero, 1, token)).Messages.Count == 0,
-                        "an earlier group fills the only header slot when the SQLite sampler freezes its ceiling");
-                    await db.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_message" WHERE "Id" = 'old-settled-high'""", token);
-                    await AddControlAsync(2);
-                    Require(await db.Messages.Where(row => row.Partition == partition).MaxAsync(row => row.Seq, token) < ceiling,
-                        "a later SQLite admission reuses sequence space below the old ceiling");
-                    var next = await sampler.PollAsync(partition, epoch, TimeSpan.Zero, 1, token);
-                    Require(next.Messages is [{ Message: { Kind: Kinds.Terminate, Id: operation } }],
-                        "the next sequence pass offers the older control while recycled groups still fill the grouped path");
-
-                    Task<int> AddControlAsync(int index) => db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Partition", "Target", "Kind", "Seq", "Due", "Seen", "Attempts", "Trial", "Done")
-                        SELECT {"operator/recycled-" + index}, {InboxKey.FoundationOccurrenceScope}, {partition}, 'other-source',
-                            {Kinds.Terminate}, coalesce(max("Seq"), 0) + 1, -2, 0, 0, 0, 0 FROM "elsa_engine_message"
-                        """, token);
-                }
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {settled.Actor.Id} AND "Kind" = 'withheld-arrival'
+                            AND NOT "Done" AND "KeptBy" IS NULL AND "Payload" = {payload}) AS "Value"
+                        """).SingleAsync(token), "a cold owner settles the stale control with a negative due time and preserves the restored arrival");
 
                 async Task<(Contract.ActorRef Root, EfStore.RootImage Image)> StartInPartitionAsync(Worker owner, int home)
                 {
@@ -646,7 +593,7 @@ internal static partial class SqliteHostLifetimeChecks
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (!command.CommandText.Contains("\"ReleasedBy\" =", StringComparison.Ordinal)) return result;
+            if (!command.CommandText.Contains("\"KeepUntil\" = CASE", StringComparison.Ordinal)) return result;
             if (DelayRelease)
             {
                 DelayRelease = false;
@@ -746,7 +693,7 @@ internal static partial class SqliteHostLifetimeChecks
                 throw new InvalidOperationException("park arrival fixture fault");
             OrdinaryTurns += turn.Inbox.Count(message => message.Kind == "ordinary");
             HeldTurns += turn.Inbox.Count(message => message.Kind == "held");
-            Order.AddRange(turn.Inbox.Select(message => message.Kind).Where(kind => kind is "ordinary" or "held" or "cohort-arrival"));
+            Order.AddRange(turn.Inbox.Select(message => message.Kind).Where(kind => kind is "ordinary" or "held" or "withheld-arrival"));
             turn.State = """{"state":"last committed"}""";
             return default;
         }

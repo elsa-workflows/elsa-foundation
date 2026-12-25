@@ -37,14 +37,16 @@ internal static partial class SqliteHostLifetimeChecks
             var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
             await store.PrepareOwnerAsync(token);
             store.BindSqliteWorkerNode();
-            var polled = await store.PollAsync([new PartitionFence(0, 1, 0)], TimeSpan.Zero, 8, token);
+            var fence = (await store.TakeAsync([0], "reader", Defaults.Lease, token)).Taken.Single();
+            var polled = await store.PollAsync([fence], TimeSpan.Zero, 8, token);
             Require(polled.Messages.Count == 2 && polled.Messages.All(message => message.Message.FoundationRootBinding is not null),
                 "the owned-set poll discovers both exact creator envelopes");
             Require((await store.LoadAsync(polled.Messages.Select(message => message.Message.Target.Id).ToArray(), token)).Count == 0,
                 "admitted creators have no checkpoint before binding");
-            var stale = await store.CommitAsync(new(0, 1, 0, Defaults.Lease, false, [],
+            var stale = await store.CommitAsync(new(0, fence.Epoch - 1, fence.Position, Defaults.Lease, false, [],
                 polled.Messages.Select(message => message.Message.InboxKey).ToArray(), []), token);
             Require(!stale.Landed, "a stale fence refuses the mark of the admitted creator rows");
+            await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
             var actor = new FoundationLifetimeActor();
             await using var first = FoundationService(path, "first", actor, fenceInBatch, reason => throw new InvalidOperationException(reason));
             await first.StartAsync(token);

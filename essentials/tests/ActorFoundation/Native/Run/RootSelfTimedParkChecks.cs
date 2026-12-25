@@ -102,7 +102,7 @@ internal static class RootSelfTimedParkChecks
                 var running = await DriveAsync(successor, row => row.Status == InstanceStatus.Running);
                 var outsideKeep = await db.Database.SqlQuery<long>($"""
                     SELECT "KeepUntil" AS "Value" FROM "elsa_engine_message"
-                    WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'outside' AND "ReleasedBy" = 1
+                    WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'outside'
                     """).SingleAsync(token);
                 var commandKeep = await db.Database.SqlQuery<long>($"""
                     SELECT "Until" AS "Value" FROM "elsa_engine_operator_receipt" WHERE "Reference" = {root.Id}
@@ -110,7 +110,7 @@ internal static class RootSelfTimedParkChecks
                 Check(outsideKeep >= commandKeep + 30_000,
                     "Retry uses the shorter receipt for itself and the ordinary one-minute window for an unrelated restored delivery");
                 var restored = (await TimersAsync(parked.Actor.Id)).Single(timer => timer.Id == poison.Id);
-                Check(restored == poison with { Done = false, KeptBy = null, Released = 1 },
+                Check(restored == poison with { Done = false, KeptBy = null },
                     "the committed Retry restores the identical private timer ID, due time, and sequence");
                 await DriveAsync(successor, _ => probe.PoisonCalls == 2 && probe.Arrivals.Count == 2 && probe.Invocations == 2);
                 Check(probe.Arrivals.ToHashSet(StringComparer.Ordinal).SetEquals(["arrival", "outside"]),
@@ -143,18 +143,18 @@ internal static class RootSelfTimedParkChecks
                   released.Length == (rearm ? 4 : 2) &&
                   released.Any(row => row == before.Single(timer => !timer.Done)) &&
                   released.Any(row => row == before.Single(timer => timer.KeptBy == (short)ParkKeepReason.Arrived)
-                        with { Done = false, KeptBy = null, Released = 1 }) && probe.PoisonCalls == 1,
+                        with { Done = false, KeptBy = null }) && probe.PoisonCalls == 1,
                 "Recover restores the matured timer with its original sequence and due time, leaves the future timer and clears the poison");
             if (rearm)
-                Check(originals.All(original => released.Single(row => row.Id == original.Id) is { Done: false, KeptBy: null, Released: null } row &&
+                Check(originals.All(original => released.Single(row => row.Id == original.Id) is { Done: false, KeptBy: null } row &&
                             row.Due == original.Due && row.Seq > before.Max(timer => timer.Seq)),
-                    "Recover re-arms both exact keys at their saved due times using fresh sequences behind the released cohort");
+                    "Recover re-arms both exact keys at their saved due times behind everything that arrived before");
             var expectedArrivals = rearm ? 4 : 2;
             await DriveAsync(successor, _ => probe.Arrivals.Count == expectedArrivals && probe.Invocations == 2);
             if (rearm)
                 Check(probe.Arrivals.Take(2).ToHashSet(StringComparer.Ordinal).SetEquals(["arrival", "outside"]) &&
                       probe.Arrivals.Skip(2).SequenceEqual(["missing", "second"]),
-                    "the released cohort reaches the successor before either newly re-armed timer");
+                    "the restored arrivals reach the successor before either newly re-armed timer");
             probe.Release.TrySetResult();
             var finished = await DriveAsync(successor, row => row.Status == InstanceStatus.Finished);
             Check(probe.Arrivals.Count == expectedArrivals && probe.PoisonCalls == 1 && probe.Results == 1 &&
@@ -177,7 +177,7 @@ internal static class RootSelfTimedParkChecks
                     Mode: retry ? Contract.RecoverMode.Retry : Contract.RecoverMode.Resume)), selected, retry);
 
             Task<PhysicalTimer[]> TimersAsync(string actor) => db.Database.SqlQuery<PhysicalTimer>($"""
-                SELECT "Id", "Seq", "Due", "Done", "KeptBy", "ReleasedBy" AS "Released"
+                SELECT "Id", "Seq", "Due", "Done", "KeptBy"
                 FROM "elsa_engine_message" WHERE "Target" = {actor} AND "InboxScope" = {EfStore.RootSelfScope} ORDER BY "Seq"
                 """).ToArrayAsync(token);
 
@@ -207,7 +207,7 @@ internal static class RootSelfTimedParkChecks
         finally { directory?.Delete(recursive: true); }
     }
 
-    private sealed record PhysicalTimer(string Id, long Seq, long Due, bool Done, short? KeptBy, long? Released);
+    private sealed record PhysicalTimer(string Id, long Seq, long Due, bool Done, short? KeptBy);
 
     private sealed class Probe(bool rearm) : Contract.IActorType
     {

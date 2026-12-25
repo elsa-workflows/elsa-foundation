@@ -1,15 +1,11 @@
-using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using static Kernel.EntityFramework.EfStore;
 
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The database operations of the root worker for one engine (#6350 step 3): resolving the roots a batch names, marking the
-/// inputs a turn has seen, reading an ended root's terminal revision and settling its inputs, and reading a root's pending
-/// creator, and the owner poll's and due backlog's engine fragments. A member owns one operation's statements, parameters and
-/// result reading. The PostgreSQL ended-root settle is the one every engine takes for a root without children
-/// (EfStore.RootWorker.cs).
+/// What an owner reads and marks in one database: the workflows that a batch names, the messages that a turn has seen, the message that starts a
+/// workflow, and the number of live nodes.
 /// </summary>
 internal abstract class RootWorkerStatements
 {
@@ -57,32 +53,10 @@ internal abstract class RootWorkerStatements
     /// engine without a node table.
     /// </summary>
     internal abstract Task<int> CountLiveNodesAsync(KernelDb db, CancellationToken token);
-
-    /// <summary>The poll's database time in milliseconds, taken at the statement's start where the engine can.</summary>
-    internal abstract string PollClock { get; }
-
-    /// <summary>
-    /// The database time in whole milliseconds, taken at the statement's start where the engine can: the due backlog's cutoff,
-    /// and the poll's clock on a store that compares it with whole-millisecond times.
-    /// </summary>
-    internal abstract string StatementClock { get; }
-
-    /// <summary>
-    /// The poll over an owned partition set, with the partitions and their epochs in parameters {0} and {1}, the horizon in {2}
-    /// and the page limit in {3}: <paramref name="columns"/> of <paramref name="messages"/> filtered by <paramref name="inputs"/>,
-    /// at <paramref name="clock"/>, read back as <paramref name="pageColumns"/>.
-    /// </summary>
-    internal abstract string SetPoll(string clock, string messages, string inputs, string columns, string pageColumns);
-
-    /// <summary>A predicate that <c>p."Id"</c> is one of the partition ids in the parameter <paramref name="ids"/>.</summary>
-    internal abstract string PartitionIn(string ids);
-
-    /// <summary>The parameter value of the partition ids <paramref name="ids"/> that <see cref="PartitionIn"/> reads.</summary>
-    internal abstract object PartitionIds(int[] ids);
 }
 
-/// <summary>The PostgreSQL root worker statements: array parameters and a share lock.</summary>
-internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatements
+/// <summary>The PostgreSQL root worker statements: array parameters.</summary>
+internal sealed class PostgresRootWorkerStatements : RootWorkerStatements
 {
     internal static readonly PostgresRootWorkerStatements Instance = new();
 
@@ -144,22 +118,9 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
             SELECT CAST(count(*) AS integer) AS "Value" FROM "elsa_engine_node"
             WHERE "LeaseUntil" >= floor(extract(epoch from statement_timestamp()) * 1000)::bigint
             """).SingleAsync(token);
-
-    // The poll's clock on PostgreSQL: the statement's start, which the planner may evaluate while it plans. Under the
-    // volatile clock_timestamp() it cannot, and takes a third of the not-done rows as due: the estimate then grows with
-    // every waiting timer, and past jit_above_cost each poll is JIT-compiled (#6485), while it reads only due rows. The
-    // worker takes the poll's time as a lower bound of the database's (Observe), which the statement's start is.
-    internal override string PollClock => "(extract(epoch from statement_timestamp()) * 1000)::bigint";
-
-    // A statement-stable cutoff lets PostgreSQL seek on Due as well as Partition.
-    internal override string StatementClock => "floor(extract(epoch from statement_timestamp()) * 1000)::bigint";
-
-    internal override string PartitionIn(string ids) => $"""p."Id" = ANY({ids})""";
-
-    internal override object PartitionIds(int[] ids) => ids;
 }
 
-/// <summary>The SQLite root worker statements: JSON list parameters and the shipped terminal read without a lock.</summary>
+/// <summary>The SQLite root worker statements: JSON list parameters.</summary>
 internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
 {
     internal static readonly SqliteRootWorkerStatements Instance = new();
@@ -200,15 +161,4 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
 
     // The SQLite runtime runs one node.
     internal override Task<int> CountLiveNodesAsync(KernelDb db, CancellationToken token) => Task.FromResult(1);
-
-    internal override string PollClock => SqliteCommitDialect.MillisecondClock;
-
-    internal override string StatementClock => SqliteCommitDialect.MillisecondClock;
-
-    internal override string SetPoll(string clock, string messages, string inputs, string columns, string pageColumns) =>
-        throw new NotSupportedException("The set poll requires PostgreSQL.");
-
-    internal override string PartitionIn(string ids) => $"""p."Id" IN (SELECT value FROM json_each({ids}))""";
-
-    internal override object PartitionIds(int[] ids) => Json.Write(ids);
 }

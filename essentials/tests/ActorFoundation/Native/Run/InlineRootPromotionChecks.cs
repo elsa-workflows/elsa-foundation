@@ -841,7 +841,7 @@ internal static class InlineRootPromotionChecks
                         var inbox = await db.Database.SqlQuery<string>($"""
                             SELECT "Kind" || ':' || "InboxScope" || ':' || "Done" || ':' ||
                                 coalesce(CAST("KeptBy" AS text), '') || ':' ||
-                                coalesce(CAST("ReleasedBy" AS text), '') || ':' || "Seen" || ':' || "Attempts" AS "Value"
+                                "Seen" || ':' || "Attempts" AS "Value"
                             FROM "elsa_engine_message" WHERE "Target" = {initial.Actor.Id} ORDER BY "Seq"
                             """).ToArrayAsync(token);
                         throw new InvalidOperationException($"The combined retry has status {current?.Status}, revision {current?.Revision}, " +
