@@ -135,7 +135,7 @@ internal sealed class WorkflowRuntimeWeaverTestHost : IDisposable
             var other => new(other, null, null)
         };
         return new(new(request.WorkflowExecutionId, "artifact-1", Hash, "definition-1", "version-1", "1.0.0", status, null, "Production", !inProgress,
-                at, at, at, inProgress ? null : at, null, activities, incidents, incidents, incidents, "published-1", "publication-1"),
+                at, at, at, inProgress ? null : at, null, activities, incidents, incidents > 0, "published-1", "publication-1"),
             recorded, new(summaries.Take(request.ActivityPageSize).ToArray(), activities, activities > request.ActivityPageSize ? "next" : null), selection,
             canInspectValues, canInspectValues && canResolveValues, "Durable", "activity-level", ReadAt);
     }
