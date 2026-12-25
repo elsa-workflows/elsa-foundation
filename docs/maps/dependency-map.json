@@ -26624,11 +26624,6 @@
         },
         {
           "type": "external",
-          "id": "Microsoft.Extensions.Logging.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "external",
           "id": "Microsoft.Extensions.Options",
           "version": "10.0.10"
         },
@@ -26753,11 +26748,6 @@
         {
           "type": "external",
           "id": "Microsoft.AspNetCore.Http",
-          "version": "2.3.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.AspNetCore.Routing",
           "version": "2.3.10"
         },
         {
