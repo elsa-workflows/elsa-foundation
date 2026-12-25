@@ -8,17 +8,20 @@ interface Secret { id: string; name: string; status: string }
 const secrets: Secret[] = [{ id: "1", name: "smtp", status: "Active" }, { id: "2", name: "stripe", status: "Expired" }];
 
 let unmount: (() => void) | null = null;
+let update: (props: Partial<StudioCollectionPageProps<Secret>>) => void;
 afterEach(() => { unmount?.(); unmount = null; });
 
 function render(props: Partial<StudioCollectionPageProps<Secret>>) {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   unmount = () => { flushSync(() => root.unmount()); host.remove(); };
-  flushSync(() => root.render(<StudioCollectionPage<Secret> title="Secrets" resource={{ singular: "secret", plural: "secrets" }}
+  update = next => render({ ...props, ...next });
+  const render = (props: Partial<StudioCollectionPageProps<Secret>>) => flushSync(() => root.render(<StudioCollectionPage<Secret> title="Secrets" resource={{ singular: "secret", plural: "secrets" }}
     items={[]} getKey={secret => secret.id} loading={false} onRefresh={() => {}}
     empty={{ icon: null, description: "Store a password once." }}
     columns={[{ id: "name", header: "Name", render: secret => secret.name }, { id: "status", header: "Status", kind: "status", render: secret => secret.status }]}
     {...props} />));
+  render(props);
   return host;
 }
 const buttons = (host: HTMLElement, name: string) => [...host.querySelectorAll("button")].filter(button => button.textContent === name);
@@ -32,9 +35,55 @@ describe("StudioCollectionPage", () => {
     expect(host.textContent).toContain("2 secrets");
   });
 
+  it("clears the search and every filter when they match nothing", () => {
+    const search = { value: "s", onChange: vi.fn() };
+    const status = { label: "Status", value: "Revoked", options: [{ value: "Revoked", label: "Revoked" }], onChange: vi.fn() };
+    const host = render({ search, filters: [status] });
+    expect(host.textContent).toContain("No secrets match your filters");
+    buttons(host, "Clear filters")[0].click();
+    expect(search.onChange).toHaveBeenCalledWith("");
+    expect(status.onChange).toHaveBeenCalledWith("");
+  });
+
+  it("names each row's menu after its item and keeps it apart from opening the item", () => {
+    const onOpen = vi.fn();
+    const host = render({ items: secrets, onOpen, rowActions: { getLabel: secret => secret.name, getItems: () => [{ id: "test", label: "Test", onSelect() {} }] } });
+    host.querySelector<HTMLElement>("[aria-label='Actions for stripe']")!.click();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
   it("says when the server returned only the first items", () => {
     expect(render({ items: secrets, truncated: true, search: { value: "s", onChange() {} } }).textContent)
       .toContain("First 2 secrets. Search to find others.");
+  });
+
+  it("counts against the total until every part is loaded, and moves on to the first new row", () => {
+    const onLoadMore = vi.fn();
+    const host = render({ items: secrets, onOpen() {}, paging: { totalCount: 3, onLoadMore } });
+    expect(host.querySelector("footer")?.textContent).toContain("2 of 3 secrets");
+    buttons(host, "Load more")[0].focus();
+    buttons(host, "Load more")[0].click();
+    expect(onLoadMore).toHaveBeenCalledOnce();
+    update({ paging: { totalCount: 3, onLoadMore, loadingMore: true } });
+    update({ items: [...secrets, { id: "3", name: "s3", status: "Active" }], paging: { totalCount: 3 } });
+    expect(host.querySelector("footer")?.textContent).toBe("3 secrets");
+    expect(document.activeElement).toBe(host.querySelectorAll("tbody tr")[2]);
+  });
+
+  it("keeps focus in the page when Try again disappears, unless the user moved on", () => {
+    const search = { value: "", onChange() {} };
+    const host = render({ search, error: "The server is not reachable." });
+    const retry = () => { buttons(host, "Try again")[0].focus(); buttons(host, "Try again")[0].click(); update({ loading: true, error: null }); };
+    retry();
+    update({ error: "Still not reachable." });
+    expect(document.activeElement).toBe(buttons(host, "Try again")[0]);
+    retry();
+    host.querySelector("input")!.focus();
+    update({ error: "Still not reachable." });
+    expect(document.activeElement).toBe(host.querySelector("input"));
+    retry();
+    update({ items: secrets, error: null });
+    expect(document.activeElement?.querySelector("table")).not.toBeNull();
   });
 
   it("keeps the title, search and columns while the first load runs", () => {

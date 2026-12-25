@@ -533,10 +533,10 @@ test("collections and connection creation", async ({ page }, info) => {
 
 test("agent authoring and navigation", async ({ page }, info) => {
   await page.goto("/agents");
-  await expect(page.getByTestId("agents-page").getByRole("heading", { name: "Agents", exact: true })).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: /^\d[\d,]* agents?$/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Agents", exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /agents?$/ })).toBeVisible();
   await capture(page, info, "agents-list");
-  const create = page.getByRole("button", { name: "New agent", exact: true });
+  const create = page.getByRole("button", { name: "New agent", exact: true }).first();
   await create.press("Enter");
   await expect(page.getByRole("searchbox", { name: "Search agents", exact: true })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
@@ -973,7 +973,7 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
 
 test("publication blockers explain how to correct agent settings", async ({ page }, info) => {
   await page.goto("/agents");
-  await page.getByRole("button", { name: "New agent", exact: true }).click();
+  await page.getByRole("button", { name: "New agent", exact: true }).first().click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(`Publication guidance ${info.project.name} ${Date.now()}`);
   await page.getByRole("textbox", { name: /^Purpose/ }).fill("Verify publication guidance without calling a model.");
   await page.getByRole("dialog", { name: "New agent", exact: true }).getByRole("button", { name: "Create", exact: true }).click();

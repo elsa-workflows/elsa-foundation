@@ -77,29 +77,6 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.agent-row-name,
-.agent-row-authority {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.agent-row-name small,
-.agent-row-authority small {
-  color: var(--studio-text-muted);
-  overflow-wrap: anywhere;
-}
-.agent-row-version {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--studio-space-1, 4px);
-  align-items: center;
-  min-width: 0;
-}
-.agent-row-version small { color: var(--studio-text-muted); }
-.agent-collection-count {
-  margin: 0;
-  color: var(--studio-text-muted);
-}
 
 /* Lead with the task and connection; keep optional invocation controls together. */
 .agent-editor { padding: var(--studio-space-4); }

@@ -64,7 +64,7 @@ const initialEditorSecret: SecretMetadata = {
   storeName: "encrypted",
   scope: "Integration:CRM",
   tags: ["browser-fixture", "metadata-only"],
-  status: "Active",
+  status: "active",
   currentVersion: 2,
   createdAt: "2026-10-01T12:00:00Z",
   updatedAt: "2026-10-17T12:00:00Z",
@@ -80,7 +80,7 @@ const laterInventorySecret: SecretMetadata = {
   storeName: "encrypted",
   scope: "Integration:Later",
   tags: ["browser-fixture", "metadata-only"],
-  status: "Active",
+  status: "active",
   currentVersion: 1,
   createdAt: "2026-10-01T12:00:00Z",
   updatedAt: "2026-10-17T12:00:00Z",
@@ -88,7 +88,9 @@ const laterInventorySecret: SecretMetadata = {
 };
 
 function inventoryResults(url: string): SecretMetadata[] {
-  const search = new URLSearchParams(url.split("?")[1] ?? "").get("search")?.trim() ?? "";
+  const query = new URLSearchParams(url.split("?")[1] ?? "");
+  const search = query.get("search") ?? "";
+  if (!search && query.get("page") === "1") return [laterInventorySecret];
   if (!search) {
     return Array.from({ length: 100 }, (_, index) => ({
       id: `fixture-inventory-${index + 1}`,
@@ -99,7 +101,7 @@ function inventoryResults(url: string): SecretMetadata[] {
       storeName: "encrypted",
       scope: `Scope:${index + 1}`,
       tags: ["browser-fixture", "metadata-only"],
-      status: "Active",
+      status: "active",
       currentVersion: 1,
       createdAt: "2026-10-01T12:00:00Z",
       updatedAt: "2026-10-17T12:00:00Z",
@@ -193,7 +195,7 @@ function Fixture() {
           storeName: request.storeName,
           scope: request.scope ?? null,
           tags: request.tags ?? [],
-          status: "Active",
+          status: "active",
           createdAt: "2026-10-18T12:00:00Z"
         };
 

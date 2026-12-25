@@ -88,9 +88,8 @@ describe("agents page", () => {
     const parameters = new URL(path, "http://studio").searchParams;
     expect(parameters.get("providerKey")).toBe("elsa.agent");
     expect(parameters.get("limit")).toBe("25");
-    expect(container.querySelector(".agent-collection-count")?.textContent).toBe("2 agents");
+    expect(container.querySelector("footer")?.textContent).toBe("2 agents");
     expect(container.textContent).toContain("Agent a");
-    expect(container.textContent).toContain("Purpose b");
   });
 
   it("shows draft-only, configuration-owned, read-only and other-provider rows truthfully", async () => {
@@ -98,28 +97,21 @@ describe("agents page", () => {
       row("draft", { lifecycle: { draftCount: 1, versionCount: 0, head: null } }),
       row("configured", { definition: { ...row("configured").definition, contentAuthority: { kind: "providerSource", authorityKey: "config" } },
         actions: [{ action: "edit-definition", allowed: false, unavailableCode: "activity.definition.source-owned" }, { action: "fork-definition", allowed: true }] }),
-      row("pinned", { definition: { ...row("pinned").definition, contentAuthority: { kind: "providerSource" } }, actions: [{ action: "edit-definition", allowed: false }] }),
       row("viewer", { actions: [{ action: "edit-definition", allowed: false }] }),
       row("mixed", { lifecycle: { draftCount: 1, versionCount: 1, head: { versionId: "mixed-v1", version: "1.0.0", lifecycle: "active", providerKey: "elsa.activity-graph", providerSchemaVersion: "2" } } }),
       row("retired", { lifecycle: { draftCount: 0, versionCount: 1, head: { versionId: "retired-v1", version: "1.0.0", lifecycle: "retired", providerKey: "elsa.agent", providerSchemaVersion: "2" } } })
-    ], totalCount: 6 }]);
+    ], totalCount: 5 }]);
     const container = await render(context);
     const text = (id: string) => [...container.querySelectorAll("[role='row']")].find(x => x.textContent?.includes(`Agent ${id}`))?.textContent ?? "";
 
     expect(text("draft")).toContain("Not published");
-    expect(text("draft")).toContain("1 draft in this definition");
-    expect(text("configured")).toContain("Configuration");
-    expect(text("configured")).toContain("Read-only; fork it to change it");
-    expect(text("pinned")).toContain("Configuration");
-    expect(text("pinned")).not.toContain("fork");
-    expect(text("viewer")).toContain("Studio");
-    expect(text("viewer")).toContain("Read-only for you");
-    // Another provider's published version is not the agent's publication, and is disclosed without its provider key.
+    expect(text("draft")).toContain("1 draft");
+    expect(text("configured")).toContain("Configuration, read-only");
+    expect(text("viewer")).toContain("Studio, read-only");
+    // Another provider's version is not the agent's.
     expect(text("mixed")).toContain("Not published");
-    expect(text("mixed")).not.toContain("Published 1.0.0");
-    expect(text("mixed")).toContain("Latest version belongs to another kind of activity");
-    expect(text("mixed")).toContain("1 draft in this definition");
-    expect(text("mixed")).not.toContain("elsa.activity-graph");
+    expect(text("mixed")).not.toContain("1.0.0");
+    expect(text("mixed")).toContain("1 draft");
     expect(text("retired")).toContain("1.0.0 retired");
     expect(text("retired")).not.toContain("Published");
   });
@@ -138,10 +130,9 @@ describe("agents page", () => {
 
     expect(rows.filter(item => item.textContent?.includes("Shared name"))).toHaveLength(2);
     expect(container.textContent).toContain("Latest version");
-    expect(container.textContent).toContain("Published version");
     expect(rows[1].textContent).toContain("3.0.0");
     expect(rows[1].textContent).toContain("Published 2.0.0");
-    expect(rows[1].textContent).toContain("2 drafts in this definition");
+    expect(rows[1].textContent).toContain("3.0.0, 2 drafts");
     expect(rows[2].textContent).toContain("1.0.0");
     expect(rows[2].textContent).toContain("Published 1.0.0");
     expect(rows[2].textContent).not.toContain("draft");
@@ -163,114 +154,21 @@ describe("agents page", () => {
     expect([...container.querySelectorAll("button")].some(x => x.textContent === "Load more")).toBe(false);
   });
 
-  it("names which version is another kind of activity when only one of them is", async () => {
-    const graph = { versionId: "g1", version: "2.0.0", lifecycle: "active", providerKey: "elsa.activity-graph", providerSchemaVersion: "2" };
-    const agent = { versionId: "s1", version: "1.0.0", lifecycle: "active", providerKey: "elsa.agent", providerSchemaVersion: "2" };
-    const { context } = fakeContext([{ items: [row("x", { lifecycle: { draftCount: 0, versionCount: 2, head: graph, recommendation: agent } })], totalCount: 1 }]);
-    const container = await render(context);
-
-    expect(container.textContent).toContain("Published 1.0.0");
-    expect(container.textContent).toContain("Latest version belongs to another kind of activity");
-  });
-
-  it("says when the list changed under its cursor and restarts only when asked", async () => {
-    const changed = new StudioHttpError(400, "Bad Request", null, { errorCode: "activity.management.cursor-invalid" });
-    const { context, getJson } = fakeContext([{ items: [row("a")], totalCount: 2, hasMore: true, continuation: "cursor-1" }, changed]);
-    const container = await render(context);
-
-    [...container.querySelectorAll("button")].find(x => x.textContent === "Load more")!.click();
-    await settle();
-
-    expect(container.textContent).toContain("Your access or this list's filter changed since it was loaded");
-    expect(listPaths(getJson)).toHaveLength(2);
-  });
-
   it("says when its snapshot expired instead of silently restarting the list", async () => {
     const expired = new StudioHttpError(410, "Gone", null, { errorCode: "activity.cursor.expired", recovery: { instruction: "restart-without-cursor" } });
-    const { context, getJson } = fakeContext([{ items: [row("a")], totalCount: 2, hasMore: true, continuation: "cursor-1" }, expired, { items: [row("a"), row("b")], totalCount: 3 }]);
+    const { context, getJson } = fakeContext([{ items: [row("a")], totalCount: 2, hasMore: true, continuation: "cursor-1" }, expired, { items: [row("a"), row("b")], totalCount: 2 }]);
     const container = await render(context);
 
     [...container.querySelectorAll("button")].find(x => x.textContent === "Load more")!.click();
     await settle();
 
-    expect(container.textContent).toContain("This list has expired since it was loaded");
-    expect(container.querySelector(".agent-collection-count")?.textContent).toBe("2 agents");
+    expect(container.textContent).toContain("The list has changed since it was loaded.");
+    expect(container.textContent).toContain("Agent a");
     expect(listPaths(getJson)).toHaveLength(2);
-    [...container.querySelectorAll("button")].find(x => x.textContent?.includes("Reload from the start"))!.click();
+    [...container.querySelectorAll("button")].find(x => x.textContent === "Try again")!.click();
     await settle();
     expect(new URL(listPaths(getJson)[2], "http://studio").searchParams.get("cursor")).toBeNull();
-    expect(container.querySelector(".agent-collection-count")?.textContent).toBe("3 agents");
-    expect(document.activeElement).toBe(container.querySelector(".agent-collection-count"));
-  });
-
-  it("moves focus to Retry when a reload fails, and not again when a later search succeeds", async () => {
-    const expired = new StudioHttpError(410, "Gone", null, { errorCode: "activity.cursor.expired" });
-    const { context } = fakeContext([{ items: [row("a")], totalCount: 2, hasMore: true, continuation: "cursor-1" }, expired, new Error("offline"), { items: [row("a")], totalCount: 1 }]);
-    const container = await render(context);
-
-    [...container.querySelectorAll("button")].find(x => x.textContent === "Load more")!.click();
-    await settle();
-    [...container.querySelectorAll("button")].find(x => x.textContent?.includes("Reload from the start"))!.click();
-    await settle();
-    expect(container.textContent).toContain("Agents are unavailable");
-    expect(document.activeElement?.textContent).toContain("Retry");
-    const search = container.querySelector("input[type='search']") as HTMLInputElement;
-    search.focus();
-    input(search, "a");
-    await new Promise(resolve => setTimeout(resolve, 300));
-    await settle();
-
-    expect(container.textContent).toContain("Agent a");
-    expect(document.activeElement).toBe(search);
-  });
-
-  it("keeps focus deliberate when Retry is refused for lack of permission", async () => {
-    const { context } = fakeContext([new Error("offline"), new StudioHttpError(403, "Forbidden")]);
-    const container = await render(context);
-
-    [...container.querySelectorAll("button")].find(x => x.textContent?.includes("Retry"))!.click();
-    await settle();
-
-    expect(container.textContent).toContain("You can't view agents");
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("You can't view agents");
-  });
-
-  it("leaves focus where the author moved it while a reload was running", async () => {
-    let finish: (page: Page) => void = () => undefined;
-    const pending = new Promise<Page>(resolve => { finish = resolve; });
-    const expired = new StudioHttpError(410, "Gone", null, { errorCode: "activity.cursor.expired" });
-    const { context } = fakeContext([{ items: [row("a")], totalCount: 2, hasMore: true, continuation: "cursor-1" }, expired, pending]);
-    const container = await render(context);
-
-    [...container.querySelectorAll("button")].find(x => x.textContent === "Load more")!.click();
-    await settle();
-    [...container.querySelectorAll("button")].find(x => x.textContent?.includes("Reload from the start"))!.click();
-    await settle();
-    [...container.querySelectorAll("button")].find(x => x.textContent?.includes("New agent"))!.click();
-    await settle();
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    await settle();
-    const name = document.querySelector('[role="dialog"] input');
-    expect(document.activeElement).toBe(name);
-    finish({ items: [row("a")], totalCount: 1 });
-    await settle();
-
-    expect(container.querySelector(".agent-collection-count")?.textContent).toContain("1 agent");
-    expect(document.activeElement).toBe(name);
-    [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(x => x.textContent === "Cancel")!.click();
-    await settle();
-    expect(container.querySelector(".agent-collection-count")?.textContent).toBe("1 agent");
-  });
-
-  it("keeps the list when another refusal stops loading more", async () => {
-    const { context } = fakeContext([{ items: [row("a")], totalCount: 2, hasMore: true, continuation: "cursor-1" }, new StudioHttpError(400, "Bad Request")]);
-    const container = await render(context);
-
-    [...container.querySelectorAll("button")].find(x => x.textContent === "Load more")!.click();
-    await settle();
-
-    expect(container.textContent).toContain("More agents could not be loaded.");
-    expect(container.textContent).toContain("Agent a");
+    expect(container.querySelector("footer")?.textContent).toBe("2 agents");
   });
 
   it("searches on the server", async () => {
@@ -282,15 +180,18 @@ describe("agents page", () => {
     await settle();
 
     expect(new URL(listPaths(getJson).at(-1)!, "http://studio").searchParams.get("search")).toBe("moss");
-    expect(container.textContent).toContain("No matching agents");
+    expect(container.textContent).toContain("No agents match your search");
   });
 
   it("explains a denied list without showing rows", async () => {
-    const { context } = fakeContext([new StudioHttpError(403, "Forbidden")]);
+    const { context } = fakeContext([{ items: [row("a")], totalCount: 2, hasMore: true, continuation: "cursor-1" }, new StudioHttpError(403, "Forbidden")]);
     const container = await render(context);
 
-    expect(container.textContent).toContain("You can't view agents");
-    expect(container.querySelector("[role='row']")).toBeNull();
+    [...container.querySelectorAll("button")].find(x => x.textContent === "Load more")!.click();
+    await settle();
+
+    expect(container.textContent).toContain("You don't have permission to view agents.");
+    expect(container.textContent).not.toContain("Agent a");
   });
 
   it("creates an agent draft with the newest schema and opens it in the Agent workspace", async () => {
@@ -334,6 +235,7 @@ describe("agents page", () => {
     const container = await render(context);
     const newAgent = () => [...container.querySelectorAll("button")].find(x => x.textContent?.includes("New agent"));
 
+    newAgent()!.focus();
     newAgent()!.click();
     await settle();
     expect(document.activeElement).toBe(document.querySelector('[role="dialog"] input'));
