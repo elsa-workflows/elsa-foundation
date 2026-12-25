@@ -28,7 +28,7 @@
   <ItemGroup>
     <!--
       Built, never referenced: the tool is run the real way, as a separate `dotnet exec` process against a
-      built host's output, the same pattern tests/essentials/Cli/Tests/DotnetElsa.cs uses, so nothing from either
+      built host's output, the same pattern essentials/tests/Cli/Tests/DotnetElsa.cs uses, so nothing from either
       project is loaded into this test process.
     -->
     <ProjectReference Include="..\..\..\..\..\src\Cli\Elsa.Cli\Elsa.Cli.csproj" ReferenceOutputAssembly="false" />
