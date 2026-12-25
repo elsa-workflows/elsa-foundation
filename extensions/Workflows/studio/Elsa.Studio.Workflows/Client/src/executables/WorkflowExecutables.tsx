@@ -134,8 +134,8 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
         await list.refetch();
         if (canNotify()) getNotifications().notify({ level: "success", title: `Unpublished ${nameOf(definitionId)} · ${slot.slotName}` });
       }} /> : null}
-    {run.pending ? <WorkflowRunInputDialog inputs={run.pending.inputs} returnFocusTo={run.pending.opener} editors={runInputEditors}
-      onSubmit={values => { void run.confirm(values); }} onCancel={run.cancel} /> : null}
+    {run.pending ? <WorkflowRunInputDialog inputs={run.pending.inputs} requiresCorrelationId={run.pending.requiresCorrelationId} returnFocusTo={run.pending.opener} editors={runInputEditors}
+      onSubmit={(values, correlationId) => { void run.confirm(values, correlationId); }} onCancel={run.cancel} /> : null}
   </>;
 }
 

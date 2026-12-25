@@ -65,7 +65,7 @@ Pass the correlation id in the body of the Execute request. A strategy that need
 
 In C#, pass it to `RunAsync`, which throws when it is missing.
 
-**Run** in Studio has no field for it, so start such a workflow through the API or with an event.
+Studio asks for it when you run such a workflow.
 
 An event passes on the correlation id that it was published with. One without a correlation id does not start a workflow whose strategy needs one. A dispatched workflow has the correlation id set on **Dispatch Workflow**, or else that of its parent. Without either, its run ends as faulted.
 
@@ -102,7 +102,7 @@ Register it on every host:
 services.AddSingleton<IWorkflowActivationStrategy, CustomerStrategy>();
 ```
 
-In an app that embeds Elsa, call `AddActivationStrategy<CustomerStrategy>()` in `AddElsa` instead. Without it, the app does not start. A workflow in C# sets the alias: `workflow.ActivationStrategy = "Acme.Customer";`.
+In an app that embeds Elsa, call `AddActivationStrategy<CustomerStrategy>()` in `AddElsa` instead. Without it, an app with a workflow that uses the strategy does not start. A workflow in C# sets the alias: `workflow.ActivationStrategy = "Acme.Customer";`.
 
 A server without the strategy does not serve the workflows that use it, and logs which ones. A Timer or Cron that is already set keeps its strategy, whichever host runs it.
 

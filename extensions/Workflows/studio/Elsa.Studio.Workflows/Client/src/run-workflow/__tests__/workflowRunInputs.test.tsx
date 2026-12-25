@@ -620,6 +620,22 @@ describe("workflow run inputs", () => {
     expect(onSubmit).toHaveBeenCalledWith({ Greeting: "Hello", Attempts: 3 });
   });
 
+  it("requires a correlation ID when the caller asks for one", () => {
+    const onSubmit = vi.fn();
+    const container = render(
+      <WorkflowRunInputDialog inputs={[]} requiresCorrelationId onSubmit={onSubmit} onCancel={vi.fn()} />
+    );
+
+    fill(container.querySelector("input"), "  ");
+    submit(container);
+    expect(container.textContent).toContain("Correlation ID is required.");
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fill(container.querySelector("input"), " order-42 ");
+    submit(container);
+    expect(onSubmit).toHaveBeenCalledWith({}, "order-42");
+  });
+
   it("explains server defaults and allows an explicit empty-string override", () => {
     const onSubmit = vi.fn();
     const container = render(
