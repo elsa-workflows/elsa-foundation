@@ -28,7 +28,9 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
   const { pages, paging, ...secrets } = useStudioPagedCollection([...secretListKey(context), ...secretBrowseKeys.map(key => browse[key])], async cursor => {
     const page = Number(cursor ?? 0);
     const list = await listSecrets(context, browse, page).catch(cause => {
-      throw isDenied(cause) ? cause : new Error("Check your connection and try again.");
+      if (!isDenied(cause)) throw new Error("Check your connection and try again.");
+      setSeenScopes([]);
+      throw cause;
     });
     setSeenScopes(previous => [...new Set([...previous, ...list.items.flatMap(secret => secret.scope || [])])]);
     return { ...list, next: (page + 1) * secretPageSize < list.totalCount ? String(page + 1) : null };
@@ -59,7 +61,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     setBusyName(name);
     setError(null);
     try {
-      await rotateSecret(context, name, request);
+      lists.replace(await rotateSecret(context, name, request));
       announce("Secret rotated.");
       await lists.refresh();
     } finally {
@@ -110,7 +112,10 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     });
   }
 
-  const narrow = (key: keyof SecretBrowse) => (value: string) => setBrowse(previous => ({ ...previous, [key]: value }));
+  const narrow = (key: keyof SecretBrowse) => (value: string) => {
+    setError(null);
+    setBrowse(previous => ({ ...previous, [key]: value }));
+  };
   const editPath = (name: string) => secretPath(browse, { edit: name, locationHref: location.href });
   const openEditor = (name = "") => {
     if (tab?.isActive() !== false) window.history.replaceState(window.history.state, "", secretPath(browse, { focus: name, locationHref: location.href }));

@@ -315,6 +315,24 @@ describe("secrets page", () => {
     }
   });
 
+  it.each(["Revoke", "Delete"] as const)("does not show an answer from before %s while another filter loads", async action => {
+    let accepted = false;
+    let answerOldRead!: () => void;
+    const accept = vi.fn(async () => { accepted = true; return paymentSecret({ status: "revoked" }); });
+    const read = () => action === "Delete" && accepted ? [] : [paymentSecret({ status: accepted ? "revoked" : "active" })];
+    const { container, listRequests } = render({ postJson: accept, deleteJson: accept, getItems: url => {
+      const items = read();
+      return url.includes("typeName") && !accepted ? new Promise(resolve => { answerOldRead = () => resolve(items); }) : items;
+    } });
+    await waitForText(container, "Payments API");
+    selectValue(filter(container, "Type"), "text");
+    await waitFor(() => listRequests.length === 2);
+    await clickSecretAction(container, "payments.api", action);
+    await waitFor(() => listRequests.length === 3);
+    answerOldRead();
+    await waitFor(() => action === "Delete" ? !container.textContent?.includes("Payments API") : container.querySelector(".studio-status-chip")?.textContent === "Revoked");
+  });
+
   it("clears entered rotation material and visibility when the target secret changes", async () => {
     const { container } = render({ getItems: () => [paymentSecret(), secret({ id: "2", name: "other.api", displayName: "Other API" })] });
     await waitForText(container, "Other API");
@@ -515,13 +533,14 @@ describe("secrets page", () => {
     let denied = false;
     const { container } = render({ getItems: () => {
       if (denied) throw new StudioHttpError(403, "Forbidden");
-      return [paymentSecret()];
+      return [paymentSecret({ scope: "scope.A" })];
     } });
     await waitForText(container, "Payments API");
     denied = true;
     selectValue(filter(container, "Status"), "active");
     await waitForText(container, "You don't have permission to view this list.");
     expect(container.textContent).not.toContain("Payments API");
+    expect([...filter(container, "Scope").options].map(option => option.value)).toEqual([""]);
   });
 
   it("keeps an empty search distinct from an empty collection", async () => {

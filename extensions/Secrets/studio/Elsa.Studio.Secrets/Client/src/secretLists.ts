@@ -25,6 +25,10 @@ export function useSecretLists(context: StudioEndpointContext) {
       // Two pages can hold the same secret after another change shifted their boundaries; it still counts once.
       totalCount: page.totalCount - (list.some(item => item.name === name) ? 1 : 0)
     })),
-    refresh: () => client.invalidateQueries({ queryKey })
+    refresh: async () => {
+      // A first load that is still running may have read the state from before the change, and would not start again.
+      await client.cancelQueries({ queryKey });
+      await client.invalidateQueries({ queryKey });
+    }
   };
 }
