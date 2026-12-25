@@ -1,7 +1,7 @@
 import { StudioAlert, StudioLoadingStatus } from "@elsa-workflows/studio-ui";
 import { useExecutionFocusRequest } from "../runs/activities/executionFocus";
 import { LoaderCircle } from "lucide-react";
-import type { StudioEndpointContext, StudioExpressionEditorContribution, StudioBackendSession, StudioWorkflowRunRelatedLinkContribution } from "@elsa-workflows/studio-sdk";
+import type { StudioEndpointContext, StudioExpressionEditorContribution } from "@elsa-workflows/studio-sdk";
 import { findExecutableNodeFacts } from "../executables/executableGraph";
 import { resolveRuntimeActivityLabel } from "../runs/activities/runtimeActivityDisplay";
 import type { ActivityCatalogItem, ActivityExecutionStateSummary } from "../workflow-model/workflowTypes";
@@ -10,12 +10,10 @@ import { WorkflowActivityExecutionDetails } from "../runs/activities/WorkflowAct
 import type { EditorRunCanvas } from "./useEditorRunCanvas";
 import type { AttachedExecutionSelection } from "./useAttachedExecutionSelection";
 
-export function AttachedRunActivityInspector({ context, canvas, selection, activityId, ownerId, catalog, expressionEditors, backendSession, runRelatedLinks = [], observationRevision, onEnter }: {
+export function AttachedRunActivityInspector({ context, canvas, selection, activityId, ownerId, catalog, expressionEditors, observationRevision, onEnter }: {
   context: StudioEndpointContext; canvas: EditorRunCanvas; selection: AttachedExecutionSelection;
   activityId: string | null; ownerId: string | null; catalog: ActivityCatalogItem[];
   expressionEditors: StudioExpressionEditorContribution[];
-  backendSession?: StudioBackendSession;
-  runRelatedLinks?: StudioWorkflowRunRelatedLinkContribution[];
   observationRevision: number;
   onEnter(execution: ActivityExecutionStateSummary): void;
 }) {
@@ -69,7 +67,7 @@ export function AttachedRunActivityInspector({ context, canvas, selection, activ
           .then(ready => { if (ready) onEnter(entry.execution); });
       }}
       renderDetails={(value, navigation, children) => <WorkflowActivityExecutionDetails
-        compact context={context} backendSession={backendSession} runRelatedLinks={runRelatedLinks} activity={value} activityCatalog={catalog} executableNodeFacts={findExecutableNodeFacts(graph, value)}
+        compact context={context} activity={value} activityCatalog={catalog} executableNodeFacts={findExecutableNodeFacts(graph, value)}
         prepared={prepared?.observationRevision === observationRevision ? prepared : undefined}
         expressionEditors={expressionEditors} executionNavigation={navigation} childExecutions={children} refreshKey={canvas.refreshKey} />}
     /> : null}

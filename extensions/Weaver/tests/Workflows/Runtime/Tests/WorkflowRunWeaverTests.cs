@@ -434,11 +434,11 @@ public sealed class WorkflowRunWeaverTests
     }
 
     [Fact]
-    public async Task Hundreds_of_bookmarks_and_a_40_KB_exception_message_stay_under_the_budget_with_truncation_marked()
+    public async Task Many_incidents_and_a_40_KB_exception_message_stay_under_the_budget_with_truncation_marked()
     {
         using var host = new WorkflowRuntimeWeaverTestHost();
         var message = "System.InvalidOperationException: " + new string('m', 40 * 1024);
-        host.Runs.Read = request => Run(request, bookmarks: 600, incidents: 40, message: message, resultValue: new string('v', 40 * 1024), activities: 50);
+        host.Runs.Read = request => Run(request, incidents: 40, message: message, resultValue: new string('v', 40 * 1024), activities: 50);
         var session = await host.SessionAsync();
         var admitted = (await host.CollectRunAsync(session, RunReference())).Attachments;
 
@@ -449,8 +449,6 @@ public sealed class WorkflowRunWeaverTests
         Assert.True(data.GetRawText().Length <= WorkflowReadRunTool.ResultBudget);
         Assert.True(WorkflowReadRunTool.ResultBudget <= 24 * 1024, "The bound stays well under the host's 32 KiB check.");
         var selected = data.GetProperty("selectedActivity");
-        Assert.True(selected.GetProperty("bookmarksTruncated").GetBoolean());
-        Assert.Equal(600, selected.GetProperty("bookmarkCount").GetInt32());
         Assert.True(data.GetProperty("incidentsTruncated").GetBoolean());
         foreach (var incident in data.GetProperty("incidents").EnumerateArray())
         {

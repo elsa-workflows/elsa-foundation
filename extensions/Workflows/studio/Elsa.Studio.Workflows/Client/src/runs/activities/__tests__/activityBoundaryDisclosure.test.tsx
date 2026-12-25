@@ -82,7 +82,6 @@ const activity = (activityExecutionId: string, workflowExecutionId: string): Act
   branchId: null,
   iterationId: null,
   callStackDepth: null,
-  bookmarkIds: [],
   incidentIds: [],
   metadata: {}
 });
@@ -95,7 +94,6 @@ function boundaryInspection(activityExecutionId: string, workflowExecutionId: st
     lastCommittedAt: "2026-10-18T10:00:02Z",
     provenance: { metadata: {} },
     outcomeNames: [],
-    bookmarks: [],
     incidents: [],
     valueSnapshots: [],
     boundary: {

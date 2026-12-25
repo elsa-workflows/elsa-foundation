@@ -132,7 +132,6 @@ function item(
     scheduledAt: "2026-07-19T00:00:00Z",
     relativeDepth: 1,
     outcomeNames: [],
-    bookmarkCount: 0,
     incidentCount: 0,
     blockingIncidentCount: 0,
     metadata: {},

@@ -11,7 +11,6 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 internal static class KernelHistoryJournal
 {
     internal const string Policy = "kernel-activity-journal-v1";
-    internal const string Category = nameof(RuntimeHistoryEventCategory.ActivityLifecycle);
     private static readonly IReadOnlyDictionary<NativeJournalKind, string> EventNames = new Dictionary<NativeJournalKind, string>
     {
         [NativeJournalKind.Started] = "ActivityStarted",
@@ -27,11 +26,7 @@ internal static class KernelHistoryJournal
         long.TryParse(historyEventId.AsSpan(0, Math.Max(0, historyEventId.IndexOf(':'))), NumberStyles.None,
             CultureInfo.InvariantCulture, out var sequence) && sequence > 0 ? sequence : null;
 
-    internal static RuntimeHistoryEventView? Project(string run, long sequence, long revision, int ordinal, string entry, long recordedAt) =>
-        ReadObservation(run, sequence, revision, ordinal, entry, recordedAt) is { } observation
-            ? RuntimeHistoryEventView.From(observation) : null;
-
-    internal static RuntimeHistoryEvent? ReadObservation(string run, long sequence, long revision, int ordinal, string entry, long recordedAt)
+    internal static RuntimeHistoryEventView? Project(string run, long sequence, long revision, int ordinal, string entry, long recordedAt)
     {
         using var document = JsonDocument.Parse(entry);
         if (!NativeStructuralJournal.Read(document.RootElement, out var record)) return null;
@@ -41,34 +36,22 @@ internal static class KernelHistoryJournal
         var commit = RuntimeHistoryIdentity.CreateId(run, Policy, revision.ToString(CultureInfo.InvariantCulture));
         var position = sequence.ToString(CultureInfo.InvariantCulture);
         var eventId = $"{position}:{RuntimeHistoryIdentity.CreateId(commit, name, position)}";
-        IReadOnlyDictionary<string, string>? metadata = null;
+        var metadata = new Dictionary<string, string>(StringComparer.Ordinal);
         if (record is { Kind: NativeJournalKind.Completed, OutcomeNames: { } names })
         {
             // History metadata is bounded. Activity inspection reads the complete array from the journal.
             var encoded = JsonSerializer.Serialize(names);
-            if (encoded.Length <= 2048) metadata = new Dictionary<string, string>(StringComparer.Ordinal)
-                { ["history.outcomeNames"] = encoded };
+            if (encoded.Length <= 2048) metadata["history.outcomeNames"] = encoded;
         }
-        return new(eventId, run, sequence, RuntimeHistoryEventCategory.ActivityLifecycle, name,
-            DateTimeOffset.FromUnixTimeMilliseconds(record.At), record.Frame, record.Node, commit, metadata: metadata)
-        {
-            Authority = RuntimeHistoryAuthority.CommittedTransition,
-            RecordedAt = DateTimeOffset.FromUnixTimeMilliseconds(recordedAt),
-            CheckpointOrdinal = ordinal,
-            PhysicalCommitId = commit,
-            ParentActivityExecutionId = record.Parent,
-            OccurredAtKnown = true,
-            ActivityAncestryKnown = true
-        };
+        return new(eventId, run, sequence, name, DateTimeOffset.FromUnixTimeMilliseconds(record.At),
+            DateTimeOffset.FromUnixTimeMilliseconds(recordedAt), record.Frame!, record.Node!, record.Parent, commit, ordinal, metadata);
     }
 
     internal static bool Matches(RuntimeHistoryQuery query, RuntimeHistoryEventView item) =>
         (query.ActivityExecutionId is null || query.ActivityExecutionId == item.ActivityExecutionId ||
             query.IncludeDescendants && query.ActivityExecutionId == item.ParentActivityExecutionId) &&
-        query.BookmarkId is null &&
-        (query.Category is null or RuntimeHistoryEventCategory.ActivityLifecycle) &&
         (query.Name is null || query.Name == item.Name) &&
         (string.IsNullOrEmpty(query.Search) || item.Name.Contains(query.Search, StringComparison.OrdinalIgnoreCase) ||
-            item.ActivityExecutionId?.Contains(query.Search, StringComparison.OrdinalIgnoreCase) == true ||
-            item.ExecutableNodeId?.Contains(query.Search, StringComparison.OrdinalIgnoreCase) == true);
+            item.ActivityExecutionId.Contains(query.Search, StringComparison.OrdinalIgnoreCase) ||
+            item.ExecutableNodeId.Contains(query.Search, StringComparison.OrdinalIgnoreCase));
 }

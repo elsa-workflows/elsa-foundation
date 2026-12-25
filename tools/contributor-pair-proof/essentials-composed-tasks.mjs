@@ -92,9 +92,9 @@ function inspectHistory(history, executionId, activities, readStatus) {
   return {
     readStatus,
     executionId,
-    expected: { policyId: "kernel-activity-journal-v1", scopeComplete: true, eventName: "ActivityCompleted", authority: "CommittedTransition" },
-    policyId: safeValue(history?.coverage?.policyId, ["kernel-activity-journal-v1", "runtime-history-v5"]),
-    coverage: safeValue(history?.coverage?.state, ["captured", "partial", "pending", "uncaptured", "disabled", "unsupported", "invalid"]),
+    expected: { policyId: "kernel-activity-journal-v1", scopeComplete: true, eventName: "ActivityCompleted" },
+    policyId: safeValue(history?.coverage?.policyId, ["kernel-activity-journal-v1"]),
+    coverage: safeValue(history?.coverage?.state, ["partial", "unsupported", "invalid"]),
     scopeComplete: safeValue(history?.scopeComplete, [true, false]),
     nextContinuation: history?.nextContinuationToken === null ? "none" : history?.nextContinuationToken === undefined ? "missing" : "present",
     eventCount: items?.length ?? "missing",
@@ -104,10 +104,9 @@ function inspectHistory(history, executionId, activities, readStatus) {
       observed: (items ?? []).filter(item => item?.name === "ActivityCompleted" && item.executableNodeId === executableNodeId).map(item => ({
         name: "ActivityCompleted",
         sameExecution: item.workflowExecutionId === executionId,
-        authority: safeValue(item.authority, ["CommittedTransition", "DeliveryObservation", "Unspecified"]),
         historyEventId: safeId(item.historyEventId, historyId),
         activityExecutionId: safeId(item.activityExecutionId, /^f[1-9]\d{0,14}$/),
-        physicalCommitId: safeId(item.physicalCommitId, historyId),
+        commitId: safeId(item.commitId, historyId),
         sequence: Number.isSafeInteger(item.sequence) ? item.sequence : item.sequence == null ? "missing" : "different",
       })),
     })),
@@ -418,10 +417,9 @@ try {
     events = activities.map(([activity, executableNodeId]) => {
       const matching = history.items.filter(event => event.name === "ActivityCompleted" && event.executableNodeId === executableNodeId);
       assert.equal(matching.length, 1, `expected exactly one committed completion for ${activity}`);
-      const { name, historyEventId, activityExecutionId, physicalCommitId, sequence, authority } = matching[0];
-      assert.ok(historyEventId && activityExecutionId && physicalCommitId && Number.isSafeInteger(sequence) && sequence > 0);
-      assert.equal(authority, "CommittedTransition");
-      return { activity, executableNodeId, name, historyEventId, activityExecutionId, physicalCommitId, sequence, authority };
+      const { name, historyEventId, activityExecutionId, commitId, sequence } = matching[0];
+      assert.ok(historyEventId && activityExecutionId && commitId && Number.isSafeInteger(sequence) && sequence > 0);
+      return { activity, executableNodeId, name, historyEventId, activityExecutionId, commitId, sequence };
     });
     assert.ok(events[0].sequence < events[1].sequence, "Set Output completion did not follow task completion");
     stage = "open the Events timeline for the completed run";

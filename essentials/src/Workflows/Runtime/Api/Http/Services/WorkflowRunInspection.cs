@@ -221,12 +221,10 @@ internal sealed class WorkflowRunInspection(
         }
         var summary = new WorkflowRunInspectionActivitySummary(execution.ActivityExecutionId, execution.ExecutableNodeId, execution.AuthoredActivityId,
             execution.ActivityType, execution.ActivityTypeVersion, execution.Status, execution.SubStatus, execution.ExecutionSequence, execution.ScheduledAt,
-            execution.StartedAt, execution.CompletedAt, execution.OutcomeNames.ToArray(), execution.Bookmarks.Count, execution.Incidents.Count);
+            execution.StartedAt, execution.CompletedAt, execution.OutcomeNames.ToArray(), execution.Incidents.Count);
         // The selected activity's sensitivity (its Executable node or its own value evidence) covers its incidents and state view.
         return new(activityExecutionId, new(summary, execution.Provenance.ParentActivityExecutionId, execution.Provenance.SchedulingActivityExecutionId,
             execution.Attempt?.AttemptNumber,
-            execution.Bookmarks.Select(bookmark => new WorkflowRunInspectionBookmark(bookmark.Identity.BookmarkId, bookmark.StimulusType, bookmark.CreatedAt,
-                bookmark.ExpiresAt)).ToArray(),
             incidents,
             values,
             new(false, nodeSensitive ? null : WorkflowRunUnavailableReason.Unsupported, null, null, null, Withheld: nodeSensitive)),
@@ -272,7 +270,7 @@ internal sealed class WorkflowRunInspection(
     private static WorkflowRunInspectionActivitySummary Summary(ActivityExecutionInspectionSummaryView activity) =>
         new(activity.ActivityExecutionId, activity.ExecutableNodeId, activity.AuthoredActivityId, activity.ActivityType, activity.ActivityTypeVersion, activity.Status,
             activity.SubStatus, activity.ExecutionSequence, activity.ScheduledAt, activity.StartedAt, activity.CompletedAt, activity.OutcomeNames.ToArray(),
-            activity.BookmarkCount, activity.IncidentCount);
+            activity.IncidentCount);
 }
 
 /// <summary>Rejects a second <see cref="IWorkflowRunInspection"/> registration at startup (constitution-framework §2.6.2).</summary>
