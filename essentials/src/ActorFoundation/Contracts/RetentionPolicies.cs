@@ -1,5 +1,11 @@
 namespace Kernel.Foundation.Contracts;
 
+/// <summary>Retention windows for terminal actors. A null window keeps that status indefinitely.</summary>
+public sealed record ActorRetentionWindows(TimeSpan? Finished = null, TimeSpan? Cancelled = null, TimeSpan? Faulted = null);
+
+/// <summary>The number of newly eligible actors and the Unix-millisecond clock used to evaluate their ages.</summary>
+public sealed record ActorRetentionQuote(long NewlyEligible, long AsOf);
+
 /// <summary>The effective tenant default and its durable revision. Revision zero keeps all statuses indefinitely.</summary>
 public sealed record ActorRetentionPolicy(long Revision, ActorRetentionWindows Windows);
 

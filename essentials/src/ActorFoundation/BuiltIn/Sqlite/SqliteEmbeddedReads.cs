@@ -43,7 +43,7 @@ public static partial class SqliteEmbeddedHosting
 
     private sealed class SqliteEmbeddedReads(string path, int pageSize)
         : Contract.IActorReads, Contract.IActorTerminalOutputReads, Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
-          Contract.IActorRetentionReads, Contract.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
+          Contract.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
           Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
     {
         ValueTask<bool> Contract.IActorCommittedRetirementReads.HasCommittedRetirementAsync(Contract.BoundScope scope,
@@ -71,12 +71,6 @@ public static partial class SqliteEmbeddedHosting
         public ValueTask<Contract.ActorSequencedJournalPage?> ReadSequencedJournalAsync(Contract.BoundScope scope,
             Contract.ActorRef actor, long afterSequence, long? upperSequence, int limit, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.ReadSequencedJournalAsync(scope, actor, afterSequence, upperSequence, limit, cancellationToken),
-                cancellationToken, normalizeLockTimeout: true);
-
-        public ValueTask<Contract.ActorRetentionQuote> ReadRetentionQuoteAsync(Contract.BoundScope scope, string actorType,
-            Contract.ActorRetentionWindows previous, Contract.ActorRetentionWindows proposed,
-            KeyValuePair<string, string>? definitionLabel = null, long? asOf = null, CancellationToken cancellationToken = default) =>
-            ReadAsync(reads => reads.ReadRetentionQuoteAsync(scope, actorType, previous, proposed, definitionLabel, asOf, cancellationToken),
                 cancellationToken, normalizeLockTimeout: true);
 
         public ValueTask<IReadOnlyList<Contract.ActorRecordedValue>> ListRecordedValuesAsync(Contract.BoundScope scope, Contract.ActorRef actor,

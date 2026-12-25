@@ -1319,7 +1319,17 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             return await DeleteAsync(Delete("elsa_engine_message", "KeepUntil", consumed), Delete("Events", "KeepUntil"));
         var removed = await DeleteAsync(Delete("elsa_engine_message", "KeepUntil", consumed + """ AND "KeptBy" IS NULL"""),
             Delete("elsa_engine_start_receipt", "Until"), Delete("elsa_engine_direct_receipt", "Until"), Delete("elsa_engine_operator_receipt", "Until"));
-        return removed + await DeleteAsync(RootRetirementStatements.For(db).DeleteExpiredRuns(ExpiredRowSweep.Batch));
+        return removed + await DeleteRetiredRowsAsync();
+
+        async Task<int> DeleteRetiredRowsAsync()
+        {
+            var engineDialect = EngineDialect.For(db);
+            await using var transaction = await engineDialect.BeginWriteAsync(db, cancellationToken);
+            await using var engine = engineDialect.Open(db);
+            var rows = await new RetiredRowSweep(db, engine).DeleteAsync(ExpiredRowSweep.Batch, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return rows;
+        }
 
         async Task<int> DeleteAsync(params string[] statements)
         {
