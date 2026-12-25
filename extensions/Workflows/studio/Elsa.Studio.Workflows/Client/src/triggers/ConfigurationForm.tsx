@@ -88,7 +88,7 @@ export function ConfigurationForm({ descriptor, trigger, initialDraft, editors =
     </> : null}
     {!trigger ? <StudioAlert>The trigger is created paused. Review its subscriptions and enable it when ready.{isHttp ? " An HTTP route is reserved on its first successful enable." : ""}</StudioAlert> : null}
     {afterFields}
-    <div className={actionsClassName}><StudioButton type="button" disabled={busy} onClick={onCancel}>Cancel</StudioButton><StudioButton type="submit" variant="primary" disabled={busy || !descriptor.canCreate && !trigger}>{busy ? "Saving…" : trigger ? "Review changes" : "Create trigger"}</StudioButton></div>
+    <div className={actionsClassName}><StudioButton type="button" disabled={busy} onClick={onCancel}>Cancel</StudioButton><StudioButton type="submit" variant="primary" disabled={busy || !descriptor.canCreate && !trigger}>{busy ? "Saving…" : trigger ? "Review changes" : "Create"}</StudioButton></div>
   </form>;
 }
 class ConfigurationEditorBoundary extends Component<{ children: ReactNode; onFailure(): void }, { failed: boolean }> {

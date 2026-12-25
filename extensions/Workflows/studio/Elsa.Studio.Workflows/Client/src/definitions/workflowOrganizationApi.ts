@@ -85,11 +85,11 @@ export interface WorkflowTagBulkOutcome {
 const path = (context: StudioEndpointContext, relation: string, parameters: Record<string, string> = {}) =>
   resolveCapabilityLink(context, capabilityIds.workflowDesign, relation, parameters);
 
-export async function listWorkflowTags(context: StudioEndpointContext, search = "", continuationToken?: string | null) {
+export async function listWorkflowTags(context: StudioEndpointContext, search = "", continuationToken?: string | null, signal?: AbortSignal) {
   const query = new URLSearchParams({ pageSize: "100" });
   if (search.trim()) query.set("search", search.trim());
   if (continuationToken) query.set("continuationToken", continuationToken);
-  return context.http.getJson<WorkflowTagPage>(`${await path(context, "workflow-tags")}?${query}`);
+  return context.http.getJson<WorkflowTagPage>(`${await path(context, "workflow-tags")}?${query}`, { signal });
 }
 export async function createWorkflowTag(context: StudioEndpointContext, input: WorkflowTagInput) {
   return context.http.postJson<WorkflowTag>(await path(context, "workflow-tags"), input);

@@ -12,10 +12,9 @@ import { WorkflowRootRadioCards } from "./WorkflowRootCards";
 import { getHttpStarterAvailabilityReason } from "./httpWorkflowStarter";
 import { getCreateMetadataEdits } from "./createWorkflowMetadata";
 
-export function CreateWorkflowDialog({ context, title = "New workflow", submitLabel = "Create", draft, catalog, catalogState = "ready", catalogError = "", creating, submitError = "", ai, suggestMetadataAction, onChange, onClose, onRetryCatalog = () => {}, onSubmit, onTemplates }: {
+export function CreateWorkflowDialog({ context, title = "New workflow", draft, catalog, catalogState = "ready", catalogError = "", creating, submitError = "", ai, suggestMetadataAction, onChange, onClose, onRetryCatalog = () => {}, onSubmit, onTemplates }: {
   context?: StudioEndpointContext;
   title?: string;
-  submitLabel?: string;
   draft: CreateWorkflowDraft;
   catalog: ActivityCatalogItem[];
   catalogState?: "idle" | "loading" | "ready" | "failed";
@@ -168,7 +167,7 @@ export function CreateWorkflowDialog({ context, title = "New workflow", submitLa
       footer={<StudioDialogFooter
         onCancel={onClose}
         cancelDisabled={creating}
-        confirmLabel={creating ? "Creating…" : submitLabel}
+        confirmLabel={creating ? "Creating…" : "Create"}
         confirmDisabled={creating || !draft.name.trim()}
         confirmProps={{ "aria-disabled": !canCreate, "aria-describedby": createReadinessDescriptionId }}
       />}

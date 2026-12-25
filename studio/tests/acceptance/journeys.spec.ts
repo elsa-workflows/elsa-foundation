@@ -946,15 +946,15 @@ test("workflow template metadata defaults", async ({ page }, info) => {
   // Persist real templates using the same composition and controls as a workflow author.
   for (let index = 0; index < templateNames.length; index++) {
     await page.goto("/workflows/templates");
-    await page.getByRole("button", { name: "New template", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Create template", exact: true });
+    await page.getByRole("button", { name: "New template", exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "New template", exact: true });
     await dialog.getByRole("textbox", { name: "Display name", exact: true }).fill(templateNames[index]);
     await dialog.getByRole("textbox", { name: "Description", exact: true }).fill(descriptions[index]);
     const sequence = dialog.getByRole("radio", { name: "Sequence", exact: true });
     await sequence.focus();
     await sequence.press("Space");
     await expect(sequence).toBeChecked();
-    await dialog.getByRole("button", { name: "Create template", exact: true }).click();
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.getByRole("link", { name: "Templates", exact: true })).toBeVisible();
   }
 
@@ -1044,8 +1044,8 @@ test("workflow template metadata defaults", async ({ page }, info) => {
   await submitAndInspect(`${stamp} custom`, "");
 
   await page.goto("/workflows/templates");
-  const card = page.locator("article").filter({ has: page.getByRole("button", { name: templateNames[0], exact: true }) });
-  await card.getByRole("button", { name: "Use template", exact: true }).click();
+  await page.getByRole("button", { name: `Actions for ${templateNames[0]}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "New workflow from template", exact: true }).click();
   await expect(name).toHaveValue(templateNames[0]);
   await expect(description).toHaveValue(descriptions[0]);
   await startingPoint.selectOption({ label: templateNames[1] });
